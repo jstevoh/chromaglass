@@ -52,8 +52,8 @@ fn mixLevelled(under: vec3f, over: vec3f, level: f32) -> vec3f {
 /** The LED platform's light at uv: its wheel of colour, graded, and the bevel toward its rim. */
 fn ledLight(uv: vec2f) -> vec3f {
   let centered = (uv - 0.5) * U.resolution;
-  let t = fract(atan2(centered.y, centered.x) / (2.0 * PI) + 0.5 + U.ledAngle);
-  let lc = gradeMix(ledColor(t), U.mixGrade[0]);
+  let raw = select(ledColor(fract(atan2(centered.y, centered.x) / (2.0 * PI) + 0.5 + U.ledAngle)), U.ledColor, U.ledMode == 0);
+  let lc = gradeMix(raw, U.mixGrade[0]);
   let dist = length(centered);
   let maxR = max(U.resolution.x, U.resolution.y) * 0.8;
   let bevel = 1.0 - smoothstep(maxR * 0.5, maxR, dist) * 0.8;

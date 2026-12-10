@@ -57,6 +57,19 @@ fn deriveTexel(in: VsOut) -> vec4f {
   }
 
   let cell = 1.0 / U.logicalGrid;
+  dWetDims = textureDimensions(wetSrc);
+  dHasWet = dWetDims.x > 1u;
+  dViewDims = textureDimensions(viewSrc);
+  dHasView = dViewDims.x > 1u;
+  dSpDims = textureDimensions(speciesSrc);
+  dHasSp = dSpDims.x > 1u;
+  dHasVel = textureDimensions(velSrc).x > 1u;
+  let dSrcDims = vec2f(textureDimensions(src));
+  let dCellS = dSrcDims.x / U.logicalGrid;
+  dCellA = (dCellS / 3.0) / dSrcDims;
+  dCellSide = cellSide(dCellS);
+  let dCellN = 1.0 + 2.0 * dCellSide;
+  dCellInvN2 = 1.0 / (dCellN * dCellN);
 
   // Every density here is the mean of its whole cell, the bubbles' air held
   // at the middle's own (cellDensity, PLAN 31s-8: one read per cell at 768

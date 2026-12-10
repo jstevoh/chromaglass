@@ -24,17 +24,269 @@ export const PHASE_KERNELS: Record<string, string> = {
 @group(0) @binding(3) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(4) var sq: texture_2d<f32>;
 @group(0) @binding(5) var<storage, read> mob: array<f32>;
-@group(0) @binding(6) var<storage, read_write> faces: array<vec2f>;
+@group(0) @binding(6) var<storage, read_write> faces: array<vec4f>;
+@group(0) @binding(7) var<storage, read> gapSeen: array<f32>;
+@group(0) @binding(8) var stand: texture_2d<f32>;
+@group(0) @binding(9) var<storage, read_write> prep: array<vec4f>;
 ${thinFaceWith('A.a.w')}
+${PHASE_TOP}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
+  let idx = p.x + p.y * n;
   var east = 0.0;
   var north = 0.0;
   if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); }
   if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); }
-  faces[p.x + p.y * n] = vec2f(east, north);
+  let gNow = max(textureLoad(sq, p, 0).r, 0.004);
+  let tfG = gNow / A.a.w;
+  let v = textureLoad(vel, p, 0).xy;
+  faces[idx] = vec4f(east, north, v.x * tfG, v.y * tfG);
+  let gSeen = max(gapSeen[idx], 0.004) / A.a.w;
+  let st = textureLoad(stand, p, 0).r;
+  let top = phaseTopAt(gNow, st);
+  prep[idx] = vec4f(gSeen, tfG, st, select(top, -top, phaseOut(p)));
+}`,
+
+  /*
+    Separable 7x7 box sum over w = max(ph, 0) and w * cellFluxXY, replacing
+    the 49-iteration nested loop in boxFlux when stand > 0 (47p-7c-2j).
+  */
+  phaseBoxSum: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read> faces: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> box: array<vec4f>;
+var<workgroup> bIn0: array<f32, 196>;
+var<workgroup> bInX: array<f32, 196>;
+var<workgroup> bInY: array<f32, 196>;
+var<workgroup> bH0: array<f32, 112>;
+var<workgroup> bHX: array<f32, 112>;
+var<workgroup> bHY: array<f32, 112>;
+var<workgroup> bAny: atomic<u32>;
+var<workgroup> bFlag: u32;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = i32(S.n);
+  var anyW = false;
+  for (var k = tid; k < 196u; k += 64u) {
+    let lx = i32(k % 14u) - 3;
+    let ly = i32(k / 14u) - 3;
+    let qc = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let w = max(textureLoad(src, qc, 0).r, 0.0);
+    let cf = faces[qc.x + qc.y * n].zw;
+    bIn0[k] = w;
+    bInX[k] = w * cf.x;
+    bInY[k] = w * cf.y;
+    if (w > 0.0) { anyW = true; }
+  }
+  if (anyW) { atomicStore(&bAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { bFlag = atomicLoad(&bAny); }
+  if (workgroupUniformLoad(&bFlag) == 0u) {
+    if (inGrid(id)) { box[i32(id.x) + i32(id.y) * n] = vec4f(0.0); }
+    return;
+  }
+  for (var k = tid; k < 112u; k += 64u) {
+    let ry = k / 8u;
+    let rx = k % 8u;
+    let row = ry * 14u + rx;
+    var s0 = 0.0; var sx = 0.0; var sy = 0.0;
+    for (var i = 0u; i < 7u; i++) {
+      s0 += bIn0[row + i];
+      sx += bInX[row + i];
+      sy += bInY[row + i];
+    }
+    bH0[k] = s0; bHX[k] = sx; bHY[k] = sy;
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let lx = local_id.x;
+  let ly = local_id.y;
+  var t0 = 0.0; var tx = 0.0; var ty = 0.0;
+  for (var j = 0u; j < 7u; j++) {
+    let idx = (ly + j) * 8u + lx;
+    t0 += bH0[idx];
+    tx += bHX[idx];
+    ty += bHY[idx];
+  }
+  box[i32(id.x) + i32(id.y) * n] = vec4f(t0, tx, ty, 0.0);
+}`,
+
+  /*
+    Planned volume carry using phaseFaces, precomputed phasePrep (gSeen, gNow,
+    stand, outTop), and separable phaseBoxSum in 8x8 workgroups (47p-7c-2j).
+  */
+  phaseAdvectPlan: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var<storage, read> faces: array<vec4f>;
+@group(0) @binding(5) var<storage, read> prep: array<vec4f>;
+@group(0) @binding(6) var<storage, read> box: array<vec4f>;
+@group(0) @binding(7) var<storage, read> psub: array<f32>;
+const BOX_OWN = 0.5;
+fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0); }
+fn upwindTile(va: f32, vb: f32, vm: f32, vp: f32, c: f32) -> f32 {
+  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * minmod(va - vm, vb - va); }
+  return vb - 0.5 * (1.0 + c) * minmod(vb - va, vp - vb);
+}
+var<workgroup> tpSrc: array<f32, 144>;
+var<workgroup> tpFX: array<f32, 72>;
+var<workgroup> tpFY: array<f32, 72>;
+var<workgroup> tpAny: atomic<u32>;
+var<workgroup> tpFlag: u32;
+fn tileFluxPlan(a: vec2i, b: vec2i, sa: i32, stepS: i32, isX: bool, t0: f32, disp: f32, n: i32, useBox: bool) -> f32 {
+  if (a.x < 0 || a.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  let sb = sa + stepS;
+  let phA = tpSrc[sa];
+  let phB = tpSrc[sb];
+  if (phA == 0.0 && phB == 0.0) { return 0.0; }
+  let ia = a.x + a.y * n;
+  let ib = b.x + b.y * n;
+  let pa = prep[ia];
+  let pb = prep[ib];
+  if ((pa.w < 0.0) != (pb.w < 0.0)) { return 0.0; }
+  let fv = faces[ia];
+  var face = select(fv.y, fv.x, isX) * 0.5 * (pa.y + pb.y);
+  let s = max(pa.z, pb.z);
+  if (useBox && s > 0.0) {
+    let ba = box[ia];
+    let bb = box[ib];
+    let num = select(ba.z + bb.z, ba.y + bb.y, isX) + BOX_OWN * face;
+    face = mix(face, num / (BOX_OWN + ba.x + bb.x), s);
+  }
+  let h = 0.5 * (mix(pa.x, pa.y, t0) + mix(pb.x, pb.y, t0));
+  let c = clamp(face * disp * f32(n) / h, -0.45, 0.45);
+  let topD = select(abs(pa.w), abs(pb.w), c >= 0.0);
+  let phD = select(phA, phB, c >= 0.0);
+  let pd = clamp(1.0 - max(phD - topD, 0.0) / 0.05, 0.0, 1.0);
+  return pd * h * c * upwindTile(phA, phB, tpSrc[sa - stepS], tpSrc[sb + stepS], c);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  var anyPh = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let v = textureLoad(src, gp, 0).r;
+    tpSrc[k] = v;
+    if (v != 0.0) { anyPh = true; }
+  }
+  if (anyPh) { atomicStore(&tpAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { tpFlag = atomicLoad(&tpAny); }
+  if (workgroupUniformLoad(&tpFlag) == 0u) {
+    if (inGrid(id)) { textureStore(dst, p, vec4f(0.0)); }
+    return;
+  }
+  let subInv = psub[0];
+  let t0 = A.a.y * subInv;
+  let t1 = (A.a.y + 1.0) * subInv;
+  let disp = A.b.y * subInv;
+  let useBox = A.b.x > 0.5;
+  for (var k = tid; k < 72u; k += 64u) {
+    let fx = i32(k % 9u) - 1;
+    let fy = i32(k / 9u);
+    let aE = base + vec2i(fx, fy);
+    tpFX[k] = tileFluxPlan(aE, aE + vec2i(1, 0), (fy + 2) * 12 + (fx + 2), 1, true, t0, disp, n, useBox);
+
+    let nx = i32(k % 8u);
+    let ny = i32(k / 8u) - 1;
+    let aN = base + vec2i(nx, ny);
+    tpFY[k] = tileFluxPlan(aN, aN + vec2i(0, 1), (ny + 2) * 12 + (nx + 2), 12, false, t0, disp, n, useBox);
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let lid = vec2i(local_id.xy);
+  let sc = (lid.y + 2) * 12 + (lid.x + 2);
+  let d = tpFX[lid.y * 9 + lid.x + 1] - tpFX[lid.y * 9 + lid.x]
+        + tpFY[(lid.y + 1) * 8 + lid.x] - tpFY[lid.y * 8 + lid.x];
+  let pc = prep[p.x + p.y * n];
+  let val = (tpSrc[sc] * mix(pc.x, pc.y, t0) - d) / mix(pc.x, pc.y, t1);
+  textureStore(dst, p, select(vec4f(0.0), vec4f(val, 0.0, 0.0, 0.0), finite1(val)));
+}`,
+
+  /*
+    Planned grid filter in 8x8 workgroups reading precomputed phasePrep (47p-7c-2j).
+  */
+  phaseGridPlan: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var<storage, read> prep: array<vec4f>;
+@group(0) @binding(5) var<storage, read> psub: array<f32>;
+var<workgroup> ggSrc: array<f32, 144>;
+var<workgroup> ggM3: array<f32, 100>;
+var<workgroup> ggGap: array<f32, 100>;
+var<workgroup> ggSt: array<f32, 100>;
+var<workgroup> ggOut: array<u32, 100>;
+var<workgroup> ggAny: atomic<u32>;
+var<workgroup> ggFlag: u32;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  let tGap = (A.a.x + 1.0) * psub[0];
+  var anyNZ = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let v = textureLoad(src, q, 0).r;
+    ggSrc[k] = v;
+    if (v != 0.0) { anyNZ = true; }
+  }
+  if (anyNZ) { atomicStore(&ggAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { ggFlag = atomicLoad(&ggAny); }
+  if (workgroupUniformLoad(&ggFlag) == 0u) {
+    if (inGrid(id)) { textureStore(dst, p, vec4f(0.0)); }
+    return;
+  }
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let pr = prep[q.x + q.y * n];
+    ggGap[k] = mix(pr.x, pr.y, tGap);
+    ggSt[k] = pr.z;
+    ggOut[k] = select(0u, 1u, pr.w < 0.0);
+    let sc0 = (ly + 2) * 12 + (lx + 2);
+    let r0 = clamp(ggSrc[sc0 - 13], 0.0, 1.0) + 2.0 * clamp(ggSrc[sc0 - 12], 0.0, 1.0) + clamp(ggSrc[sc0 - 11], 0.0, 1.0);
+    let r1 = clamp(ggSrc[sc0 - 1], 0.0, 1.0) + 2.0 * clamp(ggSrc[sc0], 0.0, 1.0) + clamp(ggSrc[sc0 + 1], 0.0, 1.0);
+    let r2 = clamp(ggSrc[sc0 + 11], 0.0, 1.0) + 2.0 * clamp(ggSrc[sc0 + 12], 0.0, 1.0) + clamp(ggSrc[sc0 + 13], 0.0, 1.0);
+    ggM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let lid = vec2i(local_id.xy);
+  let ic = (lid.y + 1) * 10 + (lid.x + 1);
+  let sc = (lid.y + 2) * 12 + (lid.x + 2);
+  let c = ggSrc[sc];
+  let sp = ggM3[ic];
+  let hp = ggGap[ic];
+  let po = ggOut[ic];
+  let stp = ggSt[ic];
+  var d = 0.0;
+  if (p.x + 1 < n && po == ggOut[ic + 1]) {
+    d += (1.0 - max(stp, ggSt[ic + 1])) * 0.125 * ((ggSrc[sc + 1] - c) - (ggM3[ic + 1] - sp)) * min(hp, ggGap[ic + 1]);
+  }
+  if (p.x > 0 && po == ggOut[ic - 1]) {
+    d += (1.0 - max(stp, ggSt[ic - 1])) * 0.125 * ((ggSrc[sc - 1] - c) - (ggM3[ic - 1] - sp)) * min(hp, ggGap[ic - 1]);
+  }
+  if (p.y + 1 < n && po == ggOut[ic + 10]) {
+    d += (1.0 - max(stp, ggSt[ic + 10])) * 0.125 * ((ggSrc[sc + 12] - c) - (ggM3[ic + 10] - sp)) * min(hp, ggGap[ic + 10]);
+  }
+  if (p.y > 0 && po == ggOut[ic - 10]) {
+    d += (1.0 - max(stp, ggSt[ic - 10])) * 0.125 * ((ggSrc[sc - 12] - c) - (ggM3[ic - 10] - sp)) * min(hp, ggGap[ic - 10]);
+  }
+  let outVal = c + d / hp;
+  textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
 
   /*

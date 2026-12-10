@@ -340,6 +340,8 @@ export class FluidCore {
   protected phaseSub: GPUBuffer | null = null;
   /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
   protected phaseFaces: GPUBuffer | null = null;
+  protected phasePrep: GPUBuffer | null = null;
+  protected phaseBox: GPUBuffer | null = null;
   /** False until a thin step has recorded the gap, and again whenever the glasses are re-laid rather than pressed. */
   protected hsPrimed = false;
   /** V-cycles a thin solve takes: the old solver's count, which leaves under 2% of the flow's divergence (`npm run thingap`). */
@@ -527,6 +529,8 @@ export class FluidCore {
   protected psi: PingPong | null = null;
   /** Its chemical potential (phaseMu), kept for the next step's maze force. */
   protected phaseMuT: GPUTexture | null = null;
+  /** Per-step well and magnet repulsion coefficients cached once for phaseMu (47p-7c-2j). */
+  protected phaseFieldT: GPUTexture | null = null;
   /** The ferrofluid blurred once a step (phaseBlur), for phaseCompress's edge normal. */
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */

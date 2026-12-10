@@ -62,6 +62,47 @@ fn viewAt(uv: vec2f) -> View {
   for (var k = 0; k < 9; k++) { o[k] = mix(mix(t00[k], t10[k], f.x), mix(t01[k], t11[k], f.x), f.y); }
   return View(o[0] * ${PHASE_VIEW_TOP}.0, o[1], o[2] * 2.0 - 1.0, o[3], o[4], o[5] * 4.0, o[6] * 0.06, o[7], o[8]);
 }
+fn viewWord0(p: vec2i, d: vec2i) -> vec2f {
+  return unpack2x16unorm(textureLoad(view0, clamp(p, vec2i(0), d), 0).x);
+}
+fn viewPhaseAt(uv: vec2f) -> f32 {
+  let n = vec2f(textureDimensions(view0));
+  let d = vec2i(n) - 1;
+  let q = uv * n - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let a = viewWord0(i, d).x; let b = viewWord0(i + vec2i(1, 0), d).x;
+  let c = viewWord0(i + vec2i(0, 1), d).x; let e = viewWord0(i + vec2i(1, 1), d).x;
+  return mix(mix(a, b, f.x), mix(c, e, f.x), f.y) * ${PHASE_VIEW_TOP}.0;
+}
+fn viewPhaseCross(uv: vec2f) -> vec4f {
+  let n = vec2f(textureDimensions(view0));
+  let d = vec2i(n) - 1;
+  let q = uv * n - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let p00 = viewWord0(i, d).x; let p10 = viewWord0(i + vec2i(1, 0), d).x;
+  let p01 = viewWord0(i + vec2i(0, 1), d).x; let p11 = viewWord0(i + vec2i(1, 1), d).x;
+  let p20 = viewWord0(i + vec2i(2, 0), d).x; let p21 = viewWord0(i + vec2i(2, 1), d).x;
+  let pm0 = viewWord0(i + vec2i(-1, 0), d).x; let pm1 = viewWord0(i + vec2i(-1, 1), d).x;
+  let p02 = viewWord0(i + vec2i(0, 2), d).x; let p12 = viewWord0(i + vec2i(1, 2), d).x;
+  let p0m = viewWord0(i + vec2i(0, -1), d).x; let p1m = viewWord0(i + vec2i(1, -1), d).x;
+  let pE = mix(mix(p10, p20, f.x), mix(p11, p21, f.x), f.y);
+  let pW = mix(mix(pm0, p00, f.x), mix(pm1, p01, f.x), f.y);
+  let pN = mix(mix(p01, p11, f.x), mix(p02, p12, f.x), f.y);
+  let pS = mix(mix(p0m, p1m, f.x), mix(p00, p10, f.x), f.y);
+  return vec4f(pE, pW, pN, pS) * ${PHASE_VIEW_TOP}.0;
+}
+fn viewOilAt(uv: vec2f) -> f32 {
+  let n = vec2f(textureDimensions(view0));
+  let d = vec2i(n) - 1;
+  let q = uv * n - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  let a = viewWord0(i, d).y; let b = viewWord0(i + vec2i(1, 0), d).y;
+  let c = viewWord0(i + vec2i(0, 1), d).y; let e = viewWord0(i + vec2i(1, 1), d).y;
+  return mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+}
 ${INTERFACE_WGSL}
 
 /*

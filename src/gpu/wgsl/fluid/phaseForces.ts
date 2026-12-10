@@ -291,27 +291,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 ${PHASE_TOP}
 // What a cell holds outside 0..its ceiling: above it (positive) or below
 // empty (negative), and the cell's local gap for conservative volume exchange.
-fn bad(p: vec2i, n: i32) -> vec2f {
-  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
-  let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - phaseTop(p), 0.0) + min(c, 0.0), phaseGap(p));
-}
-fn pairN(a: f32, hp: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
-  let q = p + e;
-  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n || phaseOut(p) != phaseOut(q)) { return 0.0; }
-  let b = bad(q, n);
-  return select(0.0, 0.24 * (a - b.x) * min(hp, b.y) / hp, b.y > 0.0);
+fn excess(p: vec2i, c: f32) -> f32 {
+  if (c >= 0.0 && c <= 1.0) { return 0.0; }
+  return max(c - phaseTop(p), 0.0) + min(c, 0.0);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  let bp = bad(p, n);
-  let e = bp.x;
-  let hp = bp.y;
-  let out = pairN(e, hp, p, vec2i(1, 0), n) + pairN(e, hp, p, vec2i(-1, 0), n)
-          + pairN(e, hp, p, vec2i(0, 1), n) + pairN(e, hp, p, vec2i(0, -1), n);
-  let outVal = textureLoad(src, p, 0).r - out;
+  let c0 = textureLoad(src, p, 0).r;
+  let ep = excess(p, c0);
+  var out = 0.0;
+  var hp = -1.0;
+  var op = false;
+  let offs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
+  for (var k = 0; k < 4; k++) {
+    let q = p + offs[k];
+    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { continue; }
+    let cq = textureLoad(src, q, 0).r;
+    if (ep == 0.0 && cq >= 0.0 && cq <= 1.0) { continue; }
+    if (hp < 0.0) {
+      hp = phaseGap(p);
+      op = phaseOut(p);
+    }
+    if (op != phaseOut(q)) { continue; }
+    let eq = excess(q, cq);
+    let hq = phaseGap(q);
+    if (hq > 0.0) { out += 0.24 * (ep - eq) * min(hp, hq) / hp; }
+  }
+  let outVal = c0 - out;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
 

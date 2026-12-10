@@ -120,13 +120,16 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     } else {
       let blended = applyBlend(outColor, fluid1.rgb, U.blendMode);
       var painted1 = mix(outColor, blended, fluid1.a);
-      let sc1 = max(0.0, tex2(vel1, fuv1).a);
-      if (sc1 > 0.001) {
-        let rKM1 = milkDiffuseReflectance(sc1, layerGap0);
-        let effBg1 = mix(outColor, vec3f(1.0), rKM1);
-        painted1 = mix(effBg1, blended, fluid1.a);
+      var t1 = through1;
+      if ((U.speciesOn & 2) != 0) {
+        let sc1 = max(0.0, tex2(vel1, fuv1).a);
+        if (sc1 > 0.001) {
+          let rKM1 = milkDiffuseReflectance(sc1, layerGap0);
+          let effBg1 = mix(outColor, vec3f(1.0), rKM1);
+          painted1 = mix(effBg1, blended, fluid1.a);
+        }
+        t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       }
-      let t1 = milkTransmission(through1, vel1, fuv1, layerGap0);
       /*
         On a lamp ground with Two Projectors (PLAN 18b-10, 51a), two projectors,
         each through its own plate from its own lamp, added in linear light

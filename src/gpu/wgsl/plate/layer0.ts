@@ -70,7 +70,9 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   // The lamp: whichever of the LED ring, the gel and the lumia the mixer's
   // stack has under the front plate, bottom up. Anything of the three that is
   // higher is laid over the glass (mixSourcesAt), and the glass is lit without it.
-  bgColor = mixLamp(bgColor, uv);
+  if (U.lampGround < 1.0 || U.mixLevel.y < 1.0 || U.photo > 0.5 || closeup) {
+    bgColor = mixLamp(bgColor, uv);
+  }
 
   // ── Gooey blur parameters ─────────────────────────────────────────
   let fluidScale = max(U.resolution.x, U.resolution.y) * 1.5 / 128.0;
@@ -340,8 +342,12 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     outColor += vec3f(1.0, 0.98, 0.95) * sb * a * (0.35 + 0.6 * fres);
     outColor += vec3f(0.95, 0.97, 1.0) * fres * a * 0.18;
   } else {
-    let sc0 = max(0.0, tex2(vel0, fuv0).a);
-    let t0 = milkTransmission(through0, vel0, fuv0, layerGap0);
+    var sc0 = 0.0;
+    var t0 = through0;
+    if ((U.speciesOn & 1) != 0) {
+      sc0 = max(0.0, tex2(vel0, fuv0).a);
+      t0 = milkTransmission(through0, vel0, fuv0, layerGap0);
+    }
     milkScatter = sc0;
     milkGap = layerGap0;
     let glowT0 = select(more0, dish0.x * select(1.0, fluid0.a / max(film0, 1e-4) * lampGrain0, film0 > 0.004), U.lampGround > 0.001);

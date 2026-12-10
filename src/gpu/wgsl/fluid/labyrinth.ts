@@ -51,6 +51,34 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
+    Per-step well and magnet repulsion coefficients computed once before
+    phaseMu's Cahn–Hilliard loop (47p-7c-2j): none of (well, repel, repelG)
+    changes across phaseMu's repeated dispatches inside a step.
+  */
+  phaseField: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}
+@group(0) @binding(2) var psi: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+var<workgroup> pfClose: f32;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  if (tid == 0u) { pfClose = spikesClose(A.a); }
+  workgroupBarrier();
+  let close = workgroupUniformLoad(&pfClose);
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let uv = uvOf(id);
+  let e = magnetsEnergy(uv, A.a);
+  let sat = e / (e + 800.0);
+  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
+  let w = textureLoad(psi, p, 0).r;
+  let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
+  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
+  let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
+  let repel = A.b.y * chi * w;
+  textureStore(dst, p, vec4f(well, repel, repel * (1.0 - close) * step(1e-6, A.b.z), 0.0));
+}`,
+
+  /*
     μ, the ferrofluid's chemical potential under the field, kept between
     steps: it drives the maze's flow (mazeForce) as well as its Cahn–Hilliard
     sharpening (phaseCH). The double well and −∇²c are the surface tension;
@@ -61,73 +89,39 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     slow noise on it, because a real labyrinth's disorder comes from noise
     (Kent-Dobias & Bernoff 2015) and without it the pattern copies the
     magnet's symmetry into rings. A.a = the magnet, A.b = (M dt, α, uniform
-    share, time).
+    share, time); `fld` holds (well, repelR, repelG) from phaseField.
+    Under the hand's magnet the push moves the liquid by flow and not by
+    diffusion (PLAN.md §9i, "npm run fingers"). So μ is written twice: .r, all
+    of it, for that flow; .g, for the separation, without the push in the share
+    the hand's magnet is in (spikesClose).
+    And the double well steepened as the push grows, so what the flow
+    carries out stays past half full (STRIPE_CURVE = 0.52).
   */
-  phaseMu: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}
+  phaseMu: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var psi: texture_2d<f32>;
+@group(0) @binding(3) var fld: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rg32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
 var<workgroup> tcMu: array<f32, 100>;
-var<workgroup> tcClose: f32;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
-  let lid = vec2i(local_id.xy);
   let tid = local_id.y * 8u + local_id.x;
   let base = vec2i(wg_id.xy) * 8;
   let n = S.n;
-  if (tid == 0u) { tcClose = spikesClose(A.a); }
   for (var k = tid; k < 100u; k += 64u) {
     let lx = i32(k % 10u) - 1;
     let ly = i32(k / 10u) - 1;
     tcMu[k] = cc(base + vec2i(lx, ly), n);
   }
   workgroupBarrier();
-  let close = workgroupUniformLoad(&tcClose);
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
+  let lid = vec2i(local_id.xy);
   let ic = (lid.y + 1) * 10 + (lid.x + 1);
   let c = tcMu[ic];
   let lap = tcMu[ic + 1] + tcMu[ic - 1] + tcMu[ic + 10] + tcMu[ic - 10] - 4.0 * c;
-  let uv = uvOf(id);
-  let e = magnetsEnergy(uv, A.a);
-  let sat = e / (e + 800.0);
-  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
-  let w = textureLoad(psi, p, 0).r;
-  /*
-    Under the hand's magnet the push moves the liquid by flow and not by
-    diffusion (PLAN.md §9i, "npm run fingers"). The push is α χ ψ, and ψ is
-    c smoothed: in the Cahn–Hilliard update (phaseCH) it is a diffusion
-    that relaxes c toward its own blur, which is how a labyrinth's stripes
-    are set at a period, and also how a strong push spread a pool's edge
-    into a grey film fainter than half full, which then cannot separate
-    again (under 0.21 the double well is convex: nothing is left to
-    sharpen). Between glass a real ferrofluid never thins like that; it is
-    pushed about as a whole, by the Hele-Shaw flow the maze force makes
-    from the gradient of μ (mazeForce), which carries it without mixing.
-    So μ is written twice: .r, all of it, for that flow; .g, for the
-    separation, without the push in the share the hand's magnet is in
-    (spikesClose), so with no hand every look's maze is as it was. With no
-    Labyrinth there is no push (α, A.b.y, is 0) and the two are the same;
-    the step() on A.b.z keeps it so if the hand's push ever runs there
-    again, where a magnet short of full spikes would otherwise send the
-    rest of it down the diffusion that makes the grey.
-
-    And the double well steepened as the push grows, so what the flow
-    carries out stays past half full: a stripe survives the push where
-    W |f''(c)| > 2 √(α χ) (the screened repulsion's least cost over all
-    wavelengths, taking m² as nothing), asked of c down to 0.3, where
-    |f''| is 0.52 (STRIPE_CURVE). Held under the explicit limit, 1.9 over
-    M dt: at Phase Edge's most that is 2.6, on Magnet Garden 3.9. The
-    steepest the limit allows everywhere under the hand drew a bead at each
-    finger's tip and left the rest grey: the surface tension goes as √W,
-    and pulled the fingers back in.
-  */
-  let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
-  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
-  let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
-  let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
-  let repel = A.b.y * chi * w;
-  let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
+  let f = textureLoad(fld, p, 0);
+  let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * f.x - lap;
+  let outVal = vec4f(local + f.y, local + f.z, 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
 }`,
 
@@ -263,16 +257,38 @@ var<workgroup> chU: array<f32, 100>;
 var<workgroup> chH: array<f32, 100>;
 var<workgroup> chS: array<f32, 100>;
 var<workgroup> chO: array<u32, 100>;
+var<workgroup> chMix: atomic<u32>;
+var<workgroup> chFlag: u32;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let lid = vec2i(local_id.xy);
   let tid = local_id.y * 8u + local_id.x;
   let base = vec2i(wg_id.xy) * 8;
   let n = S.n;
+  var bits = 0u;
   for (var k = tid; k < 100u; k += 64u) {
     let lx = i32(k % 10u) - 1;
     let ly = i32(k / 10u) - 1;
     let qc = clampP(base + vec2i(lx, ly), n);
-    chC[k] = cc(qc, n);
+    let c = cc(qc, n);
+    chC[k] = c;
+    if (c > 0.0) { bits |= 1u; }
+    if (c < 1.0) { bits |= 2u; }
+  }
+  if (bits != 0u) { atomicOr(&chMix, bits); }
+  workgroupBarrier();
+  if (tid == 0u) { chFlag = atomicLoad(&chMix); }
+  if (workgroupUniformLoad(&chFlag) != 3u) {
+    if (inGrid(id)) {
+      let p = vec2i(id.xy);
+      let outVal = textureLoad(src, p, 0).r;
+      textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
+    }
+    return;
+  }
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    let qc = clampP(base + vec2i(lx, ly), n);
     chU[k] = uu(qc, n);
     chH[k] = hh(qc, n);
     chS[k] = textureLoad(stand, qc, 0).r;

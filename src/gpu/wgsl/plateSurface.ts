@@ -284,6 +284,9 @@ const OIL_N_589: f32 = 1.47;
 
 // The green ray's shift of the back plate (xy, plate-0 uv) and the red and blue rays' own (zw: as a multiple of the green's).
 var<private> surfRay: vec4f = vec4f(0.0);
+// Layer 0 surface normal cached by surfaceRays so surfaceNormal(0, ...) reuses it without re-reading surfCell x4.
+var<private> surf0Normal: vec3f = vec3f(0.0, 0.0, 1.0);
+var<private> surf0Cached: bool = false;
 
 // Physical light (any amount of the Light dial, lib/lightModel.ts) on the projected plate; the camera's views keep their own optics for now (PLAN 52-4c).
 // Physical, the projector's view, and a surface written this frame: with none (its pipeline not built, or held by a check) Physical draws Classic's geometry.
@@ -298,13 +301,13 @@ fn surfSide() -> i32 {
 /* A layer's surface at a point: the top as the shared optics has it, and the oil under it (its thickness and the slope of its underside). */
 struct SurfHere { top: OpticsSurface, oil: f32, under: vec3f };
 
-fn surfCell(layer: i32, c: vec2i, n: i32) -> array<f32, 8> {
+fn surfCell(layer: i32, c: vec2i, n: i32) -> array<f32, 5> {
   let k = clamp(c, vec2i(0), vec2i(n - 1));
   let i = 4 * (1 + layer * n * n + k.y * n + k.x);
   let q = vec4u(causticLight[i], causticLight[i + 1], causticLight[i + 2], causticLight[i + 3]);
   let a = unpack2x16float(q.x); let b = unpack2x16float(q.y);
   let d = unpack2x16float(q.z); let e = unpack2x16float(q.w);
-  return array<f32, 8>(a.x, a.y, b.x, b.y, d.x, d.y, e.x, e.y);
+  return array<f32, 5>(a.x, a.y, b.y, d.y, e.y);
 }
 
 // A layer's surface at a point of its plate, bilinear between cells; level and clear where none is held.
@@ -316,14 +319,14 @@ fn surfaceHere(layer: i32, uv: vec2f) -> SurfHere {
   let w = p - floor(p);
   let s00 = surfCell(layer, b, n); let s10 = surfCell(layer, b + vec2i(1, 0), n);
   let s01 = surfCell(layer, b + vec2i(0, 1), n); let s11 = surfCell(layer, b + vec2i(1, 1), n);
-  var s = array<f32, 8>();
-  for (var k = 0; k < 8; k++) { s[k] = mix(mix(s00[k], s10[k], w.x), mix(s01[k], s11[k], w.x), w.y); }
+  var s = array<f32, 5>();
+  for (var k = 0; k < 5; k++) { s[k] = mix(mix(s00[k], s10[k], w.x), mix(s01[k], s11[k], w.x), w.y); }
   // The oil's slope from the same four cells, the bilinear's own derivative, per metre.
   let cellM = SURF_DISH_M / f32(n);
-  let go = vec2f(mix(s10[7] - s00[7], s11[7] - s01[7], w.y), mix(s01[7] - s00[7], s11[7] - s10[7], w.x)) / cellM;
-  let top = OpticsSurface(normalize(vec3f(-s[0], -s[1], 1.0)), s[2], s[3], s[4], s[5] + SURF_N_CLEAR, 1.33);
+  let go = vec2f(mix(s10[4] - s00[4], s11[4] - s01[4], w.y), mix(s01[4] - s00[4], s11[4] - s10[4], w.x)) / cellM;
+  let top = OpticsSurface(normalize(vec3f(-s[0], -s[1], 1.0)), 0.0, s[2], 0.0, s[3] + SURF_N_CLEAR, 1.33);
   // The underside lies the oil's thickness below the top: its slope is the top's less the oil's.
-  return SurfHere(top, s[7], normalize(vec3f(-(vec2f(s[0], s[1]) - go), 1.0)));
+  return SurfHere(top, s[4], normalize(vec3f(-(vec2f(s[0], s[1]) - go), 1.0)));
 }
 
 fn surfaceAt(layer: i32, uv: vec2f) -> OpticsSurface { return surfaceHere(layer, uv).top; }
@@ -370,7 +373,10 @@ fn surfTrace(h: SurfHere, nW: f32, nO: f32) -> vec4f {
 fn surfaceRays(fuv: vec2f) -> vec2f {
   if (!surfOn()) { return vec2f(0.0); }
   let s = surfaceHere(0, fuv);
+  surf0Normal = s.top.normal;
+  surf0Cached = true;
   let g = surfTrace(s, surfBandIor(s.top.ior, SURF_BANDS.y), surfOilIor(SURF_BANDS.y));
+  if (U.layerCount <= 1) { return g.xy; }
   let r = surfTrace(s, surfBandIor(s.top.ior, SURF_BANDS.x), surfOilIor(SURF_BANDS.x));
   let b = surfTrace(s, surfBandIor(s.top.ior, SURF_BANDS.z), surfOilIor(SURF_BANDS.z));
   let depth = U.backDz / SURF_DISH_M;
@@ -383,6 +389,7 @@ fn surfaceRays(fuv: vec2f) -> vec2f {
 // A layer's normal under Physical, the surface's own; the given one otherwise.
 fn surfaceNormal(layer: i32, uv: vec2f, given: vec3f) -> vec3f {
   if (!surfOn()) { return given; }
+  if (layer == 0 && surf0Cached) { return surf0Normal; }
   return surfaceAt(layer, uv).normal;
 }
 

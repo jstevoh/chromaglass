@@ -23,7 +23,7 @@ import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
-import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
+import { SPLIT_KERNELS, monomorph, perShare, splitSubTiled } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
@@ -571,7 +571,8 @@ fn mixGapAt(q: vec2i, n: i32, t: f32) -> f32 {
     .replace('  let m = here.rgb - d;',
       '  let m = select(here.rgb - d, vec3f((here.r * mixGapAt(p, n, A.a.y * sub[0]) - d.r) / mixGapAt(p, n, (A.a.y + 1.0) * sub[0]), here.g - d.g, here.b - d.b), A.a.z > 0.5);');
 }
-KERNELS.mixAdvectSub = mixVolumed(prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub'));
+void mixVolumed;
+// mixAdvectSub is defined directly as a shared-tile volume carry in CARRY_KERNELS.
 /*
   The oil's colour carried as the oil is (PLAN 38w-29): bodyAdvect with the
   oil's own limiter, superbee (mixAdvect's for the oil, and why), and none of
@@ -623,9 +624,9 @@ KERNELS.bodyAdvectSharpSub = heldOutflow(prebuiltFaces(thinFaced(substepped('bod
 */
 KERNELS.bodyAdvectSharpSubAir = airLiquid(KERNELS.bodyAdvectSharpSub, 'bodyAdvectSharpSubAir', 'A.a.x * sub[0]');
 // Both shares in one pass (PLAN 38w-33, wgsl/fluid/split.ts), in the same room.
-for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub']) {
+for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub'] as const) {
   KERNELS[`${name}Air`] = monomorph(airLiquid(KERNELS[name], `${name}Air`, 'A.a.x * sub[0]'), `${name}Air`);
-  KERNELS[name] = monomorph(KERNELS[name], name);
+  KERNELS[name] = splitSubTiled(name === 'bodyAdvectSplitSub');
 }
 
 // The maze's sixths read the step's kept faces and hold them as the planned carries do (PLAN 19ak-38d-2f, wgsl/fluid/held.ts).
@@ -671,12 +672,7 @@ function sharedOut(src: string, name: string, after: string, binding: number, sw
   if (!src.includes(after) || keys.some((k) => !src.includes(k)) || src.includes('psub')) throw new Error(`${name} cannot take the phase's plan: its bindings or its substep moved`);
   return src.replace(after, bound).replace(new RegExp(keys.map((k) => k.replaceAll('.', '\\.')).join('|'), 'g'), (m) => swap[m]);
 }
-KERNELS.phaseAdvectPlan = sharedOut(KERNELS.phaseAdvect, 'phaseAdvectPlan', '@group(0) @binding(10) var stand: texture_2d<f32>;', 11, {
-  'A.a.y': '(A.a.y * psub[0])', 'A.a.z': '((A.a.y + 1.0) * psub[0])', 'A.b.y': '(A.b.y * psub[0])',
-});
-KERNELS.phaseGridPlan = sharedOut(KERNELS.phaseGrid, 'phaseGridPlan', '@group(0) @binding(6) var stand: texture_2d<f32>;', 7, {
-  'A.a.x': '((A.a.x + 1.0) * psub[0])',
-});
+void sharedOut;
 /*
   The phase's substeps: the colour's plan (sub[1], odd), never fewer than
   A.a.x, never more than A.a.y; A.a.z the workgroups across the grid. One

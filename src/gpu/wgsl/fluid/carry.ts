@@ -8,8 +8,9 @@
  * the one table every pass is asked for by name.
  */
 
+import { HELD_WGSL } from './held';
 import { RIM_SIDE } from './oil';
-import { HEAD, PACKED, THIN_FACE, W } from './shared';
+import { HEAD, PACKED, PREBUILT_FACE, THIN_FACE, W } from './shared';
 
 /*
   The corner of a face's flux (PLAN 18a-8, 18c-8): what the flow across the
@@ -78,6 +79,19 @@ fn across(d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
   return 0.5 * ct * up;
 }
 `;
+
+// Shared lip guard for mixAdvect and mixAdvectSub (`lavaround.mjs` patches `lipSealed` once).
+const MIX_LIP = `${RIM_SIDE}
+fn lipSealed() -> bool {
+  if (A.a.x > 0.5) { return true; }
+  return false;
+}
+fn lipOpenCheck(a: vec2i, e: vec2i, c: f32, n: i32) -> i32 {
+  let ra = rimSide(a, f32(n));
+  if (ra == rimSide(a + e, f32(n))) { return 0; }
+  if (lipSealed()) { return 1; }
+  return select(0, 2, (c >= 0.0) != ra);
+}`;
 
 export const CARRY_KERNELS: Record<string, string> = {
   // Semi-Lagrangian advection. A.a.x is the displacement's sign and scale.
@@ -275,7 +289,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // oil's capillary force is as sharp at a drop's rim as the maze's.
 @group(0) @binding(5) var<storage, read> pr: array<f32>;
 ${PACKED}
-${RIM_SIDE}
+${MIX_LIP}
 fn mx(p: vec2i, n: i32) -> vec3f { return textureLoad(src, clamp(p, vec2i(0), vec2i(n - 1)), 0).rgb; }
 fn mm(a: vec3f, b: vec3f) -> vec3f {
   return select(vec3f(0.0), select(max(a, b), min(a, b), a > vec3f(0.0)), a * b > vec3f(0.0));
@@ -335,11 +349,10 @@ fn lim(a: vec3f, b: vec3f) -> vec3f { return vec3f(sb(a.x, b.x), mm(a, b).yz); }
 // sign c, and the dish's cell behind it is not above the trough's pressure
 // or is not the body's (under half oil: the interface's foot, 18g-12).
 fn lipHolds(a: vec2i, e: vec2i, c: f32, n: i32) -> bool {
-  let ra = rimSide(a, f32(n));
-  if (ra == rimSide(a + e, f32(n))) { return false; }
-  if (A.a.x > 0.5) { return true; }
-  let dish = select(a, a + e, ra);
-  return ((c >= 0.0) != ra) && (packedAt(dish.x, dish.y, n) <= 0.0 || mx(dish, n).r < 0.5);
+  let st = lipOpenCheck(a, e, c, n);
+  if (st != 2) { return st == 1; }
+  let dish = select(a, a + e, rimSide(a, f32(n)));
+  return packedAt(dish.x, dish.y, n) <= 0.0 || mx(dish, n).r < 0.5;
 }
 fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let b = a + e;
@@ -466,6 +479,238 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // PLAN 19ak-38d-2f), so the floor is only rounding.
   let out = max(textureLoad(src, p, 0) - d, vec4f(0.0));
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
+}`,
+
+  /*
+    3-channel (warm h*T+, cold h*T-, h) advection for carryHeat (47p-7c-2j),
+    keeping exact PREBUILT_FACE + HELD_WGSL math over .xyz via direct L1 texture
+    loads with zero workgroup barriers.
+  */
+  mixAdvectSub: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(6) var<storage, read> sub: array<f32>;
+@group(0) @binding(7) var sq: texture_2d<f32>;
+@group(0) @binding(8) var<storage, read> mob: array<f32>;
+@group(0) @binding(9) var<storage, read> mixGap: array<f32>;
+${PREBUILT_FACE}
+${MIX_LIP}
+var<workgroup> mSrc: array<vec4f, 144>;
+var<workgroup> mGap0: array<f32, 100>;
+var<workgroup> mGap1: array<f32, 100>;
+var<workgroup> mAny: atomic<u32>;
+var<workgroup> mFlag: u32;
+fn mIdx(q: vec2i, base: vec2i) -> i32 {
+  return clamp(q.y - base.y + 2, 0, 11) * 12 + clamp(q.x - base.x + 2, 0, 11);
+}
+fn gIdx(q: vec2i, base: vec2i) -> i32 {
+  return clamp(q.y - base.y + 1, 0, 9) * 10 + clamp(q.x - base.x + 1, 0, 9);
+}
+fn mm(a: vec3f, b: vec3f) -> vec3f {
+  return select(vec3f(0.0), select(max(a, b), min(a, b), a > vec3f(0.0)), a * b > vec3f(0.0));
+}
+fn sb(a: f32, b: f32) -> f32 {
+  if (a * b <= 0.0) { return 0.0; }
+  return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
+}
+fn lim(a: vec3f, b: vec3f) -> vec3f { return vec3f(sb(a.x, b.x), mm(a, b).yz); }
+fn lipHolds(a: vec2i, e: vec2i, c: f32, base: vec2i, n: i32) -> bool {
+  let st = lipOpenCheck(a, e, c, n);
+  if (st != 2) { return st == 1; }
+  let dish = select(a, a + e, rimSide(a, f32(n)));
+  return tfP(dish, n) <= 0.0 || mSrc[mIdx(dish, base)].r < 0.5;
+}
+fn flux(a: vec2i, e: vec2i, base: vec2i, t0: f32, vol: bool, n: i32) -> vec3f {
+  let b = a + e;
+  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec3f(0.0); }
+  let ve = thinFaceVel(a, e, n);
+  let c = clamp(ve * A.b.y * sub[0] * f32(n), -0.45, 0.45);
+  if (c == 0.0) { return vec3f(0.0); }
+  let va = mSrc[mIdx(a, base)].xyz;
+  let vb = mSrc[mIdx(b, base)].xyz;
+  var f: vec3f;
+  if (c >= 0.0) {
+    let s = lim(va - mSrc[mIdx(a - e, base)].xyz, vb - va);
+    f = c * (va + 0.5 * (1.0 - c) * s);
+  } else {
+    let s = lim(vb - va, mSrc[mIdx(b + e, base)].xyz - vb);
+    f = c * (vb - 0.5 * (1.0 + c) * s);
+  }
+  var rFlux = f.r;
+  if (vol) {
+    let ga = gIdx(a, base);
+    let gb = gIdx(b, base);
+    let hf0 = 0.5 * (mix(mGap0[ga], mGap1[ga], t0) + mix(mGap0[gb], mGap1[gb], t0));
+    let hf1 = 0.5 * (mGap1[ga] + mGap1[gb]);
+    let co = clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
+    var ro: f32;
+    if (co >= 0.0) {
+      let s = sb(va.r - mSrc[mIdx(a - e, base)].r, vb.r - va.r);
+      ro = va.r + 0.5 * (1.0 - co) * s;
+    } else {
+      let s = sb(vb.r - va.r, mSrc[mIdx(b + e, base)].r - vb.r);
+      ro = vb.r - 0.5 * (1.0 + co) * s;
+    }
+    rFlux = hf0 * co * ro;
+  }
+  return vec3f(select(rFlux, 0.0, lipHolds(a, e, c, base, n)), f.g, f.b);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = i32(S.n);
+  var anyM = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let mv = textureLoad(src, gp, 0);
+    mSrc[k] = mv;
+    if (mv.x != 0.0 || mv.y != 0.0 || mv.z != 0.0) { anyM = true; }
+  }
+  if (anyM) { atomicStore(&mAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { mFlag = atomicLoad(&mAny); }
+  if (workgroupUniformLoad(&mFlag) == 0u) {
+    if (inGrid(id)) {
+      let p = vec2i(id.xy);
+      textureStore(dst, p, vec4f(0.0, 0.0, 0.0, mSrc[mIdx(p, base)].a));
+    }
+    return;
+  }
+  let vol = A.a.z > 0.5;
+  if (vol) {
+    for (var k = tid; k < 100u; k += 64u) {
+      let lx = i32(k % 10u) - 1;
+      let ly = i32(k / 10u) - 1;
+      let qc = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+      mGap0[k] = max(mixGap[qc.x + qc.y * n], 0.004) / A.b.w;
+      mGap1[k] = max(textureLoad(sq, qc, 0).r, 0.004) / A.b.w;
+    }
+    workgroupBarrier();
+  }
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let t0 = A.a.y * sub[0];
+  let d = flux(p, vec2i(1, 0), base, t0, vol, n) - flux(p - vec2i(1, 0), vec2i(1, 0), base, t0, vol, n)
+        + flux(p, vec2i(0, 1), base, t0, vol, n) - flux(p - vec2i(0, 1), vec2i(0, 1), base, t0, vol, n);
+  let here = mSrc[mIdx(p, base)];
+  var m = here.rgb - d;
+  if (vol) {
+    let gi = gIdx(p, base);
+    let g0 = mix(mGap0[gi], mGap1[gi], t0);
+    let g1 = mix(mGap0[gi], mGap1[gi], (A.a.y + 1.0) * sub[0]);
+    m = vec3f((here.r * g0 - d.r) / g1, m.y, m.z);
+  }
+  let out = vec4f(m.r, max(m.g, 0.0), m.b, here.a);
+  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
+}`,
+
+  heatAdvectSub: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(6) var<storage, read> sub: array<f32>;
+@group(0) @binding(7) var sq: texture_2d<f32>;
+@group(0) @binding(8) var<storage, read> mob: array<f32>;
+${HELD_WGSL}
+var<workgroup> hSrc: array<vec3f, 144>;
+var<workgroup> hVel: array<vec2f, 100>;
+var<workgroup> hFlw: array<vec3f, 100>;
+var<workgroup> hFX: array<vec3f, 72>;
+var<workgroup> hFY: array<vec3f, 72>;
+var<workgroup> hAny: atomic<u32>;
+var<workgroup> hFlag: u32;
+fn mm3(a: vec3f, b: vec3f) -> vec3f {
+  let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
+  return select(vec3f(0.0), sign(a) * l, a * b > vec3f(0.0));
+}
+fn heldFaceTile(a: vec2i, b: vec2i, ia: i32, ib: i32, sa: i32, stepS: i32, isX: bool, k: f32, n: i32) -> vec3f {
+  if (a.x < 0 || a.y < 0 || b.x >= n || b.y >= n) { return vec3f(0.0); }
+  let ve = select(hFlw[ia].y, hFlw[ia].x, isX);
+  let c = clamp(ve * k, -0.45, 0.45);
+  if (c == 0.0) { return vec3f(0.0); }
+  let posC = c >= 0.0;
+  let sb = sa + stepS;
+  let qd = select(hSrc[sb], hSrc[sa], posC);
+  if (all(qd <= vec3f(0.0))) { return vec3f(0.0); }
+  let idon = select(ib, ia, posC);
+  let stepT = select(12, 1, isX);
+  let stepN = select(1, 12, isX);
+  let ct = clamp(select(hVel[idon].x, hVel[idon].y, isX) * k, -0.45, 0.45);
+  let va = hSrc[sa];
+  let vb = hSrc[sb];
+  var fd: vec3f;
+  if (posC) {
+    let s = mm3(va - hSrc[sa - stepT], vb - va);
+    let up = select(hSrc[sa + stepN] - va, va - hSrc[sa - stepN], ct >= 0.0);
+    fd = c * (va + 0.5 * (1.0 - c) * s - 0.5 * ct * up);
+  } else {
+    let s = mm3(vb - va, hSrc[sb + stepT] - vb);
+    let up = select(hSrc[sb + stepN] - vb, vb - hSrc[sb - stepN], ct >= 0.0);
+    fd = c * (vb - 0.5 * (1.0 + c) * s - 0.5 * ct * up);
+  }
+  let outS = hFlw[idon].z * k;
+  let cap = max(qd, vec3f(0.0)) * (abs(c) / max(max(outS, abs(c)), 1e-20));
+  return select(clamp(fd, -cap, vec3f(0.0)), clamp(fd, vec3f(0.0), cap), posC);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = i32(S.n);
+  var anyNZ = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let hv = textureLoad(src, gp, 0).xyz;
+    hSrc[k] = hv;
+    if (any(hv > vec3f(0.0))) { anyNZ = true; }
+  }
+  if (anyNZ) { atomicStore(&hAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { hFlag = atomicLoad(&hAny); }
+  if (workgroupUniformLoad(&hFlag) == 0u) {
+    if (inGrid(id)) { textureStore(dst, vec2i(id.xy), vec4f(0.0)); }
+    return;
+  }
+  for (var k = tid; k < 100u; k += 64u) {
+    let lx = i32(k % 10u) - 1;
+    let ly = i32(k / 10u) - 1;
+    let qc = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    hVel[k] = textureLoad(vel, qc, 0).xy;
+    let f = flow[qc.x + qc.y * n];
+    hFlw[k] = vec3f(f.x, f.y, f.w);
+  }
+  workgroupBarrier();
+  let kh = heldK(n);
+  for (var k = tid; k < 72u; k += 64u) {
+    let fx = i32(k % 9u) - 1;
+    let fy = i32(k / 9u);
+    let aE = base + vec2i(fx, fy);
+    let iaE = (fy + 1) * 10 + (fx + 1);
+    hFX[k] = heldFaceTile(aE, aE + vec2i(1, 0), iaE, iaE + 1, (fy + 2) * 12 + (fx + 2), 1, true, kh, n);
+
+    let nx = i32(k % 8u);
+    let ny = i32(k / 8u) - 1;
+    let aN = base + vec2i(nx, ny);
+    let iaN = (ny + 1) * 10 + (nx + 1);
+    hFY[k] = heldFaceTile(aN, aN + vec2i(0, 1), iaN, iaN + 10, (ny + 2) * 12 + (nx + 2), 12, false, kh, n);
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let lid = vec2i(local_id.xy);
+  let d = hFX[lid.y * 9 + lid.x + 1] - hFX[lid.y * 9 + lid.x]
+        + hFY[(lid.y + 1) * 8 + lid.x] - hFY[lid.y * 8 + lid.x];
+  let out = max(hSrc[(lid.y + 2) * 12 + (lid.x + 2)] - d, vec3f(0.0));
+  let ok = (bitcast<u32>(out.x) & 0x7f800000u) != 0x7f800000u
+        && (bitcast<u32>(out.y) & 0x7f800000u) != 0x7f800000u
+        && (bitcast<u32>(out.z) & 0x7f800000u) != 0x7f800000u;
+  textureStore(dst, p, select(vec4f(0.0), vec4f(out, 0.0), ok));
 }`,
 
   /*

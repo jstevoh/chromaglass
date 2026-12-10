@@ -183,6 +183,171 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 
 /*
+  Shared-memory tiled variant of splitSub for non-air steps (47p-7c-2j): loads
+  the 12x12 tile's water share, oil share, and velocity once into workgroup memory
+  so pure-water and pure-oil tiles early-skip the unused carry and active tiles
+  cut global rgba32float texture loads from ~50 per cell to ~4.5 per cell.
+*/
+export function splitSubTiled(first: boolean): string {
+  const waterLoad = first
+    ? 'let dv = max(textureLoad(src, gp, 0), vec4f(0.0)); wv = dv - clamp(ov, vec4f(0.0), dv);'
+    : 'wv = textureLoad(src, gp, 0);';
+  return `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(5) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(6) var<storage, read> sub: array<f32>;
+@group(0) @binding(7) var sq: texture_2d<f32>;
+@group(0) @binding(8) var<storage, read> mob: array<f32>;
+@group(0) @binding(9) var oil: texture_2d<f32>;
+@group(0) @binding(10) var dst2: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(11) var whole: texture_storage_2d<DYE_FORMAT, write>;
+${PREBUILT_FACE}
+${HELD_WGSL}
+var<workgroup> swSrc: array<vec4f, 144>;
+var<workgroup> soSrc: array<vec4f, 144>;
+var<workgroup> ssVel: array<vec2f, 144>;
+var<workgroup> stAny: atomic<u32>;
+var<workgroup> stFlag: u32;
+fn sIdx(q: vec2i, base: vec2i) -> i32 {
+  return clamp(q.y - base.y + 2, 0, 11) * 12 + clamp(q.x - base.x + 2, 0, 11);
+}
+fn mcSlopeT(a: vec4f, b: vec4f) -> vec4f {
+  let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
+  return select(vec4f(0.0), sign(a) * l, a * b > vec4f(0.0));
+}
+fn sb1T(a: f32, b: f32) -> f32 {
+  if (a * b <= 0.0) { return 0.0; }
+  return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
+}
+fn sbSlopeT(a: vec4f, b: vec4f) -> vec4f {
+  return vec4f(sb1T(a.x, b.x), sb1T(a.y, b.y), sb1T(a.z, b.z), sb1T(a.w, b.w));
+}
+fn courant(a: vec2i, e: vec2i, n: i32) -> f32 {
+  let b = a + e;
+  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return 0.0; }
+  let ve = thinFaceVel(a, e, n);
+  let k = A.b.y * sub[0] * f32(n);
+  return clamp(ve * k, -0.45, 0.45);
+}
+fn heldFaceW(a: vec2i, e: vec2i, c: f32, o: f32, base: vec2i, n: i32) -> vec4f {
+  if (c == 0.0) { return vec4f(0.0); }
+  let b = a + e;
+  let side = vec2i(e.y, e.x);
+  let k = A.b.y * sub[0] * f32(n);
+  let ia = sIdx(a, base);
+  let ib = sIdx(b, base);
+  let va = swSrc[ia];
+  let vb = swSrc[ib];
+  var f: vec4f;
+  var d: vec2i;
+  var qd: vec4f;
+  if (c >= 0.0) {
+    d = a; qd = va;
+    let s = mcSlopeT(va - swSrc[sIdx(a - e, base)], vb - va);
+    let ct = clamp(dot(ssVel[ia], vec2f(side)) * k, -0.45, 0.45);
+    let up = select(swSrc[sIdx(a + side, base)] - va, va - swSrc[sIdx(a - side, base)], ct >= 0.0);
+    f = c * (va + 0.5 * (1.0 - c) * s - 0.5 * ct * up);
+  } else {
+    d = b; qd = vb;
+    let s = mcSlopeT(vb - va, swSrc[sIdx(b + e, base)] - vb);
+    let ct = clamp(dot(ssVel[ib], vec2f(side)) * k, -0.45, 0.45);
+    let up = select(swSrc[sIdx(b + side, base)] - vb, vb - swSrc[sIdx(b - side, base)], ct >= 0.0);
+    f = c * (vb - 0.5 * (1.0 + c) * s - 0.5 * ct * up);
+  }
+  return heldTo(f, qd, c, o);
+}
+fn heldFaceO(a: vec2i, e: vec2i, c: f32, o: f32, base: vec2i) -> vec4f {
+  if (c == 0.0) { return vec4f(0.0); }
+  let b = a + e;
+  let ia = sIdx(a, base);
+  let ib = sIdx(b, base);
+  let va = soSrc[ia];
+  let vb = soSrc[ib];
+  var f: vec4f;
+  var qd: vec4f;
+  if (c >= 0.0) {
+    qd = va;
+    let s = sbSlopeT(va - soSrc[sIdx(a - e, base)], vb - va);
+    f = c * (va + 0.5 * (1.0 - c) * s);
+  } else {
+    qd = vb;
+    let s = sbSlopeT(vb - va, soSrc[sIdx(b + e, base)] - vb);
+    f = c * (vb - 0.5 * (1.0 + c) * s);
+  }
+  return heldTo(f, qd, c, o);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = i32(S.n);
+  var anyBits = 0u;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+    let ov = textureLoad(oil, gp, 0);
+    var wv: vec4f;
+    ${waterLoad}
+    swSrc[k] = wv;
+    soSrc[k] = ov;
+    if (wv.x != 0.0 || wv.y != 0.0 || wv.z != 0.0 || wv.w != 0.0) { anyBits |= 1u; }
+    if (ov.x != 0.0 || ov.y != 0.0 || ov.z != 0.0 || ov.w != 0.0) { anyBits |= 2u; }
+  }
+  if (anyBits != 0u) { atomicOr(&stAny, anyBits); }
+  workgroupBarrier();
+  if (tid == 0u) { stFlag = atomicLoad(&stAny); }
+  let flags = workgroupUniformLoad(&stFlag);
+  if (flags == 0u) {
+    if (inGrid(id)) {
+      let p = vec2i(id.xy);
+      textureStore(dst, p, vec4f(0.0));
+      textureStore(dst2, p, vec4f(0.0));
+    }
+    return;
+  }
+  if ((flags & 1u) != 0u) {
+    for (var k = tid; k < 144u; k += 64u) {
+      let lx = i32(k % 12u) - 2;
+      let ly = i32(k / 12u) - 2;
+      let gp = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
+      ssVel[k] = textureLoad(vel, gp, 0).xy;
+    }
+    workgroupBarrier();
+  }
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let x = vec2i(1, 0);
+  let y = vec2i(0, 1);
+  let ce = courant(p, x, n);
+  let cw = courant(p - x, x, n);
+  let cn = courant(p, y, n);
+  let cs = courant(p - y, y, n);
+  let oe = donorOut(p, x, ce, n);
+  let ow = donorOut(p - x, x, cw, n);
+  let on = donorOut(p, y, cn, n);
+  let os = donorOut(p - y, y, cs, n);
+  var w = vec4f(0.0);
+  if ((flags & 1u) != 0u) {
+    let dw = heldFaceW(p, x, ce, oe, base, n) - heldFaceW(p - x, x, cw, ow, base, n)
+           + heldFaceW(p, y, cn, on, base, n) - heldFaceW(p - y, y, cs, os, base, n);
+    let outW = max(swSrc[sIdx(p, base)] - dw, vec4f(0.0));
+    w = select(vec4f(0.0), outW, finite4(outW));
+  }
+  var o = vec4f(0.0);
+  if ((flags & 2u) != 0u) {
+    let do_ = heldFaceO(p, x, ce, oe, base) - heldFaceO(p - x, x, cw, ow, base)
+            + heldFaceO(p, y, cn, on, base) - heldFaceO(p - y, y, cs, os, base);
+    let outO = max(soSrc[sIdx(p, base)] - do_, vec4f(0.0));
+    o = select(vec4f(0.0), outO, finite4(outO));
+  }
+  textureStore(dst, p, w);
+  textureStore(dst2, p, o);
+}`;
+}
+
+/*
   On the old plate (Thin Gap off), in one step through bodyAdvect's own
   faces (the cells' velocities and the packed pressure's Rhie–Chow term),
   neither share with the corner, as there. Bound as runPressed2 binds: the

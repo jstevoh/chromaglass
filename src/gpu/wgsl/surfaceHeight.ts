@@ -98,7 +98,7 @@ fn faceC(a: vec2i, e: vec2i, n: i32) -> f32 {
 
 fn flux(a: vec2i, e: vec2i, c: f32, n: i32) -> f32 {
   let b = a + e;
-  if (a.x < 0 || a.y < 0 || a.x >= n || a.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
+  if (c == 0.0 || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n || b.x < 0 || b.y < 0 || b.x >= n || b.y >= n) { return 0.0; }
   let ha = hAt(a, n);
   let hb = hAt(b, n);
   if (c >= 0.0) {
@@ -292,21 +292,33 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let rhoG = prC.z;
   let sc = U.dt / dx2;
 
-  var mE = 0.0; var pE = 0.0;
-  var mW = 0.0; var pW = 0.0;
-  var mN = 0.0; var pN = 0.0;
-  var mS = 0.0; var pS = 0.0;
-  if (i + 1 < n) { mE = sc * faceM(Mc, prop[c + 1].x); pE = state[c + 1].y; }
-  if (i - 1 >= 0) { mW = sc * faceM(Mc, prop[c - 1].x); pW = state[c - 1].y; }
-  if (j + 1 < n) { mN = sc * faceM(Mc, prop[c + n].x); pN = state[c + n].y; }
-  if (j - 1 >= 0) { mS = sc * faceM(Mc, prop[c - n].x); pS = state[c - n].y; }
-
-  let hE = state[j * n + min(i + 1, n - 1)].x;
-  let hW = state[j * n + max(i - 1, 0)].x;
-  let hN = state[min(j + 1, n - 1) * n + i].x;
-  let hS = state[max(j - 1, 0) * n + i].x;
-
   let rhs = state[c];
+  var mE = 0.0; var pE = 0.0; var hE = rhs.x;
+  var mW = 0.0; var pW = 0.0; var hW = rhs.x;
+  var mN = 0.0; var pN = 0.0; var hN = rhs.x;
+  var mS = 0.0; var pS = 0.0; var hS = rhs.x;
+  let posM = Mc > 0.0;
+  if (i + 1 < n) {
+    let sE = state[c + 1];
+    hE = sE.x;
+    if (posM) { mE = sc * faceM(Mc, prop[c + 1].x); pE = sE.y; }
+  }
+  if (i - 1 >= 0) {
+    let sW = state[c - 1];
+    hW = sW.x;
+    if (posM) { mW = sc * faceM(Mc, prop[c - 1].x); pW = sW.y; }
+  }
+  if (j + 1 < n) {
+    let sN = state[c + n];
+    hN = sN.x;
+    if (posM) { mN = sc * faceM(Mc, prop[c + n].x); pN = sN.y; }
+  }
+  if (j - 1 >= 0) {
+    let sS = state[c - n];
+    hS = sS.x;
+    if (posM) { mS = sc * faceM(Mc, prop[c - n].x); pS = sS.y; }
+  }
+
   let sumM = mE + mW + mN + mS;
   let b1 = rhs.z + mE * pE + mW * pW + mN * pN + mS * pS;
   let b2 = rhs.w + sx * (hE + hW + hN + hS);
@@ -347,14 +359,28 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         let sx = pf.y / dx2;
         let rhoG = pf.z;
         var divMp = 0.0;
-        if (i + 1 < nf) { divMp += sc * faceM(Mc, fineProp[c + 1].x) * (fineState[c + 1].y - sf.y); }
-        if (i - 1 >= 0) { divMp += sc * faceM(Mc, fineProp[c - 1].x) * (fineState[c - 1].y - sf.y); }
-        if (j + 1 < nf) { divMp += sc * faceM(Mc, fineProp[c + nf].x) * (fineState[c + nf].y - sf.y); }
-        if (j - 1 >= 0) { divMp += sc * faceM(Mc, fineProp[c - nf].x) * (fineState[c - nf].y - sf.y); }
-        let hE = fineState[j * nf + min(i + 1, nf - 1)].x;
-        let hW = fineState[j * nf + max(i - 1, 0)].x;
-        let hN = fineState[min(j + 1, nf - 1) * nf + i].x;
-        let hS = fineState[max(j - 1, 0) * nf + i].x;
+        var hE = sf.x; var hW = sf.x; var hN = sf.x; var hS = sf.x;
+        let posM = Mc > 0.0;
+        if (i + 1 < nf) {
+          let sE = fineState[c + 1];
+          hE = sE.x;
+          if (posM) { divMp += sc * faceM(Mc, fineProp[c + 1].x) * (sE.y - sf.y); }
+        }
+        if (i - 1 >= 0) {
+          let sW = fineState[c - 1];
+          hW = sW.x;
+          if (posM) { divMp += sc * faceM(Mc, fineProp[c - 1].x) * (sW.y - sf.y); }
+        }
+        if (j + 1 < nf) {
+          let sN = fineState[c + nf];
+          hN = sN.x;
+          if (posM) { divMp += sc * faceM(Mc, fineProp[c + nf].x) * (sN.y - sf.y); }
+        }
+        if (j - 1 >= 0) {
+          let sS = fineState[c - nf];
+          hS = sS.x;
+          if (posM) { divMp += sc * faceM(Mc, fineProp[c - nf].x) * (sS.y - sf.y); }
+        }
         sumRh += sf.z - (sf.x - divMp);
         sumRp += sf.w - ((4.0 * sx + rhoG) * sf.x - sx * (hE + hW + hN + hS) - sf.y);
       }

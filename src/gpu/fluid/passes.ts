@@ -273,7 +273,7 @@ export class FluidPasses extends FluidFields {
    * indirectly, so one not needed runs no workgroups and the phase ends in
    * the read field whatever the count.
    */
-  protected runPhasePlanned(pass: GPUComputePassEncoder, least: number, disp: number, stand: GPUTexture): void {
+  protected runPhasePlanned(pass: GPUComputePassEncoder, least: number, disp: number, stand: GPUTexture, standOn: boolean): void {
     const plan = this.pipeline('phasePlan', R32);
     const adv = this.pipeline('phaseAdvectPlan', this.phase.write.format);
     const grid = this.pipeline('phaseGridPlan', this.phase.write.format);
@@ -290,25 +290,39 @@ export class FluidPasses extends FluidFields {
     pass.dispatchWorkgroups(1);
     const gap = this.ensurePhaseGap();
     const faces = this.ensurePhaseFaces();
+    const prep = this.ensurePhasePrep();
+    const box = this.ensurePhaseBox();
+    const boxPipe = standOn ? this.pipeline('phaseBoxSum', R32) : null;
     const there = this.phase.read, back = this.phase.write, ride = this.phaseVel();
-    this.hsRun(pass, 'phaseFaces', `phaseFaces:${this.squeeze.read.label}:${ride.label}`, this.arg('phase faces', [0, 0, 0, REST_GAP]),
-      [ride, this.hsFlow!, this.squeeze.read, this.hsMob!, faces]);
+    this.hsRun(pass, 'phaseFaces', `phaseFaces:${this.squeeze.read.label}:${ride.label}:${stand.label}`, this.arg('phase faces', [0, 0, 0, REST_GAP]),
+      [ride, this.hsFlow!, this.squeeze.read, this.hsMob!, faces, gap, stand, prep]);
     for (let j = 0; j < CARRY_SUBSTEPS; j++) {
-      const a = this.arg(this.nameOf('phase advect plan ', j), [1, j, 0, REST_GAP, 0, disp, 1, 0]);
-      const ka = `phaseAdvectPlan:${there.label}:${this.squeeze.read.label}:${a.label}:${stand.label}:${ride.label}`;
+      if (boxPipe) {
+        const kb = `phaseBoxSum:${there.label}`;
+        let gb = this.groups.get(kb);
+        if (!gb) {
+          gb = bindGroup(this.device, boxPipe, [this.sim, this.arg('none', [0, 0, 0, 0]), there, faces, box]);
+          this.groups.set(kb, gb);
+        }
+        pass.setPipeline(boxPipe);
+        pass.setBindGroup(0, gb);
+        pass.dispatchWorkgroupsIndirect(this.phaseInd!, 12 * j);
+      }
+      const a = this.arg(this.nameOf('phase advect plan ', j), [1, j, 0, REST_GAP, boxPipe ? 1 : 0, disp, 1, 0]);
+      const ka = `phaseAdvectPlan:${there.label}:${a.label}`;
       let ga = this.groups.get(ka);
       if (!ga) {
-        ga = bindGroup(this.device, adv, [this.sim, a, there, ride, back, this.press, this.squeeze.read, gap, faces, this.hsMob!, stand, this.phaseSub!]);
+        ga = bindGroup(this.device, adv, [this.sim, a, there, back, faces, prep, box, this.phaseSub!]);
         this.groups.set(ka, ga);
       }
       pass.setPipeline(adv);
       pass.setBindGroup(0, ga);
       pass.dispatchWorkgroupsIndirect(this.phaseInd!, 12 * j);
       const g = this.arg4(this.nameOf('phase grid plan ', j), j);
-      const kg = `phaseGridPlan:${back.label}:${this.squeeze.read.label}:${g.label}:${stand.label}`;
+      const kg = `phaseGridPlan:${back.label}:${g.label}`;
       let gg = this.groups.get(kg);
       if (!gg) {
-        gg = bindGroup(this.device, grid, [this.sim, g, back, there, this.squeeze.read, gap, stand, this.phaseSub!]);
+        gg = bindGroup(this.device, grid, [this.sim, g, back, there, prep, this.phaseSub!]);
         this.groups.set(kg, gg);
       }
       pass.setPipeline(grid);
@@ -750,7 +764,7 @@ export class FluidPasses extends FluidFields {
     this.hsRun(pass, 'heatPack', `heatPack:${v.read.label}:${h.write.label}:${this.squeeze.read.label}`, this.arg('heat pack', [REST_GAP, 0, 0, 0]), [v.read, this.squeeze.read, h.write]);
     h.swap();
     // With the colour's air arguments: a bubble pushes the heat out of its core with the liquid.
-    this.carrySubsteps(pass, 'bodyAdvect', h, this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, argsAt);
+    this.carrySubsteps(pass, 'heatAdvect', h, this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, argsAt);
     this.hsRun(pass, 'heatPack', `heatUnpack:${v.read.label}:${h.read.label}`, this.arg('heat unpack', [REST_GAP, 1, 0, 0]), [v.read, h.read, v.write]);
     v.swap();
   }
@@ -1139,7 +1153,7 @@ export class FluidPasses extends FluidFields {
    * indirectly so one this step does not need runs no workgroups. The field
    * ends swapped once, as a single carry leaves it.
    */
-  protected carrySubsteps(pass: GPUComputePassEncoder, name: 'bodyAdvect' | 'bodyAdvectSharp' | 'bodyAdvectSplit' | 'mixAdvect', field: PingPong, args: GPUBuffer, also?: PingPong, argsAt?: GPUBuffer[]): void {
+  protected carrySubsteps(pass: GPUComputePassEncoder, name: 'bodyAdvect' | 'bodyAdvectSharp' | 'bodyAdvectSplit' | 'mixAdvect' | 'heatAdvect', field: PingPong, args: GPUBuffer, also?: PingPong, argsAt?: GPUBuffer[]): void {
     /*
       With `also`, two fields through the same faces in one pass: the
       species (always rgba32float) on bodyAdvect's pair, or, for
@@ -1158,7 +1172,7 @@ export class FluidPasses extends FluidFields {
       airArgs; airLiquid in wgsl/fluid.ts, PLAN 15g-8b), in their Air kernels;
       until one is built, the plain carry, which keeps every amount too.
     */
-    const airPipe = argsAt && name !== 'mixAdvect' ? this.pipeline(`${kernelName}Air`, field.format) : null;
+    const airPipe = argsAt && name !== 'mixAdvect' ? this.pipeline(name === 'heatAdvect' ? 'bodyAdvectSubAir' : `${kernelName}Air`, field.format) : null;
     const pipe = airPipe ?? this.pipeline(kernelName, field.format);
     if (!pipe) return;
     const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;

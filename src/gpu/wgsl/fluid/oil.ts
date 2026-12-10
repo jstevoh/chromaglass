@@ -32,7 +32,9 @@ import { HEAD, W } from './shared';
 */
 export const RIM_SIDE = /* wgsl */ `
 fn rimSide(p: vec2i, n: f32) -> bool {
-  return S.thinGap > 0.5 && length((vec2f(p) + 0.5) / n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
+  if (S.thinGap <= 0.5) { return false; }
+  let d = (vec2f(p) + 0.5) / n - vec2f(0.5);
+  return dot(d, d) >= ${(OPEN_RIM * OPEN_RIM).toFixed(8)};
 }`;
 
 export const OIL_KERNELS: Record<string, string> = {
@@ -228,6 +230,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var mixT: texture_2d<f32>;
 @group(0) @binding(5) var reachT: texture_2d<f32>;
 @group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(7) var dstOil: texture_storage_2d<DYE_FORMAT, write>;
 fn reach(p: vec2i) -> f32 { return textureLoad(reachT, clampP(p, S.n), 0).r; }
 struct Share { w: vec4f, o: vec4f, f: f32 };
 fn share(p: vec2i) -> Share {
@@ -347,8 +350,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     w += toWater - toOil;
     o += toOil - toWater;
   }
-  let out = select(w + o, o, A.a.w > 0.5);
-  textureStore(dst, p, select(vec4f(0.0), max(out, vec4f(0.0)), finite4(out)));
+  let wholeOut = w + o;
+  textureStore(dst, p, select(vec4f(0.0), max(wholeOut, vec4f(0.0)), finite4(wholeOut)));
+  textureStore(dstOil, p, select(vec4f(0.0), max(o, vec4f(0.0)), finite4(o)));
 }`,
 
   /*
@@ -458,35 +462,60 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
 fn mm4(p: vec2i, n: f32) -> vec4f { return textureLoad(src, clampP(p, n), 0); }
 ${RIM_SIDE}
-fn bad(p: vec2i, n: i32) -> vec2f {
-  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0, 0.0); }
-  let c = textureLoad(src, p, 0).r;
-  return vec2f(max(c - 1.0, 0.0) + min(c, 0.0), 1.0);
-}
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
-// Not across the open rim (RIM_SIDE): the share is the oil's own packing, not a flow.
-fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
-  return select(pair(a, bad(p + e, n)), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
+var<workgroup> uR: array<f32, 100>;
+var<workgroup> uAny: atomic<u32>;
+var<workgroup> uFlag: u32;
+fn pairTile(a: f32, p: vec2i, lid: vec2i, e: vec2i, ni: i32, nf: f32, hr: bool) -> f32 {
+  let q = p + e;
+  if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni || hr != rimSide(q, nf)) { return 0.0; }
+  let c = uR[(lid.y + 1 + e.y) * 10 + (lid.x + 1 + e.x)];
+  let b = max(c - 1.0, 0.0) + min(c, 0.0);
+  return 0.24 * (a - b);
 }
 // A neighbour across the open rim reads as this cell: no flux through that face (RIM_SIDE).
-fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
-  return select(mm4(p + e, n), m, rimSide(p, n) != rimSide(clampP(p + e, n), n));
+fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f, hr: bool) -> vec4f {
+  return select(mm4(p + e, n), m, hr != rimSide(clampP(p + e, n), n));
 }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let n = S.n;
-  let m = mm4(p, n);
+  let ni = i32(n);
   if (A.b.z > 0.5) {
-    let ni = i32(n);
+    let tid = local_id.y * 8u + local_id.x;
+    let base = vec2i(wg_id.xy) * 8;
+    var anyBad = false;
+    for (var k = tid; k < 100u; k += 64u) {
+      let lx = i32(k % 10u) - 1;
+      let ly = i32(k / 10u) - 1;
+      let qc = clampP(base + vec2i(lx, ly), n);
+      let c = textureLoad(src, qc, 0).r;
+      uR[k] = c;
+      if (c < 0.0 || c > 1.0) { anyBad = true; }
+    }
+    if (anyBad) { atomicStore(&uAny, 1u); }
+    workgroupBarrier();
+    if (tid == 0u) { uFlag = atomicLoad(&uAny); }
+    let flag = workgroupUniformLoad(&uFlag);
+    if (!inGrid(id)) { return; }
+    let p = vec2i(id.xy);
+    let m = mm4(p, n);
+    if (flag == 0u) {
+      textureStore(dst, p, select(vec4f(0.0), m, finite4(m)));
+      return;
+    }
+    let lid = vec2i(local_id.xy);
+    let hr = rimSide(p, n);
     let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
-    let out = pairN(e, p, vec2i(1, 0), ni) + pairN(e, p, vec2i(-1, 0), ni)
-            + pairN(e, p, vec2i(0, 1), ni) + pairN(e, p, vec2i(0, -1), ni);
+    let out = pairTile(e, p, lid, vec2i(1, 0), ni, n, hr) + pairTile(e, p, lid, vec2i(-1, 0), ni, n, hr)
+            + pairTile(e, p, lid, vec2i(0, 1), ni, n, hr) + pairTile(e, p, lid, vec2i(0, -1), ni, n, hr);
     let outVal = vec4f(m.r - out, m.gba);
     textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
     return;
   }
-  let lap = mmN(p, vec2i(1, 0), n, m) + mmN(p, vec2i(-1, 0), n, m) + mmN(p, vec2i(0, 1), n, m) + mmN(p, vec2i(0, -1), n, m) - 4.0 * m;
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let m = mm4(p, n);
+  let hr = rimSide(p, n);
+  let lap = mmN(p, vec2i(1, 0), n, m, hr) + mmN(p, vec2i(-1, 0), n, m, hr) + mmN(p, vec2i(0, 1), n, m, hr) + mmN(p, vec2i(0, -1), n, m, hr) - 4.0 * m;
   // Not clamped to 0..1: Cahn–Hilliard overshoots a little either side of an
   // interface and its own double well brings it back, where a clamp would
   // make or destroy oil every step (measured: the oil swung ±30%). The band

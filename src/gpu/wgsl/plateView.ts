@@ -19,24 +19,25 @@ export const VIEW_PROPS_WGSL = /* wgsl */ `
 // Clear carrier wetness (PLAN RM-F): 1×1 blank when the whole plate is wet, else r ∈ [0, 1] per cell (0 bare dry glass).
 @group(0) @binding(8) var wetSrc: texture_2d<f32>;
 var<private> viewWet: f32 = 1.0;
+var<private> dWetDims: vec2u;
+var<private> dHasWet: bool = false;
+var<private> dViewDims: vec2u;
+var<private> dHasView: bool = false;
 
 fn viewProps(uv: vec2f) -> vec3f {
-  let wDims = textureDimensions(wetSrc);
-  let hasWet = wDims.x > 1u;
-  if (hasWet) {
-    let wCoord = clamp(vec2i(uv * vec2f(wDims)), vec2i(0), vec2i(wDims) - 1);
+  if (dHasWet) {
+    let wCoord = clamp(vec2i(uv * vec2f(dWetDims)), vec2i(0), vec2i(dWetDims) - 1);
     viewWet = clamp(textureLoad(wetSrc, wCoord, 0).r, 0.0, 1.0);
   } else {
     viewWet = 1.0;
   }
-  let dims = textureDimensions(viewSrc);
-  if (dims.x <= 1u) { return vec3f(0.0, 0.03, select(0.0, 2.0, hasWet)); }
-  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
+  if (!dHasView) { return vec3f(0.0, 0.03, select(0.0, 2.0, dHasWet)); }
+  let coord = clamp(vec2i(uv * vec2f(dViewDims)), vec2i(0), vec2i(dViewDims) - 1);
   let q = textureLoad(viewSrc, coord, 0);
   let oil = unpack2x16unorm(q.x).y;
   let gap = unpack2x16unorm(q.w).x * 0.06;
   let film = f32(q.w >> 24u) / 255.0;
-  return vec3f(oil, gap, film + select(0.0, 2.0, hasWet));
+  return vec3f(oil, gap, film + select(0.0, 2.0, dHasWet));
 }
 `;
 

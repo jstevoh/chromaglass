@@ -83,26 +83,28 @@ fn dyeDn(t: vec4f) -> f32 {
   which at a high boost draws the flower again; and one set of reads for
   both keeps the derive pass's cost where it was.
 */
+var<private> dCellA: vec2f;
+var<private> dCellSide: f32;
+var<private> dCellInvN2: f32;
+var<private> dSpDims: vec2u;
+var<private> dHasSp: bool = false;
+var<private> dHasVel: bool = false;
+
 fn cellDye(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, c: vec2f, hasAir: bool) -> vec2f {
-  let dims = vec2f(textureDimensions(t));
-  let s = dims.x / U.logicalGrid;
-  let a = (s / 3.0) / dims;
-  let side = cellSide(s);
   var acc = vec2f(0.0);
   for (var j = -1; j <= 1; j++) {
-    let wj = select(side, 1.0, j == 0);
+    let wj = select(dCellSide, 1.0, j == 0);
     for (var i = -1; i <= 1; i++) {
-      let wi = select(side, 1.0, i == 0);
+      let wi = select(dCellSide, 1.0, i == 0);
       if (wi * wj == 0.0) { continue; }
-      let q = uv + vec2f(f32(i), f32(j)) * a;
+      let q = uv + vec2f(f32(i), f32(j)) * dCellA;
       let r = tex2(t, q);
       var v = vec2f(decodeDensity(r.a), dyeDn(r));
       if (hasAir) { v = mix(v, c, airShare(tex2(air, q).r)); }
       acc += (wi * wj) * v;
     }
   }
-  let n = 1.0 + 2.0 * side;
-  return acc / (n * n);
+  return acc * dCellInvN2;
 }
 
 /*
@@ -112,9 +114,8 @@ fn cellDye(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, c: vec2f, hasAir
   rise is a − r·n_clear.
 */
 fn pouredDn(uv: vec2f) -> f32 {
-  let dims = textureDimensions(speciesSrc);
-  if (dims.x <= 1u) { return 0.0; }
-  let coord = clamp(vec2i(uv * vec2f(dims)), vec2i(0), vec2i(dims) - 1);
+  if (!dHasSp) { return 0.0; }
+  let coord = clamp(vec2i(uv * vec2f(dSpDims)), vec2i(0), vec2i(dSpDims) - 1);
   let sp = textureLoad(speciesSrc, coord, 0);
   return sp.a - sp.r * N_CLEAR;
 }
@@ -126,7 +127,7 @@ const HEAT_DN_WATER: f32 = -1.0e-4;
 const HEAT_DN_OIL: f32 = -3.6e-4;
 
 fn tempDn(uv: vec2f, v: vec3f) -> f32 {
-  if (textureDimensions(velSrc).x <= 1u) { return 0.0; }
+  if (!dHasVel) { return 0.0; }
   let t = clamp(tex2(velSrc, uv).z, -50.0, 150.0);
   return t * mix(HEAT_DN_WATER, HEAT_DN_OIL, clamp(v.x + v.z, 0.0, 1.0));
 }

@@ -427,24 +427,83 @@ export const CAPILLARY_KERNELS: Record<string, string> = {
 @group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(src, clampP(p, n), 0).r; }
 ${RIM_SIDE}
-// ∇c·n = 0 at the open rim (RIM_SIDE in oil.ts says why): a neighbour across it reads as this cell.
-fn ccN(p: vec2i, e: vec2i, n: f32, c: f32) -> f32 {
-  return select(cc(p + e, n), c, rimSide(p, n) != rimSide(clampP(p + e, n), n));
+var<workgroup> mmC: array<f32, 400>;
+var<workgroup> mmBits: atomic<u32>;
+var<workgroup> mmFlag: u32;
+fn filmReachTile(lid: vec2i, e: vec2i) -> f32 {
+  let diag = e.x != 0 && e.y != 0;
+  var m = 0.0;
+  for (var k = 1; k <= ${FILM_REACH}; k++) {
+    let w = select(FILM_AX[k - 1], FILM_DG[k - 1], diag);
+    if (w <= 0.0) { break; }
+    let q = lid + e * k;
+    let c = mmC[(q.y + 6) * 20 + (q.x + 6)];
+    if (c > 0.55) {
+      m = max(m, smoothstep(0.55, 0.9, c) * w);
+      if (c >= 0.9) { break; }
+    }
+  }
+  return m;
 }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+fn filmSqueezeTile(lid: vec2i) -> f32 {
+  let r0p = filmReachTile(lid, vec2i(1, 0));
+  var s = select(0.0, min(r0p, filmReachTile(lid, vec2i(-1, 0))), r0p > 0.0);
+  let r1p = filmReachTile(lid, vec2i(0, 1));
+  if (r1p > s) { s = max(s, min(r1p, filmReachTile(lid, vec2i(0, -1)))); }
+  let r2p = filmReachTile(lid, vec2i(1, 1));
+  if (r2p > s) { s = max(s, min(r2p, filmReachTile(lid, vec2i(-1, -1)))); }
+  let r3p = filmReachTile(lid, vec2i(1, -1));
+  if (r3p > s) { s = max(s, min(r3p, filmReachTile(lid, vec2i(-1, 1)))); }
+  return s;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
+  let tid = local_id.y * 8u + local_id.x;
+  let base = vec2i(wg_id.xy) * 8;
+  let n = S.n;
+  var bits = 0u;
+  for (var k = tid; k < 400u; k += 64u) {
+    let lx = i32(k % 20u) - 6;
+    let ly = i32(k / 20u) - 6;
+    let c = cc(base + vec2i(lx, ly), n);
+    mmC[k] = c;
+    if (lx >= -1 && lx <= 8 && ly >= -1 && ly <= 8) {
+      if (c != 0.0) { bits |= 1u; }
+      if (c != 1.0) { bits |= 2u; }
+    }
+    if (c > 0.55) { bits |= 4u; }
+  }
+  if (bits != 0u) { atomicOr(&mmBits, bits); }
+  workgroupBarrier();
+  if (tid == 0u) { mmFlag = atomicLoad(&mmBits); }
+  let flag = workgroupUniformLoad(&mmFlag);
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let n = S.n;
   let m = textureLoad(src, p, 0);
+  let i3 = flag & 3u;
+  if (i3 == 1u || (i3 == 2u && (flag & 4u) == 0u)) {
+    let outVal = vec4f(m.rgb, 0.0);
+    textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
+    return;
+  }
   let c = m.r;
-  let lap = ccN(p, vec2i(1, 0), n, c) + ccN(p, vec2i(-1, 0), n, c) + ccN(p, vec2i(0, 1), n, c) + ccN(p, vec2i(0, -1), n, c) - 4.0 * c;
+  let lid = vec2i(local_id.xy);
+  let i20 = (lid.y + 6) * 20 + (lid.x + 6);
+  let hr = rimSide(p, n);
+  let lap = select(mmC[i20 + 1], c, hr != rimSide(clampP(p + vec2i(1, 0), n), n))
+          + select(mmC[i20 - 1], c, hr != rimSide(clampP(p - vec2i(1, 0), n), n))
+          + select(mmC[i20 + 20], c, hr != rimSide(clampP(p + vec2i(0, 1), n), n))
+          + select(mmC[i20 - 20], c, hr != rimSide(clampP(p - vec2i(0, 1), n), n))
+          - 4.0 * c;
   // The deep quench's slope (above): y the share of the other liquid, the wall then the slope to half full.
   let y = min(c, 1.0 - c);
   let well = select((${(OIL_WELL / OIL_SPINODAL).toFixed(4)}) * y, ${OIL_WELL.toFixed(4)} * (0.5 - y) / ${(0.5 - OIL_SPINODAL).toFixed(4)}, y > ${OIL_SPINODAL.toFixed(4)});
   var mu = select(well, -well, c > 0.5) - lap;
   // In the water only: an edge cell on the oil's side sees its own oil
   // both ways along the edge's tangent, and is not in a film.
-  if (A.a.x > 0.0 && c < 0.5) { mu += A.a.x * filmDrainFactor(drainT, p) * filmSqueeze(p, n) * (1.0 - smoothstep(0.15, 0.5, c)); }
+  if (A.a.x > 0.0 && c < 0.5 && (flag & 4u) != 0u) {
+    let fs = filmSqueezeTile(lid);
+    if (fs > 0.0) { mu += A.a.x * filmDrainFactor(drainT, p) * fs * (1.0 - smoothstep(0.15, 0.5, c)); }
+  }
   let outVal = vec4f(m.rgb, mu);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
 }`,

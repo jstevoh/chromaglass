@@ -53,8 +53,9 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           antialiasing.
         */
         let cell = 1.0 / f32(textureDimensions(view0).x);
-        let pE = viewAt(fuvBase + vec2f(cell, 0.0)).phase; let pW = viewAt(fuvBase - vec2f(cell, 0.0)).phase;
-        let pN = viewAt(fuvBase + vec2f(0.0, cell)).phase; let pS = viewAt(fuvBase - vec2f(0.0, cell)).phase;
+        let pCross = viewPhaseCross(fuvBase);
+        let pE = pCross.x; let pW = pCross.y;
+        let pN = pCross.z; let pS = pCross.w;
         /*
           The line's slope from the phase clamped to full, as ph is: under a
           magnet's film a cell past full is a dome (PLAN §9t), and a full
@@ -78,115 +79,58 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         let cover = clamp(0.5 + d / max(phasePx, 0.05 * cell), 0.0, 1.0);
         let outward = select(vec2f(0.0), -grad / slope, slope > 1e-4);
         let amt = clamp(U.phaseAmount, 0.0, 1.0);
-
-        /*
-          Opacity from thickness, still: thin at its edge, where the meniscus
-          curves down to the glass, and black over the full gap. But the
-          thickness is now how far inside the line a point is, not how full
-          the solver's cell is. That is what took the smudge off the outside
-          (nothing outside the line is ferrofluid) and the orange worms out of
-          the middle of a pool: ripples in a pool's fill (phase 0.7, 0.8, far
-          from any half-full line) were thin by the old measure, let the gold
-          through and were lit as rims. By this one they are deep inside, and
-          black. The amber is a sliver just inside the edge, about one cell
-          deep, which is where a real ferrofluid lets the lamp through.
-          Optical depth 13 at full thickness: at 9 the Macro Bead texture on
-          the dye beneath printed through a pool as rings.
-        */
-        let t = clamp(dc / 1.1, 0.0, 1.0);
-        let depth = (1.2 + 12.0 * pow(t, 1.3)) * (0.4 + 0.6 * amt);
-        var pc = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
-
-        /*
-          The glint: the liquid's surface as a dome, steep at the meniscus and
-          flat on top, catching one light where it faces it. On a bead that is
-          the hard dot every macro frame has; on a finger it is a line along
-          one side. The light is a fixed key from one corner, as a macro
-          photographer's is, not the projector's lamp: that lamp is under the
-          glass, so it reflects off nothing on top, and taken from the lamp's
-          position (overhead, near vertical) every shoulder facing up matched
-          it and each domain wore a grey bevel all the way round. From one
-          corner, only the side facing it lights, and every bead's dot sits on
-          the same side, as in the reference. The corner is the screen's, so
-          it is turned into the plate's frame (c0, s0, as uvToFluid turns the
-          plate): set in the plate's own, it went round with the motor and
-          every dot circled its bead once a turn.
-        */
-        let tilt = 2.4 * exp(-max(dc, 0.0) / 0.9);
-        let Nd = normalize(vec3f(outward * tilt, 1.0));
         let key = normalize(vec3f(-0.55, 0.45, 0.7));   // upper left: uv's y is up
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
-        let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
-        let glint = pow(max(dot(Nd, H), 0.0), 220.0);
-        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
-        /*
-          And each dome lit by the same key (PLAN §9t). Where a magnet stands
-          the layer up, a cell past full is a dome that much taller than the
-          pool (the layer FILM_H0 l_c deep at full), so its surface is the
-          layer's own: the normal from the slope of the thickness, in l_c
-          over l_c (a plate unit is 1 / LC of them), and the light lands
-          where the real top faces it. It used to be drawn on spikes.ts's
-          ring lattice round each magnet, a cone at each point the lattice
-          put there, whatever the liquid under it was doing. Only the
-          part above full: below it, the edge and its meniscus above draw
-          the pool's rim. The side facing the light catches it, a white
-          point on every dome on the same side, and a dull sheen down that
-          side, which is what shows a black dome against a black pool.
-        */
-        let rise = max(view.phase - 1.0, 0.0);
-        if (rise > 0.01) {
-          let lean = heightGrad * ${FILM_H0 * SPIKE_PITCH / (2 * Math.PI)} * smoothstep(1.0, 1.4, view.phase);
-          let Ns = normalize(vec3f(-lean, 1.0));
-          let face = max(dot(Ns, H), 0.0);
-          let body = smoothstep(0.0, 0.5, rise);
-          // A black gloss reflects the room, more of it the steeper it is
-          // seen (Fresnel), warmer on the side facing the key: the peaks'
-          // outlines in grey, which is how a black peak on a black pool shows.
-          // Clamped: at a tip Ns is straight up, and a normalize that lands
-          // a hair over 1 would make this pow NaN on every tip.
-          let fres = pow(max(1.0 - Ns.z, 0.0), 2.0);
-          let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
+
+        var depth = 0.0;
+        var pc = vec3f(0.0);
+        if (cover > 0.0) {
           /*
-            A peak's sides are not smooth: they are ridged from the point
-            down, the finer spikes a big one carries, and from above the
-            reflection breaks into rays round its point, the star in every
-            dome of Colored I. Nine a turn, turned a little per peak so
-            neighbours do not match.
+            Opacity from thickness, still: thin at its edge, where the meniscus
+            curves down to the glass, and black over the full gap.
           */
-          let ang = atan2(Ns.y, Ns.x);
-          let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
-          pc += room * fres * body * amt * (0.25 + 0.95 * rays);
-          pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+          let t = clamp(dc / 1.1, 0.0, 1.0);
+          depth = (1.2 + 12.0 * pow(t, 1.3)) * (0.4 + 0.6 * amt);
+          pc = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
+
           /*
-            And the top itself: the ring light round the lens reflected in
-            it, a point on a peak and a line along a crest (PLAN 9e-2; why
-            only on a curved top, and from which height: ringLight.ts). The
-            curvature is the layer's, in l_c: the Laplacian of the four
-            samples the slope was taken from.
+            The glint: the liquid's surface as a dome, steep at the meniscus and
+            flat on top, catching one light where it faces it.
           */
-          let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
-                       + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
-          let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
-        }
-        /*
-          In the closeup, the drop as a camera sees it (PLAN §29a,
-          wgsl/ferroDrop.ts): its own surface, stood up off the glass by
-          surface tension and the magnet, reflecting the room, the key and
-          the plate round it, through the dyed water above it. The glint and
-          the domes' light above were drawn by the distance to the edge and
-          the film's slope alone; this is the same light off the surface the
-          liquid makes, so it takes their place where the camera looks. What
-          the lamp gets through the drop's thin edge stays (the amber
-          sliver). Relief / 3D at 0 is the flat drawing as it was, and so
-          is any frame no surface was solved for (the kernels still building,
-          a plate that is not the lead).
-        */
-        let drop3d = dropCam * smoothstep(0.0, 0.15, U.macroRelief) * dropSolved(fuvBase);
-        if (drop3d > 0.001) {
-          let edgeLit = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
-          let seen = ferroDropSeen(fuvBase, keyPlate, bgColor, max(view.gap, 0.005));
-          pc = mix(pc, edgeLit + seen * (0.4 + 0.6 * amt), drop3d);
+          let tilt = 2.4 * exp(-max(dc, 0.0) / 0.9);
+          let Nd = normalize(vec3f(outward * tilt, 1.0));
+          let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
+          let glint = pow(max(dot(Nd, H), 0.0), 220.0);
+          pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
+          /*
+            And each dome lit by the same key (PLAN §9t).
+          */
+          let rise = max(view.phase - 1.0, 0.0);
+          if (rise > 0.01) {
+            let lean = heightGrad * ${FILM_H0 * SPIKE_PITCH / (2 * Math.PI)} * smoothstep(1.0, 1.4, view.phase);
+            let Ns = normalize(vec3f(-lean, 1.0));
+            let face = max(dot(Ns, H), 0.0);
+            let body = smoothstep(0.0, 0.5, rise);
+            let fres = pow(max(1.0 - Ns.z, 0.0), 2.0);
+            let room = mix(vec3f(0.16, 0.17, 0.2), vec3f(0.75, 0.72, 0.66), clamp(dot(Ns.xy, keyPlate.xy) * 1.4 + 0.3, 0.0, 1.0));
+            let ang = atan2(Ns.y, Ns.x);
+            let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
+            pc += room * fres * body * amt * (0.25 + 0.95 * rays);
+            pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+            let lapView = (pE + pW + pN + pS - 4.0 * view.phase) / (cell * cell);
+            let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
+            pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
+          }
+          /*
+            In the closeup, the drop as a camera sees it (PLAN §29a,
+            wgsl/ferroDrop.ts).
+          */
+          let drop3d = dropCam * smoothstep(0.0, 0.15, U.macroRelief) * dropSolved(fuvBase);
+          if (drop3d > 0.001) {
+            let edgeLit = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
+            let seen = ferroDropSeen(fuvBase, keyPlate, bgColor, max(view.gap, 0.005));
+            pc = mix(pc, edgeLit + seen * (0.4 + 0.6 * amt), drop3d);
+          }
         }
 
         /*
@@ -210,81 +154,31 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           off near the line instead left a bright band round every domain
           wherever the maze left a trace of phase in the water.
         */
-        let lens = exp(-pow(max(-dc, 0.0) / 0.55, 2.0)) * (1.0 - cover);
-        /*
-          And the least of what lies on the way out, not only what is four
-          and a half cells off. Where another domain is nearer than that, the
-          read landed inside it and drew it as film just outside this one's
-          line. A maze's domains are rarely that close; the domes a magnet
-          stands up are (PLAN §9t: a capillary wavelength apart, eight cells
-          on 384², with the bare glass between them a few cells wide), and
-          every dome wore dark brown dashes on the sides facing its
-          neighbours. Emulating this read on the plate's phase under the
-          hand's magnet, 29% of the pixels within three cells outside a line
-          were drawn as dark film, all of them where the read had crossed the
-          gap into the next dome; taking the least of the reads at 1.5, 2.5,
-          3.5 and 4.5 cells, 0.3%. Where the phase only falls away from the
-          line, as round a lone domain, the least is the furthest read, so
-          nothing else changes.
-        */
-        var phFar = ph;
-        if (slope > 1e-4 && dc > -4.5) {
-          phFar = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
-          for (var k = 1.5; k < 4.0; k += 1.0) {
-            phFar = min(phFar, viewAt(fuvBase + outward * (k + dc) * cell).phase);
-          }
-        }
-        /*
-          Less a trace. A maze leaves a fifth of the plate between a tenth and
-          half full (measured in the lab after eight seconds of Labyrinth:
-          9.5% of cells at 0.1–0.2, 5% at 0.2–0.3), and drawn as film that
-          was a brown haze over the water with a clean band round each domain,
-          where the domain had drawn it in. The references' water is clear.
-          So the first eighth is not drawn; a quarter-full film still is.
-        */
-        var film = 9.0 * pow(clamp((phFar - 0.12) / 0.88, 0.0, 0.43), 1.5) * (0.4 + 0.6 * amt);
-        /*
-          A strand thinner than the grid, drawn as what it is.
-
-          What was reported: the deploy after #267 went red on npm run
-          fingers, "and they reach out", 4 fingers 0.12 past the poured edge
-          against 7. Measured in the lab on Magnet Garden under the hand's
-          magnet: the ferrofluid's field held 13 fingers on that circle
-          (phase over 0.2), and the half-full line this layer draws held 2.
-          The rest had pulled out thinner than the solver's interface, their
-          whole width under half full, so no line ran round them and the edge
-          above drew nothing; the read that passed was the dye's own shade
-          underneath. A finger the magnet has pulled out is ferrofluid all the
-          same, only less of it, and less of it is thinner, not gone.
-
-          The razor edge above is right next to a domain: there the ramp
-          outside the line is the solver's diffuse interface, and the amount
-          it holds is what the domain's inside lacks, so the line carries it.
-          With no line near (nowhere up the slope within the interface's
-          width reaches half full), there is nothing to carry it, and the
-          strand is drawn by Beer and Lambert through the thickness its phase
-          says: the same optical depth the inside has at full thickness (13
-          at the line's foot of 1.2 plus 12), times the fraction past the
-          trace the solver leaves (the first eighth, as for the film above).
-          Thin is brown and lets the lamp through, as the inside's thin
-          sliver does; a strand two-fifths full is near black.
-
-          The read up the slope is four cells at most, the interface's width
-          on any grid the app runs (the solver's ramp is three to four cells),
-          and only where the phase is under half full: every other pixel
-          takes no more reads than before.
-        */
-        if (ph < 0.5) {
-          var peak = ph;
-          if (slope > 1e-4) {
-            for (var k = 1.0; k < 4.5; k += 1.0) {
-              peak = max(peak, viewAt(fuvBase - outward * k * cell).phase);
+        var lit = outColor;
+        if (cover < 1.0) {
+          let lens = exp(-pow(max(-dc, 0.0) / 0.55, 2.0)) * (1.0 - cover);
+          var phFar = ph;
+          if (slope > 1e-4 && dc > -4.5) {
+            phFar = viewPhaseAt(fuvBase + outward * (4.5 + dc) * cell);
+            for (var k = 1.5; k < 4.0; k += 1.0) {
+              phFar = min(phFar, viewPhaseAt(fuvBase + outward * (k + dc) * cell));
             }
           }
-          let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
-          film = max(film, strand);
+          // Less a trace: the first eighth is not drawn; a quarter-full film still is.
+          var film = 9.0 * pow(clamp((phFar - 0.12) / 0.88, 0.0, 0.43), 1.5) * (0.4 + 0.6 * amt);
+          // A strand thinner than the grid, drawn by Beer and Lambert (npm run fingers / Magnet Garden).
+          if (ph > 0.12 && ph < 0.5) {
+            var peak = ph;
+            if (slope > 1e-4) {
+              for (var k = 1.0; k < 4.5; k += 1.0) {
+                peak = max(peak, viewPhaseAt(fuvBase - outward * k * cell));
+              }
+            }
+            let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
+            film = max(film, strand);
+          }
+          lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
         }
-        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
         phaseCover = cover;
         glowFilter *= mix(vec3f(1.0), exp(-depth * vec3f(0.45, 0.7, 1.0)), cover);
         outColor = mix(lit, pc, cover);
@@ -306,8 +200,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     if (view.oil > 0.004) {
       if (isCamera || U.derivedOn <= 0.5) {
         let e = 1.2 / U.logicalGrid;
-        let og = vec2f(viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,
-                       viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil);
+        let og = vec2f(viewOilAt(fuvBase + vec2f(e, 0.0)) - viewOilAt(fuvBase - vec2f(e, 0.0)),
+                       viewOilAt(fuvBase + vec2f(0.0, e)) - viewOilAt(fuvBase - vec2f(0.0, e)));
         let rim = clamp(length(og) * 2.2, 0.0, 1.0);
         outColor = outColor * (1.0 - 0.55 * rim);
       }

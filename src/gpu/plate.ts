@@ -689,6 +689,7 @@ export class WebGPUPlate {
     if (!focusOn && this.focus.holding) this.focus.release();
     const finish = this.pack.scalar('finishInMain');
     if (lensOn || focusOn) this.pack.set('finishInMain', 0);
+    this.pack.set('speciesOn', (fields[0]?.species ? 1 : 0) | (fields[1]?.species ? 2 : 0));
     this.device.queue.writeBuffer(this.uniformBuffer, 0, this.pack.bytes);
     if (lensOn || focusOn) this.pack.set('finishInMain', finish);
     // The pack's grid and l_c per gap unit, which change with a rung and not
@@ -1021,6 +1022,7 @@ export class WebGPUPlate {
   ): void {
     const set = this.sourceSets.get(kind);
     if (!set || !fields.length || this.layers.length < fields.length) return;
+    set.pack.set('speciesOn', (fields[0]?.species ? 1 : 0) | (fields[1]?.species ? 2 : 0));
     this.device.queue.writeBuffer(set.buffer, 0, set.pack.bytes);
     if (!this.sourceAux || this.sourceAuxSize[0] !== size.width || this.sourceAuxSize[1] !== size.height) {
       if (this.sourceAux) this.disposer.release(this.sourceAux);

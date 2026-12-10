@@ -246,8 +246,10 @@ export class WebGPUFluid extends FluidFilmDrain {
       ['phaseAdvectPlan', [R32], open.phase && open.thinGap],
       ['phaseGridPlan', [R32], open.phase && open.thinGap],
       ['phasePlan', [R32], open.phase && open.thinGap],
+      ['phaseBoxSum', [R32], open.phase && open.thinGap && open.standing],
       ['phaseRelax', [R32], open.phase],
       ['screenJacobi', [R32], open.phase],
+      ['phaseField', [RGBA32], open.phase],
       ['phaseMu', [RG32], open.phase],
       ['phaseCH', [R32], open.phase],
       ['phaseCHVolume', [R32], open.phase && open.thinGap],
@@ -302,6 +304,7 @@ export class WebGPUFluid extends FluidFilmDrain {
       if (open.phase) add('phaseFaces:thin', kernel('phaseFaces', 'rgba16float'), true);
       add('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'), open.mix || open.oil);
       add('bodyAdvectSub:rgba32float', kernel('bodyAdvectSub', 'rgba32float'), false);
+      add('heatAdvectSub:rgba16float', kernel('heatAdvectSub', 'rgba16float'), true);
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
@@ -1293,7 +1296,7 @@ export class WebGPUFluid extends FluidFilmDrain {
         press drew the ferrofluid into the middle), the filter moving volume
         too (phaseGrid, and why).
       */
-      if (volume) this.runPhasePlanned(pass, subs, disp, stand);
+      if (volume) this.runPhasePlanned(pass, subs, disp, stand, this.standOn);
       else for (let k = 0; k < subs; k++) {
         this.runPhaseAdvect(pass, adv(k));
         this.phase.swap();
@@ -1361,12 +1364,17 @@ export class WebGPUFluid extends FluidFilmDrain {
       const ch = phaseCHPlan(p.phaseSharp ?? 0.35, p.magnetSeconds, N, this.phaseNums);
       const args = this.arg('phase ch', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
         ch[1], field > 0.001 ? mazeK.alpha * (0.5 + 0.5 * field) : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
-      for (let k = 0; k < ch[0]; k++) {
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read], args);
-        // Carried as a volume, Cahn–Hilliard moves volume too (phaseCHVolume, and why).
-        if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, [this.phase.read, mu, this.squeeze.read, stand], args);
-        else this.run(pass, 'phaseCH', this.phase.write, [this.phase.read, mu, stand], args);
-        this.phase.swap();
+      const pf = this.ensurePhaseField();
+      const haveField = !!this.pipeline('phaseField', RGBA32);
+      if (haveField) {
+        this.run(pass, 'phaseField', pf, [psi.read], args);
+        for (let k = 0; k < ch[0]; k++) {
+          this.run(pass, 'phaseMu', mu, [this.phase.read, pf], args);
+          // Carried as a volume, Cahn–Hilliard moves volume too (phaseCHVolume, and why).
+          if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, [this.phase.read, mu, this.squeeze.read, stand], args);
+          else this.run(pass, 'phaseCH', this.phase.write, [this.phase.read, mu, stand], args);
+          this.phase.swap();
+        }
       }
       /*
         The layer standing up round each magnet close enough (standing.ts):
@@ -1380,9 +1388,9 @@ export class WebGPUFluid extends FluidFilmDrain {
           this.phase.swap();
         });
       }
-      if (maze > 0.001 || spikes) {
+      if ((maze > 0.001 || spikes) && haveField) {
         // Once more on where the phase ended, for the next step's force.
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read], args);
+        this.run(pass, 'phaseMu', mu, [this.phase.read, pf], args);
         this.mazeReady = true;
       }
     }, this.phaseLive);
@@ -1511,10 +1519,8 @@ export class WebGPUFluid extends FluidFilmDrain {
         reach.swap();
       }
       const tint = this.arg('bodies dye', [BODY_EVEN * bodies, BODY_HAND * bodies, BODY_INSIDE * bodies, 0, BODY_DRIFT * bodies]);
-      const share = this.arg('bodies oil', [BODY_EVEN * bodies, BODY_HAND * bodies, BODY_INSIDE * bodies, 1, BODY_DRIFT * bodies]);
       for (let k = 0; k < BODY_PASSES; k++) {
-        this.run(pass, 'bodyPartition', this.dye.write, [this.dye.read, od.read, mix!.read, reach.read], tint);
-        this.run(pass, 'bodyPartition', od.write, [this.dye.read, od.read, mix!.read, reach.read], share);
+        this.run2(pass, 'bodyPartition', this.dye.write, od.write, [this.dye.read, od.read, mix!.read, reach.read], tint);
         this.dye.swap();
         od.swap();
       }

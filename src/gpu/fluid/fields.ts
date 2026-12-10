@@ -331,12 +331,36 @@ export class FluidFields extends FluidCore {
     this.mixGapPrimed = true;
   }
 
-  /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
+  /** Each cell's east and north face and cell volume flux for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
   protected ensurePhaseFaces(): GPUBuffer {
     if (!this.phaseFaces) {
-      this.phaseFaces = this.disposer.track(this.device.createBuffer({ label: 'phase faces', size: Math.max(16, 2 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+      this.phaseFaces = this.disposer.track(this.device.createBuffer({ label: 'phase faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
     }
     return this.phaseFaces;
+  }
+
+  protected ensurePhasePrep(): GPUBuffer {
+    if (!this.phasePrep) {
+      this.phasePrep = this.disposer.track(this.device.createBuffer({ label: 'phase prep', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+    }
+    return this.phasePrep;
+  }
+
+  protected ensurePhaseBox(): GPUBuffer {
+    if (!this.phaseBox) {
+      this.phaseBox = this.disposer.track(this.device.createBuffer({ label: 'phase box', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+    }
+    return this.phaseBox;
+  }
+
+  protected ensurePhaseField(): GPUTexture {
+    if (!this.phaseFieldT) {
+      this.phaseFieldT = this.disposer.track(this.device.createTexture({
+        label: 'phase field', size: [this.N, this.N], format: 'rgba32float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
+    return this.phaseFieldT;
   }
 
   /**

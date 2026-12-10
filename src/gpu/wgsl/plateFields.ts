@@ -200,6 +200,7 @@ export const PLATE_FIELDS: Field[] = [
   /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */
   { name: 'screenTop', type: 'f32', note: "the screen's top as a multiple of its white when the frame goes straight to an HDR canvas; 0 or 1 is SDR" },
   { name: 'screenGamut', type: 'f32', note: 'the canvas primaries the finish encodes for: 0 sRGB, 1 Display P3' },
+  { name: 'speciesOn', type: 'i32', note: 'bit 0 layer 0 has species (milk/ouzo/garden), bit 1 layer 1 has species' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);
