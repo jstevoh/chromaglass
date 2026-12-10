@@ -1,6 +1,6 @@
 import type { Preset } from './presets';
-import type { SceneMapping, VisualizerSettings } from './types';
-import { withMusicHand } from './lib/musicCords';
+import { kickSqueeze, withMusicHand } from './lib/musicCords';
+import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 
 /*
   The looks that ride the beat (PLAN 57-2 to 57-4, 2026-12-10).
@@ -49,7 +49,8 @@ import { withMusicHand } from './lib/musicCords';
 
   Three looks take the hand that read best on them, at the reel's own numbers
   where they held (MOVES-DONE.md of 2026-12-09):
-    - Splodascope: the squeeze, harder (press 0.6 of its travel; the reel
+    - Splodascope: the press, harder (0.6 of its travel, on the bass's level
+      as every look's press is since PLAN 57-12; the reel
       read 0.8 best, but a look with no press beside it would cross 0.8 of a
       depth in a one-second change, past what `npm run desk` holds a fade to,
       the same bar that sets Night Sea's shake below).
@@ -91,20 +92,8 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
   within a frame, and a setting's gate folded with no time passing (the patch
   bay's own read, `npm run soundpatch` 1) should see the hit.
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, hold?: number): SceneMapping =>
-  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release, ...(hold !== undefined ? { hold } : {}) });
-
-/*
-  Night Sea's shake lets go at once (PLAN 57-12), as the press does
-  (lib/musicCords.ts PRESS_HOLD_S). Held open while the kick read over its
-  threshold (0.35 s) and let go over 0.25 s, the speaker drove the dish past
-  Faraday's threshold for most of each 0.49 s beat at 122 bpm, so the lattice
-  grew and stood through the bar and its light moved off the beat as much as
-  on it (the MacBook Pro's films: beat lock 0.33 on the old bass follow, 0.20
-  on the held gate). A burst on the kick alone grows the waves on the kick,
-  and the layer's own damping lays them down before the next.
-*/
-const SHAKE_HOLD_S = 0;
+const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number): SceneMapping =>
+  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release });
 
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
@@ -122,7 +111,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     set: { faradayGain: 6 },
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [onHit('kickHit', 'faraday', 0.6, 0.25, SHAKE_HOLD_S), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
+    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers
@@ -160,6 +149,9 @@ export function finishBeatLooks(looks: Preset[]): void {
     if (PRESS_ONLY[p.id] !== undefined) {
       s.sceneMappings = (s.sceneMappings ?? [])
         .filter(m => !(m.role && POURS.includes(m.role)))
+        // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
+        .map(m => m.role === 'press' && m.source === 'sound'
+          ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
         .map(m => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
           ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
     }

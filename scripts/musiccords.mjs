@@ -42,7 +42,7 @@ import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
 import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
-import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
+import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
@@ -154,14 +154,19 @@ REF.sceneMappings = musicCordsFor(REF, null);
     block's hands, held to its arithmetic: each followed its level. The reel
     "Ways the music moves the liquid" (34a-9) found the looks barely tracked
     the beat, and why: a hand that follows a level makes motion off the beat
-    (lib/musicCords.ts says why in the liquid's terms). Now the press and the
-    pulse land on the route's onset and the roaming pours feed at
-    STREAM_SHARE of the block's. What is held: the glass comes down as deep as
-    the block's ceiling, but only on a hit, within its attack, and is up
-    again within its release; its whole travel is in the 0.3 s after a kick;
-    a loud bar with no kick holds nothing down and squirts nothing; the pulse
-    pours only on kicks; the stream and swell are STREAM_SHARE of the
-    block's within a tenth; the bloom is the block's.
+    (lib/musicCords.ts says why in the liquid's terms). Now the pulse lands
+    on the route's onset and the roaming pours feed at STREAM_SHARE of the
+    block's. The press went back to following the level on every look (PLAN
+    57-12: the MacBook Pro's films read it on the beat, since a kick's bass
+    jumps and dies with each kick), and only the seven once-silent looks
+    press with the squeeze on the kick (`kickSqueeze`, presetsBeat.ts). What
+    is held: the level's press is as deep as the block's at a loud bass; the
+    squeeze comes down as deep as the block's ceiling, but only on a hit,
+    within its attack, and is up again within its release; its whole travel
+    is in the 0.3 s after a kick; a loud bar with no kick holds the squeeze
+    nothing down and squirts nothing; the pulse pours only on kicks; the
+    stream and swell are STREAM_SHARE of the block's within a tenth; the
+    bloom is the block's.
   */
   const cords = REF.sceneMappings.filter(isMusicCord);
   const role = (r) => cords.filter(m => m.role === r);
@@ -176,15 +181,20 @@ REF.sceneMappings = musicCordsFor(REF, null);
     near(stream, streamOld) && near(swell, swellOld) && near(bloom, bloomOld),
     `stream ${f3(stream)}/${f3(streamOld)}, swell ${f3(swell)}/${f3(swellOld)}, bloom ${f3(bloom)}/${f3(bloomOld)}`);
 
-  const loudNoKick = play([...role('press'), ...role('pulse')], { sound: { ...LOUD, bass: 100 }, kick: 0 });
-  const kicked = play(role('press'), { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
+  const levelPress = play(role('press'), { sound: { ...LOUD, bass: 100 }, kick: 0 }).press;
+  check('every look\'s press follows the bass and at a loud bass presses as deep as the block did (PLAN 57-12)',
+    role('press').length === 1 && role('press')[0].mode === 'follow' && role('press')[0].source === 'sound' && near(levelPress, BASS_PRESS),
+    `press ${f3(levelPress)}/${f3(BASS_PRESS)} on ${role('press')[0]?.source}.${role('press')[0]?.feature} (${role('press')[0]?.mode})`);
+  const squeeze = [kickSqueeze('bass', false)];
+  const loudNoKick = play([...squeeze, ...role('pulse')], { sound: { ...LOUD, bass: 100 }, kick: 0 });
+  const kicked = play(squeeze, { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
   // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (attack 0.02 s after the hit's 0.05) and up again by 0.05 + 0.25 s.
   const p = kicked.presses, beats = [];
   for (let b = 30; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
   const downIn = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * kicked.press);
   const upBy = beats.every(w => w[Math.ceil(60 * (0.05 + PRESS_RELEASE_S)) + 1] === 0);
   const share = kicked.pressNearKick / Math.max(1e-9, kicked.pressMoved);
-  check('the press lands on the kick: as deep as the block\'s ceiling, down within its attack and up within its release, all its travel within 0.3 s of a kick, and a loud bar with no kick holds nothing down',
+  check('the once-silent looks\' squeeze lands on the kick: as deep as the block\'s ceiling, down within its attack and up within its release, all its travel within 0.3 s of a kick, and a loud bar with no kick holds nothing down',
     near(kicked.press, BASS_PRESS) && downIn && upBy && share > 0.99 && loudNoKick.press === 0 && PRESS_ATTACK_S <= 0.05,
     `peak ${f3(kicked.press)}/${f3(BASS_PRESS)}, down ${downIn}, up ${upBy}, ${f3(share)} of its travel by the kick, loud bar ${f3(loudNoKick.press)}`);
   const pulsed = play(role('pulse'), { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
@@ -192,13 +202,17 @@ REF.sceneMappings = musicCordsFor(REF, null);
     loudNoKick.drop + loudNoKick.slug === 0 && pulsed.slugs >= 7 && pulsed.slugNearKick === pulsed.slugs && pulsed.drop === 0,
     `loud bar ${f3(loudNoKick.drop + loudNoKick.slug)}, ${pulsed.slugs} squirts, ${pulsed.slugNearKick} by a kick`);
 
-  // A look whose routes read the mids lands on the snare; the desk reads the route back, and moving it moves the onset.
+  // A squeeze on the mids lands on the snare; a look whose routes read the mids presses on their level and pulses on the snare; the desk reads each route back, and moving it moves the hand.
   const midLook = musicCordsFor({ audioMappings: { density: 'mid', velocity: 'mid', color: 'treble', rotation: 'none' } }, null);
-  const onSnare = play(midLook.filter(m => m.role === 'press'), { kick: 0, snare: 1 }).press, onKick = play(midLook.filter(m => m.role === 'press'), { kick: 1, snare: 0 }).press;
+  const midSqueeze = [kickSqueeze('mid', false)];
+  const onSnare = play(midSqueeze, { kick: 0, snare: 1 }).press, onKick = play(midSqueeze, { kick: 1, snare: 0 }).press;
   const moved = withMusicRoute({ sceneMappings: midLook }, 'velocity', 'bass', null);
-  check('a route on the mids presses on the snare and not the kick; the desk reads it back as mid, and moved to bass it lands on the kick',
-    onSnare > 0 && onKick === 0 && musicRouteOf(midLook, 'velocity') === 'mid' && musicRouteOf(moved, 'velocity') === 'bass' && moved.find(m => m.role === 'press').feature === 'kickHit',
-    `snare ${f3(onSnare)}, kick ${f3(onKick)}, reads ${musicRouteOf(midLook, 'velocity')} → ${musicRouteOf(moved, 'velocity')}`);
+  const movedPulse = withMusicRoute({ sceneMappings: midLook }, 'density', 'bass', null);
+  check('a squeeze on the mids presses on the snare and not the kick; a mid look presses on the mids\' level and pulses on the snare, the desk reads both back as mid, and moved to bass they read the bass and land on the kick',
+    onSnare > 0 && onKick === 0 && midLook.find(m => m.role === 'press').feature === 'mid' && midLook.find(m => m.role === 'pulse').feature === 'snareHit'
+      && musicRouteOf(midLook, 'velocity') === 'mid' && musicRouteOf(midLook, 'density') === 'mid'
+      && musicRouteOf(moved, 'velocity') === 'bass' && moved.find(m => m.role === 'press').feature === 'bass' && movedPulse.find(m => m.role === 'pulse').feature === 'kickHit',
+    `snare ${f3(onSnare)}, kick ${f3(onKick)}, reads ${musicRouteOf(midLook, 'velocity')}/${musicRouteOf(midLook, 'density')} → ${musicRouteOf(moved, 'velocity')}`);
 
   // A look saved with the old hands is moved onto the beat once, keeping how far the owner turned each.
   const oldHands = [
@@ -208,8 +222,8 @@ REF.sceneMappings = musicCordsFor(REF, null);
   ];
   const once = withBeatHandsOnce({ sceneMappings: oldHands }), twice = withBeatHandsOnce(once);
   const [pr, pu, st] = once.sceneMappings;
-  check('a look saved with hands that followed a level is moved onto the beat once, each hand keeping its turn',
-    pr.source === 'hits' && pr.feature === 'kickHit' && pr.mode === 'gate' && pr.depth === 0.7 && pr.size === 0.3
+  check('a look saved with hands that followed a level has its pulse moved onto the beat once and its press left on the level, each hand keeping its turn',
+    pr.source === 'sound' && pr.feature === 'bass' && pr.mode === 'follow' && pr.depth === 0.7 && pr.size === 0.3
       && pu.feature === 'snareHit' && Math.abs(pu.depth - 0.2 * PULSE_SHARE) < 1e-9 && pu.volume === 0.6 && Math.abs(st.depth - 0.5 * STREAM_SHARE) < 1e-9
       && JSON.stringify(twice) === JSON.stringify(once),
     `press ${pr.source}.${pr.feature} ${pr.depth}, pulse ${pu.feature} ${pu.depth}, stream ${f3(st.depth)}; twice the same ${JSON.stringify(twice) === JSON.stringify(once)}`);
@@ -245,6 +259,9 @@ REF.sceneMappings = musicCordsFor(REF, null);
     const want = { pulse: (am.density ?? 'bass') !== 'none', heat: (am.density ?? 'bass') !== 'none', press: (am.velocity ?? 'bass') !== 'none', bloom: true, stream: true, swell: true, bottle: (am.color ?? 'treble') !== 'none' };
     // The looks that press on the kick and pour nothing (PLAN 57-2, presetsBeat.ts): the press, and none of the pours.
     if (PRESS_ONLY[p.id] !== undefined) { for (const r of POURS) want[r] = false; want.press = true; }
+    // Their press is the squeeze on the kick; every other look's follows its route's level (PLAN 57-12).
+    const pressOf = music.find(m => m.role === 'press');
+    if (pressOf && (PRESS_ONLY[p.id] !== undefined) !== (pressOf.source === 'hits' && pressOf.mode === 'gate')) bad.push(`${p.id} press ${pressOf.source}.${pressOf.feature} (${pressOf.mode})`);
     for (const [r, w] of Object.entries(want)) if (has(r) !== w) bad.push(`${p.id} ${r} ${has(r) ? 'present' : 'missing'}`);
     if (!music.filter(m => m.role !== 'bottle').every(m => m.masters?.includes('audioImpact'))) bad.push(`${p.id}: a hand off Sound Drive`);
     if (maps.length > 32) bad.push(`${p.id}: ${maps.length} cords, over the 32 a saved look keeps`);

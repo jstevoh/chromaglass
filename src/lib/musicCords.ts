@@ -124,19 +124,32 @@ const DEPTH = 0.5;
   alone beside one with the bloom, a dose and a full pulse (1.45 of a depth)
   turned the kick's pour up 0.07 a tick, past the 0.03 `npm run desk` holds
   a fade to; at a quarter the most is 0.575 apart, 0.029 a tick.
+
+  The press went back to the bass's level (PLAN 57-12, 2026-12-10). The
+  reasoning above held for the pours and not for the press, and the films
+  said so. On the MacBook Pro (Raving Energy at 122 bpm, 45 s, 768², seed 1;
+  two takes of one build differ by 0.01 at most), each of 57-1's changes put
+  back alone on the looks that already rode the beat: the press back on the
+  level took Galaxy's beat lock from 0.18 to 0.37 (0.33 before 57-1) and
+  Night Sea's from 0.20 to 0.24; the pulse, the pours and Night Sea's old
+  shake did nothing or worse. In music built on a kick the bass's level is
+  not flat: it jumps on each kick and dies with the kick's tail, so a glass
+  that follows it comes down on the kick and back up straight after, and the
+  squeeze film's flow (dh/dt) lands on the beat by itself. The gate on the
+  kick instead stayed open while the kick read over its threshold, 0.35 s,
+  and let up over 0.25 s: a 0.6 s stroke against a 0.49 s beat, so the glass
+  never got back up and its let-up fell just before the next kick. Letting
+  the gate go at once won back only part of it (Galaxy 0.24) and cost
+  Classic. So every look's press follows its route's level again, as before
+  57-1. The seven looks that were silent (presetsBeat.ts PRESS_ONLY) keep the
+  squeeze on the kick, `kickSqueeze` below, because the same films read the
+  other way there: Classic 0.18 on the squeeze, 0.15 on the level; Foam Light
+  0.19 and 0.05; Lava Lamp's beat SNR 8.0 and 4.8. A look with no pour beside
+  the press makes no flow between the kicks for the squeeze's long stroke to
+  drown, and the squeeze moves it most.
 */
 /** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
 export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
-/*
-  And how long it stays down: not at all (PLAN 57-12). Without a hold the gate
-  stayed open while the kick's reading was over the threshold, 0.35 s on a
-  full kick, so the palm sat down and let up only just before the next one
-  (lib/areaCords.ts CordGate.hold has the films' numbers). At 0 it is down in
-  PRESS_ATTACK_S and back up over PRESS_RELEASE_S, 0.27 s in all, inside a
-  beat at any tempo under 220 bpm: the liquid runs out on the kick and is
-  drawn back in straight after it, the whole stroke on the beat.
-*/
-export const PRESS_HOLD_S = 0;
 /** The pipette's squirt: let go at once, the gate shut a tenth of a second later. */
 export const PULSE_RELEASE_S = 0.1;
 /** The roaming pours' share of their old depth: fed, not churned. */
@@ -201,7 +214,7 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
     out.push(areas && bass.length ? { ...heat, area: bass[0] } : heat);
   }
   if (r.velocity !== 'none') {
-    const press = pressCord(r.velocity, areas !== null);
+    const press = levelPress(r.velocity, areas !== null);
     out.push(areas && bass.length ? { ...press, area: bass[0] } : press);
   }
   spread(bass, {
@@ -240,11 +253,18 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 
-/** The press on the route's onset: the reel's squeeze (see PRESS_ATTACK_S). */
-function pressCord(route: AudioFeature, inArea: boolean): SceneMapping {
+/** The press on the route's level, every look's (PLAN 57-12): as deep as the bass at its ceiling, as the block pressed. */
+function levelPress(route: AudioFeature, inArea: boolean): SceneMapping {
+  return {
+    source: 'sound', feature: route, setting: 'areaPress', depth: DEPTH, mode: 'follow',
+    masters: DRIVE, role: 'press', gain: round(route === 'energy' ? 1 / 0.85 : 100 / 85), size: inArea ? 1 : 0.42,
+  };
+}
+/** The press on the route's onset, the reel's squeeze (see PRESS_ATTACK_S): the once-silent looks' only hand (presetsBeat.ts). */
+export function kickSqueeze(route: AudioFeature, inArea: boolean): SceneMapping {
   return {
     source: 'hits', feature: hitOfRoute(route), setting: 'areaPress', depth: DEPTH, mode: 'gate',
-    threshold: HIT_THRESHOLD, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, hold: PRESS_HOLD_S, size: inArea ? 1 : 0.42, masters: DRIVE, role: 'press',
+    threshold: HIT_THRESHOLD, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: inArea ? 1 : 0.42, masters: DRIVE, role: 'press',
   };
 }
 /** The pulse on the route's onset: a pipette's squirt of PULSE_VOL drops at the middle. */
@@ -256,16 +276,17 @@ function pulseCord(route: AudioFeature, inArea: boolean): SceneMapping {
 }
 
 /** Is this a hand that follows a level where it now lands on a hit (a look laid or saved before PLAN 57-1)? */
-const followsLevel = (m: SceneMapping): boolean => (m.role === 'press' || m.role === 'pulse') && m.source === 'sound' && m.mode !== 'gate';
+const followsLevel = (m: SceneMapping): boolean => m.role === 'pulse' && m.source === 'sound' && m.mode !== 'gate';
 
 /**
  * A look's music cords moved onto the beat (PLAN 57-1, lib/userPresets.ts
- * PRESET_VERSION 5): a press or pulse that followed its route's level becomes
- * the gate on that route's onset, keeping its area, reach and masters and its
- * depth (a pulse's at PULSE_SHARE of it, as a look is laid), so a hand the
- * owner turned keeps its turn, and a stream or swell is cut to STREAM_SHARE of
- * what it was. A look with none of the old hands is left as
- * it is, and one read twice changes once.
+ * PRESET_VERSION 5): a pulse that followed its route's level becomes the gate
+ * on that route's onset, keeping its area, reach, masters and volume and its
+ * depth at PULSE_SHARE, so a hand the owner turned keeps its turn, and a
+ * stream or swell is cut to STREAM_SHARE of what it was. The press keeps
+ * following its level (PLAN 57-12, above). A look with no level-following
+ * pulse is left as it is (the pulse is how a look laid before 57-1 is known),
+ * and one read twice changes once.
  */
 export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
   const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
@@ -275,28 +296,13 @@ export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(setting
     sceneMappings: maps.map((m) => {
       if (followsLevel(m)) {
         const route = (m.feature ?? 'none') as AudioFeature;
-        const now = m.role === 'press' ? pressCord(route, m.area !== undefined) : pulseCord(route, m.area !== undefined);
-        return { ...now, depth: m.role === 'pulse' ? round(m.depth * PULSE_SHARE) : m.depth, ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.masters ? { masters: m.masters } : {}), ...(m.role === 'pulse' && m.volume !== undefined ? { volume: m.volume } : {}) };
+        const now = pulseCord(route, m.area !== undefined);
+        return { ...now, depth: round(m.depth * PULSE_SHARE), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.masters ? { masters: m.masters } : {}), ...(m.role === 'pulse' && m.volume !== undefined ? { volume: m.volume } : {}) };
       }
       if ((m.role === 'stream' || m.role === 'swell') && m.source === 'sound') return { ...m, depth: round(m.depth * STREAM_SHARE) };
       return m;
     }),
   };
-}
-
-/** A press on a hit laid before PLAN 57-12, which sat down for as long as the hit read over its threshold. */
-const unheldPress = (m: SceneMapping): boolean => m.role === 'press' && m.source === 'hits' && m.mode === 'gate' && m.hold === undefined;
-
-/**
- * A look's press on the beat given its hold (PLAN 57-12, lib/userPresets.ts
- * PRESET_VERSION 6): a press gated on a hit with no hold gets PRESS_HOLD_S,
- * keeping everything else the owner set; a look with none is left as it is,
- * and one read twice changes once.
- */
-export function withPressHoldOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
-  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
-  if (!maps.some(unheldPress)) return settings;
-  return { ...settings, sceneMappings: maps.map(m => (unheldPress(m) ? { ...m, hold: PRESS_HOLD_S } : m)) };
 }
 
 /** Is this cord one of the music's hands? */
