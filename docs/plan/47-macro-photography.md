@@ -1128,6 +1128,23 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       hitches/min, clock 6.4%; at 1x on the Air 0), and Lava's and the Clock's takes came out
       1512×771 against 3024×1542 controls (the app draws them at 1x). Size the twin to each look's
       canvas, not the window, and find what the recorder drops at 3024×1542 before reading 2x takes.
+      **Partly shipped (2026-12-09):** `scripts/jitter.mjs` (`controlPage`, `controlTake`, look loop)
+      now sizes the twin control (and `--twin-beside` via `#liquid-canvas`) to each look's own
+      canvas pixels rather than the window's, caching one clean twin per distinct recorded size so a
+      1x look on a 2x screen is judged against a 1x twin instead of a 2x window control (verified on
+      `28E850` `--display native`: `classic` at `1920×992` now judges against `twin-1920×992` at
+      `117.0/min` instead of `3840×1984` at `793.3/min`, with `twin beside` at `1920×992` and no
+      size mismatch error; `--display harness` at `1440×900` reuses the initial `1440×900` twin).
+      On this M4 Air (`Mac16,12`, `60 Hz`), a `3024×1542` control probe shows software VP9 in
+      `MediaRecorder` drops across all four controls (`old` 2D flat silent `176.2/min`, `webgpu`
+      `296.6/min`, `sound` `180.3/min`, `twin` `391.2/min`, `--capture submit` `640.1/min`, `vp8`
+      `124.9/min`), whereas hardware `avc1` MP4 (`video/mp4;codecs=avc1.64002A,mp4a.40.2`) drops
+      `24.7/min` (`clock 7.0%`, 592 frames vs 351–454 on VP9).
+      **Open:** read the `3024×1542` four-control breakdown and retake `npm run jitter -- --display native`
+      on the owner's 120.5 Hz M5 Max MacBook Pro (`3024×1964` at 2x, not attached to this Mac) to
+      confirm Lava/Clock (`1512×771`) and Classic (`3024×1542`) against their own canvas-sized
+      twins; any change to `src/hooks/useRecorder.ts` (`Record` frozen) or `npm run jitter -- --control`
+      bars remains out of scope for harness feed runs.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and
