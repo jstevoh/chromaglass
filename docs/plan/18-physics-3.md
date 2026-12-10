@@ -19,17 +19,6 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
        - Fitted `K = 3` smooth non-negative basis (replaces `dyeAbsorbances`, keeps 3 solver channels): `rms = 0.0058`, `worst = 0.0328` (Limpid Green), Hot Pink `0.942/0.041/0.502`, `0.5*Yellow + 0.5*Cobalt` green (`0.347/0.522/0.461`, hue `159°`), `0.5*Yellow + 0.5*Blue Cheer` `0.249/0.432/0.562` (hue `205°`); cannot reproduce dichromatic hue shift (pumpkin-seed oil shifts `56° → 50°` over depth `0.3..6.0` vs exact 16-band `52° → 26°`) or 5 independent inks / blacklight (`47c`).
        - Fitted `K = 6` smooth non-negative basis (`1.5×` dye channels, e.g. two `rgba16float` textures): `rms = 0.0017`, `worst = 0.0106` (Cherry Red), Hot Pink `0.955/0.040/0.501`, `0.5*Yellow + 0.5*Cobalt` `0.365/0.511/0.467` (hue `162°`), pumpkin-seed oil dichromatism `51° → 28°` (within `2°` of exact 16-band `52° → 26°`). (`K = 4`: `rms = 0.0034`, `worst = 0.0206`; `K = 8`: `rms = 0.0016`, `worst = 0.0095`.)
     3. *Split for follow-up:* **18l-1a** (decide `K = 3` vs `K = 6` after `18l-2b` `framecost` + write red checks updating `linearlight.mjs` / `colours.mjs`), **18l-1b** (implement fitted basis in `lib/dye.ts`, solver carries/pack, and CIE summation in `plateLight.ts` / `plate/shared.ts` keeping `dyeIndex.ts` and `slump.ts` physical), **18l-1c** (retune `spectralOptics` presets and verify Mac `framecost` / `colours` / `heat` / `plate`).
-- ~~**18l-2. The packed dye caps absorbance at 8.**~~ *(shipped 2026-12-09)*: `packVel`,
-  `packDyeBodies` and `packOil` (`src/gpu/wgsl/pack.ts`) now pack `sqrt(d / 8)` into
-  `rgba16float` (`PACKED_DYE_FORMAT`, `layers[i].dye` in `src/gpu/plate.ts`) and half-float
-  words in `oilDyeBuf` (`OIL_PACK_WORDS = 5`, `pack2x16float` / `unpack2x16float` in
-  `src/gpu/wgsl/plateInterface.ts`) without clamping at 8, keeping the `sqrt` interpolation
-  curve while lifting the cap to 60,000 (#1375, landed 2026-12-10). Check: `npm run densedye`
-  (lab27): a cobalt laid at 2.5, 5, 10 and 20 units never draws brighter as it thickens (main
-  before: blue 107, 65, 68, 68; after: 107, 63, 63, 63). **18l-2b** (owed): the half-float dye
-  is twice the bytes a texel the plate reads; its frame cost on the MacBook Pro against
-  `32ffed5a`'s parent (`npm run framecost -- --looks classic,chemical-clock,oil-and-water
-  --display native`), and back to 8 bits with a cap of its own only if it is measurable.
 - **18l-3. The thin floor.** **Partly shipped** (2026-12-10): `lightThrough` in
   `src/gpu/wgsl/plate/shared.ts` dropped the `4.0` upper clamp (`max(thickness * gapScale, 0.35)`
   instead of `clamp(..., 0.35, 4.0)`) now that `18l-2` packs plate dye as `rgba16float`

@@ -162,8 +162,21 @@ a grid of generic stock thumbnails: ours are the plate itself.
     looks ship Sound Drive 0 and answer nothing. Proposal: a hard kick press and kick shake as
     default cords, the continuous pours turned down; measured with the same beat lock on the
     six films before and after. Needs 34a-9c's winning cords first.
-  - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
-    2026-12-09, now on the channel as it is).
+  - **34a-9e-3. Open: film Acid Trip's Cut and Run at 768² after 34a-9e** on the owner's Mac
+    (floodprobe, as A0) and read the comb with bin/period.py; and time the soap stage at 768²
+    (the dye now takes up to four passes a soap substep, 32 at 768² and 60 Hz).
+  - **34a-9e-4. Open: floating colour.** Milk-and-soap's holes and heaped rings are colour that
+    floats at the surface; a thin floating layer the soap sweeps and heaps, over the dissolved
+    colour that it cannot. After launch.
+  - **34a-9e-5. Open: the mix's acidity heaps as the dye did.** marangoniFlux's mix pass moves
+    the acidity (.b), dissolved too, with the surface speed whatever its column holds.
+  - **34a-9e-2. Open: land the carry closure on the lift grid** (branch claude/floods-34a9g-b,
+    11d755c, no PR). The lift cell's mean curl and the part finer than a lift cell laid in
+    open: `npm run combcarry` closed against open 30.9% → 15.8% of the carry at 512². A real
+    gain in how a thin band's shear is carried, but not the comb (A0f still combed with it,
+    and its PLAN text saying it was is wrong). Land it as its own PR after a rebase on main,
+    with combcarry in checks.json. What is left of its 15.8% (the lift grid's round trip,
+    (kh/2)·cot(kh/2) of a wave) is its own item after it.
   - **34a-9f. Open: Lava Lamp's wax edges carry a sawtooth.** In the 768² Hymn to the Dawn film
     (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
     1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find

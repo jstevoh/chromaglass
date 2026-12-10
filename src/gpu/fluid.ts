@@ -73,7 +73,7 @@ export class WebGPUFluid extends FluidFilmDrain {
    */
   static swirlHeldOff = false;
   /** The step's soap and heat diffusion numbers (`soapPlan`, `heatViscPlan`), kept so a frame makes none. */
-  private readonly soapNums = new Float64Array(6);
+  private readonly soapNums = new Float64Array(8);
   /** The step's ferrofluid Cahn-Hilliard and tilt numbers, kept so a frame makes none. */
   private readonly phaseNums = new Float64Array(6);
   /** And the oil's (mixCHPlan, PLAN 53-3). */
@@ -1195,11 +1195,10 @@ export class WebGPUFluid extends FluidFilmDrain {
     const sp = soapPlan(soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown);
     const soapRim = thin ? OPEN_RIM : 0;
     stage('marangoni', (pass) => {
-      const k = this.arg('marangoni', [sp[1], 0, sp[2], sp[3], soapRim, 0, 0, 0]);
+      const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], sp[3], soapRim, sp[7], 0, 0]);
       const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], sp[3], soapRim, 0, 0, 0]);
       for (let s2 = 0; s2 < sp[0]; s2++) {
-        this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, mix!.read], k);
-        this.dye.swap();
+        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, mix!.read], k); this.dye.swap(); }
         this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, mix!.read], kMix);
         mix!.swap();
       }

@@ -52,3 +52,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
   dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
   Reopening: publish the four again, then set `SALES_OPEN` true.
+- ~~**34a-9e. Acid Trip's comb stripes along dye edges**~~ in a 768² Song film (Cut and Run,
+  2026-12-09). *Fixed (2026-12-10):* the soap's surface flow (marangoniFlux) heaped the
+  dissolved dye where it converged into lines a cell or two thick, 3 to 6 times as dense as
+  poured; on a tipped plate (Acid Trip's Plate Upright 0.25) the line's weight dripped
+  Rayleigh–Taylor fingers whose spacing was the heap's width, which only the carry's
+  numerical diffusion set. The lab: soap + tip combs, soap flat heaps without teeth, tip
+  alone neither. The owner chose dissolved colour (2026-12-10): a face carries the share
+  min(1, H/dx·(1 − ρ_into/ρ_from)) of the giver's column, all of it onto clear water and
+  an exchange of D = u·H (H the 2 mm gap) between dyed columns, in up to four dye passes a
+  soap substep. `npm run soapheap` 6/6: densest 3.00× → 0.84×, ripple 1.89 → 0.033 (no soap
+  0.034); `npm run soap`: a drop's own colour still blows out onto clean water (44%), a drop
+  into an even pool opens no hole (1.7%, was 99.5%), the dye's burst spread 2.0e-4 at 128²
+  and 1.96e-4 at 256². Owed: the 768² Acid Trip film after it on the owner's Mac (34a-9e-3).

@@ -213,3 +213,25 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**38w-17. A darker mottled network in Classic's water**~~ **shipped** (`npm run classicdish`; S; Medium). Measured on seed 1 (1024 px, ≥4 cells from any rim): `main` spread `p95 − p5` was `20.76` levels with `15.87%` of water pixels >6 levels below median; relief shading off gave the same `20.76` / `15.87%` (`edgeRelief` is already 0); clearing the wash's dye read `1.21` / `0.00%`. `classicWash` in `src/lib/oilLay.ts` laid four Gaussian pours (`0.55–2× CLASSIC_WASH`), darkening the water in blotches; laying flat `CLASSIC_WASH` as `classicCell` and `splodascope` do drops seed 1 spread to `9.87` levels (seed 2: `4.79`) and `0.0%` >6 levels below median in `npm run classicdish`.
 - ~~**38w-17b. Pale `filmSqueeze` pocket halos in Classic's water**~~ **shipped** (`npm run classicdish`; S; Low, found with 38w-17). Even with flat `CLASSIC_WASH`, 300 solver steps raised `p95` from `47.8` to `56.4` on seed 1 (`51.3` on seed 2) at open pockets ~6 cells across (`FILM_REACH = 6`): isolating `mixMu` vs `mixFilm` showed `mixFilm`'s `floor(q)` raycast, hard `h <= 6` cutoff and water-tail push churned edge eddies (`p95 = 58.8` even without `mixMu`'s `filmSqueeze`), while `filmReach`'s `0.135 -> 0` jump at `d = 6` added a step in `μ` (`53.8` without its taper). Normalising `filmReach` to vanish continuously at `FILM_REACH`, bilinearly sampling `oilAt` in `mixFilm`, tapering `mixFilm` over `[FILM_REACH - 2, FILM_REACH]` and gating it to the interface (`smoothstep(0.10, 0.35, c)`) drops 300-step `waterWeb` `p95` to `48.9` (spread `2.36`) on seed 1 and `48.5` (spread `2.00`) on seed 2 with `0.0%` `< med - 6` (clear-wash control `1.21`, `0` dark px), pocket `mix.r` `p95` `0.0107` (seed 1) / `0.0083` (seed 2) `<= OIL_PURE` (`0.0121`) at `>= 4` cells from rims, total oil drift `0.00%`, and `npm run filmhold` `6/6` (`35 -> 33` bodies).
 - ~~**38w-37. The oil still drifts outward under the rigid glass**~~ (S; High — **shipped 2026-12-09**, landed from Antigravity's #1349 with the owner's two bar moves: `classichand` check 6's control bar 10 → check 4's 2.5 points, `substeps` maxN 15 → 20). *Cause:* `mix.r` is oil volume fraction (`0..1`) rather than amount per plate area, yet `mixAdvectSub` (and `driftShift` mode `'mix'`) carried it by area (`c_new = c - ∇·(u c) Δt`) while `hsDivergence` enforces `∇·(h u) = -∂h/∂t`. On every downstroke of Beat Squeeze (`div(u) > 0`), body interiors diluted (`1.0 → ~0.83`), smearing edges into Cahn–Hilliard / Film Hold dissipation (`65.8 → 62.5 %` at 20 s on `8e04983a`). *Fix:* `mixAdvectSub` now carries `mix.r` as volume (`(c·h_t0 - ∇·(h_f u_eff c) Δt) / h_t1`, CFL-clamped in `h(t)` units) via pre-step gap snapshot `mixGap`, and `driftShift` (`mixVol`, mode 3) shifts `.r` by `sq` volume (`65.9 → 65.0 %` over 20 s, `|Δ| 0.35 < 1` over the last 10 s, total oil `+0.025%`). See PR comment for `classichand` check 6 (`discs` `65.0 → 60.5 %`) and `substeps` (`largest 17`).
+- ~~**38w-28. Classic's water moves at the 1969 speed**~~ **shipped** (already shipped via `#1044`, `#1058`, and `38w-37` `#1372`; M; High, after 38w-27). The round-five
+  motion read (`npm run watch`): flow median 0.7 %/s against Liquid Loops' 6.9, turnover 10.7 s
+  against 1.8, curl ±0.01 against ±0.13, and 80% of the motion is the whole picture sliding
+  (17% in the reference). Liquids only interact where the water shears; ours barely does, so
+  cells never stretch or meet. The period hand drives it: a pressed second glass (radial
+  squeeze-out) and a deep rock. Give Classic that hand once 38w-27 keeps the edges.
+  *Shipped 2026-11-28 (`#1044`, `#1058`; `npm run classichand`, the owner chose the whole glass):* Lava Pop's
+  kick presses the whole clock glass (Press the Whole Glass, `src/lib/glassPress.ts`) at Beat Squeeze
+  1, and Plate Rock is a real hand's 0.3 (it was 0.8, 4.5x past real, sliding every cell
+  together). In the lab at 256², 6 s at 120 bpm, read as `npm run watch` reads a film: own
+  motion 0.42 → 0.79 %/s, turnover 7.78 → 4.22 s, the whole picture's slide 0.77 → 0.22 of what
+  moves; the oil in the middle third 65.6 → 63.9%, colourfulness 137 → 134. Its oil-drift
+  follow-up (`38w-37`) shipped in `#1372` (`npm run classichand`: all 7 ok on `origin/main`
+  `32ffed5a` — own motion `0.81 %/s`, turnover `4.40 s`, whole-picture slide `0.18`, middle-third
+  oil `65.9 → 65.8 %` over 6 s and `65.7 → 65.5 %` over the last 10 s of 20 s, colourfulness
+  `149.9 → 146.3`; `npm run frameuploads` `14/14 checks passed`). The rest of the way to the
+  real shows (`1.96–8.02 %/s`, `1.51–2.43 s`, finding what the 1969 hand did besides pressing,
+  modelling that, and raising `scripts/classichand.mjs` bars) is `38w-36` below (covered by
+  `38w` in V3; `38w-38` also stays open under its own id). *Failed:*
+  a quicker press (down in 0.05 s): 0.97 %/s and 3.5 s but twice the oil's drift outward (−3.6 points
+  in 5 s); less rock (0.15) changed nothing (0.95, 3.56 s); thinner water and the rhythm sheet at
+  full (the handoff's).

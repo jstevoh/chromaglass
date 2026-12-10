@@ -476,6 +476,7 @@
     "bubbleround": "node scripts/bubbleround.mjs",
     "beadround": "node scripts/beadround.mjs",
     "soap": "PW_WEBGPU=1 node scripts/soap.mjs",
+    "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
     "logomelt": "PW_WEBGPU=1 node scripts/logomelt.mjs",

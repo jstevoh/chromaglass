@@ -356,3 +356,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
   the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
   watchdog's 15 minutes cover it, but say so here.
+- ~~**50a**~~ *Clear the hitches already found* (**shipped**; rank 1, S to M each, Antigravity; §46's items,
+  not new ones). Every §46 hitch named here has shipped or been retired: **46m** Tank and the
+  lamp's boil pipelines prepared off the frame (**shipped**, `#1032`); ~~**46o**~~ (gone with
+  Song ID, retired 2026-11-27); ~~**46h**~~ desk and phone memoised (**shipped**, `#1311`
+  landing `#1203`, `npm run deskmemo` `28/28`); **46p** remote snapshot built and sent as
+  deltas only while a peer listens (**shipped**, `#1312` landing `#1205`, `npm run remotedelta`
+  `30/30`); **46j** the frame's own garbage (**shipped**: first three sites in `#1162` landing
+  `#1045`, `npm run eargc` `46j:` `4/4`; `fillPlateUniforms`/`UniformPack` in `53-13` `#1248`
+  landed by `#1261`; remaining `46j` sites in `53-13-1` `#1278`, `53-13-1b` `#1320`, `53-13-2`
+  `#1289`, and frame/music cords `50c-7c-1..8` including `#1348`). Remaining check-only work
+  (`46m` startup check, `46h` `renders` bar/Go fade, `46p-2`, `53-13-1c`, `53-13-2b` `eargc`/
+  `screenrange`) and separate follow-ups (`46p-3`, `50c-7c-9`, `50c-7d-1` `#1385`, `53-13-2b`
+  CDP sites, `46h-2b` after launch) stay tracked under their own ids.

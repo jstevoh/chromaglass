@@ -20,8 +20,14 @@
  *      a surfactant's molecular diffusion, a few ulps of f32 in a minute, so
  *      the rate itself is asserted on soapPlan's numbers, in node)
  *   3. a drop on a plate already soaped all over does next to nothing,
- *      where the same drop on clean water blows the dye out: the surface
- *      is full and its tension is level (the plate remembers)
+ *      where the same drop on clean water blows its own colour out onto it:
+ *      the surface is full and its tension is level (the plate remembers);
+ *      and a drop into an even pool of colour opens no hole, since the
+ *      colour is dissolved through the liquid and the return flow under
+ *      the surface brings back what the surface takes (PLAN 34a-9e, the
+ *      owner's choice of dissolved colour, 2026-12-10: until then the drop
+ *      landed in a pool r 0.3 and this line asked that it clear 20% of the
+ *      pool under it in 2 s, 99.5% on 2026-12-09)
  *   4. a burst's spread is the same on two grids and at two step lengths,
  *      the soap's and the dye's it carries, and the soap's is what its
  *      metres-and-seconds cap says (4·D_cap·t on its second moment)
@@ -90,14 +96,15 @@ try {
 
   // ── 3: the plate remembers ──
   let added = 0;
-  const burst = async (soaped) => {
+  // The drop's colour lands with its soap (a pour's), r 0.06; `pool` lands it instead in an even pool of colour, r 0.3.
+  const burst = async (soaped, pool = false) => {
     await page.evaluate(() => lab.create(128, 128));
     if (soaped) {
       await page.evaluate(() => lab.solver().addMix(0.5, 0.5, 0.4, { soap: 3 }));
       await page.evaluate((s) => lab.step(200, { surfactantFlow: 1, magnetSeconds: s }), SECONDS);
     }
     const pre = (await soapStats()).total;
-    await page.evaluate(() => { lab.dye(0.5, 0.5, 0.3, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
+    await page.evaluate((r) => { lab.dye(0.5, 0.5, r, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); }, pool ? 0.3 : 0.06);
     added = (await soapStats()).total - pre;
     const inner = () => page.evaluate(async () => {
       const d = await lab.field('dye'); const L = 128; let a = 0;
@@ -108,14 +115,16 @@ try {
     await page.evaluate((s) => lab.step(40, { surfactantFlow: 1, magnetSeconds: s }), SECONDS);
     return 1 - (await inner()) / before;
   };
-  const clean = await burst(false), soapy = await burst(true);
+  const clean = await burst(false), soapy = await burst(true), inPool = await burst(false, true);
   // A drop's dome, 1 − d²/r² at its middle, holds πr²/2 of a monolayer.
   const dome = Math.PI * 0.06 ** 2 / 2;
   check('a drop on soap is more soap in the water, not lost at a full surface', Math.abs(added / dome - 1) < 0.05,
     `the drop on the soaped plate added ${added.toFixed(5)} of a monolayer over the plate, its dome ${dome.toFixed(5)}`);
-  check('a drop on clean water blows the dye out from where it lands', clean > 0.2, `${(clean * 100).toFixed(1)}% of the dye within the drop's own radius gone in 2 s`);
+  check('a drop on clean water blows its own colour out onto it', clean > 0.2, `${(clean * 100).toFixed(1)}% of the dye within the drop's own radius gone in 2 s`);
   check('and the same drop on a plate soaped ten seconds before does next to nothing', soapy < 0.2 * clean,
     `${(soapy * 100).toFixed(1)}% against ${(clean * 100).toFixed(1)}%`);
+  check('and a drop into an even pool of dissolved colour opens no hole', inPool < 0.2 * clean,
+    `${(inPool * 100).toFixed(1)}% of the pool under it gone in 2 s, against ${(clean * 100).toFixed(1)}% of its own colour on clean water`);
 
   // ── 4: two grids, two steps, one spread ──
   const dyeR2 = () => page.evaluate(async () => {
