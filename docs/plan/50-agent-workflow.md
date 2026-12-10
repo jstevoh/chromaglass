@@ -87,12 +87,26 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame's sound in it when handed out, and its notes reading the voices when asked.
     glassstill and bassboost read the frame's writes (`patchCtx.shape = ...`) instead of
     the literal's keys.
-  - **50c-7d-2. Found along the way: the patch bay's own fold makes about 160 B a frame.**
+  - **50c-7d-2. Found along the way: the patch bay's own fold makes about 160 B a frame.
+    Shipped 2026-12-10 (the hand cords' half).**
     With 50c-7d-1's context made once, what the fold still makes a frame is
     `PatchBay.fold` (lib/sceneMap.ts): the fold line reads 224 to 288 B a frame with the
     real bay and 38 B with a stub in its place, on Poster's and Classic's cords. Find which
     reads box (a cord's numbers met in many shapes, as 50c-7c-8 found in the hands) and
     hold it under a lower bar on the same line. (S)
+    Shipped: `PatchBay.collectCord` read each cord's `m.depth` before `onSetting` turned a
+    hand cord away, and a cord's fraction read through V8's generic path comes back a new
+    boxed number. #1399 gave Classic five beat hands, so Classic read 321 to 326 B a frame
+    on main 2cc77e2 and failed eargc's fold line (bar 320; PLAN 19ak-46d). Hand cords are
+    turned away first now: Classic 193 to 198 B, Poster 64 to 70, bar unchanged.
+  - **50c-7d-3. Found along the way: a live setting cord costs the fold about 65 B a frame.**
+    Classic's two (Sound Drive's mid on Turbulence Scale, the tonal mids on Oil Tension)
+    read 198 B together against 54 with neither. The same family: `m.depth` in `ride`,
+    `m.gain` in `sourceReading`, a gated cord's threshold, attack and release through
+    `CordGate.step`, and the settings' own values read by key in `ride` and `land` (a
+    double field read through a keyed, megamorphic load is boxed too). Read a cord list's
+    numbers once into a Float64Array, as `AreaHands` does (`CORD_NUMS`), and hold the
+    folded values in one, storing each setting once. (S)
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
