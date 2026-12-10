@@ -17,3 +17,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   squeeze (0.6), Night Sea's dish shaken on the kick (Faraday, 0.6 g), Cyberpunk Neon's lamp
   flicked on the snare (0.55) (presetsBeat.ts `BEAT_LOOKS`). The reel read Splodascope best at
   0.8 and the shake at 1 g; a cord no other look has is held to 0.6 by the fade bar (57-11).
+- ~~**57-12** The press lets go as soon as it is down~~ **shipped (this PR)**: the press of 57-1
+  was a gate held open while the kick read over its threshold (0.35 s) and let up over 0.25 s,
+  a 0.6 s stroke against a 0.49 s beat at 122 bpm, so the glass never got back up and its let-up
+  landed just before the next kick. Found by ablation films on the MacBook Pro (19 takes, seed
+  1, repeat takes within 0.01): putting the press back on the bass's level restored Galaxy
+  (beat lock .18 to .37; .33 before 57-1); the pulse, the pours and Night Sea's old shake cord
+  did not. A gate's `hold` (lib/areaCords.ts CordGate): the press and Night Sea's kick shake
+  hold 0; saved looks moved once (PRESET_VERSION 6). `npm run musiccords` 3, `soundpatch`.
+- ~~**57-13** maclock's timeout on the wall clock~~ **shipped (this PR)**: `maclock run
+  --timeout` timed the run with one setTimeout, which stops while a Mac sleeps, while the lock
+  goes stale on the wall clock; a lid-shut film ran on past its lock and overlapped another
+  thread's framecost for eight minutes. It now checks the wall clock every few seconds. The
+  copies in `~/cg-scratch/bin` on both Macs need the new file after merge.
