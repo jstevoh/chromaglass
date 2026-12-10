@@ -110,6 +110,7 @@ await build({
       "export { PatchBay } from './src/lib/sceneMap';",
       "export * as stir from './src/lib/stir';",
       "export { PRESETS } from './src/presets';",
+      "export { BEAT_LOOKS } from './src/presetsBeat';",
       "export { DEFAULT_SETTINGS } from './src/types';",
       "export { AnalyserEmulator, AudioFeatures } from './src/lib/audioFeatures';",
       "export { SoundLevels, bytesFromDb, smoothLevels, waveBytes } from './src/lib/soundLevels';",
@@ -120,7 +121,7 @@ await build({
   },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { FluidSimulation, PatchBay, stir, saved, readSetListFile, PRESETS, DEFAULT_SETTINGS, AnalyserEmulator, AudioFeatures, SoundLevels, bytesFromDb, smoothLevels, waveBytes }
+const { FluidSimulation, PatchBay, stir, saved, readSetListFile, PRESETS, BEAT_LOOKS, DEFAULT_SETTINGS, AnalyserEmulator, AudioFeatures, SoundLevels, bytesFromDb, smoothLevels, waveBytes }
   = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 // Named one by one, so the script runs (red) on a tree from before the cord.
 const { stirOf, stirCord, isStirCord, stirCordDepth, musicStirBefore, musicStirOf, withMusicStir, STIR_REF } = stir;
@@ -372,6 +373,18 @@ else {
   for (const p of PRESETS) {
     const base = lookOf(p);
     const mine = (base.sceneMappings ?? []).filter(isStirCord);
+    /*
+      A look that rides the beat may trade the music's stir for its own on a
+      hit (presetsBeat.ts BEAT_LOOKS, its drop of the mids on Turbulence):
+      Cyberpunk Neon, whose neons the stir blended to one (PLAN 34a-9i). Such a
+      look carries no stir cord at all, and must stir on the drums instead (a
+      hit's cord on Turbulence), or the band would leave its water still.
+    */
+    if ((BEAT_LOOKS?.[p.id]?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) {
+      const onHit = (base.sceneMappings ?? []).some((m) => m.source === 'hits' && m.setting === 'turbulenceScale' && m.depth > 0);
+      if (mine.length !== 0 || !onHit) wrong.push(`${p.id}: does without the music's stir, so wants none and a stir on a hit; has ${mine.length} and ${onHit ? 'a' : 'no'} hit's stir`);
+      continue;
+    }
     const want = stirCordDepth(base.turbulenceScale ?? 0, base.audioImpact ?? 0.45);
     if (want > 0 ? !(mine.length === 1 && mine[0].depth === want) : mine.length !== 0) { wrong.push(`${p.id}: ${mine.map((m) => m.depth).join(',') || 'none'}, wants ${want}`); continue; }
     // Its own stir cord alone: the look's other cords are its answers to the drums, and were there before.
@@ -395,7 +408,7 @@ else {
     bay.fold(only, ctxOf(null), 1, 99000);
     if (stirOf(bay.layer(0).turbulenceScale) !== stirOf(base.turbulenceScale ?? 0)) silentOff.push(p.id);
   }
-  check(`every look carries one cord from the sound's mids onto Turbulence, at the depth its own dial and Sound Drive call for (${PRESETS.length} looks)`,
+  check(`every look carries one cord from the sound's mids onto Turbulence, at the depth its own dial and Sound Drive call for, or a look riding the beat a stir on a hit in its place (${PRESETS.length} looks)`,
     wrong.length === 0, wrong.slice(0, 6).join('; ') || 'all of them');
   check('over the song each look\'s stir through its cord is within a quarter of what the multiplier and eddies gave',
     wrong.length === 0 && off.length === 0, off.slice(0, 6).join('; ') || `the furthest ${worst.id} at ${worst.ratio.toFixed(2)} of before`);

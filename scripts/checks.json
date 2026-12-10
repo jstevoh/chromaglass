@@ -5265,6 +5265,20 @@
       ]
     },
     {
+      "name": "Cyberpunk Neon's neons stay apart",
+      "shard": "open",
+      "run": "npm run neonmix",
+      "timeout": 10,
+      "why": [
+        "PLAN 34a-9i (scripts/neonmix.mjs): silent, the spread of the dye's hue",
+        "across the dish keeps 80% over a minute in the app on Metal; the old",
+        "recipe (the stirring stick at its default 0.5 and Centre Gravity 0.5)",
+        "must fall under half, as the control; and the plate's dye must be",
+        "rearranged 1.5x as much as the plate frozen (Advection 0). Needs the",
+        "app's GPU solver: a Mac shard, three runs of about 70 s."
+      ]
+    },
+    {
       "name": "A clear film that tears",
       "shard": "open",
       "run": "npm run lace",

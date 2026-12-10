@@ -177,6 +177,35 @@ a grid of generic stock thumbnails: ours are the plate itself.
     fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or
     the render really repeats or drops a frame. Re-rendering gives the identical film, so it
     is not chance. Find which, and fix the reader or the render.
+  - **34a-9i. Cyberpunk Neon went flat violet-magenta within a minute of a song film** (Cyborg
+    Ninja, 2026-12-09: the frame's colour spread under 20 at 36 s). *Done (2026-12-10):* its five
+    neons are dyes in one water, and three things turned that water over all the time, silence or
+    not: the stirring stick (the look never named Turbulence, so it ran the default 0.5), Centre
+    Gravity 0.5 pooling the dye in the middle against Buoyancy 0.8's heat lift up the tipped
+    plate (a conveyor feeding the rim's colour to the stick), and with a band playing the music's
+    stir (the mids on Turbulence). Miscible dyes stirred and overturned without a pause are one
+    colour in a minute, in a real dish as here. Measured with `scripts/floodprobe.mjs` on the owner's Mac
+    (384², seed 1, the dye's hue spread across the dish): silent 26° → 7° in a minute as shipped;
+    off one at a time, Vibration, the diffusion, Rain Drip and Updraft, the Hue Journey, Glass
+    Smear and Plate Pressure and the motor changed nothing; the stick off 17°, the stick and the
+    pull 19°, all three 25.6°. With the song 26° → 4.7° at 60 s, and with the three off and the
+    music's stir pulled 26.8° at 60 s, 14.9° at 180 s. Not the song, the heat (hottest cell under
+    15 K) or the dye budget (the seed covers 92% of the dish from the start). The look now has no
+    standing stick, pull or heat lift, and does without the music's stir (presetsBeat.ts): its
+    stir is its own on the kick. `npm run neonmix` (Mac, open shard); `npm run musicstir` knows a
+    look that trades the music's stir for a hit's.
+  - **34a-9i-2. Open: other looks of water dyes under the same three motors.** Acid Trip's hue
+    spread fell 74° → 7° by 56 s of Cut and Run (Turbulence 0.8, Centre Gravity 0.2, Buoyancy
+    0.6); Galaxy, Microscopic Chaos, Stardust Collapse and Fractal Dream carry a centre pull
+    over 0.45 with a heat lift. Read each with floodprobe's hue spread, silent and with a song.
+  - **34a-9i-3. Open: Centre Gravity is a fixed pull, not a dish's slope.** `currentDrive`
+    pushes dye over the plate's mean toward the middle at one speed everywhere (CUR_GRAV, tuned
+    by eye); a concave dish's in-plane gravity grows with the radius and moves colour at Darcy's
+    h²Δρ g sinθ / 12μ, as the rock's weight already does (hsBody, ROCK_FALL). Lay it there, in
+    real units with the dial ramping past them (also 38-realism-audit, 18a-4).
+  - **34a-9i-4. Open: `src/presets.ts` sits at 99.9 KB** under the 100 KB bar after 34a-9i's
+    lines: the next look change there needs a split (a look per file, or the long comments moved
+    beside their passes) first.
   - Four whole-song films of the beat candidates went up on the channel 2026-12-09 (the owner's
     pick): Werq × Splodascope, Cut and Run × Acid Trip, Neon × Neon Coral Reef, Redline ×
     Chemical Clock.
@@ -228,10 +257,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
   the browser stays. `npm run presskit` holds `/pro` to the switch both ways, `npm run tiers` and
   `npm run signin` hold the app's Buys to it. Reopening: set the switch true and put `/pro`'s
   anchors back (the PR that closed it shows them).
-  - **34a-9b. The store itself closed too.** *Done (2026-12-09, the owner's OK):* the four live
-    products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
-    dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
-    Reopening: publish the four again, then set `SALES_OPEN` true.
   - **34a-9c. The teaser's own page.** If the owner wants the site to be more teaser than
     product page (a launch date, a sign-up for "tell me when it opens", the films first), that is a
     copy and layout change on top of this switch; the films and pictures are being refreshed in
