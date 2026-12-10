@@ -1094,6 +1094,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       draw the plate at 1x (their takes 1512×771) while Classic draws 2x at 4.2-4.3 of 4.48 ms (one run
       burst 74 misses/min while recording, the next 0). Decide the Retina trade by look (draw scale
       vs grid, 2p's draw rate), from the measured passes (`plate` 1.8 ms at 2x vs 0.5 at 1x on Classic).
+      **Audit (2026-12-09, `origin/main` `f36f89bd`):** no source or check code changed here.
+      (1) Owner decision & eyes on a real GPU required: the item asks to "Decide the Retina trade
+      by look (draw scale vs grid, 2p's draw rate)" between sharper solver grid (`768²@1x`, which
+      `qualityLadder` in `src/lib/platform.ts:229-233` does not currently offer on `2x`: `768@2
+      512@2 512@1 384@1 256@1`), sharper 2x canvas (`512²@2x`, where `QualityGovernor` in
+      `src/lib/governor.ts:1120` skips `untried` exploration because `grid === costRung.grid`),
+      and `47p-7c-2p`'s 60 draws/s rate on 120 Hz. (2) Check ownership & missing check on `main`:
+      `scripts/rungs.mjs:147,153,177` (`npm run rungs`, `177/177`) hard-pins the existing 2x
+      ladder (`768@2 512@2 512@1 384@1 256@1 | weak 4, mid 3, strong 2`), while `47p-7c-2p`
+      itself remains blocked on `scripts/rungs-120.mjs` ownership and a cross-domain
+      `QualityGovernor` → `DrawGate` / `LiquidVisualizer.tsx` / `engine/debug.ts` seam (`891-905`
+      above); Claude Code must write the chosen bar/check first (`AGENTS.md`, `docs/handoff.md`).
+      (3) Hardware mismatch: this Mac is `Mac16,12` (M4, 60 Hz external `28E850` `1920×1080`
+      display), not the 120.5 Hz ProMotion HDR MacBook Pro (`3024×1986` Retina at 2x, `4.48 ms`
+      budget) needed to measure or judge the Retina 2x trade.
     - **47p-7c-2q-c** (`V1`, harness) On macOS the harness cannot make its window fullscreen: CDP's
       window state, the page's `requestFullscreen()` with a gesture, `--start-fullscreen` and `--kiosk`
       all leave a maximised 1512×771 pt window (Playwright's Chromium is never the frontmost app). Rows
