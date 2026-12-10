@@ -4,6 +4,8 @@
  */
 
 import { STAGE_METRES } from '../lampField';
+import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
+import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
   // ── The lamp's hot-spot: the lamp off its mark, through the lens's aperture (lampField.ts, PLAN 38a) ──
@@ -206,6 +208,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       auxN = mix(auxN, -bestD * 0.8, opac * inside * dropCam);
       auxB = max(auxB, opac * inside);
+      if (U.cameraOn > 1) {
+        let gapMmB = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
+        auxH = max(auxH, clamp(h * gapMmB * opac * inside / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0));
+      }
     }
   }
 
@@ -332,5 +338,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     }
     outColor = mix(outColor, dropC, kDrop);
     auxB = max(auxB, inner * 0.4 * kDrop);
+    if (U.cameraOn > 1) {
+      let gapMmD = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
+      auxH = max(auxH, clamp(th * gapMmD * inner / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0));
+    }
   }
 `;

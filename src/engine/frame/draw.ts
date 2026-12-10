@@ -283,6 +283,7 @@ export function makeDraw(
           aperture: view.settings.aperture ?? 0,
           bloom: view.settings.bloom ?? 0,
           light,
+          zoom: view.shot.zoom,
           // Into the chain's half floats, nothing: its finish
           // dithers once, at the end.
           dither: post ? 0 : 1,

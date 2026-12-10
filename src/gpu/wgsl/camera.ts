@@ -22,6 +22,7 @@
 import { CAMERA_STRUCT } from './cameraFields';
 import { LIGHT_WGSL } from './plateLight';
 import { PHYSICAL_WGSL } from './physicalLight';
+import { AUX_HEIGHT_MAX_MM } from '../../lib/lens';
 
 export const CAMERA_WGSL = /* wgsl */ `
 ${CAMERA_STRUCT}
@@ -33,6 +34,25 @@ ${PHYSICAL_WGSL}
 @group(0) @binding(3) var aux: texture_2d<f32>;     // normal.xy (biased), height, bubble mask
 
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
+
+fn sampleScene(uv: vec2f) -> vec3f {
+  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec3f(0.0); }
+  return tex2(scene, uv).rgb;
+}
+
+fn lensUndistortNorm(p: vec2f) -> vec2f {
+  let rd = length(p);
+  if (rd < 1e-6 || (U.k1 == 0.0 && U.k2 == 0.0)) { return p; }
+  var ru = rd;
+  for (var i = 0; i < 6; i++) {
+    let r2 = ru * ru;
+    let r4 = r2 * r2;
+    let g = ru * (1.0 + U.k1 * r2 + U.k2 * r4) - rd;
+    let gp = max(0.1, 1.0 + 3.0 * U.k1 * r2 + 5.0 * U.k2 * r4);
+    ru = max(0.0, ru - g / gp);
+  }
+  return p * (ru / rd);
+}
 
 fn hash(p: vec2f) -> f32 {
   var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031);
@@ -49,6 +69,20 @@ const DISC = array<vec2f, 12>(
   vec2f(-0.326, -0.406), vec2f(-0.840, -0.074), vec2f(-0.696,  0.457), vec2f(-0.203,  0.621),
   vec2f( 0.962, -0.195), vec2f( 0.473, -0.480), vec2f( 0.519,  0.767), vec2f( 0.185, -0.893),
   vec2f( 0.507,  0.064), vec2f( 0.896,  0.412), vec2f(-0.322, -0.933), vec2f(-0.792, -0.598));
+
+const DISC48 = array<vec2f, 48>(
+  vec2f( 0.1021,  0.0000), vec2f(-0.1303,  0.1194), vec2f( 0.0200, -0.2273), vec2f( 0.1643,  0.2143),
+  vec2f(-0.3015, -0.0533), vec2f( 0.2856, -0.1817), vec2f(-0.0955,  0.3554), vec2f(-0.1822, -0.3508),
+  vec2f( 0.3953,  0.1444), vec2f(-0.4112,  0.1697), vec2f( 0.1982, -0.4236), vec2f( 0.1465,  0.4670),
+  vec2f(-0.4415, -0.2559), vec2f( 0.5180, -0.1139), vec2f(-0.3161,  0.4496), vec2f(-0.0730, -0.5635),
+  vec2f( 0.4483,  0.3778), vec2f(-0.6033,  0.0249), vec2f( 0.4401, -0.4379), vec2f(-0.0294,  0.6367),
+  vec2f(-0.4187, -0.5018), vec2f( 0.6633,  0.0892), vec2f(-0.5620,  0.3910), vec2f( 0.1536, -0.6826),
+  vec2f( 0.3552,  0.6199), vec2f(-0.6944, -0.2215), vec2f( 0.6745, -0.3116), vec2f(-0.2922,  0.6982),
+  vec2f(-0.2608, -0.7251), vec2f( 0.6939,  0.3647), vec2f(-0.7708,  0.2032), vec2f( 0.4381, -0.6814),
+  vec2f( 0.1394,  0.8110), vec2f(-0.6605, -0.5115), vec2f( 0.8449, -0.0700), vec2f(-0.5840,  0.6313),
+  vec2f( 0.0043, -0.8720), vec2f( 0.5939,  0.6547), vec2f(-0.8918, -0.0826), vec2f( 0.7226, -0.5484),
+  vec2f(-0.1644,  0.9037), vec2f(-0.4952, -0.7870), vec2f( 0.9075,  0.2487), vec2f(-0.8470,  0.4346),
+  vec2f( 0.3347, -0.9028), vec2f( 0.3671,  0.9018), vec2f(-0.8894, -0.4215), vec2f( 0.9506, -0.2931));
 
 struct VsOut {
   @builtin(position) pos: vec4f,
@@ -95,52 +129,108 @@ override FLIP_Y: f32 = 1.0;
   let ax = vec2f(1.0 / aspect, 1.0);            // an offset that is round on screen
   let rad = (uv - 0.5) * vec2f(aspect, 1.0);
 
-  let a = tex2(aux, uv);
-  let n = a.xy * 2.0 - 1.0;
-  let h = a.z;
-  let bub = a.w;
-
-  // ── Refraction ──────────────────────────────────────────────────
-  let off = n * (h * 0.028 + bub * 0.045) * U.refraction * ax;
-  let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
-
-  // ── Depth of field ──────────────────────────────────────────────
-  var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
-  coc *= 1.0 - bub * 0.5;
-  let r = coc / U.resolution.y;
-
+  var uvScene = uv;
+  var pUndist = vec2f(0.0);
   var col: vec3f;
-  if (coc < 0.6) {
-    col = vec3f(tex2(scene, uv + off + ca).r, tex2(scene, uv + off).g, tex2(scene, uv + off - ca).b);
-  } else {
-    // A defocused pixel is the mean of the light round it (PLAN 38p, plateLight.ts). lightIn and
-    // lightOut are that decode and encode on Classic and nothing on Physical, where the scene is
-    // light already (physicalLight.ts, PLAN 52-2).
-    col = vec3f(0.0);
-    for (var i = 0; i < 12; i++) {
-      let o = DISC[i] * r * ax;
-      col += lightIn(vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b));
+  var vig = 1.0 - smoothstep(0.45, 1.15, length(rad) * 1.3) * 0.55 * U.vignette;
+
+  if (U.lensMode < 0.5) {
+    let a = tex2(aux, uv);
+    let n = a.xy * 2.0 - 1.0;
+    let h = a.z;
+    let bub = a.w;
+
+    // ── Refraction ──────────────────────────────────────────────────
+    let off = n * (h * 0.028 + bub * 0.045) * U.refraction * ax;
+    let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
+
+    // ── Depth of field ──────────────────────────────────────────────
+    var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
+    coc *= 1.0 - bub * 0.5;
+    let r = coc / U.resolution.y;
+
+    if (coc < 0.6) {
+      col = vec3f(tex2(scene, uv + off + ca).r, tex2(scene, uv + off).g, tex2(scene, uv + off - ca).b);
+    } else {
+      // A defocused pixel is the mean of the light round it (PLAN 38p, plateLight.ts). lightIn and
+      // lightOut are that decode and encode on Classic and nothing on Physical, where the scene is
+      // light already (physicalLight.ts, PLAN 52-2).
+      col = vec3f(0.0);
+      for (var i = 0; i < 12; i++) {
+        let o = DISC[i] * r * ax;
+        col += lightIn(vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b));
+      }
+      col = lightOut(col / 12.0);
     }
-    col = lightOut(col / 12.0);
+  } else {
+    // ── Physical lens mapping & Brown-Conrady distortion (PLAN 31f-1) ─
+    let sensorMmPerRad = U.sensorWidthMm / max(aspect, 1.0);
+    let fMm = max(1.0, U.focalLengthMm);
+    let pNorm = (rad * sensorMmPerRad) / fMm;
+    pUndist = lensUndistortNorm(pNorm);
+    let theta = select(atan(length(pUndist)), min(length(pUndist), 1.55), U.mapping > 0.5);
+    var pRect = pUndist;
+    if (U.mapping > 0.5) {
+      let ru = length(pUndist);
+      if (ru > 1e-5) { pRect = pUndist * (tan(theta) / ru); }
+    }
+    let radScene = pRect * (fMm / sensorMmPerRad);
+    uvScene = radScene / vec2f(aspect, 1.0) + 0.5;
+
+    let inFrame = all(uvScene >= vec2f(0.0)) && all(uvScene <= vec2f(1.0));
+    let a = select(vec4f(0.5, 0.5, 0.0, 0.0), tex2(aux, clamp(uvScene, vec2f(0.0), vec2f(1.0))), inFrame);
+    let n = a.xy * 2.0 - 1.0;
+    let zMm = a.z * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
+    let bub = a.w;
+
+    let off = n * (a.z * 0.028 + bub * 0.045) * U.refraction * ax;
+    let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
+    let ca = (uvScene - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
+
+    let coc = abs(zMm - U.focus) * U.cocScale;
+    let r = coc / U.resolution.y;
+    let squeeze = vec2f(1.0 / max(U.anamorphicSqueeze, 0.5), 1.0);
+
+    if (coc < 0.35) {
+      col = vec3f(sampleScene(uvScene + off + ca).r, sampleScene(uvScene + off).g, sampleScene(uvScene + off - ca).b);
+    } else {
+      col = vec3f(0.0);
+      for (var i = 0; i < 48; i++) {
+        let o = DISC48[i] * squeeze * r * ax;
+        col += lightIn(vec3f(sampleScene(uvScene + off + ca + o).r, sampleScene(uvScene + off + o).g, sampleScene(uvScene + off - ca + o).b));
+      }
+      col = lightOut(col / 48.0);
+    }
+
+    // Relative illumination in linear light: cos^p(theta) times cat's-eye pupil overlap.
+    let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
+    let sPupil = U.pupilVignette * U.vignette * (length(pUndist) / max(1e-5, U.sensorEdgeTan));
+    var pupil = 1.0;
+    if (sPupil > 0.0 && sPupil < 1.0) {
+      pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;
+    } else if (sPupil >= 1.0) {
+      pupil = 0.0;
+    }
+    vig = pow(max(0.0, cosTerm * pupil), 1.0 / 2.2);
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
   // Light the lens spreads, added as light; its knee is 0.55 in display
   // values, 0.268 of the light, so the same highlights bloom (38p).
   if (U.bloom > 0.001) {
+    let bloomUv = select(uv, uvScene, U.lensMode >= 0.5);
     var glow = vec3f(0.0);
     for (var i = 0; i < 8; i++) {
       let ang = f32(i) * 0.7853981634;
       let d = vec2f(cos(ang), sin(ang)) * ax;
-      let s1 = lightIn(tex2(scene, uv + d * 0.012).rgb);
-      let s2 = lightIn(tex2(scene, uv + d * 0.032).rgb);
+      let s1 = lightIn(tex2(scene, bloomUv + d * 0.012).rgb);
+      let s2 = lightIn(tex2(scene, bloomUv + d * 0.032).rgb);
       glow += max(s1 - 0.268, vec3f(0.0)) * 0.7 + max(s2 - 0.268, vec3f(0.0)) * 0.4;
     }
     col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
   }
 
   // ── The sensor ──────────────────────────────────────────────────
-  let vig = 1.0 - smoothstep(0.45, 1.15, length(rad) * 1.3) * 0.55 * U.vignette;
   /*
     On Physical the camera hands on light, uncut (PLAN 52-2). The roll-off is
     not taken here: the finish has the one curve, on light, and a second one

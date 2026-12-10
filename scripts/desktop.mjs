@@ -818,16 +818,15 @@ try {
 
   // Syphon out (13.2): the add-on loads and publishes; owed until it ships (scripts/desktop-syphon.mjs).
   await syphonLine({ electronApp, check, skip, sleep });
-  // NDI out (13.3): the app's own libndi sends the plate and a receiver here takes it (scripts/desktop-ndi.mjs).
-  await ndiLine({ electronApp, page, packaged: PACKAGED, check, skip, sleep });
-
-  // The ladder's governor exists once the renderer is up; the line below
-  // fails a show without one, so wait for it to be there before the toggle
-  // rather than read it in the instant the System audio step has just left
-  // (the first packed run on CI found none, 96975ef).
+  // Wait for `startWith` (the WebGPU stage, renderer, and governor) before NDI
+  // out and ambient TV: on GitHub's Mac VM `prepareShow` after the projector
+  // reload can still be compiling when `syphonLine` returns, so NDI out used
+  // to run before the plate's engine existed (PLAN 19ak-46e, and 96975ef).
   const governorUp = await page
     .waitForFunction(() => Boolean(window.chromaglassGovernor?.()), null, { timeout: 15000 })
     .then(() => true, () => false);
+  // NDI out (13.3): the app's own libndi sends the plate and a receiver here takes it (scripts/desktop-ndi.mjs).
+  await ndiLine({ electronApp, page, packaged: PACKAGED, check, skip, sleep });
   await page.locator('[data-testid=sound-ambient-toggle]').click();
   const ambOn = await page.evaluate(async () => {
     const g = window.chromaglassGovernor?.();
