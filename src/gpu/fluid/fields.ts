@@ -331,6 +331,17 @@ export class FluidFields extends FluidCore {
     this.mixGapPrimed = true;
   }
 
+  /**
+   * Snapshot `squeeze.read` into `mixGap` before `squeezeUpdate` alters the gap,
+   * only while a thin-gap plate carries live oil (`this.mixLive`). Without
+   * this gate, an oil-free thin plate clears `mixGapPrimed` every step
+   * (`fluid.ts`) and dispatches `phaseGapSeen` on every step with no mix stage
+   * to read it (PLAN 46w-2, H2c-3).
+   */
+  protected primeMixGap(pass: GPUComputePassEncoder, thin: boolean): void {
+    if (thin && this.mixLive && !this.mixGapPrimed) this.runMixGapSeen(pass);
+  }
+
   /** Each cell's east and north face for the ferrofluid's carry, kept once a step by phaseFaces (PLAN 52-13a-6). */
   protected ensurePhaseFaces(): GPUBuffer {
     if (!this.phaseFaces) {

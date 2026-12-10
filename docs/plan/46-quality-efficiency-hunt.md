@@ -258,10 +258,5 @@ again ten times a second for three meters and a percentage.
   Either cut 3 KB more (the keys, the iterators, the wrappers' rest arguments) or let the
   owner decide whether the bar should be a step's bytes against the dispatches main made;
   not changed without the owner's word.
-- **46w-2 · `encode`'s H2c-3 line is red on main (`194` vs `193`)** (S; found 2026-12-10 on `8c55b676`):
-  `npm run encode -- --owed=h2c2` reports `FAIL H2c-3: ... 0 mgZero a step on the two plates, 194 dispatches a thin step against at most 193`
-  (`21/22` passed; `129` direct + `65` indirect). `#1372` (`7f7d7df2`, `38w-37`) sets
-  `mixGapPrimed = false` whenever `!this.mixLive` (`src/gpu/fluid.ts:540`) and dispatches
-  `runMixGapSeen(pass)` (`phaseGapSeen:r32float: 1`) whenever `thin && !this.mixGapPrimed`
-  (`src/gpu/fluid.ts:596`, `src/gpu/fluid/inputs.ts:663`), running `mixGapSeen` on every thin
-  step even with no oil on the plate (`!this.mixLive`). Gate `runMixGapSeen` on `this.mixLive`.
+- ~~**46w-2 · `encode`'s H2c-3 line is red on main (`194` vs `193`)**~~ (S; found 2026-12-10 on `8c55b676` — **shipped (this PR)**):
+  `npm run encode -- --owed=h2c2` reported `194` dispatches a thin step (`129` direct + `65` indirect, `21/22` passed) because `#1372` (`7f7d7df2`, `38w-37`) cleared `mixGapPrimed = false` whenever `!this.mixLive` (`src/gpu/fluid.ts:540`) yet dispatched `runMixGapSeen(pass)` (`phaseGapSeen:r32float: 1`) in `stage('squeeze')` (`src/gpu/fluid.ts:596`) and `foldDeltas` (`src/gpu/fluid/inputs.ts:663`) without checking `this.mixLive`. Added `primeMixGap(pass, thin)` in `src/gpu/fluid/fields.ts` gating `runMixGapSeen(pass)` on `thin && this.mixLive && !this.mixGapPrimed` (keeping `fluid.ts` under its size bar; shrunk 26 B). `npm run encode -- --owed=h2c2` now passes `22/22` (`193` dispatches a thin step: `128` direct + `65` indirect, `H2c-3` ok); `npm run classichand` passes `all 7 ok` (check 7 oil drift `65.8 → 65.5 %`, `|Δ| 0.22 < 1`, total `+0.025%`).

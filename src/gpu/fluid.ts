@@ -593,7 +593,7 @@ export class WebGPUFluid extends FluidFilmDrain {
     // timestamp (12-17 ms) frozen in the profiler because `seen` kept it from decaying.
     stage('squeeze', (pass) => {
       this.gapShape(pass, p);
-      if (thin && !this.mixGapPrimed) this.runMixGapSeen(pass);
+      this.primeMixGap(pass, thin);
       if (!deltasApplied) {
         // A.a.y the thin gap, for the glass's suction on its way up (PLAN 38l), as the delta's update has it.
         this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze no delta', [0, this.thinLive ? 1 : 0, 0, 0]));
