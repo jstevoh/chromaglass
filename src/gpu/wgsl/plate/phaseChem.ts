@@ -7,6 +7,8 @@
 
 import { SPIKE_PITCH } from '../spikes';
 import { FILM_H0 } from '../standing';
+import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
+import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     /*
@@ -364,7 +366,20 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     }
   }
   auxN = -normal0.xy * fluid0.a;
-  auxH = fluid0.a;
+  if (U.cameraOn <= 1) {
+    auxH = fluid0.a;
+  } else {
+    let gapMm0 = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
+    var hMm0 = view.oil * gapMm0;
+    if (surfOn()) {
+      hMm0 = clamp(surfaceHere(0, fuvSurf).oil * 1000.0, 0.0, gapMm0);
+    } else if (isCamera && U.derivedOn > 0.5) {
+      let shMm0 = tex2(derived0, fuvBase).z;
+      if (shMm0 >= 0.0) { hMm0 = clamp(shMm0, 0.0, gapMm0); }
+    }
+    hMm0 += max(view.phase - 1.0, 0.0) * ${(FILM_H0 * DISH_METRES * SPIKE_PITCH / (2 * Math.PI) * 1000).toPrecision(7)};
+    auxH = clamp(hMm0 / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0);
+  }
 
   // Thin Film 1i, soap film 32d, shaken dish 48f, glow 48c: plateThinFilm.ts.
   if (U.thinFilm > 0.001 && film0 > 0.004 && film0 < 0.4) {

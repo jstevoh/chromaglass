@@ -4,6 +4,8 @@
  * (PLAN 50e, moved verbatim from `DISPLAY_MAIN` in `../plate.ts`).
  */
 
+import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
+
 export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
   // ── Layer 1 (if present) ──────────────────────────────────────────
   if (U.layerCount > 1) {
@@ -153,6 +155,11 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       }
     }
     auxN = mix(auxN, -normal1.xy, fluid1.a * 0.5);
-    auxH = max(auxH, fluid1.a);
+    if (U.cameraOn <= 1) {
+      auxH = max(auxH, fluid1.a);
+    } else if (isCamera && U.derivedOn > 0.5) {
+      let shMm1 = tex2(derived1, fuv1).z;
+      if (shMm1 > 0.0) { auxH = max(auxH, clamp(shMm1 / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0)); }
+    }
   }
 `;

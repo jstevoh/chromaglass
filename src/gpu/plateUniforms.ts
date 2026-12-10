@@ -25,7 +25,8 @@ import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
-import { focusBoxPx, rackedDz } from '../lib/projectorFocus';
+import { rackedDz } from '../lib/projectorFocus';
+import { lensToPlateUniforms, type LensSpec, type LensTypeId } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
@@ -162,6 +163,11 @@ export interface PlateContext {
    * which is the WebGPU plate today.
    */
   cameraOn?: boolean;
+  /**
+   * Optional Lens Type or partial LensSpec for the one lens model (`lib/lens.ts`,
+   * PLAN 31f-1). Absent defaults to `'classic'`, keeping today's picture bit for bit.
+   */
+  cameraLens?: LensTypeId | Partial<LensSpec>;
   /**
    * The post chain will run, so the plate does not finish the frame itself.
    * WebGL: `view.postForce || postTest.mode > 0`, and the chain built ok.
@@ -364,7 +370,6 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('glitter', Number.isFinite(s.glitter) ? clamp01(s.glitter) : 0);
   // The satellite bubbles (lib/satellites.ts, PLAN 47b-8), stepped and drawn in the same pass; at 0 it is not asked for.
   pack.set('satellites', Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
-  pack.set('lensStop', clamp(Number.isFinite(s.lensStop) ? s.lensStop : 4, 1.4, 22));
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.set('sideLight', side * SIDE_RADIANCE);
   const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30);
@@ -504,11 +509,22 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     // The projector bank (PLAN 51a, lib/projectorBank.ts): two projectors only
     // where the shader adds them (bankHasTwo says where that is).
     const two = bankHasTwo(s, fluids.length, lampGround);
+    const lensUniforms = lensToPlateUniforms(focusBox, {
+      lens: ctx.cameraLens,
+      focusSettings: s,
+      twoProjectors: two,
+      longPx: Math.max(width, height),
+      zoom: view.shot.zoom,
+      rack: view.rack,
+      lensStop: s.lensStop,
+      cameraOn: ctx.cameraOn,
+    });
+    pack.set('lensStop', lensUniforms.lensStop);
+    pack.set('cameraOn', lensUniforms.cameraOn);
     projectorGains(bankGains, s, two, view.shutters);
     pack.set('projA', bankGains[0], bankGains[1], bankGains[2], bankGains[3]);
     pack.set('projB', bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
     // Each projector's focus (PLAN 51b), racked by a dissolve (51c): the box its defocus spreads a point into, in this frame's pixels (gpu/focus.ts).
-    focusBoxPx(focusBox, s, two, Math.max(width, height), view.shot.zoom, view.rack);
     /*
       The back plate a deeper layer of A's beam under the ring (PLAN 47b-11,
       lib/backDepth.ts): its bent light adds to the front's, so the display
@@ -684,7 +700,6 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('grainMix', fluids[0]?.gpu?.grainMix ?? 0);
   pack.set('granulation', gran);
   pack.set('grainScale', clamp(s.grainScale ?? 320, 20, 1200));
-  pack.set('cameraOn', ctx.cameraOn ? 1 : 0);
 
   // Light (PLAN 52-2): on Physical the display hands on light, and whichever pass finishes the frame takes the curve.
   pack.set('lightModel', physicalLight(s) ? lightAmount(s) : 0);

@@ -19,6 +19,7 @@ import type { Opening } from './opening';
 import { UniformPack } from './uniforms';
 import { CAMERA_LAYOUT } from './wgsl/cameraFields';
 import { CAMERA_WGSL } from './wgsl/camera';
+import { lensToCameraUniforms, type LensSpec, type LensTypeId } from '../lib/lens';
 
 /** What the show's frame says about the lens. */
 export interface CameraView {
@@ -33,30 +34,48 @@ export interface CameraView {
   bloom: number;
   /** The Light dial when it is past 0 (Physical, PLAN 52-2): the scene is unclipped light in the chain's half floats, and so is what the camera hands on. */
   light?: number;
+  /** Optional Lens Type and dial overrides (PLAN 31f-1); absent defaults to `'classic'`. */
+  lensType?: LensTypeId;
+  lensSpec?: Partial<LensSpec>;
+  fNumber?: number;
+  distortion?: number;
+  vignette?: number;
+  zoom?: number;
 }
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-
 /**
- * The uniforms, from the settings the show folded — worked out in one place, so nothing
- * downstream can be told a different thing about the same lens.
+ * The uniforms, from the settings the show folded — worked out in one place
+ * via the shared lens model (`lib/lens.ts`), so nothing downstream can be told
+ * a different thing about the same lens.
  */
 export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: number, height: number): void {
-  pack.set('resolution', width, height);
-  pack.set('time', view.time);
-  pack.set('amount', clamp01(view.amount));
-  pack.set('refraction', clamp01(view.refraction));
-  pack.set('chromatic', clamp01(view.chromatic));
-  pack.set('focus', clamp01(view.focus));
-  pack.set('aperture', clamp01(view.aperture));
-  pack.set('bloom', clamp01(view.bloom));
-  // The sensor's roll-off always on, the vignette and the grain at fixed
-  // strengths that no setting reaches.
-  pack.set('filmic', 1);
-  pack.set('vignette', 0.6);
-  pack.set('grain', 0.6);
-  pack.set('dither', view.dither);
-  pack.set('lightModel', view.light ?? 0);
+  const u = lensToCameraUniforms(view, width, height);
+  pack.set('resolution', u.resolution[0], u.resolution[1]);
+  pack.set('time', u.time);
+  pack.set('amount', u.amount);
+  pack.set('refraction', u.refraction);
+  pack.set('chromatic', u.chromatic);
+  pack.set('focus', u.focus);
+  pack.set('aperture', u.aperture);
+  pack.set('bloom', u.bloom);
+  pack.set('filmic', u.filmic);
+  pack.set('vignette', u.vignette);
+  pack.set('grain', u.grain);
+  pack.set('dither', u.dither);
+  pack.set('lightModel', u.lightModel);
+  pack.set('lensMode', u.lensMode);
+  pack.set('mapping', u.mapping);
+  pack.set('focalLengthMm', u.focalLengthMm);
+  pack.set('sensorWidthMm', u.sensorWidthMm);
+  pack.set('cocScale', u.cocScale);
+  pack.set('k1', u.k1);
+  pack.set('k2', u.k2);
+  pack.set('abbeV', u.abbeV);
+  pack.set('caScale', u.caScale);
+  pack.set('pupilVignette', u.pupilVignette);
+  pack.set('cos4Power', u.cos4Power);
+  pack.set('sensorEdgeTan', u.sensorEdgeTan);
+  pack.set('anamorphicSqueeze', u.anamorphicSqueeze);
 }
 
 /*

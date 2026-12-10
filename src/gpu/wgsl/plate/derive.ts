@@ -53,7 +53,12 @@ fn deriveTexel(in: VsOut) -> vec4f {
   if (isCamera) {
     var path = 0.0;
     if (closeup) { path = calcOpl(decodeDensity(tex2(src, in.uv).a) * 0.015, vec3f(0.0, 0.03, 0.0), 0.0); }
-    return vec4f(sobelGrad(src, airSrc, in.uv), 0.0, path);
+    var shMm = 0.0;
+    if (U.cameraOn > 1) {
+      let shN = i32(textureDimensions(surfaceSrc).x);
+      shMm = select(-1.0, surfaceAt(in.uv, shN) * 1000.0, shN >= 4);
+    }
+    return vec4f(sobelGrad(src, airSrc, in.uv), shMm, path);
   }
 
   let cell = 1.0 / U.logicalGrid;
