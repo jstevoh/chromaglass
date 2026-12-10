@@ -42,7 +42,7 @@ import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
 import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
-import { isMusicCord, setMasters, withMusicCordsOnce, musicCordsFor, NEW_LOOK } from '../src/lib/musicCords.ts';
+import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
@@ -67,9 +67,11 @@ const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, com
  * what each step laid, where and from which bottle (`trace`). `hands` is a fresh AreaHands
  * unless one is handed in, as a render reuses the visualizer's.
  */
-function play(cords, { sound = LOUD, kick = 0.8, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
+function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
   const plate = plateArea(dyes);
-  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, slugs: 0, trace: [] };
+  // presses: the glass's depth each step; pressNearKick / pressMoved: how far it moved in all, and within 0.3 s after a kick (PLAN 57-1).
+  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
+  let lastPress = 0;
   let slugStep = false, laid = '';
   // What each step laid, where and in which bottle, for a check that two plays are one (8).
   const at = (what, x, y, a) => { laid += `${what}${Math.round(x)},${Math.round(y)}:${a.toFixed(6)};`; };
@@ -84,18 +86,35 @@ function play(cords, { sound = LOUD, kick = 0.8, drive = 0.45, seconds = 4, area
   const masters = setMasters({}, { audioImpact: drive, kickBloom: bloom }, { passage });
   let n = 0;
   for (let step = 0; step < seconds * 60; step++) {
+    // A kick on the beat (every half second) and, given one, a snare on the off-beat a quarter second later.
     const v = kick > 0 && step % 30 < 3 ? kick : 0;
-    const ctx = { sound, shape: null, room: null, film: null, hits: { value: (f) => (f === 'kickHit' || f === 'anyHit' ? v : 0) }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+    const sv = snare > 0 && (step + 15) % 30 < 3 ? snare : 0;
+    const ctx = { sound, shape: null, room: null, film: null, hits: { value: (f) => (f === 'kickHit' ? v : f === 'snareHit' ? sv : f === 'anyHit' ? Math.max(v, sv) : 0) }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step(cords, areas, (m, band) => cordReading(ctx, m, 0, band), 1 / 60, plate, masters);
     slugStep = false;
     hands.lay(sink, 192, 1 / 60, (a, k) => { laid += `b${k};`; return { r: 1, g: 1, b: 1 }; }, 0, { pace: 1, dice: () => ((n = (n + 0.618034) % 1)), plate });
-    if (slugStep) got.slugs++;
-    if (hands.pressAt) got.press = Math.max(got.press, hands.pressAt.depth);
+    const nearKick = kick > 0 && step % 30 < 18;
+    if (slugStep) { got.slugs++; if (nearKick) got.slugNearKick++; }
+    const pd = hands.pressAt ? hands.pressAt.depth : 0;
+    got.press = Math.max(got.press, pd);
+    got.presses.push(pd);
+    got.pressMoved += Math.abs(pd - lastPress);
+    if (nearKick) got.pressNearKick += Math.abs(pd - lastPress);
+    lastPress = pd;
     got.trace.push(laid); laid = '';
   }
   return got;
 }
 const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.press + g.paddle;
+/*
+  The hands as laid on a look with Classic's wiring (bass on the press and the
+  pulse, no colour route), the reference the sections below play. It was
+  Classic itself until PLAN 57-2 gave Classic the squeeze alone (its pours
+  plugged in at 0, presetsBeat.ts), so a look's own choices are kept out of
+  what is checked here: these are the hands every look is laid with.
+*/
+const REF = { audioMappings: { velocity: 'bass', density: 'bass', color: 'none', rotation: 'none' } };
+REF.sceneMappings = musicCordsFor(REF, null);
 
 // ── 1. The block is gone ──
 {
@@ -127,34 +146,81 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
     looks >= 30 && loudOver.length === 0, loudOver.join('; ') || `${looks} looks`);
 }
 
-// ── 3. As hard as the block ──
+// ── 3. On the beat, as hard as the block (PLAN 57-1) ──
 {
-  const classic = PRESETS.find(p => p.id === 'classic').settings;
-  const cords = classic.sceneMappings.filter(isMusicCord);
+  /*
+    Until PLAN 57-1 the press, the pulse, the stream and the swell were the old
+    block's hands, held to its arithmetic: each followed its level. The reel
+    "Ways the music moves the liquid" (34a-9) found the looks barely tracked
+    the beat, and why: a hand that follows a level makes motion off the beat
+    (lib/musicCords.ts says why in the liquid's terms). Now the press and the
+    pulse land on the route's onset and the roaming pours feed at
+    STREAM_SHARE of the block's. What is held: the glass comes down as deep as
+    the block's ceiling, but only on a hit, within its attack, and is up
+    again within its release; its whole travel is in the 0.3 s after a kick;
+    a loud bar with no kick holds nothing down and squirts nothing; the pulse
+    pours only on kicks; the stream and swell are STREAM_SHARE of the
+    block's within a tenth; the bloom is the block's.
+  */
+  const cords = REF.sceneMappings.filter(isMusicCord);
   const role = (r) => cords.filter(m => m.role === r);
   const per = (g, s) => (g.drop + g.slug) / s;
-  // The block a second, at sixty steps, pace and room 1, Sound Drive 1x: 60 × its per-step rate × the reading.
   const S = 4;
-  const pulse = per(play(role('pulse'), { kick: 0, seconds: S }), S), pulseOld = 60 * 0.025 * Math.min(1, LOUD.volume / 100);
-  const stream = per(play(role('stream'), { kick: 0, seconds: S }), S), streamOld = 60 * 0.06 * Math.min(1, LOUD.mid / 70);
-  const swell = per(play(role('swell'), { kick: 0, seconds: S }), S), swellOld = 60 * 0.06 * LOUD.energy;
-  // The bloom: 5 to 11 droplets, a third to one and a half of the hit each: 8 × 0.915 × the hit a kick, on average (lib/kickBloom.ts).
+  const stream = per(play(role('stream'), { kick: 0, seconds: S }), S), streamOld = 60 * 0.06 * Math.min(1, LOUD.mid / 70) * STREAM_SHARE;
+  const swell = per(play(role('swell'), { kick: 0, seconds: S }), S), swellOld = 60 * 0.06 * LOUD.energy * STREAM_SHARE;
   const K = 200;
   const bloom = play(role('bloom'), { sound: QUIET, kick: 0.8, seconds: K / 2 }).slug / K, bloomOld = 8 * 0.915 * 0.8;
-  const press = play(role('press'), { sound: { ...LOUD, bass: 100 }, kick: 0 }).press, pressOld = BASS_PRESS;
   const near = (a, b) => Math.abs(a / b - 1) < 0.1;
-  check('each hand\'s cord at Sound Drive\'s 1x pours what the block did, within a tenth (pulse, stream, swell, a kick\'s bloom) and presses as deep',
-    near(pulse, pulseOld) && near(stream, streamOld) && near(swell, swellOld) && near(bloom, bloomOld) && near(press, pressOld),
-    `pulse ${f3(pulse)}/${f3(pulseOld)}, stream ${f3(stream)}/${f3(streamOld)}, swell ${f3(swell)}/${f3(swellOld)}, bloom ${f3(bloom)}/${f3(bloomOld)}, press ${f3(press)}/${f3(pressOld)}`);
+  check('the stream and swell feed at STREAM_SHARE of the block\'s pour and the kick\'s bloom is the block\'s, within a tenth',
+    near(stream, streamOld) && near(swell, swellOld) && near(bloom, bloomOld),
+    `stream ${f3(stream)}/${f3(streamOld)}, swell ${f3(swell)}/${f3(swellOld)}, bloom ${f3(bloom)}/${f3(bloomOld)}`);
 
+  const loudNoKick = play([...role('press'), ...role('pulse')], { sound: { ...LOUD, bass: 100 }, kick: 0 });
+  const kicked = play(role('press'), { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
+  // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (attack 0.02 s after the hit's 0.05) and up again by 0.05 + 0.25 s.
+  const p = kicked.presses, beats = [];
+  for (let b = 30; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
+  const downIn = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * kicked.press);
+  const upBy = beats.every(w => w[Math.ceil(60 * (0.05 + PRESS_RELEASE_S)) + 1] === 0);
+  const share = kicked.pressNearKick / Math.max(1e-9, kicked.pressMoved);
+  check('the press lands on the kick: as deep as the block\'s ceiling, down within its attack and up within its release, all its travel within 0.3 s of a kick, and a loud bar with no kick holds nothing down',
+    near(kicked.press, BASS_PRESS) && downIn && upBy && share > 0.99 && loudNoKick.press === 0 && PRESS_ATTACK_S <= 0.05,
+    `peak ${f3(kicked.press)}/${f3(BASS_PRESS)}, down ${downIn}, up ${upBy}, ${f3(share)} of its travel by the kick, loud bar ${f3(loudNoKick.press)}`);
+  const pulsed = play(role('pulse'), { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
+  check('the pulse squirts on the kick and only there: a loud bar with no kick pours nothing',
+    loudNoKick.drop + loudNoKick.slug === 0 && pulsed.slugs >= 7 && pulsed.slugNearKick === pulsed.slugs && pulsed.drop === 0,
+    `loud bar ${f3(loudNoKick.drop + loudNoKick.slug)}, ${pulsed.slugs} squirts, ${pulsed.slugNearKick} by a kick`);
+
+  // A look whose routes read the mids lands on the snare; the desk reads the route back, and moving it moves the onset.
+  const midLook = musicCordsFor({ audioMappings: { density: 'mid', velocity: 'mid', color: 'treble', rotation: 'none' } }, null);
+  const onSnare = play(midLook.filter(m => m.role === 'press'), { kick: 0, snare: 1 }).press, onKick = play(midLook.filter(m => m.role === 'press'), { kick: 1, snare: 0 }).press;
+  const moved = withMusicRoute({ sceneMappings: midLook }, 'velocity', 'bass', null);
+  check('a route on the mids presses on the snare and not the kick; the desk reads it back as mid, and moved to bass it lands on the kick',
+    onSnare > 0 && onKick === 0 && musicRouteOf(midLook, 'velocity') === 'mid' && musicRouteOf(moved, 'velocity') === 'bass' && moved.find(m => m.role === 'press').feature === 'kickHit',
+    `snare ${f3(onSnare)}, kick ${f3(onKick)}, reads ${musicRouteOf(midLook, 'velocity')} → ${musicRouteOf(moved, 'velocity')}`);
+
+  // A look saved with the old hands is moved onto the beat once, keeping how far the owner turned each.
+  const oldHands = [
+    { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.7, mode: 'follow', masters: ['audioImpact'], role: 'press', size: 0.3 },
+    { source: 'sound', feature: 'mid', setting: 'areaPour', depth: 0.2, mode: 'follow', masters: ['audioImpact'], role: 'pulse', volume: 0.6, size: 0.12 },
+    { source: 'sound', feature: 'mid', setting: 'areaPour', depth: 0.5, mode: 'follow', masters: ['audioImpact'], role: 'stream', volume: 1.44 },
+  ];
+  const once = withBeatHandsOnce({ sceneMappings: oldHands }), twice = withBeatHandsOnce(once);
+  const [pr, pu, st] = once.sceneMappings;
+  check('a look saved with hands that followed a level is moved onto the beat once, each hand keeping its turn',
+    pr.source === 'hits' && pr.feature === 'kickHit' && pr.mode === 'gate' && pr.depth === 0.7 && pr.size === 0.3
+      && pu.feature === 'snareHit' && pu.depth === 0.2 && Math.abs(st.depth - 0.5 * STREAM_SHARE) < 1e-9
+      && JSON.stringify(twice) === JSON.stringify(once),
+    `press ${pr.source}.${pr.feature} ${pr.depth}, pulse ${pu.feature} ${pu.depth}, stream ${f3(st.depth)}; twice the same ${JSON.stringify(twice) === JSON.stringify(once)}`);
   // ── 4. Harder ──
   const at = (drive) => play(cords, { drive, seconds: 2 });
   const lo = at(0.45), hi = at(1);
-  const deep = play(cords.map(m => (m.role === 'bottle' ? m : { ...m, depth: 1 })), { seconds: 2 });
+  // Twice each cord's laid depth (each was 0.5 until PLAN 57-1 laid the stream and swell at STREAM_SHARE of it, so "depth 1" was "twice").
+  const deep = play(cords.map(m => (m.role === 'bottle' ? m : { ...m, depth: 2 * m.depth })), { seconds: 2 });
   const sum = (g) => g.drop + g.slug;
-  check('Sound Drive at 1 pours 2.2x its 0.45 and every cord at depth 1 twice its laid depth, and presses deeper',
+  check('Sound Drive at 1 pours 2.2x its 0.45 and every cord at twice its laid depth twice as much, and presses deeper',
     Math.abs(sum(hi) / sum(lo) - 1 / 0.45) < 0.05 && Math.abs(sum(deep) / sum(lo) - 2) < 0.05 && deep.press > lo.press * 1.9 && PRESS_DEPTH === 2 * BASS_PRESS,
-    `x${f3(sum(hi) / sum(lo))} at Sound Drive 1, x${f3(sum(deep) / sum(lo))} at depth 1, press ${f3(deep.press)} against ${f3(lo.press)}`);
+    `x${f3(sum(hi) / sum(lo))} at Sound Drive 1, x${f3(sum(deep) / sum(lo))} at twice the depth, press ${f3(deep.press)} against ${f3(lo.press)}`);
 }
 
 // ── 5. Every look carries its hands ──
@@ -197,13 +263,23 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
       pours.forEach((a, i) => { if (!(lo[i] === 0 && hi[i] > 0)) bad.push(`${p.id} area ${a}: bottle ${lo[i]} quiet, ${hi[i]} loud`); });
     }
   }
+  /*
+    Silent at Sound Drive 0 and there to turn up: on every shipped look at 0
+    (none since PLAN 57-2 gave the seven their squeeze), and always on the
+    reference hands at 0, so the rule is played whether or not a look ships
+    silent.
+  */
+  {
+    const quiet = total(play(REF.sceneMappings, { drive: 0, seconds: 1 })), up = total(play(REF.sceneMappings, { drive: 0.45, seconds: 1 }));
+    if (quiet > 0 || !(up > 0)) bad.push(`the hands at Sound Drive 0: ${f3(quiet)} laid, ${f3(up)} turned up`);
+  }
   check('every look carries its hands by its own wiring, each on Sound Drive, a bottle in each area they pour in; silent where Sound Drive is 0, and there to turn up',
-    looks >= 30 && none >= 1 && bad.length === 0, bad.join('; ') || `${looks} looks, ${none} at 0`);
+    looks >= 30 && bad.length === 0, bad.join('; ') || `${looks} looks, ${none} at 0, and the hands at 0 silent`);
 
   const old = { audioImpact: 0.6, audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' }, sceneMappings: [{ source: 'sound', feature: 'mid', setting: 'turbulenceScale', depth: 0.3 }] };
   const once = withMusicCordsOnce(old), twice = withMusicCordsOnce(once);
-  const kept = sanitizePatch({ sceneMappings: musicCordsFor(PRESETS.find(p => p.id === 'classic').settings, null) }).sceneMappings ?? [];
-  const sent = musicCordsFor(PRESETS.find(p => p.id === 'classic').settings, null);
+  const kept = sanitizePatch({ sceneMappings: musicCordsFor(REF, null) }).sceneMappings ?? [];
+  const sent = musicCordsFor(REF, null);
   check('a look saved before gains its hands once, and a sanitised look keeps every hand and its fields',
     once.sceneMappings.length === 1 + musicCordsFor(old, null).length && twice.sceneMappings.length === once.sceneMappings.length
       && kept.length === sent.length && JSON.stringify(kept) === JSON.stringify(sent),
@@ -221,7 +297,7 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
 
 // ── 7. A master turned down shrinks each kick's bloom; it never lifts the gate over the kicks ──
 {
-  const bloomCord = PRESETS.find(p => p.id === 'classic').settings.sceneMappings.filter(m => m.role === 'bloom');
+  const bloomCord = REF.sceneMappings.filter(m => m.role === 'bloom');
   const K = 40, S = K / 2;
   const full = play(bloomCord, { sound: QUIET, seconds: S }), low = play(bloomCord, { sound: QUIET, seconds: S, bloom: 0.2 });
   const soft = play(bloomCord, { sound: QUIET, seconds: S, drive: 0.1 }), lull = play(bloomCord, { sound: QUIET, seconds: S, passage: 0.4 });
@@ -242,7 +318,7 @@ const total = (g) => g.dye + g.drop + g.slug + g.heat + g.liquid + g.dose + g.pr
     and once more without it, the control, which has to differ for the check
     to mean anything.
   */
-  const cords = PRESETS.find(p => p.id === 'classic').settings.sceneMappings.filter(isMusicCord);
+  const cords = REF.sceneMappings.filter(isMusicCord);
   const hands = new AreaHands();
   play(cords, { hands, seconds: 1.3 });
   hands.forget();
