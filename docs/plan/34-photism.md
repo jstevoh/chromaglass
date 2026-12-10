@@ -91,7 +91,7 @@ a grid of generic stock thumbnails: ours are the plate itself.
     `window.chromaglassRenderBytes` and `sitefilms.mjs` reads them in 8 MB slices; and the
     flower gate checked the main checkout instead of the tree it ran in (fixed the same way by
     #944; the shared bundle cache behind it is 31s-13).
-  - **34a-6g. Open: Hymn to the Dawn.** Its new film drains to an empty plate by about 160 s
+  - ~~**34a-6g. Open: Hymn to the Dawn.**~~ *Closed by 34a-9 (2026-12-09): the piece is the Lava Lamp's now, up as `bh_L7M7l6E4`.* Its new film drains to an empty plate by about 160 s
     (mean brightness 51 falling to 28, against 90 to 144 for the 2026-11-21 film), so it is not
     uploaded and its card keeps the old loop. It waits on 34a-6i.
   - **34a-6h. Open: the Cylinders long film.** Chris Zabriskie's *Cylinders* (CC BY 4.0, a look
@@ -119,6 +119,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
   moves from Aurora Borealis (still in the grid) to the Chemical Clock. The hero opens on the
   Chemical Clock and the Lava Lamp. Each film is read with reelreader before it goes up; the
   new films go up on the channel and their ids replace the old ones, the old films stay up.
+  *Films up 2026-12-09:* Permafrost `ZXqWkNmuffY`, Hymn to the Dawn `bh_L7M7l6E4` (closes 34a-6g), Undertow
+  `gr-N6TcgQyE`, The Distant Sun `hHQ26AtT6MA`, Machina `4qTQC3A7Njo`; Effervescence keeps its old film (34a-9g).
   Vortex Rings stay off the site (held, 56-1). Checks: `npm run landinghero`, `npm run landingfilms`.
   *Shot 2026-12-09 on the MBP (#1383):* the six films at 768² (engine label checked before and
   after each), the cards' loops cut where each film is busiest (Permafrost from 40 s, Hymn to the

@@ -137,7 +137,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'hymn-to-the-dawn', look: 'lava-lamp', lookName: 'Lava Lamp', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 85, youtube: null,
+    id: 'hymn-to-the-dawn', look: 'lava-lamp', lookName: 'Lava Lamp', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 85, youtube: 'bh_L7M7l6E4',
     music: {
       title: 'Hymn to the Dawn', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/hymn-to-the-dawn/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/11/HymnToTheDawn.mp3',
@@ -145,7 +145,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'distant-sun', look: 'galaxy', lookName: 'Galaxy', kind: 'Space ambient, 2019', seed: 1, loopAt: 90, youtube: 'ihrJ3K7UiWA',
+    id: 'distant-sun', look: 'galaxy', lookName: 'Galaxy', kind: 'Space ambient, 2019', seed: 1, loopAt: 90, youtube: 'hHQ26AtT6MA',
     music: {
       title: 'The Distant Sun', artist: 'Scott Buckley', year: 2019, page: 'https://www.scottbuckley.com.au/library/the-distant-sun/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2019/07/sb_monomyth_1_thedistantsun.mp3',
@@ -153,7 +153,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'permafrost', look: 'chemical-clock', lookName: 'Chemical Clock', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 40, youtube: null,
+    id: 'permafrost', look: 'chemical-clock', lookName: 'Chemical Clock', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 40, youtube: 'ZXqWkNmuffY',
     music: {
       title: 'Permafrost', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/permafrost/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/08/Permafrost.mp3',
@@ -161,7 +161,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'undertow', look: 'neon-coral-reef', lookName: 'Neon Coral Reef', kind: 'Drifting ambient, 2019', seed: 1, loopAt: 100, youtube: '_Vt8IcljL3g',
+    id: 'undertow', look: 'neon-coral-reef', lookName: 'Neon Coral Reef', kind: 'Drifting ambient, 2019', seed: 1, loopAt: 100, youtube: 'gr-N6TcgQyE',
     music: {
       title: 'Undertow', artist: 'Scott Buckley', year: 2019, page: 'https://www.scottbuckley.com.au/library/undertow/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2019/12/sb_undertow.mp3',
@@ -169,7 +169,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'machina', look: 'velvet-underground', lookName: 'Velvet Underground', kind: 'Dark ambient electronica, 2019', seed: 1, loopAt: 120, youtube: 'MBN1oGpenZ0',
+    id: 'machina', look: 'velvet-underground', lookName: 'Velvet Underground', kind: 'Dark ambient electronica, 2019', seed: 1, loopAt: 120, youtube: '4qTQC3A7Njo',
     music: {
       title: 'Machina', artist: 'Scott Buckley', year: 2019, page: 'https://www.scottbuckley.com.au/library/machina/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2019/12/sb_machina.mp3',
