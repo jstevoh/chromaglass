@@ -133,7 +133,19 @@ is in the project's files).
   dye streaming out from the drop in rays, the Marangoni spread of a new drop on the water.
   Classic's automation pours, but a drop lands as a disc. Model the spreading drop's surface
   tension gradient (18c's drop impact is where it lands); measure the angular structure round
-  a fresh drop in the lab.
+  a fresh drop in the lab. **Tried 2026-12-09 (#1380, branch `antigravity/feed-38w-3-pour-streaks`,
+  CHANGES 12-10):** a pour film carrying the surface-tension step (`pourFilmSplat`, `pourFilmRelax`,
+  `pourMarangoniForce`, `pourFilmCarry` in `src/gpu/wgsl/fluid/wet.ts`). Its own lab numbers: the
+  ring's angular power in modes 6–30 rose 4.8x, from 3.5e-8 to 1.7e-7, the mean dye change
+  0.0009 → 0.0012: no film shows a streak anyone sees. Held for cost and physics: after the first
+  dyed pour the film stays live until the plate is cleared (it decays in 0.85 s, the passes run on)
+  and costs 3 × (12 relax + velocity + 2 carries) = 45 full-grid passes a step, about 2,700 a
+  second at sixty steps; its strengths are tuned factors (0.045 of the gap as the Marangoni depth
+  and again on kM, β 110, 0.25, 0.16, 0.08) rather than the phenomenon's; and the dye is carried a
+  second time each step outside the solver's advection. Next try: the stress as a surface force
+  in the thin-gap solve itself (Hele-Shaw with a Marangoni boundary term, no second carry), the
+  film let go when its gradient falls under a floor, a 30 s film at 512² where the rays are
+  visible, and the owed check of the angular power with a no-pour control.
 - **38w-4. The old Classic's plate as a look of its own** (S; Low). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
