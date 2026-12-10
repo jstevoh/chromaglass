@@ -804,6 +804,13 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       MacBook Pro at 120 steps on 120 Hz (`--display native`, HDR), and add the `framereads` check
       (Claude Code) that consecutive step-and-draw frames bypass and release `keptFrame` while a
       non-step frame resumes it.
+      **Audit (2026-12-09, `origin/main` `3b040aa9`):** `47p-7c-2g-3` shipped in `#1381`
+      (`2a2814a5`, `src/gpu/plate.ts:127,911-945,1131-1139`, `KEPT_BYPASS_STREAK = 8` and
+      `releaseKept()`) and `npm run framereads` passes `30/30` on Metal. Left with no source or
+      check edits for two blockers: (1) this machine is the 60 Hz MacBook Air (`Mac16,12`, M4,
+      `2560 x 1664 Retina`), not the 120 Hz ProMotion HDR MacBook Pro needed to measure 120 steps
+      on 120 Hz (`--display native`, HDR); and (2) adding the `framereads` check in
+      `scripts/framereads-owed.mjs` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2k-2** `npm run framereads` (`scripts/lab-plateframes.ts` `freeze` /
       `scripts/framereads-owed.mjs`) did not catch the invalid `"plateframes freeze"` command
       buffer because `freeze` logged `[lab] gpu error` without failing a check line; add a
@@ -1024,6 +1031,18 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       carries the same wobble before the app adds any. Try capture at each kept paint
       (`captureStream(0)` + `requestFrame` on every second refresh, by the refresh clock), or
       capture at the screen's own rate, and read the control's clock under 5% on that Mac.
+      **Audit (2026-12-09, `origin/main` `3b040aa9`):** no source or check code changed here.
+      (1) `feed-COMMON.txt` freezes Record ("never touch desktop/, mac/, the stream or Record").
+      (2) `scripts/macshell-live.mjs:169` (`npm run macshell -- --core` in `scripts/checks.json`)
+      requires `src/hooks/useRecorder.ts:309` to call `captureStream(fps)`, and `controlPage`
+      (`scripts/jitter.mjs:292`, `npm run jitter -- --control`) is check/harness code under
+      `scripts/` owned by Claude Code (`AGENTS.md`, `docs/handoff.md`). (3) Driving
+      `track.requestFrame()` from kept WebGPU paints requires a cross-domain export between
+      `src/hooks/useRecorder.ts` and `src/lib/frameTaps.ts` / `LiquidVisualizer` (`#1308` note
+      under `47p-7c-2l`), while capturing at 120 Hz instead of `options.fps = 60` changes
+      output frame rate semantics (an owner decision). (4) This Mac is the 60 Hz Air (`M4`,
+      `59.5 Hz` measured; `npm run jitter -- --control` clock `4.4%`, `674.2/min`, worst
+      `18.3 ms`), not the 120 Hz MacBook Pro (`M5 Max`) needed to read the `< 5%` clock bar.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
@@ -1070,16 +1089,54 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       copy wanted) holds the show SDR on the owner's own screen, so 52-3's highlights never reach it.
       Expose which in `chromaglassDebug().webgpu.screen` (a `why`), read it on the MBP, fix the
       cause; bar: `now` true on all three looks in the quiet phase of `framecost --display native`.
+      **Partly shipped (2026-12-09):** exposed the frame's SDR-hold reason in
+      `chromaglassDebug().webgpu.screen.why` (`gpuState.ts`, `frame/draw.ts`, `start.ts`), reproduced
+      `"SDR now: TV feed"` (`now: false`) on all three looks with `?screen=hdr`, and fixed
+      `tvFeedWanted()` (`src/lib/tvFeed.ts`) to require `sender !== null && sender.tapping`
+      (`useRemote` keeps `TvFeedSender` registered for the whole session even with no TV watching).
+      Verified on this Mac (`28E850`, 60 Hz) with `--query screen=hdr`: `framecost --display native`
+      reads `rgba16float HDR now` (`now: true`, `top: 2`) on Classic, Chemical Clock and Lava Lamp.
+      **Open:** confirm `now` true on all three looks in `framecost --display native` (without
+      `?screen=hdr`) on the owner's MBP XDR panel, and add the check owed for `tvFeedWanted()` and
+      `screen.why`.
     - **47p-7c-2q-b** (`V1`, 2026-12-08) At the Retina's 2x the governor holds 512² where the 1x page
       held 768² (Lava's 768² priced 4.95-5.9 of 4.48 ms, the Clock's 6.8-7.1), and Lava and the Clock
       draw the plate at 1x (their takes 1512×771) while Classic draws 2x at 4.2-4.3 of 4.48 ms (one run
       burst 74 misses/min while recording, the next 0). Decide the Retina trade by look (draw scale
       vs grid, 2p's draw rate), from the measured passes (`plate` 1.8 ms at 2x vs 0.5 at 1x on Classic).
+      **Audit (2026-12-09, `origin/main` `f36f89bd`):** no source or check code changed here.
+      (1) Owner decision & eyes on a real GPU required: the item asks to "Decide the Retina trade
+      by look (draw scale vs grid, 2p's draw rate)" between sharper solver grid (`768²@1x`, which
+      `qualityLadder` in `src/lib/platform.ts:229-233` does not currently offer on `2x`: `768@2
+      512@2 512@1 384@1 256@1`), sharper 2x canvas (`512²@2x`, where `QualityGovernor` in
+      `src/lib/governor.ts:1120` skips `untried` exploration because `grid === costRung.grid`),
+      and `47p-7c-2p`'s 60 draws/s rate on 120 Hz. (2) Check ownership & missing check on `main`:
+      `scripts/rungs.mjs:147,153,177` (`npm run rungs`, `177/177`) hard-pins the existing 2x
+      ladder (`768@2 512@2 512@1 384@1 256@1 | weak 4, mid 3, strong 2`), while `47p-7c-2p`
+      itself remains blocked on `scripts/rungs-120.mjs` ownership and a cross-domain
+      `QualityGovernor` → `DrawGate` / `LiquidVisualizer.tsx` / `engine/debug.ts` seam (`891-905`
+      above); Claude Code must write the chosen bar/check first (`AGENTS.md`, `docs/handoff.md`).
+      (3) Hardware mismatch: this Mac is `Mac16,12` (M4, 60 Hz external `28E850` `1920×1080`
+      display), not the 120.5 Hz ProMotion HDR MacBook Pro (`3024×1986` Retina at 2x, `4.48 ms`
+      budget) needed to measure or judge the Retina 2x trade.
     - **47p-7c-2q-c** (`V1`, harness) On macOS the harness cannot make its window fullscreen: CDP's
       window state, the page's `requestFullscreen()` with a gesture, `--start-fullscreen` and `--kiosk`
       all leave a maximised 1512×771 pt window (Playwright's Chromium is never the frontmost app). Rows
       say so ("window not fullscreen"); 78% of the screen's pixels. Try an app-mode window (no tab
       strip or address bar) or activating the browser first, then retake the Retina rows.
+      **Partly shipped (2026-12-10):** measured on macOS that activating the main Chromium process
+      (`NSRunningApplication.activate()`) still left a tabbed window at `top: 88`, `1920×992` under
+      both CDP `windowState: 'fullscreen'` and `requestFullscreen()`, and a `popup` window still kept
+      a 35 pt bar (`1920×1045`), whereas an app-mode window (`--app=data:text/html,...`) via
+      `launchChromiumContext` (`scripts/chromium.mjs`) + `openDisplayPage` (`scripts/display.mjs`,
+      used by `scripts/framecost.mjs` and `scripts/jitter.mjs` on `--display native` headed runs)
+      enters true fullscreen (`left: 0, top: 0, 1920×1080` on `28E850`) and stays borderless after
+      navigating to the app's origin. Verified on `28E850` (`1920×1080` pt at 2x = `3840×2160` px,
+      `59.9 Hz`): `framecost --display native` went from `window 1920×992 pt; canvas 3840×1984`
+      (`window not fullscreen`) to `canvas 3840×2160` at `x:0, y:0` with no `problems`, and
+      `jitter --display native` also ran `1920×1080` pt (`3840×2160` px twin) with no window problem.
+      **Open:** retake the Retina rows on the owner's MBP built-in XDR panel (`3024×1964` at 2x,
+      120 Hz; not attached to this Mac).
     - **47p-7c-2q-d** (`V1`, harness) The jitter run at 2x: the twin control was not clean (8.1
       hitches/min, clock 6.4%; at 1x on the Air 0), and Lava's and the Clock's takes came out
       1512×771 against 3024×1542 controls (the app draws them at 1x). Size the twin to each look's
