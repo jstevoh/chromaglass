@@ -602,7 +602,21 @@ export class FluidCore {
   protected squeezeGain = 0;
   protected lastDt = 1 / 60;
 
-  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean }) {
+  /** True once `clear()` or all `clearSlice()` passes finished and nothing wrote to the solver since. */
+  protected plateClean = false;
+  /*
+    True from the moment a regrid's last `clearSlice` finishes until the next
+    submit or clear: the one clear it may skip is the very next, which is
+    `attachGpu`'s on the swap frame (PLAN 47p-7c-2t-c). Only that one. The
+    PR that brought the slices (#1389) skipped every clear while
+    `plateClean` was set, and that flag is not dropped by every writer
+    (`surfaceHeight.setFromHost` submits on its own), so a Clear or a look's
+    load after such a write could have left it on the plate. A solver just
+    sliced clean and attached has had nothing between.
+  */
+  protected slicedFresh = false;
+
+  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean }) {
     this.N = physicalSize;
     this.L = logicalSize;
     this.M = Math.max(32, Math.round(physicalSize / 2));
@@ -729,7 +743,7 @@ export class FluidCore {
     const bytes = this.rbRow * this.L;
     this.rbRings = { dye: new ReadbackRing(device, this.disposer, bytes, 2, 'dye readback'), vel: new ReadbackRing(device, this.disposer, bytes, 2, 'vel readback') };
 
-    this.clear();
+    if (!opts.skipClear) this.clear();
   }
 
   // ── Plumbing ──────────────────────────────────────────────────────
@@ -921,8 +935,8 @@ export class FluidCore {
 
   // ── The plate ─────────────────────────────────────────────────────
 
-  /** Wipe the plate: no dye, no motion, the gap at rest. */
-  clear(): void {
+  /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
+  protected resetClearFlags(): void {
     this.heatSeconds = 0;
     // A wiped plate has no print: it is rebuilt from the dye and the reaction
     // on the next deposit, and until then the plate shows the (empty) dye.
@@ -932,6 +946,52 @@ export class FluidCore {
     this.tankPlate?.reset();
     // And the shaken dish's water still again (PLAN 48f).
     this.faradayPlate?.reset();
+    this.glassFlow = [0, 0];
+    this.filmDrainLive = false;
+    this.liquidsLive = false;
+    this.hsPrimed = false;
+    // The gap the ferrofluid last saw is from before the clear: the next
+    // step must carry it by area until phaseGapSeen has read the new one.
+    this.phaseGapPrimed = false;
+    this.mixGapPrimed = false;
+    this.wetStarted = false;
+    this.wetDirty = false;
+    this.airOutLive = false;
+    this.rimIsAir = false;
+    this.swirlLive = false;
+    this.swirlTail = 0;
+    this.boilLive = false;
+    this.boilFresh = true;
+    this.boilTail = 0;
+    this.airPush = 0;
+    this.airCover = 0;
+    this.airCoverPrev = 0;
+    this.airQuietSeconds = 0;
+    this.air?.setBoilAlpha(null);
+    this.speciesLive = false;
+    this.solventLive = this.cloudFresh = false;
+    this.gardenLive = this.gardenFresh = false;
+    this.carrierWetLive = false;
+    this.speciesClears++;
+    this.speciesPoured = null;
+    this.speciesSnap = null;
+    this.pendingPlankton.length = 0;
+    this.glowPlate?.reset();
+    this.oilPoured = 0;
+    this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
+    this.mixLive = false;
+    this.rxnLive = false;
+    this.liesLive = false;
+    // The clear film goes with the plate, and is laid fresh on the next step a look asks for one.
+    this.filmLaid = 0;
+    this.grainAge = 0;
+  }
+
+  /** Wipe the plate: no dye, no motion, the gap at rest. */
+  clear(): void {
+    this.resetClearFlags();
     const enc = this.device.createCommandEncoder({ label: 'clear' });
     const pass = enc.beginComputePass({ label: 'clear' });
     // The sim buffer only needs its grid sizes for a fill, and the cover's gap
@@ -943,46 +1003,14 @@ export class FluidCore {
     for (const t of [this.dye.a, this.dye.b, this.scratchA, this.scratchB]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     for (const t of [this.vel.a, this.vel.b, this.velForced]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.velScratch) this.fill(pass, this.velScratch, [0, 0, 0, 0], this.N);
-    this.glassFlow = [0, 0];
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.filmDrainLive = false;
-    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.liquidsLive = false;
-    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
-    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
-    this.mixLive = false;
-    this.rxnLive = false;
-    this.liesLive = false;
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
     for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
-    this.hsPrimed = false;
-    // The gap the ferrofluid last saw is from before the clear: the next
-    // step must carry it by area until phaseGapSeen has read the new one.
-    this.phaseGapPrimed = false;
-    this.mixGapPrimed = false;
-    this.wetStarted = false;
-    this.wetDirty = false;
-    this.airOutLive = false;
-    this.rimIsAir = false;
     for (const t of [this.cur.a, this.cur.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.curP.a, this.curP.b, this.curDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b, this.swirlDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
-    this.swirlLive = false;
-    this.swirlTail = 0;
     if (this.boilAlpha) for (const t of [this.boilAlpha.a, this.boilAlpha.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.boilLive = false;
-    this.boilFresh = true;
-    this.boilTail = 0;
-    this.airPush = 0;
-    this.airCover = 0;
-    this.airCoverPrev = 0;
-    this.airQuietSeconds = 0;
-    this.air?.setBoilAlpha(null);
     if (this.grain) {
       // Identity coordinates: seedGrain with both phases reseeded. It reads the
       // other texture of the pair — a dispatch may not sample what it writes.
@@ -993,34 +1021,14 @@ export class FluidCore {
     // The mix and the reactions go with the plate they were poured on.
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.filmDrainLive = false;
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.liquidsLive = false;
     if (this.surfaceHeight) this.surfaceHeight.clear(pass);
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.speciesLive = false;
-    this.solventLive = this.cloudFresh = false;
-    this.gardenLive = this.gardenFresh = false;
     if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
-    this.carrierWetLive = false;
-    this.speciesClears++;
-    this.speciesPoured = null;
-    this.speciesSnap = null;
-    this.pendingPlankton.length = 0;
-    this.glowPlate?.reset();
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.oilPoured = 0;
-    this.oilSigma = OIL_TENSION_SIGMA;
-    this.oilNuPoured = null;
-    this.oilRhoPoured = null;
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
-    this.mixLive = false;
-    this.rxnLive = false;
-    this.liesLive = false;
-    // The clear film goes with the plate, and is laid fresh on the next step a look asks for one.
-    this.filmLaid = 0;
     pass.end();
     enc.clearBuffer(this.press);
     enc.clearBuffer(this.spress);
@@ -1035,7 +1043,7 @@ export class FluidCore {
     // And the thin solve's faces, the flow's state (PLAN 18a-8): a wiped plate is still.
     if (this.hsFlow) enc.clearBuffer(this.hsFlow);
     this.submit(enc);
-    this.grainAge = 0;
+    this.plateClean = true;
   }
 
   /** Where the share is read into, kept (PLAN 14ab-9). */
@@ -1094,6 +1102,8 @@ export class FluidCore {
 
   /** A submit that may change a field: counted, so the next readback reads it. */
   protected submit(enc: GPUCommandEncoder): void {
+    this.plateClean = false;
+    this.slicedFresh = false;
     this.device.queue.submit([enc.finish()]);
     this.reads.wroteOne();
   }

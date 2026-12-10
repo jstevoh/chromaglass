@@ -197,7 +197,7 @@ section's files; the ledger's numbered rows count by the ids they name). Change 
 here, in a PR, and nowhere else:
 
 <!-- launch-set -->
-- **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-c` `47p-7c-2u`
+- **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-d` `47p-7c-2u`
 - **N** the Mac app on Metal (after V1): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16`
@@ -278,7 +278,7 @@ full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-
 (Record streams to disk) · 13-native-6b and 13-native-6 (tier N, moved up 2026-12-08) · 53-1b · 54i-10 (the first
 five minutes of a new visitor) with the UI red team's first-visit items (55-4 the first-visit
 hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 the starter desk and
-55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2/`53-5d`, and P4/`53-5f` measured 2026-12-06; P3 as 53-5e) with 53-5b (measured 2026-12-06; 11 ms sustainable budget; `WORK_BUDGET_MS` 9 → 11 at 60 Hz and sixty steps built as 53-5b-2 2026-12-09, thirty steps kept at 9 and faster screens at 54 %; stepping-frame budget 53-5b-3 open) · 14h (the site works offline) · 53-6 (shipped 2026-12-06: 41-look pace/form/spectrum + 30 s drops alive, `53-16a` and `53-6c` found, The Well split to `53-6b`; Gate 1 closes
+55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2/`53-5d`, and P4/`53-5f` measured 2026-12-06; P3 as 53-5e) with 53-5b (measured 2026-12-06; 11 ms sustainable budget; `WORK_BUDGET_MS` 9 → 11 at 60 Hz and sixty steps built as 53-5b-2 2026-12-09, thirty steps kept at 9 and faster screens at 54 %; stepping-frame budget 53-5b-3 open) · 14h (the site works offline) · 53-6 (shipped 2026-12-06: 41-look pace/form/spectrum + 30 s drops alive, `53-16a` and `53-6c` found, The Well split to `53-6b`, whose reaction-diffusion linear-theory first part shipped `npm run rxntheory`, leaving GPU checks, shear flow, Rayleigh-Bénard & Well data open; Gate 1 closes
 here) · 54i-3 (the ear in an AudioWorklet, shipped 2026-12-07; 54i-3b WebKit owed on the Mac) · 14t with 54i-4 (the bar from what already
 knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
 step-time gate) · 54i-2 (every input stamped where it starts) · 53-4 (the smear, measured)

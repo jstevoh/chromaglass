@@ -4327,6 +4327,18 @@
       ]
     },
     {
+      "name": "A dye that thickens never lets light back in",
+      "shard": "lab27",
+      "run": "npm run densedye",
+      "timeout": 4,
+      "why": [
+        "PLAN 18l-2 (scripts/densedye.mjs): the plate's packed dye was 8 bits capped at an",
+        "absorbance of 8, so a cobalt laid at 5, 10 and 20 units drew brighter blue (65, 68, 68)",
+        "as it thickened. Half floats (#1375) hold it: no channel brightens from 2.5 units up,",
+        "with each amount below the old cap darker than the last as the control."
+      ]
+    },
+    {
       "name": "The comet's pull keeps the dish's dye",
       "shard": "lab27",
       "run": "npm run rimstir -- --part=comet",
@@ -4508,6 +4520,17 @@
       ]
     },
     {
+      "name": "A grid move clears its new solver in slices before it swaps",
+      "shard": "logic",
+      "run": "npm run swapslices",
+      "why": [
+        "PLAN 47p-7c-2t-c (scripts/swapslices.mjs): a move built beside the show clears the",
+        "new solver one slice a frame and swaps only once the GPU says that work is done;",
+        "an out-of-memory build or a drop lets it and the plate's staged targets go; and",
+        "attachGpu skips its clear only for a fresh solver (clear() itself never skips)."
+      ]
+    },
+    {
       "name": "The phone's state comes as deltas that add up",
       "shard": "logic",
       "run": "npm run remotedelta",
@@ -4555,6 +4578,20 @@
         "the stripe energy minimised from its Fourier sum, M on the Langevin curve",
         "of the inner field, finer with field and a pool under the onset, the",
         "looks no wider than the old maze, and the field the maze feels averaged over seconds."
+      ]
+    },
+    {
+      "name": "Reaction-diffusion linear-stability growth rates and wavelengths",
+      "shard": "logic",
+      "run": "npm run rxntheory",
+      "why": [
+        "PLAN 53-6b (first part, scripts/rxntheory.mjs): analytic linear-stability",
+        "growth rates and dominant spectral peak bins for the CPU reference of",
+        "Gray-Scott (`grayScott` in src/gpu/wgsl/fluid/reactions.ts, used by",
+        "turing-print and chemistryPattern looks; plus Du/Dv = 1 control where",
+        "the Turing peak vanishes) and the Oregonator BZ (`rxnStep`, used by",
+        "chemical-clock, which is oscillatory/excitable at k* = 0 rather than",
+        "Gray-Scott). Node only, under a second."
       ]
     },
     {
