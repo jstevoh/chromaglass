@@ -230,8 +230,4 @@ Left from 18h, each its own item:
 ## 18l. A dye has more than one colour (replaces the perfect filters and the three-dye rule)
 **Partly shipped**: finite dyes, depth drawn, the hue-keeping grade and five dyes on the plate (#281). What is open is below. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
 
-- **18l-5. Magnet Garden keeps Transmission 0.5.** With depth drawn the thin gold
-  between its ferrofluid domes goes pale and rivals the white points on their tops
-  (`npm run spikes`: 16 tops lit against 7.8 places half a pitch off, where the check
-  asks for three times as many; 4.0 off at 0.5). The ferrofluid looks' own pass should
-  decide whether its water should be deeper or its points brighter at 1.
+- ~~**18l-5. Magnet Garden keeps Transmission 0.5.**~~ **shipped** (`npm run spikes` 7/7 at Transmission 1: `13` of `21` domes lit against `3.0` at their feet, `3.2%` heap white; `npm run domes` 4/4: gaps `0.56` vs `0.55` no-pool, domes `0.09`; `npm run fingers` 4/4: fingers `9%`, gaps `47%`; `LOOKS_ONLY=magnet-garden LOOKS_AB=transmission` `0.5→1`: flat `12%→14%`, dye `2.90→2.93`, colours `98%→99%`, clipped `0.02%→0.05%`): dropped the temporary `transmission: 0.5` pin from `magnet-garden` in `src/presets.ts`. With `9e-1`, `9e-2` (`ringLight.ts`), `38p` (linear light) and `18l-2` (`rgba16float`), the domes' ring-light points clear their feet and the water between them keeps its gold depth at Transmission 1 (`9ag` still tracks the front-lit colour/luminance pass against the reference photos).

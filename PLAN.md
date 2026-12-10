@@ -969,7 +969,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 16 | Many plates: each projector its own source (rig-plan R1) | [`16-many-plates.md`](docs/plan/16-many-plates.md) |  | 6 |
 | 17 | Hear the set ahead, from files | [`17-hear-ahead.md`](docs/plan/17-hear-ahead.md) | 17a–17h | 13 |
 | 18 | The physics under the look: where the plate imitates a result instead of simulating it | [`18-physics.md`](docs/plan/18-physics.md) | 18a–18b-8 | 25 |
-|  | (continued) | [`18-physics-2.md`](docs/plan/18-physics-2.md) | 18b-9–18l-6 (**18l-6** shipped) | 38 |
+|  | (continued) | [`18-physics-2.md`](docs/plan/18-physics-2.md) | 18b-9–18l-6 (**18l-5**, **18l-6** shipped) | 38 |
 |  | (continued) | [`18-physics-3.md`](docs/plan/18-physics-3.md) | 18l-1–18m-5c (**18l-2, 18l-7** shipped; **18l-3** 4.0 ceiling dropped, **18l-3b** 0.35 floor open) | 8 |
 | 19 | The checks, the build and the plan itself | [`19-checks-build-plan.md`](docs/plan/19-checks-build-plan.md) | 19a–19k-20 | 28 |
 |  | (continued) | [`19-checks-build-plan-2.md`](docs/plan/19-checks-build-plan-2.md) | 19l–19aa-8 | 22 |
