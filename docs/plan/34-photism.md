@@ -91,7 +91,7 @@ a grid of generic stock thumbnails: ours are the plate itself.
     `window.chromaglassRenderBytes` and `sitefilms.mjs` reads them in 8 MB slices; and the
     flower gate checked the main checkout instead of the tree it ran in (fixed the same way by
     #944; the shared bundle cache behind it is 31s-13).
-  - **34a-6g. Open: Hymn to the Dawn.** Its new film drains to an empty plate by about 160 s
+  - ~~**34a-6g. Open: Hymn to the Dawn.**~~ *Closed by 34a-9 (2026-12-09): the piece is the Lava Lamp's now, up as `bh_L7M7l6E4`.* Its new film drains to an empty plate by about 160 s
     (mean brightness 51 falling to 28, against 90 to 144 for the 2026-11-21 film), so it is not
     uploaded and its card keeps the old loop. It waits on 34a-6i.
   - **34a-6h. Open: the Cylinders long film.** Chris Zabriskie's *Cylinders* (CC BY 4.0, a look
@@ -107,6 +107,75 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-6e. Open: a TV build with the new films.** The Android TV app names its sample films
     in `Sample.java`; a TV on build 24 or older keeps playing the 1920s films (they stay in the
     `tv-films-1` release) until the next build reaches Play.
+- **34a-9. The site's films and pictures refreshed with the December work.** *(The owner,
+  2026-12-09: "update the videos with all the new great work that's been happening here (and
+  images)"; the site turns into a coming-soon teaser in its own thread, which owns the words.)*
+  Everything the landing shows is shot again from main on the MacBook Pro, the Mac a visitor's
+  fast laptop is closest to: the six channel films (`SITEFILMS_SIM=768 npm run sitefilms`, the
+  grid pinned at the 768² the MBP holds live, 47p-7c-2r), the hero and the music clip cut from
+  them (`npm run landingclips`), and the looks grid (`npm run landinglooks`) with three looks
+  built since it was shot: Lava Lamp, Foam Light and Chemical Garden. Hymn to the Dawn moves from
+  Solar Flare (still draining, 34a-6i) to the Lava Lamp, which closes 34a-6g's wait; Permafrost
+  moves from Aurora Borealis (still in the grid) to the Chemical Clock. The hero opens on the
+  Chemical Clock and the Lava Lamp. Each film is read with reelreader before it goes up; the
+  new films go up on the channel and their ids replace the old ones, the old films stay up.
+  *Films up 2026-12-09:* Permafrost `ZXqWkNmuffY`, Hymn to the Dawn `bh_L7M7l6E4` (closes 34a-6g), Undertow
+  `gr-N6TcgQyE`, The Distant Sun `hHQ26AtT6MA`, Machina `4qTQC3A7Njo`; Effervescence keeps its old film (34a-9g).
+  Vortex Rings stay off the site (held, 56-1). Checks: `npm run landinghero`, `npm run landingfilms`.
+  *Shot 2026-12-09 on the MBP (#1383):* the six films at 768² (engine label checked before and
+  after each), the cards' loops cut where each film is busiest (Permafrost from 40 s, Hymn to the
+  Dawn from 85 s), the hero from Permafrost 40 s, Hymn 360 s, Effervescence 90 s and Undertow 40 s,
+  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c), and the 15
+  looks cards with the grid pinned at 768² as the films are (`LANDINGLOOKS_SIM=768`). The whole
+  Effervescence film floods white after 2:25 (34a-9g; a second seed did the same), so the channel
+  keeps its old film; the card and hero cut from the good first half. The other five go up on
+  the channel from the NAS (`site-2026-12/`), and their ids replace the old ones in `siteFilms.ts`.
+  - **34a-9a. Open: a Logo Reveal teaser.** The ChromaGlass logo poured and let go by the rods
+    (37x-12) as a short film for the teaser page and the channel; never a client's logo.
+  - **34a-9b. Open: the native app and touch on the page.** A still of the Perform desk in the
+    native Mac app and a hand on the MBP's touch screen, once the native app is the download
+    (Gate A) so the page shows what a buyer gets.
+  - **34a-9c. Open: "Ways the music moves the liquid".** *(The owner, 2026-12-09 4:36 PM PST:
+    "show a number of ways that music can alter the liquids and plate ... as similar to the
+    various ways the liquid light shows work as possible".)* Ten short films, one per
+    projectionist's move (clock glasses squeezed on the kick, drops on the beat, the bass shaking
+    the dish, rocking, spinning, the colour wheel and lamp, heat and boil, the magnet, stirring,
+    all together), each tuned over three rounds against reelreader's beat lock. Rounds 1-2 on the
+    MBP: the bass shake (Night Sea) 0.46 and the stir on the kick (Acid Trip) 0.28 read on the
+    beat; the snare lamp flash lands 21 of 27 motion peaks but the plate is too dark; squeeze,
+    drops, rock, spin, boil and magnet do not read yet. What worked: the always-on hands off, a
+    short hard pulse on the kick or snare; raising Sound Drive made it worse. Round 3
+    (2026-12-09): five moves read on the beat (beat lock whole/best 20 s): the shake 0.33/0.49,
+    the snare lamp and colour on Cyberpunk Neon 0.40/0.50 (bright, unlike Velvet Underground),
+    the kick stir 0.17/0.23, the squeeze (beat strength 11.7 to 21.8) and the drops on
+    Splodascope (no flood or drain any more). Rock, spin, boil and magnet stay weak: the rock
+    lands on the half-bar, the spin saturates into a steady whirl once pushed, more heat sweeps
+    the Lava Lamp's wax off the plate, the magnet's spikes only pump a little. Reel and exact
+    cords: the owner's phone page and `MOVES-DONE.md` beside the films on the NAS.
+  - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
+    (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
+    (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
+    looks ship Sound Drive 0 and answer nothing. Proposal: a hard kick press and kick shake as
+    default cords, the continuous pours turned down; measured with the same beat lock on the
+    six films before and after. Needs 34a-9c's winning cords first.
+  - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
+    2026-12-09, now on the channel as it is).
+  - **34a-9f. Open: Lava Lamp's wax edges carry a sawtooth.** In the 768² Hymn to the Dawn film
+    (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
+    1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find
+    which pass draws the rim and fix it at the interface, not with a blur.
+  - **34a-9g. Open: Splodascope floods white after ~2:25 in a song film.** Effervescence at 768²
+    (2026-12-09): a crowd of coloured drops to 2:20, then the plate washes out (mean brightness
+    55-90 rising to 162-182), the drops are gone and thin dye streaks with comb stripes remain
+    (also seen on Acid Trip, 34a-9e). 34a-6j's dark check cannot see a white flood either.
+  - **34a-9h. Open: reelreader reads "skipped" frames in deterministic Song films** (Werq ×
+    Splodascope 24, Effervescence 5, a music-move take 21). A Song film renders every frame at a
+    fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or
+    the render really repeats or drops a frame. Re-rendering gives the identical film, so it
+    is not chance. Find which, and fix the reader or the render.
+  - Four whole-song films of the beat candidates went up on the channel 2026-12-09 (the owner's
+    pick): Werq × Splodascope, Cut and Run × Acid Trip, Neon × Neon Coral Reef, Redline ×
+    Chemical Clock.
 - ~~**34a-7**~~ **Shipped (#572).** **A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
   synth people, producers and artists, who need the technical capabilities before they pay.)*
   `public/pro.html`, a static page like the Terms (no engine, no Firebase, read whole by a search
@@ -143,6 +212,26 @@ a grid of generic stock thumbnails: ours are the plate itself.
     another program's address onto ours, and its range (0 to 1 from Resolume) onto the setting's own, so
     Resolume's own addresses, or a scaled one, reach the plate without a bridge. *Measure:* `npm run rig`
     sends the mapped address and reads the setting at the scaled value. Server change, so its own PR.
+- **34a-9. The site as a coming-soon teaser (the owner, 2026-12-09).** "Let's not make Chromaglass
+  for sale yet - lets say coming soon. The prices can stay, but don't let people actually order.
+  Let's make it more of a teaser website." *Shipped (2026-12-09):* one switch, `SALES_OPEN` in
+  `src/lib/checkoutLinks.ts`, set false; every Buy (the landing's cards and Moiré Pack, the account
+  sheet's tiles and pack, the Mac app's licence door, the Pro upsells, the grid nudge, the phone's
+  TV link) goes through `components/BuyLink.tsx`, which while closed draws the same box with its
+  price and "coming soon" and no address. The landing says "Coming soon" on its first screen, offers
+  no Mac download while there is no key to buy (a keyholder keeps it in Profile & Store), and drops
+  the refund line; `/pro` has no checkout address and says each price "coming soon". Free play in
+  the browser stays. `npm run presskit` holds `/pro` to the switch both ways, `npm run tiers` and
+  `npm run signin` hold the app's Buys to it. Reopening: set the switch true and put `/pro`'s
+  anchors back (the PR that closed it shows them).
+  - **34a-9b. The store itself closed too.** *Done (2026-12-09, the owner's OK):* the four live
+    products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
+    dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
+    Reopening: publish the four again, then set `SALES_OPEN` true.
+  - **34a-9c. The teaser's own page.** If the owner wants the site to be more teaser than
+    product page (a launch date, a sign-up for "tell me when it opens", the films first), that is a
+    copy and layout change on top of this switch; the films and pictures are being refreshed in
+    their own thread.
 - **34b. A looks browser with live previews.** *(M.)* A grid of the presets playing
   (paused until hovered or tapped, as Photism's browser does), picked from before the
   desk is opened. Previews run the real shader at a small size and one at a time, so

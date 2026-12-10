@@ -322,3 +322,37 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and a new line holds each act bit for bit against the gate read off the cord (0 of 10,800
   differ, and a list handed again with new numbers is followed). `areacords` 32/32,
   `musiccords`, `kickbloom`, `musicforce` green.
+- ~~**50h-7**~~ **Shipped (50h-7..9 PR).** *`macrunner-setup.sh` starts the wrong runner's check* (found 2026-12-07 on the
+  Air). Step 5 asks `./svc.sh status | grep -q Started`, but `svc.sh status` for `owner-mac`
+  also lists `owner-mac-2` (the launchd search matches the name as a prefix), so with the
+  second runner loaded the script took `owner-mac` as started and never ran `svc.sh start`;
+  it had to be started by hand. Match the exact service label, or a process id on that one
+  line.
+- ~~**50h-8**~~ **Shipped (50h-7..9 PR).** *A runner GitHub dropped cannot be set up again by the script.* The Air's
+  `owner-mac` sat offline from 2026-11-30 and GitHub deleted its registration ("The runner
+  registration has been deleted from the server"); `svc.sh start` then does nothing, and the
+  script skips `config.sh` while `.runner` exists. It took `./svc.sh stop && ./config.sh
+  remove --local` before the script would register it again. The script should notice a
+  registration GitHub no longer has (the runner list, or that line in `_diag`) and redo it.
+  Shipped with 50h-7: step 5 matches its own LaunchAgent label (read from `svc.sh`'s
+  `SVC_NAME`) in launchctl's third column and reads the process id; step 3 looks the id in
+  `.runner` up in GitHub's list (or, with no answer, the newest `_diag` log) and runs
+  `config.sh remove --local` and registers again. `--dry` says what each step would do and
+  changes nothing. `npm run macsetup` runs it on a pretend Mac: 7 of 7, main's script 2 of 7.
+- ~~**50h-9**~~ **Shipped (50h-7..9 PR).** *The deploy probe sends the newest tree to GitHub's
+  Macs when merges come close together* (found 2026-12-07: the 8:04 PM PST deploy's probe read
+  owner-mac and owner-mac-b "online, busy" with the older deploy's shards, which that same
+  run's `checks` cancelled a minute later). A runner busy with a job of an older deploy run on
+  main now counts as free (`scripts/macrunner.mjs`, `--selftest` 8 of 8 with the old answer
+  as control; the probe job gets `actions: read`).
+- ~~**50h-9c**~~ **Shipped (50h-9c PR).** *50h-9's first version read no older run.* It
+  asked the API for deploys with `status=in_progress`, but a run with a job queued reads
+  `queued` as a whole while its other jobs run, and a deploy's five Mac shards on two
+  runners always leave some queued: the first probe after the merge (run 48007055085,
+  07:06:20Z 2026-12-08) found the Macs busy with run 48004139261 and sent its shards to
+  GitHub. It now reads every older run on main that has not completed (`--selftest` 10 of
+  10, the old filter as control).
+- ~~**50h-9b**~~ *Did the queued shards wait only the minute?* **Confirmed 12-08** (19ak-43): main 8e04983's deploy (48022314295, its Build and deploy done 08:47:42 UTC) started show and open on owner-mac and tools, fifth and plate on owner-mac-b at 08:48:27, under a minute, no watchdog move; each Mac ran its shards one after another (the Air's open at 09:03, the MBP's fifth 09:04 and plate 09:17). Read the next close pair of merges'
+  deploys: the Mac shards should start on owner-mac/owner-mac-b within about two minutes of
+  the probe, and no watchdog move. If a cancelled job's cleanup holds a runner longer, the
+  watchdog's 15 minutes cover it, but say so here.

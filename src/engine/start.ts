@@ -110,6 +110,25 @@ export interface StartRefs {
   c01: (v: number) => number;
 }
 
+const SCREEN_HOLD_REASONS: readonly [number, string][] = [
+  [1, 'live stack stream'],
+  [2, 'projector output'],
+  [4, 'camera without post chain'],
+  [8, 'draft render'],
+  [16, 'live plate stream'],
+  [32, 'TV feed'],
+  [64, 'NDI Out'],
+  [128, 'held SDR'],
+];
+
+function screenWhy(stage: WebGPUStage, mask: number): string {
+  if (!stage.screen.hdr || stage.hdrNow) return stage.screen.why;
+  if (stage.frames === 0 && mask === 0) return stage.screen.why;
+  const reasons: string[] = [];
+  for (const [bit, label] of SCREEN_HOLD_REASONS) if (mask & bit) reasons.push(label);
+  return `SDR now: ${reasons.length ? reasons.join(', ') : 'window is on an SDR screen'}`;
+}
+
 /** Ask for a device and bring the show up on it; everything it makes lands in `gpu`. */
 export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: StartRefs): void {
   const {
@@ -469,7 +488,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
           // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.
-          screen: { ...gpu.stage.screen, now: gpu.stage.hdrNow, top: gpu.stage.screenTop },
+          screen: { ...gpu.stage.screen, now: gpu.stage.hdrNow, top: gpu.stage.screenTop, why: screenWhy(gpu.stage, gpu.screenMask) },
           cpuMs: +gpu.cpuMs.toFixed(3),
           timings: Object.fromEntries(gpu.stage.profiler.ms),
           /**

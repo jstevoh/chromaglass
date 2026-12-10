@@ -11,6 +11,7 @@ import type { CoverState } from '../../lib/cover';
 export interface SnapshotScalars {
   phaseLive: boolean;
   mixLive: boolean;
+  filmDrainLive?: boolean;
   oilPoured: number;
   /** The oil's tension, N/m (FluidCore.oilSigma, PLAN 38e). */
   oilSigma: number;
@@ -74,6 +75,8 @@ export interface SnapshotTargets {
   phase: PingPong;
   mix: PingPong | null;
   ensureMix: () => PingPong;
+  filmDrain?: PingPong | null;
+  ensureFilmDrain?: () => PingPong;
   oilDye: PingPong | null;
   ensureOilDye: () => PingPong;
   liquids0: PingPong;
@@ -116,6 +119,7 @@ export interface FieldSnapshot extends SolverSnapshot {
   readonly swirl: GPUTexture;
   readonly phase: GPUTexture | null;
   readonly mix: GPUTexture | null;
+  readonly filmDrain?: GPUTexture | null;
   readonly oilDye: GPUTexture | null;
   readonly liquids0: GPUTexture | null;
   readonly liquids1: GPUTexture | null;
@@ -188,6 +192,7 @@ export function captureFluidSnapshot(t: SnapshotTargets): FieldSnapshot | null {
     swirl: copyTex(t.swirl.read, 'swirl'),
     phase: copyPp(t.phase, s.phaseLive),
     mix: copyPp(t.mix, s.mixLive),
+    filmDrain: copyPp(t.filmDrain ?? null, s.mixLive && !!s.filmDrainLive),
     oilDye: copyPp(t.oilDye, s.mixLive || s.bodiesWanted || s.oilPoured > 0),
     liquids0: copyPp(t.liquids0, s.liquidsLive),
     liquids1: copyPp(t.liquids1, s.liquidsLive),
@@ -238,6 +243,7 @@ export function restoreFluidSnapshot(t: SnapshotTargets, snap: FieldSnapshot): b
 
   if (snap.phase) putPp(snap.phase, t.phase);
   if (snap.mix) putPp(snap.mix, t.ensureMix());
+  if (snap.filmDrain && t.ensureFilmDrain) putPp(snap.filmDrain, t.ensureFilmDrain());
   if (snap.oilDye) putPp(snap.oilDye, t.ensureOilDye());
   if (snap.liquids0 && snap.liquids1) {
     putPp(snap.liquids0, t.liquids0);

@@ -1134,9 +1134,13 @@ export class FluidInputs extends FluidPasses {
     this.oilNuPoured = null;
     this.oilRhoPoured = null;
     this.mixLive = true;
-    if (sum > 0 || this.surfaceHeight) {
+    if (sum > 0 || this.surfaceHeight || (this.filmDrain && this.filmDrainLive)) {
       const enc = this.device.createCommandEncoder({ label: 'lay oil surface' });
       const pass = enc.beginComputePass({ label: 'lay oil surface' });
+      if (this.filmDrain && this.filmDrainLive) {
+        for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+        this.filmDrainLive = false;
+      }
       if (sum > 0) this.ensureSurfaceHeight().seedFromMix(pass, this.blank('rgba'), m.read, 'replace');
       else this.surfaceHeight?.clear(pass);
       pass.end();
@@ -1250,6 +1254,8 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
     const pass = enc.beginComputePass();
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.filmDrainLive = false;
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.liquidsLive = false;
@@ -1344,6 +1350,7 @@ export class FluidInputs extends FluidPasses {
       vel: copy(this.vel, true),
       phase: copy(this.phase, this.phaseLive),
       mix: copy(this.mix, this.mixLive),
+      filmDrain: copy(this.filmDrain, this.mixLive && this.filmDrainLive),
       oilDye: copy(this.oilDye, !!this.oilDye && !this.oilDyeStale && (this.bodiesWanted || this.mixLive)),
       rxn: copy(this.rxn, this.rxnLive),
       lies: copy(this.lies, this.liesLive),
@@ -1411,6 +1418,12 @@ export class FluidInputs extends FluidPasses {
       m.swap();
       this.mixLive = true;
       this.mixGapPrimed = false;
+      if (carry.filmDrain) {
+        const fd = this.ensureFilmDrain();
+        this.run(pass, 'carryArea', fd.write, [carry.filmDrain], this.arg('carry film drain', [carry.n, this.N, 0, 0]));
+        fd.swap();
+        this.filmDrainLive = true;
+      }
       this.oilPoured = carry.oilPoured;
       this.oilSigma = carry.oilSigma;
       this.oilNuPoured = carry.oilNuPoured;
@@ -1549,6 +1562,8 @@ export class FluidInputs extends FluidPasses {
       phase: this.phase,
       mix: this.mix,
       ensureMix: () => this.ensureMix(),
+      filmDrain: this.filmDrain,
+      ensureFilmDrain: () => this.ensureFilmDrain(),
       oilDye: this.oilDye,
       ensureOilDye: () => this.ensureOilDye(),
       liquids0: this.liquids0,
@@ -1579,6 +1594,7 @@ export class FluidInputs extends FluidPasses {
       scalars: {
         phaseLive: this.phaseLive,
         mixLive: this.mixLive,
+        filmDrainLive: this.filmDrainLive,
         oilPoured: this.oilPoured,
         oilSigma: this.oilSigma,
         oilNuPoured: this.oilNuPoured,
@@ -1636,6 +1652,7 @@ export class FluidInputs extends FluidPasses {
     const s = snap.scalars;
     this.phaseLive = s.phaseLive;
     this.mixLive = s.mixLive;
+    this.filmDrainLive = !!s.filmDrainLive;
     this.oilPoured = s.oilPoured;
     this.oilSigma = s.oilSigma;
     this.oilNuPoured = s.oilNuPoured;

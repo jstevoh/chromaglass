@@ -143,10 +143,10 @@ export class FluidSimulation {
   sparseDarkLook = false;
   /** Everything `addDensity` has been given, summed, so a frame's hand can be told from the music's. */
   private laidMass = 0;
-  private readonly seeds = new SolverSeeds();
   /** The four dye arrays as they are now (a resize makes new ones). */
   private readonly dye = () => [this.density, this.densityR, this.densityG, this.densityB];
-  private readonly owed = new OwedLay(this.dye);
+  private readonly owed = new OwedLay(this.dye, () => this.oilAdd, v => { this.oilAdd = v; }, () => this.rng.float());
+  private readonly seeds = new SolverSeeds(this.owed);
   readonly wait = mixWait(() => this.gpu);
   get oilPending(): boolean { return this.wait.pending || this.owed.pending; }
   private handMarkMass = 0;
@@ -1869,15 +1869,13 @@ export class FluidSimulation {
       case 'clock-glass':
       case 'splodascope':
       case 'classic':
-        // Oil and coloured water (oilLay.ts); Classic re-lays on solver (OwedLay), crowds hold in `wait`.
-        this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.rng.float, harmony.length, col, this.dishArea,
-          (x, y, r, o) => this.wait.lay(x, y, r, o),
-          (x, y, d, r, g, b) => this.addDensity(x, y, d, r, g, b),
-          (x, y, d, r, g, b) => this.addOilDensity(x, y, d, r, g, b));
+        // Oil and coloured water (oilLay.ts), laid on solver via SolverSeeds/OwedLay.
+        this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.owed.rand, harmony.length, col, this.dishArea,
+          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this));
         break;
 
       case 'foam-cells': case 'foam-light':
-        layFoamCells(this.rng.float, harmony.length, this.gpu?.N ?? S, S, (f) => this.gpu?.layOil?.(f), (x, y, d, k) => {
+        layFoamCells(this.owed.rand, harmony.length, this.gpu?.N ?? S, S, (f) => this.gpu?.layOil?.(f), (x, y, d, k) => {
           const c = col(k); if (c.r + c.g + c.b < 3) (k > 0 ? this.addOilDensity : this.addDensity).call(this, x, y, d, c.r, c.g, c.b);
         });
         break;

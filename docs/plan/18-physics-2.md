@@ -235,4 +235,3 @@ Left from 18h, each its own item:
   (`npm run spikes`: 16 tops lit against 7.8 places half a pitch off, where the check
   asks for three times as many; 4.0 off at 0.5). The ferrofluid looks' own pass should
   decide whether its water should be deeper or its points brighter at 1.
-- ~~**18l-6. The mixer's grades are measured at Transmission 0.5.**~~ **shipped** (`npm run mixer` 68/68 at Transmission 1; brightest tenth `158.4 → 192.5`, spread `50.9 → 68.8`, `1.35x > 1.3`): dropped the temporary `transmission: 0.5` pin from `GRADED` in `scripts/mixer.mjs`. On today's `main` (with linear light `38p` and `lightThrough`), the lab plate at Transmission 1 already has headroom below 255 without lowering `frontBright` (lowering `frontBright` to 0.85 or 0.7 pulls the spread below `1.3`).

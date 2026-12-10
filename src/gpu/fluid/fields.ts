@@ -400,6 +400,24 @@ export class FluidFields extends FluidCore {
     return this.mix;
   }
 
+  /** Lazy contact-film drainage clock field (`r32float`, PLAN 47z-3), cleared to 0 on first allocation. */
+  protected ensureFilmDrain(): PingPong {
+    if (!this.filmDrain) {
+      this.filmDrain = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'film drain');
+      const enc = this.device.createCommandEncoder({ label: 'film drain clear' });
+      const pass = enc.beginComputePass();
+      for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      pass.end();
+      this.submit(enc);
+    }
+    return this.filmDrain;
+  }
+
+  /** Current drainage clock texture for `mixMu`/`mixFilm`/`capCurve`, or 1x1 zero blank when inactive. */
+  protected drainTex(): GPUTexture {
+    return this.filmDrainLive && this.filmDrain ? this.filmDrain.read : this.blank('r');
+  }
+
   /** The clear film's fields (PLAN §20b), made the first time a plate asks for a film. */
   protected ensureFilm(): PingPong {
     if (!this.film) {

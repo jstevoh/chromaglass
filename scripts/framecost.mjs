@@ -45,7 +45,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, fillScreen, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, fillScreen, launchOptions, openDisplayPage, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, untilRunning, recordTake } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -364,16 +364,17 @@ if (!chromium) { console.error('playwright is not installed.'); process.exit(2);
 if (!has('no-build')) execSync('npm run build', { stdio: 'inherit' });
 const PORT = port(4372, 'FRAMECOST_PORT');
 const { stop } = await startPreviewServer(PORT);
-const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) });
+const launchOpts = { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) };
+const browser = DISPLAY.display === 'native' && HEADED ? null : await launchChromium(chromium, launchOpts);
 const report = { sha, at: new Date().toISOString(), platform: `${process.platform} ${os.arch()}`, headed: HEADED, query: EXTRA, display: DISPLAY, macDisplays: readMacDisplays(), looks: [] };
 for (const d of report.macDisplays) console.log(`macOS display: ${d.name}${d.internal ? ' (built in)' : ''}${d.main ? ' (main)' : ''}: ${d.pixels ?? '?'} px, looks like ${d.looksLike ?? '?'}, ${d.hz ?? '?'} Hz${d.hdr ? `, HDR ${d.hdr}` : ''}${d.mirror ? ', mirrored' : ''}`);
 try {
   for (const look of LOOKS) {
     const row = { look, problems: [] };
     report.looks.push(row);
-    const context = await browser.newContext({ ...contextOptions(DISPLAY), acceptDownloads: true });
+    const session = await openDisplayPage(browser, chromium, launchOpts, { ...contextOptions(DISPLAY), acceptDownloads: true }, DISPLAY);
+    const { context, page } = session;
     try {
-      const page = await context.newPage();
       page.on('pageerror', e => row.problems.push(`page error: ${e.message.slice(0, 120)}`));
       await withBand(page);
       await page.addInitScript(HOOKS);
@@ -487,7 +488,7 @@ try {
       }
     } catch (e) {
       row.problems.push(`failed: ${String(e.message).split('\n')[0]}`);
-    } finally { await context.close(); }
+    } finally { await session.close(); }
 
     // Summary
     const q = row.quiet;
@@ -541,7 +542,7 @@ try {
     if (row.problems.length) console.log(`  problems: ${row.problems.join('; ')}`);
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   stop();
   fs.writeFileSync(path.join(OUT, 'framecost.json'), JSON.stringify(report, null, 1));
   console.log(`\nwrote ${path.join(OUT, 'framecost.json')}`);
