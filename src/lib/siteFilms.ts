@@ -77,9 +77,12 @@
  * rises and sinks on the lamp's heat in real seconds over the length of an
  * orchestral swell. Permafrost had Aurora Borealis, which the looks grid still
  * shows; it is now the Chemical Clock, the Belousov-Zhabotinsky spirals keeping
- * their own time under a slow neoclassical piece. The TV app's samples
- * (tvFilms.ts) are their own files in the tv-films-1 release and keep the
- * looks they were filmed with until a TV build carries new ones (34a-6e).
+ * their own time under a slow neoclassical piece. The TV's samples
+ * (tvFilms.ts, and the TV app's Sample.java) follow: the same films, the
+ * December masters put in the tv-films-1 release under the same names
+ * (PLAN 19ak-46; #1383 had left the TV naming the old looks, and `npm run
+ * presskit` holds the two lists equal). A TV on a build already in Play still
+ * plays the 1920s films until a build carrying these reaches it (34a-6e).
  */
 
 /** A piece of music a film plays, and where it was taken from. */
