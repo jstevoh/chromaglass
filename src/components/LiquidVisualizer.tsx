@@ -3596,7 +3596,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       is offered at the time it ran, as before.
     */
     const askFrame = (ts?: number) => {
-      if (renderingRef.current) return;             // a render is drawing; the wall mirrors its frames
+      if (!gpu.renderer || renderingRef.current) return; // before startWith, or during a render
       const now = performance.now();
       if (!drawGate.offer('ask', refreshStamp(ts, now))) return;   // this refresh already has a frame
       // The ear reads on the wall's clock: with this window covered its own
