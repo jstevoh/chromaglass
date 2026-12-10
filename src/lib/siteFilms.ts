@@ -137,7 +137,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'hymn-to-the-dawn', look: 'lava-lamp', lookName: 'Lava Lamp', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 180, youtube: null,
+    id: 'hymn-to-the-dawn', look: 'lava-lamp', lookName: 'Lava Lamp', kind: 'Orchestral ambient, 2022', seed: 1, loopAt: 85, youtube: null,
     music: {
       title: 'Hymn to the Dawn', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/hymn-to-the-dawn/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/11/HymnToTheDawn.mp3',
@@ -153,7 +153,7 @@ export const SITE_FILMS: readonly SiteFilm[] = [
     },
   },
   {
-    id: 'permafrost', look: 'chemical-clock', lookName: 'Chemical Clock', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 150, youtube: null,
+    id: 'permafrost', look: 'chemical-clock', lookName: 'Chemical Clock', kind: 'Neoclassical ambient, 2022', seed: 1, loopAt: 40, youtube: null,
     music: {
       title: 'Permafrost', artist: 'Scott Buckley', year: 2022, page: 'https://www.scottbuckley.com.au/library/permafrost/',
       file: 'https://www.scottbuckley.com.au/library/wp-content/uploads/2022/08/Permafrost.mp3',

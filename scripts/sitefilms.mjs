@@ -193,6 +193,9 @@ if (BANNER || !FILMS_FROM) {
   browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 }
 
+/** The engine's label and the governor's rung, as the debug hook gives them: what grid the solver really runs at (34a-9 pins it with SITEFILMS_SIM). */
+const solverOf = (page) => page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine}${d.rung ? ` · rung ${d.rung}` : ''}` : 'no debug hook'; });
+
 /** The show, open on a look, its GPU solver up and its loop beating. */
 async function openShow(look, { seed, viewport, scale = 1, band = false }) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
@@ -208,6 +211,7 @@ async function openShow(look, { seed, viewport, scale = 1, band = false }) {
   if (!isGpuEngine(engine)) throw new Error(`${look}: the GPU solver never came up (${engine ?? 'no debug hook'}); this needs a Mac`);
   const up = await untilRunning(page);
   if (!up.ok) throw new Error(`${look}: the show's loop never ran steadily (${up.waited.toFixed(0)} s)`);
+  console.log(`  ${look}: solver ${await solverOf(page)}${SIM ? ` (asked ${SIM}²)` : ''}`);
   return page;
 }
 
@@ -255,7 +259,7 @@ async function songFilm(page, wav, f, file) {
   const film = Buffer.concat(parts);
   if (film.length !== meta.length) throw new Error(`${f.id}: ${film.length} bytes read back of ${meta.length}`);
   fs.writeFileSync(file, film);
-  console.log(`  ${f.id}: ${meta.message} (${((Date.now() - t0) / 1000).toFixed(0)} s here)`);
+  console.log(`  ${f.id}: ${meta.message} (${((Date.now() - t0) / 1000).toFixed(0)} s here); solver after: ${await solverOf(page)}`);
 }
 
 /** Mean absolute difference of two frames of the loop, 0 to 255, read small. */

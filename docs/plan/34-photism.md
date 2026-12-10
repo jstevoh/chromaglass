@@ -120,6 +120,14 @@ a grid of generic stock thumbnails: ours are the plate itself.
   Chemical Clock and the Lava Lamp. Each film is read with reelreader before it goes up; the
   new films go up on the channel and their ids replace the old ones, the old films stay up.
   Vortex Rings stay off the site (held, 56-1). Checks: `npm run landinghero`, `npm run landingfilms`.
+  *Shot 2026-12-09 on the MBP (#1383):* the six films at 768² (engine label checked before and
+  after each), the cards' loops cut where each film is busiest (Permafrost from 40 s, Hymn to the
+  Dawn from 85 s), the hero from Permafrost 40 s, Hymn 360 s, Effervescence 90 s and Undertow 40 s,
+  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c), and the 15
+  looks cards with the grid pinned at 768² as the films are (`LANDINGLOOKS_SIM=768`). The whole
+  Effervescence film floods white after 2:25 (34a-9g; a second seed did the same), so the channel
+  keeps its old film; the card and hero cut from the good first half. The other five go up on
+  the channel from the NAS (`site-2026-12/`), and their ids replace the old ones in `siteFilms.ts`.
   - **34a-9a. Open: a Logo Reveal teaser.** The ChromaGlass logo poured and let go by the rods
     (37x-12) as a short film for the teaser page and the channel; never a client's logo.
   - **34a-9b. Open: the native app and touch on the page.** A still of the Perform desk in the
@@ -134,7 +142,14 @@ a grid of generic stock thumbnails: ours are the plate itself.
     MBP: the bass shake (Night Sea) 0.46 and the stir on the kick (Acid Trip) 0.28 read on the
     beat; the snare lamp flash lands 21 of 27 motion peaks but the plate is too dark; squeeze,
     drops, rock, spin, boil and magnet do not read yet. What worked: the always-on hands off, a
-    short hard pulse on the kick or snare; raising Sound Drive made it worse.
+    short hard pulse on the kick or snare; raising Sound Drive made it worse. Round 3
+    (2026-12-09): five moves read on the beat (beat lock whole/best 20 s): the shake 0.33/0.49,
+    the snare lamp and colour on Cyberpunk Neon 0.40/0.50 (bright, unlike Velvet Underground),
+    the kick stir 0.17/0.23, the squeeze (beat strength 11.7 to 21.8) and the drops on
+    Splodascope (no flood or drain any more). Rock, spin, boil and magnet stay weak: the rock
+    lands on the half-bar, the spin saturates into a steady whirl once pushed, more heat sweeps
+    the Lava Lamp's wax off the plate, the magnet's spikes only pump a little. Reel and exact
+    cords: the owner's phone page and `MOVES-DONE.md` beside the films on the NAS.
   - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
     (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
     (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
@@ -143,6 +158,19 @@ a grid of generic stock thumbnails: ours are the plate itself.
     six films before and after. Needs 34a-9c's winning cords first.
   - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
     2026-12-09, now on the channel as it is).
+  - **34a-9f. Open: Lava Lamp's wax edges carry a sawtooth.** In the 768² Hymn to the Dawn film
+    (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
+    1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find
+    which pass draws the rim and fix it at the interface, not with a blur.
+  - **34a-9g. Open: Splodascope floods white after ~2:25 in a song film.** Effervescence at 768²
+    (2026-12-09): a crowd of coloured drops to 2:20, then the plate washes out (mean brightness
+    55-90 rising to 162-182), the drops are gone and thin dye streaks with comb stripes remain
+    (also seen on Acid Trip, 34a-9e). 34a-6j's dark check cannot see a white flood either.
+  - **34a-9h. Open: reelreader reads "skipped" frames in deterministic Song films** (Werq ×
+    Splodascope 24, Effervescence 5, a music-move take 21). A Song film renders every frame at a
+    fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or
+    the render really repeats or drops a frame. Re-rendering gives the identical film, so it
+    is not chance. Find which, and fix the reader or the render.
   - Four whole-song films of the beat candidates went up on the channel 2026-12-09 (the owner's
     pick): Werq × Splodascope, Cut and Run × Acid Trip, Neon × Neon Coral Reef, Redline ×
     Chemical Clock.

@@ -34,6 +34,8 @@ export interface LandingLook {
   settings?: Partial<VisualizerSettings>;
   /** The card's dyes come from a picture handed to the desk's "Palette from a picture"; the card shows the picture too. */
   picture?: boolean;
+  /** Frames the look runs before the still, when it needs longer than the 1200 every card gets (a garden that grows). */
+  frames?: number;
 }
 
 /** Each still's size: two pixels a CSS pixel for the widest card (480 wide at four columns on a 2000-pixel window). */
@@ -63,7 +65,8 @@ export const LANDING_LOOKS: readonly LandingLook[] = [
   // The December refresh (PLAN.md 34a-9): three looks built since the grid was shot.
   { id: 'lava-lamp', name: 'Lava Lamp', line: 'Coloured wax over a warm lamp swells, rises, cools and sinks again, as long as the lamp is on.' },
   { id: 'foam-light', name: 'Foam Light', line: 'Soap foam under a macro lens: clear domed bubbles over azure light, a softer foam a layer down.' },
-  { id: 'chemical-garden', name: 'Chemical Garden', line: 'Metal salts meet water glass and grow skins of solid that branch out in cobalt, copper and iron.' },
+  // At 1200 frames the garden is one small cobalt growth on black; at 3600 its copper and iron skins are up (34a-9).
+  { id: 'chemical-garden', name: 'Chemical Garden', line: 'Metal salts meet water glass and grow skins of solid that branch out in cobalt, copper and iron.', frames: 3600 },
 ];
 
 /**
@@ -92,8 +95,8 @@ export const LANDING_HERO = {
     // The December refresh (34a-9): the four looks with the most new work in them, from films
     // rendered on the MacBook Pro at its top grid. The seconds are where reelreader read each
     // film at its busiest without a cut in the light.
-    { id: 'permafrost', at: 60 }, // Chemical Clock: blue spirals curling in their own time
-    { id: 'hymn-to-the-dawn', at: 120 }, // Lava Lamp: wax rising off the lamp
+    { id: 'permafrost', at: 40 }, // Chemical Clock: blue spirals curling in their own time
+    { id: 'hymn-to-the-dawn', at: 360 }, // Lava Lamp: wax rising off the lamp
     { id: 'effervescence', at: 90 }, // Splodascope: oil drops pressed edge to edge
     { id: 'undertow', at: 40 }, // Neon Coral Reef: cyan and red folding into each other
   ] as readonly { id: string; at: number }[],
