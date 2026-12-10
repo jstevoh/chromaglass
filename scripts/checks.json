@@ -4508,6 +4508,17 @@
       ]
     },
     {
+      "name": "A grid move clears its new solver in slices before it swaps",
+      "shard": "logic",
+      "run": "npm run swapslices",
+      "why": [
+        "PLAN 47p-7c-2t-c (scripts/swapslices.mjs): a move built beside the show clears the",
+        "new solver one slice a frame and swaps only once the GPU says that work is done;",
+        "an out-of-memory build or a drop lets it and the plate's staged targets go; and",
+        "attachGpu skips its clear only for a fresh solver (clear() itself never skips)."
+      ]
+    },
+    {
       "name": "The phone's state comes as deltas that add up",
       "shard": "logic",
       "run": "npm run remotedelta",

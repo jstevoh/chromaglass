@@ -507,6 +507,14 @@ export interface PlateSolver {
   readback(): { dye: Float32Array; vel: Float32Array };
   drainStep(t: number): void;
   clear(): void;
+  /**
+   * Clear, unless the solver has been cleared (its constructor, or every
+   * slice of a regrid's `clearSlice`) and nothing was submitted to it since:
+   * what `attachGpu` asks, so a solver built beside the show is not cleared a
+   * second time on the frame it swaps in (PLAN 47p-7c-2t-c). Optional: a
+   * solver without it is cleared.
+   */
+  clearUnlessFresh?(): void;
   dispose(): void;
   clearChemistry?(): void;
   seedChemistry?(x: number, y: number, radius: number): void;

@@ -978,10 +978,23 @@ export class FluidCore {
     this.grainAge = 0;
   }
 
+  /*
+    The skip is asked for by name, and only by `attachGpu`, never inside
+    `clear()` itself. The flag is dropped by this class's own submits and its
+    direct texture writes, but not by every submodule that keeps a field and
+    submits on its own (`surfaceHeight.setFromHost` writes its staging and
+    submits outside `submit()`): a Clear button or a look's load that found
+    the flag still set from before such a write would have left the plate
+    holding it. A solver just built and cleared, then attached, has had no
+    such write between, which is the one case the skip is for.
+  */
+  clearUnlessFresh(): void {
+    if (this.plateClean) return;
+    this.clear();
+  }
+
   /** Wipe the plate: no dye, no motion, the gap at rest. */
   clear(): void {
-    // Constructor and staged regrid already cleared this solver; attachGpu calls clear() once more.
-    if (this.plateClean) return;
     this.resetClearFlags();
     const enc = this.device.createCommandEncoder({ label: 'clear' });
     const pass = enc.beginComputePass({ label: 'clear' });

@@ -31,7 +31,7 @@
  * stepped down the same way.
  */
 import type { FluidSimulation } from '../sim/fluidSimulation';
-import { WebGPUFluid } from '../gpu/fluid';
+import type { WebGPUFluid } from '../gpu/fluid';
 
 export interface SwapBuildOpts {
   skipClear?: boolean;
@@ -112,7 +112,14 @@ export function makeSolverSwap(
         made++;
         return true;
       }
-      const old = fluid.gpu instanceof WebGPUFluid ? fluid.gpu : undefined;
+      /*
+        The playing solver, when it is one this can prewarm from. Asked of the
+        solver's shape, not `instanceof`: a value import of the GPU solver
+        would pull the whole of it into this module, which the node harness
+        (`npm run swapslices`) loads without a GPU.
+      */
+      const playing = fluid.gpu as Partial<WebGPUFluid> | null;
+      const old = playing && typeof playing.prewarmFrom === 'function' && playing.regridNeeds ? playing as WebGPUFluid : undefined;
       const built = build(grid, { skipClear: true, prewarmFrom: old, layerCount });
       const here: Building = {
         fluid, grid, solver: built.solver, oom: built.oom,
