@@ -2734,6 +2734,21 @@
       ]
     },
     {
+      "name": "Soap never heaps a dissolved dye",
+      "shard": "lab15",
+      "run": "npm run soapheap",
+      "timeout": 8,
+      "why": [
+        "Acid Trip's comb (PLAN 34a-9e, scripts/soapheap.mjs): the soap's surface flow",
+        "heaped the dissolved dye into lines 3-6x as dense as poured, and on a tipped",
+        "plate their weight dripped Rayleigh-Taylor teeth at a spacing only the carry's",
+        "numerical diffusion set. Three lab runs at 256² (now, no soap, the old flux as",
+        "control), about four minutes on SwiftShader with the builds: never heaped past",
+        "what was laid, no teeth beyond the no-soap plate's, the soap still carries a",
+        "dense stripe's colour onto the poorer band, and the old flux fails 1 and 2."
+      ]
+    },
+    {
       "name": "Soap Breakdown keeps a long show bursting",
       "shard": "lab15",
       "run": "npm run soapbreak",
