@@ -345,6 +345,30 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       took 7.0–8.0 refreshes a move against the bar's 2.5, where #1339's Air run read 1. One
       reading, by a run that may have shared the GPU: rerun it on the Air under maclock, and if
       it holds, bisect #1339..`6ea7eb51` (#1404's clear slices are the first suspect).
+      - *Audit (2026-12-10, `origin/main` `d88b539c`; no source or check code changed — check
+        ownership blocker in `scripts/gridmove.mjs`):* (1) *Rerun under `maclock` holds, and
+        `#1339` fails identically (no regression in `#1339..6ea7eb51`):* on the 60 Hz MacBook Air
+        (`Mac16,12`, `Apple M4`, `28E850` `1920 x 1080 @ 60.00Hz`) under `maclock`, `npm run
+        gridmove -- --no-build` read `11/15 ok` on `origin/main` (`d88b539c`: `to 384²` `100 ms`
+        / `6.02` refreshes, pre/settled `7.03`/`8.03`; `to 256²` `100 ms` / `6.02` refreshes,
+        pre/settled `8.04`/`8.03`; `built on the frame: none`; `--trace` `133.4 ms` / `8.04` and
+        `116.6 ms` / `7.02`, with `IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn` at
+        `349.6 ms` and `243.4 ms`) AND also read `11/15 ok` on `#1339` (`8e04983a`: `to 384²`
+        `116.7 ms` / `7.03` refreshes, pre/settled `8.04`/`8.04`; `to 256²` `133.3 ms` / `8.03`
+        refreshes, pre/settled `8.04`/`8.04`; `built on the frame: none`). `#1404`'s clear slices
+        are not the cause; `main` deploy `48617939968` (`d88b539c`) also passed `npm run gridmove`
+        on the MacBook Pro runner (`16.7 ms` / `16.8 ms`, `1.01` refreshes). (2) *Root cause is
+        headless Chromium on macOS (`scripts/gridmove.mjs:239`):* on the same Air under `maclock`
+        (`lava-lamp` `256² → 384² → 256²`, `1280×800`), headed (`headless: false`) holds `pre 1.2 /
+        move 1.21 / steady 1.21` (`256² → 384²`, `upMs 113.8`, `18.6 ms`, `60 steps/s`, `solver
+        step 8.31 ms`) and `pre 1.21 / move 1.17 / steady 1.21` (`384² → 256²`, `upMs 113.4`,
+        `18 ms`, `60 steps/s`, `solver step 6.90 ms`), whereas headless (`headless: true`, what
+        `scripts/gridmove.mjs` uses) throttles to `pre 8.03 / move 6.02 / steady 8.04` (`21.44 ms`
+        solver step, `15.7 steps/s`) and `pre 8.04 / move 8.04 / steady 8.03` (`12.27 ms` solver
+        step, `13.8 steps/s`). Unlike `scripts/jitter.mjs:147-149` and `scripts/framecost.mjs:39,68`
+        (headed on `darwin` because headless Chromium paces `requestAnimationFrame` by its own
+        timer), `scripts/gridmove.mjs` is headless and is check code owned by Claude Code
+        (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two
