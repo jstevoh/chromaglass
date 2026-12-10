@@ -25,6 +25,7 @@ import { PinContext } from './settings/controls';
 import { FeedbackPane } from './settings/FeedbackPane';
 import { FEEDBACK_PANE } from '../lib/feedback';
 import type { SectionCtx, SettingsPanelProps } from './settings/props';
+import { sameSettingsBut, sectionOwnKeys } from './desk/deskEqual';
 
 /*
   A section is a card, and its heading a title.
@@ -524,4 +525,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       </PinContext.Provider>
     </Sheet>
   );
+}, (a, b) => {
+  // Embedded Patches reads only its own settings, look areas (`lookId`), focus/phone
+  // flags, and stable callbacks (`onUpdate`, `onGoTo`), never `earView`, `musicTime`,
+  // or `engineStatus` (which update `embedDeps` while music or audio plays, PLAN 53-13-2b).
+  if (a.embed === 'patches' && b.embed === 'patches') {
+    return a.lookId === b.lookId
+      && a.focusSection === b.focusSection
+      && a.phone === b.phone
+      && a.onUpdate === b.onUpdate
+      && a.onGoTo === b.onGoTo
+      && sameSettingsBut(a.settings, b.settings, sectionOwnKeys('patches'));
+  }
+  const ak = Object.keys(a) as (keyof SettingsPanelProps)[];
+  if (ak.length !== Object.keys(b).length) return false;
+  for (let i = 0; i < ak.length; i++) {
+    const k = ak[i];
+    if (!Object.is(a[k], b[k])) return false;
+  }
+  return true;
 });

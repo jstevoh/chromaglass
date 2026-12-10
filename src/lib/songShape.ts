@@ -283,20 +283,25 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const dbOf = (p: number) => 10 * Math.log10(p + 1e-30);
 const powOf = (db: number) => Math.pow(10, db / 10);
 
+const EMPTY_EVENTS: SongEvent[] = Object.freeze([]) as unknown as SongEvent[];
+
 /**
  * Least-squares slope of `ys` (dB) against the times they were taken, `ts`
- * (seconds): dB per second. Against their real times and not their index over
- * `HZ`, because a sample is taken on the first frame at least a tenth of a
- * second after the last, which on a 75 Hz display is every 0.107 s and on an
- * uneven frame rate later still: counted as a tenth apart, a build's slope
- * read up to a tenth steep there and its window ran long.
+ * (seconds) in a ring buffer of capacity `cap` starting at `head`: dB per second.
+ * Against their real times and not their index over `HZ`, because a sample is
+ * taken on the first frame at least a tenth of a second after the last, which on
+ * a 75 Hz display is every 0.107 s and on an uneven frame rate later still:
+ * counted as a tenth apart, a build's slope read up to a tenth steep there and
+ * its window ran long.
  */
-function slope(ys: number[], ts: number[], from: number, to: number): number {
+function slopeRing(ys: Float64Array, ts: Float64Array, head: number, cap: number, from: number, to: number): number {
   const n = to - from;
   if (n < 3) return 0;
+  const t0 = ts[(head + from) % cap];
   let sx = 0, sy = 0, sxx = 0, sxy = 0;
   for (let i = from; i < to; i++) {
-    const x = ts[i] - ts[from], y = ys[i];
+    const idx = (head + i) % cap;
+    const x = ts[idx] - t0, y = ys[idx];
     sx += x; sy += y; sxx += x * x; sxy += x * y;
   }
   const d = n * sxx - sx * sx;
@@ -309,7 +314,6 @@ export class SongShape {
   /** The top end's power summed over the frames since the last tick, and how many. */
   private topAcc = 0;
   private topCount = 0;
-  private topRawH: number[] = [];
   private topFast = 0;
   private buildPeak = -Infinity;
   private seeded = false;
@@ -317,10 +321,14 @@ export class SongShape {
   private lowRef = -Infinity;
   private last: number | null = null;
   private tickAt = -Infinity;
-  /** Ten-a-second history, oldest first. */
-  private lowH: number[] = [];
-  private topH: number[] = [];
-  private tH: number[] = [];
+  /** Ten-a-second history ring buffer, oldest first (preallocated to avoid per-tick shifts and per-frame GC). */
+  private histCap = 256;
+  private histHead = 0;
+  private histCount = 0;
+  private lowH = new Float64Array(256);
+  private topH = new Float64Array(256);
+  private topRawH = new Float64Array(256);
+  private tH = new Float64Array(256);
   private quietFor = 0;
   private absentSince: number | null = null;
   private climbingFor = 0;
@@ -332,8 +340,13 @@ export class SongShape {
   private arrivedAt = -Infinity;
   /** The music has stopped (see `goQuiet`), until sound rises ROOM_OVER_DB over the room. */
   private between = false;
-  /** The kick's hits over the last BEAT_S seconds. */
-  private kicks: number[] = [];
+  /** The kick's hits over the last BEAT_S seconds, in a ring buffer. */
+  private kicksBuf = new Float64Array(64);
+  private kicksHead = 0;
+  private kicksCount = 0;
+  private readonly kicksView = { length: 0 };
+  // scripts/kicks.mjs reads `shape.kicks.length`; expose the count without allocating per frame.
+  private get kicks(): { length: number } { this.kicksView.length = this.kicksCount; return this.kicksView; }
   /** The kick onset's time on the last reading, so a kick is counted once however many frames carry it. */
   private kickAt: number | null = null;
   /** Whether this song's beat has come in yet: nothing breaks down or builds before it has. */
@@ -342,13 +355,27 @@ export class SongShape {
   private roomDb = -Infinity;
   private state: SongShapeState = { section: 'quiet', intensity: 0, action: 0, tension: 0, lastDrop: null, time: 0 };
 
+  private growHistory(): void {
+    const cap = this.histCap, nextCap = cap * 2;
+    const nl = new Float64Array(nextCap), nt = new Float64Array(nextCap);
+    const nr = new Float64Array(nextCap), nts = new Float64Array(nextCap);
+    for (let i = 0; i < this.histCount; i++) {
+      const idx = (this.histHead + i) % cap;
+      nl[i] = this.lowH[idx]; nt[i] = this.topH[idx];
+      nr[i] = this.topRawH[idx]; nts[i] = this.tH[idx];
+    }
+    this.lowH = nl; this.topH = nt; this.topRawH = nr; this.tH = nts;
+    this.histCap = nextCap;
+    this.histHead = 0;
+  }
+
   /** Forget the song: a new stream, a stop, a render starting. */
   reset(): void {
     this.full = 0; this.low = 0; this.topAcc = 0; this.topCount = 0; this.topFast = 0; this.buildPeak = -Infinity;
     this.seeded = false;
     this.fullRef = -Infinity; this.lowRef = -Infinity;
     this.last = null; this.tickAt = -Infinity;
-    this.lowH = []; this.topH = []; this.topRawH = []; this.tH = [];
+    this.histHead = 0; this.histCount = 0;
     this.quietFor = 0;
     this.absentSince = null;
     this.climbingFor = 0; this.flatFor = 0;
@@ -356,11 +383,12 @@ export class SongShape {
     this.breakdownReported = false;
     this.arrivedAt = -Infinity;
     this.beatIn = false;
-    this.kicks = [];
+    this.kicksHead = 0; this.kicksCount = 0;
     this.kickAt = null;
     this.between = false;
     this.roomDb = -Infinity;
-    this.state = { section: 'quiet', intensity: 0, action: 0, tension: 0, lastDrop: null, time: 0 };
+    const s = this.state;
+    s.section = 'quiet'; s.intensity = 0; s.action = 0; s.tension = 0; s.lastDrop = null; s.time = 0;
   }
 
   /** Where the song is now. */
@@ -380,12 +408,11 @@ export class SongShape {
     const dt = this.last === null ? 0 : clamp(time - this.last, 0, 0.25);
     this.last = time;
     this.state.time = time;
-    const events: SongEvent[] = [];
     if (!reading || !reading.db) {
       this.fade(dt);
       this.quietFor += dt;
       if (this.quietFor >= QUIET_S && this.seeded) this.forgetSong();
-      return events;
+      return EMPTY_EVENTS;
     }
     const db = reading.db;
     // A kick is the onset's time changing, not `hit`: `hit` is true on the
@@ -399,13 +426,28 @@ export class SongShape {
     const kickAt = reading.onsets?.kick?.at ?? null;
     if (kickAt !== null && kickAt !== this.kickAt) {
       this.kickAt = kickAt;
-      if (kickAt <= time) this.kicks.push(kickAt);
+      if (kickAt <= time) {
+        if (this.kicksCount === this.kicksBuf.length) {
+          const cap = this.kicksBuf.length, next = new Float64Array(cap * 2);
+          for (let i = 0; i < this.kicksCount; i++) next[i] = this.kicksBuf[(this.kicksHead + i) % cap];
+          this.kicksBuf = next;
+          this.kicksHead = 0;
+        }
+        this.kicksBuf[(this.kicksHead + this.kicksCount) % this.kicksBuf.length] = kickAt;
+        this.kicksCount++;
+      }
     }
-    while (this.kicks.length > 0 && time - this.kicks[0] > BEAT_S) this.kicks.shift();
-    const topP = TOP_BANDS.reduce((s, i) => s + powOf(db[i]), 0) / TOP_BANDS.length;
+    const kCap = this.kicksBuf.length;
+    while (this.kicksCount > 0 && time - this.kicksBuf[this.kicksHead] > BEAT_S) {
+      this.kicksHead = (this.kicksHead + 1) % kCap;
+      this.kicksCount--;
+    }
+    let topSum = 0;
+    for (let i = 0; i < TOP_BANDS.length; i++) topSum += powOf(db[TOP_BANDS[i]]);
+    const topP = topSum / TOP_BANDS.length;
     // A song begins with its first sound, not with the stream: digital
     // silence before it (a file's lead-in) is not the song's floor.
-    if (!this.seeded && (db[LEVEL] < SILENT_DB || db[LEVEL] < this.roomDb + ROOM_OVER_DB)) { this.fade(dt); return events; }
+    if (!this.seeded && (db[LEVEL] < SILENT_DB || db[LEVEL] < this.roomDb + ROOM_OVER_DB)) { this.fade(dt); return EMPTY_EVENTS; }
     if (!this.seeded) {
       this.full = powOf(db[LEVEL]); this.low = powOf(db[KICK]); this.topFast = topP;
       this.seeded = true;
@@ -429,7 +471,7 @@ export class SongShape {
     if (this.between) {
       this.roomDb = Math.min(this.roomDb, level);
       if (level >= this.roomDb + ROOM_OVER_DB) {
-        // Sound again: a new song, or this one back after a silence. Either
+        // Sound again: a new song, or one back after a silence. Either
         // way its levels are learned afresh from here, and the history (the
         // silence in it included) is kept, so a drop out of a silence is a
         // drop.
@@ -449,27 +491,38 @@ export class SongShape {
     this.state.intensity += (loud * lowIn - this.state.intensity) * (1 - Math.exp(-dt / INTENSITY_TAU));
 
     // The rest runs ten times a second, on the history.
-    if (time - this.tickAt < 1 / HZ - 1e-6) return events;
+    if (time - this.tickAt < 1 / HZ - 1e-6) return EMPTY_EVENTS;
     const tickDt = Number.isFinite(this.tickAt) ? Math.min(0.5, time - this.tickAt) : 1 / HZ;
     this.tickAt = time;
-    this.topRawH.push(this.topAcc / Math.max(1, this.topCount));
+    if (this.histCount === this.histCap) this.growHistory();
+    const tail = (this.histHead + this.histCount) % this.histCap;
+    this.topRawH[tail] = this.topAcc / Math.max(1, this.topCount);
     this.topAcc = 0; this.topCount = 0;
     let box = 0, boxN = 0;
-    for (let i = this.topRawH.length - 1; i >= 0 && boxN < TOP_BOX_S * HZ; i--) { box += this.topRawH[i]; boxN++; }
+    for (let i = this.histCount; i >= 0 && boxN < TOP_BOX_S * HZ; i--) {
+      box += this.topRawH[(this.histHead + i) % this.histCap];
+      boxN++;
+    }
     const topDb = dbOf(box / boxN);
-    this.lowH.push(lowDb); this.topH.push(topDb); this.tH.push(time);
-    while (this.tH.length > 0 && time - this.tH[0] > HISTORY_S) { this.lowH.shift(); this.topH.shift(); this.topRawH.shift(); this.tH.shift(); }
-    const n = this.tH.length;
-    const span = n > 0 ? time - this.tH[0] : 0;
+    this.lowH[tail] = lowDb; this.topH[tail] = topDb; this.tH[tail] = time;
+    this.histCount++;
+    while (this.histCount > 0 && time - this.tH[this.histHead] > HISTORY_S) {
+      this.histHead = (this.histHead + 1) % this.histCap;
+      this.histCount--;
+    }
+    const head = this.histHead, cap = this.histCap, n = this.histCount;
+    const span = n > 0 ? time - this.tH[head] : 0;
     const s = this.state;
-    if (this.between) { s.section = 'quiet'; s.action = 0; return events; }
+    if (this.between) { s.section = 'quiet'; s.action = 0; return EMPTY_EVENTS; }
 
     // The top end's slope now, and whether a build is climbing.
     const w = Math.min(n, Math.round(BUILD_S * HZ));
-    const whole = w >= BUILD_S * HZ * 0.9 ? slope(this.topH, this.tH, n - w, n) : 0;
+    const hasBuildWin = w >= BUILD_S * HZ * 0.9;
+    const whole = hasBuildWin ? slopeRing(this.topH, this.tH, head, cap, n - w, n) : 0;
     const third = Math.floor(w / 3);
-    const part = (k: number) => (w >= BUILD_S * HZ * 0.9 ? slope(this.topH, this.tH, n - w + k * third, k === 2 ? n : n - w + (k + 1) * third) : 0);
-    const early = part(0), middle = part(1), late = part(2);
+    const early = hasBuildWin ? slopeRing(this.topH, this.tH, head, cap, n - w, n - w + third) : 0;
+    const middle = hasBuildWin ? slopeRing(this.topH, this.tH, head, cap, n - w + third, n - w + 2 * third) : 0;
+    const late = hasBuildWin ? slopeRing(this.topH, this.tH, head, cap, n - w + 2 * third, n) : 0;
     s.action = clamp(whole / 2, -1, 1);
     const settled = time - this.arrivedAt >= BUILD_S / 2 + TOP_BOX_S;
     const climbing = settled && whole >= BUILD_SLOPE && early >= BUILD_HALF && middle >= BUILD_HALF && late >= BUILD_HALF;
@@ -477,21 +530,34 @@ export class SongShape {
     this.flatFor = whole <= 0.1 ? this.flatFor + tickDt : 0;
 
     // ── Drop ────────────────────────────────────────────────────────
-    const pastFrom = this.tH.findIndex(t => time - t <= DROP_PAST[0]);
+    let pastFrom = -1;
+    for (let i = 0; i < n; i++) {
+      if (time - this.tH[(head + i) % cap] <= DROP_PAST[0]) { pastFrom = i; break; }
+    }
     let pastMax = -Infinity;
-    for (let i = Math.max(0, pastFrom); i < n && time - this.tH[i] >= DROP_PAST[1]; i++) pastMax = Math.max(pastMax, this.lowH[i]);
+    for (let i = Math.max(0, pastFrom); i < n; i++) {
+      const idx = (head + i) % cap;
+      if (time - this.tH[idx] < DROP_PAST[1]) break;
+      const v = this.lowH[idx];
+      if (v > pastMax) pastMax = v;
+    }
     const recentDrop = s.lastDrop !== null && time - s.lastDrop < DROP_GAP_S;
     const topFastDb = dbOf(this.topFast);
     if (this.buildFrom !== null) this.buildPeak = Math.max(this.buildPeak, topFastDb);
     let lowMean = 0, lowN = 0;
-    for (let i = n - 1; i >= 0 && time - this.tH[i] <= 4; i--) { lowMean += powOf(this.lowH[i]); lowN++; }
+    for (let i = n - 1; i >= 0; i--) {
+      const idx = (head + i) % cap;
+      if (time - this.tH[idx] > 4) break;
+      lowMean += powOf(this.lowH[idx]);
+      lowN++;
+    }
     const lowBefore = lowN > 0 ? dbOf(lowMean / lowN) : lowDb;
     const returned = span >= DROP_PAST[0] - 0.2 && Number.isFinite(pastMax)
       && lowDb - pastMax >= DROP_RISE_DB && lowDb >= this.lowRef - DROP_NEAR_REF_DB && lowDb >= fullDb + LOW_OVER_DB;
     const cut = this.buildFrom !== null && topFastDb <= this.buildPeak - CUT_DB && lowDb >= lowBefore + CUT_LOW_DB && lowDb >= fullDb + LOW_OVER_DB;
     if (!recentDrop && (returned || cut)) {
       const built = this.buildFrom !== null;
-      events.push({ kind: 'drop', at: time, strength: built ? 1 : clamp((lowDb - pastMax) / DROP_FULL_RISE_DB, 0.3, 1) });
+      const ev: SongEvent = { kind: 'drop', at: time, strength: built ? 1 : clamp((lowDb - pastMax) / DROP_FULL_RISE_DB, 0.3, 1) };
       s.lastDrop = time;
       this.arrivedAt = time;
       this.beatIn = true;
@@ -500,16 +566,17 @@ export class SongShape {
       this.breakdownReported = false;
       s.section = 'steady';
       s.tension = 0;
-      return events;
+      return [ev];
     }
 
+    let event: SongEvent | null = null;
     // ── Build ───────────────────────────────────────────────────────
     if (this.buildFrom === null && this.climbingFor >= BUILD_HOLD && this.beatIn) {
       this.buildFrom = time - this.climbingFor - BUILD_S / 2;
       this.buildPeak = topFastDb;
-      this.buildTopFrom = this.topH[Math.max(0, n - w)];
+      this.buildTopFrom = this.topH[(head + Math.max(0, n - w)) % cap];
       s.section = 'build';
-      events.push({ kind: 'build', at: time, strength: clamp((topDb - this.buildTopFrom) / BUILD_FULL_DB, 0, 1) });
+      event = { kind: 'build', at: time, strength: clamp((topDb - this.buildTopFrom) / BUILD_FULL_DB, 0, 1) };
     } else if (this.buildFrom !== null && this.flatFor >= BUILD_END) {
       this.buildFrom = null;
       s.tension = 0;
@@ -521,7 +588,7 @@ export class SongShape {
     // The beat is in once the low end stands over the mix (see LOW_OVER_DB),
     // whether or not it came in as a drop: a song that starts on its beat has
     // no silence before it for a drop to rise out of.
-    if (lowDb >= fullDb + LOW_OVER_DB && lowDb >= this.lowRef - ABSENT_DB && this.kicks.length >= BEAT_KICKS) this.beatIn = true;
+    if (lowDb >= fullDb + LOW_OVER_DB && lowDb >= this.lowRef - ABSENT_DB && this.kicksCount >= BEAT_KICKS) this.beatIn = true;
     const absent = lowDb < this.lowRef - ABSENT_DB && fullDb >= this.fullRef - SOUNDING_DB;
     if (!absent) {
       this.absentSince = null;
@@ -532,10 +599,10 @@ export class SongShape {
       && time - this.absentSince >= BREAK_S && whole < BREAK_MAX_CLIMB) {
       this.breakdownReported = true;
       s.section = 'breakdown';
-      events.push({ kind: 'breakdown', at: time, strength: clamp((this.lowRef - lowDb) / DROP_FULL_RISE_DB, 0, 1) });
+      event = { kind: 'breakdown', at: time, strength: clamp((this.lowRef - lowDb) / DROP_FULL_RISE_DB, 0, 1) };
     }
     if (s.section === 'quiet') s.section = 'steady';
-    return events;
+    return event ? [event] : EMPTY_EVENTS;
   }
 
   /**
@@ -555,7 +622,7 @@ export class SongShape {
     // at once rather than a half-second fade out of the last hit.
     this.full = powOf(levelDb); this.low = powOf(kickDb); this.topFast = 0;
     this.beatIn = false;
-    this.kicks = [];
+    this.kicksHead = 0; this.kicksCount = 0;
     this.absentSince = null;
     this.breakdownReported = false;
     this.climbingFor = 0;
