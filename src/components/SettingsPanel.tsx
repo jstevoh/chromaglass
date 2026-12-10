@@ -25,6 +25,7 @@ import { PinContext } from './settings/controls';
 import { FeedbackPane } from './settings/FeedbackPane';
 import { FEEDBACK_PANE } from '../lib/feedback';
 import type { SectionCtx, SettingsPanelProps } from './settings/props';
+import { patchesEmbedEqual } from './desk/deskEqual';
 
 /*
   A section is a card, and its heading a title.
@@ -524,4 +525,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       </PinContext.Provider>
     </Sheet>
   );
+}, (a, b) => {
+  // Embedded Patches skips the ear's and engine's ticks (`earView`, `musicTime`,
+  // `engineStatus`, PLAN 53-13-2b); `patchesEmbedEqual` in desk/deskEqual.ts lists what
+  // it does read, pins included.
+  if (a.embed === 'patches' && b.embed === 'patches') return patchesEmbedEqual(a, b);
+  const ak = Object.keys(a) as (keyof SettingsPanelProps)[];
+  if (ak.length !== Object.keys(b).length) return false;
+  for (let i = 0; i < ak.length; i++) {
+    const k = ak[i];
+    if (!Object.is(a[k], b[k])) return false;
+  }
+  return true;
 });
