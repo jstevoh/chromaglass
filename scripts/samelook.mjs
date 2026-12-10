@@ -50,8 +50,9 @@
  * at the pixel, where one rounding can flip a pixel whole): the same tree
  * twice must be identical, or the lab is not deterministic and the comparison
  * means nothing; the two trees must have run different programs exactly when
- * src/ differs (the bundles' hashes, the `lampzero` pattern), or the
- * comparison was of one program with itself; a change the size of a rounding
+ * the lab's own bundled inputs differ (esbuild's metafile, compared by file
+ * bytes, the `lampzero` pattern), or the comparison was of one program with
+ * itself; a change the size of a rounding
  * (the advection one part in ten thousand off) must pass every bar, or the
  * bars would fail an honest change; and changes a person can see, each a
  * shortcut a speed hunt would be tempted by, must each fail one: a coarser
@@ -295,9 +296,18 @@ try {
   const own = { shots: now.shots.filter((s) => CONTROL_LOOKS.includes(s.look)) };
   const say = (rows) => rows.map((r) => `${r.look} ${r.steps} ${r.cam}: ${r.text}${r.ok ? '' : ' ✗'}`).join('; ');
 
+  const thenInputs = then.meta.inputs ?? {};
+  const nowInputs = now.meta.inputs ?? {};
+  const thenCount = Object.keys(thenInputs).length;
+  const nowCount = Object.keys(nowInputs).length;
+  const allInputs = new Set([...Object.keys(thenInputs), ...Object.keys(nowInputs)]);
+  const changedInputs = [...allInputs].filter((f) => thenInputs[f] !== nowInputs[f]).sort();
+  const inputsChanged = changedInputs.length > 0;
+
   // The controls first: a comparison is only as good as what it can tell apart.
-  check('control: the two trees ran their own programs (the lab\'s bundles differ exactly when src/ does)',
-    (then.meta.bundle !== now.meta.bundle) === srcChanged, `base ${then.meta.bundle}, this ${now.meta.bundle}`);
+  check('control: the two trees ran their own programs (the lab\'s bundles differ exactly when the lab\'s inputs do)',
+    thenCount > 0 && nowCount > 0 && (then.meta.bundle !== now.meta.bundle) === inputsChanged,
+    `base ${then.meta.bundle} (${thenCount} inputs), this ${now.meta.bundle} (${nowCount} inputs), ${changedInputs.length} changed${changedInputs.length ? ` (${changedInputs.slice(0, 5).join(', ')})` : ''}`);
   const same = judge(own, again);
   check('control: this tree drawn twice is the same picture, byte for byte',
     same.every((r) => (r.kind === 'pixels' ? r.share === 0 && r.far === 0 : r.mean === 0 && r.hist === 0 && r.detail === 0)), say(same));
