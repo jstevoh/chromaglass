@@ -402,3 +402,31 @@ What keeps it there is 19ap-1.
   hold fails). **Not new**: `offthread` quarter (19ak-27c, the owner's bar), `squeeze` "every kick
   reaches the plate" (19ak-43l, Air-only, the fifth shard on the Air this time), `rimhold`
   (38e-2d), the fifth's clean-take gaps at 3.0 and 6.0 s (the Air's machine, a note only).
+- **19ak-46. Main's new reds after the music ride (#1399) and the site's December films (#1383, #1400)**
+  (plan run 12-09 10:17 PM; main 7e31885, deploy 48466724517, and 7c7996b, 48475063078, both
+  with Build and deploy green; read against 64e1f97's run by FAIL lines, then each tools and
+  fifth line traced back through every deploy to 12-07 by runner). **Shipped**: ~~**a**~~
+  `presskit` "the TV's sample films are the webpage's films, in the same order": #1383 moved
+  Hymn to the Dawn to the Lava Lamp and Permafrost to the Chemical Clock on the site and left
+  the TV (tvFilms.ts, Sample.java) naming the November looks on purpose, reading 34a-6e as
+  "a TV build has to carry new films first". But no TV build in Play names these films yet
+  (build 24 and older play the 1920s ones), so only the TV page and the next TV build read the
+  list: the five December masters went into the `tv-films-1` release under the same names
+  (the November files kept as `<id>-2026-11.mp4`), Effervescence keeps its November film as
+  the site does (34a-9g), and both TV lists name the site's looks; the TV app's YouTube list
+  (Sample.FILMS) is the six December channel films. presskit 76/77 → 77/77, tvyoutube all
+  passed. **Not this thread's code**: ~~**b**~~ `followview` "its section is the one the band
+  is playing" (panel chorus while the band played verse, 7c7996b only): green on the next
+  deploy (ea4d6ef, which carries #1399) and 3 runs of 3 in the cloud (13/13 each); #1399 touches
+  no song-following code (presets, music cords, eargc), so a one-run slip of the follower on a
+  loaded GitHub runner; a second red on main gets a bisect of its own. **c** `tools` "blows no
+  straw where it was pressed" (11 straw steps; 49 at 83c064f) and `bottles` "Glycerine with
+  Cherry Red lays red" (14.66 against 18.60 per push; 15.36 against 18.35 at 83c064f, with
+  Syrup Pour): red only where the tools shard ran on GitHub's Mac (83c064f 12-10 00:35Z and
+  7c7996b), green on the Air and the MBP before and after (ea4d6ef on the Air: neither line), and
+  last green on GitHub's Mac at ae9287e (12-08). Older than #1383/#1399/#1400; GitHub's Mac
+  steps at 30, so read it with 19ak-45 (the thirty-step change's press and drop lines) before
+  any bisect. `tools` Blow "keeps it" is 19ak-35d (red on every Mac since 12-07); `albumplate`
+  "a look taken with Go keeps the plate" is 19ak-38h (red on both Macs since 542b947, 12-08);
+  `rimhold` is 38e-2d; jitter `--control` and drawwall's control are the Mac's own recorder
+  and pad (19ak-43, notes only).
