@@ -402,3 +402,51 @@ What keeps it there is 19ap-1.
   hold fails). **Not new**: `offthread` quarter (19ak-27c, the owner's bar), `squeeze` "every kick
   reaches the plate" (19ak-43l, Air-only, the fifth shard on the Air this time), `rimhold`
   (38e-2d), the fifth's clean-take gaps at 3.0 and 6.0 s (the Air's machine, a note only).
+- **19ak-46. Main's new reds after the music ride (#1399) and the site's December films (#1383, #1400)**
+  (plan run 12-09 10:17 PM; main 7e31885, deploy 48466724517, and 7c7996b, 48475063078, both
+  with Build and deploy green; read against 64e1f97's run by FAIL lines, then each tools and
+  fifth line traced back through every deploy to 12-07 by runner). **Shipped**: ~~**a**~~
+  `presskit` "the TV's sample films are the webpage's films, in the same order": #1383 moved
+  Hymn to the Dawn to the Lava Lamp and Permafrost to the Chemical Clock on the site and left
+  the TV (tvFilms.ts, Sample.java) naming the November looks on purpose, reading 34a-6e as
+  "a TV build has to carry new films first". But no TV build in Play names these films yet
+  (build 24 and older play the 1920s ones), so only the TV page and the next TV build read the
+  list: the five December masters went into the `tv-films-1` release under the same names
+  (the November files kept as `<id>-2026-11.mp4`), Effervescence keeps its November film as
+  the site does (34a-9g), and both TV lists name the site's looks; the TV app's YouTube list
+  (Sample.FILMS) is the six December channel films. presskit 76/77 → 77/77, tvyoutube all
+  passed. **Not this thread's code**: ~~**b**~~ `followview` "its section is the one the band
+  is playing" (panel chorus while the band played verse, 7c7996b only): green on the next
+  deploy (ea4d6ef, which carries #1399) and 3 runs of 3 in the cloud (13/13 each); #1399 touches
+  no song-following code (presets, music cords, eargc), so a one-run slip of the follower on a
+  loaded GitHub runner; a second red on main gets a bisect of its own. **c** `tools` "blows no
+  straw where it was pressed" (11 straw steps; 49 at 83c064f) and `bottles` "Glycerine with
+  Cherry Red lays red" (14.66 against 18.60 per push; 15.36 against 18.35 at 83c064f, with
+  Syrup Pour): red only where the tools shard ran on GitHub's Mac (83c064f 12-10 00:35Z and
+  7c7996b), green on the Air and the MBP before and after (ea4d6ef on the Air: neither line), and
+  last green on GitHub's Mac at ae9287e (12-08). Older than #1383/#1399/#1400; GitHub's Mac
+  steps at 30, so read it with 19ak-45 (the thirty-step change's press and drop lines) before
+  any bisect. `tools` Blow "keeps it" is 19ak-35d (red on every Mac since 12-07); `albumplate`
+  "a look taken with Go keeps the plate" is 19ak-38h (red on both Macs since 542b947, 12-08);
+  `rimhold` is 38e-2d; jitter `--control` and drawwall's control are the Mac's own recorder
+  and pad (19ak-43, notes only). ~~**d**~~ (**shipped** by #1406, 50c-7d-2, 1a6c4ac: eargc 23/23 on main) `eargc` "50c-7d-1: the fold makes
+  under 320 B a frame on Classic": 321 B in CI, 326 B in the cloud, red on main 2cc77e2 itself.
+  #1385 (50c-7d-1) set its bar on Classic's cords before #1399 gave Classic its beat hands and
+  merged after it: the same fold reads 198 B on Classic with 7e31885's presets and 326 B with
+  #1399's (Poster 230 B both). Dropping Classic's Sound Drive cord (mid on Turbulence Scale)
+  reads 225 B, its Oil Tension cord 241 B, any one hand cord 305 B. Tried in the cloud, no
+  change: a numeric `lastNow`, live cords' values in Float64Arrays, skipping the 1x tempo
+  multiply; `now`/`dt` through fields read 358 B (worse). The rest is the patch bay's own
+  fold (50c-7d-2): find the boxing there before any bar moves (the bar is the owner's call).
+  **e** (open, 12-10, for a fresh thread) The Mac app job's `npm run desktop` "NDI out" line
+  fails off and on for PRs that touch nothing near it (#1380 and #1396 on 12-09, #1404 twice on
+  12-10; green on #1368 and #1406). Every red run reads the same way, and every green one the
+  other way: red, the page's engine label is empty (`the page ()`), the plate draws 38-47/s
+  with NDI off (no solver running), the picture is "not a picture" (0 of 64 cells moved),
+  the readback takes 1.5-2.3 s a frame and the receiver gets 0-1 frames in 3 s; green, the
+  label reads `WebGPU · 512² · 1.0x of the wall`, the plate draws 3/s with NDI off (the
+  solver on the VM), 0.25 s a readback, 20 frames. So on the red runs the plate's engine never
+  came up in the take's window on GitHub's VM, and NDI sent the still it had. Not #1375's
+  `painted` guard in `grabNdiFrame`: the 12-09 reds came before it merged (07:01Z 12-10).
+  Find why the engine label is empty there (no adapter, a lost device, or the intro still
+  holding), from the job's own page log, before any bar or wait moves.

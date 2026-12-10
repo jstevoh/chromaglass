@@ -36,7 +36,7 @@ the display's own clock at 120 Hz, and HDR out.
 | The Metal wall | `Sources/CGMetalWall/` | Symbolic links to `native/metal`'s `CGMetalWall.mm` and `.h`, the one library the Electron app's binding wraps too (SwiftPM takes no source from outside the package). The app's alone, a Mac's alone; `npm run macshell -- --core` fails if either stops being a link |
 | The projector drawn by rays | `RayShow.swift` | Rays above Off on a Mac that traces rays, with the Metal projector open: the `fields` route's bodies drawn by `ChromaGlassRay` and pushed to that wall (`MetalProjector.raysDraw`, `push`), the page's own frames let go while it does. The bridge's `metal-projector` op `rays` (tier, lamp) and `rays-stats` |
 | The projector drawn by Metal | `MetalProjector.swift`, `FrameDoor.swift` | View → Projector Drawn by Metal (off by default). The page's frames arrive as bytes POSTed to `cgframe://frame/projector`, the app's own URL scheme, routed by path for whatever else leaves the page this way; the wall presents them through MetalFX on the projector screen's display link. Its window is `Projectors`' (`makeOnWall`), placed and parked as the web-view projector's. The page's side is `src/lib/metalProjector.ts` |
-| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing; `LiveHost.swift` hands the bridge's `live` and the byte door's `live` route to the core's LiveHelper. `Fingers.swift` is a gesture recognizer for the touch screen's direct touches (macOS 27, `NSIsTouchNative`): on the plates the page names it takes every finger, makes WebKit's own recognizers wait, and sends the fingers to the page (`src/engine/nativeFingers.ts`); anywhere else a finger stays the mouse click it was, so the desks work as before |
+| The app | `Sources/ChromaGlassNative/` | AppKit and WKWebView: the show's window, the windows the page opens, the menus, the Mac kept awake. `ShowHost.swift` draws the Show menu and answers the page for the controller (`MidiHost.swift`, CoreMIDI) and the system's sound (`SystemSound.swift`, a CoreAudio tap on the output mix). `Projectors.swift` follows the displays and places, fills and parks the projector window; `Saver.swift` saves what the page hands over; `KeepDrawing.swift` keeps a covered show drawing; `FollowDisplay.swift` lets the page's frames follow the screen's own rate (120 on a ProMotion panel) where WebKit holds them near 60; `LiveHost.swift` hands the bridge's `live` and the byte door's `live` route to the core's LiveHelper. `Fingers.swift` is a gesture recognizer for the touch screen's direct touches (macOS 27, `NSIsTouchNative`): on the plates the page names it takes every finger, makes WebKit's own recognizers wait, and sends the fingers to the page (`src/engine/nativeFingers.ts`); anywhere else a finger stays the mouse click it was, so the desks work as before |
 
 ## The plate drawn by rays (52-13c, 52-13d)
 
@@ -177,6 +177,17 @@ engine's own setting names, each only if the engine answers to it. A window mini
 the Dock still stops, whatever it is told, as in a browser; the projector window's own
 frames carry the wall then (LiquidVisualizer's `askFrame`). `npm run macshell` measures
 both beside a bare web view.
+
+## The screen's own rate
+
+WebKit holds a page's animation frames near 60 a second whatever the display does
+(`PreferPageRenderingUpdatesNear60FPSEnabled`, on by default), so on the MacBook Pro's
+120 Hz panel the plate got half the frames Chromium gives it (PLAN 13-native-120).
+`FollowDisplay.swift` turns the flag off through WebKit's own feature list
+(`+[WKPreferences _features]`, `_setEnabled:forFeature:`), only if the engine lists it,
+before the web view is made, so the windows the page opens inherit it. `npm run macshell`
+reads the show's frames a second focused and with the app in the background, beside a bare
+web view, and holds them to the screen's rate on a screen above 100 Hz.
 
 ## The licence door
 

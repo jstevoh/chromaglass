@@ -290,11 +290,13 @@ let lastPath: 'gpu' | 'frame' | 'pixels' | null = null;
  * (#1172's first run; 0 to 2.3 on six PRs before it). The owner's Air paid
  * the same toll at its own speed: 17 to 24 a second against NDI's 30.
  */
-export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement): void {
+export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement, painted = true): void {
   const p = port;
   if (!p || !byGpu) return;
   try {
     const t = performance.now();
+    // An unpainted stage frame is only an empty clear during startup or a solver swap: skip sending it as black while keeping the GPU road current so the canvas tap does not read it either.
+    if (!painted) { grabbedAt = t; return; }
     // `grabbedAt` is set only while this road is working (a frame not due,
     // the post full, or a read queued), never when the read could not be
     // had (no pipeline, no slot, a throw): then the canvas's read takes over

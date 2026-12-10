@@ -444,15 +444,24 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts';",
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily } = await import(pathToFileURL(out).href);
+    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = await import(pathToFileURL(out).href);
     const poster = PRESETS.find((p) => p.id === 'poster-1969');
     const areas = PRESET_AREAS['poster-1969'];
-    const following = poster.settings.sceneMappings.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
+    // Poster's hands with its press and pulse following their route's level, as
+    // every look laid them until PLAN 57-1 put them on the hit's gate. A
+    // performer still sets a hand to follow on the desk, and the following
+    // path is the one these bars were measured on: a gated press or pulse
+    // goes through the gate's path, which the dose, the bloom and the paddle
+    // already run in the second read below.
+    const posterHands = poster.settings.sceneMappings.map((m) => (m.role === 'press' || m.role === 'pulse') && gated(m)
+      ? { ...m, source: 'sound', feature: routeOfHit(m.feature), mode: 'follow', threshold: undefined, attack: undefined, release: undefined }
+      : m);
+    const following = posterHands.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
     const dyes = [0, 1, 2, 3];
     const counts = { colours: 0, pressed: 0, letUp: 0, poured: 0, melody: 0, notes: 0, heated: 0, slugs: 0, paddled: 0 };
     const zero = () => { for (const c in counts) counts[c] = 0; };
@@ -523,7 +532,7 @@ if (!gc) {
       live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N,
       `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up`);
 
-    const hand = poster.settings.sceneMappings.filter((m) => isAreaCord(m) || isPlateHand(m));
+    const hand = posterHands.filter((m) => isAreaCord(m) || isPlateHand(m));
     const heats = hand.filter((m) => m.setting === 'areaHeat').length, gates = hand.filter((m) => gated(m)).length;
     const ALL_BAR = 700;
     const all = await measure(hand);
@@ -690,6 +699,99 @@ if (!gc) {
       check('50c-7c-8: lay follows the numbers of a list handed again: twice the volume pours exactly twice, wander moves the dropper off its middle, a bottle offset moves its colour one along, and drops of 6 lets go four or more drops a hit where 1 lets go one',
         fam > 1 && follows >= 250 && twice === follows && offMiddle === 0 && moved > follows / 2 && shifted === follows && wrongColour === 0 && hits >= 5 && few === 0,
         `${twice} of ${follows} following drops twice the other's, ${offMiddle} of the other off the middle, ${moved} moved by wander, ${shifted} a bottle along (family of ${fam}, ${wrongColour} wrong); ${hits} hits, ${aSlugs} drops against ${bSlugs}, ${few} hits short`);
+    }
+  }
+  /*
+    The fold (PLAN 50c-7d-1): `makeFold` (src/engine/frame/fold.ts) runs
+    once a frame, before anything is stepped, sixty to a hundred and twenty
+    times a second. It built the patch bay's context, its `notes` and their
+    arrow as literals in the frame's body, three objects a frame; they are
+    made once and the context's fields written each frame. The line is the
+    fold bundled as the app builds it, with the real patch bay on Poster's
+    cords, a real sound learn, back look and LFOs, and plain stand-ins for
+    the refs the component hands it, on the live show's path (`rendering`
+    null: the ear asked, the faders' ride laid).
+
+    What it holds, measured here 2026-12-09, warm, least of three windows,
+    on Poster and Classic: 432 to 465 B a frame on main's fold before
+    50c-7d-1 (four readings), 224 to 288 after (eight), moving in steps of
+    32 B by what V8 inlined. What is left is the patch bay's own `fold` (a
+    stub bay in its place reads 38 B): a plan item of its own (50c-7d-2).
+    Barred at 320, between the worst run of the new and the best of the
+    old; main's fold run under this line fails it on bytes and on its 600
+    contexts.
+
+    50c-7d-2 (2026-12-10): #1399 gave Classic five beat hands, and the bay
+    read each cord's depth (a fraction, boxed on every read through V8's
+    generic path) before turning a hand cord away, so Classic read 321 to
+    326 B a frame on main and failed the bar. The bay now turns hand cords
+    away first: Classic 193 to 198 B, Poster 64 to 70. What is left on
+    Classic is its two live setting cords (about 65 B each: 50c-7d-3).
+
+    The controls: the fold did its work in the window (the ear asked every
+    frame and every reading new), the context handed out is one object
+    across frames and carries the frame's own sound when it is handed out
+    (a context written once and left would pass the first and fail this),
+    and its one `notes` reads the voices as they are when it is called, not
+    when it was made.
+  */
+  {
+    const out = join(tmpdir(), `eargc-fold-${process.pid}.mjs`);
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    await build({
+      stdin: {
+        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { PatchBay } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
+        resolveDir: root, loader: 'ts',
+      },
+      bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+    });
+    const { makeFold, PatchBay, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
+    const N = 600;
+    // The sounds, made before any window, each a new object as the ear hands back.
+    const sounds = Array.from({ length: N }, (_, i) => ({ bass: 0.55 + 0.3 * Math.sin(i / 9), mid: 0.45, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0, features: {} }));
+    const quiet = { slots: [], lastChannel: -1, lastVelocity: [] };
+    const make = (id) => {
+      const settings = { ...PRESETS.find((p) => p.id === id).settings };
+      const at = { i: 0 };
+      const refs = {
+        sceneRef: { current: null }, filmSenseRef: { current: null }, backLookRef: { current: new BackLook() },
+        platesScratchRef: { current: [null, null, null] }, modRef: { current: new Modulators() }, patchRef: { current: new PatchBay(settings) },
+        cordMastersRef: { current: {} }, audioDataRef: { current: null }, liveHeard: () => sounds[at.i],
+        hearingRef: { current: { frames: 0, fresh: 0, ownFrame: 0, last: null } }, ridingRef: { current: { frames: 0, laid: 0, drawn: settings } },
+        plateTsRef: { current: null }, settingsPropRef: { current: settings }, settingsRef: { current: settings }, rideRef: { current: undefined },
+        tempoMulRef: { current: 1 }, soundLearnRef: { current: new SoundLearn() }, hitSourceRef: { current: null }, noteVoicesRef: { current: quiet },
+        soundBindingsRef: { current: undefined },
+      };
+      const fold = makeFold(refs);
+      const play = () => { for (at.i = 0; at.i < N; at.i++) fold(null); };
+      return { fold, play, refs, at };
+    };
+    const FOLD_BAR = 320;
+    for (const id of ['poster-1969', 'classic']) {
+      for (let k = 0; k < 60; k++) make(id).play();
+      let ran = 0, fresh = 0;
+      const r = await leastOf3(async () => {
+        const m = make(id);
+        for (let k = 0; k < 10; k++) m.play();
+        const h = m.refs.hearingRef.current, f0 = h.frames, n0 = h.fresh;
+        const w = await kbPerFrame([0], m.play);
+        ran = h.frames - f0; fresh = h.fresh - n0;
+        return w;
+      });
+      const b = r.kb * 1024 / N;
+      // One context across frames, holding each frame's own sound as it is handed out.
+      const m = make(id);
+      const ctxs = new Set(), notes = new Set();
+      let own = 0;
+      for (m.at.i = 0; m.at.i < N; m.at.i++) { const c = m.fold(null).patchCtx; ctxs.add(c); notes.add(c.notes); if (c.sound === sounds[m.at.i]) own++; }
+      const c = m.fold(null).patchCtx;
+      const before = c.notes.value('held');
+      m.refs.noteVoicesRef.current = { slots: [{ active: true, off: -1, on: 1, velocity: 0.8 }], lastChannel: 0, lastVelocity: [0.8] };
+      const after = c.notes.value('held');
+      m.refs.noteVoicesRef.current = quiet;
+      check(`50c-7d-1: the fold makes under ${FOLD_BAR} B a frame on ${id === 'classic' ? 'Classic' : 'Poster'} (432 to 465 before 50c-7d-1), one patch context across ${N} frames carrying each frame's sound, its notes reading the voices when asked`,
+        r.during === 0 && b < FOLD_BAR && ran === N && fresh === N && ctxs.size === 1 && notes.size === 1 && own === N && before === 0 && after === 1,
+        `${b.toFixed(0)} B a frame, ${r.during} collections; ear asked ${ran}, ${fresh} new; ${ctxs.size} context(s), ${notes.size} notes, ${own} of ${N} with their frame's sound; held ${before} → ${after}`);
     }
   }
 }

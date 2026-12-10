@@ -45,7 +45,7 @@ import { WebGPUFluid } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { GpuLag } from '../gpu/gpuLag';
 import { TAKE_OVER_KEYS, moveWay } from '../gpu/fluid/move';
-import { makeSolverSwap } from './solverSwap';
+import { makeSolverSwap, type SwapBuildOpts } from './solverSwap';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
@@ -268,17 +268,30 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       A solver at a grid, inside its own out-of-memory scope (see attachSolver
       below): a texture the GPU cannot hold comes back invalid, not thrown.
     */
-    const buildSolver = (grid: number) => {
+    const buildSolver = (grid: number, opts?: SwapBuildOpts) => {
       s.device.pushErrorScope('out-of-memory');
       let solver: WebGPUFluid;
       try {
-        solver = new WebGPUFluid(s.device, grid, GRID_SIZE, { float32Filterable: s.gpu.float32Filterable, timestamps: s.gpu.timestamps });
+        solver = new WebGPUFluid(s.device, grid, GRID_SIZE, {
+          float32Filterable: s.gpu.float32Filterable,
+          timestamps: s.gpu.timestamps,
+          skipClear: opts?.skipClear,
+        });
+        if (opts?.prewarmFrom) {
+          solver.prewarmFrom(opts.prewarmFrom);
+          gpu.platePass?.prepareLayers(opts.layerCount ?? 1, grid, opts.prewarmFrom.regridNeeds.oilBodies);
+        }
       } catch (err) { void s.device.popErrorScope().catch(() => {}); throw err; }
       solver.stageTimings = STAGE_TIMINGS;
       return { solver, oom: s.device.popErrorScope() };
     };
     // A grid move made beside the show (PLAN 47p-7c-2t, engine/solverSwap.ts).
-    const swap = makeSolverSwap(s.device, buildSolver, (grid, why) => { if (!gpu.cancelled && gpu.stage === s) outOfMemory(grid, why); });
+    const swap = makeSolverSwap(
+      s.device,
+      buildSolver,
+      (grid, why) => { if (!gpu.cancelled && gpu.stage === s) outOfMemory(grid, why); },
+      () => gpu.platePass?.releaseStagedLayers(),
+    );
 
     /**
      * The GPU, taken away (docs/webgpu-plan.md, P4).
@@ -391,7 +404,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
             across a frame or two later (engine/solverSwap.ts, which says why
             the peak this costs is one layer's and not the show's).
           */
-          if (fluid.gpu && moveWay.beside) { swap.move(fluid, wantRes); return true; }
+          if (fluid.gpu && moveWay.beside) { swap.move(fluid, wantRes, fluidsRef.current.length); return true; }
           /*
             The first solver, a new device's, a render's, and `?swap=0`'s
             control: the old solver, if any, goes before the new one is built.

@@ -472,7 +472,7 @@ export function makeDraw(
     if (frame && !isDraftRef.current && ndiWanted()) {
       if (gpu.ndiGrab && gpu.ndiGrab.device !== s.device) { gpu.ndiGrab.dispose(); gpu.ndiGrab = null; }
       const grab = gpu.ndiGrab ??= new WebGPUPadGrab(s.device, { label: 'ndi frame', slots: NDI_GPU_IN_FLIGHT });
-      grabNdiFrame((w, h) => grab.grab(frame, w, h), canvas);
+      grabNdiFrame((w, h) => grab.grab(frame, w, h), canvas, s.painted);
     } else if (gpu.ndiGrab && !ndiWanted()) {
       // NDI off: its stages (up to 33 MB at 1080p) go now, not at the
       // visualizer's teardown (engine/gpuState.ts releaseGrabs).

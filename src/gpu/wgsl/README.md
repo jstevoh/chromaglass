@@ -62,7 +62,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `fluid/`: the solver's kernels, one file a pass.
 - `plate/`: the composite's passes and shared includes (PLAN 50e).
 - `output.ts`, `outputFields.ts`: projector pass.
-- `pack.ts`: fields to the 8-bit plate (`PACK_KERNELS`); `packOil` packs each cell's `oilDye`, its water's dye and oil share, `OIL_PACK_WORDS` (3) words a cell, into slot 21 (`oilDyeBuf`) for `decodeFluidBodies` to average oil and water light side by side per pixel in the display (PLAN 47z-1b; the water's own word, 53-3f; `npm run dropcolour`), while `packDyeBodies` stays for reference/prep.
+- `pack.ts`: fields to the half-float plate (`PACK_KERNELS`, `PACKED_DYE_FORMAT`, `PACKED_VEL_FORMAT` — `rgba16float`, storing `sqrt(d / DENSITY_SCALE)` without clamping at 8, PLAN 18l-2); `packOil` packs each cell's `oilDye`, its water's dye (half floats via `pack2x16float`) and oil share, `OIL_PACK_WORDS` (5) words a cell, into slot 21 (`oilDyeBuf`) for `decodeFluidBodies` to average oil and water light side by side per pixel in the display (PLAN 47z-1b; the water's own word, 53-3f; `npm run dropcolour`), while `packDyeBodies` stays for reference/prep.
 - `particles.ts`: particle dye.
 - `fineDye.ts`: the closeup's fine dye (PLAN 47a): `FINE_ADVECT_WGSL`, `FINE_REDUCE_WGSL`, `FINE_DETAIL_WGSL`, `FINE_LAYOUT`, `FINE_EPS`, `FINE_MOST`. `fineWindow.ts`: `FINE_WINDOW_WGSL`, how the plate multiplies the grid's dye by it (`fineRaw`, read through `U.fineWin`/`U.fineTurn`).
 - `post.ts`, `postFields.ts`: post chain.

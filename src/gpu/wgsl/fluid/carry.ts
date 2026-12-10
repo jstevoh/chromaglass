@@ -74,8 +74,9 @@ import { HEAD, PACKED, THIN_FACE, W } from './shared';
 export const ACROSS = /* wgsl */ `
 fn across(d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
   let ct = clamp(dot(textureLoad(vel, d, 0).xy, vec2f(side)) * k, -0.45, 0.45);
-  let up = select(mx(d + side, n) - mx(d, n), mx(d, n) - mx(d - side, n), ct >= 0.0);
-  return 0.5 * ct * up;
+  let dl = mx(d, n) - mx(d - side, n);
+  let dr = mx(d + side, n) - mx(d, n);
+  return 0.5 * ct * mm(dl, dr);
 }
 `;
 
@@ -434,6 +435,29 @@ fn mm(a: vec4f, b: vec4f) -> vec4f {
   let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
   return select(vec4f(0.0), sign(a) * l, a * b > vec4f(0.0));
 }
+// Third-order piecewise parabolic reconstruction (Colella & Woodward 1984) with its monotone limiter.
+// Returns the effective slope for q0 + dir * 0.5 * (1 - |c|) * s, falling back to 0 when s == 0 (extrema or mutant).
+fn ppm(d: vec2i, e: vec2i, qm1: vec4f, q0: vec4f, qp1: vec4f, s: vec4f, dir: f32, cAbs: f32, n: i32) -> vec4f {
+  if (all(s == vec4f(0.0))) { return vec4f(0.0); }
+  let qm2 = mx(d - 2 * e, n);
+  let qp2 = mx(d + 2 * e, n);
+  let sm1 = mm(qm1 - qm2, q0 - qm1);
+  let sp1 = mm(qp1 - q0, qp2 - qp1);
+  var qL = 0.5 * (qm1 + q0) - (1.0 / 6.0) * (s - sm1);
+  var qR = 0.5 * (q0 + qp1) - (1.0 / 6.0) * (sp1 - s);
+  var dq = qR - qL;
+  var q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let dq2 = dq * dq;
+  let overL = dq * q6 > dq2;
+  let overR = !overL & (-dq * q6 > dq2);
+  qL = select(qL, 3.0 * q0 - 2.0 * qR, overL);
+  qR = select(qR, 3.0 * q0 - 2.0 * qL, overR);
+  dq = qR - qL;
+  q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let eff = dq + dir * ((2.0 * cAbs - 1.0) / 3.0) * q6;
+  let mono = ((qR - q0) * (q0 - qL) > vec4f(0.0)) & (s != vec4f(0.0));
+  return select(vec4f(0.0), eff, mono);
+}
 fn flux(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let b = a + e;
   if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
@@ -447,10 +471,20 @@ fn flux(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let k = A.b.y * f32(n);
   let c = clamp(ve * k, -0.45, 0.45);
   if (c >= 0.0) {
-    let s = mm(mx(a, n) - mx(a - e, n), mx(b, n) - mx(a, n));
+    var sp: vec4f;
+    {
+      let s = mm(mx(a, n) - mx(a - e, n), mx(b, n) - mx(a, n));
+      sp = ppm(a, e, mx(a - e, n), mx(a, n), mx(b, n), s, 1.0, c, n);
+    }
+    let s = sp;
     return c * (mx(a, n) + 0.5 * (1.0 - c) * s);
   }
-  let s = mm(mx(b, n) - mx(a, n), mx(b + e, n) - mx(b, n));
+  var sp: vec4f;
+  {
+    let s = mm(mx(b, n) - mx(a, n), mx(b + e, n) - mx(b, n));
+    sp = ppm(b, e, mx(a, n), mx(b, n), mx(b + e, n), s, -1.0, -c, n);
+  }
+  let s = sp;
   return c * (mx(b, n) - 0.5 * (1.0 + c) * s);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -750,31 +784,49 @@ fn mm(a: vec4f, b: vec4f) -> vec4f {
   return select(vec4f(0.0), select(max(a, b), min(a, b), a > vec4f(0.0)), a * b > vec4f(0.0));
 }
 /*
-  bodyAdvect's limited upwind flux through a face at Courant number c, from
-  the four cells along it: am, a | b, bp. Only one of am and bp is read,
-  by c's sign.
+  Third-order PPM flux for amount fields (A.b.x < 0.5); mix/phase keep minmod.
 */
-fn face(am: vec4f, a: vec4f, b: vec4f, bp: vec4f, c: f32) -> vec4f {
-  if (c > 0.0) { return c * (a + 0.5 * (1.0 - c) * mm(a - am, b - a)); }
-  return c * (b - 0.5 * (1.0 + c) * mm(b - a, bp - b));
+fn facePpm(qm2: vec4f, qm1: vec4f, q0: vec4f, qp1: vec4f, qp2: vec4f, dir: f32, cAbs: f32) -> vec4f {
+  let s = mm(q0 - qm1, qp1 - q0);
+  if (A.b.x > 0.5) { return s; }
+  if (all(s == vec4f(0.0))) { return vec4f(0.0); }
+  let sm1 = mm(qm1 - qm2, q0 - qm1);
+  let sp1 = mm(qp1 - q0, qp2 - qp1);
+  var qL = 0.5 * (qm1 + q0) - (1.0 / 6.0) * (s - sm1);
+  var qR = 0.5 * (q0 + qp1) - (1.0 / 6.0) * (sp1 - s);
+  var dq = qR - qL;
+  var q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let dq2 = dq * dq;
+  let overL = dq * q6 > dq2;
+  let overR = !overL & (-dq * q6 > dq2);
+  qL = select(qL, 3.0 * q0 - 2.0 * qR, overL);
+  qR = select(qR, 3.0 * q0 - 2.0 * qL, overR);
+  dq = qR - qL;
+  q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let eff = dq + dir * ((2.0 * cAbs - 1.0) / 3.0) * q6;
+  let mono = ((qR - q0) * (q0 - qL) > vec4f(0.0)) & (s != vec4f(0.0));
+  return select(vec4f(0.0), eff, mono);
+}
+fn face(am2: vec4f, am: vec4f, a: vec4f, b: vec4f, bp: vec4f, bp2: vec4f, c: f32) -> vec4f {
+  if (c > 0.0) { return c * (a + 0.5 * (1.0 - c) * facePpm(am2, am, a, b, bp, 1.0, c)); }
+  return c * (b - 0.5 * (1.0 + c) * facePpm(am, a, b, bp, bp2, -1.0, -c));
 }
 /*
   The flux through a cell's two faces along e at Courant number c: \`o\` to
   p + e, \`i\` from p − e, nothing through the grid's wall (as bodyAdvect).
-  The five cells along the line are each read once, and of the two cells
-  two away only the upwind one; the kernel this replaces called \`at\`
-  once per use, twenty-one times a cell, two loads each (PLAN QA-25).
 */
 struct Faces { o: vec4f, i: vec4f }
 fn faces(p: vec2i, e: vec2i, c: f32, n: i32, here: vec4f) -> Faces {
   if (c == 0.0) { return Faces(vec4f(0.0), vec4f(0.0)); }
+  let back2 = at(p - 2 * e, n);
   let back = at(p - e, n);
   let on = at(p + e, n);
-  let far = at(p + select(2, -2, c > 0.0) * e, n);
+  let on2 = at(p + 2 * e, n);
+  let far = at(p + select(3, -3, c > 0.0) * e, n);
   let q = p + e;
   let r = p - e;
-  return Faces(select(vec4f(0.0), face(back, here, on, far, c), q.x < n && q.y < n),
-               select(vec4f(0.0), face(far, back, here, on, c), r.x >= 0 && r.y >= 0));
+  return Faces(select(vec4f(0.0), face(select(back2, far, c < 0.0), back, here, on, on2, far, c), q.x < n && q.y < n),
+               select(vec4f(0.0), face(far, back2, back, here, on, select(on2, far, c > 0.0), c), r.x >= 0 && r.y >= 0));
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }

@@ -116,11 +116,18 @@ export const LANDING_MUSIC = {
   mp4: '/landing/music/clip.mp4',
   poster: '/landing/music/clip.webp',
   maxBytes: 3_000_000,
-  look: 'Neon Coral Reef',
-  title: 'Undertow',
-  artist: 'Scott Buckley',
-  page: 'https://www.scottbuckley.com.au/library/undertow/',
+  look: 'Splodascope',
+  title: 'Werq',
+  artist: 'Kevin MacLeod',
+  page: 'https://incompetech.com/music/royalty-free/',
   licence: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-  /** Where it is cut from: the rescore's film of the track (its id), the second it starts at, and how long. */
-  film: { id: 'undertow', at: 60, seconds: 20 },
+  /**
+   * Where it is cut from: the film's id (a folder of LANDINGCLIPS_FILMS holding film.mp4),
+   * the second it starts at, and how long. December 2026 (34a-9): the owner asked for something
+   * "more driving with a beat, electronic", was shown six electronic films made at the 768 grid
+   * on the new Mac, and picked Werq played whole by Splodascope, seconds 127 to 147, the window
+   * the pick page showed him. That film is on the channel (siteFilms.ts does not list it: it is
+   * not one of the six music films), rendered by the app's own Song film like the others.
+   */
+  film: { id: 'music-2-werq-splodascope', at: 127, seconds: 20 },
 };

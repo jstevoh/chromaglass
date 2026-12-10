@@ -60,6 +60,7 @@ const LINK_ONLY = {
   'archive.org': 'the music library credits each track with a link to its page',
   'creativecommons.org': "each track's licence, as a link",
   'www.scottbuckley.com.au': "the webpage's films credit each piece with a link to its composer's page (src/lib/siteFilms.ts); the files there are fetched only by `npm run sitefilms` on a Mac, never by the site",
+  'incompetech.com': "the landing page's music clip (Werq, 34a-9) credits Kevin MacLeod with a link to his library, as his licence asks (src/lib/landingMedia.ts); opened by a click, never fetched by the site",
   'chriszabriskie.bandcamp.com': "the channel album's page, as the credit's link (src/lib/siteFilms.ts); never fetched by the site",
   'github.com': 'links to the source, and the name LRCLIB asks clients to send',
   'www.w3.org': 'the SVG namespace string; nothing is fetched from it',

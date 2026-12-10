@@ -35,6 +35,14 @@
  * so the films can move to other storage with one line of firebase.json and
  * no new app on any TV.
  *
+ * The December films (PLAN 34a-9, 19ak-46). The site's six were shot again
+ * on 2026-12-09, Hymn to the Dawn moving to the Lava Lamp and Permafrost to
+ * the Chemical Clock. The TV plays what the site and the channel show, so the
+ * five new masters replaced the November files in the release under the same
+ * names (the November files kept beside them, renamed `<id>-2026-11.mp4`);
+ * Effervescence keeps its November film, as the site does (34a-9g: the new
+ * one floods white after 2:25).
+ *
  * The music. Every piece is Scott Buckley's, under Creative Commons
  * Attribution 4.0 (public/landing/films/SOURCES.md, with the site's films,
  * has each page): free to show anywhere, a product's own TV app included, so
@@ -61,9 +69,9 @@ export const TV_FILMS_PATH = '/films/';
 
 export const TV_FILMS: readonly TvFilm[] = [
   { id: 'effervescence', look: 'Splodascope', title: 'Effervescence', performer: 'Scott Buckley', year: 2023 },
-  { id: 'hymn-to-the-dawn', look: 'Solar Flare', title: 'Hymn to the Dawn', performer: 'Scott Buckley', year: 2022 },
+  { id: 'hymn-to-the-dawn', look: 'Lava Lamp', title: 'Hymn to the Dawn', performer: 'Scott Buckley', year: 2022 },
   { id: 'distant-sun', look: 'Galaxy', title: 'The Distant Sun', performer: 'Scott Buckley', year: 2019 },
-  { id: 'permafrost', look: 'Aurora Borealis', title: 'Permafrost', performer: 'Scott Buckley', year: 2022 },
+  { id: 'permafrost', look: 'Chemical Clock', title: 'Permafrost', performer: 'Scott Buckley', year: 2022 },
   { id: 'undertow', look: 'Neon Coral Reef', title: 'Undertow', performer: 'Scott Buckley', year: 2019 },
   { id: 'machina', look: 'Velvet Underground', title: 'Machina', performer: 'Scott Buckley', year: 2019 },
 ];

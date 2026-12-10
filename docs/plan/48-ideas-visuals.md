@@ -212,7 +212,14 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   that carries its ink off the plate, so a thinner liquid only empties it sooner: filmed at
   5.6, 11 and 16 cSt its colourfulness fell from 33 to 3, 16 and 24 while it turned over
   little faster (4.55 s, then 4.0 at 16 cSt). Its pace should come from `cometSpeed` and
-  the pours that feed it, held to the same film's colour bar.
+  the pours that feed it, held to the same film's colour bar. **Tried 2026-12-09 (#1392,
+  branch `antigravity/feed-48q-4-comet-pace`, closed 12-10 by the owed-PR pass):** scaling
+  only the music pours' volume and size (`layCometPace`: bloom 1.75/0.145 with 6 drops,
+  stream 0.85, swell 0.90, pulse 0.45) held the lab's dye drift (60→600 steps, red +11.8%
+  → +6.1%) but on its own 30 s film Comet turned over *slower* (11.5 → 12.5 s) and duller
+  (colourfulness 86 → 72; 103 → 79 in the first five seconds), so it failed this item's
+  colour bar and its pace. Don't retry pour size alone: the next try moves `cometSpeed`
+  and the pour rate together and is held to turnover under 11.5 s at colourfulness ≥ 86.
 - **48q-5. Splodascope's pace** (S; found 2026-11-23 in 48q). Paced like the others (rock
   0.65, squeeze 0.4, pours 0.16, Thickness 0.3) it turned over 1.30x as fast on the film
   before the plate's slope fix (#949), but after it, two takes a setting on the same code,

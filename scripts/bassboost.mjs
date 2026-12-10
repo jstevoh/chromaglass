@@ -126,11 +126,12 @@ check('the kick detector hears the same kicks at every setting', rows[1].kicks >
     roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, bassBoost: boost }, { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.5 }, 0);
   const one = read(60, 1), two = read(60, 2), three = read(60, 3);
   const press = (PRESETS.find(p => p.id === 'classic').settings.sceneMappings ?? []).find(m => m.role === 'press');
-  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d.
+  // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d,
+  // its fields written each frame since 50c-7d-1.
   const src = frameLoopSource();
   check('a cord on the bass takes Bass Boost as a gain: its level unpinned at 2x and 3x, its impact the boost; the loop hands the bay the slider',
     Math.abs(two / one - 2) < 1e-9 && Math.abs(three / one - 3) < 1e-9 && read(60, undefined) === 0.6
-      && press?.feature === 'bass' && src.includes('bassBoost: settingsRef.current.bassBoost,'),
+      && press?.feature === 'bass' && src.includes('patchCtx.bassBoost = settingsRef.current.bassBoost;'),
     `${f2(one)}, ${f2(two)}, ${f2(three)} at 1x, 2x, 3x; the press reads ${press?.feature}`);
 }
 

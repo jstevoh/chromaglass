@@ -7,7 +7,8 @@ import WebKit
 /// debug build opened with `--check-eval`, as ShowHost answers its own: what the app
 /// reads of the displays and has done with each projector, a list of displays the check
 /// made up, told to the pages exactly as a real change is, and the show's window covered
-/// or minimised and back, beside a bare window treated the same way.
+/// or minimised and back, beside a bare window treated the same way, and the rate the
+/// page's frames come at, focused and in the background, beside that bare window's.
 extension ShowWindow {
     /// The bare window: a web view with the engine's defaults, none of `KeepDrawing`'s.
     /// One per launch. It must be in this app: WebKit's settings here are per web view,
@@ -71,14 +72,35 @@ extension ShowWindow {
                 Self.control = (w, bare)
                 return (w, bare)
             }()
+            // "plain": shown and left alone, the engine's own rate beside the show's (13-native-120).
+            let hides = how != "plain"
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                self?.hide(c.window, how: how, on: true)
+                if hides { self?.hide(c.window, how: how, on: true) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     c.web.callAsyncJavaScript(Self.framesJS, arguments: [:], in: nil, in: .page) { result in
-                        self?.hide(c.window, how: how, on: false)
+                        if hides { self?.hide(c.window, how: how, on: false) }
                         if case .success(let text) = result { reply(text, nil) } else { reply(nil, "the control did not answer") }
                     }
                 }
+            }
+        case "check-rate":
+            // The show's window focused, or the whole app put in the background (the first
+            // reading on the MacBook Pro was taken that way: FollowDisplay says why it should
+            // not matter), and what the engine and the screen say once it has settled.
+            // The page counts its own frames after the reply (scripts/macshell-windows.mjs).
+            let focus = ((body as? [String: Any])?["focus"] as? Bool) ?? true
+            if focus {
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                NSApp.deactivate()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                guard let self else { reply(nil, "gone"); return }
+                let screen = self.window.screen
+                reply(["key": self.window.isKeyWindow, "active": NSApp.isActive,
+                       "screenMax": screen?.maximumFramesPerSecond ?? 0, "screen": screen?.localizedName ?? "",
+                       "near60": FollowDisplay.reading(self.web.configuration.preferences).map { $0 as Any } ?? NSNull()], nil)
             }
         case "check-close-projectors":
             // Every projector closed by the app (as the show's window closing closes them).

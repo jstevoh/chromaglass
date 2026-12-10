@@ -199,7 +199,7 @@ export const MusicClip: React.FC<{ covered: boolean }> = ({ covered }) => {
       </div>
       <figcaption data-cg-music-credit="" className="mt-3 text-[13px] leading-relaxed text-muted">
         {m.look}, playing to &ldquo;{m.title}&rdquo; by {m.artist} (
-        <a href={m.page} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-text">scottbuckley.com.au</a>
+        <a href={m.page} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-text">{new URL(m.page).hostname.replace(/^www\./, '')}</a>
         ), released under{' '}
         <a href={m.licence.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-text">{m.licence.name}</a>.
         Filmed in the app, nothing added afterwards.

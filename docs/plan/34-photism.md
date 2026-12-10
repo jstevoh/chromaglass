@@ -106,7 +106,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
     It wants a dye-coverage gate measured against the look's own backdrop.
   - **34a-6e. Open: a TV build with the new films.** The Android TV app names its sample films
     in `Sample.java`; a TV on build 24 or older keeps playing the 1920s films (they stay in the
-    `tv-films-1` release) until the next build reaches Play.
+    `tv-films-1` release) until the next build reaches Play. *2026-12-10 (19ak-46):* the next build carries the
+    December films: Sample.java's CLIPS and FILMS name the site's six (Lava Lamp's Hymn, the
+    Chemical Clock's Permafrost), and the release holds their masters under the same names.
 - **34a-9. The site's films and pictures refreshed with the December work.** *(The owner,
   2026-12-09: "update the videos with all the new great work that's been happening here (and
   images)"; the site turns into a coming-soon teaser in its own thread, which owns the words.)*
@@ -125,7 +127,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
   *Shot 2026-12-09 on the MBP (#1383):* the six films at 768² (engine label checked before and
   after each), the cards' loops cut where each film is busiest (Permafrost from 40 s, Hymn to the
   Dawn from 85 s), the hero from Permafrost 40 s, Hymn 360 s, Effervescence 90 s and Undertow 40 s,
-  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c), and the 15
+  the music clip still Undertow from 60 s until the owner picks a beat clip (34a-9c; *picked
+  2026-12-09 8:43 PM PST: Werq by Kevin MacLeod played by Splodascope, 127 s to 147 s of the
+  channel's film `yAlIvN8Pm1A`, cut by `LANDINGCLIPS_FILMS=<NAS>/site-2026-12/youtube-uploads`*), and the 15
   looks cards with the grid pinned at 768² as the films are (`LANDINGLOOKS_SIM=768`). The whole
   Effervescence film floods white after 2:25 (34a-9g; a second seed did the same), so the channel
   keeps its old film; the card and hero cut from the good first half. The other five go up on
