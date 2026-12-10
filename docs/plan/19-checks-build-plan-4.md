@@ -429,4 +429,12 @@ What keeps it there is 19ap-1.
   any bisect. `tools` Blow "keeps it" is 19ak-35d (red on every Mac since 12-07); `albumplate`
   "a look taken with Go keeps the plate" is 19ak-38h (red on both Macs since 542b947, 12-08);
   `rimhold` is 38e-2d; jitter `--control` and drawwall's control are the Mac's own recorder
-  and pad (19ak-43, notes only).
+  and pad (19ak-43, notes only). **d** (open, new 12-10) `eargc` "50c-7d-1: the fold makes
+  under 320 B a frame on Classic": 321 B in CI, 326 B in the cloud, red on main 2cc77e2 itself.
+  #1385 (50c-7d-1) set its bar on Classic's cords before #1399 gave Classic its beat hands and
+  merged after it: the same fold reads 198 B on Classic with 7e31885's presets and 326 B with
+  #1399's (Poster 230 B both). Dropping Classic's Sound Drive cord (mid on Turbulence Scale)
+  reads 225 B, its Oil Tension cord 241 B, any one hand cord 305 B. Tried in the cloud, no
+  change: a numeric `lastNow`, live cords' values in Float64Arrays, skipping the 1x tempo
+  multiply; `now`/`dt` through fields read 358 B (worse). The rest is the patch bay's own
+  fold (50c-7d-2): find the boxing there before any bar moves (the bar is the owner's call).
