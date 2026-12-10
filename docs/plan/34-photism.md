@@ -125,6 +125,27 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-9b. Open: the native app and touch on the page.** A still of the Perform desk in the
     native Mac app and a hand on the MBP's touch screen, once the native app is the download
     (Gate A) so the page shows what a buyer gets.
+  - **34a-9c. Open: "Ways the music moves the liquid".** *(The owner, 2026-12-09 4:36 PM PST:
+    "show a number of ways that music can alter the liquids and plate ... as similar to the
+    various ways the liquid light shows work as possible".)* Ten short films, one per
+    projectionist's move (clock glasses squeezed on the kick, drops on the beat, the bass shaking
+    the dish, rocking, spinning, the colour wheel and lamp, heat and boil, the magnet, stirring,
+    all together), each tuned over three rounds against reelreader's beat lock. Rounds 1-2 on the
+    MBP: the bass shake (Night Sea) 0.46 and the stir on the kick (Acid Trip) 0.28 read on the
+    beat; the snare lamp flash lands 21 of 27 motion peaks but the plate is too dark; squeeze,
+    drops, rock, spin, boil and magnet do not read yet. What worked: the always-on hands off, a
+    short hard pulse on the kick or snare; raising Sound Drive made it worse.
+  - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
+    (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
+    (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
+    looks ship Sound Drive 0 and answer nothing. Proposal: a hard kick press and kick shake as
+    default cords, the continuous pours turned down; measured with the same beat lock on the
+    six films before and after. Needs 34a-9c's winning cords first.
+  - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
+    2026-12-09, now on the channel as it is).
+  - Four whole-song films of the beat candidates went up on the channel 2026-12-09 (the owner's
+    pick): Werq × Splodascope, Cut and Run × Acid Trip, Neon × Neon Coral Reef, Redline ×
+    Chemical Clock.
 - ~~**34a-7**~~ **Shipped (#572).** **A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
   synth people, producers and artists, who need the technical capabilities before they pay.)*
   `public/pro.html`, a static page like the Terms (no engine, no Firebase, read whole by a search
