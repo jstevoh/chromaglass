@@ -148,8 +148,31 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
   { key: 'audioImpact', label: 'Sound Drive' },
   { key: 'kickBloom', label: 'Kick Bloom' },
 ];
-/** What the masters are worth this step, by key (the caller's: the visualizer reads the settings and the passage). */
-export type MasterGains = Partial<Record<CordMaster, number>>;
+/**
+ * What the masters are worth this step, by key (the caller's: the visualizer
+ * reads the settings and the passage), and Bass Boost as the kick's gain
+ * (`kickBoost` below; not a master a cord names, so not in CORD_MASTERS).
+ */
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number };
+/*
+  Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
+  that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
+  off it and the boost laid on the force, so turning it up presses harder and
+  never pins the hand. Since PLAN 57-1 the seven silent looks' press (Classic
+  among them) is a squeeze on the kick's onset (`kickSqueeze`), a 'hits' cord,
+  and the boost reached only 'sound' cords on the bass, so on those looks the
+  slider did nothing to the press at all. The kick is the bass's own onset,
+  so a hand on it takes the boost as a bass hand does: as a gain on what
+  passes its gate, as the masters are (never on the reading the gate opens
+  on, which would lower its threshold and hear more kicks: the slider is a
+  gain on the hand, not a retune of the ear, bassboost line 4). 1, and so
+  today's hands to the bit, at the slider's 1x.
+*/
+export function kickBoost(m: SceneMapping, gains: MasterGains | undefined): number {
+  if (m.feature !== 'kickHit' || m.source !== 'hits') return 1;
+  const b = gains?.bassBoost;
+  return Number.isFinite(b) ? Math.max(0, b as number) : 1;
+}
 /** A cord's masters multiplied, 1 with none. */
 export function masterGain(m: SceneMapping, gains: MasterGains | undefined): number {
   if (!m.masters || m.masters.length === 0) return 1;
@@ -577,7 +600,7 @@ export class AreaHands {
           const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
           if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
-          const g = isGated ? masterGain(m, masters) : 1;
+          const g = isGated ? masterGain(m, masters) * kickBoost(m, masters) : 1;
           hit = m.setting === 'areaPour' && opened ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0;
           drop = Math.min(1, hit);
           amount = v * depth * g;

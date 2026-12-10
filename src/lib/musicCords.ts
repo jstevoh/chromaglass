@@ -41,6 +41,7 @@
 import { DEFAULT_SETTINGS, type AudioFeature, type CordMaster, type MusicRole, type SceneMapping, type VisualizerSettings } from '../types';
 import { areasForBand, PRESET_AREAS, type PlateArea } from './plateAreas.ts';
 import { musicHands } from './soundLevels.ts';
+import { bassBoostGain } from './squish.ts';
 import type { MasterGains } from './areaCords.ts';
 import type { HitFeature } from './hitSource.ts';
 
@@ -401,6 +402,8 @@ export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sou
   out.audioImpact = musicHands(s.audioImpact ?? 0.45, sound?.passage);
   const kb = s.kickBloom;
   out.kickBloom = Number.isFinite(kb) ? Math.max(0, Math.min(4, kb as number)) : 1;
+  // Bass Boost as the kick's gain (areaCords.ts kickBoost, PLAN 19ak-48), kept to the slider's travel as the bass's is.
+  out.bassBoost = bassBoostGain(s.bassBoost);
   return out;
 }
 
