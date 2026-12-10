@@ -435,6 +435,12 @@ fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   if (A.a.y > 0.5) {
     let up = select(gm(b, n), gm(a, n), c >= 0.0);
     f.g = clamp(c * up, -A.a.w * abs(dg), A.a.w * abs(dg));
+  } else {
+    let ra = max(textureLoad(src, a, 0).a, 0.0);
+    let rb = max(textureLoad(src, b, 0).a, 0.0);
+    let giver = select(rb, ra, c >= 0.0);
+    let taker = select(ra, rb, c >= 0.0);
+    f *= select(1.0, clamp(1.0 - taker / giver, 0.0, 1.0), giver > 1e-6);
   }
   return f;
 }

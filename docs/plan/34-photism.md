@@ -162,8 +162,27 @@ a grid of generic stock thumbnails: ours are the plate itself.
     looks ship Sound Drive 0 and answer nothing. Proposal: a hard kick press and kick shake as
     default cords, the continuous pours turned down; measured with the same beat lock on the
     six films before and after. Needs 34a-9c's winning cords first.
-  - **34a-9e. Open: Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
-    2026-12-09, now on the channel as it is).
+  - **34a-9e. Acid Trip's comb stripes along dye edges** in a 768² Song film (Cut and Run,
+    2026-12-09, now on the channel as it is). *Found (2026-12-10):* the soap's surface flow
+    (marangoniFlux) heaps the dissolved dye where it converges into lines a cell or two thick,
+    3 to 6 times as dense as poured; on a tipped plate (Acid Trip's Plate Upright 0.25) the
+    line's weight drips Rayleigh–Taylor fingers whose spacing is the heap's width, which only
+    the carry's numerical diffusion set (so it went with the grid on the films). The lab
+    (`npm run soapheap`, 256²): soap + tip combs, soap flat heaps without teeth, tip alone
+    neither; the owner's Mac had the comb go with the Surfactant Flow cord. Fix on branch
+    claude/project-thread-2wggea: the dye moves onto poorer liquid only, never heaped past
+    where it came from (densest 3.0× → 0.93×, teeth 206% → 8.6% against the no-soap plate's
+    9.4%). It also stops soap opening a hole in an even pool of colour (`npm run soap`'s
+    burst lines), so the owner chooses between dissolved and floating colour first; and on a
+    smooth field the rule is a mixing of D = u·dx, grid-dependent: the exchange belongs over
+    the layer's own depth (D = u·H, H the 2 mm gap), which needs more substeps.
+  - **34a-9e-2. Open: land the carry closure on the lift grid** (branch claude/floods-34a9g-b,
+    11d755c, no PR). The lift cell's mean curl and the part finer than a lift cell laid in
+    open: `npm run combcarry` closed against open 30.9% → 15.8% of the carry at 512². A real
+    gain in how a thin band's shear is carried, but not the comb (A0f still combed with it,
+    and its PLAN text saying it was is wrong). Land it as its own PR after a rebase on main,
+    with combcarry in checks.json. What is left of its 15.8% (the lift grid's round trip,
+    (kh/2)·cot(kh/2) of a wave) is its own item after it.
   - **34a-9f. Open: Lava Lamp's wax edges carry a sawtooth.** In the 768² Hymn to the Dawn film
     (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
     1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find
