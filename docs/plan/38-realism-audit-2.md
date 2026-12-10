@@ -243,21 +243,28 @@ is in the project's files).
   THREAD_CELLS). Still open: Classic under a hand in the app at 512² judged (judging 151, skipped 2026-11-29, 54h-2), and
   the band's width against the strain rate, which a press thins into threads only once 38w-28
   gives the water its shear.
-- **38w-28. Classic's water moves at the 1969 speed** (M; High, after 38w-27). The round-five
+- ~~**38w-28. Classic's water moves at the 1969 speed**~~ **shipped** (already shipped via `#1044`, `#1058`, and `38w-37` `#1372`; M; High, after 38w-27). The round-five
   motion read (`npm run watch`): flow median 0.7 %/s against Liquid Loops' 6.9, turnover 10.7 s
   against 1.8, curl ±0.01 against ±0.13, and 80% of the motion is the whole picture sliding
   (17% in the reference). Liquids only interact where the water shears; ours barely does, so
   cells never stretch or meet. The period hand drives it: a pressed second glass (radial
   squeeze-out) and a deep rock. Give Classic that hand once 38w-27 keeps the edges.
-  *Part shipped 2026-11-28 (`npm run classichand`, the owner chose the whole glass):* Lava Pop's
-  kick presses the whole clock glass (Press the Whole Glass, lib/glassPress.ts) at Beat Squeeze
+  *Shipped 2026-11-28 (`#1044`, `#1058`; `npm run classichand`, the owner chose the whole glass):* Lava Pop's
+  kick presses the whole clock glass (Press the Whole Glass, `src/lib/glassPress.ts`) at Beat Squeeze
   1, and Plate Rock is a real hand's 0.3 (it was 0.8, 4.5x past real, sliding every cell
   together). In the lab at 256², 6 s at 120 bpm, read as `npm run watch` reads a film: own
   motion 0.42 → 0.79 %/s, turnover 7.78 → 4.22 s, the whole picture's slide 0.77 → 0.22 of what
-  moves; the oil in the middle third 65.6 → 63.9%, colourfulness 137 → 134. The rest of the
-  way to the real shows is 38w-36. *Failed:* a quicker press (down in 0.05 s): 0.97 %/s and
-  3.5 s but twice the oil's drift outward (−3.6 points in 5 s); less rock (0.15) changed
-  nothing (0.95, 3.56 s); thinner water and the rhythm sheet at full (the handoff's).
+  moves; the oil in the middle third 65.6 → 63.9%, colourfulness 137 → 134. Its oil-drift
+  follow-up (`38w-37`) shipped in `#1372` (`npm run classichand`: all 7 ok on `origin/main`
+  `32ffed5a` — own motion `0.81 %/s`, turnover `4.40 s`, whole-picture slide `0.18`, middle-third
+  oil `65.9 → 65.8 %` over 6 s and `65.7 → 65.5 %` over the last 10 s of 20 s, colourfulness
+  `149.9 → 146.3`; `npm run frameuploads` `14/14 checks passed`). The rest of the way to the
+  real shows (`1.96–8.02 %/s`, `1.51–2.43 s`, finding what the 1969 hand did besides pressing,
+  modelling that, and raising `scripts/classichand.mjs` bars) is `38w-36` below (covered by
+  `38w` in V3; `38w-38` also stays open under its own id). *Failed:*
+  a quicker press (down in 0.05 s): 0.97 %/s and 3.5 s but twice the oil's drift outward (−3.6 points
+  in 5 s); less rock (0.15) changed nothing (0.95, 3.56 s); thinner water and the rhythm sheet at
+  full (the handoff's).
 - **38w-36. Lava Pop at the real shows' pace** (M; High, after 38w-28). The rigid glass and a
   real rock reach 0.79 %/s own and 4.2 s turnover against the real shows' 1.96–8.0 and 1.5–2.4
   (`npm run classichand`, whose bars are this PR's). A reciprocal press brings the liquid back,

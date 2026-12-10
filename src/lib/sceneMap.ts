@@ -483,9 +483,20 @@ export class PatchBay {
     now: number,
     dt: number,
   ): boolean {
-    if (!m || m.feature === 'none' || !m.depth) return false;
-    // A cord aimed at an area is a hand there (lib/areaCords.ts), not a setting.
-    if (!onSetting(m)) return false;
+    /*
+      A cord aimed at an area is a hand there (lib/areaCords.ts), not a
+      setting, and is turned away before anything reads its depth (PLAN
+      50c-7d-2). Each look writes its cords as literals with the keys each
+      needs, so a read of `m.depth` meets a dozen shapes and V8 reads it
+      through its generic path, which hands back a field holding a fraction
+      as a new boxed number on every read (as 50c-7c-8 found in the hands).
+      The depth was read first, so every hand cord in the list paid a box a
+      frame only to be turned away by the line after it: Classic's five
+      beat hands (#1399) took the fold from 198 to 326 B a frame. Both lines
+      only return false, so their order changes nothing the fold computes.
+    */
+    if (!m || m.feature === 'none' || !onSetting(m)) return false;
+    if (!m.depth) return false;
     const where = layerOf(m);
     // A patch aimed at a plate that is not on the stage tonight is simply
     // not applied. Silently, because layer count is a property of the look
