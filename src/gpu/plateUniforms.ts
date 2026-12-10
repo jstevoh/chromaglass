@@ -484,7 +484,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     pack.set('phIndicator', clamp01(s.phIndicator ?? 0));
     pack.set('bzShow', clamp01(s.bzReaction ?? 0));
     pack.set('liesShow', clamp01(s.liesegang ?? 0));
-    pack.set('thickOptics', clamp01(s.thicknessOptics ?? 0));
+    pack.set('thickOptics', Math.max(1, Math.min(3, Number.isFinite(s.thicknessOptics) ? s.thicknessOptics : 1)));
     pack.set('spectral', clamp01(s.spectralOptics ?? 0));
     // The photograph has its own ground, the paper, and lays the dye over
     // it as transmission already; the lamp's is the projector's.

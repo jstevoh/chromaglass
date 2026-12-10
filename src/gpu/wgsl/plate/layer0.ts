@@ -119,7 +119,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;
-  gapScale = mix(1.0, clamp(view.gap / 0.03, 0.3, 3.0), clamp(U.thickOptics, 0.0, 1.0));
+  let gapRatio = max(view.gap / 0.03, 1e-4);
+  gapScale = select(pow(gapRatio, clamp(U.thickOptics, 1.0, 3.0)), gapRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
     and the film's own dye (20b-13) the film's path. 1 with no film.
@@ -127,14 +128,11 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   let ft0 = filmDyeThrough(view.film, gapScale);
   gapScale *= 1.0 - view.film;
   let layerGap0 = gapScale;
-  filmWater = 1.0 - view.film;
   // Inside a bubble's rim the column is air and the meniscus's wedge, not the grid's hole (bubbleShape.ts, 38h-16).
   let col0 = bubbleColumn(fuv0, px0, dropCam);
   gapScale *= col0.z;
-  filmWater *= col0.z;
   var fluid0 = decodeFluidParts(layer0, parts0, col0.xy, blurFluid, useBlur, dof, 0);
   gapScale = 1.0;
-  filmWater = 1.0;
   // What the lamp gets through, and the decode it came with (onGround).
   let through0 = dyeThrough;
   let tint0 = fluid0.rgb;

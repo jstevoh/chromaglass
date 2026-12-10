@@ -195,7 +195,7 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   1 − √(1 − t²): none over the flat window, where the glasses hold only
   air, rising to the whole gap at the rim. Beer and
   Lambert make the dye's absorbance go as the path, and every decode scales
-  its amount by gapScale (filmWater on the defocused path), so the share
+  its amount by gapScale, so the share
   goes there, and the plate draws the meniscus's own thin wedge of dye with
   no grid in it at all.
 

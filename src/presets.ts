@@ -1489,7 +1489,6 @@ export const PRESETS: Preset[] = [
       oilTension: 0.9,
       // Oil and water as separate bodies, each with its own colour (roadmap §I).
       oilBodies: 1,
-      thicknessOptics: 0.6,
       spectralOptics: 0.6,
       ledColor: '#0b1a1a',
       surge: 0.35,
@@ -1545,7 +1544,6 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       dyeBudget: 1.1,
       phIndicator: 1,
-      thicknessOptics: 0.4,
       ledColor: '#e8dff5',
       surge: 0.45,
       layerCount: 1,

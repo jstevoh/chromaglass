@@ -1334,7 +1334,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bzReaction: 0,
   liesegang: 0,
   waterGlass: 0,            // the dish's water is water: no silicate, no garden (PLAN 48t)
-  thicknessOptics: 0,
+  thicknessOptics: 1,         // Beer–Lambert colour depth follows the gap on every look (18l-8a)
   spectralOptics: 0,
   // The cover glass is still until a hand or a cord slides it (PLAN 38u-11, 2026-11-14): the looks
   // that slid it carry the slide as a cord now (lib/glassSlide.ts), so 0 here is a still plate.
