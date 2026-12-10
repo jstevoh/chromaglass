@@ -14,7 +14,7 @@ import { PALETTE } from '../constants';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
+import { withBeatHandsOnce, withMusicCordsOnce, withPressHoldOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage } from './sequencer';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
@@ -75,7 +75,13 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   saved with, a level-following hand included, since by then one is a hand
   the owner chose.
 */
-export const PRESET_VERSION = 5;
+/*
+  And 6 since the press lets go as soon as it is down (PLAN 57-12): read
+  before version 6, a press gated on a hit with no hold gets the music's
+  (`withPressHoldOnce`), so it no longer sits down through most of the beat;
+  everything else the owner set on it stays.
+*/
+export const PRESET_VERSION = 6;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -188,6 +194,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 3) && s && typeof s === 'object') s = withStirCordOnce(s, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
+  if (!(v >= 6) && s && typeof s === 'object') s = withPressHoldOnce(s);
   return s;
 }
 

@@ -127,6 +127,16 @@ const DEPTH = 0.5;
 */
 /** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
 export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
+/*
+  And how long it stays down: not at all (PLAN 57-12). Without a hold the gate
+  stayed open while the kick's reading was over the threshold, 0.35 s on a
+  full kick, so the palm sat down and let up only just before the next one
+  (lib/areaCords.ts CordGate.hold has the films' numbers). At 0 it is down in
+  PRESS_ATTACK_S and back up over PRESS_RELEASE_S, 0.27 s in all, inside a
+  beat at any tempo under 220 bpm: the liquid runs out on the kick and is
+  drawn back in straight after it, the whole stroke on the beat.
+*/
+export const PRESS_HOLD_S = 0;
 /** The pipette's squirt: let go at once, the gate shut a tenth of a second later. */
 export const PULSE_RELEASE_S = 0.1;
 /** The roaming pours' share of their old depth: fed, not churned. */
@@ -234,7 +244,7 @@ const round = (v: number): number => Math.round(v * 1000) / 1000;
 function pressCord(route: AudioFeature, inArea: boolean): SceneMapping {
   return {
     source: 'hits', feature: hitOfRoute(route), setting: 'areaPress', depth: DEPTH, mode: 'gate',
-    threshold: HIT_THRESHOLD, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: inArea ? 1 : 0.42, masters: DRIVE, role: 'press',
+    threshold: HIT_THRESHOLD, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, hold: PRESS_HOLD_S, size: inArea ? 1 : 0.42, masters: DRIVE, role: 'press',
   };
 }
 /** The pulse on the route's onset: a pipette's squirt of PULSE_VOL drops at the middle. */
@@ -272,6 +282,21 @@ export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(setting
       return m;
     }),
   };
+}
+
+/** A press on a hit laid before PLAN 57-12, which sat down for as long as the hit read over its threshold. */
+const unheldPress = (m: SceneMapping): boolean => m.role === 'press' && m.source === 'hits' && m.mode === 'gate' && m.hold === undefined;
+
+/**
+ * A look's press on the beat given its hold (PLAN 57-12, lib/userPresets.ts
+ * PRESET_VERSION 6): a press gated on a hit with no hold gets PRESS_HOLD_S,
+ * keeping everything else the owner set; a look with none is left as it is,
+ * and one read twice changes once.
+ */
+export function withPressHoldOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  if (!maps.some(unheldPress)) return settings;
+  return { ...settings, sceneMappings: maps.map(m => (unheldPress(m) ? { ...m, hold: PRESS_HOLD_S } : m)) };
 }
 
 /** Is this cord one of the music's hands? */

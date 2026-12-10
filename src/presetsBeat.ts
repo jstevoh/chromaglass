@@ -91,8 +91,20 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
   within a frame, and a setting's gate folded with no time passing (the patch
   bay's own read, `npm run soundpatch` 1) should see the hit.
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number): SceneMapping =>
-  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release });
+const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, hold?: number): SceneMapping =>
+  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release, ...(hold !== undefined ? { hold } : {}) });
+
+/*
+  Night Sea's shake lets go at once (PLAN 57-12), as the press does
+  (lib/musicCords.ts PRESS_HOLD_S). Held open while the kick read over its
+  threshold (0.35 s) and let go over 0.25 s, the speaker drove the dish past
+  Faraday's threshold for most of each 0.49 s beat at 122 bpm, so the lattice
+  grew and stood through the bar and its light moved off the beat as much as
+  on it (the MacBook Pro's films: beat lock 0.33 on the old bass follow, 0.20
+  on the held gate). A burst on the kick alone grows the waves on the kick,
+  and the layer's own damping lays them down before the next.
+*/
+const SHAKE_HOLD_S = 0;
 
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
@@ -110,7 +122,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     set: { faradayGain: 6 },
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
+    add: [onHit('kickHit', 'faraday', 0.6, 0.25, SHAKE_HOLD_S), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers

@@ -256,6 +256,8 @@ export const gated = (m: SceneMapping): boolean =>
 
 /** A gated cord's threshold as its gate reads it: 0..1, 0 when it has none. */
 const gateThreshold = (m: SceneMapping): number => Math.max(0, Math.min(1, m.threshold ?? 0));
+/** A gated cord's hold in seconds, or -1 for none (CordGate.hold). */
+const holdOf = (m: SceneMapping): number => (Number.isFinite(m.hold) ? Math.max(0, m.hold as number) : -1);
 
 /**
  * One cord's gate and envelope (the least of PLAN 30a).
@@ -265,6 +267,11 @@ const gateThreshold = (m: SceneMapping): number => Math.max(0, Math.min(1, m.thr
  * attack; closed, it falls from that height to nothing over `release`. The
  * height is the most the reading reached while the gate was open, so a hard
  * kick opens it further than a soft one. An attack or release of 0 is a step.
+ *
+ * A `hold` (PLAN 57-12) lets the gate go that long after it has climbed,
+ * whether or not the reading is still over the threshold; a gate let go so
+ * waits for the reading to fall back under it, or to jump up again (a fresh
+ * hit), before it opens again. See `hold` below for why the press needs it.
  */
 export class CordGate {
   env = 0;
@@ -272,6 +279,10 @@ export class CordGate {
   /** Times the gate opened. */
   fires = 0;
   private height = 0;
+  /** Seconds open on this hit, and whether the hold let it go before the reading fell. */
+  private openFor = 0;
+  private spent = false;
+  private lastX = 0;
   /*
     `stepIn`'s inputs (PLAN 50c-7c-8): the reading, and the cord's threshold
     held to 0..1 and attack and release at 0 or more, written here by the
@@ -286,6 +297,22 @@ export class CordGate {
   th = 0.5;
   attack = 0.5;
   release = 0.5;
+  /*
+    The hold (PLAN 57-12, 2026-12-10). A gate on a hit stays open while the
+    hit's reading is over the threshold, and a hit's reading falls away over a
+    quarter of a second (hitSource.ts HIT_FALL): a full kick is over a 0.3
+    threshold for 0.35 s. The press laid on that gate (lib/musicCords.ts) came
+    down on the kick, sat down for 0.35 s and only then let up over its 0.25 s
+    release, a 0.6 s stroke against a 0.49 s beat at 122 bpm. So the glass
+    never got back up: it came down from 0.4 of its travel, not from the top,
+    and its whole let-up, the half of the squeeze film's flow that draws the
+    liquid back in under it, landed in the tenth of a second before the next
+    kick. The MacBook Pro's films read it (Galaxy's beat lock 0.33 before the
+    gate, 0.18 on it, 0.37 with the press following the bass level again,
+    whose envelope lets go as the kick dies). A projectionist's palm tapped
+    on the beat is down and straight back up. Negative: no hold, as before.
+  */
+  hold = -1;
 
   step(reading: number, dt: number, m: SceneMapping): number {
     this.x = reading;
@@ -293,6 +320,7 @@ export class CordGate {
     this.th = gateThreshold(m);
     this.attack = Math.max(0, m.attack ?? 0);
     this.release = Math.max(0, m.release ?? 0);
+    this.hold = holdOf(m);
     this.stepIn(dt, true);
     return this.env;
   }
@@ -301,14 +329,23 @@ export class CordGate {
   stepIn(dt: number, isGated: boolean): void {
     const x = Number.isFinite(this.x) ? this.x : 0;
     if (!isGated) { this.env = x; return; }
-    const th = this.th, attack = this.attack, release = this.release;
-    if (!this.open && x > th) { this.open = true; this.fires++; this.height = x; }
+    const th = this.th, attack = this.attack, release = this.release, hold = this.hold;
+    // A gate the hold let go opens again on a fresh hit: the reading jumping up, not just lingering over the threshold.
+    const fresh = this.spent && x > this.lastX + GATE_HYSTERESIS;
+    this.lastX = x;
+    if (x < th - GATE_HYSTERESIS) this.spent = false;
+    if ((!this.open && !this.spent && x > th) || (fresh && x > th)) { this.open = true; this.spent = false; this.fires++; this.height = x; this.openFor = 0; }
     else if (this.open && x < th - GATE_HYSTERESIS) this.open = false;
     if (this.open) this.height = Math.max(this.height, x);
     if (this.open) {
       this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
     } else {
       this.env = release > 0 ? Math.max(0, this.env - this.height * dt / release) : 0;
+    }
+    // The hold counts from the step the envelope reaches the hit's height, so the hand is always all the way down first.
+    if (this.open && hold >= 0 && this.env >= this.height - 1e-9) {
+      if (this.openFor >= hold - 1e-9) { this.open = false; this.spent = true; }
+      this.openFor += dt;
     }
   }
 }
@@ -432,8 +469,8 @@ const keyOf = (m: SceneMapping): string =>
   an edit, or each frame of a look fade, which builds its cords again), and
   by slot on every step and lay.
 */
-const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10;
-const CORD_NUMS = 11;
+const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_HOLD = 11;
+const CORD_NUMS = 12;
 
 function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_DEPTH] = m.depth;
@@ -449,6 +486,7 @@ function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_THRESH] = g ? gateThreshold(m) : 0;
   out[o + N_ATTACK] = g ? Math.max(0, m.attack ?? 0) : 0;
   out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
+  out[o + N_HOLD] = g ? holdOf(m) : -1;
 }
 
 export class AreaHands {
@@ -571,7 +609,7 @@ export class AreaHands {
         } else {
           const o = i * CORD_NUMS, isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
           const gate = s.gate, before = gate.fires;
-          gate.x = reading ?? 0; gate.th = nums[o + N_THRESH]; gate.attack = nums[o + N_ATTACK]; gate.release = nums[o + N_RELEASE];
+          gate.x = reading ?? 0; gate.th = nums[o + N_THRESH]; gate.attack = nums[o + N_ATTACK]; gate.release = nums[o + N_RELEASE]; gate.hold = nums[o + N_HOLD];
           gate.stepIn(dt, isGated);
           const v = gate.env;
           const opened = gate.fires > before;

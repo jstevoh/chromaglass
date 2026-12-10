@@ -164,7 +164,7 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           typeof m.band[0] === 'number' && typeof m.band[1] === 'number' &&
           Number.isFinite(m.band[0]) && Number.isFinite(m.band[1]) &&
           m.band[0] > 0 && m.band[1] > m.band[0])) &&
-        [m.gain, m.threshold, m.attack, m.release, m.size, m.volume, m.drops, m.wander, m.bottle].every(v => v === undefined || (typeof v === 'number' && Number.isFinite(v)))
+        [m.gain, m.threshold, m.attack, m.release, m.hold, m.size, m.volume, m.drops, m.wander, m.bottle].every(v => v === undefined || (typeof v === 'number' && Number.isFinite(v)))
       ).map(m => {
         const out = { ...m, depth: Math.max(-100, Math.min(100, m.depth)) };
         if (m.gain !== undefined) out.gain = Math.max(0, Math.min(10, m.gain));
@@ -173,10 +173,11 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
           const hi = Math.max(lo + 1, Math.min(20000, m.band[1]));
           out.band = [lo, hi];
         }
-        // The gate's three, each in its range: a threshold is a share of the reading, the times are seconds.
+        // The gate's four, each in its range: a threshold is a share of the reading, the times are seconds.
         if (m.threshold !== undefined) out.threshold = Math.max(0, Math.min(1, m.threshold));
         if (m.attack !== undefined) out.attack = Math.max(0, Math.min(10, m.attack));
         if (m.release !== undefined) out.release = Math.max(0, Math.min(10, m.release));
+        if (m.hold !== undefined) out.hold = Math.max(0, Math.min(10, m.hold));
         // How a hand acts (38v-1), each in its range; masters and a role only from their own lists.
         if (m.size !== undefined) out.size = Math.max(0.02, Math.min(1, m.size));
         if (m.volume !== undefined) out.volume = Math.max(0, Math.min(HAND_VOLUME_MAX, m.volume));

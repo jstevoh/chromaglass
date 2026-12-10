@@ -337,6 +337,13 @@ export interface SceneMapping {
   threshold?: number;
   attack?: number;
   release?: number;
+  /**
+   * How long the gate stays open on one hit once it has climbed, in seconds
+   * (PLAN 57-12): absent, as long as the reading stays over the threshold. At
+   * 0 the hand lets go the moment it is down, as a palm tapped on the beat
+   * does; a fresh hit (the reading jumping up) opens it again.
+   */
+  hold?: number;
   /*
     How a hand acts (PLAN 38v-1, lib/areaCords.ts). Read only on a cord aimed
     at a hand (`AreaTarget`); absent, each is what the hand did before it had

@@ -124,11 +124,22 @@ for (const p of PRESETS) {
       too, the gate never opens, and the act is nothing.
     */
     // And a hand on the whole plate (the music's own hands, PLAN 38v-1) the same, on the plate as its area.
+    /*
+      A hand with a hold (PLAN 57-12, the music's press) lets go on purpose once
+      it is down, however long its reading stays up: one held reading is one
+      hit, and the press is back up 0.27 s later. So for it the question is
+      whether it acted at all in the two seconds; every other hand must still be
+      acting at their end, as before.
+    */
     if (isHandCord(m)) {
       const hands = new AreaHands();
-      let acts = [];
-      for (let s = 0; s < 120; s++) acts = hands.step([m], plateAreas(p.id), (c) => cordReading(ctx, c, 0), 1 / 60, plateArea(5));
-      if (!(Math.abs(acts[0]?.amount ?? 0) > 0)) dead.push(`${p.id} ${m.source ?? 'room'}:${m.feature} on ${m.setting} in ${m.area ?? 'the plate'}`);
+      const held = m.hold !== undefined;
+      let acts = [], most = 0;
+      for (let s = 0; s < 120; s++) {
+        acts = hands.step([m], plateAreas(p.id), (c) => cordReading(ctx, c, 0), 1 / 60, plateArea(5));
+        most = Math.max(most, Math.abs(acts[0]?.amount ?? 0));
+      }
+      if (!((held ? most : Math.abs(acts[0]?.amount ?? 0)) > 0)) dead.push(`${p.id} ${m.source ?? 'room'}:${m.feature} on ${m.setting} in ${m.area ?? 'the plate'}`);
       continue;
     }
     const travel = SETTING_TRAVEL[m.setting];
