@@ -42,3 +42,17 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   the pulse at a quarter. A gated cord only acts on its hit, so its depth between hits draws
   nothing; whether the bar should read a gate's depth at its hits rather than per tick is the
   owner's call (a check's bar), with the reel's 0.8 squeeze and 1 g shake waiting on it.
+- ~~**57-12** The press lets go as soon as it is down~~ **shipped (this PR)**: the press of 57-1
+  was a gate held open while the kick read over its threshold (0.35 s) and let up over 0.25 s,
+  a 0.6 s stroke against a 0.49 s beat at 122 bpm, so the glass never got back up and its let-up
+  landed just before the next kick. Found by ablation films on the MacBook Pro (19 takes, seed
+  1, repeat takes within 0.01): putting the press back on the bass's level restored Galaxy
+  (beat lock .18 to .37; .33 before 57-1); the pulse, the pours and Night Sea's old shake cord
+  did not. A gate's `hold` (lib/areaCords.ts CordGate): the press and Night Sea's kick shake
+  hold 0; saved looks moved once (PRESET_VERSION 6). `npm run musiccords` 3, `soundpatch`.
+- ~~**57-13** maclock's timeout on the wall clock~~ **shipped (this PR)**: `maclock run
+  --timeout` timed the run with one setTimeout, which stops while a Mac sleeps, while the lock
+  goes stale on the wall clock; a lid-shut film ran on past its lock and overlapped another
+  thread's framecost for eight minutes. It now checks the wall clock every few seconds. The
+  copies in `~/cg-scratch/bin` on both Macs need the new file after merge.
+
