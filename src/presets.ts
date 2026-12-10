@@ -251,12 +251,14 @@ export const PRESETS: Preset[] = [
       blendMode: 'lighter',
       gooeyEffect: 0.1,
       rotationSpeed: 0.287,      // the dish's motor; was 0.05 with a stir in the middle (PLAN 22j)
-      centerGravity: 0.5,
+      // 34a-9i: no stick, pull or heat lift between hits (they mixed the neons to one; npm run neonmix)
+      turbulenceScale: 0,
+      centerGravity: 0,
       ledPlatform: false,  // 28a: its 'cyberpunk' LED wheel drew a conic rainbow through every clear patch, a colour picker under the glass; the neon is the dye's
       ledMode: 'cyberpunk',
       ledSpeed: 0.3,
       diffusionRate: 0.0002,
-      buoyancy: 0.8,
+      buoyancy: 0,               // 34a-9i: was 0.8
       advection: 0.6,
       damping: 0.95,
       heatDecay: 0.9,
