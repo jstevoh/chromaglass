@@ -369,6 +369,8 @@ else {
     check('the lib\'s account of the old stir (musicStirBefore) is the one written out here, to a hundredth', apartMost < 0.01, `${n} points, the furthest ${(apartMost * 100).toFixed(2)}% apart`);
   }
   const wrong = [], off = [], loudOff = [], silentOff = [];
+  // The trade below is read from presetsBeat.ts: if the table lost Cyberpunk Neon's line, the look would pass on the plain path at a depth of 0.
+  if (!(BEAT_LOOKS?.cyberpunk?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) wrong.push('cyberpunk: presetsBeat.ts no longer trades its music stir for the kick\'s (PLAN 34a-9i)');
   let worst = { id: '', ratio: 1 }, peak = { id: '', ratio: 1 };
   for (const p of PRESETS) {
     const base = lookOf(p);
@@ -380,7 +382,7 @@ else {
       look carries no stir cord at all, and must stir on the drums instead (a
       hit's cord on Turbulence), or the band would leave its water still.
     */
-    if ((BEAT_LOOKS?.[p.id]?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) {
+    if ((BEAT_LOOKS[p.id]?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) {
       const onHit = (base.sceneMappings ?? []).some((m) => m.source === 'hits' && m.setting === 'turbulenceScale' && m.depth > 0);
       if (mine.length !== 0 || !onHit) wrong.push(`${p.id}: does without the music's stir, so wants none and a stir on a hit; has ${mine.length} and ${onHit ? 'a' : 'no'} hit's stir`);
       continue;

@@ -5272,7 +5272,7 @@
       "why": [
         "PLAN 34a-9i (scripts/neonmix.mjs): silent, the spread of the dye's hue",
         "across the dish keeps 80% over a minute in the app on Metal; the old",
-        "recipe (the stirring stick at its default 0.5 and Centre Gravity 0.5)",
+        "recipe (the stirring stick at 0.5, Centre Gravity 0.5, Buoyancy 0.8)",
         "must fall under half, as the control; and the plate's dye must be",
         "rearranged 1.5x as much as the plate frozen (Advection 0). Needs the",
         "app's GPU solver: a Mac shard, three runs of about 70 s."

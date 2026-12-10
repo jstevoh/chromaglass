@@ -48,7 +48,15 @@
  *
  * The hue is the dye's own (its absorbance in the solver's readback,
  * `gpu.rbDyeView`, rgb and amount), read where a cell holds more than DYED of
- * dye, as a circular spread (√(−2 ln R), R the mean resultant of the hues).
+ * dye, as a circular spread (√(−2 ln R), R the mean resultant of the hues,
+ * each weighted by its cell's saturation so a greyed mix reads as none).
+ *
+ * Silent, as the pools check is: the song's half (the music's stir on the
+ * mids, which this look now does without) was measured with floodprobe's
+ * films (PLAN 34a-9i), and `npm run musicstir` holds that the look carries no
+ * music stir and a stir on the kick instead. The old recipe's minute starts
+ * when its settings are handed over, after the same ten seconds under the
+ * look's own as the others.
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -71,6 +79,8 @@ const MOVES = 1.5;
 /* Fewer steps than four fifths of the governed thirty a second would read as a plate that kept its hues. */
 const STEPS = 0.8 * 30 * SECONDS;
 const DYED = 0.1;
+/* The share of the dish a run must keep dyed: 0.92 at the seed, 0.72 after three minutes of song with the fix, about 0.9 with the old recipe. */
+const COVER = 0.5;
 
 const checks = [];
 const check = (n, ok, d = '') => { checks.push({ ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
@@ -101,7 +111,7 @@ const run = async (name, over) => {
     const read = (keep) => page.evaluate(([keep, DYED]) => {
       const d = window.chromaglassDebug(), f = d.fluids[0], g = f.gpu;
       const dye = g?.rbDyeView, S = dye ? Math.round(Math.sqrt(dye.length / 4)) : 0;
-      let c = 0, s = 0, n = 0, inDish = 0;
+      let c = 0, s = 0, wSum = 0, n = 0, inDish = 0;
       const cells = keep ? [] : null;
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
         if (Math.hypot((i + 0.5) / S - 0.5, (j + 0.5) / S - 0.5) >= 0.48) continue;
@@ -109,32 +119,36 @@ const run = async (name, over) => {
         inDish++;
         if (cells) cells.push(a);
         if (!(a > DYED)) continue;
+        n++;
         const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), ch = mx - mn;
         if (!(ch > 1e-4)) continue;
         let h = mx === r ? ((gg - b) / ch) % 6 : mx === gg ? (b - r) / ch + 2 : (r - gg) / ch + 4;
         h *= Math.PI / 3;
-        c += Math.cos(h); s += Math.sin(h); n++;
+        // Weighted by the cell's saturation: where the neons have mixed toward grey the hue is noise, and noise must not read as spread.
+        const w = ch / mx;
+        c += w * Math.cos(h); s += w * Math.sin(h); wSum += w;
       }
-      const R = n ? Math.hypot(c, s) / n : 1;
-      return { sdDeg: Math.sqrt(-2 * Math.log(Math.max(1e-9, R))) * 180 / Math.PI, cover: n / Math.max(1, inDish), cells,
-        gpu: !!g, readbacks: f.readbacks, steps: f.stepIndex, turb: f.lastSettings?.turbulenceScale, grav: f.lastSettings?.centerGravity, buoy: f.lastSettings?.buoyancy, engine: d.engine };
+      const R = wSum > 0 ? Math.hypot(c, s) / wSum : 1;
+      return { sdDeg: Math.sqrt(-2 * Math.log(Math.max(1e-9, R))) * 180 / Math.PI, cover: n / Math.max(1, inDish), size: S, cells,
+        gpu: !!g, readbacks: f.readbacks, steps: f.stepIndex, turb: f.lastSettings?.turbulenceScale, grav: f.lastSettings?.centerGravity, buoy: f.lastSettings?.buoyancy, adv: f.lastSettings?.advection, engine: d.engine };
     }, [keep, DYED]);
     const first = await read(true);
-    let gpuHeld = first.gpu;
+    let gpuHeld = first.gpu, sizeHeld = first.size > 0;
     const trace = [first.sdDeg];
     for (let t = 0; t < SECONDS; t += 10) {
       await page.waitForTimeout(10000);
       const r = await read(false);
-      gpuHeld &&= r.gpu; trace.push(r.sdDeg);
+      gpuHeld &&= r.gpu; sizeHeld &&= r.size === first.size; trace.push(r.sdDeg);
     }
     const last = await read(true);
+    sizeHeld &&= last.size === first.size;
     let moved = 0, laid = 0;
     for (let i = 0; i < first.cells.length; i++) { moved += Math.abs(last.cells[i] - first.cells[i]); laid += first.cells[i]; }
     const r = {
       name, engine: first.engine, from: first.sdDeg, to: last.sdDeg, kept: last.sdDeg / Math.max(1e-9, first.sdDeg),
       cover: [first.cover, last.cover], moved: moved / Math.max(1e-9, laid), steps: last.steps - first.steps,
-      readbacks: last.readbacks - first.readbacks, gpuHeld, turb: last.turb, grav: last.grav, buoy: last.buoy,
-      held: (over.turbulenceScale === undefined || last.turb === over.turbulenceScale) && (over.centerGravity === undefined || last.grav === over.centerGravity) && (over.buoyancy === undefined || last.buoy === over.buoyancy),
+      readbacks: last.readbacks - first.readbacks, gpuHeld, sizeHeld, size: first.size, turb: last.turb, grav: last.grav, buoy: last.buoy, adv: last.adv,
+      held: (over.turbulenceScale === undefined || last.turb === over.turbulenceScale) && (over.centerGravity === undefined || last.grav === over.centerGravity) && (over.buoyancy === undefined || last.buoy === over.buoyancy) && (over.advection === undefined || last.adv === over.advection),
     };
     console.log(`     ${name}: hue spread ${trace.map(v => v.toFixed(1)).join(' → ')}° (kept ${(r.kept * 100).toFixed(0)}%), dyed ${(r.cover[0] * 100).toFixed(0)}% → ${(r.cover[1] * 100).toFixed(0)}% of the dish, moved ${(r.moved * 100).toFixed(1)}%, ${r.steps} steps, ${r.readbacks} readbacks, Turbulence ${r.turb}, Centre Gravity ${r.grav}, Buoyancy ${r.buoy}, ${r.engine}`);
     return r;
@@ -150,13 +164,18 @@ try {
     runs.every(r => r.gpuHeld && r.readbacks >= SECONDS * 10),
     runs.map(r => `${r.name} ${r.gpuHeld ? 'gpu' : 'lost its solver'} ${r.readbacks} readbacks`).join('; '));
   check(`each run stepped at least ${STEPS} times`, runs.every(r => r.steps >= STEPS), runs.map(r => `${r.name} ${r.steps}`).join('; '));
+  check('each run kept one grid all the minute (a regrid would compare cells of two grids)', runs.every(r => r.sizeHeld),
+    runs.map(r => `${r.name} ${r.size}²${r.sizeHeld ? '' : ', moved'}`).join('; '));
+  check(`each dish held dye over at least ${COVER * 100}% of it at both ends (an emptied dish reads no spread, and would pass the control)`,
+    runs.every(r => r.cover[0] >= COVER && r.cover[1] >= COVER),
+    runs.map(r => `${r.name} ${(r.cover[0] * 100).toFixed(0)}% → ${(r.cover[1] * 100).toFixed(0)}%`).join('; '));
   check('each run kept the settings it was given to the end', runs.every(r => r.held),
-    runs.map(r => `${r.name} Turbulence ${r.turb}, Centre Gravity ${r.grav}, Buoyancy ${r.buoy}`).join('; '));
+    runs.map(r => `${r.name} Turbulence ${r.turb}, Centre Gravity ${r.grav}, Buoyancy ${r.buoy}, Advection ${r.adv}`).join('; '));
   check('the look ships with no standing stick, centre pull or heat lift', ships.turb === 0 && ships.grav === 0 && ships.buoy === 0,
     `Turbulence ${ships.turb}, Centre Gravity ${ships.grav}, Buoyancy ${ships.buoy}`);
   check('the plate lays several neons (the hue spread starts over 15°)', runs.every(r => r.from > 15),
     runs.map(r => `${r.name} ${r.from.toFixed(1)}°`).join('; '));
-  check(`Cyberpunk Neon's hues keep at least ${KEEP * 100}% of their spread over a minute`,
+  check(`Cyberpunk Neon's hues keep at least ${KEEP * 100}% of their spread over a silent minute`,
     ships.kept >= KEEP, `${ships.from.toFixed(1)}° → ${ships.to.toFixed(1)}°`);
   check(`and the old recipe does not (under ${HALF * 100}%: the control, this check can tell neons mixing)`,
     old.kept < HALF, `${old.from.toFixed(1)}° → ${old.to.toFixed(1)}°`);
