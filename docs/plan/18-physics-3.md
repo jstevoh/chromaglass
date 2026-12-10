@@ -11,6 +11,14 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   through the CIE matching functions, which turns yellow over blue green as paint does;
   it needs either more dye channels in the solver or a smooth three-coefficient basis
   for the absorbance that stays closed under mixing.
+  - *Basis study & blocker audit on `origin/main` (`6ea7eb51`, 2026-12-10; no source or check code changed — awaits owner/Claude decision on `K=3` vs `K=6` channels, cross-domain `src/lib/dye.ts`→`src/gpu/` export changes, and Claude Code red checks):*
+    1. *Check ownership, missing red check, and check conflicts (`AGENTS.md`, `docs/handoff.md`):* `npm run colours` passes `9/9` (`4.2%` blue leak, yellow hue `59° / 57° / 54°`) and `npm run linearlight` passes `7/7` (`scripts/linearlight.mjs:51-58, 112-127` pins `spectralThrough` to its hardcoded 6-band `R` and `BANDS` matrices). Changing `dyeAbsorbances` (`src/lib/dye.ts`) or solver dye channels changes typed exports/formats across `src/lib/dye.ts`, `src/sim/fluidSimulation.ts`, `src/gpu/solverTypes.ts`, `src/gpu/fluid/`, `src/gpu/wgsl/pack.ts`, `src/gpu/wgsl/plate/shared.ts`, `src/gpu/wgsl/dyeIndex.ts`, and `src/gpu/wgsl/slump.ts`, and `53-19` (`docs/plan/53-speed-then-visuals-2.md`) gates the build on the basis study and `18l-2b`'s Mac `framecost` measurement.
+    2. *Measured basis study (16 bands 380–780 nm under 5500 K CIE 1931 `cie`/`planck` from `src/lib/filmTable.ts`, `DYE_FLOOR = 0.04`, `DYE_CEILING = 0.96`, all 23 chromatic palette dyes in `src/constants.ts`):*
+       - Current `spectralThrough` (`src/gpu/wgsl/plateLight.ts`, `path = 1`): Hot Pink (`0.960/0.040/0.500`) reads `0.548/0.165/0.315`, Cherry Red (`0.960/0.040/0.040`) reads `0.547/0.079/0.051`, Blue Cheer (`0.040/0.040/0.960`) reads `0.042/0.183/0.388`, and `0.5*Yellow + 0.5*Blue Cheer` reads `0.195/0.193/0.195` (neutral grey).
+       - Fixed `a_rgb = -log(rgb)` → 3×16 basis (no solver change): `rms = 0.0475`, `worst = 0.1644` (Blue Cheer), Hot Pink `0.925/0.034/0.464`, oscillatory basis weights (`0.00..3.00`).
+       - Fitted `K = 3` smooth non-negative basis (replaces `dyeAbsorbances`, keeps 3 solver channels): `rms = 0.0058`, `worst = 0.0328` (Limpid Green), Hot Pink `0.942/0.041/0.502`, `0.5*Yellow + 0.5*Cobalt` green (`0.347/0.522/0.461`, hue `159°`), `0.5*Yellow + 0.5*Blue Cheer` `0.249/0.432/0.562` (hue `205°`); cannot reproduce dichromatic hue shift (pumpkin-seed oil shifts `56° → 50°` over depth `0.3..6.0` vs exact 16-band `52° → 26°`) or 5 independent inks / blacklight (`47c`).
+       - Fitted `K = 6` smooth non-negative basis (`1.5×` dye channels, e.g. two `rgba16float` textures): `rms = 0.0017`, `worst = 0.0106` (Cherry Red), Hot Pink `0.955/0.040/0.501`, `0.5*Yellow + 0.5*Cobalt` `0.365/0.511/0.467` (hue `162°`), pumpkin-seed oil dichromatism `51° → 28°` (within `2°` of exact 16-band `52° → 26°`). (`K = 4`: `rms = 0.0034`, `worst = 0.0206`; `K = 8`: `rms = 0.0016`, `worst = 0.0095`.)
+    3. *Split for follow-up:* **18l-1a** (decide `K = 3` vs `K = 6` after `18l-2b` `framecost` + write red checks updating `linearlight.mjs` / `colours.mjs`), **18l-1b** (implement fitted basis in `lib/dye.ts`, solver carries/pack, and CIE summation in `plateLight.ts` / `plate/shared.ts` keeping `dyeIndex.ts` and `slump.ts` physical), **18l-1c** (retune `spectralOptics` presets and verify Mac `framecost` / `colours` / `heat` / `plate`).
 - ~~**18l-2. The packed dye caps absorbance at 8.**~~ *(shipped 2026-12-09)*: `packVel`,
   `packDyeBodies` and `packOil` (`src/gpu/wgsl/pack.ts`) now pack `sqrt(d / 8)` into
   `rgba16float` (`PACKED_DYE_FORMAT`, `layers[i].dye` in `src/gpu/plate.ts`) and half-float
@@ -22,11 +30,20 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   is twice the bytes a texel the plate reads; its frame cost on the MacBook Pro against
   `32ffed5a`'s parent (`npm run framecost -- --looks classic,chemical-clock,oil-and-water
   --display native`), and back to 8 bits with a cap of its own only if it is measurable.
-- **18l-3. The thin floor.** The decode still clamps the depth it draws at 0.35 to 4,
-  so the thinnest wash is not paler than a third of a unit and the deepest core not
-  deeper than four; inside that range the colour is the stored absorbance exactly. A
-  thinner floor reads as a milky halo on the black ground; on the lamp ground (18b) the
-  depth is not clamped.
+- **18l-3. The thin floor.** **Partly shipped** (2026-12-10): `lightThrough` in
+  `src/gpu/wgsl/plate/shared.ts` dropped the `4.0` upper clamp (`max(thickness * gapScale, 0.35)`
+  instead of `clamp(..., 0.35, 4.0)`) now that `18l-2` packs plate dye as `rgba16float`
+  without capping at 8, so deep cores past 4 units keep darkening by Beer–Lambert up to
+  `decayDye`'s `6.0` safety cap (`npm run densedye` on Mac GPU: cobalt `5: 0/5/63 → 0/2/45`,
+  `10, 20: 0/5/63 → 0/1/32`; `npm run colours` `9/9`; `npm run wgsl` `283` shaders; on
+  the lamp ground `18b`, `lampThrough` is already unclamped).
+- **18l-3b. The 0.35 thin floor on the black ground** (split from `18l-3`, 2026-12-10;
+  needs the owner's eyes on a real GPU / `18b-2`). `lightThrough` still keeps the `0.35`
+  lower floor (`max(thickness * gapScale, 0.35)`): on the black ground (`lampGround = 0`),
+  `onGround` paints `f.rgb * f.a`, so below `0.35` `unit^th → (1, 1, 1)` faster than
+  `alpha = 1 − exp(−2.8·d·…)` goes to `0`, reading as a milky halo on thin washes (`milk`
+  aside, `colours.mjs` also checks `d = 0.35` paler than `1.0`). Replacing or dropping
+  `0.35` waits on retiring the black ground (`18b-2`) or an owner decision on a real GPU.
 - **18l-8. Colour through the gap's depth** (M; Medium). Only 2 of 34 looks turn on `gapScale`
   (`plate.ts:2346`); transmission is under 1 on 9; and `saturationBoost` (`plate.ts:3475`)
   lifts 31 looks by 1.3 to 1.6. Light through dye falls by Beer–Lambert, T = 10^(−εch), so a

@@ -34,6 +34,17 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
+      **Tried 2026-12-10 (#1396, branch `antigravity/feed-47p-7c-2j-ferro-lava-frame`, closed
+      unmerged as a WIP after CHANGES 12-10):** cached phase field once a step, 8×8 tiles with
+      empty-tile exits in the phase/split/mix kernels, fused `bodyPartition` outputs, lazy
+      `phaseRelax` reads, early exits in the plate passes. Its own Left list stood open:
+      `heatAdvectSub` tiling slowed Ferro Paint's carry heat 1.28 → 1.84 ms/step (revert it),
+      Lava Lamp's `framecost` at 384²/30 never finished, `npm run standing` read 4/5 and
+      `carryheld`'s Courant line was undiagnosed. Failed there: 16×16 tiles (`splitSubTiled`
+      1.61 → 1.97 ms, `phaseMu` 3.78 → 4.24 ms on the M4) and tile barriers on four-neighbour
+      kernels without many empty tiles (`heatAdvect` 1.19 → 1.86, `surfaceAdvect` 1.61 → 1.98).
+      Next try starts from that branch's kept kernels, one at a time, each with a `framecost`
+      A/B against main on the MacBook Pro under maclock.
     - **47p-7c-2d** (2026-12-06, the probe, PR #1292): `npm run framecost` reads where a look's
       missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
       a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
@@ -324,6 +335,29 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       carry (`takeOver`), which changes the carried flow and requires a Claude check asserting
       that the thin solve's first step leaves the same field (and updating `gridmove`'s lab
       expectation).
+      - *Audit (2026-12-10, `origin/main` `6ea7eb51`; no source or check code changed — awaits
+        `47p-7c-2t-b` MBP reading and Claude Code check/brief):* (1) *Prerequisite gate
+        unmet:* `47p-7c-2t-b` (`npm run gridmove -- --grids 512,768 --looks
+        lava-lamp,chemical-clock` on the 120 Hz MacBook Pro) is still open (`#1404` `Left:`
+        and lines above); this machine is the 60 Hz MacBook Air (`Mac16,12`, `M4`,
+        `1920 x 1080 @ 60.00Hz`), which cannot hold `512²`/`768²` at refresh. (2) *Check
+        ownership & missing red check (`AGENTS.md`, `docs/handoff.md`):* `takeOver`
+        (`src/gpu/fluid/inputs.ts:1393-1408`) unconditionally runs `this.project(pass)` after
+        `carryArea` on `carry.vel` (`FieldCarry` at `inputs.ts:1346-1371` does not carry
+        `thinLive`, and `FluidCore.clear()` leaves `this.thinLive = false` before `takeOver` in
+        `src/sim/fluidSimulation.ts:611-612`). Skipping `this.project(pass)` on a Thin Gap
+        carry changes the carried velocity field before the first thin step (`thinProject` in
+        `src/gpu/fluid.ts:945`), has no red Claude check on `origin/main` asserting that the
+        thin solve's first step leaves the same field, and directly breaks
+        `scripts/gridmove.mjs:216-221` (`labHalf`), whose control asserts that `moveWay.ahead`
+        false builds all 11 `TAKE_OVER_KEYS` (`src/gpu/fluid/move.ts:26-30`) projection
+        pipelines on the first move's frame and that the show asks for 11 more pipelines than
+        the control.
+    - **47p-7c-2t-e** (`V1`, 2026-12-10, found in Antigravity's #1415) `npm run gridmove`'s app
+      half on the 60 Hz Air read 11/15 on main `6ea7eb51`: the steady hold at 256² and 384²
+      took 7.0–8.0 refreshes a move against the bar's 2.5, where #1339's Air run read 1. One
+      reading, by a run that may have shared the GPU: rerun it on the Air under maclock, and if
+      it holds, bisect #1339..`6ea7eb51` (#1404's clear slices are the first suspect).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two

@@ -266,7 +266,6 @@ const growF64 = (a: Float64Array, minCap = a.length * 2): Float64Array => {
 };
 
 const mod4 = (i: number): number => ((i % 4) + 4) % 4;
-const square = (): number[][] => [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
 
 export class BarGrid {
   // Growable ring buffer of recent frames, avoiding per-frame Frame/harmony[] objects and shift().
@@ -293,10 +292,13 @@ export class BarGrid {
   // decayed sum of the later beat's score less the earlier's, of its square,
   // and how many.
   private heardTo = -Infinity;
-  private readonly sum = [0, 0, 0, 0];
-  private readonly pairSum = square();
-  private readonly pairSquares = square();
-  private readonly pairs = square();
+  private readonly sum = new Float64Array(4);
+  private readonly pairSum = new Float64Array(16);
+  private readonly pairSquares = new Float64Array(16);
+  private readonly pairs = new Float64Array(16);
+  private estPeriod = 0;
+  private estBeatAt = 0;
+  private estBeatConf = 0;
   private readonly recentAt = new Float64Array(3);
   private readonly recentX = new Float64Array(3);
   private recentHead = 0;
@@ -407,11 +409,9 @@ export class BarGrid {
   private forget(): void {
     this.heardTo = -Infinity;
     this.sum.fill(0);
-    for (let q = 0; q < 4; q++) {
-      this.pairSum[q].fill(0);
-      this.pairSquares[q].fill(0);
-      this.pairs[q].fill(0);
-    }
+    this.pairSum.fill(0);
+    this.pairSquares.fill(0);
+    this.pairs.fill(0);
     this.recentHead = 0;
     this.recentCount = 0;
     this.sureOfOne = false;
@@ -518,10 +518,11 @@ export class BarGrid {
   }
 
   private over(p: number, q: number): number {
-    const m = this.pairs[p][q];
+    const idx = (p << 2) | q;
+    const m = this.pairs[idx];
     if (!(m > 2)) return 0;
-    const mean = this.pairSum[p][q] / m;
-    const spread = Math.sqrt(Math.max(1e-12, this.pairSquares[p][q] / m - mean * mean));
+    const mean = this.pairSum[idx] / m;
+    const spread = Math.sqrt(Math.max(1e-12, this.pairSquares[idx] / m - mean * mean));
     return mean / (spread / Math.sqrt(m));
   }
 
@@ -529,17 +530,13 @@ export class BarGrid {
     return j >= 0 && j <= last && this.beatKick[j] >= kickFloor;
   }
 
-  private estimate(now: number): void {
-    this.estimated++;
-    // Onset strength in bins over the beat window, each frame spread over
-    // the bins it stands for.
+  private binOnsets(from: number): number {
     const bins = this.bins;
     const n = bins.length;
-    const from = now - BEAT_WINDOW;
     const frameCap = this.frameT.length;
     const frameHead = this.frameHead;
     const frameCount = this.frameCount;
-    if (frameCount === 0 || this.frameT[frameHead] > from + 1) { this.clearState(); return; }
+    if (frameCount === 0 || this.frameT[frameHead] > from + 1) return 0;
     bins.fill(0);
     for (let k = 0; k < frameCount; k++) {
       const idx = (frameHead + k) % frameCap;
@@ -559,19 +556,17 @@ export class BarGrid {
       for (let i = i0 - span + 1; i <= i0; i++) if (i >= 0 && i < n) bins[i] += add;
     }
     // And smoothed, a triangle SMOOTH bins either side (see "The beats").
-    {
-      const raw = this.rawBins;
-      raw.set(bins);
-      for (let i = 0; i < n; i++) {
-        let s = 0, w = 0;
-        for (let k = -SMOOTH; k <= SMOOTH; k++) {
-          const j = i + k;
-          if (j < 0 || j >= n) continue;
-          const wk = SMOOTH + 1 - Math.abs(k);
-          s += wk * raw[j]; w += wk;
-        }
-        bins[i] = s / w;
+    const raw = this.rawBins;
+    raw.set(bins);
+    for (let i = 0; i < n; i++) {
+      let s = 0, w = 0;
+      for (let k = -SMOOTH; k <= SMOOTH; k++) {
+        const j = i + k;
+        if (j < 0 || j >= n) continue;
+        const wk = SMOOTH + 1 - Math.abs(k);
+        s += wk * raw[j]; w += wk;
       }
+      bins[i] = s / w;
     }
     let mean = 0;
     for (let i = 0; i < n; i++) mean += bins[i];
@@ -579,9 +574,11 @@ export class BarGrid {
     const x = this.centered;
     let zero = 0;
     for (let i = 0; i < n; i++) { const xi = bins[i] - mean; x[i] = xi; zero += xi * xi; }
-    if (!(zero > 0)) { this.clearState(); return; }
+    return zero;
+  }
 
-    // Tempo: the autocorrelation's best lag, weighted toward PREFER_BPM.
+  private pickTempoAndPhase(from: number, zero: number): boolean {
+    const bins = this.bins, x = this.centered, n = bins.length;
     const lo = Math.floor((GRID_HZ * 60) / MAX_BPM), hi = Math.ceil((GRID_HZ * 60) / MIN_BPM);
     const ac = this.ac;
     for (let lag = lo - 1; lag <= hi + 1; lag++) {
@@ -628,7 +625,7 @@ export class BarGrid {
     // refinement as it was and this lock off, `npm run downbeat`'s fuzzed
     // streams never returned (killed at its two-minute deadline). Nothing
     // known is better than that.
-    if (!(lag >= lo - 0.5 && lag <= hi + 0.5)) { this.clearState(); return; }
+    if (!(lag >= lo - 0.5 && lag <= hi + 0.5)) { this.clearState(); return false; }
     const beatConfidence = Math.max(0, Math.min(1, ac[best] / zero));
 
     // Phase: the comb back from now collecting the most onset, recent beats first.
@@ -642,12 +639,14 @@ export class BarGrid {
       }
       if (s > phaseV) { phaseV = s; phase = ph; }
     }
-    const period = lag / GRID_HZ;
-    const beatAt = from + (n - 1 - phase + 0.5) / GRID_HZ;
-    if (beatConfidence < MIN_BEAT_CONFIDENCE) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
+    this.estPeriod = lag / GRID_HZ;
+    this.estBeatAt = from + (n - 1 - phase + 0.5) / GRID_HZ;
+    this.estBeatConf = beatConfidence;
+    return true;
+  }
 
-    // The beats of the bar window, read one by one: the frames are in time
-    // order, so one walk through them serves every beat.
+  private collectBeats(now: number, period: number, beatAt: number): number {
+    const frameCap = this.frameT.length, frameHead = this.frameHead, frameCount = this.frameCount;
     let startsCount = 0;
     const first = Math.max(now - BAR_WINDOW, this.grooveFrom, this.frameT[frameHead]);
     for (let t = beatAt; t >= first; t -= period) {
@@ -671,8 +670,8 @@ export class BarGrid {
         this.bandBuf2[bandCount] = this.frameH2[idx];
         this.bandBuf3[bandCount] = this.frameH3[idx];
         bandCount++;
-        if (ft < t0 + period / 2) snare = Math.max(snare, this.frameSnare[idx]);
-        if (ft < t0 + period / 4 + 0.02) kick = Math.max(kick, this.frameKick[idx]);
+        if (ft < t0 + period / 2) { const sv = this.frameSnare[idx]; if (sv > snare) snare = sv; }
+        if (ft < t0 + period / 4 + 0.02) { const kv = this.frameKick[idx]; if (kv > kick) kick = kv; }
       }
       if (beatCount === this.beatH0.length) this.growBeats();
       this.beatH0[beatCount] = medianSelect(this.bandBuf0, bandCount);
@@ -683,28 +682,11 @@ export class BarGrid {
       this.beatKick[beatCount] = kick;
       beatCount++;
     }
-    if (beatCount < 2 * KERNEL + 2) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
+    return beatCount;
+  }
+
+  private scoreBeats(beatCount: number, period: number, beatAt: number, beatConfidence: number): void {
     const last = beatCount - 1;
-
-    // Number the beats (see "The one", last paragraph).
-    const moved = this.anchorAt === null ? NaN : (beatAt - this.anchorAt) / this.anchorPeriod;
-    const agrees = Number.isFinite(moved) && Math.abs(moved - Math.round(moved)) <= SLIP && Math.abs(period - this.anchorPeriod) <= TEMPO_SLIP * period;
-    if (this.anchorAt !== null && !agrees) {
-      if (this.slipSince === null) this.slipSince = now;
-      if (now - this.slipSince < SLIP_HOLD) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
-      // A new grid: forget the old one's evidence, and read no beat from
-      // before this one began (what came before is on another grid, at
-      // another tempo, perhaps another song, and its kicks would set the
-      // mark this one's are measured against).
-      this.forget();
-      this.anchorAt = null;
-      this.grooveFrom = this.slipSince - period;
-    }
-    this.slipSince = null;
-    this.anchorIndex = this.anchorAt === null ? 0 : this.anchorIndex + Math.round(moved);
-    this.anchorAt = beatAt;
-    this.anchorPeriod = period;
-
     // The evidence of each beat not yet heard whose neighbours are all in:
     // the harmony's change wants KERNEL beats on either side, and the latest
     // is still going.
@@ -740,18 +722,17 @@ export class BarGrid {
         const fillEnd = this.kickedAt(j, last, kickFloor) && !this.kickedAt(j - 1, last, kickFloor) && !this.kickedAt(j - 2, last, kickFloor) ? FILL_W : 0;
         const score = HARMONY_W * this.zcBuf[i] - SNARE_W * this.zsBuf[i] + KICK_W * this.zkBuf[i] + fillEnd;
         const p = mod4(at);
-        for (let q = 0; q < 4; q++) {
-          this.sum[q] *= DECAY;
-          for (let r = 0; r < 4; r++) { this.pairSum[q][r] *= DECAY; this.pairSquares[q][r] *= DECAY; this.pairs[q][r] *= DECAY; }
-        }
+        for (let q = 0; q < 4; q++) this.sum[q] *= DECAY;
+        for (let qr = 0; qr < 16; qr++) { this.pairSum[qr] *= DECAY; this.pairSquares[qr] *= DECAY; this.pairs[qr] *= DECAY; }
         this.sum[p] += score;
         for (let ri = 0; ri < this.recentCount; ri++) {
           const rIdx = (this.recentHead + ri) % 3;
           const rAt = this.recentAt[rIdx];
           if (at - rAt > 3) continue;
           const q = mod4(rAt), dx = score - this.recentX[rIdx];
-          this.pairSum[p][q] += dx; this.pairSquares[p][q] += dx * dx; this.pairs[p][q] += 1;
-          this.pairSum[q][p] -= dx; this.pairSquares[q][p] += dx * dx; this.pairs[q][p] += 1;
+          const pq = (p << 2) | q, qp = (q << 2) | p;
+          this.pairSum[pq] += dx; this.pairSquares[pq] += dx * dx; this.pairs[pq] += 1;
+          this.pairSum[qp] -= dx; this.pairSquares[qp] += dx * dx; this.pairs[qp] += 1;
         }
         if (this.recentCount === 3) {
           this.recentAt[this.recentHead] = at;
@@ -782,6 +763,42 @@ export class BarGrid {
       beatConfidence,
       Math.max(0, Math.min(1, tOne / (2 * BAR_SURE_ON))),
     );
+  }
+
+  private estimate(now: number): void {
+    this.estimated++;
+    const from = now - BEAT_WINDOW;
+    const zero = this.binOnsets(from);
+    if (!(zero > 0)) { this.clearState(); return; }
+    if (!this.pickTempoAndPhase(from, zero)) return;
+    const period = this.estPeriod, beatAt = this.estBeatAt, beatConfidence = this.estBeatConf;
+    if (beatConfidence < MIN_BEAT_CONFIDENCE) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
+
+    // The beats of the bar window, read one by one: the frames are in time
+    // order, so one walk through them serves every beat.
+    const beatCount = this.collectBeats(now, period, beatAt);
+    if (beatCount < 2 * KERNEL + 2) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
+
+    // Number the beats (see "The one", last paragraph).
+    const moved = this.anchorAt === null ? NaN : (beatAt - this.anchorAt) / this.anchorPeriod;
+    const agrees = Number.isFinite(moved) && Math.abs(moved - Math.round(moved)) <= SLIP && Math.abs(period - this.anchorPeriod) <= TEMPO_SLIP * period;
+    if (this.anchorAt !== null && !agrees) {
+      if (this.slipSince === null) this.slipSince = now;
+      if (now - this.slipSince < SLIP_HOLD) { this.setState(period, beatAt, null, null, beatConfidence, 0); return; }
+      // A new grid: forget the old one's evidence, and read no beat from
+      // before this one began (what came before is on another grid, at
+      // another tempo, perhaps another song, and its kicks would set the
+      // mark this one's are measured against).
+      this.forget();
+      this.anchorAt = null;
+      this.grooveFrom = this.slipSince - period;
+    }
+    this.slipSince = null;
+    this.anchorIndex = this.anchorAt === null ? 0 : this.anchorIndex + Math.round(moved);
+    this.anchorAt = beatAt;
+    this.anchorPeriod = period;
+
+    this.scoreBeats(beatCount, period, beatAt, beatConfidence);
   }
 }
 

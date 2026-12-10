@@ -4596,6 +4596,20 @@
       ]
     },
     {
+      "name": "Reaction-diffusion linear-stability growth rates and wavelengths",
+      "shard": "logic",
+      "run": "npm run rxntheory",
+      "why": [
+        "PLAN 53-6b (first part, scripts/rxntheory.mjs): analytic linear-stability",
+        "growth rates and dominant spectral peak bins for the CPU reference of",
+        "Gray-Scott (`grayScott` in src/gpu/wgsl/fluid/reactions.ts, used by",
+        "turing-print and chemistryPattern looks; plus Du/Dv = 1 control where",
+        "the Turing peak vanishes) and the Oregonator BZ (`rxnStep`, used by",
+        "chemical-clock, which is oscillatory/excitable at k* = 0 rather than",
+        "Gray-Scott). Node only, under a second."
+      ]
+    },
+    {
       "name": "The ferrofluid maze's detail",
       "shard": "plate",
       "run": "npm run maze",
@@ -5277,6 +5291,20 @@
         "0). Each minute begins once the dish has settled from its seed (the",
         "regulator's trim; 28i-7h). Needs the app's GPU solver: a Mac shard, three",
         "runs of about 75 s plus up to 75 s each of settling."
+      ]
+    },
+    {
+      "name": "Cyberpunk Neon's neons stay apart",
+      "shard": "open",
+      "run": "npm run neonmix",
+      "timeout": 10,
+      "why": [
+        "PLAN 34a-9i (scripts/neonmix.mjs): silent, the spread of the dye's hue",
+        "across the dish keeps 80% over a minute in the app on Metal; the old",
+        "recipe (the stirring stick at 0.5, Centre Gravity 0.5, Buoyancy 0.8)",
+        "must fall under half, as the control; and the plate's dye must be",
+        "rearranged 1.5x as much as the plate frozen (Advection 0). Needs the",
+        "app's GPU solver: a Mac shard, three runs of about 70 s."
       ]
     },
     {

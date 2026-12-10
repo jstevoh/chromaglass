@@ -28,6 +28,59 @@
  */
 import { type Bead, dropWall, innerLife } from './beads';
 
+const DEFAULT_COLOR: readonly [number, number, number] = [1, 1, 1];
+
+/**
+ * In-place quicksort of bead indices `order[lo..hi]` by their x coordinate in
+ * `B`, avoiding `Int32Array.subarray` and comparator closure allocations each frame.
+ */
+function sortBeadOrder(order: Int32Array, lo: number, hi: number, B: Float32Array): void {
+  while (lo < hi) {
+    if (hi - lo <= 16) {
+      for (let i = lo + 1; i <= hi; i++) {
+        const idx = order[i];
+        const x = B[idx * BEAD_FLOATS];
+        let j = i - 1;
+        while (j >= lo) {
+          const oj = order[j], xj = B[oj * BEAD_FLOATS];
+          if (xj < x || (xj === x && oj < idx)) break;
+          order[j + 1] = oj;
+          j--;
+        }
+        order[j + 1] = idx;
+      }
+      return;
+    }
+    const mid = (lo + hi) >> 1;
+    const pIdx = order[mid];
+    const px = B[pIdx * BEAD_FLOATS];
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (true) {
+        const oi = order[i], xi = B[oi * BEAD_FLOATS];
+        if (xi > px || (xi === px && oi >= pIdx)) break;
+        i++;
+      }
+      while (true) {
+        const oj = order[j], xj = B[oj * BEAD_FLOATS];
+        if (xj < px || (xj === px && oj <= pIdx)) break;
+        j--;
+      }
+      if (i <= j) {
+        const t = order[i]; order[i] = order[j]; order[j] = t;
+        i++; j--;
+      }
+    }
+    if (j - lo < hi - i) {
+      if (lo < j) sortBeadOrder(order, lo, j, B);
+      lo = i;
+    } else {
+      if (i < hi) sortBeadOrder(order, i, hi, B);
+      hi = j;
+    }
+  }
+}
+
 /** The mask's tiles, in pixels a side: a tile's list is every bead whose box reaches it. */
 export const BEAD_TILE = 16;
 /** Floats a bead takes in the list (the struct `Bead` in wgsl/beadMask.ts: six vec4s). */
@@ -80,6 +133,7 @@ export class BeadPacker {
   private pairs = new Int32Array(256);
   private count = new Int32Array(64);
   private cursor = new Uint32Array(0);
+  private readonly wallScratch: ReturnType<typeof dropWall> = { apex: 0, rho: 0, side: 0 };
   private readonly pack: BeadPack = { S: 0, wide: false, amount: 0, n: 0, beads: this.beads, nCuts: 0, cuts: this.cuts, nTiles: 0, tiles: this.tiles, tileWords: 0 };
 
   /**
@@ -117,13 +171,14 @@ export class BeadPacker {
       let ext = R + 1;
       if (wide) {
         // The merge's oval (rasterDrops): drawn in by the slider.
-        const st0 = b.sx !== undefined ? Math.hypot(b.sx, b.sy ?? 0) : 0, st = drops * st0;
+        const sx = b.sx, sy = b.sy ?? 0;
+        const st0 = sx !== undefined ? Math.sqrt(sx * sx + sy * sy) : 0, st = drops * st0;
         const A = 1 + st;
         ext = R * A + 1;
         B[o + 6] = A; B[o + 8] = st > 0 ? b.sx! / st0 : 1; B[o + 9] = st > 0 ? (b.sy ?? 0) / st0 : 0;
         // How far past its radius it reaches, a float as rasterDrops keeps it.
-        this.reachOf[n] = Math.fround(1 + (b.sx !== undefined ? drops * Math.hypot(b.sx, b.sy ?? 0) : 0));
-        const c = b.color ?? [1, 1, 1];
+        this.reachOf[n] = Math.fround(1 + st);
+        const c = b.color ?? DEFAULT_COLOR;
         B[o + 12] = c[0]; B[o + 13] = c[1]; B[o + 14] = c[2];
         const inn = b.inner;
         if (inn && Number.isFinite(inn.dx) && Number.isFinite(inn.dy)) {
@@ -164,7 +219,7 @@ export class BeadPacker {
     const all = (this.tiles = grow(this.tiles, head + total, (m) => new Uint32Array(m)));
     // Where each tile's next index goes.
     const cursor = (this.cursor = grow(this.cursor, T * T, (m) => new Uint32Array(m)));
-    cursor.set(all.subarray(0, T * T));
+    for (let t = 0, nn = T * T; t < nn; t++) cursor[t] = all[t];
     for (let i = 0; i < n; i++) {
       if (bx[4 * i] > bx[4 * i + 1] || bx[4 * i + 2] > bx[4 * i + 3]) continue;
       for (let ty = bx[4 * i + 2]; ty <= bx[4 * i + 3]; ty++) for (let tx = bx[4 * i]; tx <= bx[4 * i + 1]; tx++) all[head + cursor[ty * T + tx]++] = i;
@@ -193,9 +248,9 @@ export class BeadPacker {
     for (let i = 0; i < n; i++) most = Math.max(most, B[i * BEAD_FLOATS + 2] * reach[i]);
     // Across the plate: the drops by x.
     this.order = grow(this.order, n, (m) => new Int32Array(m));
-    const order = this.order.subarray(0, n);
+    const order = this.order;
     for (let i = 0; i < n; i++) order[i] = i;
-    order.sort((a, b) => B[a * BEAD_FLOATS] - B[b * BEAD_FLOATS]);
+    sortBeadOrder(order, 0, n - 1, B);
     // The sweep reads its drops in that order from arrays of their own:
     // centre, radius times reach. Doubles, which hold the floats exactly.
     this.swept = grow(this.swept, 3 * n, (m) => new Float64Array(m));
@@ -238,9 +293,9 @@ export class BeadPacker {
       const dx = B[j * BEAD_FLOATS] - B[i * BEAD_FLOATS], dy = B[j * BEAD_FLOATS + 1] - B[i * BEAD_FLOATS + 1];
       const D = Math.sqrt(dx * dx + dy * dy), Ri = B[i * BEAD_FLOATS + 2], Rj = B[j * BEAD_FLOATS + 2];
       // The wall as each drop sees it: toward the other, its own apex.
-      const wi = dropWall(Ri, Rj, D), ci = 4 * count[i]++;
+      const wi = dropWall(Ri, Rj, D, this.wallScratch), ci = 4 * count[i]++;
       c[ci] = dx / D; c[ci + 1] = dy / D; c[ci + 2] = wi.apex; c[ci + 3] = wi.side * wi.rho;
-      const wj = dropWall(Rj, Ri, D), cj = 4 * count[j]++;
+      const wj = dropWall(Rj, Ri, D, this.wallScratch), cj = 4 * count[j]++;
       c[cj] = -dx / D; c[cj + 1] = -dy / D; c[cj + 2] = wj.apex; c[cj + 3] = wj.side * wj.rho;
     }
     return nCuts;

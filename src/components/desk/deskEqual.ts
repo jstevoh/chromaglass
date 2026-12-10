@@ -5,6 +5,7 @@ import { settingDisabledReason } from '../../lib/settingGate';
 import type { SceneMapping, VisualizerSettings } from '../../types';
 import type { DeskProps } from './deskProps';
 import type { PhoneStageProps } from '../phone/PhoneStage';
+import type { SettingsPanelProps } from '../settings/props';
 
 /**
  * Per-panel prop comparators for `React.memo` on the desk and phone (PLAN 46h).
@@ -504,4 +505,32 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
   ) return false;
   return sameMixerSettings(a.mixer.settings, b.mixer.settings)
     && samePhoneStageSettings(a.mixer.settings, b.mixer.settings, a.deskTabs?.panels);
+}
+
+/**
+ * The docked Patches panel's `React.memo` comparator (PLAN 53-13-2b, re-carried from
+ * Antigravity's #1403).
+ *
+ * The panel draws the patch bay from its own settings, the look's areas (`lookId`), the
+ * focus and phone flags and two callbacks, and never from `earView`, `musicTime` or
+ * `engineStatus`, which change many times a second while music plays and were
+ * re-rendering the whole bay for nothing. #1403 skipped those, but its list also left out
+ * the pins: the LFO rows' and masters' pin chips read `PinContext`, whose value is the
+ * `pins` prop, so pinning LFO 1's Bars to the Perform desk from a docked Patches panel
+ * moved the setting and left its chip dark until some other setting redrew the bay. App
+ * builds `pins` as a fresh object every render (`{ perform, design, onPin }`), so the
+ * comparison is of what it holds, not of the object, or the memo would never hold.
+ * `readEar` is compared for the same reason a callback is: the bay's live readings call
+ * it. `npm run deskmemo` holds both halves (a pin redraws, a meter tick does not).
+ */
+export function patchesEmbedEqual(a: SettingsPanelProps, b: SettingsPanelProps): boolean {
+  const ap = a.pins, bp = b.pins;
+  return a.lookId === b.lookId
+    && a.focusSection === b.focusSection
+    && a.phone === b.phone
+    && a.onUpdate === b.onUpdate
+    && a.onGoTo === b.onGoTo
+    && a.readEar === b.readEar
+    && (ap === bp || (!!ap && !!bp && ap.perform === bp.perform && ap.design === bp.design && ap.onPin === bp.onPin))
+    && sameSettingsBut(a.settings, b.settings, sectionOwnKeys('patches'));
 }

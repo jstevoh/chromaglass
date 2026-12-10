@@ -101,7 +101,7 @@ interface BeatLook {
   press?: number;
   /** Cords added to the look's own. */
   add?: SceneMapping[];
-  /** The look's own cords taken out first (by setting and feature), where an added one replaces it. */
+  /** Cords taken out first (by setting and feature): the look's own where an added one replaces it, or the music's stir it does without (PLAN 34a-9i). */
   drop?: { setting: string; feature: string }[];
 }
 
@@ -112,8 +112,21 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     drop: [{ setting: 'faraday', feature: 'bass' }],
     add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },
-  // In place of its hats on Beads, so it keeps three answers to the drums (`npm run soundpatch` 2, PLAN 28i-3b).
-  cyberpunk: { drop: [{ setting: 'beads', feature: 'hatsHit' }], add: [onHit('snareHit', 'lampHotspot', 0.55, 0.25)] },
+  /*
+    The snare's lamp in place of its hats on Beads, so it keeps three answers
+    to the drums (`npm run soundpatch` 2, PLAN 28i-3b). And no music stir
+    (PLAN 34a-9i): its five neons are dyes in one water, and the sound's mids
+    on Turbulence kept the stirring stick going whenever the band played,
+    which blended them to one violet in about half a minute (the hue's spread
+    26° → 9.7° at 30 s of Cyborg Ninja). Its stir is on the kick (its own
+    cord), so the water is churned on the beat and left alone between, and
+    the colours hold for a song (26° → 15° over three minutes with the stick,
+    the pull and the heat lift off and both Turbulence cords pulled).
+  */
+  cyberpunk: {
+    drop: [{ setting: 'beads', feature: 'hatsHit' }, { setting: 'turbulenceScale', feature: 'mid' }],
+    add: [onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
+  },
 };
 
 /** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the three looks their dials. */

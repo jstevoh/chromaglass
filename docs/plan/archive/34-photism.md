@@ -48,3 +48,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**34a-7b**~~ **Shipped (#1165): the Terms now name what Pro ships and say planned features are not part of a purchase until they ship.** **The Terms' Pro line promises what does not ship.** `public/terms.html` lists
   multi-projector edge blending, Syphon, Spout, NDI and MIDI out under Pro. Legal text, so the
   owner's words: make it name what ships and say the rest arrives as updates.
+- **34a-9b. The store itself closed too.** *Done (2026-12-09, the owner's OK):* the four live
+  products (Home, Home to Pro, Moiré Pack, Pro) were unpublished to Draft in the store's
+  dashboard, so an old checkout link or bookmark now opens the store's 404 (Home and Pro checked).
+  Reopening: publish the four again, then set `SALES_OPEN` true.

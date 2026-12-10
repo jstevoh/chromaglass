@@ -251,12 +251,14 @@ export const PRESETS: Preset[] = [
       blendMode: 'lighter',
       gooeyEffect: 0.1,
       rotationSpeed: 0.287,      // the dish's motor; was 0.05 with a stir in the middle (PLAN 22j)
-      centerGravity: 0.5,
+      // 34a-9i: no stick, pull or heat lift between hits (they mixed the neons to one; npm run neonmix)
+      turbulenceScale: 0,
+      centerGravity: 0,
       ledPlatform: false,  // 28a: its 'cyberpunk' LED wheel drew a conic rainbow through every clear patch, a colour picker under the glass; the neon is the dye's
       ledMode: 'cyberpunk',
       ledSpeed: 0.3,
       diffusionRate: 0.0002,
-      buoyancy: 0.8,
+      buoyancy: 0,               // 34a-9i: was 0.8
       advection: 0.6,
       damping: 0.95,
       heatDecay: 0.9,
@@ -1683,16 +1685,13 @@ export const PRESETS: Preset[] = [
       audioImpact: 0.5,
       boundaryContrast: 0.3,
       /*
-        The plate's domes read by the white point on each top against the
-        gold water round them. With the dye's depth drawn (Transmission 1,
-        the default since PLAN 18l) the thin gold between the domes goes
-        pale, as a thin wash of a dye does, and on this plate bright enough
-        to rival the points: in npm run spikes 7.8 of the places half a
-        pitch off the tops lit against 16 tops, where at 0.5 it is 4.0
-        against 16. The ferrofluid looks have their own pass (PLAN 18l-5);
-        until then this one keeps the half it had.
+        Transmission 1 (the default; PLAN 18l-5 dropped the temporary 0.5 pin):
+        after 9e-1 (dome-foot control across the crest), 9e-2 (ringLight.ts's
+        ringTop on each peak), 38p (linear light) and 18l-2 (half-float dye),
+        the domes' top points clear the feet and the water between them stays
+        deep gold (npm run spikes reads 13 of 21 domes lit against 3.0 at
+        their feet; npm run domes reads gaps 0.56, 101% of no-pool gold).
       */
-      transmission: 0.5,
       saturationBoost: 1.4,
       dyeBudget: 1.0,
       glossiness: 0.2,
