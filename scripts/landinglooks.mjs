@@ -4,6 +4,7 @@
  *
  *   npm run landinglooks                    every card, into public/landing/looks/
  *   LANDINGLOOKS_ONLY=chemical-clock npm run landinglooks
+ *   LANDINGLOOKS_SIM=768 npm run landinglooks    the solver grid pinned (34a-9), as SITEFILMS_SIM pins the films
  *
  * What was asked (the owner, 2026-11-21): the "Real looks from the app" grid
  * re-rendered at full size, with the newer looks in it (the chemical clock,
@@ -60,6 +61,8 @@ const ONLY = process.env.LANDINGLOOKS_ONLY ? process.env.LANDINGLOOKS_ONLY.split
 const BASE = Object.fromEntries((process.env.LANDINGLOOKS_BASE ?? '').split(',').filter(Boolean).map((kv) => kv.split('=')));
 /** Twenty seconds of the Mac's sixty frames a second: what 28i-1's sheets and pixels.mjs gave a look. */
 const FRAMES = Number(process.env.LANDINGLOOKS_FRAMES ?? 1200);
+/** The solver's grid, pinned as `SITEFILMS_SIM` pins the films' (34a-9: LANDINGLOOKS_SIM=768, the grid the MBP holds live), so the cards and the films show the same plate. */
+const SIM = process.env.LANDINGLOOKS_SIM && Number.isFinite(Number(process.env.LANDINGLOOKS_SIM)) ? Number(process.env.LANDINGLOOKS_SIM) : null;
 const VIEW = { width: 1440, height: 900 };
 const SCALE = 2;
 const [W, H] = LANDING_LOOK_SIZE;
@@ -116,7 +119,7 @@ try {
     const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: SCALE });
     await installFrameReader(page);
     await page.addInitScript(() => { try { sessionStorage.setItem('chromaglass-audio-source', 'simulated'); } catch { /* private window */ } });
-    await page.goto(`http://localhost:${PORT}/?debug&tier=hosted&look=${look}&rung=0`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&tier=hosted&look=${look}&rung=0${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
     await page.mouse.click(8, 8);   // the gesture the band needs
     await page.waitForFunction(() => (window.chromaglassDebug?.()?.frames ?? 0) > 0, null, { timeout: 60_000 }).catch(() => {});
     if (card.settings) await page.evaluate((s) => window.chromaglassSettings?.(s), card.settings);
@@ -153,8 +156,9 @@ try {
       await after(90);   // the drain is 50 frames; the seed waits for it to end
       for (let i = 0; i < 2; i++) { await page.evaluate(() => window.chromaglassAction?.('seed')); await after(20); }
     }
+    const want = card.frames ?? FRAMES;
     const start = await page.evaluate(() => window.chromaglassDebug?.()?.frames ?? 0);
-    const reached = await page.waitForFunction((n) => (window.chromaglassDebug?.()?.frames ?? 0) >= n, start + FRAMES, { timeout: 240_000, polling: 500 }).then(() => true, () => false);
+    const reached = await page.waitForFunction((n) => (window.chromaglassDebug?.()?.frames ?? 0) >= n, start + want, { timeout: 240_000, polling: 500 }).then(() => true, () => false);
     await page.evaluate(() => document.body.classList.add('overlays-hidden'));
     await page.waitForTimeout(300);
     const got = await page.evaluate(async ({ W, H, max }) => {
@@ -183,7 +187,7 @@ try {
     } else {
       fs.writeFileSync(path.join(DEST, `${card.id}.webp`), Buffer.from(got.webp, 'base64'));
       fs.writeFileSync(path.join(OUT, `${card.id}${BASE[card.id] ? '-' + look : ''}-full.jpg`), Buffer.from(got.full.split(',')[1], 'base64'));
-      console.log(`  ${card.id.padEnd(18)} ${got.w}×${got.h} → ${W}×${H} q${got.q} ${(got.bytes / 1000).toFixed(1)} KB  ${got.frames - start} frames${reached ? '' : ' (short of ' + FRAMES + ')'}  ${got.label}`);
+      console.log(`  ${card.id.padEnd(18)} ${got.w}×${got.h} → ${W}×${H} q${got.q} ${(got.bytes / 1000).toFixed(1)} KB  ${got.frames - start} frames${reached ? '' : ' (short of ' + want + ')'}  ${got.label}`);
       if (got.bytes > LANDING_LOOK_MAX_BYTES || !reached) failed++;
     }
     await page.close();
