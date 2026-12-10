@@ -14,7 +14,7 @@ import { PALETTE } from '../constants';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withMusicCordsOnce } from './musicCords.ts';
+import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage } from './sequencer';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
@@ -63,7 +63,19 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   included, since by then a look without them is one the owner pulled them
   out of.
 */
-export const PRESET_VERSION = 4;
+/*
+  And 5 since the music's hands land on the beat (PLAN 57-1). Until then the
+  press and the pulse followed their route's level and the stream and swell
+  poured at the old block's rate; the reel of 2026-12-09 found the looks
+  barely tracked the beat, because a hand that follows a level moves the
+  liquid off it (lib/musicCords.ts says why). Read before version 5, a saved
+  look's press and pulse become gates on their route's onset, each keeping
+  the depth, area and reach it was saved with, and its stream and swell are
+  cut to STREAM_SHARE (`withBeatHandsOnce`); from 5 on it keeps what it was
+  saved with, a level-following hand included, since by then one is a hand
+  the owner chose.
+*/
+export const PRESET_VERSION = 5;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -165,7 +177,8 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * A saved look's settings as this version plays them, from the version it
  * was saved at (PRESET_VERSION says why each step): Thin Gap on if it was
  * off only as the old default, the music's stir cord if it was saved
- * before there was one (3), and the music's other cords likewise (4). A
+ * before there was one (3), and the music's other cords likewise (4), moved
+ * onto the beat (5). A
  * look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
@@ -174,6 +187,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 2) && s?.thinGap === 0) s = { ...s, thinGap: 1 };
   if (!(v >= 3) && s && typeof s === 'object') s = withStirCordOnce(s, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
+  if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
   return s;
 }
 

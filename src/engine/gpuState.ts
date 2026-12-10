@@ -96,6 +96,8 @@ export interface GpuState {
    * when the `[noise2D, glEpoch]` effect first ran (PLAN 50c-6b).
    */
   failure: GpuFailure | null;
+  /** Bitmask of why an HDR-capable canvas was held SDR on the last frame (0 when HDR now or SDR screen). */
+  screenMask: number;
 }
 
 /** A device's life of GPU state, empty: what the effect's `let`s started as. */
@@ -117,6 +119,7 @@ export function makeGpuState(): GpuState {
     healthyTimer: null,
     preparing: null,
     failure: null,
+    screenMask: 0,
   };
 }
 

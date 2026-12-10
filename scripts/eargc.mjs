@@ -444,15 +444,24 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts';",
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily } = await import(pathToFileURL(out).href);
+    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = await import(pathToFileURL(out).href);
     const poster = PRESETS.find((p) => p.id === 'poster-1969');
     const areas = PRESET_AREAS['poster-1969'];
-    const following = poster.settings.sceneMappings.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
+    // Poster's hands with its press and pulse following their route's level, as
+    // every look laid them until PLAN 57-1 put them on the hit's gate. A
+    // performer still sets a hand to follow on the desk, and the following
+    // path is the one these bars were measured on: a gated press or pulse
+    // goes through the gate's path, which the dose, the bloom and the paddle
+    // already run in the second read below.
+    const posterHands = poster.settings.sceneMappings.map((m) => (m.role === 'press' || m.role === 'pulse') && gated(m)
+      ? { ...m, source: 'sound', feature: routeOfHit(m.feature), mode: 'follow', threshold: undefined, attack: undefined, release: undefined }
+      : m);
+    const following = posterHands.filter((m) => (isAreaCord(m) || isPlateHand(m)) && m.setting !== 'areaHeat' && m.mode !== 'gate' && m.threshold === undefined);
     const dyes = [0, 1, 2, 3];
     const counts = { colours: 0, pressed: 0, letUp: 0, poured: 0, melody: 0, notes: 0, heated: 0, slugs: 0, paddled: 0 };
     const zero = () => { for (const c in counts) counts[c] = 0; };
@@ -523,7 +532,7 @@ if (!gc) {
       live.during === 0 && liveB < BAR && following.length === 5 && live.poured === 3 * N && live.colours === 3 * N && live.notes === N && live.pressed === N && live.letUp === N,
       `${liveB.toFixed(0)} B a step, ${live.during} collections; ${live.poured} pours, ${live.colours} colours, ${live.notes} notes read, ${live.pressed} presses, ${live.letUp} let up`);
 
-    const hand = poster.settings.sceneMappings.filter((m) => isAreaCord(m) || isPlateHand(m));
+    const hand = posterHands.filter((m) => isAreaCord(m) || isPlateHand(m));
     const heats = hand.filter((m) => m.setting === 'areaHeat').length, gates = hand.filter((m) => gated(m)).length;
     const ALL_BAR = 700;
     const all = await measure(hand);

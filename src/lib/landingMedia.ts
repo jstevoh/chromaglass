@@ -34,6 +34,8 @@ export interface LandingLook {
   settings?: Partial<VisualizerSettings>;
   /** The card's dyes come from a picture handed to the desk's "Palette from a picture"; the card shows the picture too. */
   picture?: boolean;
+  /** Frames the look runs before the still, when it needs longer than the 1200 every card gets (a garden that grows). */
+  frames?: number;
 }
 
 /** Each still's size: two pixels a CSS pixel for the widest card (480 wide at four columns on a 2000-pixel window). */
@@ -60,6 +62,11 @@ export const LANDING_LOOKS: readonly LandingLook[] = [
   },
   { id: 'picture-palette', name: 'Palette From a Picture', look: 'aurora-borealis', picture: true, line: 'Hand it a photo or a video and the dyes take its colours.' },
   { id: 'splodascope', name: 'Splodascope', line: 'A crowd of oil drops packed edge to edge on the lamp: they press together without merging.' },
+  // The December refresh (PLAN.md 34a-9): three looks built since the grid was shot.
+  { id: 'lava-lamp', name: 'Lava Lamp', line: 'Coloured wax over a warm lamp swells, rises, cools and sinks again, as long as the lamp is on.' },
+  { id: 'foam-light', name: 'Foam Light', line: 'Soap foam under a macro lens: clear domed bubbles over azure light, a softer foam a layer down.' },
+  // At 1200 frames the garden is one small cobalt growth on black; at 3600 its copper and iron skins are up (34a-9).
+  { id: 'chemical-garden', name: 'Chemical Garden', line: 'Metal salts meet water glass and grow skins of solid that branch out in cobalt, copper and iron.', frames: 3600 },
 ];
 
 /**
@@ -85,9 +92,13 @@ export const LANDING_HERO = {
    * cross-fades one into the next over `blend`, and the last into the first.
    */
   films: [
+    // The December refresh (34a-9): the four looks with the most new work in them, from films
+    // rendered on the MacBook Pro at its top grid. The seconds are where reelreader read each
+    // film at its busiest without a cut in the light.
+    { id: 'permafrost', at: 40 }, // Chemical Clock: blue spirals curling in their own time
+    { id: 'hymn-to-the-dawn', at: 360 }, // Lava Lamp: wax rising off the lamp
+    { id: 'effervescence', at: 90 }, // Splodascope: oil drops pressed edge to edge
     { id: 'undertow', at: 40 }, // Neon Coral Reef: cyan and red folding into each other
-    { id: 'distant-sun', at: 25 }, // Galaxy: gold ribbons on black
-    { id: 'machina', at: 95 }, // Velvet Underground: red and blue bodies on violet
   ] as readonly { id: string; at: number }[],
   seconds: 5,
   blend: 1,
@@ -105,11 +116,18 @@ export const LANDING_MUSIC = {
   mp4: '/landing/music/clip.mp4',
   poster: '/landing/music/clip.webp',
   maxBytes: 3_000_000,
-  look: 'Neon Coral Reef',
-  title: 'Undertow',
-  artist: 'Scott Buckley',
-  page: 'https://www.scottbuckley.com.au/library/undertow/',
+  look: 'Splodascope',
+  title: 'Werq',
+  artist: 'Kevin MacLeod',
+  page: 'https://incompetech.com/music/royalty-free/',
   licence: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-  /** Where it is cut from: the rescore's film of the track (its id), the second it starts at, and how long. */
-  film: { id: 'undertow', at: 60, seconds: 20 },
+  /**
+   * Where it is cut from: the film's id (a folder of LANDINGCLIPS_FILMS holding film.mp4),
+   * the second it starts at, and how long. December 2026 (34a-9): the owner asked for something
+   * "more driving with a beat, electronic", was shown six electronic films made at the 768 grid
+   * on the new Mac, and picked Werq played whole by Splodascope, seconds 127 to 147, the window
+   * the pick page showed him. That film is on the channel (siteFilms.ts does not list it: it is
+   * not one of the six music films), rendered by the app's own Song film like the others.
+   */
+  film: { id: 'music-2-werq-splodascope', at: 127, seconds: 20 },
 };

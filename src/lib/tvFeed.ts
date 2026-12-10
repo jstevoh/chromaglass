@@ -292,8 +292,16 @@ export class TvFeedSender {
 }
 
 let sender: TvFeedSender | null = null;
-/** Whether a TV is being fed now (frameTaps.frameCopiesWanted). */
-export function tvFeedWanted(): boolean { return sender !== null; }
+/**
+ * Whether a TV is being fed now (frameTaps.frameCopiesWanted).
+ *
+ * `useRemote` registers `sender` for the whole life of the relay link so a TV
+ * can join at any time, not only while one is watching; `sender !== null` alone
+ * was therefore true on every show and held HDR canvases in SDR even with no TV
+ * connected (PLAN 47p-7c-2q-a). `sender.tapping` is true only while the WebRTC
+ * staging canvas is open for a joined TV.
+ */
+export function tvFeedWanted(): boolean { return sender !== null && sender.tapping; }
 /** The relay link's sender, set while the link is up (app/useRemote.ts), as padPicture's is. */
 export function setTvFeedSender(s: TvFeedSender | null): void { sender = s; }
 /** Called by the frame task (lib/frameTaps.ts) with the wall's canvas it just drew. Never throws into it. */

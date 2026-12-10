@@ -106,7 +106,7 @@ import path from 'node:path';
 import { cadenceRead } from 'reelreader/scripts/watchcadence.mjs';
 import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
-import { contextOptions, displayOptions, fillScreen, launchOptions, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
+import { contextOptions, displayOptions, fillScreen, launchOptions, openDisplayPage, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -220,8 +220,14 @@ if (!FLOOR) { console.error(`--control-kind is one of ${CONTROLS.map(k => k.name
  * `capture` 'submit' asks the track for each frame after its paint, as
  * `LOOK_HOOKS` does for the app's take.
  */
-async function controlPage({ seconds, plant, kind, capture, beside = false, key, perRefreshes = null }) {
-  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
+async function controlPage({ seconds, plant, kind, capture, beside = false, key, perRefreshes = null, width = null, height = null }) {
+  // Size the twin to the size asked (each look's canvas, 47p-7c-2q-d), or
+  // beside a look to the look's own plate canvas, falling back to the window's
+  // backing pixels when neither is given. Styled 100vw×100vh so a 1x canvas
+  // fills a 2x window the way the app's plate canvas does.
+  const plate = beside ? (document.getElementById('liquid-canvas') ?? [...document.querySelectorAll('canvas')].find(x => !x.dataset.cgTwin && x.width > 0 && x.height > 0)) : null;
+  const w = width ?? (plate?.width || Math.round(innerWidth * devicePixelRatio));
+  const h = height ?? (plate?.height || Math.round(innerHeight * devicePixelRatio));
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   c.dataset.cgTwin = '1';
   c.style.cssText = beside ? 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:-1;pointer-events:none' : 'width:100vw;height:100vh;display:block';
@@ -363,23 +369,23 @@ async function pullTake(page, key) {
  * where each miss was planted (seconds from the recorder's first frame), the
  * canvas it really used and its pixels.
  */
-async function controlTake(browser, kind, name, plant = []) {
+async function controlTake(openPage, kind, name, plant = [], size = null) {
   // A context like a look's, so the window, its pixel ratio and the flags are
   // the take's; on a localhost page, as the app is, since WebGPU wants a secure origin.
-  const context = await browser.newContext(contextOptions(DISPLAY));
+  const session = await openPage();
+  const { context, page } = session;
   try {
-    const page = await context.newPage();
     const placed = await placeWindow(context, page, 'http://localhost', DISPLAY);
     await page.route('http://localhost/jitter-control', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000;overflow:hidden"></body>' }));
     await page.goto('http://localhost/jitter-control');
     const unfilled = await fillScreen(context, page, DISPLAY);
     const display = await readDisplay(page, placed);
-    const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name, perRefreshes: plant.length ? JC.plantRefreshes : null });
+    const got = await page.evaluate(controlPage, { seconds: CONTROL_SECONDS, plant, kind, capture: CAPTURE, key: name, perRefreshes: plant.length ? JC.plantRefreshes : null, width: size?.w ?? null, height: size?.h ?? null });
     const bytes = await pullTake(page, name);
     const file = path.join(OUT, `control-${name}.webm`);
     fs.writeFileSync(file, bytes);
     return { file, mime: got.mime, planted: got.planted, canvas: got.used, pixels: `${got.w}×${got.h}`, dpr: got.dpr, hz: got.hz, per: got.per, display, placeProblem: placed?.problem ?? unfilled ?? null };
-  } finally { await context.close(); }
+  } finally { await session.close(); }
 }
 
 /*
@@ -448,7 +454,9 @@ function pixelsOf(file) {
 
 const chromium = await resolveChromium();
 if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
-const browser = await launchChromium(chromium, { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) });
+const launchOpts = { args: [AUTOPLAY], headless: !HEADED, ...launchOptions(DISPLAY) };
+const browser = DISPLAY.display === 'native' && HEADED ? null : await launchChromium(chromium, launchOpts);
+const openPage = (extraContext = {}) => openDisplayPage(browser, chromium, launchOpts, { ...contextOptions(DISPLAY), ...extraContext }, DISPLAY);
 const report = { sha, at: new Date().toISOString(), headed: HEADED, platform: `${process.platform} ${os.arch()}`, display: DISPLAY, macDisplays: readMacDisplays(), bar: JITTER, seconds: SECONDS, capture: CAPTURE, twinBeside: TWIN_BESIDE, control: null, planted: null, looks: [] };
 let failed = 0;
 const line = (ok, what, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`); };
@@ -460,7 +468,7 @@ try {
   report.controls = [];
   let clean = null, cleanRead = null, floor = null;
   for (const kind of CONTROL_ONLY ? [FLOOR] : CONTROLS) {
-    const take = await controlTake(browser, kind, kind.name);
+    const take = await controlTake(openPage, kind, kind.name);
     const read = await readTake(take.file);
     const drops = dropsOf(read);
     report.controls.push({ name: kind.name, label: kind.label, canvas: take.canvas, pixels: take.pixels, dpr: take.dpr, mime: take.mime, drops, display: take.display?.name, placeProblem: take.placeProblem });
@@ -469,10 +477,15 @@ try {
     else if (has('no-keep')) fs.rmSync(take.file, { force: true });
   }
   report.control = { label: FLOOR.label, mime: clean.mime, canvas: clean.canvas, pixels: clean.pixels, read: cleanRead, drops: floor };
+  // Cache twin floors by recorded pixel dimensions so a look whose governor
+  // draws at another scale (e.g. 1x on a 2x screen, PLAN 47p-7c-2q-d) is
+  // judged against a twin sized to that look's own canvas.
+  const floors = new Map();
+  if (clean.pixels) floors.set(clean.pixels, { take: clean, read: cleanRead, drops: floor });
 
   // The control with three refreshes left undrawn: each must be found.
   const at = [0.25, 0.5, 0.75].map(f => +(CONTROL_SECONDS * f).toFixed(2));
-  const planted = await controlTake(browser, FLOOR, 'planted', at);
+  const planted = await controlTake(openPage, FLOOR, 'planted', at);
   const plantedDrops = dropsOf(await readTake(planted.file));
   report.planted = { at: planted.planted, drops: plantedDrops };
   line(planted.planted.length === 3, `three captured frames were left undrawn in the control (${planted.per} refresh${planted.per > 1 ? 'es' : ''} each at ${n1(planted.hz)} Hz)`, planted.planted.map(t => `${t.toFixed(3)} s`).join(', '));
@@ -529,12 +542,12 @@ try {
       const row = { look, problems: [] };
       report.looks.push(row);
       const take = path.join(OUT, `${look}.webm`);
-      const context = await browser.newContext({ ...contextOptions(DISPLAY), acceptDownloads: true });
+      const session = await openPage({ acceptDownloads: true });
+      const { context, page } = session;
       // Each page error once, with its count: a software plate that lost its
       // device threw the same line hundreds of times and drowned the row.
       const errors = new Map();
       try {
-        const page = await context.newPage();
         page.on('pageerror', e => { const k = e.message.slice(0, 120); errors.set(k, (errors.get(k) ?? 0) + 1); });
         await withBand(page);
         await page.addInitScript(LOOK_HOOKS, { capture: CAPTURE });
@@ -563,7 +576,7 @@ try {
           else {
             const file = path.join(OUT, `${look}-twin-beside.webm`);
             fs.writeFileSync(file, await pullTake(page, 'beside'));
-            row.beside = { canvas: t.used, drops: dropsOf(await readTake(file)) };
+            row.beside = { canvas: t.used, pixels: `${t.w}×${t.h}`, drops: dropsOf(await readTake(file)) };
             if (has('no-keep')) fs.rmSync(file, { force: true });
           }
         }
@@ -583,27 +596,41 @@ try {
         row.problems.push(`take failed: ${String(e.message).split('\n')[0]}`);
       } finally {
         for (const [k, n] of errors) row.problems.push(`page error${n > 1 ? ` ×${n}` : ''}: ${k}`);
-        await context.close();
+        await session.close();
       }
       if (fs.existsSync(take)) {
-        // The twin is only the take's twin at the take's size: a look whose
-        // take came out another size (the governor below its top rung, a
-        // window not the one asked for) is said so on its row.
+        // The twin is only the take's twin at the take's size (PLAN 47p-7c-2q-d):
+        // when a look draws at another scale (e.g. 1x on a 2x screen), record a
+        // twin sized to that look's canvas and judge the take against it.
         row.pixels = pixelsOf(take);
-        if (row.pixels && report.control?.pixels && row.pixels !== report.control.pixels) row.problems.push(`take ${row.pixels}, control ${report.control.pixels}: the floor is not this take's size`);
+        const [, cw, ch] = /^(\d+)×(\d+)$/.exec(row.pixels ?? '') ?? [];
+        if (cw && ch && !floors.has(row.pixels)) {
+          const name = `twin-${row.pixels}`;
+          const t = await controlTake(openPage, FLOOR, name, [], { w: +cw, h: +ch });
+          const r = await readTake(t.file);
+          const d = dropsOf(r);
+          floors.set(row.pixels, { take: t, read: r, drops: d });
+          report.controls.push({ name, label: FLOOR.label, canvas: t.canvas, pixels: t.pixels, dpr: t.dpr, mime: t.mime, drops: d, display: t.display?.name, placeProblem: t.placeProblem });
+          console.log(`control ${name}, ${CONTROL_SECONDS} s, ${FLOOR.label}: ${t.canvas} canvas ${t.pixels} at ${t.dpr}x, ${t.mime}: ${d ? `${n1(d.perMin)} hitches/min, worst ${n1(d.worstMs)} ms, clock ${n1((d.intervalCV ?? NaN) * 100)}%` : `not read: ${r?.error}`}`);
+          if (has('no-keep')) fs.rmSync(t.file, { force: true });
+        }
+        const matched = (row.pixels && floors.get(row.pixels)) || { take: clean, read: cleanRead, drops: floor };
+        row.controlPixels = matched.take?.pixels ?? null;
+        if (row.pixels && row.controlPixels && row.pixels !== row.controlPixels) row.problems.push(`take ${row.pixels}, control ${row.controlPixels}: the floor is not this take's size`);
         row.read = await readTake(take);
         row.drops = dropsOf(row.read);
-        row.verdict = verdict(row.drops, floor);
+        row.verdict = verdict(row.drops, matched.drops);
         if (has('no-keep')) fs.rmSync(take, { force: true });
       }
       const d = row.drops;
-      const extra = `; presents ${presentsCell(row.presents)}; GPU done ${gpuCell(row.gpuDone)}${TWIN_BESIDE ? `; twin beside ${row.beside?.drops ? `${n1(row.beside.drops.perMin)}/min` : '–'}` : ''}`;
+      const floorNote = row.controlPixels && row.controlPixels !== report.control?.pixels ? `; floor ${row.controlPixels}` : '';
+      const extra = `; presents ${presentsCell(row.presents)}; GPU done ${gpuCell(row.gpuDone)}${floorNote}${TWIN_BESIDE ? `; twin beside ${row.beside?.drops ? `${n1(row.beside.drops.perMin)}/min (${row.beside.pixels})` : '–'}` : ''}`;
       console.log(`${row.verdict?.pass ? 'ok  ' : 'over'} ${look}: ${d ? `${n1(d.perMin)} hitches/min${d.estimated ? ' (estimated)' : ''}, worst ${n1(d.worstMs)} ms${d.worst ? ` at ${d.worst.t.toFixed(2)} s (${d.worst.kind})` : ''}, clock ${n1((d.intervalCV ?? NaN) * 100)}%` : 'not read'}; page missed ${row.page ? `${row.page.missed} at ${n1(row.page.hz)} Hz` : '–'}; two-step ${row.steps ? `${row.steps.twoStep} (${row.steps.late} late)` : '–'}${extra}${row.problems.length ? ` — ${row.problems.join('; ')}` : ''}`);
       writeTable();
     }
   }
 } finally {
-  await browser.close();
+  await browser?.close();
   stop();
   writeTable();
 }
@@ -617,7 +644,7 @@ function writeTable() {
   const f = report.control?.drops;
   const rows = report.looks.map(r => {
     const d = r.drops;
-    return `| ${r.look} | ${r.verdict ? (r.verdict.pass ? 'under' : '**over**') : '–'} | ${r.pixels ?? '–'} | ${d ? n1(d.perMin) : '–'} | ${d?.worst ? `${n1(d.worstMs)} ms at ${d.worst.t.toFixed(1)} s (${d.worst.kind})` : '–'} | ${d ? `${n1((d.intervalCV ?? NaN) * 100)}%` : '–'} | ${r.page ? `${r.page.missed} (${n1(r.page.hz)} Hz)` : '–'} | ${r.steps ? `${r.steps.twoStep} (${r.steps.late} late)` : '–'} | ${presentsCell(r.presents)} | ${gpuCell(r.gpuDone)} |${TWIN_BESIDE ? ` ${r.beside?.drops ? n1(r.beside.drops.perMin) : '–'} |` : ''} ${r.problems.join('; ')} |`;
+    return `| ${r.look} | ${r.verdict ? (r.verdict.pass ? 'under' : '**over**') : '–'}${r.controlPixels && r.controlPixels !== report.control?.pixels ? ` (vs ${r.controlPixels})` : ''} | ${r.pixels ?? '–'} | ${d ? n1(d.perMin) : '–'} | ${d?.worst ? `${n1(d.worstMs)} ms at ${d.worst.t.toFixed(1)} s (${d.worst.kind})` : '–'} | ${d ? `${n1((d.intervalCV ?? NaN) * 100)}%` : '–'} | ${r.page ? `${r.page.missed} (${n1(r.page.hz)} Hz)` : '–'} | ${r.steps ? `${r.steps.twoStep} (${r.steps.late} late)` : '–'} | ${presentsCell(r.presents)} | ${gpuCell(r.gpuDone)} |${TWIN_BESIDE ? ` ${r.beside?.drops ? n1(r.beside.drops.perMin) : '–'} |` : ''} ${r.problems.join('; ')} |`;
   });
   const md = [
     `# Jitter, ${report.at.slice(0, 16).replace('T', ' ')} UTC, ${sha}`,
@@ -639,7 +666,7 @@ function writeTable() {
     'Displays (scripts/display.mjs; the page ' + (DISPLAY.display === 'native' ? `at the screen's own scale, fullscreen${DISPLAY.screen ? ` on "${DISPLAY.screen}"` : ''}` : 'at 1440×900, one pixel to the point') + '):',
     '',
     ...(report.macDisplays ?? []).map(d => `- macOS: ${d.name}${d.internal ? ' (built in)' : ''}${d.main ? ' (main)' : ''}, ${d.pixels ?? '?'} px, looks like ${d.looksLike ?? '?'}, ${d.hz ?? '?'} Hz${d.hdr ? `, HDR ${d.hdr}` : ''}`),
-    ...(report.controls ?? []).slice(-1).map(c => `- control ${c.name}: ${c.display ?? 'not read'}${c.placeProblem ? ` (${c.placeProblem})` : ''}`),
+    ...(report.controls ?? []).filter(c => c.name === FLOOR.name || c.name.startsWith('twin-')).map(c => `- control ${c.name}: ${c.display ?? 'not read'}${c.placeProblem ? ` (${c.placeProblem})` : ''}`),
     ...report.looks.map(r => `- ${r.look}: ${r.display ?? 'not read'}`),
     '',
   ].join('\n');
