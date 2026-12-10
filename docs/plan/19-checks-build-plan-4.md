@@ -450,3 +450,26 @@ What keeps it there is 19ap-1.
   `painted` guard in `grabNdiFrame`: the 12-09 reds came before it merged (07:01Z 12-10).
   Find why the engine label is empty there (no adapter, a lost device, or the intro still
   holding), from the job's own page log, before any bar or wait moves.
+- **19ak-47. Main's `gridiso` ring red after the third-order carry (#1411, 53-11)** (plan run
+  12-10 5:17 AM; lab12, first red d53c511 run 48523268562, again 6ea7eb5 run 48534114771).
+  **a** (in its PR, waiting on the owner's card: a check's input is the owner's call) "the ring widened evenly:
+  the fourfold part of its gain under 0.27" read 0.278. Bisected in the cloud lab: ec32f44 0.211
+  (gain 1.088 cells²), d53c511 0.278 (gain 0.672). Not the corner's share: putting ACROSS back to
+  the upwind difference read 0.312, a second-order transverse face (the upwind faces' limited
+  values, Colella 1990) 0.303. The check's ring was laid all-or-none by each cell's middle, a
+  staircase whose own start width swings 3.05-3.77 cells² round the circle; the turn carries it
+  round, so each bin's gain compared different pieces of the ring, and the less the carry
+  spreads, the more that is the reading (the fourfold part's sine half, -0.21, is the same on
+  both commits: the turn, not the carry). With the ring anti-aliased (each cell's colour and
+  amount scaled by its coverage from 8 × 8 points, `npm run gridiso`), bar unchanged:
+  third-order 0.044 (gain 0.550, width +0.142), second-order 0.184 (0.985, +0.247); with the
+  corner's share taken out 0.356 and 0.350, so the bar still parts a carry with the corner from
+  one without; a swirl a tenth as fast gains 0.189 and fails the gain line. 53-11's carry code is
+  kept (its smear gain stands; this PR changes no source). **b** (open, the owner's call) the
+  ring's bars were set on the staircase: WIDEN 0.33 now has room under it (main +0.142; of the
+  controls only the second-order carry without its corner, +0.337, reads over it), so a change
+  that rounds the ring by blurring it would pass the width line; set it again between main and a
+  blur control (more `diff`) before relying on it. GAIN_LEAST 0.5 holds (main 0.550, a tenth the
+  swirl 0.189). **c** (lesson, for AG briefs) a brief that changes a carry must name
+  `npm run gridiso` and `npm run smear`: AG PR CI runs no lab checks, so #1411 merged with
+  this line red in its own commit message.

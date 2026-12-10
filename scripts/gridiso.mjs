@@ -25,6 +25,33 @@
  * the donor's colour unsplit (main), 0.218 with the corner's transverse share
  * (ACROSS in src/gpu/wgsl/fluid/carry.ts, Colella's corner transport).
  *
+ * The ring is laid anti-aliased (PLAN 19ak-47): each cell takes the share of
+ * it the annulus covers, from SS × SS points, in its colour and its amount
+ * (alpha) alike, where until 12-10 a cell was all ring or none by its middle.
+ * The all-or-none ring is a staircase, and the staircase is itself fourfold:
+ * its starting radial variance runs from 3.05 to 3.77 cells² round the
+ * circle, a swing larger than the whole gain a good carry adds. The turn
+ * carries that staircase round with it, so each bin's "gain" was its end
+ * width against the start width of a different piece of the ring (the sine
+ * half of the fourfold part, -0.21, read the same for every carry: that is
+ * the turn), and the less the carry itself spreads, the more of the reading
+ * that mismatch is. 53-11's third-order (PPM) faces (#1411) spread the ring
+ * less (gain 0.672 against 1.088) and so read 0.278 against the staircase,
+ * red, though what they add is rounder. The numbers above (0.331, 0.218) and
+ * below (1.43, 1.08, 0.35, 0.27) are the staircase's.
+ *
+ * On the anti-aliased ring, SwiftShader, 12-10 (fourfold part, gain, width):
+ *   third-order faces with the corner (main)        0.044  0.550  +0.142
+ *   second-order faces with the corner (ec32f44)    0.184  0.985  +0.247
+ *   third-order, the corner's share taken out       0.356  0.935  +0.235
+ *   second-order, the corner's share taken out      0.350  1.373  +0.337
+ *   main with the swirl a tenth as fast (OMEGA 0.6)  0.173  0.189  +0.050
+ * So RING4 still parts a carry with the corner from one without, by more
+ * than before; GAIN_LEAST still fails a swirl that barely turns the ring;
+ * WIDEN now has more room under it than on the staircase (main +0.142, and
+ * only the second-order carry without its corner passes over it), which is
+ * the owner's to set again (PLAN 19ak-47b).
+ *
  * The window: a clear drop of amount 10 (the size 18c-8 saw lobes at) in a
  * cyan pool on a 192² grid, the lab's drop queue (the app's). The window's
  * radius read along 64 rays (where the pool's red first passes half of what
@@ -37,8 +64,9 @@
  *   1. the ring turned and kept its colour: total within KEPT (a flux makes
  *      and loses nothing; the floor for a half float's rounding is all that
  *      can add), and it gained over GAIN_LEAST cells² of variance (about half
- *      of the 1.08 the corner leaves; main 1.43), so a swirl that barely
- *      turned it, which would widen it evenly by doing nothing, fails here;
+ *      of the 1.08 the corner left on the all-or-none ring; main 1.43), so a
+ *      swirl that barely turned it, which would widen it evenly by doing
+ *      nothing, fails here (anti-aliased: main 0.550, a tenth the swirl 0.189);
  *   2. the ring widened evenly: the fourfold part of its gained variance
  *      under RING4 (between main's 0.331 and the corner's 0.218);
  *   3. the ring stayed sharp: its mean width grew by under WIDEN cells (main
@@ -77,16 +105,21 @@ try {
     };
     const out = {};
     {
-      const N = 128, STEPS = 200, OMEGA = 6, R0 = 0.25, HALF = 0.025, B = 32;
+      const N = 128, STEPS = 200, OMEGA = 6, R0 = 0.25, HALF = 0.025, B = 32, SS = 8;
       const look = lab.look('galaxy').settings;
       for (const key of ['globalSpeed', 'advection', 'diffusionRate']) if (typeof look[key] !== 'number') throw new Error(`Galaxy has no ${key}`);
       const DT = look.globalSpeed * 0.2;
       const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, diff: look.diffusionRate };
       await lab.create(N, N);
       const ring = new Array(N * N * 4).fill(0);
+      // Each cell takes the share of it the annulus covers (SS × SS points), not all or nothing by its middle (PLAN 19ak-47).
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const rr = Math.hypot((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5);
-        if (Math.abs(rr - R0) < HALF) ring.splice((i + j * N) * 4, 4, 1.8, 0.3, 0.1, 1);
+        let cov = 0;
+        for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) {
+          if (Math.abs(Math.hypot((i + (a + 0.5) / SS) / N - 0.5, (j + (b + 0.5) / SS) / N - 0.5) - R0) < HALF) cov++;
+        }
+        cov /= SS * SS;
+        if (cov > 0) ring.splice((i + j * N) * 4, 4, 1.8 * cov, 0.3 * cov, 0.1 * cov, cov);
       }
       lab.addDye(ring); lab.flush(DT);
       const spin = [];
