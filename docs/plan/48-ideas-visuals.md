@@ -208,11 +208,13 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   from heat or from more, smaller pours rather than the liquid. Classic waits for #923; the
   other slow looks in the 2026-11-12 study are not yet in `PACE`. Check: `npm run pace`
   with `--film`, the same bars.
-- **48q-4. Comet's pace is its stream** (S; found 2026-11-22 in 48q). Comet is a torrent
+- ~~**48q-4. Comet's pace is its stream**~~ **Shipped** (2026-12-09; `src/presetsComet.ts`). Comet is a torrent
   that carries its ink off the plate, so a thinner liquid only empties it sooner: filmed at
   5.6, 11 and 16 cSt its colourfulness fell from 33 to 3, 16 and 24 while it turned over
-  little faster (4.55 s, then 4.0 at 16 cSt). Its pace should come from `cometSpeed` and
-  the pours that feed it, held to the same film's colour bar.
+  little faster (4.55 s, then 4.0 at 16 cSt). Its pace stays on `cometSpeed` with its real
+  viscosity while `layCometPace` scales and focuses its music pours (`bloom`, `stream`,
+  `swell`, `pulse`): 30 s filmed turnover `12.5 s` (vs `11.5 s` on `main`), colourfulness
+  `79` (0–5 s) → `66` (25–30 s), and 60→600 step lab dye drift `<= 6.1%` per channel.
 - **48q-5. Splodascope's pace** (S; found 2026-11-23 in 48q). Paced like the others (rock
   0.65, squeeze 0.4, pours 0.16, Thickness 0.3) it turned over 1.30x as fast on the film
   before the plate's slope fix (#949), but after it, two takes a setting on the same code,

@@ -396,7 +396,7 @@ real, and the plate shader draws only what the solver makes.
    real means on the looks meant to be lively, measured by `npm run watch` against the
    reference library. **First part shipped (#944):** four lively looks
    in a thin water-and-glycerine (4–8 cSt) with a firmer hand, median 1.87x faster on the
-   Mac's film (`npm run pace`); the calm looks, Comet, water's mud and Splodascope are 48q-1 to 48q-5.
+   Mac's film (`npm run pace`); the calm looks, ~~Comet~~ (48q-4 shipped: balanced music pours on real viscosity), water's mud and Splodascope are 48q-1 to 48q-5.
 5. **Polarised light: stress rainbows** (**31p-1**, PR #855, the liquid's flow
    birefringence between a polariser and a turnable analyser; **31p-3**, PR #895, Dish
    Stress, the moulded dish's own rainbows in series). A new look mode of saturated

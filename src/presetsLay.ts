@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS } from './types';
 import type { Preset } from './presets';
 import { layMoireLooks } from './presetsMoire';
 import { layPaceLooks } from './presetsPace';
+import { layCometPace } from './presetsComet';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
@@ -50,6 +51,7 @@ export function layLooks(presets: Preset[]): void {
   layStirCords(presets, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
+  layCometPace(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
 }
