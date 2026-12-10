@@ -12,6 +12,7 @@ import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
+import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 
@@ -29,7 +30,11 @@ import { layLightLooks } from './presetsLight';
   `layStirCords`, PLAN 38u-5); then the glass's slide on the looks that slid it
   (lib/glassSlide.ts `laySlideCords`, PLAN 38u-11, from the old 0.3 default);
   then the music's hands as cords on every look, from its own wiring and areas
-  (lib/musicCords.ts, PLAN 38v-1); last, the owner's saved looks, which carry
+  (lib/musicCords.ts, PLAN 38v-1), between the two halves of the looks that
+  ride the beat (presetsBeat.ts, PLAN 57-2 to 57-4: the silent looks' Sound
+  Drive and the three looks' dials before the stir, so each stir cord is sized
+  from the dials the look now has; their pours taken out and the three looks' own
+  hands after); last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
@@ -48,9 +53,11 @@ export function layLooks(presets: Preset[]): void {
   layMoireLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
+  prepBeatLooks(presets);
   layStirCords(presets, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
+  finishBeatLooks(presets);
   layCometPace(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
