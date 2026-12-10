@@ -1,6 +1,6 @@
 import type { Preset } from './presets';
-import type { SceneMapping, VisualizerSettings } from './types';
-import { withMusicHand } from './lib/musicCords';
+import { kickSqueeze, withMusicHand } from './lib/musicCords';
+import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 
 /*
   The looks that ride the beat (PLAN 57-2 to 57-4, 2026-12-10).
@@ -49,7 +49,8 @@ import { withMusicHand } from './lib/musicCords';
 
   Three looks take the hand that read best on them, at the reel's own numbers
   where they held (MOVES-DONE.md of 2026-12-09):
-    - Splodascope: the squeeze, harder (press 0.6 of its travel; the reel
+    - Splodascope: the press, harder (0.6 of its travel, on the bass's level
+      as every look's press is since PLAN 57-12; the reel
       read 0.8 best, but a look with no press beside it would cross 0.8 of a
       depth in a one-second change, past what `npm run desk` holds a fade to,
       the same bar that sets Night Sea's shake below).
@@ -148,6 +149,9 @@ export function finishBeatLooks(looks: Preset[]): void {
     if (PRESS_ONLY[p.id] !== undefined) {
       s.sceneMappings = (s.sceneMappings ?? [])
         .filter(m => !(m.role && POURS.includes(m.role)))
+        // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
+        .map(m => m.role === 'press' && m.source === 'sound'
+          ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
         .map(m => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
           ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
     }

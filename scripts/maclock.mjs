@@ -670,9 +670,21 @@ async function runCli(argv) {
     env: process.env,
   });
 
+  /*
+    The timeout on the wall clock (PLAN 57-13, 2026-12-10). One setTimeout of
+    the whole timeout ran on the process's monotonic clock, which stops while
+    a Mac sleeps; the lock's staleness (parseLockText) is judged on
+    Date.now(), which does not. With the lid shut, a film on the MacBook Pro
+    ran past its 7200 s lock, another thread rightly took the lock as stale,
+    and the two ran on the GPU together for eight minutes while this timer
+    still had time left. So the timer looks at the wall clock every few
+    seconds and stops the run when the lock's own age says it is due.
+  */
   let timedOut = false;
   let killTimer = null;
-  const timeoutTimer = setTimeout(() => {
+  const startedMs = Date.now();
+  const timeoutTimer = setInterval(() => {
+    if (timedOut || Date.now() - startedMs < opts.timeoutSec * 1000) return;
     timedOut = true;
     process.stderr.write(`maclock: timed out after ${opts.timeoutSec}s, stopping ${opts.cmd}\n`);
     appendLockLog(lock, `timeout (${opts.timeoutSec}s): ${opts.label}`);
@@ -681,7 +693,7 @@ async function runCli(argv) {
       try { process.kill(-child.pid, 'SIGKILL'); } catch {}
     }, 10_000);
     killTimer.unref();
-  }, opts.timeoutSec * 1000);
+  }, Math.min(5000, Math.max(50, opts.timeoutSec * 1000 / 4)));
   timeoutTimer.unref();
 
   const forward = (sig) => {
@@ -702,7 +714,7 @@ async function runCli(argv) {
     });
   });
 
-  clearTimeout(timeoutTimer);
+  clearInterval(timeoutTimer);
   if (killTimer) clearTimeout(killTimer);
   for (const s of sigs) process.off(s, forward);
   release();

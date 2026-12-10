@@ -17,3 +17,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   squeeze (0.6), Night Sea's dish shaken on the kick (Faraday, 0.6 g), Cyberpunk Neon's lamp
   flicked on the snare (0.55) (presetsBeat.ts `BEAT_LOOKS`). The reel read Splodascope best at
   0.8 and the shake at 1 g; a cord no other look has is held to 0.6 by the fade bar (57-11).
+- ~~**57-12** The press back on the bass's level, the squeeze kept for the silent looks~~
+  **shipped (this PR)**: 57-1's press on a kick gate cost the looks that already rode the beat
+  (beat lock Night Sea .33 to .20, Galaxy .33 to .18, Splodascope .23 to .18). Ablation films on
+  the MacBook Pro (seed 1, repeat takes within 0.01), one change put back at a time: the press on
+  the level took Galaxy to .37 and Night Sea to .24; the pulse, the pours and the old shake did
+  nothing or worse. The gate held the glass down 0.35 s and let it up over 0.25 s, longer than a
+  beat at 122 bpm; a gate let go at once won back only part (Galaxy .24) and cost Classic, and
+  on the silent looks the level's press lost what 57-2 gained (Classic .18 to .15, Foam Light
+  .19 to .05). So every look's press follows the level again and the seven once-silent looks keep
+  the squeeze (lib/musicCords.ts `kickSqueeze`). Saved looks keep what they were saved with.
+  `npm run musiccords` 3 and 5.
+- ~~**57-13** maclock's timeout on the wall clock~~ **shipped (this PR)**: `maclock run
+  --timeout` timed the run with one setTimeout, which stops while a Mac sleeps, while the lock
+  goes stale on the wall clock; a lid-shut film ran on past its lock and overlapped another
+  thread's framecost for eight minutes. It now checks the wall clock every few seconds. The
+  copies in `~/cg-scratch/bin` on both Macs need the new file after merge.
