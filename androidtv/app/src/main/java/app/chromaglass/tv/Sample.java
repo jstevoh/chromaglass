@@ -33,8 +33,8 @@ package app.chromaglass.tv;
  *
  * Since 12-tv-2h (the owner had asked for the YouTube films first) the sample
  * tries YouTube's own player before these files: FILMS below, the same films
- * by their YouTube ids (those already on the channel: in 34a-6d YouTube's daily
- * upload limit held two back, which join when they are up), played one after another in a WebView (assets/films.html,
+ * by their YouTube ids (the site's December films, 34a-9; the November films
+ * stay up on the channel, so an older build still plays its own), played one after another in a WebView (assets/films.html,
  * MainActivity.startFilms()), so a TV YouTube serves gets YouTube's adaptive
  * streams. When YouTube's player cannot play (no network to it, a film taken
  * down, error 150/152/153 in a WebView it refuses, or nothing for
@@ -61,9 +61,9 @@ final class Sample {
 
     static final Clip[] CLIPS = {
         new Clip("effervescence", "Splodascope", "Effervescence", "Scott Buckley", 2023),
-        new Clip("hymn-to-the-dawn", "Solar Flare", "Hymn to the Dawn", "Scott Buckley", 2022),
+        new Clip("hymn-to-the-dawn", "Lava Lamp", "Hymn to the Dawn", "Scott Buckley", 2022),
         new Clip("distant-sun", "Galaxy", "The Distant Sun", "Scott Buckley", 2019),
-        new Clip("permafrost", "Aurora Borealis", "Permafrost", "Scott Buckley", 2022),
+        new Clip("permafrost", "Chemical Clock", "Permafrost", "Scott Buckley", 2022),
         new Clip("undertow", "Neon Coral Reef", "Undertow", "Scott Buckley", 2019),
         new Clip("machina", "Velvet Underground", "Machina", "Scott Buckley", 2019),
     };
@@ -86,10 +86,11 @@ final class Sample {
 
     static final Film[] FILMS = {
         new Film("qCgjkGwye7g", "Splodascope", "Effervescence", "Scott Buckley", 2023),
-        new Film("ihrJ3K7UiWA", "Galaxy", "The Distant Sun", "Scott Buckley", 2019),
-        new Film("_Vt8IcljL3g", "Neon Coral Reef", "Undertow", "Scott Buckley", 2019),
-        new Film("MBN1oGpenZ0", "Velvet Underground", "Machina", "Scott Buckley", 2019),
-        new Film("EaETAQuSdS0", "Aurora Borealis", "Permafrost", "Scott Buckley", 2022),
+        new Film("bh_L7M7l6E4", "Lava Lamp", "Hymn to the Dawn", "Scott Buckley", 2022),
+        new Film("hHQ26AtT6MA", "Galaxy", "The Distant Sun", "Scott Buckley", 2019),
+        new Film("ZXqWkNmuffY", "Chemical Clock", "Permafrost", "Scott Buckley", 2022),
+        new Film("gr-N6TcgQyE", "Neon Coral Reef", "Undertow", "Scott Buckley", 2019),
+        new Film("4qTQC3A7Njo", "Velvet Underground", "Machina", "Scott Buckley", 2019),
     };
 
     /**
