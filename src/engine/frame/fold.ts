@@ -22,8 +22,8 @@
  * music's cords read those per step) and the folded settings. They come back
  * in one object made once here and refilled each frame, because a fresh
  * object a frame is garbage the loop did not make before the move (the
- * engine's "no ceremony in the frame"). The context itself is still a new
- * object each frame, as it was; making it once is a change, a later PR's.
+ * engine's "no ceremony in the frame"). The patch bay's context is one
+ * object too, made once and written again each frame (PLAN 50c-7d-1).
  *
  * The lines are the frame's, two spaces to the left: they were six in under
  * `renderFrame` and are four in as this arrow's body. Nothing was renamed,
@@ -100,6 +100,35 @@ export function makeFold(refs: FoldRefs) {
   } = refs;
   // Refilled every frame in the same order, so it keeps one shape after the first.
   const out = {} as Folded;
+  /*
+    The patch bay's context, made once with every field it will ever carry
+    and written again each frame (PLAN 50c-7d-1). It was a literal in the
+    frame's body, and so was its `notes`, with the arrow that reads the
+    voices: three objects sixty to a hundred and twenty times a second for a
+    show that runs for hours, the only garbage the fold still made of its
+    own (about 400 B a frame, `npm run eargc`). Nothing keeps the context
+    past its frame: the patch bay reads it inside `fold`, and the music's
+    step (`stepMusic.ts`) holds it in `curPatchCtx` only for the steps of the
+    frame that handed it over, then the next frame's replaces it. `notes`
+    never changed between frames at all: its arrow reads the voices' ref
+    when it is called, so one arrow reads this frame's voices as the fresh
+    one did. Every key is present from the start, in the literal's order,
+    so the object keeps the one shape V8 gave it.
+  */
+  const patchCtx: PatchContext = {
+    room: null,
+    film: null,
+    sound: null,
+    shape: null,
+    hits: null,
+    notes: { value: (f) => readNoteFeature(noteVoicesRef.current, f) },
+    roomImpact: 0,
+    filmImpact: 0,
+    soundImpact: 1,
+    shapeImpact: 1,
+    masters: undefined,
+    bassBoost: undefined,
+  };
   return (rendering: object | null): Folded => {
     // A render sets the frame's reading itself (`step`); the live show asks.
     if (!rendering) {
@@ -138,21 +167,19 @@ export function makeFold(refs: FoldRefs) {
     // Kept for the area cords (lib/areaCords.ts), which read the same sources the same way below.
     const cordGains = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
     if (currentAudioData) cordGains.audioImpact = (cordGains.audioImpact ?? 0) * tempoMulRef.current;
-    const patchCtx: PatchContext = {
-      room: clockIsFixed() ? null : sceneRef?.current ?? null,
-      film: clockIsFixed() ? null : filmSenseRef?.current ?? null,
-      sound: currentAudioData,
-      shape: modRef.current,
-      hits: hitSourceRef.current,
-      notes: { value: (f) => readNoteFeature(noteVoicesRef.current, f) },
-      roomImpact: settingsRef.current.sceneImpact ?? 0,
-      filmImpact: settingsRef.current.filmImpact ?? 0,
-      soundImpact: settingsRef.current.soundImpact ?? 1,
-      shapeImpact: settingsRef.current.shapeImpact ?? 1,
-      // One object, reused (CORD_MASTERS in lib/areaCords.ts).
-      masters: cordGains,
-      bassBoost: settingsRef.current.bassBoost,
-    };
+    // The same context every frame, its fields written again in the order it was made in (50c-7d-1).
+    patchCtx.room = clockIsFixed() ? null : sceneRef?.current ?? null;
+    patchCtx.film = clockIsFixed() ? null : filmSenseRef?.current ?? null;
+    patchCtx.sound = currentAudioData;
+    patchCtx.shape = modRef.current;
+    patchCtx.hits = hitSourceRef.current;
+    patchCtx.roomImpact = settingsRef.current.sceneImpact ?? 0;
+    patchCtx.filmImpact = settingsRef.current.filmImpact ?? 0;
+    patchCtx.soundImpact = settingsRef.current.soundImpact ?? 1;
+    patchCtx.shapeImpact = settingsRef.current.shapeImpact ?? 1;
+    // One object, reused (CORD_MASTERS in lib/areaCords.ts).
+    patchCtx.masters = cordGains;
+    patchCtx.bassBoost = settingsRef.current.bassBoost;
     const patchNow = showNow();
     patch.fold(settingsRef.current, patchCtx, settingsRef.current.layerCount ?? 1, patchNow,
     // Sound learn's mappings: the rig's, not the look's, folded the same way.
