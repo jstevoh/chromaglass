@@ -23,14 +23,19 @@ worker, so every React render, garbage collection and long task on the page wait
 with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk render at
 14.3 ms and 636 KB of garbage a frame (§46).
 
-- **50a** *Clear the hitches already found* (rank 1, S to M each, Antigravity; §46's items,
-  not new ones). In order of what the eye sees: **46m** Tank and the lamp's boil compile 13
-  pipelines on the frame that turns them on, a two to six second stop (46m shipped); ~~**46o**~~ (gone with Song ID, retired
-  2026-11-27); ~~**46h**~~ a MIDI fader or a Go
-  fade renders every desk panel, ten to thirty times a second (46h shipped, #1311 landing #1203); **46p** the remote's whole
-  snapshot is serialised every 80 ms with no phone connected (46p shipped); **46j** the frame's own
-  garbage (46j first three sites shipped, `eargc` 14/14). Each already names its check or the check Claude writes first. The cheapest
-  smoothness there is, because the causes are found and placed.
+- ~~**50a**~~ *Clear the hitches already found* (**shipped**; rank 1, S to M each, Antigravity; §46's items,
+  not new ones). Every §46 hitch named here has shipped or been retired: **46m** Tank and the
+  lamp's boil pipelines prepared off the frame (**shipped**, `#1032`); ~~**46o**~~ (gone with
+  Song ID, retired 2026-11-27); ~~**46h**~~ desk and phone memoised (**shipped**, `#1311`
+  landing `#1203`, `npm run deskmemo` `28/28`); **46p** remote snapshot built and sent as
+  deltas only while a peer listens (**shipped**, `#1312` landing `#1205`, `npm run remotedelta`
+  `30/30`); **46j** the frame's own garbage (**shipped**: first three sites in `#1162` landing
+  `#1045`, `npm run eargc` `46j:` `4/4`; `fillPlateUniforms`/`UniformPack` in `53-13` `#1248`
+  landed by `#1261`; remaining `46j` sites in `53-13-1` `#1278`, `53-13-1b` `#1320`, `53-13-2`
+  `#1289`, and frame/music cords `50c-7c-1..8` including `#1348`). Remaining check-only work
+  (`46m` startup check, `46h` `renders` bar/Go fade, `46p-2`, `53-13-1c`, `53-13-2b` `eargc`/
+  `screenrange`) and separate follow-ups (`46p-3`, `50c-7c-9`, `50c-7d-1` `#1385`, `53-13-2b`
+  CDP sites, `46h-2b` after launch) stay tracked under their own ids.
 - **50c** *The frame loop out of React, a piece at a time* (rank 3, M ongoing; Claude writes
   the seam, Antigravity moves the pieces). 19ai-10 done as a programme, not when a PR happens
   to touch it: the loop becomes `src/engine/`, a plain module that owns the plate's per-frame
