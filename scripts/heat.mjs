@@ -25,6 +25,8 @@
  *  11. Heat Decay is the air: ten kelvin cools by the law's drop in ten real seconds at the
  *      app's step, at 0.98 and 0.995 (it never cooled: the half float rounded it back)
  *  12. A warm dark pool keeps warming under the lamp by the law (heatRound)
+ *  13. Mixing makes no new temperature: an evenly warm plate, pressed, bubbled and blown
+ *      through, stays at its temperature (PLAN 34a-9g, the site films' white flood)
  *
  * Owed line (PLAN 36e-6), red until built, run as `npm run heat -- --owed=once`:
  *   once  the lamp's heat diffuses once: a 50 K spot on a level plate spreads as
@@ -670,6 +672,64 @@ try {
       Math.abs(r0 - 1) < 0.15 && Math.abs(r1 - 1) < 0.1,
       `⟨r²⟩ grew ${grow[0].grow.toFixed(2)} cells² in 10 s at Double Diffusion 0, 4κt is ${expected.toFixed(2)} (κ ${kappa.toExponential(2)} m²/s), ratio ${r0.toFixed(2)}, bar 0.85–1.15; at 1 it grew ${grow[1].grow.toFixed(1)}, ${r1.toFixed(2)} times, bar 0.9–1.1; heat kept ${grow[0].kept.toFixed(2)}`,
       r0 > 1.3 && r1 > 3);
+  }
+
+  /*
+    13. Mixing makes no new temperature (PLAN 34a-9g). The liquid in a cell
+    after a step is parcels of the liquid it began with, so its temperature
+    is between theirs; a plate the same temperature everywhere stays it,
+    however it is pressed and whatever air goes through it. What broke it:
+    the carry takes h·T and h as two amounts, each through its own limiter,
+    floor and half float, and their ratio where the liquid has nearly gone
+    (a bubble's core, the open rim's drained strip) was anything. On the
+    Mac a strip at Splodascope's rim read 240 K over the room with music
+    playing, and the presses brought it in until the dish ran dry (the site
+    films' white flood after 2:25, `scripts/floodprobe.mjs`). Here, at 2 K
+    on Splodascope's plate, a kick's glass press every half second, six
+    bubbles going round and a breath through the liquid, 240 steps, no lamp,
+    still air: before the fix the warmest cell read 2.05 to 2.18 and the
+    coldest 1.46, after it 2.000 and 1.974 (still air cooling it). Bar:
+    nothing warmer than 2 K and one half float's step (2^-9 at 2), nothing
+    colder than the still air's cooling allows (1.9; it takes 0.03 here).
+  */
+  {
+    const T0 = 2;
+    const r = await page.evaluate(async (T0) => {
+      await lab.create(256, 192);
+      const { settings: s } = lab.look('splodascope');
+      const L = 192;
+      const v = new Array(L * L * 4).fill(0);
+      for (let k = 0; k < L * L; k++) v[k * 4 + 2] = T0;
+      lab.addVel(v);
+      // A checker of the look's blue water, dark and pale, so the liquid's colour varies as a plate's does.
+      const d = new Array(L * L * 4).fill(0);
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const k = (i + j * L) * 4, w = ((i >> 4) + (j >> 4)) % 2 ? 1 : 0.2; d[k] = 0.3 * w; d[k + 1] = 0.6 * w; d[k + 2] = 1.5 * w; d[k + 3] = w; }
+      lab.addDye(d);
+      lab.flush();
+      const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure, oilTension: 0, filmHold: 0, heatDecay: 1, dimmer: 0 };
+      let hi = -1e9, lo = 1e9, moved = 0;
+      for (let blk = 0; blk < 8; blk++) {
+        for (let k = 0; k < 30; k++) {
+          if (k === 0) lab.glassPress(0.5, 0.5, 0.9);
+          lab.breath(96 + 40 * Math.cos(blk), 96 + 40 * Math.sin(blk), 12, Math.cos(blk + k * 0.1), Math.sin(blk + k * 0.1), 3);
+          const t = (blk * 30 + k) / 60, list = [];
+          for (let b = 0; b < 6; b++) { const a = b * 1.05 + t * 0.8; list.push(0.5 + 0.3 * Math.cos(a), 0.5 + 0.3 * Math.sin(a), 0.035, 1); }
+          lab.solver().setBubbles(new Float32Array(list), 6, 0.25, new Float32Array(24));
+          lab.glassStep();
+          lab.flush(); await lab.step(1, over, true);
+        }
+        const f = await lab.field('vel');
+        for (let q = 2; q < f.length; q += 4) if (Number.isFinite(f[q])) { hi = Math.max(hi, f[q]); lo = Math.min(lo, f[q]); }
+        // That the liquid moved at all: the fastest cell, in cells a step.
+        for (let q = 0; q < f.length; q += 4) moved = Math.max(moved, Math.hypot(f[q], f[q + 1]));
+      }
+      return { hi, lo, moved };
+    }, T0);
+    check(
+      '13. mixing makes no new temperature: an evenly warm plate, pressed, bubbled and blown through, stays at its temperature (PLAN 34a-9g)',
+      r.hi <= T0 + 2 ** -9 && r.lo >= 1.9 && r.moved > 0.05,
+      `warmest ${r.hi.toFixed(4)} K, coldest ${r.lo.toFixed(4)} K of ${T0} (bars ≤ ${(T0 + 2 ** -9).toFixed(4)}, ≥ 1.9); fastest cell ${r.moved.toFixed(3)} (> 0.05, or nothing was carried)`,
+    );
   }
 
   check('no GPU pass failed validation', gpuErrors.length === 0, gpuErrors.join(', '));
