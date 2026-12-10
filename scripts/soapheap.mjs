@@ -179,7 +179,7 @@ check('3. the soap still carries the stripe\'s colour onto the poorer band', (dr
   `the stripe 2 → ${now.stripe.toFixed(2)} soaped, ${dry.stripe.toFixed(2)} with no soap (at least ${LEAVES} of the dry plate's excess gone; the old flux ${old.stripe.toFixed(2)}; the dry plate's teeth ${dry.teeth.toFixed(3)})`);
 check('4. control: the old flux heaps past 2× and grows teeth', old.peak >= 2 && old.teeth > TEETH && old.teeth > TEETH_DRY * dry.teeth,
   `densest ${old.peak.toFixed(2)}×, teeth ${old.teeth.toFixed(3)}`);
-check('4b. and the dye is kept, soaped and not', Math.abs(total(res.now) / laid - 1) <= KEPT && Math.abs(total(res.dry) / laid - 1) <= KEPT,
+check('4b. and the dye is kept, with the soap and without it', Math.abs(total(res.now) / laid - 1) <= KEPT && Math.abs(total(res.dry) / laid - 1) <= KEPT,
   `${(total(res.now) / laid).toFixed(4)} and ${(total(res.dry) / laid).toFixed(4)} of what was laid (bar ±${KEPT})`);
 check('5. no GPU pass failed validation', gpuErrors.length === 0, gpuErrors.join(', '));
 const failed = checks.filter((c) => !c.ok);
