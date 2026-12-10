@@ -30,11 +30,20 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   is twice the bytes a texel the plate reads; its frame cost on the MacBook Pro against
   `32ffed5a`'s parent (`npm run framecost -- --looks classic,chemical-clock,oil-and-water
   --display native`), and back to 8 bits with a cap of its own only if it is measurable.
-- **18l-3. The thin floor.** The decode still clamps the depth it draws at 0.35 to 4,
-  so the thinnest wash is not paler than a third of a unit and the deepest core not
-  deeper than four; inside that range the colour is the stored absorbance exactly. A
-  thinner floor reads as a milky halo on the black ground; on the lamp ground (18b) the
-  depth is not clamped.
+- **18l-3. The thin floor.** **Partly shipped** (2026-12-10): `lightThrough` in
+  `src/gpu/wgsl/plate/shared.ts` dropped the `4.0` upper clamp (`max(thickness * gapScale, 0.35)`
+  instead of `clamp(..., 0.35, 4.0)`) now that `18l-2` packs plate dye as `rgba16float`
+  without capping at 8, so deep cores past 4 units keep darkening by Beer–Lambert up to
+  `decayDye`'s `6.0` safety cap (`npm run densedye` on Mac GPU: cobalt `5: 0/5/63 → 0/2/45`,
+  `10, 20: 0/5/63 → 0/1/32`; `npm run colours` `9/9`; `npm run wgsl` `283` shaders; on
+  the lamp ground `18b`, `lampThrough` is already unclamped).
+- **18l-3b. The 0.35 thin floor on the black ground** (split from `18l-3`, 2026-12-10;
+  needs the owner's eyes on a real GPU / `18b-2`). `lightThrough` still keeps the `0.35`
+  lower floor (`max(thickness * gapScale, 0.35)`): on the black ground (`lampGround = 0`),
+  `onGround` paints `f.rgb * f.a`, so below `0.35` `unit^th → (1, 1, 1)` faster than
+  `alpha = 1 − exp(−2.8·d·…)` goes to `0`, reading as a milky halo on thin washes (`milk`
+  aside, `colours.mjs` also checks `d = 0.35` paler than `1.0`). Replacing or dropping
+  `0.35` waits on retiring the black ground (`18b-2`) or an owner decision on a real GPU.
 - **18l-8. Colour through the gap's depth** (M; Medium). Only 2 of 34 looks turn on `gapScale`
   (`plate.ts:2346`); transmission is under 1 on 9; and `saturationBoost` (`plate.ts:3475`)
   lifts 31 looks by 1.3 to 1.6. Light through dye falls by Beer–Lambert, T = 10^(−εch), so a

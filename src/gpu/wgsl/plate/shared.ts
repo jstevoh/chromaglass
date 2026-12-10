@@ -113,7 +113,12 @@ fn lightThrough(unit: vec3f, thickness: f32) -> vec3f {
   var base = unit;
   if (U.spectral > 0.001) { base = mix(unit, spectralThrough(unit, gapScale), U.spectral); }
   if (U.transmission <= 0.001) { return base; }
-  let th = clamp(thickness * gapScale, 0.35, 4.0);
+  // The 4.0 ceiling was dropped once 18l-2 lifted the packed dye's cap at 8,
+  // so deep cores keep darkening with absorbance instead of stalling at 4.
+  // The 0.35 floor stays on the black ground: below it unit^th approaches
+  // white faster than opacity reaches zero, painting a milky halo on black
+  // (18l-3b; on the lamp ground, lampThrough is unclamped).
+  let th = max(thickness * gapScale, 0.35);
   var t = pow(max(unit, vec3f(1e-4)), vec3f(th));
   if (U.spectral > 0.001) { t = mix(t, spectralThrough(unit, th), U.spectral); }
   return mix(base, t, U.transmission);
