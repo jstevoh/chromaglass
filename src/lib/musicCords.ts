@@ -113,6 +113,17 @@ const DEPTH = 0.5;
   half second. The stream and swell still roam and feed the plate its colour
   between the hits, as a projectionist tops a dish up, but at STREAM_SHARE of
   their old pour, so the dish is fed and does not churn off the beat.
+
+  The pulse lands on the same hit as the drops already there: the kick's
+  bloom on every look (lib/kickBloom.ts) and, on a look with a bottle, its
+  dose. On the hit it is a second dropper beside them, not the dish's main
+  squirt, so it is laid at PULSE_SHARE of the old depth: a drop at the middle
+  on each hit, beside the bloom's slug. That also keeps a change of look
+  smooth: the desk crosses each patch's depth over in a second
+  (lib/lookFade.ts), and the drops on one hit add, so a look with the bloom
+  alone beside one with the bloom, a dose and a full pulse (1.45 of a depth)
+  turned the kick's pour up 0.07 a tick, past the 0.03 `npm run desk` holds
+  a fade to; at a quarter the most is 0.575 apart, 0.029 a tick.
 */
 /** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
 export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
@@ -120,6 +131,8 @@ export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
 export const PULSE_RELEASE_S = 0.1;
 /** The roaming pours' share of their old depth: fed, not churned. */
 export const STREAM_SHARE = 0.4;
+/** The pulse's share of its old depth, a drop beside the hit's own (above). */
+export const PULSE_SHARE = 0.25;
 
 /** The onset a route's hand lands on (see above). */
 export function hitOfRoute(f: AudioFeature): HitFeature | 'none' {
@@ -227,7 +240,7 @@ function pressCord(route: AudioFeature, inArea: boolean): SceneMapping {
 /** The pulse on the route's onset: a pipette's squirt of PULSE_VOL drops at the middle. */
 function pulseCord(route: AudioFeature, inArea: boolean): SceneMapping {
   return {
-    source: 'hits', feature: hitOfRoute(route), setting: 'areaPour', depth: DEPTH, mode: 'gate',
+    source: 'hits', feature: hitOfRoute(route), setting: 'areaPour', depth: round(DEPTH * PULSE_SHARE), mode: 'gate',
     threshold: HIT_THRESHOLD, attack: 0, release: PULSE_RELEASE_S, volume: PULSE_VOL, drops: 1, size: inArea ? 1 : 0.12, masters: DRIVE, role: 'pulse',
   };
 }
@@ -238,9 +251,10 @@ const followsLevel = (m: SceneMapping): boolean => (m.role === 'press' || m.role
 /**
  * A look's music cords moved onto the beat (PLAN 57-1, lib/userPresets.ts
  * PRESET_VERSION 5): a press or pulse that followed its route's level becomes
- * the gate on that route's onset, keeping its depth, area, reach and masters
- * (so a hand the owner turned keeps its turn), and a stream or swell is cut to
- * STREAM_SHARE of what it was. A look with none of the old hands is left as
+ * the gate on that route's onset, keeping its area, reach and masters and its
+ * depth (a pulse's at PULSE_SHARE of it, as a look is laid), so a hand the
+ * owner turned keeps its turn, and a stream or swell is cut to STREAM_SHARE of
+ * what it was. A look with none of the old hands is left as
  * it is, and one read twice changes once.
  */
 export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
@@ -252,7 +266,7 @@ export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(setting
       if (followsLevel(m)) {
         const route = (m.feature ?? 'none') as AudioFeature;
         const now = m.role === 'press' ? pressCord(route, m.area !== undefined) : pulseCord(route, m.area !== undefined);
-        return { ...now, depth: m.depth, ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.masters ? { masters: m.masters } : {}), ...(m.role === 'pulse' && m.volume !== undefined ? { volume: m.volume } : {}) };
+        return { ...now, depth: m.role === 'pulse' ? round(m.depth * PULSE_SHARE) : m.depth, ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}), ...(m.masters ? { masters: m.masters } : {}), ...(m.role === 'pulse' && m.volume !== undefined ? { volume: m.volume } : {}) };
       }
       if ((m.role === 'stream' || m.role === 'swell') && m.source === 'sound') return { ...m, depth: round(m.depth * STREAM_SHARE) };
       return m;

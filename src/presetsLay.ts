@@ -32,7 +32,7 @@ import { layLightLooks } from './presetsLight';
   (lib/musicCords.ts, PLAN 38v-1), between the two halves of the looks that
   ride the beat (presetsBeat.ts, PLAN 57-2 to 57-4: the silent looks' Sound
   Drive and the three looks' dials before the stir, so each stir cord is sized
-  from the dials the look now has; their pours at 0 and the three looks' own
+  from the dials the look now has; their pours taken out and the three looks' own
   hands after); last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end

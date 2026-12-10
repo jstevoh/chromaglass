@@ -42,9 +42,10 @@ import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
 import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
-import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
+import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
+import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
 import { BASS_PRESS } from '../src/lib/squish.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
@@ -209,7 +210,7 @@ REF.sceneMappings = musicCordsFor(REF, null);
   const [pr, pu, st] = once.sceneMappings;
   check('a look saved with hands that followed a level is moved onto the beat once, each hand keeping its turn',
     pr.source === 'hits' && pr.feature === 'kickHit' && pr.mode === 'gate' && pr.depth === 0.7 && pr.size === 0.3
-      && pu.feature === 'snareHit' && pu.depth === 0.2 && Math.abs(st.depth - 0.5 * STREAM_SHARE) < 1e-9
+      && pu.feature === 'snareHit' && Math.abs(pu.depth - 0.2 * PULSE_SHARE) < 1e-9 && pu.volume === 0.6 && Math.abs(st.depth - 0.5 * STREAM_SHARE) < 1e-9
       && JSON.stringify(twice) === JSON.stringify(once),
     `press ${pr.source}.${pr.feature} ${pr.depth}, pulse ${pu.feature} ${pu.depth}, stream ${f3(st.depth)}; twice the same ${JSON.stringify(twice) === JSON.stringify(once)}`);
   // ── 4. Harder ──
@@ -242,6 +243,8 @@ REF.sceneMappings = musicCordsFor(REF, null);
     const am = s.audioMappings ?? {};
     const has = (r) => music.some(m => m.role === r);
     const want = { pulse: (am.density ?? 'bass') !== 'none', heat: (am.density ?? 'bass') !== 'none', press: (am.velocity ?? 'bass') !== 'none', bloom: true, stream: true, swell: true, bottle: (am.color ?? 'treble') !== 'none' };
+    // The looks that press on the kick and pour nothing (PLAN 57-2, presetsBeat.ts): the press, and none of the pours.
+    if (PRESS_ONLY[p.id] !== undefined) { for (const r of POURS) want[r] = false; want.press = true; }
     for (const [r, w] of Object.entries(want)) if (has(r) !== w) bad.push(`${p.id} ${r} ${has(r) ? 'present' : 'missing'}`);
     if (!music.filter(m => m.role !== 'bottle').every(m => m.masters?.includes('audioImpact'))) bad.push(`${p.id}: a hand off Sound Drive`);
     if (maps.length > 32) bad.push(`${p.id}: ${maps.length} cords, over the 32 a saved look keeps`);
