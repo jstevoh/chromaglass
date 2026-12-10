@@ -7,15 +7,18 @@
  * has always done that, because on WebGL the fields arrive as an RGBA8
  * texture the solver renders into (`packInto` in `lib/gpuFluid.ts`).
  *
- * The WebGPU solver holds those fields as 32-bit floats and could be sampled
- * directly, which would be one round trip fewer and a great deal more
- * precision at low densities. That is a change to the picture, though, and
- * the whole argument for the WGSL composite is that it draws the same picture
- * as the GLSL — so it is fed the same 8-bit plate, and reading the floats
- * straight is left for the headroom (docs/webgpu-plan.md, H). The flow is the
- * exception, below: it is not part of the GLSL's picture, only of the
- * closeup's detail, and eight bits of it were visible there.
+ * The WebGPU solver holds those fields as 32-bit floats (`rgba32float` or
+ * `rgba16float`), and the packed plate uses `rgba16float` (`PACKED_DYE_FORMAT`,
+ * storing `sqrt(d / DENSITY_SCALE)` without clamping at 8): eight bits of
+ * `rgba8unorm` clamped every channel at 8, so a dye blocking a band (absorbance
+ * 3.2 per unit) saturated at density 2.5 and `decodeFluid` let that band back
+ * in as total density kept rising (PLAN 18l-2). Packing `sqrt(d / DENSITY_SCALE)`
+ * into `rgba16float` keeps the exact same interpolation curve (`blurAlpha`,
+ * `textureBicubic`, `bsplineAlpha`, `fineRaw`, `foldRaw`) across every existing
+ * look while lifting the absorbance cap past 60,000 and removing 8-bit banding.
  */
+
+export const PACKED_DYE_FORMAT = 'rgba16float' as const;
 
 /**
  * The solver's velocity, and the packed flow, which is the same half float
@@ -70,11 +73,13 @@ const W = '@compute @workgroup_size(8, 8)';
 export const DYE_PATH = 2.8;
 
 /*
-  Words a texel in the display's oil pack (packOil, oilDyeBuf): the oil's
-  dye, the water's dye, the oil's share (PLAN 53-3f says why the water's has
-  its own). plate.ts sizes the buffer by it and plateInterface.ts reads by it.
+  Words a texel in the display's oil pack (packOil, oilDyeBuf): two half-float
+  pairs for the oil's dye, two for the water's dye, and one unorm16 word for the
+  oil's share (PLAN 53-3f says why the water's has its own; PLAN 18l-2 packs
+  half floats via pack2x16float so oil and water dyes do not cap at 8).
+  plate.ts sizes the buffer by it and plateInterface.ts reads by it.
 */
-export const OIL_PACK_WORDS = 3;
+export const OIL_PACK_WORDS = 5;
 
 export const PACK_KERNELS: Record<string, string> = {
   /**
@@ -128,7 +133,7 @@ export const PACK_KERNELS: Record<string, string> = {
 @group(0) @binding(1) var dye: texture_2d<f32>;
 @group(0) @binding(2) var oilDye: texture_2d<f32>;
 @group(0) @binding(3) var mixT: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(4) var dst: texture_storage_2d<${PACKED_DYE_FORMAT}, write>;
 const K = ${DYE_PATH};
 // A thousandth, as bodyPartition's E: a liquid with none of its area holds
 // its colour at a concentration so high the light through it is nothing,
@@ -145,15 +150,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let a = -log(clamp(T, vec3f(1e-6), vec3f(1.0))) / K;
   // Never more than the sum: where c rounds to an end, the plain product.
   let d = vec4f(min(a, t.rgb), t.a);
-  textureStore(dst, p, sqrt(clamp(d / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
+  textureStore(dst, p, sqrt(clamp(d, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE));
 }`,
 
   /**
-   * Packs each active layer's oil dye and water dye (each `rgba8unorm`, square
-   * rooted over DENSITY_SCALE as the plate's dye is) and oil share (`unorm16`
-   * mix.r) into the shared `oilDyeBuf` storage buffer for display (PLAN 47z-1b,
-   * 53-3f): header words `[off0, n0, off1, n1]` at `[0..3]`, then
-   * OIL_PACK_WORDS `u32` words per texel starting at `A.off`.
+   * Packs each active layer's oil dye and water dye (each half-float
+   * square-rooted over DENSITY_SCALE as the plate's dye is, PLAN 18l-2) and
+   * oil share (`unorm16` mix.r) into the shared `oilDyeBuf` storage buffer for
+   * display (PLAN 47z-1b, 53-3f): header words `[off0, n0, off1, n1]` at
+   * `[0..3]`, then OIL_PACK_WORDS `u32` words per texel starting at `A.off`.
    *
    * The water's dye has a word of its own (PLAN 53-3f). What was reported:
    * `npm run dropcolour`'s 128² edge went red (0.138 off the line between the
@@ -198,15 +203,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let w = t - o;
   let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
   let k = A.off + OIL_PACK_WORDS * (id.y * A.n + id.x);
-  outBuf[k] = pack4x8unorm(sqrt(clamp(o / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
-  outBuf[k + 1u] = pack4x8unorm(sqrt(clamp(w / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
-  outBuf[k + 2u] = pack2x16unorm(vec2f(c, 0.0));
+  let os = sqrt(clamp(o, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
+  let ws = sqrt(clamp(w, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
+  outBuf[k] = pack2x16float(os.rg);
+  outBuf[k + 1u] = pack2x16float(os.ba);
+  outBuf[k + 2u] = pack2x16float(ws.rg);
+  outBuf[k + 3u] = pack2x16float(ws.ba);
+  outBuf[k + 4u] = pack2x16unorm(vec2f(c, 0.0));
 }`,
 
   /**
-   * Packs dye (rgba8unorm, square-rooted over DENSITY_SCALE), velocity (.xy raw),
-   * temperature ΔT (.z for derive shadowgraph, PLAN 18e-3 / 18f-3), and
-   * species scatter (.w = sp.b, PLAN 18j) into the composite layers in one pass.
+   * Packs dye (rgba16float, square-rooted over DENSITY_SCALE without capping at 8),
+   * velocity (.xy raw), temperature ΔT (.z for derive shadowgraph, PLAN 18e-3 / 18f-3),
+   * and species scatter (.w = sp.b, PLAN 18j) into the composite layers in one pass.
    * The flow is in the solver's own units, signed, in half float; `u_flowRate`
    * turns it into plate-uv per unit of the cell clock in the shader.
    *
@@ -214,7 +223,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
    */
   packVel: `${HEAD}
 @group(0) @binding(1) var dye: texture_2d<f32>;
-@group(0) @binding(2) var dstDye: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(2) var dstDye: texture_storage_2d<${PACKED_DYE_FORMAT}, write>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<${PACKED_VEL_FORMAT}, write>;
 @group(0) @binding(5) var species: texture_2d<f32>;
@@ -223,7 +232,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
   let d = textureLoad(dye, p, 0);
-  textureStore(dstDye, p, sqrt(clamp(d / DENSITY_SCALE, vec4f(0.0), vec4f(1.0))));
+  let dSafe = vec4f(
+    select(0.0, clamp(d.r, 0.0, 60000.0), finite1(d.r)),
+    select(0.0, clamp(d.g, 0.0, 60000.0), finite1(d.g)),
+    select(0.0, clamp(d.b, 0.0, 60000.0), finite1(d.b)),
+    select(0.0, clamp(d.a, 0.0, 60000.0), finite1(d.a)),
+  );
+  textureStore(dstDye, p, sqrt(dSafe / DENSITY_SCALE));
   let v = textureLoad(vel, vec2i(id.xy), 0).xy;
   let temp = textureLoad(vel, p, 0).z;
   let tempZ = select(0.0, clamp(temp, -60000.0, 60000.0), finite1(temp));

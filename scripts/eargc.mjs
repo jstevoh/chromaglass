@@ -721,6 +721,13 @@ if (!gc) {
     old; main's fold run under this line fails it on bytes and on its 600
     contexts.
 
+    50c-7d-2 (2026-12-10): #1399 gave Classic five beat hands, and the bay
+    read each cord's depth (a fraction, boxed on every read through V8's
+    generic path) before turning a hand cord away, so Classic read 321 to
+    326 B a frame on main and failed the bar. The bay now turns hand cords
+    away first: Classic 193 to 198 B, Poster 64 to 70. What is left on
+    Classic is its two live setting cords (about 65 B each: 50c-7d-3).
+
     The controls: the fold did its work in the window (the ear asked every
     frame and every reading new), the context handed out is one object
     across frames and carries the frame's own sound when it is handed out
