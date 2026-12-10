@@ -452,7 +452,7 @@ What keeps it there is 19ap-1.
   holding), from the job's own page log, before any bar or wait moves.
 - **19ak-47. Main's `gridiso` ring red after the third-order carry (#1411, 53-11)** (plan run
   12-10 5:17 AM; lab12, first red d53c511 run 48523268562, again 6ea7eb5 run 48534114771).
-  **a** (in its PR, waiting on the owner's card: a check's input is the owner's call) "the ring widened evenly:
+  **Shipped**: ~~**a**~~ (the owner chose on a card, 12-10: smooth the check's ring, keep the bar) "the ring widened evenly:
   the fourfold part of its gain under 0.27" read 0.278. Bisected in the cloud lab: ec32f44 0.211
   (gain 1.088 cells²), d53c511 0.278 (gain 0.672). Not the corner's share: putting ACROSS back to
   the upwind difference read 0.312, a second-order transverse face (the upwind faces' limited
