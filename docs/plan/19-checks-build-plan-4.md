@@ -479,13 +479,13 @@ What keeps it there is 19ap-1.
   measured drop landed in a pool of colour r 0.3, as `npm run soap` line 3 did until #1414 (the
   owner's card, 12-10: dissolved colour, so a drop into an even pool opens no hole); #1414 moved
   soap.mjs to the drop's own colour r 0.06 and not this copy. Moved the same way, bars kept: top
-  35.9%, 0 -0.0%, clean 44.4%, kept 100.00%, 4/4. **b** (open, the owner's card) Mac plate
+  35.9%, 0 -0.0%, clean 44.4%, kept 100.00%, 4/4. ~~**b**~~ (shipped: the owner chose on a card, 12-10, to read it as `npm run soap` line 3 does: the drop's own colour r 0.06, 2 s in 40 steps of 0.05 s, read inside r 0.05, over a fifth gone; cloud lab 186 → 105, 43.5% gone; carry 208 → 208) Mac plate
   `physics` "soap drives the dye away" 418 → 415 under the bar 0.6 (the cloud lab reads the
   same 418 → 415): the same pool r 0.35. Moved to the drop's own colour alone it still reads red,
   0.730 of the colour left inside r 0.06 after 90 steps (0.620 after 180; inside r 0.05, as
   soap.mjs reads, 0.610 and 0.502): dissolved colour moves only by the exchange over the gap, so
   a burst clears less of its own colour than it cleared of a surface pool. Which reading and bar
-  the line keeps is the owner's (a card, 12-10). ~~**c**~~ Mac open `bassboost` "the press reads kickHit": since 57-1 the seven silent looks
+  the line keeps was the owner's (a card, 12-10). ~~**c**~~ Mac open `bassboost` "the press reads kickHit": since 57-1 the seven silent looks
   (PRESS_ONLY, Classic) squeeze on the kick, a 'hits' cord, and Bass Boost reached only 'sound'
   cords on the bass, so on those looks the slider did nothing to the press. Bass Boost is now a
   gain on kick-hit hands after their gate, as the masters are (areaCords.ts `kickBoost`,

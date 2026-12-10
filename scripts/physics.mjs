@@ -109,20 +109,33 @@ try {
     metres and seconds (PLAN 38c) the burst empties the drop's footprint
     (418 → 18) and piles the dye just outside it, inside 0.1 (1112 → 1112);
     the front's real speed, which would clear far past 0.1, is 38c-1.
+
+    Read as `npm run soap` line 3 reads it since PLAN 19ak-48 (the owner's
+    card, 2026-12-10). Since 34a-9e (#1414, the owner's choice of dissolved
+    colour) the colour is dissolved through the liquid, the surface flow
+    carries it only onto clearer water, and the return flow under the surface
+    brings back what the surface takes: a drop into the even pool r 0.35 this
+    line laid opened no hole (418 → 415), and a drop with its own colour clears
+    less of it than the burst cleared of a surface pool (0.73 of it left inside
+    r 0.06 in 1.5 s, against this line's bar of 0.6). So the drop lands with
+    its own colour r 0.06, as a pour lays it, runs 2 s of the plate (40 steps of
+    0.05 s, soap.mjs's), is read inside r 0.05, and must clear over a fifth of
+    it, soap.mjs's bar for the same drop on clean water. The second line, the
+    carry making or losing none, is as it was.
   */
   const soapDrop = async (on) => {
     await page.evaluate(() => lab.create(128));
-    await page.evaluate(() => { lab.dye(0.5, 0.5, 0.35, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
-    await page.evaluate((s) => lab.step(90, { surfactantFlow: s, dt: 0.004 }), on);
+    await page.evaluate(() => { lab.dye(0.5, 0.5, 0.06, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
+    await page.evaluate((s) => lab.step(40, { surfactantFlow: s, magnetSeconds: 0.05 }), on);
     return page.evaluate(async () => {
-      const d = await lab.field('dye'); const L = 192; let inner = 0, tot = 0;
-      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const a = d[(i + j * L) * 4 + 3]; tot += a; if (Math.hypot((i + 0.5) / L - 0.5, (j + 0.5) / L - 0.5) < 0.06) inner += a; }
+      const d = await lab.field('dye'); const L = Math.round(Math.sqrt(d.length / 4)); let inner = 0, tot = 0;
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const a = d[(i + j * L) * 4 + 3]; tot += a; if (Math.hypot((i + 0.5) / L - 0.5, (j + 0.5) / L - 0.5) < 0.05) inner += a; }
       return { inner, tot };
     });
   };
   const still = await soapDrop(0), burst = await soapDrop(1);
-  check('soap drives the dye away from where it lands', burst.inner < still.inner * 0.6,
-    `dye within the drop's radius ${still.inner.toFixed(0)} without the flow, ${burst.inner.toFixed(0)} with it`);
+  check('soap drives the dye away from where it lands', burst.inner < still.inner * 0.8,
+    `dye within the drop's radius ${still.inner.toFixed(0)} without the flow, ${burst.inner.toFixed(0)} with it (${((1 - burst.inner / still.inner) * 100).toFixed(1)}% gone in 2 s, bar over a fifth)`);
   check('and carries it rather than making or losing any', Math.abs(burst.tot / still.tot - 1) < 0.01,
     `${still.tot.toFixed(0)} → ${burst.tot.toFixed(0)}`);
 
