@@ -230,19 +230,19 @@ fn dyeTexelVal(t: texture_2d<f32>, p: vec2i, n: u32) -> vec4f {
   return v * v * DENSITY_SCALE;
 }
 
-// The oil's share of one texel (packed word 2, PLAN 47z-1b): read on every pixel before oil/water dye words.
+// The oil's share of one texel (packed word 4, PLAN 47z-1b, 18l-2): read on every pixel before oil/water dye words.
 fn oilFracTexelVal(p: vec2i, off: u32, n: u32) -> f32 {
   let c = clamp(p, vec2i(0), vec2i(i32(n) - 1));
   let k = off + ${OIL_PACK_WORDS}u * (u32(c.y) * n + u32(c.x));
-  return clamp(unpack2x16unorm(oilDyeBuf[k + 2u]).x, 0.0, 1.0);
+  return clamp(unpack2x16unorm(oilDyeBuf[k + 4u]).x, 0.0, 1.0);
 }
 
 // The oil's dye and the water's dye of one texel, read only on mixed interface pixels.
 fn oilMixTexelVal(p: vec2i, off: u32, n: u32) -> OilMix {
   let c = clamp(p, vec2i(0), vec2i(i32(n) - 1));
   let k = off + ${OIL_PACK_WORDS}u * (u32(c.y) * n + u32(c.x));
-  let o = unpack4x8unorm(oilDyeBuf[k]);
-  let w = unpack4x8unorm(oilDyeBuf[k + 1u]);
+  let o = vec4f(unpack2x16float(oilDyeBuf[k]), unpack2x16float(oilDyeBuf[k + 1u]));
+  let w = vec4f(unpack2x16float(oilDyeBuf[k + 2u]), unpack2x16float(oilDyeBuf[k + 3u]));
   return OilMix(o * o * DENSITY_SCALE, w * w * DENSITY_SCALE);
 }
 

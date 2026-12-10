@@ -11,11 +11,13 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   through the CIE matching functions, which turns yellow over blue green as paint does;
   it needs either more dye channels in the solver or a smooth three-coefficient basis
   for the absorbance that stays closed under mixing.
-- **18l-2. The packed dye caps absorbance at 8.** `packDye` stores each channel
-  √(d/8) in 8 bits and clamps at 8, so a dense pool of a dye that blocks a band
-  (absorbance 3.2 per unit now, 6.2 before) saturates that channel's store at a density
-  of 2.5 and the decode's per-unit colour lets the band back in. Belongs with 14i's
-  float dye for the plate (and the pixelation work, #267).
+- ~~**18l-2. The packed dye caps absorbance at 8.**~~ *(shipped 2026-12-09)*: `packVel`,
+  `packDyeBodies` and `packOil` (`src/gpu/wgsl/pack.ts`) now pack `sqrt(d / 8)` into
+  `rgba16float` (`PACKED_DYE_FORMAT`, `layers[i].dye` in `src/gpu/plate.ts`) and half-float
+  words in `oilDyeBuf` (`OIL_PACK_WORDS = 5`, `pack2x16float` / `unpack2x16float` in
+  `src/gpu/wgsl/plateInterface.ts`) without clamping at 8, keeping the `sqrt` interpolation
+  curve while lifting the cap to 60,000. (Check owed: known-answer line for densities
+  0.5..10 through pack then decode.)
 - **18l-3. The thin floor.** The decode still clamps the depth it draws at 0.35 to 4,
   so the thinnest wash is not paler than a third of a unit and the deepest core not
   deeper than four; inside that range the colour is the stored absorbance exactly. A
