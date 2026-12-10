@@ -50,6 +50,10 @@
  * (`npm run displayname`).
  */
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launchChromiumContext } from './chromium.mjs';
 
 /** The old harness page: every row before 47p-7c-2q was taken in this. */
 export const HARNESS_VIEW = { width: 1440, height: 900 };
@@ -183,7 +187,11 @@ export async function placeWindow(context, page, origin, opts) {
     // grantPermissions does not know this permission's name.
     try {
       const { targetInfo } = await cdp.send('Target.getTargetInfo');
-      await cdp.send('Browser.grantPermissions', { origin, permissions: ['windowManagement'], browserContextId: targetInfo.browserContextId });
+      await cdp.send('Browser.grantPermissions', {
+        origin,
+        permissions: ['windowManagement'],
+        ...(targetInfo.browserContextId ? { browserContextId: targetInfo.browserContextId } : {}),
+      });
     } catch (e) { found.problem = `window-management not granted: ${String(e.message).split('\n')[0]}`; }
     await page.goto(blank);
     const read = await page.evaluate(async () => {
@@ -230,17 +238,52 @@ export async function placeWindow(context, page, origin, opts) {
 }
 
 /**
- * Make the app's own page fill its screen, after it has loaded: on the
- * owner's Mac the window-state fullscreen `placeWindow` asks for is not
- * taken (the second MBP run, 2026-12-08: the window sat maximised under the
- * menu bar and toolbar, 1512×771 on a 1512×993 screen). What a person does
- * at a show is the page's own fullscreen, so that is what is asked:
- * `requestFullscreen()` on the document, through CDP with `userGesture`, as
- * the browser lets only a gesture ask for it. It is asked on the loaded app
- * because a navigation leaves element fullscreen; the canvas follows the
- * window as it does for a person, and the stage's HDR choice is the
- * screen's, not the window's size. Returns a problem, or null when the page
- * fills the screen.
+ * Open a context and page for a measuring run (`framecost.mjs`, `jitter.mjs`).
+ *
+ * On macOS a normal Chromium window — even under CDP `windowState: 'fullscreen'`,
+ * `requestFullscreen()` with a gesture, `--start-fullscreen` and `--kiosk` —
+ * keeps its tab strip and address bar in fullscreen (`1920×992` on a `1920×1080`
+ * display, `1512×771` on Retina; PLAN 47p-7c-2q-c). An app-mode window
+ * (`--app=data:...`) has neither, so CDP's fullscreen fills 100% of the
+ * screen's pixels and stays borderless after navigating to the app's origin.
+ * Because `--app=` is a browser startup flag, each native run opens a fresh
+ * persistent context in a temporary profile (deleted on close) instead of
+ * sharing one tabbed browser across looks. Harness mode (`display: 'harness'`)
+ * keeps the shared browser's `newContext`.
+ */
+export async function openDisplayPage(browser, chromium, launchOpts, contextOpts, opts) {
+  if (opts.display === 'native' && !launchOpts.headless) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-display-'));
+    let context;
+    try {
+      context = await launchChromiumContext(chromium, dir, {
+        ...launchOpts,
+        ...contextOpts,
+        args: [...(launchOpts.args ?? []), '--app=data:text/html,<!doctype html><title>display</title>'],
+      });
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+    const page = context.pages()[0] ?? await context.newPage();
+    return {
+      context,
+      page,
+      close: async () => {
+        await context.close().catch(() => {});
+        fs.rmSync(dir, { recursive: true, force: true });
+      },
+    };
+  }
+  const context = await browser.newContext(contextOpts);
+  const page = await context.newPage();
+  return { context, page, close: () => context.close() };
+}
+
+/**
+ * Make the app's own page fill its screen, after it has loaded: fallback when
+ * `placeWindow`'s CDP fullscreen did not fill the screen (returns null when it
+ * already does, or a problem string if `requestFullscreen()` also falls short).
  */
 export async function fillScreen(context, page, opts) {
   if (opts.display !== 'native') return null;

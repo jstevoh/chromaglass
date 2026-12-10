@@ -1124,6 +1124,19 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       all leave a maximised 1512×771 pt window (Playwright's Chromium is never the frontmost app). Rows
       say so ("window not fullscreen"); 78% of the screen's pixels. Try an app-mode window (no tab
       strip or address bar) or activating the browser first, then retake the Retina rows.
+      **Partly shipped (2026-12-10):** measured on macOS that activating the main Chromium process
+      (`NSRunningApplication.activate()`) still left a tabbed window at `top: 88`, `1920×992` under
+      both CDP `windowState: 'fullscreen'` and `requestFullscreen()`, and a `popup` window still kept
+      a 35 pt bar (`1920×1045`), whereas an app-mode window (`--app=data:text/html,...`) via
+      `launchChromiumContext` (`scripts/chromium.mjs`) + `openDisplayPage` (`scripts/display.mjs`,
+      used by `scripts/framecost.mjs` and `scripts/jitter.mjs` on `--display native` headed runs)
+      enters true fullscreen (`left: 0, top: 0, 1920×1080` on `28E850`) and stays borderless after
+      navigating to the app's origin. Verified on `28E850` (`1920×1080` pt at 2x = `3840×2160` px,
+      `59.9 Hz`): `framecost --display native` went from `window 1920×992 pt; canvas 3840×1984`
+      (`window not fullscreen`) to `canvas 3840×2160` at `x:0, y:0` with no `problems`, and
+      `jitter --display native` also ran `1920×1080` pt (`3840×2160` px twin) with no window problem.
+      **Open:** retake the Retina rows on the owner's MBP built-in XDR panel (`3024×1964` at 2x,
+      120 Hz; not attached to this Mac).
     - **47p-7c-2q-d** (`V1`, harness) The jitter run at 2x: the twin control was not clean (8.1
       hitches/min, clock 6.4%; at 1x on the Air 0), and Lava's and the Clock's takes came out
       1512×771 against 3024×1542 controls (the app draws them at 1x). Size the twin to each look's

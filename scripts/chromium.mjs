@@ -166,12 +166,7 @@ export const BASE_ARGS = [
   ...SOFTWARE_WEBGPU,
 ];
 
-/**
- * Launch it. `args` are added to the base set; `present` asks for the
- * headed launch above when it applies; anything else in `opts` is passed
- * through.
- */
-export async function launchChromium(chromium, { args = [], present = false, ...opts } = {}) {
+async function prepareLaunch({ args = [], present = false, ...opts } = {}) {
   await untilMacDeployDone();
   await ensureFilmLock();
   const executablePath = chromiumPath();
@@ -179,12 +174,31 @@ export async function launchChromium(chromium, { args = [], present = false, ...
   const display = PRESENTS && (present || !!process.env.PW_PRESENT) ? await virtualDisplay() : null;
   presented = !!display;
   const headed = display ? { headless: false, env: { ...process.env, ...opts.env, DISPLAY: display } } : {};
-  return chromium.launch({
+  return {
     ...(executablePath ? { executablePath } : {}),
     args: [...BASE_ARGS, ...(display ? HEADED_ARGS : []), ...args],
     ...opts,
     ...headed,
-  });
+  };
+}
+
+/**
+ * Launch it. `args` are added to the base set; `present` asks for the
+ * headed launch above when it applies; anything else in `opts` is passed
+ * through.
+ */
+export async function launchChromium(chromium, opts = {}) {
+  return chromium.launch(await prepareLaunch(opts));
+}
+
+/**
+ * Launch a persistent context (`userDataDir`), sharing the same GPU, virtual
+ * display and film-lock setup. Used for `--app=...` native display windows
+ * where Playwright's `chromium.launch` + `newContext()` cannot drop the tab
+ * strip and address bar.
+ */
+export async function launchChromiumContext(chromium, userDataDir, opts = {}) {
+  return chromium.launchPersistentContext(userDataDir, await prepareLaunch(opts));
 }
 
 let presented = false;
