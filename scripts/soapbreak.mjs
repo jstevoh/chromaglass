@@ -220,8 +220,12 @@ try {
         laid += added;
       }
       const pre = await soapTotal();
-      // The measured drop, on a spot of dye, as soap.mjs lays it; 2 s of the plate.
-      await page.evaluate(() => { lab.dye(0.5, 0.5, 0.3, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
+      // The measured drop with its own colour, r 0.06, as soap.mjs lays it; 2 s of the plate.
+      // Until PLAN 19ak-48 it landed in a pool of colour r 0.3, as soap.mjs line 3 did, and both
+      // moved together with the owner's choice of dissolved colour (34a-9e, #1414, 2026-12-10): a
+      // drop into an even pool of dissolved colour opens no hole on clean water either (1.7% here),
+      // so the pool could no longer tell a burst from none. The bars are as they were.
+      await page.evaluate(() => { lab.dye(0.5, 0.5, 0.06, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
       const before = await inner();
       await page.evaluate((dial) => lab.step(20, { surfactantFlow: 1, magnetSeconds: 0.1, soapBreakdown: dial }), dial);
       return { burst: 1 - (await inner()) / before, kept: pre / Math.max(laid, 1e-12), laid };

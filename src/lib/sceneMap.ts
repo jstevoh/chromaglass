@@ -260,6 +260,9 @@ function liveValue(
     can take them in the impact.
   */
   if (m.masters && m.masters.length > 0 && !(gated(m) && isHandCord(m))) out.impact *= masterGain(m, ctx.masters);
+  // Bass Boost on a cord on the kick, where the masters go and for their reason (areaCords.ts kickBoost, PLAN 19ak-48).
+  // Nothing made here: the fold reads every cord every frame (`npm run eargc`).
+  if (m.feature === 'kickHit' && sourceOf(m) === 'hits' && ctx.bassBoost !== undefined && !(gated(m) && isHandCord(m))) out.impact *= bassBoostGain(ctx.bassBoost);
   return true;
 }
 

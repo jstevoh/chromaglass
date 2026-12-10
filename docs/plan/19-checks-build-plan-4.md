@@ -473,3 +473,31 @@ What keeps it there is 19ap-1.
   swirl 0.189). **c** (lesson, for AG briefs) a brief that changes a carry must name
   `npm run gridiso` and `npm run smear`: AG PR CI runs no lab checks, so #1411 merged with
   this line red in its own commit message.
+- **19ak-48. Main's new reds from the soap and beat PRs (#1414, #1399/#1423)** (plan run 12-10
+  1:17 PM; Checks run 48617939968 on d88b539). **Shipped**: ~~**a**~~ lab15 `soapbreak` "a drop
+  still bursts with the dial up": 1.6% at the top, 0.0% at 0, **1.7% on clean water**. The
+  measured drop landed in a pool of colour r 0.3, as `npm run soap` line 3 did until #1414 (the
+  owner's card, 12-10: dissolved colour, so a drop into an even pool opens no hole); #1414 moved
+  soap.mjs to the drop's own colour r 0.06 and not this copy. Moved the same way, bars kept: top
+  35.9%, 0 -0.0%, clean 44.4%, kept 100.00%, 4/4. **b** (open, the owner's card) Mac plate
+  `physics` "soap drives the dye away" 418 → 415 under the bar 0.6 (the cloud lab reads the
+  same 418 → 415): the same pool r 0.35. Moved to the drop's own colour alone it still reads red,
+  0.730 of the colour left inside r 0.06 after 90 steps (0.620 after 180; inside r 0.05, as
+  soap.mjs reads, 0.610 and 0.502): dissolved colour moves only by the exchange over the gap, so
+  a burst clears less of its own colour than it cleared of a surface pool. Which reading and bar
+  the line keeps is the owner's (a card, 12-10). ~~**c**~~ Mac open `bassboost` "the press reads kickHit": since 57-1 the seven silent looks
+  (PRESS_ONLY, Classic) squeeze on the kick, a 'hits' cord, and Bass Boost reached only 'sound'
+  cords on the bass, so on those looks the slider did nothing to the press. Bass Boost is now a
+  gain on kick-hit hands after their gate, as the masters are (areaCords.ts `kickBoost`,
+  musicCords.ts `setMasters`, sceneMap.ts for a kick cord the fold plays); 1x is today's hand to
+  the bit. The line reads every look's press (a level on its route, or the squeeze on the kick
+  for PRESS_ONLY), and a new line plays Classic's own squeeze on AreaHands: 15.90, 31.80, 47.70
+  at 1x, 2x, 3x on the same 4 kicks; 11/11. **d** (open, code) browser4 `submits` 46n "add
+  liquid drop 2, add mix 1 over 23 frames": NOT #1423. The same red on 8c55b67 (before #1414 and
+  #1423), green on 9acc867 and on a cloud rerun of d88b539: since 57-1 Classic pours a liquid
+  bottle on the kick (pulse, bloom), and `addLiquidDrop`/`addMix` each submit their own command
+  buffer, so a counted frame that holds a kick submits 2 to 4 more. The fix is the code's: a
+  frame's liquid pours ride one submit (they share named arg buffers, `core.ts` arg, so they need
+  records of their own like `applySplats`), not a wider list in the check. **e** (owed, no id
+  before) lab13 `bubbleround` worst 15.6 > 15 (the halo 22.6 < 25) and Mac fifth `grating`
+  worst channel 88.7% against < 75%: red with no item.

@@ -53,12 +53,12 @@ const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
 const out = 'node_modules/.cache/bassboost-lib.mjs';
 await build({
   stdin: {
-    contents: `export * from './src/lib/squish.ts'; export { cordReading } from './src/lib/sceneMap.ts'; export { PRESETS } from './src/presets.ts'; export { songAudioTrack } from './src/lib/songTrack.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { renderBand } from './scripts/band.mjs';`,
+    contents: `export * from './src/lib/squish.ts'; export { cordReading } from './src/lib/sceneMap.ts'; export { AreaHands, plateArea } from './src/lib/areaCords.ts'; export { setMasters } from './src/lib/musicCords.ts'; export { PRESS_ONLY } from './src/presetsBeat.ts'; export { PRESETS } from './src/presets.ts'; export { songAudioTrack } from './src/lib/songTrack.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { renderBand } from './scripts/band.mjs';`,
     resolveDir: '.', loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BassPress, bassPressDepth, bassPressFor, bassPressLevel, bassBoostGain, bassRouteValue, BASS_PRESS, songAudioTrack, setShowSeed, renderBand, cordReading, PRESETS } = await import(`../${out}`);
+const { BassPress, bassPressDepth, bassPressFor, bassPressLevel, bassBoostGain, bassRouteValue, BASS_PRESS, songAudioTrack, setShowSeed, renderBand, cordReading, PRESETS, AreaHands, plateArea, setMasters, PRESS_ONLY } = await import(`../${out}`);
 setShowSeed(7);
 
 const SR = 48000, FPS = 30, IMPACT = 0.55;
@@ -125,14 +125,59 @@ check('the kick detector hears the same kicks at every setting', rows[1].kicks >
   const read = (bass, boost) => cordReading({ sound: { bass: bass * (boost ?? 1), mid: 0, treble: 0, volume: 50, energy: 0.3, timbre: 0, complexity: 0 }, shape: null, room: null, film: null,
     roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, bassBoost: boost }, { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.5 }, 0);
   const one = read(60, 1), two = read(60, 2), three = read(60, 3);
-  const press = (PRESETS.find(p => p.id === 'classic').settings.sceneMappings ?? []).find(m => m.role === 'press');
+  /*
+    Every built-in look's press: since PLAN 57-12 (#1423) a look that pours
+    with the music presses on the bass's level, and the seven once-silent looks
+    (presetsBeat.ts PRESS_ONLY, Classic among them) squeeze on the kick
+    (`kickSqueeze`, a 'hits' cord on kickHit). Until PLAN 19ak-48 this line
+    asked that Classic's press read the bass, which held before 57-1; the
+    squeeze reads the kick, and is held to the boost by the next line.
+  */
+  const presses = PRESETS.map((p) => [p.id, (p.settings.sceneMappings ?? []).find(m => m.role === 'press')]).filter(([, m]) => m);
+  // A look's press follows its own route (the bass on most, the mids or the treble on some: musicCords.ts levelPress).
+  const wrong = presses.filter(([id, m]) => (PRESS_ONLY[id] !== undefined ? !(m.source === 'hits' && m.feature === 'kickHit') : m.source !== 'sound'));
+  const onBass = presses.filter(([, m]) => m.source === 'sound' && m.feature === 'bass').length, onKick = presses.filter(([, m]) => m.feature === 'kickHit').length;
   // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d,
   // its fields written each frame since 50c-7d-1.
   const src = frameLoopSource();
-  check('a cord on the bass takes Bass Boost as a gain: its level unpinned at 2x and 3x, its impact the boost; the loop hands the bay the slider',
+  check('a cord on the bass takes Bass Boost as a gain: its level unpinned at 2x and 3x, its impact the boost; the loop hands the bay the slider; every look\'s press follows its route\'s level, the silent looks\' squeezes on the kick',
     Math.abs(two / one - 2) < 1e-9 && Math.abs(three / one - 3) < 1e-9 && read(60, undefined) === 0.6
-      && press?.feature === 'bass' && src.includes('patchCtx.bassBoost = settingsRef.current.bassBoost;'),
-    `${f2(one)}, ${f2(two)}, ${f2(three)} at 1x, 2x, 3x; the press reads ${press?.feature}`);
+      && onBass > 0 && onKick === Object.keys(PRESS_ONLY).filter((id) => presses.some(([p]) => p === id)).length && onKick > 0 && wrong.length === 0
+      && src.includes('patchCtx.bassBoost = settingsRef.current.bassBoost;'),
+    `${f2(one)}, ${f2(two)}, ${f2(three)} at 1x, 2x, 3x; presses on a level ${presses.length - onKick} (on the bass ${onBass}), on the kick ${onKick}${wrong.length ? `; wrong: ${wrong.map(([id, m]) => `${id} ${m.source}/${m.feature}`).join(', ')}` : ''}`);
+}
+
+/*
+  The silent looks' squeeze takes the boost (PLAN 19ak-48). Classic's own
+  press cord, played by the real hands (lib/areaCords.ts AreaHands, as
+  engine/frame/stepMusic.ts plays it) over the same two seconds of kicks at
+  each slider, with the masters the frame loop writes (musicCords.ts
+  setMasters): what passes the gate is 2x and 3x of 1x, and the gate opens
+  on the same kicks at every setting (a gain on the hand, not a retune of
+  the ear). Control: at 1x it is the hand it was, the boost taken out of the
+  masters altogether.
+*/
+{
+  const squeeze = (PRESETS.find(p => p.id === 'classic').settings.sceneMappings ?? []).find(m => m.role === 'press');
+  const DT = 1 / 60, plate = plateArea(3);
+  // A kick every half second, its hit at 0.9 for two steps, the hits' own shape.
+  const kickAt = (k) => (k % 30 < 2 ? 0.9 : 0);
+  const play = (gains) => {
+    const hands = new AreaHands(); let sum = 0, opens = 0, was = 0;
+    for (let k = 0; k < 120; k++) {
+      const acts = hands.step([squeeze], null, () => kickAt(k), DT, plate, gains);
+      const a = acts.find((x) => x.cord === squeeze)?.amount ?? 0;
+      sum += a; if (a > 0 && was === 0) opens++; was = a;
+    }
+    return { sum, opens };
+  };
+  const at = (b) => play(setMasters({}, { audioImpact: 0.45, kickBloom: 1, bassBoost: b }, null));
+  const [s1, s2, s3] = [at(1), at(2), at(3)];
+  const bare = play(((g) => { delete g.bassBoost; return g; })(setMasters({}, { audioImpact: 0.45, kickBloom: 1 }, null)));
+  check('the silent looks\' kick squeeze takes Bass Boost as a gain on what passes its gate: Classic\'s press 2x and 3x of 1x, opening on the same kicks',
+    squeeze?.source === 'hits' && squeeze?.feature === 'kickHit' && s1.sum > 0 && Math.abs(s2.sum / s1.sum - 2) < 1e-9 && Math.abs(s3.sum / s1.sum - 3) < 1e-9
+      && s1.opens >= 3 && s2.opens === s1.opens && s3.opens === s1.opens && bare.sum === s1.sum,
+    `pressed ${f2(s1.sum)}, ${f2(s2.sum)}, ${f2(s3.sum)} at 1x, 2x, 3x over ${s1.opens}, ${s2.opens}, ${s3.opens} kicks; 1x without the boost ${f2(bare.sum)}`);
 }
 
 // ── The plate, in the lab ─────────────────────────────────────────────
