@@ -479,18 +479,50 @@ fn mx(t: texture_2d<f32>, p: vec2i, n: i32) -> vec4f { return textureLoad(t, cla
 // The corner's transverse share of the donor d (ACROSS in wgsl/fluid/carry.ts, PLAN 18a-8).
 fn acrossPair(t: texture_2d<f32>, d: vec2i, side: vec2i, n: i32) -> vec4f {
   let ct = clamp(dot(textureLoad(vel, d, 0).xy, vec2f(side)) * A.b.y * sub[0] * f32(n), -0.45, 0.45);
-  let up = select(mx(t, d + side, n) - mx(t, d, n), mx(t, d, n) - mx(t, d - side, n), ct >= 0.0);
-  return 0.5 * ct * up;
+  let dl = mx(t, d, n) - mx(t, d - side, n);
+  let dr = mx(t, d + side, n) - mx(t, d, n);
+  return 0.5 * ct * mm(dl, dr);
 }
-// bodyAdvect's flux, upwind and limited, for a face whose Courant number is c.
+// bodyAdvect's flux, upwind and PPM-limited, for a face whose Courant number is c.
+fn ppm(t: texture_2d<f32>, d: vec2i, e: vec2i, qm1: vec4f, q0: vec4f, qp1: vec4f, s: vec4f, dir: f32, cAbs: f32, n: i32) -> vec4f {
+  if (all(s == vec4f(0.0))) { return vec4f(0.0); }
+  let qm2 = mx(t, d - 2 * e, n);
+  let qp2 = mx(t, d + 2 * e, n);
+  let sm1 = mm(qm1 - qm2, q0 - qm1);
+  let sp1 = mm(qp1 - q0, qp2 - qp1);
+  var qL = 0.5 * (qm1 + q0) - (1.0 / 6.0) * (s - sm1);
+  var qR = 0.5 * (q0 + qp1) - (1.0 / 6.0) * (sp1 - s);
+  var dq = qR - qL;
+  var q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let dq2 = dq * dq;
+  let overL = dq * q6 > dq2;
+  let overR = !overL & (-dq * q6 > dq2);
+  qL = select(qL, 3.0 * q0 - 2.0 * qR, overL);
+  qR = select(qR, 3.0 * q0 - 2.0 * qL, overR);
+  dq = qR - qL;
+  q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let eff = dq + dir * ((2.0 * cAbs - 1.0) / 3.0) * q6;
+  let mono = ((qR - q0) * (q0 - qL) > vec4f(0.0)) & (s != vec4f(0.0));
+  return select(vec4f(0.0), eff, mono);
+}
 fn flux(t: texture_2d<f32>, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let b = a + e;
   let side = vec2i(e.y, e.x);
   if (c >= 0.0) {
-    let s = mm(mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+    var sp: vec4f;
+    {
+      let s = mm(mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+      sp = ppm(t, a, e, mx(t, a - e, n), mx(t, a, n), mx(t, b, n), s, 1.0, c, n);
+    }
+    let s = sp;
     return c * (mx(t, a, n) + 0.5 * (1.0 - c) * s - acrossPair(t, a, side, n));
   }
-  let s = mm(mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+  var sp: vec4f;
+  {
+    let s = mm(mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+    sp = ppm(t, b, e, mx(t, a, n), mx(t, b, n), mx(t, b + e, n), s, -1.0, -c, n);
+  }
+  let s = sp;
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s - acrossPair(t, b, side, n));
 }
 // A face's flux held to its donor's share, o its donor's outShare (HELD_WGSL in wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
@@ -607,12 +639,15 @@ const MC_SLOPE = `fn mm(a: vec4f, b: vec4f) -> vec4f {
   let l = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
   return select(vec4f(0.0), sign(a) * l, a * b > vec4f(0.0));
 }`;
-if (KERNELS.bodyAdvect.split(MC_SLOPE).length !== 2) throw new Error('bodyAdvect cannot take the oil\'s limiter: its slope moved');
-KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect.replace(MC_SLOPE, `fn sb1(a: f32, b: f32) -> f32 {
+const PPM_BODY = /fn ppm\([^)]*\) -> vec4f \{[^]*?\n\}/;
+if (KERNELS.bodyAdvect.split(MC_SLOPE).length !== 2 || !PPM_BODY.test(KERNELS.bodyAdvect)) throw new Error('bodyAdvect cannot take the oil\'s limiter: its slope moved');
+KERNELS.bodyAdvectSharp = KERNELS.bodyAdvect
+  .replace(MC_SLOPE, `fn sb1(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
   return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
 }
-fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`);
+fn mm(a: vec4f, b: vec4f) -> vec4f { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }`)
+  .replace(PPM_BODY, 'fn ppm(d: vec2i, e: vec2i, qm1: vec4f, q0: vec4f, qp1: vec4f, s: vec4f, dir: f32, cAbs: f32, n: i32) -> vec4f { return s; }');
 KERNELS.bodyAdvectSharpSub = heldOutflow(prebuiltFaces(thinFaced(substepped('bodyAdvectSharp'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub'), 'bodyAdvectSharpSub');
 /*
   And taking the air (PLAN 38w-32): the oil's colour with a bubble on the

@@ -85,6 +85,28 @@ fn mm(t: i32, a: vec4f, b: vec4f) -> vec4f {
   if (t == 1) { return vec4f(sb1(a.x, b.x), sb1(a.y, b.y), sb1(a.z, b.z), sb1(a.w, b.w)); }
   return mcSlope(a, b);
 }
+// Third-order PPM for water's dye share (t == 0); oil's share (t == 1) keeps superbee to match mixAdvect.
+fn ppm(t: i32, d: vec2i, e: vec2i, qm1: vec4f, q0: vec4f, qp1: vec4f, s: vec4f, dir: f32, cAbs: f32, n: i32) -> vec4f {
+  if (t == 1 || all(s == vec4f(0.0))) { return s; }
+  let qm2 = mx(t, d - 2 * e, n);
+  let qp2 = mx(t, d + 2 * e, n);
+  let sm1 = mm(t, qm1 - qm2, q0 - qm1);
+  let sp1 = mm(t, qp1 - q0, qp2 - qp1);
+  var qL = 0.5 * (qm1 + q0) - (1.0 / 6.0) * (s - sm1);
+  var qR = 0.5 * (q0 + qp1) - (1.0 / 6.0) * (sp1 - s);
+  var dq = qR - qL;
+  var q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let dq2 = dq * dq;
+  let overL = dq * q6 > dq2;
+  let overR = !overL & (-dq * q6 > dq2);
+  qL = select(qL, 3.0 * q0 - 2.0 * qR, overL);
+  qR = select(qR, 3.0 * q0 - 2.0 * qL, overR);
+  dq = qR - qL;
+  q6 = 6.0 * (q0 - 0.5 * (qL + qR));
+  let eff = dq + dir * ((2.0 * cAbs - 1.0) / 3.0) * q6;
+  let mono = ((qR - q0) * (q0 - qL) > vec4f(0.0)) & (s != vec4f(0.0));
+  return select(vec4f(0.0), eff, mono);
+}
 `;
 }
 
@@ -140,8 +162,9 @@ ${shares(first)}
 fn acrossOf(t: i32, d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
   if (t == 1) { return vec4f(0.0); }
   let ct = clamp(dot(textureLoad(vel, d, 0).xy, vec2f(side)) * k, -0.45, 0.45);
-  let up = select(mx(0, d + side, n) - mx(0, d, n), mx(0, d, n) - mx(0, d - side, n), ct >= 0.0);
-  return 0.5 * ct * up;
+  let dl = mx(0, d, n) - mx(0, d - side, n);
+  let dr = mx(0, d + side, n) - mx(0, d, n);
+  return 0.5 * ct * mcSlope(dl, dr);
 }
 // The share of a cell crossing the face a → a + e this substep, as the single carries reckon it; nothing through the grid's wall.
 fn courant(a: vec2i, e: vec2i, n: i32) -> f32 {
@@ -156,10 +179,20 @@ fn flux(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let side = vec2i(e.y, e.x);
   let k = A.b.y * sub[0] * f32(n);
   if (c >= 0.0) {
-    let s = mm(t, mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+    var sp: vec4f;
+    {
+      let s = mm(t, mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+      sp = ppm(t, a, e, mx(t, a - e, n), mx(t, a, n), mx(t, b, n), s, 1.0, c, n);
+    }
+    let s = sp;
     return c * (mx(t, a, n) + 0.5 * (1.0 - c) * s - acrossOf(t, a, side, k, n));
   }
-  let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+  var sp: vec4f;
+  {
+    let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+    sp = ppm(t, b, e, mx(t, a, n), mx(t, b, n), mx(t, b + e, n), s, -1.0, -c, n);
+  }
+  let s = sp;
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s - acrossOf(t, b, side, k, n));
 }
 ${CARRIED_HELD}
@@ -215,10 +248,20 @@ fn courant(a: vec2i, e: vec2i, n: i32) -> f32 {
 fn flux(t: i32, a: vec2i, e: vec2i, c: f32, n: i32) -> vec4f {
   let b = a + e;
   if (c >= 0.0) {
-    let s = mm(t, mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+    var sp: vec4f;
+    {
+      let s = mm(t, mx(t, a, n) - mx(t, a - e, n), mx(t, b, n) - mx(t, a, n));
+      sp = ppm(t, a, e, mx(t, a - e, n), mx(t, a, n), mx(t, b, n), s, 1.0, c, n);
+    }
+    let s = sp;
     return c * (mx(t, a, n) + 0.5 * (1.0 - c) * s);
   }
-  let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+  var sp: vec4f;
+  {
+    let s = mm(t, mx(t, b, n) - mx(t, a, n), mx(t, b + e, n) - mx(t, b, n));
+    sp = ppm(t, b, e, mx(t, a, n), mx(t, b, n), mx(t, b + e, n), s, -1.0, -c, n);
+  }
+  let s = sp;
   return c * (mx(t, b, n) - 0.5 * (1.0 + c) * s);
 }
 ${carriedHeld(HELD_KEPT)}
