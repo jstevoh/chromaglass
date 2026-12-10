@@ -6,10 +6,10 @@
  * song, Cyberpunk Neon going flat magenta inside a minute).
  *
  *   node scripts/floodprobe.mjs --look splodascope --song ~/x.wav --secs 200 \
- *     [--sim 384] [--seed 1] [--patch '{"heatDecay":0.9}'] [--silent] [--out dir]
+ *     [--sim 384] [--seed 1] [--patch '{"heatDecay":0.9}'] [--silent] [--size 640x360] [--out dir]
  *
  * It renders the song (looped and cut to --secs) as the site's films are rendered
- * (window.chromaglassRender, 640 × 360 here, 30 fps) and, while it renders,
+ * (window.chromaglassRender, 640 × 360 unless --size says, 30 fps) and, while it renders,
  * reads the plate every two seconds of the film's clock: each layer's mean
  * dye and colour (the solver's own readback), and from the same readback
  * the dye and the temperature (the velocity's z) in the dish's middle and
@@ -33,7 +33,7 @@ const LOOK = arg('look', 'splodascope'), SONG = arg('song'), SECS = Number(arg('
 const SIM = arg('sim'), SEED = Number(arg('seed', 1)), PATCH = JSON.parse(arg('patch', '{}'));
 const SILENT = process.argv.includes('--silent');
 const OUT = path.resolve(arg('out', `scratch/floodprobe/${LOOK}${SILENT ? '-silent' : ''}`));
-const W = 640, H = 360, FPS = 30;
+const [W, H] = (arg('size', '640x360')).split('x').map(Number), FPS = 30;
 const PORT = port(4363, 'FLOODPROBE_PORT');
 const DIST = path.resolve('dist-floodprobe');
 if (!SONG && !SILENT) { console.error('floodprobe: --song <file> or --silent'); process.exit(2); }
