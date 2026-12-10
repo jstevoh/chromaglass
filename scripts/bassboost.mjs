@@ -118,14 +118,16 @@ check('the kick detector hears the same kicks at every setting', rows[1].kicks >
   (bassRouteValue) and the boost laid on its master (bassBoostGain), and the
   frame loop hands the bay the slider. Played here on the real cordReading:
   at 2x and 3x the reading of a bass of 85 is what it is at 1x (not pinned),
-  and the cord's impact is 2x and 3x; and the classic look's press cord reads
-  the bass.
+  and the cord's impact is 2x and 3x; and a look's press cord reads the bass.
+  Galaxy's, since PLAN 57-2 gave Classic the squeeze on the kick (a hit, which
+  Bass Boost does not reach) and 57-12 put every other look's press back on
+  its route's level: Galaxy's route is the bass.
 */
 {
   const read = (bass, boost) => cordReading({ sound: { bass: bass * (boost ?? 1), mid: 0, treble: 0, volume: 50, energy: 0.3, timbre: 0, complexity: 0 }, shape: null, room: null, film: null,
     roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, bassBoost: boost }, { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.5 }, 0);
   const one = read(60, 1), two = read(60, 2), three = read(60, 3);
-  const press = (PRESETS.find(p => p.id === 'classic').settings.sceneMappings ?? []).find(m => m.role === 'press');
+  const press = (PRESETS.find(p => p.id === 'galaxy').settings.sceneMappings ?? []).find(m => m.role === 'press');
   // The frame loop, wherever it lives: the patch context is built in src/engine/frame/fold.ts since PLAN 50c-7d,
   // its fields written each frame since 50c-7d-1.
   const src = frameLoopSource();
