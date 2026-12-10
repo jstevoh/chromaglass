@@ -4327,6 +4327,18 @@
       ]
     },
     {
+      "name": "A dye that thickens never lets light back in",
+      "shard": "lab27",
+      "run": "npm run densedye",
+      "timeout": 10,
+      "why": [
+        "PLAN 18l-2 (scripts/densedye.mjs): the plate's packed dye was 8 bits capped at an",
+        "absorbance of 8, so a cobalt laid at 5, 10 and 20 units drew brighter blue (65, 68, 68)",
+        "as it thickened. Half floats (#1375) hold it: no channel brightens from 2.5 units up,",
+        "with each amount below the old cap darker than the last as the control."
+      ]
+    },
+    {
       "name": "The comet's pull keeps the dish's dye",
       "shard": "lab27",
       "run": "npm run rimstir -- --part=comet",

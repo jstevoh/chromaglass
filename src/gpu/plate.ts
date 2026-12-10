@@ -22,7 +22,7 @@ import { UniformPack } from './uniforms';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
 import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
-import { PACK_KERNELS, PACKED_VEL_FORMAT, OIL_PACK_WORDS } from './wgsl/pack';
+import { PACK_KERNELS, PACKED_DYE_FORMAT, PACKED_VEL_FORMAT, OIL_PACK_WORDS } from './wgsl/pack';
 import { FerroDrop } from './ferroDrop';
 import { groupOf, viewOf } from './groupCache';
 import { DROP_KERNELS, GAP_LC } from './wgsl/ferroDrop';
@@ -542,7 +542,7 @@ export class WebGPUPlate {
     }));
     return {
       size,
-      dye: tex('packed dye', 'rgba8unorm', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING),
+      dye: tex('packed dye', PACKED_DYE_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING),
       vel: tex('packed velocity', PACKED_VEL_FORMAT, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),
       // COPY_SRC so npm run derive can read where the slopes were found.
       derived: tex('derived', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC),

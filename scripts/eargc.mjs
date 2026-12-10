@@ -701,6 +701,92 @@ if (!gc) {
         `${twice} of ${follows} following drops twice the other's, ${offMiddle} of the other off the middle, ${moved} moved by wander, ${shifted} a bottle along (family of ${fam}, ${wrongColour} wrong); ${hits} hits, ${aSlugs} drops against ${bSlugs}, ${few} hits short`);
     }
   }
+  /*
+    The fold (PLAN 50c-7d-1): `makeFold` (src/engine/frame/fold.ts) runs
+    once a frame, before anything is stepped, sixty to a hundred and twenty
+    times a second. It built the patch bay's context, its `notes` and their
+    arrow as literals in the frame's body, three objects a frame; they are
+    made once and the context's fields written each frame. The line is the
+    fold bundled as the app builds it, with the real patch bay on Poster's
+    cords, a real sound learn, back look and LFOs, and plain stand-ins for
+    the refs the component hands it, on the live show's path (`rendering`
+    null: the ear asked, the faders' ride laid).
+
+    What it holds, measured here 2026-12-09, warm, least of three windows,
+    on Poster and Classic: 432 to 465 B a frame on main's fold before
+    50c-7d-1 (four readings), 224 to 288 after (eight), moving in steps of
+    32 B by what V8 inlined. What is left is the patch bay's own `fold` (a
+    stub bay in its place reads 38 B): a plan item of its own (50c-7d-2).
+    Barred at 320, between the worst run of the new and the best of the
+    old; main's fold run under this line fails it on bytes and on its 600
+    contexts.
+
+    The controls: the fold did its work in the window (the ear asked every
+    frame and every reading new), the context handed out is one object
+    across frames and carries the frame's own sound when it is handed out
+    (a context written once and left would pass the first and fail this),
+    and its one `notes` reads the voices as they are when it is called, not
+    when it was made.
+  */
+  {
+    const out = join(tmpdir(), `eargc-fold-${process.pid}.mjs`);
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    await build({
+      stdin: {
+        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { PatchBay } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
+        resolveDir: root, loader: 'ts',
+      },
+      bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+    });
+    const { makeFold, PatchBay, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
+    const N = 600;
+    // The sounds, made before any window, each a new object as the ear hands back.
+    const sounds = Array.from({ length: N }, (_, i) => ({ bass: 0.55 + 0.3 * Math.sin(i / 9), mid: 0.45, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0, features: {} }));
+    const quiet = { slots: [], lastChannel: -1, lastVelocity: [] };
+    const make = (id) => {
+      const settings = { ...PRESETS.find((p) => p.id === id).settings };
+      const at = { i: 0 };
+      const refs = {
+        sceneRef: { current: null }, filmSenseRef: { current: null }, backLookRef: { current: new BackLook() },
+        platesScratchRef: { current: [null, null, null] }, modRef: { current: new Modulators() }, patchRef: { current: new PatchBay(settings) },
+        cordMastersRef: { current: {} }, audioDataRef: { current: null }, liveHeard: () => sounds[at.i],
+        hearingRef: { current: { frames: 0, fresh: 0, ownFrame: 0, last: null } }, ridingRef: { current: { frames: 0, laid: 0, drawn: settings } },
+        plateTsRef: { current: null }, settingsPropRef: { current: settings }, settingsRef: { current: settings }, rideRef: { current: undefined },
+        tempoMulRef: { current: 1 }, soundLearnRef: { current: new SoundLearn() }, hitSourceRef: { current: null }, noteVoicesRef: { current: quiet },
+        soundBindingsRef: { current: undefined },
+      };
+      const fold = makeFold(refs);
+      const play = () => { for (at.i = 0; at.i < N; at.i++) fold(null); };
+      return { fold, play, refs, at };
+    };
+    const FOLD_BAR = 320;
+    for (const id of ['poster-1969', 'classic']) {
+      for (let k = 0; k < 60; k++) make(id).play();
+      let ran = 0, fresh = 0;
+      const r = await leastOf3(async () => {
+        const m = make(id);
+        for (let k = 0; k < 10; k++) m.play();
+        const h = m.refs.hearingRef.current, f0 = h.frames, n0 = h.fresh;
+        const w = await kbPerFrame([0], m.play);
+        ran = h.frames - f0; fresh = h.fresh - n0;
+        return w;
+      });
+      const b = r.kb * 1024 / N;
+      // One context across frames, holding each frame's own sound as it is handed out.
+      const m = make(id);
+      const ctxs = new Set(), notes = new Set();
+      let own = 0;
+      for (m.at.i = 0; m.at.i < N; m.at.i++) { const c = m.fold(null).patchCtx; ctxs.add(c); notes.add(c.notes); if (c.sound === sounds[m.at.i]) own++; }
+      const c = m.fold(null).patchCtx;
+      const before = c.notes.value('held');
+      m.refs.noteVoicesRef.current = { slots: [{ active: true, off: -1, on: 1, velocity: 0.8 }], lastChannel: 0, lastVelocity: [0.8] };
+      const after = c.notes.value('held');
+      m.refs.noteVoicesRef.current = quiet;
+      check(`50c-7d-1: the fold makes under ${FOLD_BAR} B a frame on ${id === 'classic' ? 'Classic' : 'Poster'} (432 to 465 before 50c-7d-1), one patch context across ${N} frames carrying each frame's sound, its notes reading the voices when asked`,
+        r.during === 0 && b < FOLD_BAR && ran === N && fresh === N && ctxs.size === 1 && notes.size === 1 && own === N && before === 0 && after === 1,
+        `${b.toFixed(0)} B a frame, ${r.during} collections; ear asked ${ran}, ${fresh} new; ${ctxs.size} context(s), ${notes.size} notes, ${own} of ${N} with their frame's sound; held ${before} → ${after}`);
+    }
+  }
 }
 
 const failed = checks.filter((c) => !c.ok);

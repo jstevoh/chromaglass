@@ -207,7 +207,9 @@ until it is measured) the same engine runs on the page and each message is a cal
   room, film, sound, LFOs, hits, note voices, sound learn and the back plate's look into
   each plate's settings; the cords' masters are set on the folded ones. Returns
   `currentAudioData`, `patch`, `patchCtx`, `patchNow`, `currentSettings` in one object it
-  refills each frame. The reading is typed `PatchContext['sound']` (the engine may not
+  refills each frame; `patchCtx` and its `notes` are made once too and the context's
+  fields written each frame (50c-7d-1), so the same object comes back every frame and
+  holds only that frame's values. The reading is typed `PatchContext['sound']` (the engine may not
   import hooks/). 10 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was

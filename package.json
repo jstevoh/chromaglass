@@ -320,6 +320,7 @@
     "ringlight": "node scripts/ringlight.mjs",
     "backfoam": "node scripts/backfoam.mjs",
     "finite": "node scripts/finite.mjs",
+    "densedye": "node scripts/densedye.mjs",
     "derive": "node scripts/derive.mjs",
     "rimshadow": "node scripts/rimshadow.mjs",
     "surface": "node scripts/surface.mjs",
