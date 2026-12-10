@@ -167,8 +167,6 @@ export const BASE_ARGS = [
 ];
 
 async function prepareLaunch({ args = [], present = false, ...opts } = {}) {
-  await untilMacDeployDone();
-  await ensureFilmLock();
   const executablePath = chromiumPath();
   // Headed wins over a harness's own `headless: true`: it asked to present.
   const display = PRESENTS && (present || !!process.env.PW_PRESENT) ? await virtualDisplay() : null;
@@ -188,6 +186,8 @@ async function prepareLaunch({ args = [], present = false, ...opts } = {}) {
  * through.
  */
 export async function launchChromium(chromium, opts = {}) {
+  await untilMacDeployDone();
+  await ensureFilmLock();
   return chromium.launch(await prepareLaunch(opts));
 }
 
@@ -198,6 +198,8 @@ export async function launchChromium(chromium, opts = {}) {
  * strip and address bar.
  */
 export async function launchChromiumContext(chromium, userDataDir, opts = {}) {
+  await untilMacDeployDone();
+  await ensureFilmLock();
   return chromium.launchPersistentContext(userDataDir, await prepareLaunch(opts));
 }
 
