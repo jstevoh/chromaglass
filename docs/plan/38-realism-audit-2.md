@@ -146,9 +146,10 @@ is in the project's files).
   in the thin-gap solve itself (Hele-Shaw with a Marangoni boundary term, no second carry), the
   film let go when its gradient falls under a floor, a 30 s film at 512² where the rays are
   visible, and the owed check of the angular power with a no-pour control.
-- **38w-4. The old Classic's plate as a look of its own** (S; Low). The neon pools on black
+- **38w-4. The old Classic's plate as a look of its own** (S; Low; parked, waits on the owner's call). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
+  - **38w-4 audit (2026-12-11, `origin/main` `5cefa651`, no source or check code changed):** stopped without changing source or check code because offering "Neon Pools" requires the owner's decision ("if the owner asks; until then it is gone"). Verified on `origin/main` (`5cefa651`), git history (`9b332545` / `38w-1`, `d8949fec` / `38w-30`), and GitHub PRs/issues that `38w-4` has not shipped and no owner request for "Neon Pools" exists. Marked parked on the item line so the plan picker waits on the owner's call.
 - **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
   the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
   squashed between two glasses is round, because surface tension minimises its rim. Two
@@ -176,6 +177,10 @@ is in the project's files).
   by the grid). A conservative level set or a volume-of-fluid interface would carry the step
   itself, and the dye's own mixing across the band with it. Worth it only if a check finds the
   band's mixing showing through somewhere 38w-15 cannot reach (the chemistry, the oil's dye).
+  - *Audit on `origin/main` (`5cefa651`, Metal GPU, 2026-12-11; no source or check code changed — awaits Claude Code brief/check, `53-16a`, and `53-16` / owner decision):*
+    1. *Missing Claude Code brief & target check:* `38w-18` is explicitly gated on a check finding the Cahn–Hilliard band's mixing showing through somewhere `38w-15` (`crispInterface` / `decodeFluidBodies`) cannot reach, and `docs/handoff.md` requires a Claude Code brief and red check on `main` for open-ended physics/solver work. On `5cefa651`: `npm run classicdish` passes `13/13` (rims median `1 px` antialiased, water 2–8 px outside rim `97.4%` / `98.3%`, oil holds `92.9%` / `92.8%` of laid colour), `npm run oilpace` passes `6/6`, `npm run bodies` reads `16/17` (`amber in open water 0.24%`, `teal inside a body 0.02%`, failing only `1.3e-3` vs `1e-3` max oil diff), `npm run oilride` (`--plate=thin`) fails `1/9` (`98.7%` vs `99.0%`, `in open water 0.36%`, already audited as `52-13a-7` from `mix.r` band broadening under `38w-38`'s 60× hand), and `src/gpu/wgsl/fluid/reactions.ts` (`grayScott`, `rxnStep`, `liesStep`) does not read `mix.r`.
+    2. *Upstream ladder prerequisite (`53-16` / `53-6`):* `docs/plan/53-speed-then-visuals-2.md` (`53-16`, "Drops that survive: the oil-edge ladder") carries `38w-18` into Rungs 2–3 (conservative phase field Jain 2022 / THINC / VOF), and `53-6` explicitly gates comparing oil-edge rungs on first stabilising `filmHold` at `512²` / `30 Hz` (`53-16a`, still open).
+    3. *Check conflicts & solver coupling:* replacing Cahn–Hilliard (`mixMu`, `mixUpdate`, `mixCHPlan`, `mixAdvectSub`) breaks or invalidates Claude-owned checks (`oilpace` pinning `4 × 0.012` at `384²/60` and Ostwald ripening ratios, `bodies` relying on bulk mobility to relax 1-ULP `vel` transients, `lavaround`'s `lip open >= 2%` and roundness diff, `lavacycle`'s `FALL_BY = 40`, and `mixUpdate`'s coupling of `mix.g` soap, `mix.b` acid, `mixFilm`, `capCurve`/`capFace`, and sealed-bottle packed wax `±8`) and needs a Claude Code / owner ladder choice and real-GPU look review.
 - ~~**38w-19. A held Press on a domed gap never comes to rest**~~ (**shipped** 2026-12-11, `src/gpu/wgsl/fluid/gap.ts` `squeezeVelBuf` `hDent`; checks and Classic re-tune split to **38w-19b**) (M; Medium). 38w-1 gave Classic a
   plateCurve of 0.2 and main's deploy found `npm run heldpress` red: `squeezeVelBuf` weighted
   `-\nabla spress` by `h^2 / (12\mu)`. On a flat gap (`h == cover` outside the dent), that was
