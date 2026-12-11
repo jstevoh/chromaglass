@@ -49,7 +49,13 @@ Mac is free, and on GitHub's machines as before when it is not.
   ports are what they always were). So two shards never meet on a port, and neither meets
   a harness the owner or a session runs by hand. The shard's first step
   (`scripts/macports.sh`) still waits up to ten minutes for its own block to be free, of
-  a cancelled job's server, and then fails with the process that holds it.
+  a cancelled job's server, and then fails with the process that holds it. Before it
+  waits, it stops any server listening in its block whose working folder is this
+  runner's own checkout: that is CI's own leftover (PLAN.md 19ak-50, after one held
+  14178 on the Air for sixteen hours on 2026-12-10), and a session's run from another
+  folder is still only waited for. `checks.mjs` also signals a check's whole process
+  tree on its timeout or a cancel, not only its group, since harnesses start their
+  servers in groups of their own (`scripts/harnessreap.mjs`).
 - **A watchdog, for a Mac that sleeps after the probe said free.** The shards would wait for
   it, and every deploy behind them. `deploy.yml`'s `Watchdog` job (`scripts/macwatch.mjs`)
   reads the run's jobs; when a shard has been queued for the owner's Mac for 15 minutes with
