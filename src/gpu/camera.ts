@@ -41,6 +41,8 @@ export interface CameraView {
   distortion?: number;
   vignette?: number;
   zoom?: number;
+  tiltDeg?: number;
+  tiltAxisDeg?: number;
 }
 
 /**
@@ -76,6 +78,13 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('cos4Power', u.cos4Power);
   pack.set('sensorEdgeTan', u.sensorEdgeTan);
   pack.set('anamorphicSqueeze', u.anamorphicSqueeze);
+  pack.set('petzvalScale', u.petzvalScale);
+  pack.set('tiltRad', u.tiltRad);
+  pack.set('tiltDir', u.tiltDir[0], u.tiltDir[1]);
+  pack.set('scheimpflugSi', u.scheimpflugSi);
+  pack.set('scheimpflugSo', u.scheimpflugSo);
+  pack.set('scheimpflugM', u.scheimpflugM);
+  pack.set('scheimpflugStop', u.scheimpflugStop);
 }
 
 /*
