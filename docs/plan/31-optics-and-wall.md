@@ -115,20 +115,7 @@ the picker scale those quantities from very gentle to past nature (the owner's r
 phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied, below).
 
 - ~~**31f-1. One lens model (after 31a).**~~ **shipped (this PR)**: `src/lib/lens.ts` turns a Lens Type and its dials into uniforms read by both `src/gpu/plateUniforms.ts` (`lensToPlateUniforms`, carrying 31a/51b's `focusBoxPx`, `lensStop`, and `cameraOn`) and `src/gpu/camera.ts` (`lensToCameraUniforms`). In the camera pass (`src/gpu/wgsl/camera.ts`, `cameraFields.ts`), non-classic lenses compute thin-lens CoC from real liquid height in millimetres (`SurfaceHeight`, drops' domes in the 2 mm gap, ferrofluid spikes up to 4 mm encoded in `aux.z` when `cameraOn > 1`), map `chromatic` to glass Abbe number `V`, apply Brown–Conrady distortion / rectilinear or equidistant mapping, and replace the fixed `0.6` vignette with linear-light `cos^4(theta)` times cat's-eye pupil overlap; the default `'classic'` type preserves today's pixels bit for bit. (Check owed: permanent `npm run` check for thin-lens blur width, Brown–Conrady distortion, `cos^4(theta)` × pupil falloff, and `'classic'` bit identity; verified in `scratch/lens-check.mjs` 7/7.)
-- **31f-2. Projector Lens Types.** On the projected show:
-  **Classic overhead** (a typical overhead projector's head lens, the default, today's
-  look); **Fast** (a wide aperture, so 31a's two dishes cannot both be sharp and riding
-  focus between them is the move); **Dome fisheye** (an equidistant mapping for domes, its
-  output through 31b's grid); **Vintage singlet** (a single crown-glass element: lateral
-  colour from its V, Petzval field curvature softening the corners, stronger falloff);
-  **Prism attachment** (the multi-facet prism lens real light shows mounted on the
-  projector: each facet deviates the image by δ ≈ (n − 1)·A with its own dispersion, and
-  turns by hand or by a cord). The prism repeats the picture, which "Not doing" refuses
-  as a warp; it is kept because it is a glass the light goes through, with each copy
-  blurred and fringed by optics, not a tiling, and it is off unless picked.
-  *Measure:* each type's numbers printed against its source; the prism's copy offset
-  within 2 % of δ at the type's apex angle and index, and red-to-blue offsets in the ratio
-  its V predicts.
+- ~~**31f-2. Projector Lens Types.**~~ **shipped (this PR)**: `src/lib/lens.ts` (`PROJECTOR_LENS_SPECS`, `lensToPlateUniforms`, `lensToProjectorUniforms`) and `src/gpu/projectorLens.ts` (`PlateProjectorLens`, `src/gpu/wgsl/projectorLens.ts`, `projectorLensFields.ts`, wired through `src/gpu/plate.ts` and `plateUniforms.ts` into `WebGPUOutput`) implement the five projector lens optics on the projected show (`renderStyle !== 'photo' && !cameraOn`): **Classic overhead** (`legacy: true`, `320 mm` head triplet over `285 mm` stage, `32×16 mm` condenser pupil, bit-for-bit identical default); **Fast** (`300 mm f/2.0`, `150×150 mm` pupil widening 31a/51b `focusBoxPx` and `backBoxPx`, plus `cos^4 θ · P(θ)` falloff); **Dome fisheye** (`120 mm f/2.8` equidistant `r = f·θ` projection, Miyamoto `cos^1 θ · P(θ)` falloff, routed through `WebGPUOutput` for `31b`'s warp grid); **Vintage singlet** (Schott N-BK7 crown `n_d = 1.51680`, `V_d = 64.17`, `f = 280 mm f/4.0`, Petzval `|R_P| = n_d·f = 424.704 mm` corner softening via `DISC48`, lateral CA from `1/V_d`, `cos^4 θ · P(θ)` falloff); and **Prism attachment** (5-facet Schott F2 wedge prism `n_d = 1.62000`, `V_d = 36.37`, `A = 10°`, symmetric minimum deviation `δ(λ) = 2·asin(n(λ)·sin(A/2)) − A` within `0.57 %` of `(n − 1)·A`, red-to-blue dispersion matching `V_d`, 7-tap optical blur, rotatable via `prismAngleRad`, light-conserving across facets). Picker/dial/cord UI (`Lens Type`, `f-number`, `distortion`, `dispersion`, `prism` turn) remains in `31f-4`; dome grid remains in `31b`. (Check owed: permanent `npm run` check for all 5 projector lens types, datasheet prints, prism δ within 2 %, and V_d dispersion ratio; verified 9/9 on WebGPU via `scratch/projector-lens-check.mjs`.)
 - **31f-3. Camera Lens Types.** On the Photograph style and the closeup:
   **Macro 1:1** (depth of field from the macro law, total DoF ≈ 2·N·c·(1 + m)/m² at
   magnification m, so a dome's top and its foot cannot both be sharp); **Petzval
