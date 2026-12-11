@@ -1,0 +1,133 @@
+/**
+ * The liquid round a pocket by an oil body keeps its own lines across the
+ * grid's hole, not spokes (PLAN 38h-19g).
+ *
+ * The owner's Metal film of 2026-12-11 (Oil & Water, a straw pocket blown
+ * into an oil drop's side) had dark radial streaks round the pocket. The
+ * plate fills the thin band between a bubble's rim and the edge of the
+ * grid's hole (COLUMN_HOLE texels out, wgsl/bubbleShape.ts) from the liquid
+ * past it, since the grid has only its hole there. It used to read one
+ * point a ray, at the hole's edge, for the whole band, so the colour was
+ * constant along every ray across it and whatever varied round that ring
+ * (beside an oil body, the oil's dark edge with its texel-scale wander) was
+ * drawn as spokes. pastHole now mirrors the liquid past the edge into the
+ * band, so each radius reads its own.
+ *
+ * In the lab, on Oil & Water's look and its real plate shader: a yellow pool,
+ * an oil body of radius 0.075 with a little blue in it, a straw's pocket of
+ * 0.05 grown into its side over twenty steps and held thirty, drawn at
+ * 1728 px a plate. Along each of 360 rays, the band from four pixels outside
+ * the rim to two inside the hole's edge, and the ring just past the edge:
+ *
+ *   1. Where the ring varies (the quarter of the rays whose ring changes most
+ *      from one ray to the next, so the oil's edge), the band is not one
+ *      colour along the ray: its mean spread along those rays is at least
+ *      SPREAD_LV levels of luminance.
+ *   2. The halo stays gone: on no ray is the band lighter than the lightest
+ *      of the liquid past it on the same ray, out to two holes, by more than
+ *      HALO_LV (the grid's hole, read in place, draws a pale ring there).
+ *
+ * Two controls must draw what was there: the band read at the hole's edge
+ * as before (line 1's spokes), and read in place (line 2's halo).
+ */
+import { openLab } from './lab.mjs';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok: !!ok });
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const N = 128, SIZE = 384, ZOOM = 3, RAYS = 360;
+const SPREAD_LV = 15, SPREAD_CONTROL_LV = 6, HALO_LV = 12;
+
+// The controls: the band read at the hole's edge, one point a ray, as before 38h-19g; and read in place, the grid's hole and all.
+const PAST_LINE = '  return rim + hole + clamp(rim + hole - r, 0.0, hole);\n';
+const control = (name, to) => ({
+  name,
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(PAST_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubblespoke: the control found ${found} of 1 "${PAST_LINE.trim()}" in wgsl/bubbleShape.ts`);
+      return { contents: s.replace(PAST_LINE, to), loader: 'ts' };
+    });
+  },
+});
+const CONTROL = control('spokes', '  return rim + hole;\n');
+const HALO = control('in-place', '  return r;\n');
+
+const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
+  await lab.create(N, N);
+  const s = { ...lab.look('oil-and-water').settings };
+  if (!(s.oilBodies > 0.5)) throw new Error(`bubblespoke: Oil & Water's oilBodies is ${s.oilBodies}, so there is no oil body to set a pocket beside`);
+  const DT = s.globalSpeed * 0.2;
+  const over = { thinGap: 1, dt: DT, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
+    oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate };
+  const BX = 0.44, BY = 0.5, BR = 0.075;
+  const water = new Array(N * N * 4).fill(0), oil = new Array(N * N * 4).fill(0);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N, y = (j + 0.5) / N, k = (i + j * N) * 4;
+    if (Math.hypot(x - 0.5, y - 0.5) > 0.45) continue;
+    const inB = Math.hypot(x - BX, y - BY) < BR;
+    const [d, a] = inB ? [oil, [0.09, 0.09, 0.36]] : [water, [0.1, 0.4, 1.2]];
+    for (let c = 0; c < 3; c++) d[k + c] = 0.8 * a[c];
+    d[k + 3] = 0.8;
+  }
+  lab.solver().addMix(BX, BY, BR, { oil: 1 });
+  lab.addDye(water); lab.addOilDye(oil);
+  lab.flush(DT); await lab.step(10, over, true);
+  const R = 0.05, X = BX + 0.06;
+  const lay = (r) => lab.solver().setBubbles(new Float32Array([X, BY, r, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  for (let k = 1; k <= 20; k++) { lay(R * k / 20); await lab.step(1, { ...over, bubbleClear: 1 }); }
+  await lab.step(30, { ...over, bubbleClear: 1 });
+  const p = new Uint8ClampedArray(await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: X, cy: BY, bubbles: 0.51 }));
+  if (p.length !== SIZE * SIZE * 4) throw new Error('bubblespoke: the picture came back the wrong size');
+  const ppu = SIZE * 1.5 * ZOOM, cell = ppu / N;
+  const PX = SIZE / 2, PY = SIZE / 2, RP = R * ppu, HOLE = 3 * cell;
+  const lum = (x, y) => { const k = (Math.round(x) + Math.round(y) * SIZE) * 4; return 0.299 * p[k] + 0.587 * p[k + 1] + 0.114 * p[k + 2]; };
+  const ring = [], spread = [];
+  let lighter = -255;
+  for (let k = 0; k < RAYS; k++) {
+    const a = (k / RAYS) * 2 * Math.PI, ux = Math.cos(a), uy = Math.sin(a);
+    ring.push(lum(PX + ux * (RP + HOLE + 2), PY + uy * (RP + HOLE + 2)));
+    let lo = 255, hi = 0;
+    for (let r = RP + 4; r <= RP + HOLE - 2; r += 0.5) {
+      const l = lum(PX + ux * r, PY + uy * r);
+      lo = Math.min(lo, l); hi = Math.max(hi, l);
+    }
+    spread.push(hi - lo);
+    let out = 0;
+    for (let r = RP + HOLE + 2; r <= Math.min(RP + 2 * HOLE, SIZE / 2 - 2); r += 1) out = Math.max(out, lum(PX + ux * r, PY + uy * r));
+    lighter = Math.max(lighter, hi - out);
+  }
+  const turn = ring.map((l, k) => Math.abs(ring[(k + 1) % RAYS] - ring[(k + RAYS - 1) % RAYS]));
+  const order = turn.map((t, k) => [t, k]).sort((x, y) => y[0] - x[0]).slice(0, RAYS >> 2);
+  const mean = order.reduce((m, [, k]) => m + spread[k], 0) / order.length;
+  return { mean, turnLeast: order[order.length - 1][0], lighter, holePx: HOLE };
+}, { N, SIZE, ZOOM, RAYS });
+
+const plain = await openLab();
+let now, then;
+try { now = await measure(plain.page); } finally { await plain.close(); }
+let held;
+for (const [plug, set] of [[CONTROL, (m) => { then = m; }], [HALO, (m) => { held = m; }]]) {
+  const c = await openLab({ plugins: [plug], tag: plug.name });
+  try {
+    if (c.js === plain.js) throw new Error(`bubblespoke: the control ${plug.name} built the same bundle as the plain lab (its edit matched nothing)`);
+    set(await measure(c.page));
+  } finally { await c.close(); }
+}
+
+for (const [name, m] of [['the shader', now], ['the control (the band read at the hole\'s edge)', then], ['the control (the band read in place)', held]]) {
+  console.log(`   ${name}: along the rays where the ring turns most (from ${m.turnLeast.toFixed(1)} levels a ray), the band spreads ${m.mean.toFixed(1)} levels; its lightest ${m.lighter.toFixed(1)} past the liquid's (the band ${m.holePx.toFixed(1)} px)`);
+}
+check(`the band by the oil's edge keeps the liquid's own lines, not spokes (${now.mean.toFixed(1)} levels along the ray ≥ ${SPREAD_LV})`, now.turnLeast > 1 && now.mean >= SPREAD_LV);
+check(`no halo in the band (its lightest ${now.lighter.toFixed(1)} levels past the liquid's ≤ ${HALO_LV})`, now.lighter <= HALO_LV);
+check(`the controls draw what was there: the band read at the hole's edge the spokes (${then.mean.toFixed(1)} levels along the ray ≤ ${SPREAD_CONTROL_LV}), read in place the grid's halo (${held.lighter.toFixed(1)} levels lighter > ${HALO_LV})`,
+  then.mean <= SPREAD_CONTROL_LV && held.lighter > HALO_LV);
+
+const failed = checks.filter((x) => !x.ok).length;
+console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);
+process.exit(failed ? 1 : 0);

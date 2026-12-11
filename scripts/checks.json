@@ -1929,6 +1929,23 @@
       ]
     },
     {
+      "name": "The liquid by an oil body keeps its own lines across a pocket's hole",
+      "shard": "lab13",
+      "run": "npm run bubblespoke",
+      "why": [
+        "The owner's Metal film of 2026-12-11 (Oil & Water, a straw pocket blown",
+        "into an oil drop's side): dark radial streaks round the pocket (PLAN",
+        "38h-19g, scripts/bubblespoke.mjs). The plate filled the band between the",
+        "rim and the grid's hole's edge with one point a ray, so the oil's dark",
+        "edge there was drawn as spokes; pastHole now mirrors the liquid past the",
+        "edge into the band. On Oil & Water, a pocket grown into an oil body's",
+        "side: the band's spread along the rays where the ring varies, and no",
+        "halo, on the shader and on two labs (read at the edge, read in place),",
+        "each of which must draw what was there. One small plate, three labs,",
+        "about two minutes: lab13 beside bubblenotch."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab13",
       "run": "npm run bubbleoptics",

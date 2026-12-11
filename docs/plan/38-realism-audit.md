@@ -472,6 +472,21 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       not cling); the streaks want the ring read at the hole's edge along the liquid's own
       boundary, not along the ray. Lab repro first: `scripts/bubblenotch.mjs`'s plate with
       Oil & Water's look.
+      *Streaks shipped 2026-12-11:* in the lab (a pocket of 6 cells pressed into an oil body
+      of 10 on Oil & Water) the oil's dark edge ran into the rim as a straight radial cut:
+      every pixel of the band from the rim to COLUMN_HOLE out read the one point at the
+      hole's edge on its ray. `pastHole` (wgsl/bubbleShape.ts) now mirrors the liquid past
+      the edge into the band, for the colour and the relief, so the oil's edge curves into
+      the rim; along the rays where the ring varies the band now spreads 47 levels (the old
+      read 3), with no halo (`npm run bubblespoke`, two controls). Tried and dropped: pressing
+      a band two holes wide onto the one past it; the air field names a bubble only about a
+      hole past its rim, so the read stopped on the field's square skirt. *Open:* the dark
+      blob. The lab, with a still or a moving pocket in or beside an oil body, draws none;
+      the Metal take's blob reached about a third of the radius past the rim, about where
+      the hole's edge lies on a pocket of ten cells, so it may be the same band (a dark oil
+      edge copied in along every ray of one side) or the solver's own liquid: clear oil held
+      against the pocket (38h-19c's second half, the oil–air tension at the hole) or colour
+      short after a refill (15g-8f). A Metal take after this ships tells which.
     - **38h-19f. Beads pushed out to a pocket's rim** (S, Low). 38h-19 hides the part of a
       bead past the pocket's rim; the bead itself should be carried out to the meniscus and
       held there (flotation), on the CPU where both lists live (lib/beads.ts, lib/bubbles.ts).
