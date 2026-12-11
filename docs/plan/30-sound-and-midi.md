@@ -128,6 +128,23 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   disc's own modes (a Bessel basis, or a boundary-fitted step) rather than a mask on the square. The
   first version also carried the meniscus ripples (`faradayMeniscus`, the stroke at k(2f) decaying
   from the rim); bring them back with the wall.*
+  *Tried again 2026-12-10 (thread "Remove the cross-hatch over the image", PR #1433, both taken out):
+  the inside's image written past the rim every substep, so the exact step sees the wall by symmetry.
+  (1) Pinned, the image turned over (−Z(2R − r)): the image jumps where the edge is not yet nought, the
+  real-space passes read the jump, and on the Air a one-cell checkerboard grew from the rim in under
+  3 s, its mean flow tore the dye and Night Sea went dark (faradaywall: rim 0.40–0.51 of the inside,
+  ring-down 1.04/s against 0.82). (2) Free, the mirror (Z(2R − r)), cut to the advance's two-thirds
+  before anything read it: no blackout, but the image's kink still left a grid-scale checker and
+  straight dashed lines along the grid's rows and columns all through a 45 s film (the lens draws
+  curvature, which weighs fine waves by k², so 0.8% of the power past 3 k_c was plain to see), growth
+  1.28/s against 1.64 and `npm run faraday` onset 9/11 (ring-down 0.42/s against 1.07). Every image or
+  mask on the square loses the edge's short waves; the wall needs the disc's own modes (a Bessel–Fourier
+  step) or a boundary-fitted grid, or the real bowl's beach (depth to nought at the rim, its damping
+  growing as 1/h), which is smooth and absorbs as a shoaling beach does.*
+- **48f-3e. Night Sea's Strength back to real water's** (shipped 2026-12-10, PR #1433). The reel's
+  Strength 6 (57-1) bent six times real water's light through the wrapped square's lattice, which the
+  owner saw as a cross-hatch laid over the picture; at 1 it is as it was before 57-1, and its beat lock
+  measured 0.22 against 0.24 (57-15). Back up once 48f-3 has a wall.
 - ~~**48f-4**~~ **Shipped (#1145); its owed check is 48f-13.** **The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
   sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
   `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in
