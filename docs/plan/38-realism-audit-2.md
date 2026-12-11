@@ -146,9 +146,10 @@ is in the project's files).
   in the thin-gap solve itself (Hele-Shaw with a Marangoni boundary term, no second carry), the
   film let go when its gradient falls under a floor, a 30 s film at 512² where the rays are
   visible, and the owed check of the angular power with a no-pour control.
-- **38w-4. The old Classic's plate as a look of its own** (S; Low). The neon pools on black
+- **38w-4. The old Classic's plate as a look of its own** (S; Low; parked, waits on the owner's call). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
+  - **38w-4 audit (2026-12-11, `origin/main` `5cefa651`, no source or check code changed):** stopped without changing source or check code because offering "Neon Pools" requires the owner's decision ("if the owner asks; until then it is gone"). Verified on `origin/main` (`5cefa651`), git history (`9b332545` / `38w-1`, `d8949fec` / `38w-30`), and GitHub PRs/issues that `38w-4` has not shipped and no owner request for "Neon Pools" exists. Marked parked on the item line so the plan picker waits on the owner's call.
 - **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
   the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
   squashed between two glasses is round, because surface tension minimises its rim. Two
