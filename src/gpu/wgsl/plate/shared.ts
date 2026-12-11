@@ -67,19 +67,14 @@ fn decodeDensity(a: f32) -> f32 { return a * a * DENSITY_SCALE; }
 
 /*
   How much deeper than nominal the liquid is here: the gap between the two
-  glasses over its resting 0.03, where the thickness optics is on. Beer and
-  Lambert say what light gets through goes as exp(−absorbance × path), and
-  the path is the gap: a press pales the colour under the palm, a deep pool
+  glasses over its resting 0.03 (18l-8a: drawn on every look; Layer Depth
+  may ramp past 1 to exaggerate depth contrast, never switches the law off).
+  Beer and Lambert say what light gets through goes as exp(−absorbance × path),
+  and the path is the gap: a press pales the colour under the palm, a deep pool
   saturates. Set per layer by the display pass (the front plate's gap is the
   only one it has), 1 everywhere else.
 */
 var<private> gapScale: f32 = 1.0;
-/*
-  The water's share of the gap under the clear film (PLAN §20b), for the one
-  decode that leaves gapScale out of its painted thickness (decodeFluidRaw,
-  the defocused path): 1 with no film, and outside the front plate's decode.
-*/
-var<private> filmWater: f32 = 1.0;
 
 /*
   The lamp through the dye (PLAN 18b): what fraction of the lamp, colour by

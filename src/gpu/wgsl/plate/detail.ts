@@ -312,7 +312,7 @@ fn decodeFluidRaw(raw: vec4f) -> vec4f {
   let darkness = 1.0 - max(c.r, max(c.g, c.b));
   let amount = mix(totalDensity * 2.8, max(0.0, totalDensity - U.filmLevel) * U.filmGain, clamp(U.macroOn, 0.0, 1.0));
   if (U.lampGround > 0.001 || U.glow > 0.001) { dyeThrough = lampThrough(unit, amount * gapScale); }
-  let thickness = amount * (1.0 + darkness * 1.7) * filmWater;
+  let thickness = amount * (1.0 + darkness * 1.7) * gapScale;
   return vec4f(c, min(mix(0.95, 0.995, clamp(U.macroOn, 0.0, 1.0)), 1.0 - exp(-thickness)));
 }
 
