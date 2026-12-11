@@ -16,28 +16,34 @@
  * move held out of the air that left 7 dark pixels of 883 by the body and
  * its band within 1.25 px, so it is left as it is.)
  *
+ * And after that fix, the owner's Metal film of 2026-12-11 still had small
+ * dark spikes where Classic's drops meet a bubble's rim: the pocket's disc
+ * is looked up at the crisp-moved point too, so a pixel just outside the
+ * pocket whose oil read was moved toward the air drew the pocket's band.
+ *
  * Measured on the real plate shader, at 1728 px a plate:
  *
  *   1. The lens is liquid, not the lamp: of the pixels one to eight pixels
  *      outside the pocket's rim on the body's side (within 40 degrees of the
  *      line to the body's centre), the share whose every channel passes
  *      WHITE_LV, which only the bare lamp reaches (the pool is magenta, its
- *      green near 70; the oil blue, its red near 15). Measured 2026-12-11:
- *      0% on the shader (0 of 883), 58% on the control.
- *   2. The rim is whole round the contact: along each of 96 rays the
- *      darkest pixel between 0.4 of a cell inside the rim and 3 px outside;
- *      the rays facing the body (within 25 degrees) against the rays facing
- *      away (beyond 90). Their worst may be no more than RIM_LV levels
- *      lighter, the rays facing away no lighter than FAR_LV (a rim missing all
- *      round would have no gap), and the band's middle on the rays facing
- *      the body within PLACE_PX of the far rays'. Measured 2026-12-11: 0
- *      levels on the shader (black on every ray, 1.25 px off), 244 on the
- *      control (the strip's white).
- *   And the lens not black either, the notch the owner named: no more than
- *   BLACK_SHARE of those pixels under BLACK_LV in every channel (0 of 883).
+ *      green near 70; the oil blue, its red near 15).
+ *   2. No dark spikes: of the same pixels, no more than SPIKE_PX under
+ *      BLACK_LV in every channel.
+ *   3. The rim is whole round the contact: along each of 96 rays the
+ *      darkest pixel between 0.6 of a cell inside the rim and 3 px outside;
+ *      the rays facing the body (within 25 degrees) no more than RIM_LV
+ *      lighter than the rays facing away (beyond 90), and those no lighter
+ *      than FAR_LV (a rim missing all round would have no gap).
+ *   4. The band in its place: its middle on the rays facing the body
+ *      within PLACE_PX of the far rays'.
  *
- * The control takes the edit back (the crisp move held out of the air,
- * layer0.ts) and must fail lines 1 and 2, so they are bars the notch failed.
+ * Measured 2026-12-11: the shader 0.0% lamp-white, 0 dark pixels, the rim 0
+ * levels lighter, 1.25 px off. Three controls must draw what was there: the
+ * crisp read let into the air (layer0.ts) the strip, 46.9% lamp-white; the
+ * pocket read at the crisp point (bubblesDrops.ts) the spikes, 7 dark
+ * pixels; both together the notch as the film first showed it, the rim
+ * facing the body 244 levels lighter (and 58.1% lamp-white).
  */
 import { openLab } from './lab.mjs';
 
@@ -49,21 +55,27 @@ const check = (name, ok, detail = '') => {
 
 const N = 128, SIZE = 384, ZOOM = 3, RAYS = 96;
 const WHITE_LV = 200, WHITE_SHARE = 0.01, WHITE_CONTROL = 0.05, RIM_LV = 25, RIM_CONTROL_LV = 40;
-const BLACK_LV = 40, BLACK_SHARE = 0.03, FAR_LV = 40, PLACE_PX = 1.5;
+const BLACK_LV = 40, SPIKE_PX = 2, SPIKE_CONTROL_PX = 4, FAR_LV = 40, PLACE_PX = 1.5;
 
 const CROSS_LINE = '  fuv0 = mix(fuv0, rim0, clamp(crispAir * 4.0, 0.0, 1.0));\n';
-const CONTROL = {
-  name: 'crisp-into-air',
+const AIR_LINE = '  let fuvAir = rim0 - beadShift;\n';
+// A lab with one edit or both taken back; esbuild loads a file through the first plugin that takes it, so one plugin a lab.
+const control = (name, files) => ({
+  name,
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer0\.ts$/ }, async (a) => {
+    b.onLoad({ filter: files }, async (a) => {
       const { readFileSync } = await import('node:fs');
       const s = readFileSync(a.path, 'utf8');
-      const found = s.split(CROSS_LINE).length - 1;
-      if (found !== 1) throw new Error(`bubblenotch: the control found ${found} of 1 "${CROSS_LINE.trim()}" in wgsl/plate/layer0.ts`);
-      return { contents: s.replace(CROSS_LINE, ''), loader: 'ts' };
+      const [line, to] = /layer0/.test(a.path) ? [CROSS_LINE, ''] : [AIR_LINE, '  let fuvAir = fuvBase - beadShift;\n'];
+      const found = s.split(line).length - 1;
+      if (found !== 1) throw new Error(`bubblenotch: the control found ${found} of 1 "${line.trim()}" in ${a.path}`);
+      return { contents: s.replace(line, to), loader: 'ts' };
     });
   },
-};
+});
+const CONTROL = control('crisp-into-air', /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer0\.ts$/);
+const SPIKES = control('pocket-at-crisp', /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]bubblesDrops\.ts$/);
+const NOTCH = control('both-back', /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/](layer0|bubblesDrops)\.ts$/);
 
 const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, WHITE, BLACK }) => {
   await lab.create(N, N);
@@ -128,6 +140,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, WHITE, BLA
   }
   const midOf = (a) => { const m = a.map((x) => x[1]).sort((x, y) => x - y); return m[m.length >> 1]; };
   const farMid = midOf(far);
+  if (globalThis.__dump) globalThis.__pic = Array.from(p);
   return { n, white, black, near: Math.max(...near.map((x) => x[0])), far: Math.max(...far.map((x) => x[0])),
     off: Math.max(...near.map((x) => Math.abs(x[1] - farMid))), farMid, nNear: near.length, nFar: far.length };
 }, { N, SIZE, ZOOM, RAYS, WHITE: WHITE_LV, BLACK: BLACK_LV });
@@ -135,23 +148,26 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, WHITE, BLA
 const plain = await openLab();
 let now, then;
 try { now = await measure(plain.page); } finally { await plain.close(); }
-const ctrl = await openLab({ plugins: [CONTROL], tag: CONTROL.name });
-try {
-  if (ctrl.js === plain.js) throw new Error('bubblenotch: the control built the same bundle as the plain lab (its edit matched nothing)');
-  then = await measure(ctrl.page);
-} finally { await ctrl.close(); }
+let spiked, notched;
+for (const [plug, set] of [[CONTROL, (m) => { then = m; }], [SPIKES, (m) => { spiked = m; }], [NOTCH, (m) => { notched = m; }]]) {
+  const c = await openLab({ plugins: [plug], tag: plug.name });
+  try {
+    if (c.js === plain.js) throw new Error(`bubblenotch: the control ${plug.name} built the same bundle as the plain lab (its edit matched nothing)`);
+    set(await measure(c.page));
+  } finally { await c.close(); }
+}
 
-for (const [name, m] of [['the shader', now], ['the control (the crisp read into the air)', then]]) {
+for (const [name, m] of [['the shader', now], ['the control (the crisp read into the air)', then], ['the control (the pocket read at the crisp point)', spiked], ['the control (both taken back, the notch as it was)', notched]]) {
   console.log(`   ${name}: by the body ${m.white} of ${m.n} pixels lamp-white (${(100 * m.white / m.n).toFixed(1)}%), ${m.black} black; the rim's darkest, worst ray, ${m.near.toFixed(0)} facing the body (${m.nNear} rays), ${m.far.toFixed(0)} facing away (${m.nFar} rays); its band ${m.off.toFixed(2)} px off the far rays' (${m.farMid.toFixed(2)} px from the rim)`);
 }
 const share = (m) => m.white / m.n, gap = (m) => m.near - m.far;
-check(`the water by an oil body is liquid, not the lamp nor black (${(100 * share(now)).toFixed(1)}% lamp-white ≤ ${100 * WHITE_SHARE}%, ${(100 * now.black / now.n).toFixed(1)}% black ≤ ${100 * BLACK_SHARE}%)`,
-  now.n > 200 && share(now) <= WHITE_SHARE && now.black / now.n <= BLACK_SHARE);
+check(`the water by an oil body is liquid, not the lamp (${(100 * share(now)).toFixed(1)}% lamp-white ≤ ${100 * WHITE_SHARE}%)`, now.n > 200 && share(now) <= WHITE_SHARE);
+check(`no dark spikes off the rim by the body (${now.black} pixels under ${BLACK_LV} in every channel ≤ ${SPIKE_PX})`, now.black <= SPIKE_PX);
 check(`the rim is dark all round (facing away ${now.far.toFixed(0)} ≤ ${FAR_LV}) and whole where the pocket meets the body (worst ray facing it ${gap(now).toFixed(0)} levels lighter ≤ ${RIM_LV})`,
   now.nNear >= 10 && now.nFar >= 40 && now.far <= FAR_LV && gap(now) <= RIM_LV);
 check(`the rim is on its circle by the body (worst ray ${now.off.toFixed(2)} px off ≤ ${PLACE_PX})`, now.off <= PLACE_PX);
-check(`the control draws the notch (lamp-white ${(100 * share(then)).toFixed(1)}% > ${100 * WHITE_CONTROL}%, the rim facing the body ${gap(then).toFixed(0)} levels lighter > ${RIM_CONTROL_LV})`,
-  share(then) > WHITE_CONTROL && gap(then) > RIM_CONTROL_LV);
+check(`the controls draw what was there: the crisp read into the air the strip (lamp-white ${(100 * share(then)).toFixed(1)}% > ${100 * WHITE_CONTROL}%), the pocket read at the crisp point the spikes (${spiked.black} > ${SPIKE_CONTROL_PX}), both together the notch (the rim facing the body ${gap(notched).toFixed(0)} levels lighter > ${RIM_CONTROL_LV})`,
+  share(then) > WHITE_CONTROL && spiked.black > SPIKE_CONTROL_PX && gap(notched) > RIM_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);

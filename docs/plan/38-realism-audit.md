@@ -412,8 +412,14 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       rim whole. Now the move stops short of the air (layer0.ts: pulled back by four times the
       air the field has at the moved point beyond the pixel's own). Lamp-white pixels by the
       body 58% → 0%, the rim facing the body 244 → 0 levels lighter than facing away, its band
-      within 1.25 px of its place elsewhere. (Reading the pocket's disc at the unmoved point as
-      well changed 7 pixels of 883, so it was left out.) Left: two faint pink glints where the
+      within 1.25 px of its place elsewhere. The Metal film (pre-#1435 against this, page
+      https://claude.ai/artifact/XLnMgHD6CQ8DPyrtG5VQBh) then showed small dark spikes where
+      Classic's drops meet a rim: the pocket's disc was looked up at the crisp-moved point too,
+      so it is now read at the unmoved one (bubblesDrops.ts, rim0): 7 dark pixels by the body
+      → 0. Still on that film, Oil & Water's oil-touch take: a dark blob of clear oil at one
+      side of the pocket and dark radial streaks in the ring just outside its rim, where the
+      plate reads the liquid radially past the grid's hole (bubbleColumn, COLUMN_HOLE) and the
+      oil beside it changes with the angle; both open as 38h-19g. Left: two faint pink glints where the
       lens's ends meet the rim, a few pixels each; the water lens itself still carries two
       thirds of the pool's dye (the 15g-8f donor rule, owed in `npm run bubbleair`).
     - **38h-19c. Oil Bodies cling to a pocket and trail it** (M–L, Medium, solver). The
@@ -455,6 +461,17 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       gap stays. What the real dishes have that ours does not is a gap that thins toward the
       rim (two watch glasses of different curvature), so a pocket near the edge has a thinner
       wall: 38r's curved glasses, off by default, are where that lives.
+    - **38h-19g. Beside an oil body on Oil & Water: a dark blob and radial streaks** (M,
+      Medium). The Metal film of 2026-12-11 (oil-touch take: a straw pocket blown into an oil
+      drop's side). After 38h-19b and 15g-8e the big ragged dark halo is gone, but a smaller
+      jagged dark blob stays at one side of the pocket (clear oil left against it: on a
+      dye-as-light ground clear liquid is black), and the ring a few cells outside the rim has
+      dark radial streaks: the plate reads that ring radially out past the grid's hole
+      (bubbleColumn, COLUMN_HOLE 3), which by an oil body lands on oil at some angles and water
+      at others. The blob is 38h-19c's question (oil should stop as a lens at Neumann's angle,
+      not cling); the streaks want the ring read at the hole's edge along the liquid's own
+      boundary, not along the ray. Lab repro first: `scripts/bubblenotch.mjs`'s plate with
+      Oil & Water's look.
     - **38h-19f. Beads pushed out to a pocket's rim** (S, Low). 38h-19 hides the part of a
       bead past the pocket's rim; the bead itself should be carried out to the meniscus and
       held there (flotation), on the CPU where both lists live (lib/beads.ts, lib/bubbles.ts).
