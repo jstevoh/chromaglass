@@ -121,6 +121,11 @@ export const CONTROL_HELP: Record<string, string> = {
 
   // Camera
   camera: 'The lens as a whole: refraction, depth of field, bloom and the sensor\'s roll-off. Zero is off.',
+  lensType: 'Which physical lens is mounted in front of the plate: Classic keeps today\'s projector and camera pixels bit for bit.',
+  lensFNumber: 'Sets the lens f-number directly (Nominal uses the chosen Lens Type stop and Aperture in the camera pass).',
+  lensDistortion: 'Scales radial distortion: 1 is the lens glass itself, 0 is flat, higher ramps past real.',
+  lensDispersion: 'Scales lateral chromatic dispersion from the glass Abbe number: 1 is real glass, 0 is achromatic.',
+  prismAngle: 'Turns the multi-facet prism attachment around the lens axis, in degrees.',
   focus: 'Where the focal plane sits, from the glass at zero to the top of the thickest domes at one.',
   aperture: 'How quickly things go soft away from the focal plane. Wide is a shallow focus.',
   bloom: 'Glow spilling out around the brightest highlights.',

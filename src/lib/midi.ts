@@ -20,6 +20,7 @@ import { VOICE_DEFAULTS, type VoiceTool } from './noteVoices.ts';
 import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from './padTarget.ts';
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
+import { LENS_TYPE_MAX } from './lensUi.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -44,7 +45,7 @@ export type MidiAction =
    * step the motor Off, Rate, Tempo. A reverse is a moment in a song, the
    * drop where the whole wall turns back on itself, and a moment wants a pad.
    */
-  | 'spin-reverse' | 'spin-auto'
+  | 'spin-reverse' | 'spin-auto' | 'lens-type'
   /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, on a pad. */
   | 'rings-fire'
   /** The Logo Reveal (PLAN 37x-12): the loaded logo poured as ink, held for the Logo hold's beats, let go on a kick. */
@@ -338,6 +339,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'dryTime',
   // Vortex Rings on/off and Hold (PLAN 56-1b): switches, never the beat's; the kick fires rings itself (sceneMap NOT_A_TARGET).
   'vortexRings', 'vortexHold',
+  // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
+  'lensType',
   ...FADE_CONTROLS.map(c => String(c.key))]);
 export const soundMappable = (key: keyof VisualizerSettings): boolean =>
   LEARNABLE_SETTINGS.some(s => s.key === key) && !PATCH_MASTERS.has(key) && !String(key).startsWith('scene');
@@ -498,7 +501,7 @@ export function targetLabel(
 export const ACTION_LABELS: Record<MidiAction, string> = {
   'seed': 'Seed', 'clear': 'Clear', 'drain': 'Drain', 'lucky': 'Randomise',
   'spin-front': 'Spin Front Plate', 'spin-back': 'Spin Back Plate',
-  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next', 'rings-fire': 'Fire Rings', 'logo-reveal': 'Reveal Logo',
+  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next', 'lens-type': 'Lens Type: Next', 'rings-fire': 'Fire Rings', 'logo-reveal': 'Reveal Logo',
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
@@ -605,6 +608,12 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'heat',            label: 'Heat',             min: 0, max: 1 },
   { key: 'iridescence',     label: 'Iridescence',      min: 0, max: 1 },
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
+  // Stepped lens picker (0 = Classic, 1 = Standard, …; `lib/lensUi.ts`) and its optical dials (PLAN 31f-4).
+  { key: 'lensType',        label: 'Lens Type',        min: 0, max: LENS_TYPE_MAX, step: 1 },
+  { key: 'lensFNumber',     label: 'f-number',         min: 0, max: 22, curve: 2 },
+  { key: 'lensDistortion',  label: 'Distortion',       min: 0, max: 3 },
+  { key: 'lensDispersion',  label: 'Dispersion',       min: 0, max: 3 },
+  { key: 'prismAngle',      label: 'Prism Turn',       min: -180, max: 180 },
   { key: 'focus',           label: 'Focus',            min: 0, max: 1 },
   { key: 'aperture',        label: 'Aperture',         min: 0, max: 1 },
   { key: 'bloom',           label: 'Bloom',            min: 0, max: 1 },
