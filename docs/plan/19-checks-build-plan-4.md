@@ -578,3 +578,6 @@ What keeps it there is 19ap-1.
   (open, MBP): every line ok, then the process did not exit until its 11-minute timeout (4 to 5
   min before). **h** (cloud, known) nolight 13, litstage; lab22's depth-law lines (Focus A racked,
   the lens's law) red since 12-10 at least, not in this brief.
+  **i** (not code) soapheap's 8-minute timeout on lab14: 12-10's 615c5f5 and 5cefa65 side by side
+  in one lab take 1013 s and 1007 s; the same shard's bioluminescence went 10 to 15 min in the
+  same runs, so that runner was slow.
