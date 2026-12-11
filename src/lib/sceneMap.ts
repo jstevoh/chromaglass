@@ -36,7 +36,7 @@ import type { ModulatorFeature, Modulators } from './modulators';
 import { isClassFeature, type HitSource } from './hitSource.ts';
 import type { AudioData } from '../hooks/useAudioAnalyzer';
 import type { PatchSource, SceneFeature, SceneMapping, VisualizerSettings } from '../types';
-import { PINNABLE, onStep } from './deskPins.ts';
+import { PINNABLE } from './deskPins.ts';
 import { MIX_FADE_KEYS } from './mixer.ts';
 import { BAY_NUMS, B_ATTACK, B_DEPTH, B_GAIN, B_RELEASE, B_THRESH, PictureFold, readBayNums, type LiveCord } from './bayNumbers.ts';
 
@@ -452,6 +452,8 @@ export class PatchBay {
   private readonly layerMine: (VisualizerSettings | null | undefined)[];
   /** The picture's fold on numbers (lib/bayNumbers.ts, PLAN 50c-7d-3). */
   private readonly picture = new PictureFold();
+  /** Each layer's fold on numbers (lib/bayNumbers.ts, PLAN 50c-7d-3a). */
+  private readonly layerFolds: PictureFold[];
 
   constructor(base: VisualizerSettings, maxLayers = 3) {
     const slots = maxLayers + 1;
@@ -463,14 +465,7 @@ export class PatchBay {
     this.layerBase = Array.from({ length: maxLayers }, () => null);
     this.layerGlobalBase = Array.from({ length: maxLayers }, () => null);
     this.layerMine = Array.from({ length: maxLayers }, () => undefined);
-  }
-
-  private markDirty(slot: number, key: keyof VisualizerSettings): void {
-    const keys = this.dirtyKeys[slot];
-    const n = this.dirtyCounts[slot];
-    for (let i = 0; i < n; i++) if (keys[i] === key) return;
-    keys[n] = key;
-    this.dirtyCounts[slot] = n + 1;
+    this.layerFolds = Array.from({ length: maxLayers }, () => new PictureFold());
   }
 
   /** The picture: everything not aimed at one plate. */
@@ -693,11 +688,13 @@ export class PatchBay {
 
     for (let i = 0; i < layers; i++) {
       this.out[1 + i] = pictureFor;
-      const mine = plates?.[i];
+      const mine = plates?.[i] ?? null;
       if (!this.touched[i] && !mine) {
         this.layerBase[i] = null;
         continue;
       }
+      const layerFold = this.layerFolds[i];
+      layerFold.rideLayer(this.live, this.liveCount, i, base, mine, anyGlobal ? this.picture : null, PER_LAYER, SETTING_TRAVEL);
       const s = this.scratch[1 + i];
       const slot = 1 + i;
       if (this.layerBase[i] === pictureFor && this.layerGlobalBase[i] === base && this.layerMine[i] === mine) {
@@ -708,19 +705,23 @@ export class PatchBay {
         const lCount = this.dirtyCounts[slot];
         for (let k = 0; k < lCount; k++) {
           const key = lKeys[k];
+          if (layerFold.writes(key)) continue;
           sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
         }
-        this.dirtyCounts[slot] = 0;
         if (anyGlobal) {
           for (let k = 0; k < this.gPrevCount; k++) {
             const key = this.gPrevDirty[k];
-            sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
+            if (layerFold.writes(key)) continue;
+            if (mineSrc && PER_LAYER.has(key) && key in mineSrc) continue;
+            sDst[key] = picSrc[key];
           }
           const gKeys = this.dirtyKeys[0];
           const gCount = this.dirtyCounts[0];
           for (let k = 0; k < gCount; k++) {
             const key = gKeys[k];
-            sDst[key] = (mineSrc && PER_LAYER.has(key) && key in mineSrc) ? mineSrc[key] : picSrc[key];
+            if (layerFold.writes(key)) continue;
+            if (mineSrc && PER_LAYER.has(key) && key in mineSrc) continue;
+            sDst[key] = picSrc[key];
           }
         }
       } else {
@@ -728,7 +729,6 @@ export class PatchBay {
         this.layerBase[i] = pictureFor;
         this.layerGlobalBase[i] = base;
         this.layerMine[i] = mine;
-        this.dirtyCounts[slot] = 0;
         if (mine) {
           // The global fold again, from this plate's own solver settings: what
           // the picture's fold put on a `PER_LAYER` key it put on the front's
@@ -743,18 +743,7 @@ export class PatchBay {
           }
         }
       }
-      if (mine) {
-        for (let j = 0; j < this.liveCount; j++) {
-          const l = this.live[j];
-          if (layerOf(l.m!) === 'all' && PER_LAYER.has(l.m!.setting)) this.ride(s, l, slot);
-        }
-        this.land(s, 'all', slot);
-      }
-      for (let j = 0; j < this.liveCount; j++) {
-        const l = this.live[j];
-        if (layerOf(l.m!) === i) this.ride(s, l, slot);
-      }
-      this.land(s, i, slot);
+      this.dirtyCounts[slot] = layerFold.write(s, this.dirtyKeys[slot], SETTING_TRAVEL);
       this.out[1 + i] = s;
     }
   }
@@ -787,46 +776,5 @@ export class PatchBay {
       this.lastGlobalBase = base;
     }
     this.dirtyCounts[0] = picture.write(g, this.dirtyKeys[0], SETTING_TRAVEL);
-  }
-
-  /**
-   * Every stepped control the patches aimed here ride, put on its nearest step.
-   *
-   * After the sum, not per patch: two patches each adding most of a fold
-   * would each round to nothing on their own, and together they are a fold.
-   * Only what was aimed at `where`, so a setting no patch here touched is left
-   * exactly as the look has it.
-   */
-  private land(into: VisualizerSettings, where: number | 'all', slot: number): void {
-    for (let j = 0; j < this.liveCount; j++) {
-      const m = this.live[j].m!;
-      if (layerOf(m) !== where) continue;
-      const travel = SETTING_TRAVEL[m.setting];
-      const v = into[m.setting];
-      if (!travel?.step || typeof v !== 'number') continue;
-      this.markDirty(slot, m.setting);
-      (into as unknown as Record<string, number>)[m.setting] = onStep(travel, v);
-    }
-  }
-
-  /**
-   * One patch, onto one settings object, clamped to the setting's travel.
-   *
-   * The running value is read from `into`, not from what `into` was copied
-   * from. Reading the original meant each patch on a setting *replaced* the
-   * one before it rather than adding to it, so two patches aimed at the same
-   * control quietly became whichever happened to be last in the list — caught
-   * by `two patches add` in `scripts/scene.mjs`, which is the one check that
-   * could see it.
-   */
-  private ride(into: VisualizerSettings, l: LiveCord, slot: number): void {
-    const m = l.m!;
-    const travel = SETTING_TRAVEL[m.setting]!;
-    const current = into[m.setting];
-    if (typeof current !== 'number') return;
-    this.markDirty(slot, m.setting);
-    const moved = current + l.value * l.depth * l.impact * (travel.max - travel.min);
-    (into as unknown as Record<string, number>)[m.setting] =
-      moved < travel.min ? travel.min : moved > travel.max ? travel.max : moved;
   }
 }
