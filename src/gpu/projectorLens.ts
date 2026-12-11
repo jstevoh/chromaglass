@@ -80,8 +80,16 @@ export class PlateProjectorLens {
 
   get holding(): boolean { return !!this.scene; }
 
+  /**
+   * The pass's pipeline, if it can be had without compiling on this frame:
+   * while the behind-the-show build still runs (PLAN 50e-2) a lens picked
+   * early waits for its own pipeline there, and the plate draws through
+   * Classic for those frames rather than stalling one on a compile.
+   */
   ready(format: GPUTextureFormat, toTexture: boolean): boolean {
-    return !!this.pipelines.renderPipeline(lensPassName(format, toTexture), lensPassRecipe(this.device, format, toTexture));
+    const name = lensPassName(format, toTexture);
+    if (this.pipelines.isBehind && !this.pipelines.hasRender(name)) return false;
+    return !!this.pipelines.renderPipeline(name, lensPassRecipe(this.device, format, toTexture));
   }
 
   sceneView(width: number, height: number): GPUTextureView {
