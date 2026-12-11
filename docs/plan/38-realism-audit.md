@@ -404,6 +404,18 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       an oil body, and the entering physics (oil on water against air, E > 0: the water film
       between a body and a pocket drains and the oil meets the air with its own meniscus,
       as dark as the water's).
+      *Shipped 2026-12-11* (`npm run bubblenotch`): it was the plate after all, and not the
+      bubble's optics. Crisp Edges reads each pixel of the oil's tanh band at the band's edge on
+      its own side, a cell or two out; beside a pocket the water's side of that is the grid's
+      hole, so the lens read the lamp (249/236/240 where the lens's own colour is 193/104/130)
+      and the rim's band went missing along it. With Crisp Edges off the plate drew lens and
+      rim whole. Now the move stops short of the air (layer0.ts: pulled back by four times the
+      air the field has at the moved point beyond the pixel's own). Lamp-white pixels by the
+      body 58% → 0%, the rim facing the body 244 → 0 levels lighter than facing away, its band
+      within 1.25 px of its place elsewhere. (Reading the pocket's disc at the unmoved point as
+      well changed 7 pixels of 883, so it was left out.) Left: two faint pink glints where the
+      lens's ends meet the rim, a few pixels each; the water lens itself still carries two
+      thirds of the pool's dye (the 15g-8f donor rule, owed in `npm run bubbleair`).
     - **38h-19c. Oil Bodies cling to a pocket and trail it** (M–L, Medium, solver). The
       owner's "dye hole sticks out past the round bubble" in Oil & Water 0.8: the dark tails
       are clear oil hugging the pocket (a dark oil body in the lab bridges to the pocket's rim
@@ -418,6 +430,14 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       no clear oil on main or with this; oil left within three cells of its rim outside the body
       7 → 4 cells. The oil–air tension (a lens at the meniscus, Cahn–Hilliard with a wetting
       condition at the air) is still open, and whether the Mac's tails are gone is the film's.
+      *The physics, for whoever builds it:* the entering coefficient E = σ_aw + σ_ow − σ_oa is
+      positive for a mineral oil on water (about 72 + 50 − 30 mN/m), so oil does attach to a
+      pocket's meniscus: a body that bridges to a pocket's rim is flotation, the real thing, and
+      must stay. The spreading coefficient S = σ_aw − σ_ow − σ_oa is negative (about −8), so it
+      stops as a lens with Neumann's angles (cos θ = (σ_aw − σ_oa)/σ_ow ≈ 0.84 through the oil),
+      not a film run all round the rim. The wetting condition at the hole is that angle, not a
+      repulsion. Build it only if the Mac film (Oil & Water, pre-#1435 against now) still shows
+      the tails after 15g-8e; the lab never drew them.
     - **38h-19e. The rim is twice the real shows' width** (S–M, Medium). On the lamp looks
       the dark wall of a 6 mm pocket is about 16% of its radius (half the 2 mm gap); the real
       shows' rims are hairlines. Measure a real watch glass's gap and the projector's

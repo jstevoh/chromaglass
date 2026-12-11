@@ -476,6 +476,7 @@
     "bubblelook": "node scripts/bubblelook.mjs",
     "bubbleoptics": "node scripts/bubbleoptics.mjs",
     "bubbleround": "node scripts/bubbleround.mjs",
+    "bubblenotch": "node scripts/bubblenotch.mjs",
     "beadround": "node scripts/beadround.mjs",
     "soap": "PW_WEBGPU=1 node scripts/soap.mjs",
     "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",

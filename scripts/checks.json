@@ -1911,6 +1911,22 @@
       ]
     },
     {
+      "name": "A pocket pressed against an oil body keeps its rim and its water",
+      "shard": "lab13",
+      "run": "npm run bubblenotch",
+      "why": [
+        "The owner's Metal film of 38h-18: jagged dark notches where drops touch a",
+        "bubble's rim on the lamp looks (PLAN 38h-19b, scripts/bubblenotch.mjs).",
+        "Crisp Edges read the water beside an oil body a cell out, which beside a",
+        "pocket is the grid's hole, so the water lens drew lamp-white and the",
+        "pocket's band went missing along it. On Classic, a pocket grown into a",
+        "body's side: the lens's lamp-white and black shares, the rim's darkest",
+        "and its place facing the body against facing away, on the shader and on",
+        "a lab with the edit taken back, which must fail. One small plate, two labs: lab13 beside",
+        "bubbleround."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab13",
       "run": "npm run bubbleoptics",
