@@ -61,8 +61,17 @@ import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
       standing waves, lib/faraday.ts: a burst of drive past threshold grows
       them for the few cycles the gate is open, and the liquid's own damping
       lays them down when the kicks stop), with the bass's follow kept under
-      it and the projector's throw at 6 so the waves bend light enough to
-      read at a distance. The kick's shake is 0.6 g: at 30 Hz on this layer
+      it, and the waves' light at real water's (Strength 1). The reel laid
+      the projector's throw at 6 so they bent light enough to read at a
+      distance; the owner saw that as "a cross-hatch over the image"
+      (2026-12-10): the solver steps the waves on the plate's square,
+      wrapped, so the lattice that stands is one crystal over the whole
+      picture, the same across the round dish and past its rim (the dish's
+      wall is PLAN 48f-3, with the two tries of 2026-12-10), and at six
+      times real water's bend it read as a screen laid over the liquid. At 1
+      the beat lock measured 0.22 against 0.24 at 6 (MacBook Pro, Raving
+      Energy, seed 1, PLAN 57-15): the kick lives in the shake, not the
+      lens. The kick's shake is 0.6 g: at 30 Hz on this layer
       the threshold is 0.084 g and 0.63 g grows the waves 1.3 e-folds in the
       gate's quarter second (1.03 g: 2.3), so they build over two or three
       kicks and hold through a bar. 1 g read stronger on the reel, but no
@@ -111,7 +120,6 @@ interface BeatLook {
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
-    set: { faradayGain: 6 },
     drop: [{ setting: 'faraday', feature: 'bass' }],
     add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },

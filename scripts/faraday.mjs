@@ -71,10 +71,10 @@
  *     48f-10): the shaken plate under flat water is not the still one.
  *
  * And printed, not held: which pattern stands (stripes, squares) by the
- * spectrum's peaks round the ring. The plate is the square wrapped, with the
- * dish's wall laid on it since 48f-3 (`npm run faradaywall` holds the wall),
- * and the shape a pattern picks in a finite dish is the dish's as much as the
- * liquid's, so this check does not hold a shape to it.
+ * spectrum's peaks round the ring. The plate is the square wrapped (the
+ * dish's wall is PLAN 48f-3), and in a wrapped square the shape a pattern
+ * picks is the box's as much as the liquid's, so the check does not hold a
+ * shape to it.
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
