@@ -56,11 +56,12 @@
  *      it): line 4's bubble laid in an oil body on Oil & Water's plate, Oil
  *      Bodies on, whose index makes the optical path's step at the grid's
  *      hole four times the water's. Round every circle on the ring (0.85 to
- *      0.97 of the radius) and outside it (half a cell to three cells past
+ *      0.97 of the radius, past what a perfectly round picture varies at the
+ *      same pixels since 38h-18) and outside it (half a cell to three cells past
  *      the rim) the picture varies by no more than RELIEF_LV, and the darkest
  *      of the outer circles is under the liquid four cells out by no more
  *      than HALO_LV; and the control, the relief read off the grid's hole
- *      (CONTROL_RELIEF), varies by more than RELIEF_CONTROL_LV with a halo
+ *      (CONTROL_RELIEF_HOLE), varies by more than RELIEF_CONTROL_LV with a halo
  *      over HALO_CONTROL_LV.
  *
  * Printed, not judged: each bubble's spread and mean, for the record. The
@@ -82,7 +83,14 @@ const ROUND_PX = 1.5, CONTROL_PX = 2.5, PLACE_PX = 1.0, GAP_CELLS = 2.5;
 // Line 4: measured 2026-12-06 at 4 to 14 levels on the shader, 74 to 195 on the control.
 const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSIDE_WEDGE_LV = 15;
 // Line 5: measured 2026-12-07 at 1.9 (ring), 4.0 (outside) and a 4.9 halo on the shader; 28.5, 19.4 and 39.4 on the control.
-const RELIEF_LV = 8, RELIEF_CONTROL_LV = 15, HALO_LV = 12, HALO_CONTROL_LV = 25;
+/*
+  The control's bars were 15 and 25 until 38h-18. The projected bubble used
+  to paint its skirt, three texels outside the rim, over the plate's hole;
+  now outside the rim the plate shows untouched, so what the control can
+  show is only the plate's own read of the hole: measured 13.1 levels round
+  a circle and a 22.6 halo, against the shader's 1.9 and 0.4.
+*/
+const RELIEF_LV = 8, RELIEF_CONTROL_LV = 10, HALO_LV = 12, HALO_CONTROL_LV = 15;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).
 const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0.09]];
 
@@ -123,22 +131,56 @@ const CONTROL_HOLE = {
 };
 
 /*
-  Line 5's control: the relief read at the point itself by a bubble, the
-  grid's hole and all, as before 38h-16b (bubbleRelief says no bubble).
+  Line 5's control since 38h-18 takes the grid's hole back in both reads by
+  a bubble, the relief and the colour: bubbleColumn now also reads the
+  colour past the hole across the ramp outside the rim, so the relief's
+  control alone kept only half the ghost it is there to show. One plugin,
+  since esbuild loads a file through the first plugin that takes it.
 */
-const RELIEF_LINE = 'fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {\n';
-const CONTROL_RELIEF = {
-  name: 'grid-relief',
+const CONTROL_RELIEF_HOLE = {
+  name: 'grid-relief-hole',
   setup(b) {
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
-      const s = readFileSync(a.path, 'utf8');
-      const found = s.split(RELIEF_LINE).length - 1;
-      if (found !== 1) throw new Error(`bubbleround: the relief's control found ${found} of 1 "${RELIEF_LINE.trim()}" in wgsl/bubbleShape.ts`);
-      return { contents: s.replace(RELIEF_LINE, `${RELIEF_LINE}  if (spx > -1.0) { return vec3f(fuv, 1.0); }\n`), loader: 'ts' };
+      let s = readFileSync(a.path, 'utf8');
+      for (const line of [RELIEF_LINE, COLUMN_LINE]) {
+        const found = s.split(line).length - 1;
+        if (found !== 1) throw new Error(`bubbleround: line 5's control found ${found} of 1 "${line.trim()}" in wgsl/bubbleShape.ts`);
+        s = s.replace(line, `${line}  if (spx > -1.0) { return vec3f(fuv, 1.0); }\n`);
+      }
+      return { contents: s, loader: 'ts' };
     });
   },
 };
+
+/*
+  Line 4's control needs a second edit since 38h-18: the projector no longer
+  reads the plate inside the rim at all (each supersample is the meniscus
+  traced, wgsl/bubbleOptics.ts), so the grid's hole could not show there
+  whatever bubbleColumn returned. The control puts the plate back as the
+  bubble's picture inside the rim, so with CONTROL_HOLE beside it the frame
+  shows the hole a draw reading the plate would show.
+*/
+const PROJECTOR_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);';
+const CONTROL_PLATE = {
+  name: 'plate-inside',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]bubblesDrops\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(PROJECTOR_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubbleround: the plate's control found ${found} of 1 "${PROJECTOR_LINE}" in wgsl/plate/bubblesDrops.ts`);
+      return { contents: s.replace(PROJECTOR_LINE, 'cp += outColor;'), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  Line 5's control: the relief read at the point itself by a bubble, the
+  grid's hole and all, as before 38h-16b (bubbleRelief says no bubble);
+  CONTROL_RELIEF_HOLE above makes the edit.
+*/
+const RELIEF_LINE = 'fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {\n';
 
 /*
   Line 5: the same bubble, its hole cut at LAG of its radius, laid in an oil
@@ -189,10 +231,35 @@ const relief = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
   if (R + 5 * cell > SIZE / 2 - 4) throw new Error(`bubbleround: line 5's bubble and its surround (${(R + 5 * cell).toFixed(0)} px) do not fit a ${SIZE} px frame`);
   const circle = (rad) => { let a = Infinity, b = -Infinity, m = 0; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; const l = lum(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad); a = Math.min(a, l); b = Math.max(b, l); m += l / 192; } return { spread: b - a, mean: m }; };
   let ring = 0, out = 0, darkest = Infinity;
-  for (let f = 0.85; f <= 0.971; f += 0.01) ring = Math.max(ring, circle(f * R).spread);
+  /*
+    Since 38h-18 the ring is the meniscus traced, a curve that climbs forty
+    levels a pixel in places (half the real gap is 14 px here). Round a
+    circle there the raster itself varies the read, whatever the bubble
+    draws: measured 8.0 at 0.95 R, 1.5 at 0.87 R where the picture is flat.
+    So the same circles are read on a perfectly round picture laid at the
+    same pixel centres from this one's own profile (the mean round each
+    circle, a tenth of a pixel apart), and what is judged is the spread
+    past that one's; the raw spread is printed.
+  */
+  const lo = 0.8 * R, hi = R + 2, step = 0.1, prof = [];
+  for (let d = lo - 2; d <= hi + 2; d += step) prof.push(circle(d).mean);
+  const profAt = (d) => { const t = Math.min(prof.length - 1.001, Math.max(0, (d - (lo - 2)) / step)); const i = Math.floor(t); return prof[i] * (1 - (t - i)) + prof[i + 1] * (t - i); };
+  const round = new Float32Array(SIZE * SIZE);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) round[x + y * SIZE] = profAt(Math.hypot(x + 0.5 - cx, y + 0.5 - cy));
+  const lumR = (x, y) => {
+    const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+    const at = (i, j) => round[i + j * SIZE];
+    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  const circleR = (rad) => { let a = Infinity, b = -Infinity; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; const l = lumR(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad); a = Math.min(a, l); b = Math.max(b, l); } return b - a; };
+  let ringRaw = 0;
+  for (let f = 0.85; f <= 0.971; f += 0.01) {
+    const c = circle(f * R);
+    ringRaw = Math.max(ringRaw, c.spread); ring = Math.max(ring, c.spread - circleR(f * R));
+  }
   for (let d = 0.5; d <= 3.001; d += 0.1) { const c = circle(R + d * cell); out = Math.max(out, c.spread); darkest = Math.min(darkest, c.mean); }
   const liquid = circle(R + 4 * cell).mean;
-  return { ring, out, halo: liquid - darkest, liquid };
+  return { ring, ringRaw, out, halo: liquid - darkest, liquid };
 }, { N, SIZE, ZOOM, INSIDE_CELLS, LAG });
 
 /*
@@ -262,25 +329,38 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
       const t = from + ((k + 0.5) / RAYS) * (to - from), dx = Math.cos(t), dy = Math.sin(t);
       const R = b.rad;
       let dark = Infinity, lit = 0, n = 0;
-      for (let r = 0.3 * R; r <= 0.9 * R; r += 0.25) dark = Math.min(dark, lum(p, b.px + dx * r, b.py + dy * r));
+      // The darkest from 0.3 R to the rim: on the lamp ground (since 38h-18) the dark is the meniscus's band just inside the rim, the window bright.
+      for (let r = 0.3 * R; r <= R; r += 0.25) dark = Math.min(dark, lum(p, b.px + dx * r, b.py + dy * r));
       for (let r = R + 0.4 * cell; r <= R + 0.9 * cell; r += 0.25) { lit += lum(p, b.px + dx * r, b.py + dy * r); n++; }
       lit /= n;
       const mid = (dark + lit) / 2;
       // The outermost crossing between 0.5 R and the lit ring.
       let edge = NaN;
       for (let r = R + 0.4 * cell; r >= 0.5 * R; r -= 0.05) {
-        if (lum(p, b.px + dx * r, b.py + dy * r) < mid) { edge = r + 0.05 * (mid - lum(p, b.px + dx * r, b.py + dy * r)) / Math.max(1e-3, lum(p, b.px + dx * (r + 0.05), b.py + dy * (r + 0.05)) - lum(p, b.px + dx * r, b.py + dy * r)); break; }
+        if (lum(p, b.px + dx * r, b.py + dy * r) < mid) {
+          // Interpolated within the step it crossed in, never past it (a flat step used to throw the edge hundreds of pixels out).
+          const frac = (mid - lum(p, b.px + dx * r, b.py + dy * r)) / Math.max(1e-3, lum(p, b.px + dx * (r + 0.05), b.py + dy * (r + 0.05)) - lum(p, b.px + dx * r, b.py + dy * r));
+          edge = r + 0.05 * Math.min(1, Math.max(0, frac)); break;
+        }
       }
       // No edge to read: on the shader a fault; on the control a bubble too faint to have a rim, which is a spread of its own.
       if (!(lit - dark > 40)) { if (strict) throw new Error(`bubbleround: the ${b.cells} cell bubble's ray ${k} goes from ${dark.toFixed(0)} to ${lit.toFixed(0)}, no edge to read`); edge = NaN; }
       radii.push(edge);
     }
-    if (radii.some((r) => !Number.isFinite(r))) {
-      if (strict) throw new Error(`bubbleround: the ${b.cells} cell bubble has a ray with no crossing`);
-      return { cells: b.cells, rad: b.rad, spread: Infinity, mean: NaN };
-    }
-    const mean = radii.reduce((s, r) => s + r, 0) / radii.length;
-    return { cells: b.cells, rad: b.rad, spread: Math.max(...radii) - Math.min(...radii), mean };
+    if (radii.some((r) => !Number.isFinite(r)) && strict) throw new Error(`bubbleround: the ${b.cells} cell bubble has a ray with no crossing`);
+    /*
+      The control's rays with an edge to read. On the lamp ground (since
+      38h-18) the field's drawing is a faceted dark band that reaches past
+      the laid rim on some rays, so the lit ring there is dark too and the
+      ray has no edge; until then any such ray made the bubble a spread of
+      Infinity, which on the lamp ground was every bubble, a control that
+      measured nothing. Now the spread is of the rays that do cross, if at
+      least a third of them do.
+    */
+    const read = radii.filter((r) => Number.isFinite(r));
+    if (read.length < RAYS / 3) return { cells: b.cells, rad: b.rad, spread: Infinity, mean: NaN, read: read.length };
+    const mean = read.reduce((s, r) => s + r, 0) / read.length;
+    return { cells: b.cells, rad: b.rad, spread: Math.max(...read) - Math.min(...read), mean, read: read.length };
   };
   const scene = async (list, macroAmount) => {
     await lab.create(N);
@@ -290,7 +370,7 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
     const fing = list.flatMap((_, i) => [0, 0, ((i + 0.5) / list.length) * Math.PI * 2 * 0.999, 0.5]);
     lab.solver().setBubbles(new Float32Array(flat), list.length, 0.25, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
-    const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 0 }, { zoom: ZOOM, macroAmount, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
+    const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1 }, { zoom: ZOOM, macroAmount, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
     if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
     return p;
   };
@@ -319,19 +399,19 @@ try {
   then = await measure(control.page, false);
 } finally { await control.close(); }
 
-const flat = await openLab({ plugins: [CONTROL_RELIEF], tag: 'grid-relief' });
+const flat = await openLab({ plugins: [CONTROL_RELIEF_HOLE], tag: 'grid-relief' });
 try {
   if (flat.js === plain.js) throw new Error('bubbleround: the relief\'s control built the same bundle as the plain lab (its edit matched nothing)');
   reliefThen = await relief(flat.page);
 } finally { await flat.close(); }
 
-const hole = await openLab({ plugins: [CONTROL_HOLE], tag: 'grid-hole' });
+const hole = await openLab({ plugins: [CONTROL_HOLE, CONTROL_PLATE], tag: 'grid-hole' });
 try {
   if (hole.js === plain.js) throw new Error('bubbleround: the hole\'s control built the same bundle as the plain lab (its edit matched nothing)');
   holeThen = await inside(hole.page);
 } finally { await hole.close(); }
 
-const row = (r) => `${String(r.cells).padStart(4)} cells (${r.rad.toFixed(1)} px): spread ${r.spread.toFixed(2)} px, mean ${r.mean.toFixed(2)} px`;
+const row = (r) => `${String(r.cells).padStart(4)} cells (${r.rad.toFixed(1)} px): spread ${r.spread.toFixed(2)} px, mean ${r.mean.toFixed(2)} px, ${r.read} of ${RAYS} rays read`;
 for (const [name, m] of [['the shader', now], ['the control (drawn from the field)', then]]) {
   console.log(`   ${name}:`);
   for (const k of ['plate', 'pair']) for (const r of m[k]) console.log(`     ${k.padEnd(7)} ${row(r)}`);
@@ -346,7 +426,7 @@ const worst = (rs, f) => Math.max(...rs.map(f));
 const sp = (r) => r.spread, off = (r) => Math.abs(r.mean - r.rad);
 check(`round on the plate (worst spread ${worst(now.plate, sp).toFixed(2)} px ≤ ${ROUND_PX})`, worst(now.plate, sp) <= ROUND_PX);
 const ctrlBig = then.plate.filter((r) => r.cells >= 2.5);
-check(`the control is a polygon on the bubbles of 2.5 cells and more (least spread ${Math.min(...ctrlBig.map(sp)).toFixed(2)} px > ${CONTROL_PX})`, ctrlBig.length >= 3 && Math.min(...ctrlBig.map(sp)) > CONTROL_PX);
+check(`the control is a polygon on the bubbles of 2.5 cells and more (least spread ${Math.min(...ctrlBig.map(sp)).toFixed(2)} px > ${CONTROL_PX}, each read on a third of its rays or more)`, ctrlBig.length >= 3 && ctrlBig.every((r) => Number.isFinite(r.spread)) && Math.min(...ctrlBig.map(sp)) > CONTROL_PX);
 check(`at the laid radius on the plate (worst ${worst(now.plate, off).toFixed(2)} px off ≤ ${PLACE_PX})`, worst(now.plate, off) <= PLACE_PX);
 check(`neighbours ${GAP_CELLS} cells apart keep their own rims (worst spread ${worst(now.pair, sp).toFixed(2)} px ≤ ${ROUND_PX}, worst ${worst(now.pair, off).toFixed(2)} px off ≤ ${PLACE_PX})`, worst(now.pair, sp) <= ROUND_PX && worst(now.pair, off) <= PLACE_PX);
 
@@ -359,7 +439,7 @@ check(`the control reads the grid's hole inside the rim (least ${insideThen.toFi
 for (const [name, r] of [['the shader', reliefNow], ['the control (the relief read off the grid\'s hole)', reliefThen]]) {
   console.log(`   by a bubble in oil, ${name}: the ring varies ${r.ring.toFixed(1)} levels round a circle, outside the rim ${r.out.toFixed(1)}, the halo ${r.halo.toFixed(1)} under the liquid four cells out (${r.liquid.toFixed(0)})`);
 }
-check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFixed(1)}, outside the rim ${reliefNow.out.toFixed(1)} levels round a circle ≤ ${RELIEF_LV}; the halo ${reliefNow.halo.toFixed(1)} ≤ ${HALO_LV})`,
+check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFixed(1)} past a round picture's at the same pixels, raw ${reliefNow.ringRaw.toFixed(1)}, outside the rim ${reliefNow.out.toFixed(1)} levels round a circle ≤ ${RELIEF_LV}; the halo ${reliefNow.halo.toFixed(1)} ≤ ${HALO_LV})`,
   reliefNow.ring <= RELIEF_LV && reliefNow.out <= RELIEF_LV && reliefNow.halo <= HALO_LV);
 check(`the control reads the grid's hole in the relief (worst ${Math.max(reliefThen.ring, reliefThen.out).toFixed(1)} levels > ${RELIEF_CONTROL_LV}, the halo ${reliefThen.halo.toFixed(1)} > ${HALO_CONTROL_LV})`,
   Math.max(reliefThen.ring, reliefThen.out) > RELIEF_CONTROL_LV && reliefThen.halo > HALO_CONTROL_LV);

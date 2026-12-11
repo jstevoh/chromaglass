@@ -1,0 +1,110 @@
+/**
+ * An air pocket's light on the projected plate (PLAN 38h-18): the WGSL twin
+ * of `src/lib/bubbleOptics.ts`, where the physics, the report that led to it
+ * and its named shortcuts are written out. Built into the plate after
+ * `DARK_FIELD_WGSL` (darkLight) and `lampField` (pupilPass), and called from
+ * the bubble block (`plate/bubblesDrops.ts`), which averages it over the
+ * pixel's footprint across the rim.
+ *
+ * Why a trace and not a band. The bubble was the plate under it, and 0.1 of
+ * that past a fixed point of the meniscus (AIR_CORE): two levels, and on the
+ * dye-as-light ground both black. The same three facts that set where that
+ * point was (the index, the meniscus's tilt, the lens's aperture) say what
+ * every other point of the meniscus sends to the lens too: how much of the
+ * lamp gets back through the pocket and how far off the aperture it lands,
+ * and how much is reflected and trapped in the liquid layer, where, traced
+ * back from the lens, it looks along the layer through the liquid's own
+ * colour. Each channel at water's own index there, so the band's inner edge
+ * keeps the faint colour a real one has (blue bent most).
+ */
+import { AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, N_WATER_RGB } from '../../lib/bubbleOptics';
+import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
+import { DARK_EXPOSURE } from './plateDarkField';
+
+const f = (v: number) => v.toFixed(6);
+
+export const BUBBLE_OPTICS_WGSL = /* wgsl */ `
+/*
+  Half the gap at uv, in plate uv: the radius of a pocket's meniscus, the
+  size below which a pocket is a ball. The real gap (DISH_GAP_METRES, 2 mm at
+  rest, 0.005 of the plate), where the drops' DROP_HALF_GAP is three times
+  that, a size chosen to keep the common bead a ball (view.ts): a pocket of
+  air ten cells across on the 384 grid was drawn a ball, its whole radius one
+  soft gradient, where a real one is a flat window with a wall a millimetre
+  wide.
+*/
+fn airHalfGap(uv: vec2f) -> f32 {
+  let g = viewAt(uv).gap;
+  return 0.5 * ${f(DISH_GAP_FIELD_UV)} * select(${f(DISH_REST_GAP)}, g, g > 0.001);
+}
+const N_WATER_RGB: vec3f = vec3f(${N_WATER_RGB.map(f).join(', ')});
+const GUIDE_GAPS: f32 = ${f(GUIDE_GAPS)};
+/** How much of the dark-field ring a pocket's wall catches on the dye-as-light ground (see bubbleLight). */
+const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
+/*
+  The light the lens takes from a point of a pocket's meniscus.
+  s: the sine of the meniscus's tilt there (dropBand: 0 on the flat middle,
+  1 at the outline); ball: R/ρ for a pocket narrower than the gap, 1 for a
+  pancake; liq: the liquid round the pocket as one gap of it decodes (its
+  colour and opacity on the dye-as-light ground), through: the lamp's share
+  through that gap of it; bg: the dye-as-light ground; lampC: the lamp here.
+*/
+fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: vec3f) -> vec3f {
+  let ss = clamp(s, 0.0, 1.0);
+  let ci = sqrt(max(0.0, 1.0 - ss * ss));
+  // The liquid's share of the gap on this line: the corners of a pancake's wall, the gap round a ball.
+  let share = clamp(1.0 - min(ball, 1.0) * ci, 0.0, 1.0);
+  let n = N_WATER_RGB;
+  let st = n * ss;
+  let refr = st < vec3f(1.0);
+  // Fresnel, unpolarised, liquid to air; 1 past the critical angle.
+  let ct = sqrt(max(vec3f(0.0), vec3f(1.0) - st * st));
+  let rs = (n * ci - ct) / (n * ci + ct);
+  let rp = (vec3f(ci) - n * ct) / (vec3f(ci) + n * ct);
+  let Rf = select(vec3f(1.0), 0.5 * (rs * rs + rp * rp), refr);
+  // Crossing the pocket: bent twice the same way, δ in the liquid, n sin δ under the dish.
+  let delta = 2.0 * (asin(min(st, vec3f(1.0))) - asin(ss));
+  let sinOut = n * sin(delta);
+  let out = refr & (sinOut < vec3f(1.0));
+  let T = (vec3f(1.0) - Rf) * (vec3f(1.0) - Rf);
+  let lampW = select(vec3f(0.0), T, out);
+  // Reflected flatter than the glass's critical angle, or crossed and left too flat to leave: trapped.
+  let trapped = vec3f(2.0 * ss * ci) >= vec3f(1.0) / n;
+  let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T, refr & !out);
+  // Under the lamp: the bulb's disc slid off the aperture by the bend, or the ring's light under Dark Field.
+  let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));
+  // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
+  let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
+  let lampT = lampC * pow(max(through, vec3f(1e-4)), vec3f(share)) * mix(bulb, ring, clamp(U.darkField, 0.0, 1.0));
+  // On the dye-as-light ground: the corners' thin dye, and the trapped share's view along the layer.
+  let a = clamp(liq.a, 0.0, 0.999);
+  let thin = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, share));
+  let deep = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, GUIDE_GAPS));
+  var glow = mix(thin, deep, guided);
+  /*
+    And the lamp outside the lens's cone. A ground where clear liquid is
+    black and dye is light is, optically, dark field: the lamp's light comes
+    up from directions the lens cannot see, so only what the liquid scatters
+    or bends reaches it (plateDarkField.ts). A pocket's meniscus bends it in
+    wherever the bend lands the ring on the aperture: the band of the wall
+    between the window and the trapped ring. At Dark Field 0 the plate's dye
+    fronts are not lit this way yet (they are at Dark Field 1): that is the
+    shortcut, PLAN 38h-18d.
+  */
+  // Through the corners' liquid on its way: pale where the wall is thin, the liquid's colour where it thickens.
+  let hue = liq.rgb / max(max(liq.rgb.r, max(liq.rgb.g, liq.rgb.b)), 1e-3);
+  let tinted = ring * mix(vec3f(1.0), hue, 1.0 - pow(1.0 - a, share));
+  /*
+    At the ring's own radiance: darkLight opens the eye up for a dark ground
+    (DARK_EXPOSURE), which the Dark Field dial needs because there the ring is
+    all the light; on the dye-as-light ground the dye lights the frame and the
+    eye is set by it, so the wall gets the ring as it is, its brightest the
+    flat lamp's white (no light made). Exposed, every wall clipped to one flat
+    white from its first bend to the trapped ring: a drawn outline.
+  */
+  let dfOn = clamp(U.darkField, 0.0, 1.0);
+  glow += tinted * max(AIR_RING_ON_DYE, dfOn) * mix(${f(1 / DARK_EXPOSURE)}, 1.0, dfOn);
+  if (U.lampGround <= 0.001) { return glow; }
+  return onWall(mixLight(glow, lampT, U.lampGround));
+}
+`;

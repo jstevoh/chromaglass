@@ -1,0 +1,188 @@
+/**
+ * How an air pocket between the dish's glasses sends light to the projector's
+ * lens (PLAN 38h-18): the physics the plate's bubble is drawn from
+ * (`src/gpu/wgsl/bubbleOptics.ts` is its WGSL twin, line for line), kept here
+ * pure so a node check can hold the shader's numbers to it
+ * (`npm run bubbleoptics`).
+ *
+ * ── What was reported ──
+ *
+ * The owner, 2026-12-10: "our bubbles still look like shit. They're just like
+ * 2 color gray white things that are pixelated and weird ... They've never
+ * been good." In the lab (Oil & Water's plate, forty bubbles from one to
+ * twenty cells, 384 grid) every bubble was a black disc with a pale, soft
+ * halo. Two reasons, both measured:
+ *
+ * - The bubble was painted at the Bubbles dial's strength, 0.51 in the app at
+ *   the looks' 0.2 (LiquidVisualizer: 0.35 + 0.8 × amount), so half of every
+ *   bubble was what lay under it: the solver's hole in the dye, cut cell by
+ *   cell (a polygon a grid cell to a facet) and edged in the white glow the
+ *   plate's relief and caustics draw where dye stops. With the bubble drawn
+ *   off, that hole and its glow are exactly the "grey, white, pixelated"
+ *   thing; with it drawn on, they showed through at half strength.
+ * - What the bubble itself drew was two levels: the plate under it, and 0.1
+ *   of that past a fixed point (AIR_CORE) of the meniscus. On the dye-as-light
+ *   ground every look but a few is drawn on, the plate under an air pocket is
+ *   the black ground (air holds no dye), so the bubble was a black disc in a
+ *   black band: nothing of it was light.
+ *
+ * ── What is really there ──
+ *
+ * A pocket wider than the gap is a pancake of air pressed between the
+ * glasses; its edge is a meniscus, a half-round wall of liquid half the gap
+ * across (the liquid wets the glass, so it fills the corners above and
+ * below). A pocket narrower than the gap is a ball. In both, a vertical line
+ * through the pocket at a distance `s` (in units of that circle's radius)
+ * from its centre meets the air–liquid surface tilted asin(s) from level,
+ * and by the circle's symmetry meets the far side at the same tilt. Follow
+ * the ray the projector's lens takes back down through the plate:
+ *
+ * 1. **Refracted** (n·s < 1): into the air and out again, bent twice the same
+ *    way, by δ = 2(asin(n s) − asin s) in the liquid, n sin δ in the air under
+ *    the dish. Fresnel's transmission at both faces, unpolarised. It reaches
+ *    the lamp if the bulb's disc, slid off the aperture by that bend, still
+ *    overlaps it (pupilPass, the same law every slope on the plate is lit by,
+ *    PLAN 18e-2), or the dark-field ring if Dark Field is up (PLAN 47b). It
+ *    crosses the liquid in the corners only: the share 1 − √(1 − s²) of the
+ *    gap (a ball's: 1 − (R/ρ)√(1 − s²)), through which the dye filters the
+ *    lamp, or glows on the dye-as-light ground.
+ * 2. **Reflected** (Fresnel's share, and all of it past the critical angle,
+ *    n·s ≥ 1, total internal reflection): turned 2·asin(s) from straight
+ *    down. If its new direction is flatter than the glass's own critical
+ *    angle (sin 2φ ≥ 1/n) it can never leave the stack: it runs along the
+ *    liquid layer, trapped between the glasses' outer faces, the way light
+ *    runs inside a fibre. Traced back, that ray looks along the liquid layer
+ *    sideways, through far more dye than the gap holds: on the dye-as-light
+ *    ground (a dye that scatters or glows, as a fluorescent dye under a black
+ *    light does) it sees the liquid's own light over GUIDE_GAPS gaps, which is
+ *    why the menisci of bubbles in a glowing liquid shine (a luminescent
+ *    sheet's light is carried to and comes out at its edges and holes by the
+ *    same trapping). Under the lamp it finds no lamp: the dark band.
+ *    Steeper than that, it leaves upward into the room: dark either way.
+ *
+ * So, as the projector throws it, a bubble is not two levels:
+ *
+ * - **On the lamp** (Lamp Ground 1): a clear window the colour of the lamp
+ *   (no dye in air), a band that darkens smoothly as the bend walks the
+ *   bulb's image off the aperture, every channel at its own index (water's
+ *   1.331 at 656 nm, 1.337 at 486), and black where the light is trapped.
+ * - **On the dye-as-light ground** (Lamp Ground 0): a black window (no dye to
+ *   glow), the corners' thin dye rising toward the rim, and a bright ring in
+ *   the liquid's own colour where the meniscus is tilted between the
+ *   critical angle and the angle that lets the reflected ray escape: for
+ *   water from s = 0.750 to s = 0.911 of the meniscus, the liquid seen
+ *   edge-on. No light is made: the ring is at most the dye at full depth.
+ * - **Dark Field**: the band lit where the bend lands in the ring (as
+ *   darkWall drew it), now at the bend this trace gives.
+ *
+ * ── Shortcuts, named ──
+ *
+ * - GUIDE_GAPS: a trapped ray's path through liquid, in gaps, before it
+ *   leaves the dye around a pocket or meets another surface: about 3 (a ray
+ *   at 60° from vertical crossing 2 cm of a stack whose glass is three times
+ *   the liquid's thickness crosses ~6 mm of liquid). A choice, not measured;
+ *   PLAN 38h-18c traces it through the solver's dye.
+ * - One ray per point at the bend's centre, the bulb's spread handled by the
+ *   pupil overlap (as every slope on the plate is).
+ * - The ray from the far face re-reflected inside the pocket (Fresnel's
+ *   (1 − R)·R) is dropped: at most 4% at the band's inner edge.
+ * - The liquid is water. A pocket inside an oil body (n 1.47) traps from
+ *   s = 0.68: PLAN 38h-18b reads the oil's share at the bubble.
+ */
+import { CAUCHY_WATER, cauchy } from './optics';
+
+/** The plate's red, green and blue as the lamp's three lines, nm (lampField's 656, 546, 486). */
+export const BUBBLE_LINES_NM = [656, 546, 486] as const;
+/** Water's index at each line (Cauchy's fit, lib/optics). */
+export const N_WATER_RGB = BUBBLE_LINES_NM.map((nm) => cauchy(CAUCHY_WATER.a, CAUCHY_WATER.b, nm)) as [number, number, number];
+/** A trapped ray's path through liquid, in gaps (see above). */
+export const GUIDE_GAPS = 3;
+/**
+ * How much of the dark-field ring a pocket's wall catches on the dye-as-light
+ * ground, where the lamp is read as outside the lens's cone (the only optics
+ * in which clear liquid is black and dye is light): 1, all of it. 0 is the
+ * other reading, a dye that glows of itself, where the window and the band
+ * are dark and only the trapped ring shines.
+ */
+export const AIR_RING_ON_DYE = 1;
+/** The projector's effective aperture and the bulb's fill of it: plateTransmit's DROP_NA, lampField's BULB_FILL. */
+export const BUBBLE_NA = 0.25;
+export const BUBBLE_BULB_FILL = 0.9;
+
+/** Unpolarised Fresnel reflectance from index n into air at incidence sin i; 1 past the critical angle. */
+export function fresnelOut(sinI: number, n: number): number {
+  const st = n * sinI;
+  if (st >= 1) return 1;
+  const ci = Math.sqrt(Math.max(0, 1 - sinI * sinI));
+  const ct = Math.sqrt(1 - st * st);
+  const rs = (n * ci - ct) / (n * ci + ct);
+  const rp = (ci - n * ct) / (ci + n * ct);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+export interface MeniscusRay {
+  /** The share of the ray that crosses the pocket and leaves the dish downward, toward the lamp. */
+  lamp: number;
+  /** The sine of its angle in the air under the dish (0 straight down). */
+  sinOut: number;
+  /** The share trapped in the liquid layer, which sees the liquid edge-on. */
+  guided: number;
+  /** The share reflected up and out into the room. */
+  escaped: number;
+  /** The liquid's share of the gap along this line. */
+  share: number;
+}
+
+/**
+ * The ray traced back from the lens at `s` (sine of the meniscus's tilt, 0 at
+ * the flat middle, 1 at the outline) through a pocket of index-1 air in
+ * liquid of index n. `ball` is R/ρ for a pocket narrower than the gap (1 for
+ * a pancake): how much of the gap the pocket fills on its axis.
+ */
+export function meniscusRay(s: number, n: number, ball = 1): MeniscusRay {
+  const ss = Math.min(Math.max(s, 0), 1);
+  const ci = Math.sqrt(1 - ss * ss);
+  const share = Math.min(Math.max(1 - Math.min(ball, 1) * ci, 0), 1);
+  const R = fresnelOut(ss, n);
+  // The reflected ray turned 2φ from straight down: trapped if flatter than the critical angle.
+  const trapped = 2 * ss * ci >= 1 / n;
+  let lamp = 0, sinOut = 0, guided = trapped ? R : 0, escaped = trapped ? 0 : R;
+  if (n * ss < 1) {
+    const T = (1 - R) * (1 - R);
+    const delta = 2 * (Math.asin(n * ss) - Math.asin(ss));
+    sinOut = n * Math.sin(delta);
+    if (sinOut < 1) lamp = T; else guided += T;
+  }
+  return { lamp, sinOut, guided, escaped, share };
+}
+
+/**
+ * The share of a bulb's disc (radius `fill` apertures) still inside the
+ * aperture when slid `d` apertures off it: lampField's pupilPass, for the
+ * check. 1 when the bulb sits wholly inside, 0 when wholly out.
+ */
+export function pupilPass(d: number, fill: number): number {
+  if (d + fill <= 1) return 1;
+  if (d >= fill + 1) return 0;
+  const dd = Math.max(d, 1e-5), r = fill;
+  const a1 = r * r * Math.acos(Math.min(1, Math.max(-1, (dd * dd + r * r - 1) / (2 * dd * r))));
+  const a2 = Math.acos(Math.min(1, Math.max(-1, (dd * dd + 1 - r * r) / (2 * dd))));
+  const k = 0.5 * Math.sqrt(Math.max(0, (r + 1 - dd) * (dd + r - 1) * (dd - r + 1) * (dd + r + 1)));
+  if (d <= r - 1) return 1 / (r * r);
+  return Math.min(1, Math.max(0, (a1 + a2 - k) / (Math.PI * r * r)));
+}
+
+/**
+ * The light at `s` on each ground, for one channel of index n: `lamp` the
+ * bright field's share of the lamp (before the dye's filter), `glow` the
+ * dye-as-light ground's share of the dye's full-depth light, given the
+ * column's own glow `a` (0..1, the decode's opacity for one gap).
+ */
+export function meniscusLight(s: number, n: number, a: number, ball = 1): { lamp: number; glow: number } {
+  const ray = meniscusRay(s, n, ball);
+  const lamp = ray.lamp * pupilPass(ray.sinOut / BUBBLE_NA, BUBBLE_BULB_FILL);
+  const thin = 1 - Math.pow(1 - a, ray.share);
+  const deep = 1 - Math.pow(1 - a, GUIDE_GAPS);
+  const glow = thin * (1 - ray.guided) + deep * ray.guided;
+  return { lamp, glow };
+}

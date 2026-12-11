@@ -336,6 +336,40 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     from a traced ray comes first. The owner's "dark-cored holes with serrated rims" in Macro
     Bead's closeup are this item: the ring between a bubble's dark core and its round rim is
     that inside read, its edge the grid's at a dozen screen pixels a texel.
+  - ~~**38h-18. The projected bubble traced through its meniscus**~~ *shipped 2026-12-10* (M, high).
+    The owner (2026-12-10): the bubbles are "2 color gray white things that are pixelated and
+    weird... They've never been good." Measured in the lab: the projected bubble was mixed in at
+    `opac * bubbleStrength * mix(0.7, 1, filmT)`, 0.51 at the looks' Bubbles 0.2, so half of
+    every bubble was the solver's faceted grid hole and its glow; and its own picture had two
+    levels (the plate, then a smoothstep at AIR_CORE to a tenth), black on the dye-as-light
+    ground every look but two draws on. Now inside the rim the bubble is drawn whole from the
+    law (`src/lib/bubbleOptics.ts`, `wgsl/bubbleOptics.ts`): a ray from the lens traced back
+    through a half-round wall of water half the real gap wide (a millimetre, `airHalfGap`; the
+    drops' DROP_HALF_GAP is three times that), per colour line (Cauchy water), Fresnel at both
+    faces, total internal reflection, the share reflected at the glass that is trapped and
+    guided along the liquid layer; on the lamp ground the lamp through the aperture, under Dark
+    Field the ring light's bend, on the black ground the dye's own light in the meniscus,
+    deeper where light is guided, and the ring light at its own radiance. Four supersamples
+    across the pixel give the rim its sub-pixel edge. The wetting film on the glass keeps
+    Iridescence's colour above a quarter, as before. `npm run bubbleoptics` (laws 7/7; lab),
+    `bubblelook`, `bubbleround`, `airlens` restated on the law (see the PR's Check changes).
+    - **38h-18b. Oil's index at the bubble** (S, Medium). The meniscus is traced as water
+      (N_WATER_RGB); a bubble in an oil body bends by oil's 1.47. Read the liquid's index from
+      the species at the rim.
+    - **38h-18c. GUIDE_GAPS traced** (M, Low). How far guided light runs before it leaves the
+      layer is a chosen three gaps; trace it from the dye's absorbance and the glass faces.
+    - **38h-18d. Dye fronts ring-lit at Dark Field 0** (S–M, Medium). On the black ground the
+      bubble's meniscus takes the ring's light (AIR_RING_ON_DYE) but the dye's own edges do
+      not; one rule for both.
+    - **38h-18e. The closeup's bubble from the real gap** (S–M, Medium). The camera's bubble
+      (closeupDepth.ts) still shapes its wall from DROP_HALF_GAP, three times the real half gap,
+      so a 2.5-cell bubble is a ball to the camera and a pancake to the projector. Its
+      airlens line is red on main already (2026-12-10, main's shader: the camera 1.58 of the
+      liquid through the wall, bar 0.85 to 1.05): over a dark liquid the camera's wall adds
+      light of its own. On an even grey of half the lamp, 1.07, the same on main's shader and
+      this one.
+    - **38h-18f. The back plate seen through the window** (M, Medium). The window is the ground
+      the look draws on; with a second plate behind (Back Depth) it should show that plate.
   - **38h-12. The back plate is drawn brighter than the front, so its grain moves its edges
     more** (S–M, nil; Low: the back plate shows only with two plates on). Found building
     38h-4. Drawn alone (front level 0) over the lab's plate, the back plate's grainless

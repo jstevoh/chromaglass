@@ -37,17 +37,28 @@
  *      dark ground, and on the lamp ground somewhere, so the bar is one the
  *      old picture failed
  *   2. the band is kept: on the lamp ground a bubble big enough to show it is
- *      less than BAND_DARK of the plate between 0.8 and 0.95 of its radius,
+ *      less than BAND_DARK of the plate on its meniscus, tilt 0.4 to 0.55 of
+ *      the half gap round the rim (BAND_TILT; 0.8 to 0.95 of the radius
+ *      before 38h-18, when the band was drawn from three times the gap),
  *      and the share of the bubble's area that is dark falls as the bubble
  *      grows (a pin-point of a small bubble, a window in a big one)
  *   3. nothing else moved: with the bubbles' drawing at 0, and in the closeup
  *      (Macro 1, which draws the camera's bubble), the pictures are the same
  *      bytes as the control's, so the change is only the projector's middle
  *
+ * Since 38h-18 the middle is not the plate under it but the window traced
+ * through the meniscus (wgsl/bubbleOptics.ts): the ground the look draws
+ * on, the lamp through two faces of air, or black where the dye is the
+ * light. Line 1 holds of that as it held of the plate (the hole the air
+ * cuts is that ground), and the control is the old donut put in the new
+ * line's place.
+ *
  * Printed, not judged: each bubble's middle on both grounds, and the picture
  * of the dye ground with the old middle, for the record.
  */
 import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -58,6 +69,23 @@ const check = (name, ok, detail = '') => {
 const N = 256, SIZE = 640, ZOOM = 1.5;
 const CELLS = [3, 4.5, 7, 10, 13];
 const MID_FRAC = 0.2, DITHER = 3, BAND_DARK = 0.5, BIG_PX = 50;
+/*
+  The band is the meniscus, half the gap wide round the rim (38h-18): the
+  plate's air reads the real half gap (airHalfGap, wgsl/bubbleOptics.ts),
+  a millimetre at rest, where it read the drops' tuned one, three times
+  that, and the band was a fifth of a big bubble's radius. Line 2 reads it
+  where the meniscus has tipped past the lens's aperture, tilt BAND_TILT,
+  placed as dropFlat and dropBand place it (plate/view.ts); the lab's
+  glasses are at rest.
+*/
+const BAND_TILT = [0.4, 0.55];
+const LIB = 'node_modules/.cache/bubblelook-dish.mjs';
+await build({
+  stdin: { contents: "export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: fileURLToPath(new URL(`../${LIB}`, import.meta.url)), logLevel: 'warning',
+});
+const DISH = await import(new URL(`../${LIB}`, import.meta.url).href);
+const RHO_UV = 0.5 * DISH.DISH_GAP_FIELD_UV * DISH.DISH_REST_GAP;
 
 /*
   The control: the projected middle as it was, the dye's hue mixed in at
@@ -65,14 +93,14 @@ const MID_FRAC = 0.2, DITHER = 3, BAND_DARK = 0.5, BIG_PX = 50;
   renames it makes the control throw rather than quietly build the fixed
   shader twice.
 */
-const NEW_LINE = 'cp = outColor * mix(vec3f(1.0), tint, 0.1 * k1);';
-/*
-  Written out whole: lensCol (the liquid right there, the projector's lensUv
-  being fuvBase), ground (the ring's luminance) and clarity (0.3 to 0.95 by
-  k1) were the camera's too and went with its old mix in 38h-7, and a control
-  that names them builds a shader that does not compile, every frame black.
-*/
-const OLD_LINE = 'let lensF0 = decodeFluid(layer0, fuvBase, 0.0, false);\n        cp = mix(mix(bgColor, lensF0.rgb, lensF0.a), mix(tint, vec3f(1.0), 0.18) * (0.95 + 0.55 * dot(rimCol, vec3f(0.299, 0.587, 0.114))), 0.25 + 0.55 * mix(0.3, 0.95, k1));';
+// The projector's line as it is now (38h-18): each of the four supersamples
+// inside the rim is the meniscus traced (wgsl/bubbleOptics.ts). The control
+// puts the 2026-10 donut back in its place: the dye's normalised hue mixed in
+// at 41 to 77 per cent over the liquid read outside the rim (that read is the
+// one the old middle's own decode of the plate became when 38h-16 laid the
+// liquid column, so the control needs no second decode of its own).
+const NEW_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);';
+const OLD_LINE = 'cp += mix(mix(bgColor, liqB.rgb, liqB.a), mix(tint, vec3f(1.0), 0.18) * (0.95 + 0.55 * dot(rimCol, vec3f(0.299, 0.587, 0.114))), 0.25 + 0.55 * mix(0.3, 0.95, k1));';
 const CONTROL = {
   name: 'dye-middle',
   setup(b) {
@@ -86,7 +114,7 @@ const CONTROL = {
   },
 };
 
-const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK }) => {
+const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT, REST_GAP }) => {
   const PER = SIZE * 1.5 * ZOOM; // pixels per plate uv at this zoom (the frame shows 1/1.5 of the plate)
   const pink = [1.2, 0.3, 0.8];
   // A row of bubbles across the middle, left to right, with a gap of GAP px.
@@ -112,6 +140,10 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     const fing = bubs.flatMap((_, i) => [0, 0, ((i + 0.5) / bubs.length) * Math.PI * 2 * 0.999, 0]);
     lab.solver().setBubbles(new Float32Array(list), bubs.length, 0.25, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
+    // The glasses at rest under the row, as line 2's band is placed for (the shader reads the gap there, airHalfGap).
+    const sq = await lab.squeeze();
+    const gapAt = sq ? sq.gap[Math.floor(0.5 * sq.n) * sq.n + Math.floor(0.5 * sq.n)] : NaN;
+    if (!(Math.abs(gapAt - REST_GAP) <= 0.1 * REST_GAP)) throw new Error(`bubblelook: the gap under the row reads ${gapAt}, not the rest gap ${REST_GAP}`);
     const view = { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5 };
     const grab = async (bubbles, macroAmount = 0) => {
       const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround }, { ...view, macroAmount, bubbles }));
@@ -125,6 +157,8 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
       let n = 0; const d = [0, 0, 0], r = [0, 0, 0];
       let ringN = 0, ringOn = 0, ringOff = 0, dark = 0, area = 0;
       const R = b.rad;
+      const flat = Math.min(0.95, Math.max(0, 1 - RHO_UV / (b.cells / N)));
+      const bandLo = flat + BAND_TILT[0] * (1 - flat), bandHi = flat + BAND_TILT[1] * (1 - flat);
       // The dye around the hole, bare of bubbles: 1.25 to 1.6 radii out. The
       // dark ground's "middle is the plate" is 0 against 0 on a plate that
       // has no dye at all, so the plate is shown to be lit round each bubble.
@@ -136,21 +170,23 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
       }
       for (let y = Math.floor(b.py - R); y <= Math.ceil(b.py + R); y++) for (let x = Math.floor(b.px - R); x <= Math.ceil(b.px + R); x++) {
         const rr = Math.hypot(x + 0.5 - b.px, y + 0.5 - b.py) / R;
-        if (rr > 0.95 || x < 0 || y < 0 || x >= SIZE || y >= SIZE) continue;
+        if (rr > 1 || x < 0 || y < 0 || x >= SIZE || y >= SIZE) continue;
         const k = 4 * (x + y * SIZE);
+        if (rr >= bandLo && rr <= bandHi) { ringN++; ringOn += lum(on, k); ringOff += lum(off, k); }
+        if (rr > 0.95) continue;
         area++;
         if (lum(on, k) < BAND_DARK * lum(off, k)) dark++;
         if (rr <= MID_FRAC) { n++; for (let c = 0; c < 3; c++) { d[c] += Math.abs(on[k + c] - off[k + c]); r[c] += off[k + c]; } }
-        if (rr >= 0.8) { ringN++; ringOn += lum(on, k); ringOff += lum(off, k); }
       }
       if (n < 0.6 * Math.PI * (MID_FRAC * R) ** 2 || n < 4) throw new Error(`bubblelook: the middle of the ${b.cells} cell bubble picked ${n} pixels`);
+      if (ringN < 20) throw new Error(`bubblelook: the ${b.cells} cell bubble's band picked ${ringN} pixels`);
       const mid = d.map((v) => v / n), ref = r.map((v) => v / n);
       return { cells: b.cells, rad: R, mid, ref, halo: halo / Math.max(haloN, 1), ring: ringOn / Math.max(ringN, 1) / Math.max(ringOff / Math.max(ringN, 1), 1), darkShare: dark / area };
     });
     return { rows, offHash: hash(off), closeupHash: hash(closeup) };
   };
   return { dark: await scene(0), lamp: await scene(1) };
-}, { N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK });
+}, { N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT, REST_GAP: DISH.DISH_REST_GAP });
 
 const plain = await openLab();
 let now, then;
@@ -190,7 +226,7 @@ check(`and on the lamp ground somewhere (worst ${Math.max(...ctrlLamp).toFixed(1
 
 // 2. the band is kept; the dark share falls as the bubble grows.
 const big = now.lamp.rows.filter((b) => b.rad >= BIG_PX);
-check(`a big bubble keeps its band on the lamp ground (rim at ${big.map((b) => (100 * b.ring).toFixed(0)).join(', ')}% of the plate < ${100 * BAND_DARK}%; ${big.length} bubbles ≥ ${BIG_PX} px)`, big.length >= 2 && big.every((b) => b.ring < BAND_DARK));
+check(`a big bubble keeps its band on the lamp ground (the meniscus at tilt ${BAND_TILT.join(' to ')} at ${big.map((b) => (100 * b.ring).toFixed(0)).join(', ')}% of the plate < ${100 * BAND_DARK}%; ${big.length} bubbles ≥ ${BIG_PX} px)`, big.length >= 2 && big.every((b) => b.ring < BAND_DARK));
 const shares = now.lamp.rows.map((b) => b.darkShare);
 check(`the dark share falls as the bubble grows (${shares.map((s) => (100 * s).toFixed(0)).join(', ')}%)`, shares.every((s, i) => i <= 1 || s <= shares[i - 1] + 0.03) && shares[0] - shares.at(-1) > 0.2);
 

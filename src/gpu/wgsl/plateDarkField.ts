@@ -104,7 +104,7 @@ export const DARK_FIELD_WGSL = /* wgsl */ `${DARK_LIGHT_WGSL}/*
   upright against the glass. Light crossing it meets a water-to-air face
   tilted asin(tB): bent by airBend of the slope, and turned back entirely
   past the critical angle, n sin = 1, where it never leaves the column
-  forward. Bright field keeps only the middle (AIR_CORE, the dark band);
+  forward. Bright field keeps only the middle (the band past the aperture, bubbleOptics.ts);
   dark field lights the band where the bend lands in the ring, and the
   ring's two gels come out as two rings, the inner gel nearer the middle.
 */
