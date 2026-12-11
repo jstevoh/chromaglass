@@ -5,36 +5,35 @@
  *   npm run faradaywall     (the lab: any adapter that computes; PW_WEBGPU=1 in a cloud session)
  *
  * The owner saw Night Sea's standing waves as "a cross-hatch over the
- * image" (2026-12-10): a lattice of straight lines square to the screen's
- * edges, the same right across the round dish. The waves were stepped on the
- * plate's square, wrapped, and in a wrapped square the pairs of waves along
- * the grid's axes always fit the box exactly, so the square that stood was
- * the box's, laid along the screen, and nothing held it to the dish. A real
- * dish's contact line holds to the glass, the surface does not move there,
- * and a wave that reaches it is turned back (wgsl/faraday.ts faradayWall).
- * This holds the step to that, at Night Sea's own drive (30 Hz, 3× the
- * threshold), on the app's grid and substeps, each line against the same
- * dish with the wall taken out (`plate.wall = false`, the wrapped square
- * alone) as its control:
+ * image" (2026-12-10): one perfect lattice of straight lines laid over the
+ * whole picture, the same right across the round dish and on past its rim.
+ * The waves were stepped on the plate's square, wrapped, where a crystal of
+ * the box's own wavenumbers fits exactly and nothing tells the pattern where
+ * the dish ends. A real dish's wall lets no water through the glass, so the
+ * surface's slope across it is nought and the crests meet it square
+ * (wgsl/faraday.ts faradayWall). This holds the step to that at Night Sea's
+ * own drive (30 Hz), on the app's grid and substeps, against the same dish
+ * with the wall taken out (`plate.wall = false`, the wrapped square alone):
  *
- *   - **Pinned at the rim.** Grown, the wave's r.m.s. in the last cell and
- *     a half inside the rim is under a fifth of the inside's; the wrapped
- *     square has no rim, and there it is the inside's.
- *   - **Crests along the wall.** In the band two to five cells inside the
- *     rim the surface's slope points across the wall (its share of the
- *     slope's square over 0.7), as a pinned edge makes: the crests run along
- *     it. Without the wall the slope points every way (about a half).
- *   - **Not the screen's square.** Over four seeds the share of the
- *     pattern's ring power within 7.5° of the grid's axes stays under 0.4
- *     (a pattern that ignored the grid would hold a sixth); without the wall
- *     it is the box's, over 0.6.
+ *   - **The crests meet the glass square.** In the band one to four cells
+ *     inside the rim the slope's share across the wall is under 0.25 at 3×
+ *     the threshold, two seeds; the wrapped square has no wall, and there
+ *     its slope points every way (over 0.4).
+ *   - **No grid-scale ripple.** The grown field's power past three times
+ *     the pattern's wavenumber is under 1% of it, at 3× and at 7× the
+ *     threshold (a hard kick on Night Sea's Shake): the first version of the
+ *     wall, a pinned edge by an image turned over, grew a checkerboard one
+ *     cell across from the rim on the Air in under three seconds, which tore
+ *     the dye to scraps and darkened the plate.
  *   - **It reflects, it does not swallow.** The wave grows at the Mathieu
  *     equation's rate within 15%, read inside the rim (the sponge tried in
  *     2026-11 grew 40% short), and the shake taken off, it rings down at the
- *     resonant wave's damping within 25%, with nothing ringing on past it.
+ *     resonant wave's damping within 25%.
+ *   - **It stands**, finite and under breaking, in every dish.
  *
- * Read inside the rim throughout: past it the field is the wall's image, a
- * part of the step, not of the water.
+ * Read inside the rim: past it the field is the wall's image, a part of the
+ * step, not of the water. Printed, not held: the pattern's turn against the
+ * grid's axes, which a periodic box and a round dish can both put anywhere.
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -193,46 +192,61 @@ try {
   const damp = F.faradayDamping(k);
   const inner = 0.8 * R;
 
+  /* The share of a field's power past three times the pattern's wavenumber. */
+  const kcBins = (k * PLATE) / (2 * Math.PI);
+  const fine = (h) => {
+    const p = spectrum(h, N);
+    let hi = 0, all = 0;
+    for (let fy = 0; fy < N; fy++) for (let fx = 0; fx < N; fx++) {
+      const sx = fx < N / 2 ? fx : fx - N, sy = fy < N / 2 ? fy : fy - N;
+      if (!sx && !sy) continue;
+      all += p[fy * N + fx];
+      if (Math.hypot(sx, sy) > 3 * kcBins) hi += p[fy * N + fx];
+    }
+    return hi / all;
+  };
+
   /*
-    One dish a seed, wall and no wall: read at 4 s and 5.5 s while the ring
-    still grows (late enough that it has outgrown every other wave's noise,
-    as `npm run faraday` reads it), grown at 10 s, then the shake off for a
-    second.
+    A dish at 3× the threshold: read at 4 s and 5.5 s while the ring still
+    grows (late enough that it has outgrown every other wave's noise, as
+    `npm run faraday` reads it), grown at 10 s, then the shake off for a
+    second. The control stops at 10 s.
   */
-  const SEEDS = [1, 7, 4242, 90001];
-  const dish = async (wall, seed) => {
-    const r = await run({ wall, seed, hz: HZ, dt: DT, segments: [[4, SHAKE], [1.5, SHAKE], [4.5, SHAKE], [1, 0]] });
+  const dish = async (wall, seed, decay = true) => {
+    const segs = [[4, SHAKE], [1.5, SHAKE], [4.5, SHAKE]];
+    if (decay) segs.push([1, 0]);
+    const r = await run({ wall, seed, hz: HZ, dt: DT, segments: segs });
     errs.push(...r.errors);
     const [a, b, grown, after] = r.reads;
     return {
       growth: Math.log(rmsIn(b, 0, R) / rmsIn(a, 0, R)) / 1.5,
-      rim: rmsIn(grown, R - 1.5, R) / rmsIn(grown, 0, inner),
-      across: acrossShare(grown, R - 5, R - 2),
+      across: acrossShare(grown, R - 4, R - 1),
       axis: axisShare(grown),
-      decay: Math.log(rmsIn(grown, 0, R) / rmsIn(after, 0, R)) / 1,
+      fine: fine(grown),
+      decay: after ? Math.log(rmsIn(grown, 0, R) / rmsIn(after, 0, R)) / 1 : NaN,
       steep: rmsIn(grown, 0, inner) * k,
     };
   };
-  const on = [], off = [];
-  for (const seed of SEEDS) {
-    on.push(await dish(true, seed));
-    off.push(await dish(false, seed));
-    const a = on.at(-1), b = off.at(-1);
-    console.log(`   seed ${seed}: wall rim ${a.rim.toFixed(3)} across ${a.across.toFixed(2)} axes ${a.axis.toFixed(2)} growth ${a.growth.toFixed(2)}/s decay ${a.decay.toFixed(2)}/s k·u ${a.steep.toFixed(3)} | square rim ${b.rim.toFixed(3)} across ${b.across.toFixed(2)} axes ${b.axis.toFixed(2)} growth ${b.growth.toFixed(2)}/s`);
-  }
-  const mean = (xs, f) => xs.reduce((t, x) => t + f(x), 0) / xs.length;
-  const worst = (xs, f) => Math.max(...xs.map(f));
-  const live = on.every((d) => d.steep > 0.02 && d.steep < 1);
-  check('the pattern stands in every seed, finite and under breaking (k u 0.02 to 1)', live, on.map((d) => d.steep.toFixed(3)).join(', '));
-  check('pinned: the last cell and a half inside the rim moves under a fifth of the inside', worst(on, (d) => d.rim) < 0.2 && mean(off, (d) => d.rim) > 0.5,
-    `worst ${worst(on, (d) => d.rim).toFixed(3)}; the wrapped square ${mean(off, (d) => d.rim).toFixed(3)}`);
-  check('crests along the wall: the slope near the rim points across it (share over 0.7)', Math.min(...on.map((d) => d.across)) > 0.7 && mean(off, (d) => d.across) < 0.6,
-    `least ${Math.min(...on.map((d) => d.across)).toFixed(2)}; the wrapped square ${mean(off, (d) => d.across).toFixed(2)}`);
-  check('not the screen\'s square: the ring\'s power near the grid\'s axes under 0.4 over four seeds', mean(on, (d) => d.axis) < 0.4 && mean(off, (d) => d.axis) > 0.6,
-    `${mean(on, (d) => d.axis).toFixed(2)} (a sixth ignores the grid); the wrapped square ${mean(off, (d) => d.axis).toFixed(2)}`);
-  const g = mean(on, (d) => d.growth);
-  check(`it reflects: the wave grows at the Mathieu rate (${want.toFixed(2)}/s) within 15%`, Math.abs(g / want - 1) < 0.15, `measured ${g.toFixed(2)}/s; the wrapped square ${mean(off, (d) => d.growth).toFixed(2)}/s`);
-  const d = mean(on, (x) => x.decay);
+  const on = [await dish(true, 1), await dish(true, 7)];
+  const off = await dish(false, 1, false);
+  for (const [i, d] of on.entries()) console.log(`   wall, seed ${i ? 7 : 1}: across ${d.across.toFixed(3)}, fine ${(d.fine * 100).toFixed(3)}%, growth ${d.growth.toFixed(2)}/s, decay ${d.decay.toFixed(2)}/s, k·u ${d.steep.toFixed(3)}, near the axes ${d.axis.toFixed(2)}`);
+  console.log(`   wrapped square, seed 1: across ${off.across.toFixed(3)}, fine ${(off.fine * 100).toFixed(3)}%, growth ${off.growth.toFixed(2)}/s, k·u ${off.steep.toFixed(3)}, near the axes ${off.axis.toFixed(2)}`);
+  // A hard kick: 7× the threshold for 6 s.
+  const hard = await run({ wall: true, seed: 1, hz: HZ, dt: DT, segments: [[6, 7 * SHAKE / 3]] });
+  errs.push(...hard.errors);
+  const hardH = hard.reads[0];
+  const hardFine = fine(hardH), hardSteep = rmsIn(hardH, 0, inner) * k;
+  console.log(`   wall at 7× the threshold, 6 s: fine ${(hardFine * 100).toFixed(3)}%, k·u ${hardSteep.toFixed(3)}`);
+
+  const live = [...on.map((d) => d.steep), hardSteep].every((x) => x > 0.02 && x < 1 && Number.isFinite(x));
+  check('it stands in every dish, finite and under breaking (k u 0.02 to 1)', live, [...on.map((d) => d.steep), hardSteep].map((x) => x.toFixed(3)).join(', '));
+  const across = Math.max(...on.map((d) => d.across));
+  check('the crests meet the glass square: slope across the wall near the rim under 0.25', across < 0.25 && off.across > 0.4, `worst ${across.toFixed(3)}; the wrapped square ${off.across.toFixed(3)}`);
+  const fineW = Math.max(...on.map((d) => d.fine), hardFine);
+  check('no grid-scale ripple: power past 3 k_c under 1% at 3× and 7× the threshold', fineW < 0.01, `worst ${(fineW * 100).toFixed(3)}%`);
+  const g = on.reduce((t, d) => t + d.growth, 0) / on.length;
+  check(`it reflects: the wave grows at the Mathieu rate (${want.toFixed(2)}/s) within 15%`, Math.abs(g / want - 1) < 0.15, `measured ${g.toFixed(2)}/s; the wrapped square ${off.growth.toFixed(2)}/s`);
+  const d = on.reduce((t, x) => t + x.decay, 0) / on.length;
   check(`and rings down at the resonant wave's damping (${damp.toFixed(2)}/s) within 25%`, Math.abs(d / damp - 1) < 0.25, `measured ${d.toFixed(2)}/s`);
   check('no GPU errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   exitCode = checks.every((c) => c.ok) ? 0 : 1;

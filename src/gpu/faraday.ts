@@ -95,7 +95,7 @@ export interface FaradayField {
 const FARADAY_PROG_MUL = 1.0;
 
 /* Where the cubic sits in a slot's pass list (the constructor's order). */
-const CUBIC_PASS = 17;
+const CUBIC_PASS = 20;
 
 export class FaradayPlate {
   readonly id = nextPlateId++;
@@ -118,7 +118,7 @@ export class FaradayPlate {
   readonly meanFlow: { readonly zu: GPUBuffer; readonly n: number; readonly id: number };
   /** One uniform buffer a substep slot, so each substep's seed is its own (writes land before the encoder runs). */
   private readonly uni: GPUBuffer[] = [];
-  /* Each substep slot's twenty-one passes, their bind groups built once (one uniform buffer a slot); the cubic's are rebuilt on a new plate flow. */
+  /* Each substep slot's twenty-four passes, their bind groups built once (one uniform buffer a slot); the cubic's are rebuilt on a new plate flow. */
   private readonly passes: { pipe: GPUComputePipeline; group: GPUBindGroup; x: number; y: number }[][] = [];
   private readonly args = new Float32Array(32);
   /* The strobe's slip, radians, carried across steps so a rock never jumps (wrapped at a turn). */
@@ -133,8 +133,8 @@ export class FaradayPlate {
   private dual = false;
   private seed = 1;
   /**
-   * The dish's wall (PLAN 48f-3, wgsl/faraday.ts faradayWall): the surface
-   * pinned at the open rim. Only a lab's control turns it off, to show what
+   * The dish's wall (PLAN 48f-3, wgsl/faraday.ts faradayWall): no flow
+   * through the glass at the open rim. Only a lab's control turns it off, to show what
    * the wrapped square alone makes.
    */
   wall = true;
@@ -176,17 +176,19 @@ export class FaradayPlate {
       return p;
     };
     const fft = pipe('faradayFft'), height = pipe('faradayHeight'), triad = pipe('faradayTriad'), force = pipe('faradayForce'), stream = pipe('faradayStream');
-    const advance = pipe('faradayAdvance'), wall = pipe('faradayWall');
+    const advance = pipe('faradayAdvance'), wall = pipe('faradayWall'), cut = pipe('faradayCut');
     this.cubicPipe = pipe('faradayCubic');
     const flat = Math.ceil((n * n) / 64);
     const at = (p: GPUComputePipeline, res: (GPUBuffer | GPUTexture)[], x: number, y = 1) => ({ pipe: p, group: bindGroup(device, p, res), x, y });
     for (const uni of this.uni) {
       this.passes.push([
         at(fft, [uni, rowB, this.z], n), at(fft, [uni, colB, this.z], n),
-        // The rim's image into spec (still real space), read as the amplitude, then taken forward for the advance.
+        // The rim's image into spec (real space), forward, cut to the waves the step keeps (spec and z), and z back for the real-space reads.
         at(wall, [uni, this.z, this.spec], flat),
-        at(height, [uni, this.spec, h, this.stiff, eta, this.uv, this.zq], flat),
         at(fft, [uni, rowF, this.spec], n), at(fft, [uni, colF, this.spec], n),
+        at(cut, [uni, this.spec, this.z], flat),
+        at(fft, [uni, rowB, this.z], n), at(fft, [uni, colB, this.z], n),
+        at(height, [uni, this.z, h, this.stiff, eta, this.uv, this.zq], flat),
         at(force, [uni, this.uv, this.zf], n / 8, n / 8),
         at(fft, [uni, rowF, this.zf], n), at(fft, [uni, colF, this.zf], n),
         at(stream, [uni, this.zf, this.zu], flat),

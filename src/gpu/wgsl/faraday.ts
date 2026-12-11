@@ -52,10 +52,10 @@
  * faint to see (the check measures both).
  *
  * The grid is periodic, the plate's square wrapped, and the dish's round
- * wall is laid on it (faradayWall, PLAN 48f-3, 2026-12-10): the surface
- * pinned at the rim by an odd image of the inside written past it every
- * substep, so the step's exact linear part reflects a wave there instead of
- * swallowing it. The meniscus ripples a real wall launches at the drive's
+ * wall is laid on it (faradayWall, PLAN 48f-3, 2026-12-10): no flow
+ * through the glass, by the inside's mirror image written past the rim
+ * every substep, so the step's exact linear part reflects a wave there
+ * instead of swallowing it. The meniscus ripples a real wall launches at the drive's
  * own frequency are still to come (48f-3b), and the waves' mean flow is
  * still the square's (48f-3c). Before the wall, a wall was tried
  * (2026-11-28) as a damping outside the dish's rim: it swallowed the waves
@@ -142,40 +142,50 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) t: u3
   /*
     The dish's wall (PLAN 48f-3), between the back transform and everything
     that reads the amplitude in real space. The owner saw Night Sea's waves
-    as "a cross-hatch over the image" (2026-12-10): a lattice of straight
-    lines laid square to the screen's edges, the same from one side of the
-    round dish to the other. That was the wrapped square, not the water. On
-    a periodic n × n grid the waves the ring may hold are the lattice of
-    whole wavenumbers (m, l) 2π/L, and the pairs along the grid's axes sit
-    on it exactly at every size, so the square that stands is the box's,
-    and nothing pins it to the rim. A real dish's edge does: the contact
-    line holds to the glass (Douady 1990's brim-full cell; Henderson and
-    Miles 1994 measured the pinned line in a circular cylinder), so the
-    surface does not move there, η = 0, and a wave that reaches it comes
-    back turned over rather than leaving. The interior pattern then takes
-    the disc's modes, its orientation is whatever the noise and the wall
-    pick, and the crests near the edge lie along it.
+    as "a cross-hatch over the image" (2026-12-10): one perfect lattice of
+    straight lines laid over the whole picture, the same right across the
+    round dish and on past its rim. That was the wrapped square, not the
+    water: on a periodic grid the ring may only hold the box's whole
+    wavenumbers, a crystal of them fits the box exactly, and nothing tells
+    the pattern where the dish ends. A real dish's wall does: no water flows
+    through the glass, so the surface's slope across the wall is nought,
+    ∂η/∂n = 0, and a wave that reaches it comes back. That is the classical
+    wall of the Faraday problem (Benjamin and Ursell 1954, whose modes in a
+    round cylinder are J_m(kr) cos mθ with J'_m(kR) = 0): the crests meet the
+    glass square, the pattern near the rim bends to follow it, and the
+    lattice in the middle stands at whatever turn the noise and the wall
+    pick, not the box's.
 
-    The tries that failed (2026-11-28, PLAN 48f-3) laid the wall as a
-    sponge or zeroed the field past the rim, and every one swallowed waves
-    (growth 1.11/s against the Mathieu rate's 1.85), because a hard mask on
-    a spectral step throws away the short, fast-turning waves a sharp edge
-    is made of. This one keeps them: past the rim the field is written as
-    the inside's image turned over, Z(r, θ) = −Z(2R − r, θ), so the step's
-    exact linear operator sees, across the wall, the odd mirror that holds
-    η = 0 there by symmetry. For a straight wall that image is exact and
-    the step keeps it, so the overwrite changes nothing and loses nothing;
-    on the curved rim it is right to the wall's curvature over a
-    wavelength (λ/R about a tenth at 30 Hz on the 0.2 m plate).
+    The tries that failed. 2026-11-28 (PLAN 48f-3): a sponge past the rim,
+    and the field zeroed there; both swallowed waves (growth 1.11/s against
+    the Mathieu rate's 1.85). 2026-12-10, the first version of this pass: a
+    pinned edge (η = 0) by the inside's image turned over, −Z(2R − r). The
+    turned image jumps by twice the edge's height wherever the wave has not
+    yet gone to nought there, and the real-space terms read that jump
+    before the spectral cut could take it out: on the Air a checkerboard
+    one cell across grew from the rim in under three seconds, its mean flow
+    tore the dye to scraps and the plate went dark (Night Sea at 1080p,
+    seed 1). A pinned line is a real dish too (Douady 1990), but it needs
+    the meniscus's own physics at the rim (48f-3b); the free wall is the
+    one this step can hold.
+
+    So: past the rim the field is written as the inside's mirror image,
+    Z(r, θ) = Z(2R − r, θ), continuous across the wall, its slope across it
+    turned round, so the step's exact linear operator sees ∂Z/∂n = 0 there by
+    symmetry. For a straight wall that image is exact and the step keeps
+    it, so the overwrite changes nothing and loses nothing; on the curved
+    rim it is right to the wall's curvature over a wavelength (λ/R about a
+    seventh at 30 Hz on the 0.2 m plate). The image's kink at the wall still
+    carries waves finer than the step resolves, so the next passes take it
+    forward, cut it to the waves the advance keeps (faradayCut, the same
+    two-thirds cut), and back, and only then does anything read it.
 
     Read: z, the amplitude after the back transform. Written: spec, the
-    same field with the outside replaced by the image, still in real space;
-    the next two passes take it forward to the spectrum the advance steps,
-    and faradayHeight reads it before they do. tri.w is the rim's radius in
-    cells; 0 (a lab's control) copies z through untouched. The image's
-    point is read by Catmull-Rom from z, so a sample beside the wall reads
-    the outside as the step left it (nearly the image already), never a
-    cell this pass is writing.
+    same field with the outside replaced by the image, in real space. tri.w
+    is the rim's radius in cells; 0 (a lab's control) copies z through. The
+    image's point is read by Catmull-Rom from z, so a sample beside the wall
+    reads the outside as the step left it (nearly the image already), never
+    a cell this pass is writing.
   */
   faradayWall: /* wgsl */ `${FP}
 @group(0) @binding(1) var<storage, read> z: array<vec2f>;
@@ -213,7 +223,31 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // The image across the rim, along the same radius: inside by as much as this cell is out.
   let back = max(0.0, 2.0 * R - r);
   let q = p * (back / r) + half - 0.5;
-  spec[id.x] = -between(q, i32(n));
+  spec[id.x] = between(q, i32(n));
+}`,
+
+  /*
+    The wall's image cut to the waves the step resolves (faradayWall says
+    why): spec, just taken forward, loses every wave past the advance's own
+    two-thirds cut, and z gets the same spectrum for the back transform the
+    real-space passes read.
+  */
+  faradayCut: /* wgsl */ `${FP}
+@group(0) @binding(1) var<storage, read_write> spec: array<vec2f>;
+@group(0) @binding(2) var<storage, read_write> z: array<vec2f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = nOf();
+  if (id.x >= n * n) { return; }
+  let fx = id.x % n;
+  let fy = id.x / n;
+  let sx = select(i32(fx), i32(fx) - i32(n), fx >= n / 2u);
+  let sy = select(i32(fy), i32(fy) - i32(n), fy >= n / 2u);
+  let cut = i32(n) / 3;
+  var v = spec[id.x];
+  if (abs(sx) > cut || abs(sy) > cut) { v = vec2f(0.0); }
+  spec[id.x] = v;
+  z[id.x] = v;
 }`,
 
   /*
