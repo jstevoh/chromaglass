@@ -98,10 +98,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cords added 160 B a frame on main (214 against 54) and add 48 after (97 against 49);
     Classic's fold 209 → 97 B, Poster 96 → 80. Barred at 96 added; main's bay fails it.
     What is left is the two keyed writes and the tonal mids read by name off the reading.
-    - **50c-7d-3a. Found along the way: the layer folds still ride by key.** A cord aimed at
-      one plate, and every cord on a plate with its own look (§16a), still goes through `ride`
-      and `land`, four boxes a cord as above. No shipped look aims one, so it waits for one
-      that does; `PictureFold` takes a slot's starting values and would serve it. (S)
+    - ~~**50c-7d-3a. Found along the way: the layer folds still ride by key.**~~
+      **Shipped** 2026-12-11. A cord aimed at one plate, and every cord on a plate with its own
+      look (§16a), now folds through `PictureFold.rideLayer` (`lib/bayNumbers.ts`): each layer
+      owns a `PictureFold` instance, reads `mine`'s `PER_LAYER` keys once per object (or
+      reads the picture fold's `Float64Array` directly when inheriting from `g`), lands `'all'`
+      before layer-specific cords when `mine` is set, and writes each modified setting once.
+      Scratch measurement (`node --experimental-strip-types --expose-gc` on `makeFold`):
+      Classic's two setting cords aimed at `layer: 1` 166 → 70 B a frame (128 → 0 B added);
+      with a landed `BackLook` (§16a) on plate 1, 346 → 96 B a frame (314 → 64 B added);
+      200,000-frame fuzz against main's `PatchBay`: 0 differences. `npm run eargc` line
+      `50c-7d-3a` holds the plate-aimed half: Classic's two cords aimed at plate 1 of two add
+      32 B a frame here against 96 on main (bar 64), plate 1 ridden exactly every frame and
+      the picture left as the look has it; main's bay fails it.
+      - **50c-7d-3c. The back-look half of 50c-7d-3a has no line.** A plate with its own look
+        (§16a, a landed `BackLook`) was measured once by hand (346 → 96 B a frame); an `eargc`
+        line needs a `BackLook` landed on plate 1 inside the fold's refs. (S)
     - **50c-7d-3b. Found along the way: eargc's fold line measured a cord that did nothing.**
       Its sounds carried an empty reading, so Classic's tonal-mids cord read no number and
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full

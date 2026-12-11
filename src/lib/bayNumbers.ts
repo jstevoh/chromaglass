@@ -1,9 +1,9 @@
 /**
- * The patch bay's numbers (PLAN 50c-7d-3): a setting cord's own numbers read
- * off it once, and the picture's fold run on numbers with each setting
- * written once. Beside the bay (sceneMap.ts `PatchBay`), which owns both and
- * calls them from its `fold`, once a frame, sixty to a hundred and twenty
- * times a second.
+ * The patch bay's numbers (PLAN 50c-7d-3, 50c-7d-3a): a setting cord's own
+ * numbers read off it once, and the picture's and each layer's fold run on
+ * numbers with each setting written once. Beside the bay (sceneMap.ts
+ * `PatchBay`), which owns both and calls them from its `fold`, once a frame,
+ * sixty to a hundred and twenty times a second.
  *
  * Why it exists. `npm run eargc`'s fold line (50c-7d-1) read Classic at 198 B
  * a frame against 54 with its two live setting cords taken out (Sound
@@ -68,73 +68,161 @@ export function readBayNums(m: SceneMapping, out: Float64Array, o: number): void
 }
 
 /**
- * The picture's fold on numbers: the settings the frame's cords on every
- * plate ride, each once, in the order a cord first names it, and each one's
- * value as the cords fold it.
+ * One slot's fold on numbers (the picture's, or one layer's, PLAN 50c-7d-3,
+ * 50c-7d-3a): the settings the slot's cords ride, each once, in the order a
+ * cord first names it, and each one's value as the cords fold it.
  *
- * Each setting starts at `base`'s value, read once a base and held: `base` is
- * the settings object itself, and a new one is made whenever a value in it
- * changes (React's state; the faders' ride, lib/ride.ts `lay`, copies on a
- * change and hands the same copy back until the next), so a key read off it
- * once still holds while it is the same object. That is the bay's restore's
- * own premise: it copies back only the keys it wrote, trusting every other
- * key of its copy to be `base`'s still. Each cord then rides the running value
- * exactly as the bay's `ride` does (added at its depth times its impact over
- * the setting's travel, clamped after each, in the cords' order, so two cords
- * on one setting add), and `write` puts a stepped setting on its step after
- * the sum, as `land` does, and writes each setting once.
+ * Each setting starts at `base`'s value (or `mine`'s for `PER_LAYER` keys on
+ * a plate with its own look, §16a), read once per object and held: `base` and
+ * a landed `mine` are immutable settings objects, so a key read off them once
+ * still holds while the object is the same. Where a layer inherits a setting
+ * that the picture's fold wrote this frame, it reads the picture fold's own
+ * number directly off its Float64Array rather than off the mutated scratch
+ * object. Each cord then rides the running value exactly as `ride` did (added
+ * at its depth times its impact over the setting's travel, clamped after each,
+ * in the cords' order, so two cords on one setting add), and `write` puts a
+ * stepped setting on its step after the sum, as `land` does, and writes each
+ * setting once.
  */
 export class PictureFold {
   private readonly keys: (keyof VisualizerSettings)[] = [];
   private vals = new Float64Array(8);
+  private needsLand = new Uint8Array(8);
   private count = 0;
-  /** `base`'s value of each key, by the same place, and the base it was read off. */
+  /** `base`'s (or `mine`'s) value of each key, by the same place, and the sources it was read off. */
   private readonly baseKeys: (keyof VisualizerSettings | null)[] = [];
   private baseVals = new Float64Array(8);
   private baseIsNum = new Uint8Array(8);
+  private baseFromMine = new Uint8Array(8);
   private baseFrom: VisualizerSettings | null = null;
+  private mineFrom: VisualizerSettings | null = null;
+
+  private resetBase(base: VisualizerSettings, mine: VisualizerSettings | null): void {
+    if (this.baseFrom !== base || this.mineFrom !== mine) {
+      this.baseFrom = base;
+      this.mineFrom = mine;
+      for (let k = 0; k < this.baseKeys.length; k++) this.baseKeys[k] = null;
+    }
+  }
+
+  private applyCord(
+    l: LiveCord,
+    n: number,
+    base: VisualizerSettings,
+    mine: VisualizerSettings | null,
+    picture: PictureFold | null,
+    perLayer: ReadonlySet<string> | null,
+    travelOf: Travel,
+    landLater: number,
+  ): number {
+    const m = l.m!;
+    const key = m.setting;
+    const keys = this.keys;
+    let k = 0;
+    while (k < n && keys[k] !== key) k++;
+    if (k === n) {
+      if (n === this.vals.length) this.grow();
+      keys[n] = key;
+      if (this.baseKeys[k] !== key) {
+        const fromMine = mine !== null && perLayer !== null && perLayer.has(key) && key in mine;
+        const v = fromMine ? mine[key] : base[key];
+        const isNum = typeof v === 'number';
+        this.baseIsNum[k] = isNum ? 1 : 0;
+        this.baseVals[k] = isNum ? v : 0;
+        this.baseFromMine[k] = fromMine ? 1 : 0;
+        this.baseKeys[k] = key;
+      }
+      // If the picture's fold wrote this setting this frame and the layer
+      // inherits from the picture (not its own look's `PER_LAYER`), start from
+      // the picture's folded number instead of the cached `base`.
+      if (!this.baseFromMine[k] && picture !== null) {
+        const pk = picture.indexOf(key);
+        this.vals[k] = pk >= 0 ? picture.valAt(pk) : this.baseVals[k];
+      } else {
+        this.vals[k] = this.baseVals[k];
+      }
+      this.needsLand[k] = 0;
+      n++;
+    }
+    // The bay's `ride` leaves a setting that is not a number alone.
+    if (!this.baseIsNum[k]) return n;
+    if (landLater) this.needsLand[k] = 1;
+    const travel = travelOf[key]!;
+    const moved = this.vals[k] + l.value * l.depth * l.impact * (travel.max - travel.min);
+    this.vals[k] = moved < travel.min ? travel.min : moved > travel.max ? travel.max : moved;
+    return n;
+  }
 
   /** Ride `base` by the live cords aimed at every plate (`layer` absent or 'all'), holding the result. */
   ride(live: readonly LiveCord[], liveCount: number, base: VisualizerSettings, travelOf: Travel): void {
-    const keys = this.keys;
-    if (this.baseFrom !== base) {
-      this.baseFrom = base;
-      for (let k = 0; k < this.baseKeys.length; k++) this.baseKeys[k] = null;
-    }
+    this.resetBase(base, null);
     let n = 0;
     for (let j = 0; j < liveCount; j++) {
       const l = live[j];
-      const m = l.m!;
-      if ((m.layer ?? 'all') !== 'all') continue;
-      const key = m.setting;
-      let k = 0;
-      while (k < n && keys[k] !== key) k++;
-      if (k === n) {
-        if (n === this.vals.length) this.grow();
-        keys[n] = key;
-        if (this.baseKeys[k] !== key) {
-          const v = base[key];
-          const isNum = typeof v === 'number';
-          this.baseIsNum[k] = isNum ? 1 : 0;
-          this.baseVals[k] = isNum ? v : 0;
-          this.baseKeys[k] = key;
-        }
-        this.vals[k] = this.baseVals[k];
-        n++;
-      }
-      // The bay's `ride` leaves a setting that is not a number alone.
-      if (!this.baseIsNum[k]) continue;
-      const travel = travelOf[key]!;
-      const moved = this.vals[k] + l.value * l.depth * l.impact * (travel.max - travel.min);
-      this.vals[k] = moved < travel.min ? travel.min : moved > travel.max ? travel.max : moved;
+      if ((l.m!.layer ?? 'all') !== 'all') continue;
+      n = this.applyCord(l, n, base, null, null, null, travelOf, 1);
     }
     this.count = n;
   }
 
+  /**
+   * Ride layer `layer` by its own cords and (when `mine` is set) `'all'` cords
+   * on `PER_LAYER` keys starting from `mine`, landing `'all'` before `layer`.
+   */
+  rideLayer(
+    live: readonly LiveCord[],
+    liveCount: number,
+    layer: number,
+    base: VisualizerSettings,
+    mine: VisualizerSettings | null,
+    picture: PictureFold | null,
+    perLayer: ReadonlySet<string>,
+    travelOf: Travel,
+  ): void {
+    this.resetBase(base, mine);
+    let n = 0;
+    if (mine !== null) {
+      let phase1Any = false;
+      for (let j = 0; j < liveCount; j++) {
+        const l = live[j];
+        const m = l.m!;
+        if ((m.layer ?? 'all') === 'all' && perLayer.has(m.setting)) {
+          n = this.applyCord(l, n, base, mine, picture, perLayer, travelOf, 0);
+          phase1Any = true;
+        }
+      }
+      // Match `land(s, 'all')` before layer-specific cords ride on top.
+      if (phase1Any) {
+        for (let k = 0; k < n; k++) {
+          if (!this.baseIsNum[k]) continue;
+          const travel = travelOf[this.keys[k]]!;
+          if (travel.step) this.vals[k] = onStep(travel, this.vals[k]);
+        }
+      }
+    }
+    for (let j = 0; j < liveCount; j++) {
+      const l = live[j];
+      if (l.m!.layer === layer) {
+        n = this.applyCord(l, n, base, mine, picture, perLayer, travelOf, 1);
+      }
+    }
+    this.count = n;
+  }
+
+  /** Index of a numeric setting this fold wrote this frame, or -1. */
+  indexOf(key: string): number {
+    for (let k = 0; k < this.count; k++) if (this.keys[k] === key) return this.baseIsNum[k] === 1 ? k : -1;
+    return -1;
+  }
+
+  /** Value held for slot `k` (after `write`, the value written). */
+  valAt(k: number): number {
+    return this.vals[k];
+  }
+
   /** Does this frame's fold write `key`? */
   writes(key: string): boolean {
-    for (let k = 0; k < this.count; k++) if (this.keys[k] === key) return this.baseIsNum[k] === 1;
-    return false;
+    return this.indexOf(key) >= 0;
   }
 
   /**
@@ -149,7 +237,9 @@ export class PictureFold {
       const key = this.keys[k];
       const travel = travelOf[key]!;
       dirty[named++] = key;
-      dst[key] = travel.step ? onStep(travel, this.vals[k]) : this.vals[k];
+      const out = this.needsLand[k] && travel.step ? onStep(travel, this.vals[k]) : this.vals[k];
+      this.vals[k] = out;
+      dst[key] = out;
     }
     return named;
   }
@@ -165,5 +255,11 @@ export class PictureFold {
     const isNum = new Uint8Array(size);
     isNum.set(this.baseIsNum);
     this.baseIsNum = isNum;
+    const fromMine = new Uint8Array(size);
+    fromMine.set(this.baseFromMine);
+    this.baseFromMine = fromMine;
+    const needsLand = new Uint8Array(size);
+    needsLand.set(this.needsLand);
+    this.needsLand = needsLand;
   }
 }
