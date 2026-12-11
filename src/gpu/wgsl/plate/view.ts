@@ -4,6 +4,7 @@
  * `../plate.ts`).
  */
 
+import { BUBBLE_OPTICS_WGSL } from '../bubbleOptics';
 import { PHASE_VIEW_TOP } from '../standing';
 import { INTERFACE_WGSL } from '../plateInterface';
 import { BEAD_SHAPE_WGSL } from '../beadShape';
@@ -230,6 +231,7 @@ fn dropBand(r: f32, R: f32, rho: f32) -> f32 {
 }
 ${TRANSMIT_WGSL}
 ${BUBBLE_SHAPE_WGSL}
+${BUBBLE_OPTICS_WGSL}
 ${FILM_DYE_WGSL}
 ${DROP_LENS_WGSL}
 ${VIEW_OPTICS}

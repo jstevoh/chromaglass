@@ -236,13 +236,32 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   if (h.rim <= 0.0) { return none; }
   let off = fuv - h.centre;
   let r = length(off);
-  if (r >= h.rim) { return none; }
+  let hole = COLUMN_HOLE / f32(textureDimensions(air0).x);
+  let reach = h.rim + hole;
+  if (r >= reach) { return none; }
+  let at = h.centre + off / max(r, 1e-6) * reach;
+  /*
+    Outside the rim, across the hole's ramp (PLAN 38h-18): the liquid there is
+    the liquid, whole up to the meniscus, and what the grid has is its hole's
+    edge, thinned dye a texel or two past the rim with a facet per texel. In
+    the lab with the bubble drawn off, that ramp was a pale glowing ring round
+    a polygon; drawn on, it was the halo every bubble wore. So it is read
+    radially out past the hole too, at full depth, as the relief is
+    (bubbleRelief), and like the relief not where that point lies by another
+    bubble, eased back over a texel past the other's reach so no line runs
+    between the two.
+  */
+  if (r >= h.rim) {
+    let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
+    if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
+    let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
+    return vec3f(mix(fuv, at, keep), 1.0);
+  }
   let R = h.geo.z;
-  let rho = dropHalfGap(fuv);
+  let rho = airHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
-  let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
-  let reach = h.rim + COLUMN_HOLE / f32(textureDimensions(air0).x);
-  return vec3f(h.centre + off / max(r, 1e-6) * reach, share);
+  let share = clamp(1.0 - min(R / max(rho, 1e-6), 1.0) * sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
+  return vec3f(at, share);
 }
 
 /*
