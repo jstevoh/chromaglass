@@ -882,6 +882,21 @@ for (const devicePx of [1, 1.5, 2, 3]) {
     check('53-5b-2: at thirty on a 60 Hz screen a 384² whose stepping frame is past the refresh is not kept, one that fits is',
       airGrids[overRun.g.rungIndex].grid === 256 && airGrids[fitRun.g.rungIndex].grid === 384 && fitRun.g.stepRate === 30,
       `7 ms step: ${airText(overRun)} | control, 2.8 ms step (10.5 stepping at 384²): ${airText(fitRun)}`);
+    /*
+      And a pair that reaches 384² by its price and not by `EXPLORE_UNDER`
+      (the check-skeptic: the 2.8 ms control climbs only as a grid never
+      measured, and stays because it is under `LEAVE_OVER`, so it held green
+      with the stepping frame over-priced by a third). A heavy drawing, 9.3
+      ms, puts 256²'s own price at 10 ms or more, past 0.9 of 11, so nothing
+      is tried untried: a 0.7 ms step at 256² is 10.9 ms stepping at 384²,
+      under 11, and must be taken; 0.9 is 11.3, over, and must never be.
+    */
+    const heavyAt = (step256) => (rung, rate) => ({ draw: 9.3, step: step256 * (rung.grid / 256) ** 2, miss: rate === 60 ? 0.25 : 0 });
+    const heavyRun = (step256) => replay(heavyAt(step256), { seconds: 180, rungs: airGrids, open: 2 });
+    const heavyFits = heavyRun(0.7), heavyOver = heavyRun(0.9);
+    check('53-5b-3: by its price alone, a 384² whose stepping frame is 10.9 ms is taken at thirty and one at 11.3 never is',
+      airGrids[heavyFits.g.rungIndex].grid === 384 && on384(heavyOver).visits === 0,
+      `0.7 ms step: ${airText(heavyFits)} | 0.9 ms step: ${airText(heavyOver)}`);
     const planned = [12, 13, 13.5, 14, 15].map((step384) => ({ step384, ...airRun(step384 / 2.25) }));
     check('53-5b-3: a 30-step plate whose 384² step is 12 to 15 ms (stepping frames 16 to 19 ms, averages 10 to 12) never ends on 384², and tries it at most once in three minutes, for at most 4 s',
       planned.every((r) => airGrids[r.g.rungIndex].grid === 256 && on384(r).visits <= 1 && on384(r).held < 4.5),
