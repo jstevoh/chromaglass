@@ -21,6 +21,7 @@
 // the app the frame is there (scripts/dawnplate-host.mjs says why that is the
 // first version and what passing Dawn's fence would win).
 
+#include <algorithm>
 #include <string>
 
 #include "src/dawn/node/binding/GPUDevice.h"
@@ -52,7 +53,8 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
     if (unwrapped == nullptr) {
         return Fail(env, "the first argument is not a GPUDevice");
     }
-    const wgpu::Device& device = *static_cast<wgpu::binding::GPUDevice*>(unwrapped);
+    // The binding keeps its wgpu::Device private; apply.mjs adds WrappedDevice() to read it.
+    wgpu::Device device = static_cast<wgpu::binding::GPUDevice*>(unwrapped)->WrappedDevice();
     if (!device.HasFeature(wgpu::FeatureName::SharedTextureMemoryIOSurface)) {
         return Fail(env, "the device has no SharedTextureMemoryIOSurface (this Dawn asks for it where the adapter has it)");
     }

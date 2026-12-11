@@ -33,6 +33,10 @@ edit('Module.cpp', 'namespace {', `Napi::Value ImportIOSurface(const Napi::Callb
 edit('Module.cpp', '    exports.Set(Napi::String::New(env, "create"), Napi::Function::New<CreateGPU>(env));',
   `    // ${MARK}: an IOSurface as a GPUTexture (DawnIOSurface.cpp).\n    exports.Set(Napi::String::New(env, "importIOSurface"), Napi::Function::New<ImportIOSurface>(env));`);
 
+// The wgpu::Device behind a JavaScript GPUDevice: the binding keeps it private, so one accessor beside ForceLoss.
+edit('binding/GPUDevice.h', '    void ForceLoss(wgpu::DeviceLostReason reason, const char* message);',
+  `    // ${MARK}: the device DawnIOSurface.cpp imports a surface into.\n    const wgpu::Device& WrappedDevice() const { return device_; }`);
+
 edit('binding/GPUAdapter.cpp', '    desc.requiredFeatureCount = requiredFeatures.size();', `#if defined(__APPLE__)
     // ${MARK}: every device can take an IOSurface (DawnIOSurface.cpp), where the adapter can.
     for (auto f : {wgpu::FeatureName::SharedTextureMemoryIOSurface, wgpu::FeatureName::SharedFenceMTLSharedEvent}) {
@@ -46,6 +50,13 @@ edit('binding/GPUAdapter.cpp', '    desc.requiredFeatureCount = requiredFeatures
 const build = join(src, 'build', 'build.js');
 let b = readFileSync(build, 'utf8');
 if (b.includes('-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"')) {
-  writeFileSync(build, b.replace('-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"', '-DCMAKE_OSX_ARCHITECTURES=arm64'));
+  b = b.replace('-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"', '-DCMAKE_OSX_ARCHITECTURES=arm64');
   console.log('build.js: arm64 only');
 }
+// The package names Xcode's own SDK; the Mac's active one (Xcode's or the Command Line Tools') builds the same (build.js runs cmake through a shell).
+const XCODE_SDK = '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk';
+if (b.includes(XCODE_SDK)) {
+  b = b.replace(XCODE_SDK, '$(xcrun --show-sdk-path)');
+  console.log('build.js: the active SDK');
+}
+writeFileSync(build, b);

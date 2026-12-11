@@ -11,7 +11,8 @@
 # MTLSharedEvent features where the adapter has them. Arm64 only (the package
 # builds both Mac architectures; the app runs on Apple silicon).
 #
-# A Mac only, with Xcode, CMake and Python 3. It fetches depot_tools and Dawn's
+# A Mac only, with Xcode or its Command Line Tools, CMake, Ninja and Python 3.
+# It fetches depot_tools and Dawn's
 # dependencies (several GB) and builds for twenty minutes or so on an M-series
 # Mac the first time; a second run reuses both and rebuilds only what changed.
 set -euo pipefail
@@ -28,7 +29,7 @@ git submodule update --init --depth 1
 node "$HERE/apply.mjs" "$SRC" "$HERE/DawnIOSurface.cpp"
 [ -d node_modules ] || npm install --ignore-scripts --no-audit --no-fund
 # build.js makes the project (gclient sync, cmake) and compiles; --compile-only once the project exists.
-if [ -f third_party/dawn/out/cmake-release/build.ninja ] || ls -d third_party/dawn/out/*/build.ninja >/dev/null 2>&1; then
+if [ -f out/cmake-release/build.ninja ]; then
   node build/build.js --compile-only
 else
   node build/build.js

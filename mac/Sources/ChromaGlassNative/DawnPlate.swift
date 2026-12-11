@@ -160,7 +160,7 @@ final class DawnPlate: NSObject {
             if let s = m["stepMs"] as? Double { steps.append(s) }
             if let d = m["drawMs"] as? Double { draws.append(d) }
             drawn += 1
-            carried[i] = wall.pushSurface(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
+            carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
             asked = nil
         } else if let e = m["error"] as? String {
             errors.append(e)
