@@ -114,6 +114,27 @@ export function isPrismLensType(v: number | string | undefined): boolean {
   return LENS_TYPE_OPTIONS[lensTypeIndex(v)]?.isPrism ?? false;
 }
 
+/** The projector lens's dials as `lib/lens.ts` reads them (`ProjectorLensDials`), structurally. */
+export interface ProjectorDialsOut { fNumber?: number; distortion?: number; dispersion?: number; prismAngle?: number }
+
+/**
+ * The settings' lens dials into the projector pass's terms, filled in place
+ * (the painter calls this sixty times a second; PLAN 31f-4b). The Prism Turn
+ * is stored in degrees, as the desk, phone and MIDI show it, and the pass
+ * turns its facets in radians. `npm run lenstypes` hands the lab what this
+ * gives, so a slip in the conversion shows as copies turned the wrong way.
+ */
+export function projectorDialsInto(
+  out: ProjectorDialsOut,
+  s: { lensFNumber?: number; lensDistortion?: number; lensDispersion?: number; prismAngle?: number },
+): ProjectorDialsOut {
+  out.fNumber = lensFNumberArg(s.lensFNumber);
+  out.distortion = s.lensDistortion ?? 1;
+  out.dispersion = s.lensDispersion ?? 1;
+  out.prismAngle = ((s.prismAngle ?? 0) * Math.PI) / 180;
+  return out;
+}
+
 /** Convert `lensFNumber` (`0` = nominal) to the optional `fNumber` override for `lib/lens.ts`. */
 export function lensFNumberArg(v: number | undefined): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;

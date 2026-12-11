@@ -121,7 +121,7 @@ export const CONTROL_HELP: Record<string, string> = {
 
   // Camera
   camera: 'The lens as a whole: refraction, depth of field, bloom and the sensor\'s roll-off. Zero is off.',
-  lensType: 'Which physical lens the light goes through. Fast, Dome fisheye, Vintage singlet and Prism attachment sit on the projector and change the projected show; Standard, Macro 1:1, Petzval swirl, Anamorphic and Tilt-shift sit on the camera and change Photograph and the close-up. Classic keeps today\'s pixels on both.',
+  lensType: 'Which lens the light goes through: projector types change the show, camera types the photo; Classic is today\'s picture.',
   lensFNumber: 'Sets the lens f-number directly (Nominal uses the chosen Lens Type stop and Aperture in the camera pass).',
   lensDistortion: 'Scales radial distortion: 1 is the lens glass itself, 0 is flat, higher ramps past real.',
   lensDispersion: 'Scales lateral chromatic dispersion from the glass Abbe number: 1 is real glass, 0 is achromatic.',

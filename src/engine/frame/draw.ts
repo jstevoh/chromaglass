@@ -63,26 +63,18 @@ import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib
 import { sourceSettings } from '../../lib/plateSources';
 import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
-import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorLensIdAt } from '../../lib/lensUi';
+import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorDialsInto, projectorLensIdAt } from '../../lib/lensUi';
 import type { ProjectorLensDials } from '../../lib/lens';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import type { VisualizerSettings } from '../../types';
 
 /*
-  The projector lens's dials (PLAN 31f-4b), filled in place each frame: the
-  draw runs sixty times a second and a fresh object a frame is garbage the
-  collector has to find mid-show. The Prism Turn is stored in degrees (what
-  the desk, phone and MIDI show) and the pass turns its facets in radians.
+  The projector lens's dials (PLAN 31f-4b), filled in place each frame
+  (lib/lensUi.ts projectorDialsInto): the draw runs sixty times a second and
+  a fresh object a frame is garbage the collector has to find mid-show.
 */
 const PROJECTOR_DIALS: ProjectorLensDials = {};
-function projectorDials(s: VisualizerSettings): ProjectorLensDials {
-  PROJECTOR_DIALS.fNumber = lensFNumberArg(s.lensFNumber);
-  PROJECTOR_DIALS.distortion = s.lensDistortion ?? 1;
-  PROJECTOR_DIALS.dispersion = s.lensDispersion ?? 1;
-  PROJECTOR_DIALS.prismAngle = ((s.prismAngle ?? 0) * Math.PI) / 180;
-  return PROJECTOR_DIALS;
-}
 import { raysFrame } from './rays';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
@@ -239,7 +231,7 @@ export function makeDraw(
         postChain: !!post,
         cameraLens: cameraLensIdAt(view.settings.lensType),
         projectorLens: projectorLensIdAt(view.settings.lensType),
-        projectorLensDials: projectorDials(view.settings),
+        projectorLensDials: projectorDialsInto(PROJECTOR_DIALS, view.settings),
       });
       plate.pack.set('screenTop', s.screenTop).set('screenGamut', s.screenGamut);
       /*
