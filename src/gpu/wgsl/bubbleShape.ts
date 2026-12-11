@@ -221,6 +221,39 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   line still to be re-derived from a traced ray (38h-16's rest).
 */
 /*
+  Where a pixel outside the rim, on the grid's hole, reads the liquid (PLAN
+  38h-19g). What was reported: the owner's Metal film of 2026-12-11 (Oil &
+  Water, a straw pocket blown into an oil drop's side) had dark radial
+  streaks round the pocket, out to about a third of its radius, and a jagged
+  dark blob on one side. Until this, every pixel between the rim and
+  COLUMN_HOLE texels past it read the same point, the one at rim + hole on
+  its own ray: across those three texels the colour was constant along each
+  ray, so whatever varied round that ring was drawn as spokes. On a plain
+  pool nothing varies there and nothing showed. Beside an oil body the ring
+  crosses the oil's edge, the dark line where the oil lens bends the lamp's
+  light away, and the jagged grid-scale wander of that edge was smeared
+  into wedges a hole deep. In the lab (a pocket of 6 cells pressed into an
+  oil body of 10 on Oil & Water's plate) the oil's dark edge ran into the rim
+  as a straight radial cut instead of curving round it.
+
+  What is really there: the liquid, whole up to the meniscus; the grid has
+  only its hole. Its best stand-in is the liquid just past the hole, laid in
+  without collapsing the band onto one ring. The band cannot be widened to
+  make room (tried: pressing the band out to two holes read the band beyond
+  it evenly, but the air field names a bubble only about a hole past its
+  rim, so the read stopped on the field's square skirt and drew square
+  steps in the oil's edge). So the band is the liquid past it mirrored in
+  the hole's edge: a pixel d inside that edge reads d outside it. At the
+  edge it reads itself (no seam), at the rim two holes out (past the hole,
+  so the halo stays gone), and each radius reads its own radius, so a line
+  that crosses the band keeps crossing it, bent at the edge, instead of
+  turning into a spoke.
+*/
+fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
+  return rim + hole + clamp(rim + hole - r, 0.0, hole);
+}
+
+/*
   How far past the rim, in texels, the wedge reads the liquid round it: a
   texel more than the camera's AIR_HOLE. The hole's ramp runs a texel or
   two outside the rim through the bicubic read, and in the lab (a bubble
@@ -239,7 +272,7 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let hole = COLUMN_HOLE / f32(textureDimensions(air0).x);
   let reach = h.rim + hole;
   if (r >= reach) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * reach;
+  let at = h.centre + off / max(r, 1e-6) * pastHole(r, h.rim, hole);
   /*
     Outside the rim, across the hole's ramp (PLAN 38h-18): the liquid there is
     the liquid, whole up to the meniscus, and what the grid has is its hole's
@@ -266,11 +299,12 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
     camera's 2.5-cell bubble read 1.07 of the liquid through its wall where
     it reads 1.0 (npm run airlens).
   */
+  let inAt = h.centre + off / max(r, 1e-6) * reach;
   let R = h.geo.z;
   let rho = dropHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
   let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
-  return vec3f(at, share);
+  return vec3f(inAt, share);
 }
 
 /*
@@ -328,7 +362,7 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let r = length(off);
   let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
   if (r >= h.rim + hole) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * (h.rim + hole);
+  let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
   if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }

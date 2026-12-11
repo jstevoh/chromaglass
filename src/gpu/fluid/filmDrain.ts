@@ -84,7 +84,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
   ): void {
     this.advectFilmDrain(pass, p, disp, thin);
     if (thin) {
-      this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, this.mixArgs(+sealed, disp, this.mixGapPrimed));
+      this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, this.mixArgs(+sealed, disp, this.mixGapPrimed, this.airCarry ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0));
       this.runMixGapSeen(pass);
     } else {
       this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
