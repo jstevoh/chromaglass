@@ -352,18 +352,36 @@ async function checkPacked(app) {
     const data = mkdtempSync(join(tmpdir(), 'macpack-open-'));
     const child = spawn(join(contents, 'MacOS', 'ChromaGlassNative'), [], { env: { ...process.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1' }, stdio: 'ignore' });
     const wantHtml = readFileSync(join(res, 'dist', 'index.html'), 'utf8');
+    // Which port this app's own server took, read from the server itself (its Node is
+    // the app's child: `pgrep -P`, then `lsof` on that pid), not by trying 3000 and up.
+    // The app starts at its product port and walks up when one is taken, so a scan would
+    // also find a second runner's packed app on the same Mac serving the same build
+    // (scripts/ports.mjs says why two runs on one Mac must never meet on a port).
+    const listening = (pid) => {
+      const kids = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+      for (const kid of kids) {
+        const out = spawnSync('lsof', ['-a', '-p', kid, '-iTCP', '-sTCP:LISTEN', '-nP', '-Fn'], { encoding: 'utf8' }).stdout;
+        const ports = [...out.matchAll(/^n.*:(\d+)$/gm)].map((x) => Number(x[1]));
+        if (ports.length) return { pid: kid, ports };
+      }
+      return null;
+    };
     let served = null;
+    let seen = 'its server never listened';
     for (let i = 0; i < 60 && !served; i++) {
       await new Promise((r) => setTimeout(r, 1000));
-      for (let port = 3000; port < 3020 && !served; port++) {
+      const own = listening(child.pid);
+      if (!own) continue;
+      seen = `its server (pid ${own.pid}) listens on ${own.ports.join(', ')}, none served dist/index.html`;
+      for (const at of own.ports) {
         try {
-          const r = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(500) });
+          const r = await fetch(`http://127.0.0.1:${at}/`, { signal: AbortSignal.timeout(500) });
           const body = await r.text();
-          if (r.ok && body === wantHtml) served = port;
-        } catch { /* not this port, or not yet */ }
+          if (r.ok && body === wantHtml) { served = at; break; }
+        } catch { /* not this one, or not yet */ }
       }
     }
-    check('opened, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}` : 'nothing answered on 3000-3019 in 60 s');
+    check('opened, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 3000));
     if (child.exitCode === null) child.kill('SIGKILL');
