@@ -7,6 +7,7 @@
  *   l.on('publish', (s) => ...);                   // s.key, s.app; s.tags fills as the stream arrives
  *   l.on('tag', (s, tag) => ...);                  // each audio, video and data message as it lands
  *   startRtmpListener({ keep: false })             // keep none of them (the soak's three hours, 54r-1a)
+ *   l.failures                                     // why each failed connection ended ('error' only if listened for)
  *   node scripts/rtmpListener.mjs [--port 1935] [--out stream.flv]   // by hand: record one stream
  *
  * The app's live stream (desktop/live.js) is judged against this, not against
@@ -50,6 +51,7 @@ const SERVER_CHUNK = 4096;
 
 export async function startRtmpListener({ port = 0, refuse = null, pingAfterMs = 1500, ackWindow = 256, peerBandwidth = ackWindow, ownWindow = 0, acknowledge = true, keep = true } = {}) {
   const em = new EventEmitter();
+  const failures = [];
   const streams = [];
   const sockets = new Set();
   let refusals = 0;
@@ -150,12 +152,23 @@ export async function startRtmpListener({ port = 0, refuse = null, pingAfterMs =
       };
       socket.on('data', ackingData);
       if (rest.length) ackingData(rest);
-    }).catch((e) => { em.emit('error', e); socket.destroy(); });
+    }).catch((e) => {
+      // A connection that failed (a client that hung up in the handshake, measured on the owner's
+      // MacBook Pro 2026-12-10: "the connection closed during the handshake") is that connection's
+      // end, kept in `failures` for the check to read. Emitted as 'error' only to a caller that
+      // listens: an EventEmitter's 'error' with no listener throws, and that throw killed
+      // `npm run macshell` mid-run, so every line after the stream's (the window lines among
+      // them) never printed. No caller of this listener listened for it.
+      failures.push(String(e && e.message || e));
+      if (em.listenerCount('error')) em.emit('error', e);
+      socket.destroy();
+    });
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
   const bound = server.address().port;
   // A getter, defined rather than assigned: Object.assign would copy the count once, as it stood.
   Object.defineProperty(em, 'refusals', { get: () => refusals });
+  em.failures = failures;
   return Object.assign(em, {
     port: bound,
     url: `rtmp://127.0.0.1:${bound}/live`,

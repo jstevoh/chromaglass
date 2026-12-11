@@ -231,3 +231,31 @@ the go or no-go on 01-13; rehearsals 01-14 to 01-20. Gate A's rows keep first ca
 threads and the MacBook Pro: a Metal step that would hold Gate A waits.
 
 Found on the way:
+- **13-native-120** **shipped** 2026-12-10 (#1386, live 10:23 PM PST 12-09) *(S, Gate A, found 2026-12-09 by 13-native-speed-3)*: the native app's
+  page draws at 60 frames a second on the MacBook Pro's 120 Hz screen where Chromium draws at
+  120 (both runs at 512² and 768², the step rate even), so the laptop's own screen gets half
+  the frames in the app the launch show plays in. The likeliest cause is WebKit's own
+  preference for page updates near 60 a second (a Safari feature flag; a guess until it is
+  read in the app); the window was also unfocused in those runs, which is to be ruled out
+  first. Find whether the web view can be told to follow the display, with a line in
+  `npm run macshell` reading frames a second on a 120 Hz screen; if it cannot, the laptop's
+  120 comes with 13-native-7's display clock. The projector, at 60, is not affected.
+  **Built 2026-12-09** (`mac/Sources/ChromaGlassNative/FollowDisplay.swift`): read in WebKit's
+  source, the flag is `PreferPageRenderingUpdatesNear60FPSEnabled`, on by default everywhere but
+  visionOS, with no setter of its own; it is turned off through WebKit's feature list
+  (`+[WKPreferences _features]`, `_setEnabled:forFeature:`) before the show's web view is made,
+  so the windows the page opens inherit it. WebKit bug 294338 (a public switch for embedders,
+  open) has the same flag off giving about 120 in a WKWebView. The window's focus is not among
+  WebKit's reasons for slowing a page, and `npm run macshell` now reads the rate both ways: the
+  flag read back off, and the show's frames a second focused and with the app in the background,
+  beside a bare web view at the engine's defaults, held to 80% of the screen's rate on a screen
+  above 100 Hz (a note on the Air's 60 Hz). **Measured on the MacBook Pro 2026-12-10** (on mains,
+  the 12-09 morning's bench, `~/cg-scratch/13-native-120/` there): the flag reads off; macshell's
+  show 119 frames/s focused and 120 in the background, a bare web view at the engine's defaults
+  61; the native app 60.0 → 120.1 frames/s at 512² and 60.0 → 133.5 at 768² (Chromium 120.0 and
+  119.2 beside it). The background line read red that run though the rate was 120:
+  `NSApp.deactivate()` left the app active, so the check now hands the front to Finder
+  (`yieldActivation`, cooperative since macOS 14) before it reads. The same run found the RTMP
+  listener's unheard 'error' throwing on a handshake hang-up and ending `npm run macshell` before
+  its window lines; `scripts/rtmpListener.mjs` keeps such a failure in `failures` instead.
+  bug 294338's other road (an `OffscreenCanvas` in a worker) was not needed.
