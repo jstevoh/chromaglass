@@ -29,7 +29,7 @@ import { PLATE_STRUCT } from './plateFields';
 import { LAMP_FIELD_WGSL, BULB_FILL, STAGE_METRES } from './lampField';
 import { DARK_LIGHT_WGSL } from './plateDarkField';
 import {
-  AIR_DIFFUSIVITY, AIR_SOLUBILITY, COALESCE, CONTACT_FILM, CONTACT_SHARE, DISH_RIM, DROP_NA, GAP_METRES, N_WATER, PLATE_METRES,
+  AIR_DIFFUSIVITY, AIR_SOLUBILITY, AIR_TAKES, COALESCE, CONTACT_FILM, CONTACT_SHARE, DISH_RIM, DROP_NA, GAP_METRES, N_WATER, PLATE_METRES,
   P_ROOM, SAT_FADE, SAT_GONE, SAT_RADIUS, SIGMA, WALL_ROLL, WATER_VISCOSITY,
 } from '../../lib/satellites';
 
@@ -61,6 +61,21 @@ struct Step { count: f32, disp: f32, dt: f32, seed: f32 };
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var view: texture_2d<u32>;
 @group(0) @binding(4) var<storage, read_write> sats: array<Sat>;
+/* The bubbles' air field (wgsl/air.ts): its coverage, 0 in the liquid, 1 in a pocket's middle. */
+@group(0) @binding(5) var air: texture_2d<f32>;
+
+/*
+  The share of the gap a pocket of air fills at a plate uv (PLAN 38h-19).
+  A speck there is inside the pocket, and two bodies of air in water that
+  touch are one: the film of liquid between them drains and breaks, and the
+  speck's gas joins the pocket's (lib/satellites AIR_TAKES). Sampled
+  through the sampler, as vel is, so a speck moving across a texel sees the
+  rim ramp in rather than step.
+*/
+fn airAt(uv: vec2f) -> f32 {
+  if (textureDimensions(air).x <= 1u) { return 0.0; }
+  return clamp(textureSampleLevel(air, samp, clamp(uv, vec2f(0.0), vec2f(1.0)), 0.0).r, 0.0, 1.0);
+}
 
 /* The oil's share at a plate uv, between texels (the packed view's x, high half: packView, fluid/fields.ts). */
 fn oilAt(uv: vec2f) -> f32 {
@@ -100,7 +115,7 @@ fn born(i: u32, gen: f32, first: bool, tries: f32) -> Sat {
   for (var t = 0u; t < 8u; t++) {
     let k = i * 9781u + u32(gen) * 6271u + u32(tries) * 1553u + t * 131u + u32(S.seed);
     let p = vec2f(mix(0.01, 0.99, rnd(k + 1u)), mix(0.01, 0.99, rnd(k + 2u)));
-    if (length(p - 0.5) < ${f(DISH_RIM)} && oilAt(p) < 0.15) {
+    if (length(p - 0.5) < ${f(DISH_RIM)} && oilAt(p) < 0.15 && airAt(p) < ${f(AIR_TAKES)}) {
       let lnA = mix(log(${f(SAT_RADIUS[0])}), log(${f(SAT_RADIUS[1])}), rnd(k + 3u));
       s.a = vec4f(p, exp(lnA), 0.0);
       s.b.x = gen + 1.0;
@@ -155,7 +170,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let a2 = a * a + (free + pressed) * S.dt;
   let aNew = sqrt(max(0.0, a2));
 
-  if (aNew < ${f(SAT_GONE)} || oilAt(p) > ${f(COALESCE)}) { sats[i] = born(i, s.b.x, false, 0.0); return; }
+  if (aNew < ${f(SAT_GONE)} || oilAt(p) > ${f(COALESCE)} || airAt(p) > ${f(AIR_TAKES)}) { sats[i] = born(i, s.b.x, false, 0.0); return; }
   s.a = vec4f(p, aNew, s.a.w + S.dt);
   s.b.z = contact;
   if (s.b.w > 0.5 && s.a.w > ${f(SAT_FADE)}) { s.b.w = 0.0; }

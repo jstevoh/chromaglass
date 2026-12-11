@@ -48,8 +48,11 @@
  *      by more than INSIDE_CONTROL_LV on both, the hole's facets and the
  *      relief along them, so the bar is one the old picture failed. And the
  *      wedge is there: the ring at 0.9 of the radius, where the meniscus
- *      holds most of the gap's liquid, brighter than the window at 0.4 by
- *      INSIDE_WEDGE_LV, so an inside drawn all air does not pass.
+ *      holds most of the gap's liquid, darker than the window at 0.4 by
+ *      INSIDE_WEDGE_LV, so an inside drawn all air does not pass. (Brighter
+ *      until 38h-19d, when Oil & Water's window was its black ground; it is
+ *      the lamp now, as in black dye in a real show, and the wedge is where
+ *      the bend walks the bulb off the lens, the band.)
  *
  *   5. no grid in the relief by a bubble (PLAN 38h-16b: the Air's film of
  *      PR 1285 kept a toothed ripple on each ring and a dark halo outside
@@ -63,6 +66,18 @@
  *      than HALO_LV; and the control, the relief read off the grid's hole
  *      (CONTROL_RELIEF_HOLE), varies by more than RELIEF_CONTROL_LV with a halo
  *      over HALO_CONTROL_LV.
+ *
+ *   6. no bead inside the pocket (PLAN 38h-19: the owner's Mac film of 38h-18
+ *      had oil beads drawn on a pocket's window): Classic's plate (the lamp)
+ *      with a pocket of INSIDE_CELLS and oil beads laid inside it and one
+ *      across its rim, drawn with the beads and without. Inside the rim (to
+ *      a pixel short of it) the two pictures differ by no more than
+ *      BEAD_IN_LV in any channel, and the bead across the rim (at 45 degrees)
+ *      still shows outside it (over BEAD_OUT_LV) while its mirror at 135,
+ *      where none lies, does not (BEAD_IN_LV): an oil drop enters the pocket's
+ *      meniscus and only its liquid side is seen. The control, the bead draw
+ *      told nothing of the pocket (CONTROL_BEADS), differs inside by more
+ *      than BEAD_CONTROL_LV, so the bar is one the old draw failed.
  *
  * Printed, not judged: each bubble's spread and mean, for the record. The
  * closeup's bubble is drawn from the same disc but is not measured here:
@@ -91,6 +106,8 @@ const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSI
   a circle and a 22.6 halo, against the shader's 1.9 and 0.4.
 */
 const RELIEF_LV = 8, RELIEF_CONTROL_LV = 10, HALO_LV = 12, HALO_CONTROL_LV = 15;
+// Line 6: the beads inside the pocket (levels, any channel, 0-255).
+const BEAD_IN_LV = 3, BEAD_OUT_LV = 12, BEAD_CONTROL_LV = 30;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).
 const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0.09]];
 
@@ -174,6 +191,63 @@ const CONTROL_PLATE = {
     });
   },
 };
+
+/*
+  Line 6's control: the bead draw as it was before 38h-19, told nothing of
+  the pocket it lies in.
+*/
+const BEAD_LINE = 'let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner * (1.0 - airCover);';
+const CONTROL_BEADS = {
+  name: 'beads-over-air',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]bubblesDrops\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(BEAD_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubbleround: the beads' control found ${found} of 1 "${BEAD_LINE}" in wgsl/plate/bubblesDrops.ts`);
+      return { contents: s.replace(BEAD_LINE, 'let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner;'), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  Line 6: a pocket on Classic's plate (the lamp), oil beads laid inside it
+  and one across its rim, drawn with the beads and without. Returns the
+  most any channel differs inside the rim (to a pixel short of it), and
+  outside it round the bead across the rim.
+*/
+const beadsIn = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS }) => {
+  const PER = SIZE * 1.5 * ZOOM;
+  await lab.create(N, N);
+  const s = { ...lab.look('classic').settings };
+  if (!(s.beads > 0)) throw new Error(`bubbleround: Classic lays no beads (${s.beads})`);
+  lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
+  lab.flush(); await lab.step(5);
+  const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N, R = INSIDE_CELLS;
+  lab.solver().setBubbles(new Float32Array([u, v, R / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  await lab.step(20, { bubbleClear: 1 });
+  // Beads in cells from the pocket's centre: three inside, one across the rim on the right.
+  const laid = [[-3, -2, 1.2], [2, 3, 1.0], [1, -4, 0.8], [R * Math.SQRT1_2, R * Math.SQRT1_2, 1.4]];
+  const f = new lab.BeadField(N);
+  for (const [dx, dy, r] of laid) f.beads.push({ x: u * N + dx, y: v * N + dy, r, age: 5, seed: 0.5 });
+  f.dirty = true;
+  const cam = { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 };
+  const withB = new Uint8ClampedArray(await lab.render(SIZE, s, { ...cam, beadMask: f }));
+  const without = new Uint8ClampedArray(await lab.render(SIZE, { ...s, beads: 0 }, cam));
+  if (withB.length !== SIZE * SIZE * 4 || without.length !== withB.length) throw new Error('bubbleround: line 6 came back the wrong size');
+  const cell = PER / N, cx = SIZE / 2 + (u - 0.5) * PER, cy = SIZE / 2 - (v - 0.5) * PER, Rp = R * cell;
+  // The bead across the rim at 45 degrees up and right (cells, the bead list's y and the picture's run opposite ways), and its mirror at 135 where none lies.
+  const ang = Math.PI / 4, bx = cx + R * Math.cos(ang) * cell, by = cy - R * Math.sin(ang) * cell, mx = cx - R * Math.cos(ang) * cell, br = 1.4 * cell;
+  let inside = 0, outside = 0, mirror = 0;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const r = Math.hypot(x + 0.5 - cx, y + 0.5 - cy), k = 4 * (x + y * SIZE);
+    const d = Math.max(Math.abs(withB[k] - without[k]), Math.abs(withB[k + 1] - without[k + 1]), Math.abs(withB[k + 2] - without[k + 2]));
+    if (r < Rp - 1) inside = Math.max(inside, d);
+    else if (r > Rp + 1 && Math.hypot(x + 0.5 - bx, y + 0.5 - by) < br) outside = Math.max(outside, d);
+    else if (r > Rp + 1 && Math.hypot(x + 0.5 - mx, y + 0.5 - by) < br) mirror = Math.max(mirror, d);
+  }
+  return { inside, outside, mirror };
+}, { N, SIZE, ZOOM, INSIDE_CELLS });
 
 /*
   Line 5's control: the relief read at the point itself by a bubble, the
@@ -299,9 +373,9 @@ const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
     // Outside the rim, the liquid: so a frame with no bubble drawn (all one level) is not a pass.
     let ring = 0;
     for (let k = 0; k < 48; k++) { const t = (k / 48) * Math.PI * 2; ring += lum(cx + Math.cos(t) * 1.3 * R, cy + Math.sin(t) * 1.3 * R) / 48; }
-    // The wedge itself: the meniscus's liquid at nine tenths of the radius over the window's air at four tenths (an all-air inside passes the rest).
+    // The wedge itself: the window's lamp at four tenths of the radius over the meniscus's band at nine tenths (an all-air inside passes the rest).
     const around = (f) => { let m = 0; for (let k = 0; k < 96; k++) { const t = (k / 96) * Math.PI * 2; m += lum(cx + Math.cos(t) * f * R, cy + Math.sin(t) * f * R) / 96; } return m; };
-    out.push({ lag, worst, lo, ring, wedge: around(0.9) - around(0.4) });
+    out.push({ lag, worst, lo, ring, wedge: around(0.4) - around(0.9) });
   }
   return out;
 }, { N, SIZE, ZOOM, INSIDE_CELLS, LAG });
@@ -391,8 +465,8 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
 }, { N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict });
 
 const plain = await openLab();
-let now, then, holeNow, holeThen, reliefNow, reliefThen;
-try { now = await measure(plain.page, true); holeNow = await inside(plain.page); reliefNow = await relief(plain.page); } finally { await plain.close(); }
+let now, then, holeNow, holeThen, reliefNow, reliefThen, beadsNow, beadsThen;
+try { now = await measure(plain.page, true); holeNow = await inside(plain.page); reliefNow = await relief(plain.page); beadsNow = await beadsIn(plain.page); } finally { await plain.close(); }
 const control = await openLab({ plugins: [CONTROL], tag: 'field-outline' });
 try {
   if (control.js === plain.js) throw new Error('bubbleround: the control built the same bundle as the plain lab (its edit matched nothing)');
@@ -411,6 +485,12 @@ try {
   holeThen = await inside(hole.page);
 } finally { await hole.close(); }
 
+const over = await openLab({ plugins: [CONTROL_BEADS], tag: 'beads-over-air' });
+try {
+  if (over.js === plain.js) throw new Error('bubbleround: the beads\' control built the same bundle as the plain lab (its edit matched nothing)');
+  beadsThen = await beadsIn(over.page);
+} finally { await over.close(); }
+
 const row = (r) => `${String(r.cells).padStart(4)} cells (${r.rad.toFixed(1)} px): spread ${r.spread.toFixed(2)} px, mean ${r.mean.toFixed(2)} px, ${r.read} of ${RAYS} rays read`;
 for (const [name, m] of [['the shader', now], ['the control (drawn from the field)', then]]) {
   console.log(`   ${name}:`);
@@ -419,7 +499,7 @@ for (const [name, m] of [['the shader', now], ['the control (drawn from the fiel
 
 for (const [name, m] of [['the shader', holeNow], ['the control (the grid\'s hole inside the rim)', holeThen]]) {
   console.log(`   inside the rim, ${name}:`);
-  for (const r of m) console.log(`     hole cut at ${r.lag} of the radius: varies ${r.worst.toFixed(1)} levels round a circle (darkest ${r.lo.toFixed(0)}, the liquid round it ${r.ring.toFixed(0)}, the wedge at 0.9 R over 0.4 R ${r.wedge.toFixed(1)})`);
+  for (const r of m) console.log(`     hole cut at ${r.lag} of the radius: varies ${r.worst.toFixed(1)} levels round a circle (darkest ${r.lo.toFixed(0)}, the liquid round it ${r.ring.toFixed(0)}, the window at 0.4 R over the wedge at 0.9 R ${r.wedge.toFixed(1)})`);
 }
 
 const worst = (rs, f) => Math.max(...rs.map(f));
@@ -433,7 +513,7 @@ check(`neighbours ${GAP_CELLS} cells apart keep their own rims (worst spread ${w
 const insideNow = Math.max(...holeNow.map((r) => r.worst)), insideThen = Math.min(...holeThen.map((r) => r.worst));
 check(`no grid inside the rim (worst ${insideNow.toFixed(1)} levels round a circle ≤ ${INSIDE_LV}; the bubble drawn, its darkest ${Math.max(...holeNow.map((r) => r.lo)).toFixed(0)} under the liquid round it by 40 or more)`,
   insideNow <= INSIDE_LV && holeNow.every((r) => r.ring - r.lo >= 40));
-check(`the meniscus holds its wedge of liquid (0.9 R brighter than the window at 0.4 R by ${Math.min(...holeNow.map((r) => r.wedge)).toFixed(1)} levels ≥ ${INSIDE_WEDGE_LV})`, holeNow.every((r) => r.wedge >= INSIDE_WEDGE_LV));
+check(`the meniscus holds its wedge of liquid (0.9 R darker than the lamp's window at 0.4 R by ${Math.min(...holeNow.map((r) => r.wedge)).toFixed(1)} levels ≥ ${INSIDE_WEDGE_LV})`, holeNow.every((r) => r.wedge >= INSIDE_WEDGE_LV));
 check(`the control reads the grid's hole inside the rim (least ${insideThen.toFixed(1)} levels > ${INSIDE_CONTROL_LV})`, insideThen > INSIDE_CONTROL_LV);
 
 for (const [name, r] of [['the shader', reliefNow], ['the control (the relief read off the grid\'s hole)', reliefThen]]) {
@@ -443,6 +523,11 @@ check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFi
   reliefNow.ring <= RELIEF_LV && reliefNow.out <= RELIEF_LV && reliefNow.halo <= HALO_LV);
 check(`the control reads the grid's hole in the relief (worst ${Math.max(reliefThen.ring, reliefThen.out).toFixed(1)} levels > ${RELIEF_CONTROL_LV}, the halo ${reliefThen.halo.toFixed(1)} > ${HALO_CONTROL_LV})`,
   Math.max(reliefThen.ring, reliefThen.out) > RELIEF_CONTROL_LV && reliefThen.halo > HALO_CONTROL_LV);
+
+console.log(`   beads by a pocket, the shader: inside the rim ${beadsNow.inside} levels from the picture with none, the bead across the rim ${beadsNow.outside} outside it; the control (beads told nothing of the pocket): inside ${beadsThen.inside}, outside ${beadsThen.outside}`);
+check(`no bead inside the pocket (inside the rim ${beadsNow.inside} levels from no beads ≤ ${BEAD_IN_LV}; the bead across the rim shows outside it, ${beadsNow.outside} > ${BEAD_OUT_LV}, and its mirror where none lies does not, ${beadsNow.mirror} ≤ ${BEAD_IN_LV})`,
+  beadsNow.inside <= BEAD_IN_LV && beadsNow.outside > BEAD_OUT_LV && beadsNow.mirror <= BEAD_IN_LV);
+check(`the control draws beads on the pocket's window (inside ${beadsThen.inside} levels > ${BEAD_CONTROL_LV})`, beadsThen.inside > BEAD_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);

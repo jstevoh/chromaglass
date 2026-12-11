@@ -387,3 +387,11 @@ written first. Line numbers are as read on main at d07ac31.
   `gapScale` (Beer–Lambert's path). `npm run bubbleround` line 4: round a circle inside the rim
   the picture varies 4 to 14 levels (74 to 195 on the control, the grid's hole). The rest is
   38h-16b.
+- ~~**38h-19d. A pocket's window is the lamp on every look**~~ *shipped 2026-12-11* (S,
+  high, the owner's card 2026-12-11). Five real shows (Joshua Light Show 1969 twice, an
+  overhead projector, a dark-ground bar show 2016, macro foam): a bubble's inside is
+  always lit, even in black dye. Ours was the ground (black) where dye glows on black.
+  bubbleLight now adds the bulb's direct light (through the corners' liquid, off the
+  aperture by the bend, not under Dark Field) to the dye-as-light ground's glow; the
+  lamp ground is unchanged. bubbleoptics 10a/10b and bubblelook line 1 (dark ground)
+  read the window against the lamp.

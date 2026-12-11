@@ -53,6 +53,12 @@
  * cuts is that ground), and the control is the old donut put in the new
  * line's place.
  *
+ * Since 38h-19d the window is the lamp on the dye-as-light ground too, as a
+ * pocket in black dye is in every real show filmed (the dye fills the gap
+ * and air holds none of it): line 1 there reads the middle against the lamp
+ * ground's plate under the same bubble (the lamp through the hole), not the
+ * dark hole, and the control's donut must miss that.
+ *
  * Printed, not judged: each bubble's middle on both grounds, and the picture
  * of the dye ground with the old middle, for the record.
  */
@@ -154,7 +160,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     const closeup = await grab(0.8, 1);
     const rows = bubs.map((b) => {
       // mid: mean per channel of |on - off| over the disc; ref: mean of off there.
-      let n = 0; const d = [0, 0, 0], r = [0, 0, 0];
+      let n = 0; const d = [0, 0, 0], r = [0, 0, 0], o = [0, 0, 0];
       let ringN = 0, ringOn = 0, ringOff = 0, dark = 0, area = 0;
       const R = b.rad;
       const flat = Math.min(0.95, Math.max(0, 1 - RHO_UV / (b.cells / N)));
@@ -176,12 +182,12 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
         if (rr > 0.95) continue;
         area++;
         if (lum(on, k) < BAND_DARK * lum(off, k)) dark++;
-        if (rr <= MID_FRAC) { n++; for (let c = 0; c < 3; c++) { d[c] += Math.abs(on[k + c] - off[k + c]); r[c] += off[k + c]; } }
+        if (rr <= MID_FRAC) { n++; for (let c = 0; c < 3; c++) { d[c] += Math.abs(on[k + c] - off[k + c]); r[c] += off[k + c]; o[c] += on[k + c]; } }
       }
       if (n < 0.6 * Math.PI * (MID_FRAC * R) ** 2 || n < 4) throw new Error(`bubblelook: the middle of the ${b.cells} cell bubble picked ${n} pixels`);
       if (ringN < 20) throw new Error(`bubblelook: the ${b.cells} cell bubble's band picked ${ringN} pixels`);
       const mid = d.map((v) => v / n), ref = r.map((v) => v / n);
-      return { cells: b.cells, rad: R, mid, ref, halo: halo / Math.max(haloN, 1), ring: ringOn / Math.max(ringN, 1) / Math.max(ringOff / Math.max(ringN, 1), 1), darkShare: dark / area };
+      return { cells: b.cells, rad: R, mid, ref, on: o.map((v) => v / n), halo: halo / Math.max(haloN, 1), ring: ringOn / Math.max(ringN, 1) / Math.max(ringOff / Math.max(ringN, 1), 1), darkShare: dark / area };
     });
     return { rows, offHash: hash(off), closeupHash: hash(closeup) };
   };
@@ -214,13 +220,18 @@ for (const r of [now, then]) {
   for (const b of r.dark.rows) if (!(Math.max(...b.ref) < 40)) throw new Error(`bubblelook: the hole the ${b.cells} cell bubble cuts is ${f(b.ref)}, not dark (the air missed the dye)`);
 }
 
-// 1. the middle is the plate.
+// 1. the middle is the lamp: on the lamp ground the plate under it (the lamp
+// through the hole the air cuts), on the dark ground that same lamp, read off
+// the lamp ground's plate under the same bubble (38h-19d), not the hole.
 const over = (b) => Math.max(...b.mid.map((m, c) => m - (0.1 * b.ref[c] + DITHER)));
-for (const g of ['dark', 'lamp']) {
-  const worst = Math.max(...now[g].rows.map(over));
-  check(`the middle is the plate, ${g} ground (worst ${worst.toFixed(1)} levels past a tenth + ${DITHER} ≤ 0)`, worst <= 0);
+const overDark = (r) => (b, i) => { const lamp = r.lamp.rows[i].ref; return Math.max(...b.on.map((v, c) => Math.abs(v - lamp[c]) - (0.1 * lamp[c] + DITHER))); };
+{
+  const worst = Math.max(...now.lamp.rows.map(over));
+  check(`the middle is the plate, lamp ground (worst ${worst.toFixed(1)} levels past a tenth + ${DITHER} ≤ 0)`, worst <= 0);
+  const worstD = Math.max(...now.dark.rows.map(overDark(now)));
+  check(`the middle is the lamp, dark ground, as in black dye in a real show (worst ${worstD.toFixed(1)} levels from the lamp ground's plate past a tenth + ${DITHER} ≤ 0)`, worstD <= 0);
 }
-const ctrlDark = then.dark.rows.map(over), ctrlLamp = then.lamp.rows.map(over);
+const ctrlDark = then.dark.rows.map(overDark(then)), ctrlLamp = then.lamp.rows.map(over);
 check(`the control is the donut on every bubble, dark ground (least ${Math.min(...ctrlDark).toFixed(1)} levels over > 0)`, Math.min(...ctrlDark) > 0);
 check(`and on the lamp ground somewhere (worst ${Math.max(...ctrlLamp).toFixed(1)} levels over > 0)`, Math.max(...ctrlLamp) > 0);
 

@@ -57,6 +57,19 @@
  * (the oil past COALESCE at its centre: the film between them broke) is
  * the cell's now.
  *
+ * **A pocket of air takes it too** (PLAN 38h-19). The owner's Mac film of
+ * Foam Light (2026-12-10) showed specks drawn on the black window of a
+ * straw-blown bubble, which is a speck of air inside a pocket of air: no
+ * such thing. Two bodies of gas in water that touch drain the film between
+ * them and become one (in soapy water the film can hold for a while, but
+ * only between two bubbles side by side; a speck the pocket has swept over
+ * is inside it). So a speck whose centre the pocket's air reaches (its
+ * coverage past AIR_TAKES, wgsl/air.ts) gives its gas to the pocket and is
+ * born again elsewhere, as one the cell swallowed is, and no speck is born
+ * inside a pocket. Its volume, a few picolitres against a pocket's tens of
+ * microlitres, is not added to the pocket: the pocket's radius would move
+ * by a part in a million.
+ *
  * Shortcut, named (PLAN 47b-8b): a speck that dissolved or was swallowed is
  * born again in the water somewhere else, fading in over a second and a
  * half, standing in for the new satellites a foam sheds as films break
@@ -108,6 +121,8 @@ export const SAT_RADIUS = [200e-6, 700e-6] as const;
 export const SAT_GONE = 20e-6;
 /** Oil past this share at a speck's centre: the film between it and the cell broke, and the cell took it. */
 export const COALESCE = 0.85;
+/** A pocket's air coverage past this at a speck's centre: the speck is inside it, and its gas the pocket's. Over the ramp the field's rim is softened across, the first trace of air. */
+export const AIR_TAKES = 0.02;
 /** The dish's rim, plate uv from its centre (the solver's OPEN_RIM): specks are born inside it and held at it. */
 export const DISH_RIM = 0.495;
 /** A reborn speck fades in over this, seconds (the named shortcut above). */

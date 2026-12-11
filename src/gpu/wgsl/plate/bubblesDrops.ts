@@ -52,15 +52,40 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     took the dye out of it before this ran. That is the whole point of H6,
     and it is why the lens mix below now has less to do than it did.
   */
+  /*
+    How much of this pixel a pocket of air covers, from its own drawn rim
+    (PLAN 38h-19): the oil beads below are not drawn there. An oil drop
+    cannot sit inside a pocket of air. Meeting one it enters the pocket's
+    meniscus (oil on water against air: the entering coefficient
+    sigma_aw + sigma_ow - sigma_oa is positive, which is why gas flotation
+    lifts oil out of water) and stays a lens there, its liquid side out in
+    the water (the spreading coefficient is negative, so it does not run
+    round the rim). What is seen of it is that liquid side: the bead up to
+    the pocket's rim and none of it past. The owner's Mac film of 38h-18 had
+    beads drawn whole over the pocket's window in Foam Light, and on the
+    lamp looks a bead's dark band laid across the bubble's rim.
+  */
+  var airCover = 0.0;
+  /*
+    And the pocket is read where it is, not through the bead's lens
+    (38h-19, bubbleround line 6). A bead is a lens over the liquid under it
+    (layer0: the point it reads moves by beadShift), but a pocket of air is
+    not under a bead: both lie in the one liquid layer between the glasses,
+    side by side, and an oil bead cannot sit in air. Looked up at the bent
+    point, a bead on or by the rim bent the pocket's own outline and window:
+    112 levels inside the rim between the same plate with beads and with
+    none, where the bead's drawing was already held out of the pocket.
+  */
+  let fuvAir = fuvBase - beadShift;
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
     let spx = 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
     // Each bubble from its own disc, its rim a screen pixel wide (bubbleShape.ts).
-    let bub = airHere(fuvBase, textureGather(3, air0, samp, fuvBase), textureSampleLevel(air0, samp, fuvBase, 0.0), spx, dropCam);
+    let bub = airHere(fuvAir, textureGather(3, air0, samp, fuvAir), textureSampleLevel(air0, samp, fuvAir, 0.0), spx, dropCam);
     // A listed bubble's own disc, or the field's fit for air no list laid (rim 0).
     let centreB = select(bub.geo.xy, bub.centre, bub.rim > 0.0);
     let rimB = select(bub.geo.z, bub.rim, bub.rim > 0.0);
-    let rB = length(fuvBase - centreB);
+    let rB = length(fuvAir - centreB);
     // A pixel whose footprint reaches the rim is drawn, though its middle lies outside (the skirt, wgsl/air.ts).
     if (bub.opac > 0.0 || (bub.rim > 0.0 && rB < rimB + spx)) {
       /*
@@ -69,9 +94,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         varied enough ... either transparency differences, or light shining
         off them, or color").
       */
+      // The pocket's share of the pixel, its edge a screen pixel wide as the rim's (bubbleShape.ts).
+      airCover = select(bub.opac, clamp(0.5 + (rimB - rB) / spx, 0.0, 1.0), bub.rim > 0.0);
       let geo = bub.geo;
       let R = geo.z;
-      let p = (fuvBase - geo.xy) / R;
+      let p = (fuvAir - geo.xy) / R;
       let rr = min(1.0, length(p));
       let h = sqrt(max(0.0, 1.0 - rr * rr));
       let outward = select(vec2f(1.0, 0.0), p / max(rr, 1e-4), rr > 1e-3);
@@ -91,7 +118,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         between two colours came out in pie slices, each line tinted by what
         lay beyond it at that angle.
       */
-      let centre = fuvBase - p * R;
+      let centre = fuvAir - p * R;
       var rimCol = vec3f(0.0);
       var rimA = 0.0;
       var rimS = vec3f(0.0);
@@ -105,7 +132,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         program, and software WebGPU's compiler has a size it falls over at
         (PLAN 47z-1f).
       */
-      let outB = select(vec2f(1.0, 0.0), (fuvBase - centreB) / max(rB, 1e-6), rB > 1e-6);
+      let outB = select(vec2f(1.0, 0.0), (fuvAir - centreB) / max(rB, 1e-6), rB > 1e-6);
       let liqAt = centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x));
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
@@ -129,7 +156,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
 
       // Its wall as the projector's band reads it, a half-round meniscus
       // half the gap wide: sin θ is how far across it a point is.
-      let rho = dropHalfGap(fuvBase);
+      let rho = dropHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);
       let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
       let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);
@@ -137,7 +164,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       // (closeupDepth.ts); to the projector a slab of air is a window.
       var wall = vec4f(1.0, 0.0, 0.0, 0.0);
       if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
-      let lensUv = fuvBase + outward * (2.0 * rho) * wall.w * dropCam;
+      let lensUv = fuvAir + outward * (2.0 * rho) * wall.w * dropCam;
       // The light through the pocket is the pad through the liquid where the
       // ray lands, the bubble's own clear middle most of all, with at most a
       // tenth of the wetting film's hue, as the projector's (38h-7: it was a
@@ -178,8 +205,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           the lamp back through the pocket by the bulb's overlap with the
           aperture, each channel at water's own index; what is trapped in
           the liquid layer seeing the liquid edge-on; the corners' thin dye.
-          So the window is the lamp (on the lamp) or the ground (on the
-          dye-as-light ground), the band falls off as the bend walks the
+          So the window is the lamp, on every ground (38h-19d: in black
+          dye a real pocket is the lamp too), the band falls off as the bend walks the
           bulb off the lens, and on the dye-as-light ground the meniscus
           shines in the liquid's colour where it traps the light.
         - **Its own pixels.** The trace is analytic in the distance from the
@@ -192,8 +219,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           is used: that is the grid's hole, its facets, its lag behind a
           moving bubble and its glow. A pocket holds no dye and the wetting
           film on the glass a breath of it, so the window is the ground the
-          look draws on (the black ground, or the lamp through two faces of
-          air), under the stage's hot-spot.
+          look draws on and the lamp through two faces of air, under the
+          stage's hot-spot.
         - **The wetting film, as a dial.** A pocket has no soap film facing
           the lens, but a moving one slides on a film of the liquid left on
           each glass (Bretherton's film, h ~ 1.34 (gap/2) Ca^(2/3)): about two
@@ -206,7 +233,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
-        let rhoA = airHalfGap(fuvBase);
+        let rhoA = airHalfGap(fuvAir);
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         for (var k = 0; k < 4; k++) {
@@ -293,7 +320,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let r = drop.z;
     let R = drop.w;
     // Full strength in clear water: the band is the oil's curve (38u-14).
-    let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner;
+    let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner * (1.0 - airCover);
     let flat = dropFlat(R, dropRho);
     let t = dropBand(r, R, dropRho);
     // How much oil the light crosses: 1 over the flat top (or a small drop's
