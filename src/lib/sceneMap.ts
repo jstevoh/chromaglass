@@ -38,6 +38,7 @@ import type { AudioData } from '../hooks/useAudioAnalyzer';
 import type { PatchSource, SceneFeature, SceneMapping, VisualizerSettings } from '../types';
 import { PINNABLE, onStep } from './deskPins.ts';
 import { MIX_FADE_KEYS } from './mixer.ts';
+import { BAY_NUMS, B_ATTACK, B_DEPTH, B_GAIN, B_RELEASE, B_THRESH, PictureFold, readBayNums, type LiveCord } from './bayNumbers.ts';
 
 /**
  * What a patch may be plugged into.
@@ -232,7 +233,17 @@ function cordBandRange(m: SceneMapping): BandRange {
   return b;
 }
 
-const cordScratch = { value: 0, impact: 0 };
+/*
+  A reading's scratch: what `sourceReading` answers in (`value`, `impact`)
+  and the one number of the cord's it reads, its gain, written there by the
+  caller (NaN where the cord has none). The patch bay writes the gain from
+  the numbers it read off the cord once (`BAY_NUMS`, PLAN 50c-7d-3), so the
+  fold's frame does not read it off the cord: a fraction read off a cord
+  literal is a new boxed number on every read, and a fraction handed to a
+  call V8 does not inline is one too.
+*/
+interface ReadingOut { value: number; impact: number; gain: number }
+const cordScratch: ReadingOut = { value: 0.5, impact: 0.5, gain: 0.5 };
 
 /**
  * Is this source saying anything right now?
@@ -247,7 +258,7 @@ function liveValue(
   m: SceneMapping,
   now: number,
   bandRange: BandRange | null | undefined,
-  out: { value: number; impact: number },
+  out: ReadingOut,
 ): boolean {
   if (!sourceReading(ctx, m, now, bandRange, out)) return false;
   /*
@@ -271,7 +282,7 @@ function sourceReading(
   m: SceneMapping,
   now: number,
   bandRange: BandRange | null | undefined,
-  out: { value: number; impact: number },
+  out: ReadingOut,
 ): boolean {
   const source = sourceOf(m);
   const feature = m.feature;
@@ -287,8 +298,8 @@ function sourceReading(
     */
     const boosted = feature === 'bass' && ctx.bassBoost !== undefined;
     let value = boosted ? bassRouteValue(ctx.sound.bass, ctx.bassBoost) : getAudioValue(ctx.sound, feature as AudioFeatureKey);
-    const gain = m.gain;
-    if (gain !== undefined && Number.isFinite(gain)) {
+    const gain = out.gain;
+    if (Number.isFinite(gain)) {
       value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
@@ -313,8 +324,8 @@ function sourceReading(
       if (!NAMED.has(feature)) return false;
       value = sourceValue(reading, feature as SourceName);
     }
-    const gain = m.gain;
-    if (gain !== undefined && Number.isFinite(gain)) {
+    const gain = out.gain;
+    if (Number.isFinite(gain)) {
       value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
@@ -329,8 +340,8 @@ function sourceReading(
     // silences it, but turned half down it would read as another note.
     let value = ctx.hits.value(feature);
     const named = isClassFeature(feature);
-    const gain = m.gain;
-    if (!named && gain !== undefined && Number.isFinite(gain)) {
+    const gain = out.gain;
+    if (!named && Number.isFinite(gain)) {
       value = Math.min(1, Math.max(0, value * gain));
     }
     out.value = value;
@@ -376,6 +387,7 @@ function sourceReading(
  */
 export function cordReading(ctx: PatchContext, m: SceneMapping, now: number = performance.now(), band?: BandRange | null): number | null {
   if (!m || m.feature === 'none') return null;
+  cordScratch.gain = m.gain ?? NaN;
   if (!liveValue(ctx, m, now, band, cordScratch)) return null;
   return cordScratch.value * cordScratch.impact;
 }
@@ -396,12 +408,6 @@ interface BayCordState {
   gate: CordGate;
   band: BandRange | null;
   seen: boolean;
-}
-
-interface LiveCord {
-  m: SettingCord | null;
-  value: number;
-  impact: number;
 }
 
 /**
@@ -430,7 +436,11 @@ export class PatchBay {
   private readonly live: LiveCord[] = [];
   private liveCount = 0;
   private readonly touched: Uint8Array;
-  private readonly readingScratch = { value: 0, impact: 0 };
+  private readonly readingScratch: ReadingOut = { value: 0.5, impact: 0.5, gain: 0.5 };
+  /** The setting cords' numbers by place in the folded lists, `BAY_NUMS` a cord (`readBayNums`); grown, never shrunk. */
+  private nums = new Float64Array(8 * BAY_NUMS);
+  /** The cord object each place's numbers were read off. */
+  private readonly numsOf: (SceneMapping | undefined)[] = [];
   private lastNow: number | null = null;
   private lastGlobalBase: VisualizerSettings | null = null;
   private readonly dirtyKeys: (keyof VisualizerSettings)[][];
@@ -440,6 +450,8 @@ export class PatchBay {
   private readonly layerBase: (VisualizerSettings | null)[];
   private readonly layerGlobalBase: (VisualizerSettings | null)[];
   private readonly layerMine: (VisualizerSettings | null | undefined)[];
+  /** The picture's fold on numbers (lib/bayNumbers.ts, PLAN 50c-7d-3). */
+  private readonly picture = new PictureFold();
 
   constructor(base: VisualizerSettings, maxLayers = 3) {
     const slots = maxLayers + 1;
@@ -466,21 +478,28 @@ export class PatchBay {
   /** How plate `i` should move. */
   layer(i: number): VisualizerSettings { return this.out[Math.min(this.out.length - 1, 1 + Math.max(0, i))]; }
 
-  private pushLive(m: SettingCord, value: number, impact: number): void {
+  /*
+    The next live cord's slot, kept and written in place, its numbers written
+    by the caller (PLAN 50c-7d-3): a fraction handed to a call V8 does not
+    inline is a new boxed number, so the value, impact and depth go on the
+    slot's own fields rather than through arguments.
+  */
+  private nextLive(m: SettingCord): LiveCord {
     let slot = this.live[this.liveCount];
     if (!slot) {
-      slot = { m, value, impact };
+      slot = { m, value: 0.5, impact: 0.5, depth: 0.5 };
       this.live[this.liveCount] = slot;
     } else {
       slot.m = m;
-      slot.value = value;
-      slot.impact = impact;
     }
     this.liveCount++;
+    return slot;
   }
 
   private collectCord(
     m: SceneMapping,
+    /** The cord's place in the folded lists, where its numbers are held. */
+    at: number,
     ctx: PatchContext,
     layers: number,
     now: number,
@@ -499,7 +518,19 @@ export class PatchBay {
       only return false, so their order changes nothing the fold computes.
     */
     if (!m || m.feature === 'none' || !onSetting(m)) return false;
-    if (!m.depth) return false;
+    const o = at * BAY_NUMS;
+    if (this.numsOf[at] !== m) {
+      if (this.nums.length < o + BAY_NUMS) {
+        const grown = new Float64Array(2 * (o + BAY_NUMS));
+        grown.set(this.nums);
+        this.nums = grown;
+      }
+      readBayNums(m, this.nums, o);
+      this.numsOf[at] = m;
+    }
+    const nums = this.nums;
+    const depth = nums[o + B_DEPTH];
+    if (!depth) return false;
     const where = layerOf(m);
     // A patch aimed at a plate that is not on the stage tonight is simply
     // not applied. Silently, because layer count is a property of the look
@@ -549,18 +580,32 @@ export class PatchBay {
         if (hasDragBand && !state.band) state.band = new BandRange();
       }
     }
+    this.readingScratch.gain = nums[o + B_GAIN];
     const ok = liveValue(ctx, m, now, state?.band, this.readingScratch);
     if (isGated && state) {
       const impact = ok ? this.readingScratch.impact : ctx.soundImpact;
       if (impact <= 0) return false;
-      const value = state.gate.step(ok ? this.readingScratch.value : 0, dt, m);
-      this.pushLive(m, value, impact);
+      // The gate's inputs written on it, as the hands write theirs (`CordGate.stepIn`): a gated cord here is
+      // `mode: 'gate'`, which `gated` reads as gated, so this is `step`'s gated path on the numbers held.
+      const gate = state.gate;
+      gate.x = ok ? this.readingScratch.value : 0;
+      gate.th = nums[o + B_THRESH];
+      gate.attack = nums[o + B_ATTACK];
+      gate.release = nums[o + B_RELEASE];
+      gate.stepIn(dt, true);
+      const l = this.nextLive(m);
+      l.value = gate.env;
+      l.impact = impact;
+      l.depth = depth;
       if (where === 'all') return true;
       this.touched[where] = 1;
       return false;
     }
     if (!ok) return false;
-    this.pushLive(m, this.readingScratch.value, this.readingScratch.impact);
+    const l = this.nextLive(m);
+    l.value = this.readingScratch.value;
+    l.impact = this.readingScratch.impact;
+    l.depth = depth;
     if (where === 'all') return true;
     this.touched[where] = 1;
     return false;
@@ -618,12 +663,12 @@ export class PatchBay {
     let anyGlobal = false;
     if (own) {
       for (let i = 0; i < ownLen; i++) {
-        if (this.collectCord(own[i], ctx, layers, now, dt)) anyGlobal = true;
+        if (this.collectCord(own[i], i, ctx, layers, now, dt)) anyGlobal = true;
       }
     }
     if (extra) {
       for (let i = 0; i < extraLen; i++) {
-        if (this.collectCord(extra[i], ctx, layers, now, dt)) anyGlobal = true;
+        if (this.collectCord(extra[i], ownLen + i, ctx, layers, now, dt)) anyGlobal = true;
       }
     }
     let write = 0;
@@ -641,28 +686,7 @@ export class PatchBay {
     const g = this.scratch[0];
     this.gPrevCount = 0;
     if (anyGlobal) {
-      if (this.lastGlobalBase === base) {
-        const gDst = g as unknown as Record<string, unknown>;
-        const gSrc = base as unknown as Record<string, unknown>;
-        const keys = this.dirtyKeys[0];
-        const n = this.dirtyCounts[0];
-        for (let k = 0; k < n; k++) {
-          const key = keys[k];
-          gDst[key] = gSrc[key];
-          this.gPrevDirty[k] = key;
-        }
-        this.gPrevCount = n;
-        this.dirtyCounts[0] = 0;
-      } else {
-        Object.assign(g, base);
-        this.lastGlobalBase = base;
-        this.dirtyCounts[0] = 0;
-      }
-      for (let j = 0; j < this.liveCount; j++) {
-        const l = this.live[j];
-        if (layerOf(l.m!) === 'all') this.ride(g, l, 0);
-      }
-      this.land(g, 'all', 0);
+      this.foldPicture(g, base);
       this.out[0] = g;
     }
     const pictureFor = this.out[0];
@@ -736,6 +760,36 @@ export class PatchBay {
   }
 
   /**
+   * The picture's fold: `base` with every live cord aimed at every plate
+   * ridden onto it, into `g`, the bay's own copy, which already holds `base`
+   * but for the keys last frame's fold wrote (`dirtyKeys[0]`). Folded on
+   * numbers and each setting written once (lib/bayNumbers.ts `PictureFold`,
+   * PLAN 50c-7d-3, which says why); a key written this frame is not restored
+   * first, since the write replaces it, and every other key last frame wrote
+   * is. The layer folds read `g` and the dirty keys as `ride` left them.
+   */
+  private foldPicture(g: VisualizerSettings, base: VisualizerSettings): void {
+    const picture = this.picture;
+    picture.ride(this.live, this.liveCount, base, SETTING_TRAVEL);
+    const gDst = g as unknown as Record<string, unknown>;
+    if (this.lastGlobalBase === base) {
+      const gSrc = base as unknown as Record<string, unknown>;
+      const keys = this.dirtyKeys[0];
+      const count = this.dirtyCounts[0];
+      for (let d = 0; d < count; d++) {
+        const key = keys[d];
+        this.gPrevDirty[d] = key;
+        if (!picture.writes(key)) gDst[key] = gSrc[key];
+      }
+      this.gPrevCount = count;
+    } else {
+      Object.assign(g, base);
+      this.lastGlobalBase = base;
+    }
+    this.dirtyCounts[0] = picture.write(g, this.dirtyKeys[0], SETTING_TRAVEL);
+  }
+
+  /**
    * Every stepped control the patches aimed here ride, put on its nearest step.
    *
    * After the sum, not per patch: two patches each adding most of a fold
@@ -771,7 +825,7 @@ export class PatchBay {
     const current = into[m.setting];
     if (typeof current !== 'number') return;
     this.markDirty(slot, m.setting);
-    const moved = current + l.value * m.depth * l.impact * (travel.max - travel.min);
+    const moved = current + l.value * l.depth * l.impact * (travel.max - travel.min);
     (into as unknown as Record<string, number>)[m.setting] =
       moved < travel.min ? travel.min : moved > travel.max ? travel.max : moved;
   }

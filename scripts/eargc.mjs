@@ -740,18 +740,32 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { PatchBay } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
+        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { PatchBay, SETTING_TRAVEL } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeFold, PatchBay, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
+    const { makeFold, PatchBay, SETTING_TRAVEL, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
     const N = 600;
-    // The sounds, made before any window, each a new object as the ear hands back.
-    const sounds = Array.from({ length: N }, (_, i) => ({ bass: 0.55 + 0.3 * Math.sin(i / 9), mid: 0.45, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0, features: {} }));
+    /*
+      The sounds, made before any window, each a new object as the ear hands
+      back. Each carries a reading (`features`) with every named source and
+      the eight bands, as the app's analyser hands one (lib/audioFeatures.ts
+      `AudioReading`): until 50c-7d-3 it was empty, so Classic's cord on the
+      tonal mids read no number and rode Oil Tension to NaN, and the fold
+      line measured a cord that did nothing. The tonal mids move frame to
+      frame so the 50c-7d-3 line can see the setting follow them.
+    */
+    const sounds = Array.from({ length: N }, (_, i) => ({
+      bass: 0.55 + 0.3 * Math.sin(i / 9), mid: 0.45, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0,
+      features: { level: 0.5, kick: 0.2, bass: 0.5, snare: 0.1, hats: 0.2, note: 0.3, tonalLow: 0.4, tonalMid: 0.35 + 0.25 * Math.sin(i / 7), tonalHigh: 0.3, bands: [0.5, 0.5, 0.4, 0.4, 0.3, 0.3, 0.2, 0.2] },
+    }));
     const quiet = { slots: [], lastChannel: -1, lastVelocity: [] };
-    const make = (id) => {
+    // Classic's two live setting cords (Sound Drive's mid on Turbulence Scale, the tonal mids on Oil Tension).
+    const SETTING_CORDS = ['turbulenceScale', 'oilTension'];
+    const make = (id, without = false) => {
       const settings = { ...PRESETS.find((p) => p.id === id).settings };
+      if (without) settings.sceneMappings = settings.sceneMappings.filter((m) => !SETTING_CORDS.includes(m.setting));
       const at = { i: 0 };
       const refs = {
         sceneRef: { current: null }, filmSenseRef: { current: null }, backLookRef: { current: new BackLook() },
@@ -767,11 +781,13 @@ if (!gc) {
       return { fold, play, refs, at };
     };
     const FOLD_BAR = 320;
-    for (const id of ['poster-1969', 'classic']) {
-      for (let k = 0; k < 60; k++) make(id).play();
+    const perFrame = {};
+    for (const id of ['poster-1969', 'classic', 'classic-without']) {
+      const look = id === 'classic-without' ? 'classic' : id, without = id === 'classic-without';
+      for (let k = 0; k < 60; k++) make(look, without).play();
       let ran = 0, fresh = 0;
       const r = await leastOf3(async () => {
-        const m = make(id);
+        const m = make(look, without);
         for (let k = 0; k < 10; k++) m.play();
         const h = m.refs.hearingRef.current, f0 = h.frames, n0 = h.fresh;
         const w = await kbPerFrame([0], m.play);
@@ -779,6 +795,8 @@ if (!gc) {
         return w;
       });
       const b = r.kb * 1024 / N;
+      perFrame[id] = b;
+      if (without) continue;
       // One context across frames, holding each frame's own sound as it is handed out.
       const m = make(id);
       const ctxs = new Set(), notes = new Set();
@@ -792,6 +810,46 @@ if (!gc) {
       check(`50c-7d-1: the fold makes under ${FOLD_BAR} B a frame on ${id === 'classic' ? 'Classic' : 'Poster'} (432 to 465 before 50c-7d-1), one patch context across ${N} frames carrying each frame's sound, its notes reading the voices when asked`,
         r.during === 0 && b < FOLD_BAR && ran === N && fresh === N && ctxs.size === 1 && notes.size === 1 && own === N && before === 0 && after === 1,
         `${b.toFixed(0)} B a frame, ${r.during} collections; ear asked ${ran}, ${fresh} new; ${ctxs.size} context(s), ${notes.size} notes, ${own} of ${N} with their frame's sound; held ${before} → ${after}`);
+    }
+    /*
+      50c-7d-3 (2026-12-11): what Classic's two live setting cords add to the
+      fold, Classic against Classic with the two taken out (its hand cords
+      stay: the bay turns them away before it reads them, 50c-7d-2). Each
+      cord paid about four boxed numbers a frame: its depth read twice off
+      its literal, and the setting read and written by key in `ride`, read
+      again in `land`, and read once more from the look in the restore. The
+      bay now holds a cord's numbers once (`BAY_NUMS`) and folds the picture
+      on numbers, writing each setting once (`foldPicture`). Measured here,
+      warm, least of three windows, with this reading in the sounds: 160 B a
+      frame added on main (209 against 49), 48 after (97 against 49): the
+      two writes, which a keyed store of a fraction cannot do without a box,
+      and the tonal mids read by name off the reading. Barred at 96, twice
+      what is left and well under the 160 before; main's bay fails it.
+
+      The controls: every frame's Oil Tension is the look's, ridden by that
+      frame's tonal mids at the cord's depth over the setting's travel,
+      clamped, exactly (a fold held from an earlier frame, or one that wrote
+      nothing, fails), and Turbulence Scale is the look's ridden by the mid.
+    */
+    {
+      const added = perFrame.classic - perFrame['classic-without'];
+      const m = make('classic');
+      const s = m.refs.settingsRef.current;
+      const cordOn = (key) => s.sceneMappings.find((c) => c.setting === key);
+      const ride = (key, value, impact) => {
+        const t = SETTING_TRAVEL[key], moved = s[key] + value * cordOn(key).depth * impact * (t.max - t.min);
+        return Math.max(t.min, Math.min(t.max, moved));
+      };
+      let oil = 0, turb = 0, oilSeen = new Set();
+      for (m.at.i = 0; m.at.i < N; m.at.i++) {
+        const g = m.fold(null).patch.global;
+        if (g.oilTension === ride('oilTension', sounds[m.at.i].features.tonalMid, s.soundImpact ?? 1)) oil++;
+        if (g.turbulenceScale === ride('turbulenceScale', Math.min(1, sounds[m.at.i].mid / 100), s.soundImpact ?? 1)) turb++;
+        oilSeen.add(g.oilTension);
+      }
+      check(`50c-7d-3: Classic's two live setting cords add under 96 B a frame to the fold (160 before), every frame's Oil Tension and Turbulence Scale the look's ridden by that frame's sound`,
+        added < 96 && oil === N && turb === N && oilSeen.size > N / 2,
+        `${added.toFixed(0)} B a frame added (${perFrame.classic.toFixed(0)} against ${perFrame['classic-without'].toFixed(0)} without them); Oil Tension right on ${oil} of ${N} frames (${oilSeen.size} values), Turbulence Scale on ${turb}`);
     }
   }
 }
