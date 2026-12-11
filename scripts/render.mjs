@@ -276,7 +276,9 @@ function song() {
     variables becoming arguments, run side by side with the moved code on the
     same frames, under four sets of trims. Every number has to be identical,
     not close: a live show must not hear the room differently because a
-    render exists.
+    render exists. One line has moved on since, on purpose and in both: the
+    bass takes a louder reading at once and only falls smoothed (PLAN 57-16,
+    lib/soundLevels.ts), so the copy here says so where it does.
   */
   const legacy = (sampleRate, binCount) => {
     const room = new RoomTracker();
@@ -334,7 +336,8 @@ function song() {
       const complexity = Math.min(100, ((zeroCrossings / (binCount - 1)) * 100) * 15) * (autoCal ? calibratedTrim(sens) : sens);
       const next = !prev ? { volume, bass, mid, treble, energy, spectralCentroid, timbre, complexity } : {
         volume: prev.volume + (volume - prev.volume) * SMOOTHING.volume,
-        bass: prev.bass + (bass - prev.bass) * SMOOTHING.bass,
+        // The one change since the move (PLAN 57-16, `npm run beatstroke`): the bass takes a rise whole.
+        bass: bass > prev.bass ? bass : prev.bass + (bass - prev.bass) * SMOOTHING.bass,
         mid: prev.mid + (mid - prev.mid) * SMOOTHING.mid,
         treble: prev.treble + (treble - prev.treble) * SMOOTHING.treble,
         energy: prev.energy + (energy - prev.energy) * SMOOTHING.energy,

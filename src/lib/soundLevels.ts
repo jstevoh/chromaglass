@@ -59,7 +59,7 @@ export interface RawLevels {
  */
 export const LEVEL_SMOOTHING = {
   volume:     0.25,
-  bass:       0.35,   // fast — kicks need instant response
+  bass:       0.35,   // the fall only: the bass rises at once (smoothLevels)
   mid:        0.20,
   treble:     0.15,
   energy:     0.30,
@@ -329,6 +329,53 @@ export function musicHands(audioImpact: number | undefined, passage: number | un
   return (impact / 0.45) * g;
 }
 
+/*
+  Why the bass rises at once and only falls smoothed (PLAN 57-16, 2026-12-11).
+
+  What was asked: the owner, watching the looks ride a dance track, wanted the
+  liquid to lock tighter to the kicks and answer them harder. What was
+  measured: the music films of 57-12 (MacBook Pro, Raving Energy at 122 bpm,
+  768², the plate's motion at 30 frames a second folded on the song's kicks)
+  put the plate's answer one frame after the kick on every look, the soonest a
+  30 fps film can show it, but weak: on the shipped looks the frame after a
+  kick moved 1.4 times the plate's median motion on Classic and Splodascope,
+  2.0 on Night Sea, 3.4 on Galaxy. The timing was not the gap; the size and
+  the sharpness of the stroke were.
+
+  Every look that rides the beat does it with the press (lib/squish.ts
+  BassPress, the area press of lib/areaCords.ts): a palm on the glass that
+  follows this level. The flow a pressed glass makes is the squeeze film's,
+  Reynolds' and Stefan's, at r/(2h) times dh/dt: the rate the glass comes
+  down, not how far. And this level rose through the same one-pole smoothing
+  it falls through, 0.35 a frame (a 39 ms time constant at 60), on top of the
+  AnalyserNode's own 0.6 (33 ms). Through both, a kick that arrives in a few
+  milliseconds brought the glass down over five frames: on the simulated band
+  (`npm run beatstroke`, the render's ear at 60 fps) 0.61 of the down-stroke
+  fell in the 50 ms after the kick, and its fastest frame was 0.18 of the
+  stroke. Spread over 100 ms, the squeeze film's push was spread with it,
+  and a palm that slides down reads to the eye as a drift, not a hit: the
+  transient channels that give a motion its moment answer its onset, its
+  acceleration, and a ramp has none.
+
+  So the level takes a louder reading at once and only falls at the old pace.
+  The kick's attack is real and short (the beater's few milliseconds, then
+  the analyser's 21 ms window and its 0.6); the fall is where the smoothing
+  earns its keep, holding the frame-to-frame scatter of a held bass note off
+  the glass and letting it up as the kick's tail dies. With it 0.95 of the
+  down-stroke falls in those 50 ms, its fastest frame 2.6 times as fast at
+  60 fps and 1.45 times at 30 (a render's frame already spans two), the
+  stroke's size and the let-up the same. A level falling twice as slowly as
+  it rises is a peak follower, the envelope a compressor's side chain reads
+  for the same reason: an attack that does not lag, a release that does not
+  pump on every cycle of a bass note.
+
+  It changes the rise of everything that reads the bass level (the press,
+  the heat on the density route, the drone, the camera), each of which
+  wanted the kick's moment; the beat clock and the hits read the onsets
+  (audioFeatures.ts), not this, and are as they were. Rising is taken whole
+  at any frame rate, so a render at 30 and the show at 60 rise on the same
+  reading, as `npm run render` asks of the kicks.
+*/
 /** The smoothed fields, as `AudioData` carries them. */
 export type SmoothedLevels = Omit<RawLevels, 'calibration' | 'passage'> & { passage?: number };
 
@@ -351,7 +398,8 @@ export function smoothLevels(prev: SmoothedLevels | null, next: SmoothedLevels, 
   const S = LEVEL_SMOOTHING;
   return {
     volume:          prev.volume          + (next.volume          - prev.volume)          * k(S.volume),
-    bass:            prev.bass            + (next.bass            - prev.bass)            * k(S.bass),
+    // Up at once, down at the old pace (BASS_RISE below): the kick's own attack, not a ramp.
+    bass:            next.bass > prev.bass ? next.bass : prev.bass + (next.bass - prev.bass) * k(S.bass),
     mid:             prev.mid             + (next.mid             - prev.mid)             * k(S.mid),
     treble:          prev.treble          + (next.treble          - prev.treble)          * k(S.treble),
     energy:          prev.energy          + (next.energy          - prev.energy)          * k(S.energy),
