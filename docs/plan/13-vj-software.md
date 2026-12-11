@@ -312,7 +312,9 @@ phone. In this order, one PR each:
 - **13-native-4e** *(S, next)*: the first Native release, and an update round trip proven on a
   throwaway copy: release N, install it, release N+1, and see N find, fetch and install it on
   quit (and hold it while a projector is open). Needs `SPARKLE_ED_PRIVATE_KEY` in the
-  `mac-signing` environment and its public half in `mac/packaging/sparkle-public-key.txt`.
+  `mac-signing` environment and its public half in `mac/packaging/sparkle-public-key.txt` (both
+  done 2026-12-11). The first run by hand was refused by the owner's runner (it takes only
+  main's deploy.yml), so releases build on GitHub's macOS 26 runner; see 13-native-4h.
 - **13-native-4b** *(S)*: the owner's assistant's update door in this app (Electron's
   `updatesHook` reaches the show server's `assistantUpdates.js`; the rules' `install()` is
   written and checked, nothing calls it here yet).
@@ -328,6 +330,12 @@ phone. In this order, one PR each:
   Macs, macOS 27), so a PR that changes the app's Swift is checked on main's deploy and not
   only by hand; held back from 13-native-4 because the app part's known reds (13-native-120e)
   would turn main's Mac shards red on the day it joined.
+- **13-native-4h** *(S)*: what building on the macOS 26.5 SDK (GitHub's newest image) changes
+  for the app on macOS 27, where AppKit and WebKit hand an app linked against an older SDK
+  older behaviour: compare a 26.5-SDK pack with the owner's 27-SDK build on the MacBook Pro
+  (frame rate at 120 Hz, the page's rendering-update cadence, touch, windows). If they differ,
+  the release moves to the owner's Mac, which needs the owner's OK to let its runner guard
+  (scripts/macrunner-hook.sh) also take main's desktop.yml run by hand.
 - **13-native-4f** *(S)*: a download's percent in the menu and the profile sheet (Sparkle's
   silent path reports none; its user driver's progress could be read).
 - **13-native-5c** *(S)*: a WebM take has its length now, but still no Cues, so a player
