@@ -10,11 +10,25 @@
  * Kept free of runtime imports from `./lens` (type-only import stripped by
  * Node) because `midi.ts`, `readout.ts`, `settingGate.ts` and
  * `sanitizeSettings.ts` are loaded directly under `node --experimental-strip-types`.
- * When `31f-2` / `31f-3` add new lens specs to `src/lib/lens.ts`, register
- * their entries in `LENS_CATALOG` below (`31f-4b`).
+ *
+ * One picker holds both families (31f-4b), because a show has one lens in
+ * front of it at a time and the owner picks it by name, not by which pass
+ * draws it. Each entry says where its glass sits: a projector head lens acts
+ * on the projected show, a camera lens on the Photograph style and the
+ * closeup, and Classic on both. A projector lens picked while the camera is
+ * on leaves the camera at Classic (the camera photographs the plate, not the
+ * wall the projector throws it on), and a camera lens on the projected show
+ * leaves the projector at Classic: never a 100 mm macro's numbers pushed
+ * through the projector pass as though it were a head lens.
+ *
+ * The order is a stored index (presets, MIDI, cords), so it only ever grows
+ * at the end: a new type is appended, never inserted.
  */
 
 import type { LensTypeId } from './lens.ts';
+
+/** Where a Lens Type's glass sits: in front of the projector, the camera, or (Classic) both. */
+export type LensActsOn = 'both' | 'projector' | 'camera';
 
 export interface LensTypeOption {
   index: number;
@@ -22,11 +36,23 @@ export interface LensTypeOption {
   label: string;
   isPrism: boolean;
   legacy: boolean;
+  actsOn: LensActsOn;
 }
 
+// Labels match `PROJECTOR_LENS_SPECS` / `CAMERA_LENS_SPECS` in lib/lens.ts
+// (`npm run lenstypes` holds the two lists equal, since this file may not
+// import lens.ts at run time).
 const LENS_CATALOG: readonly Omit<LensTypeOption, 'index'>[] = [
-  { id: 'classic', label: 'Classic', isPrism: false, legacy: true },
-  { id: 'standard', label: 'Standard 50 mm', isPrism: false, legacy: false },
+  { id: 'classic', label: 'Classic', isPrism: false, legacy: true, actsOn: 'both' },
+  { id: 'standard', label: 'Standard 50 mm', isPrism: false, legacy: false, actsOn: 'camera' },
+  { id: 'fast', label: 'Fast', isPrism: false, legacy: false, actsOn: 'projector' },
+  { id: 'dome_fisheye', label: 'Dome fisheye', isPrism: false, legacy: false, actsOn: 'projector' },
+  { id: 'vintage_singlet', label: 'Vintage singlet', isPrism: false, legacy: false, actsOn: 'projector' },
+  { id: 'prism', label: 'Prism attachment', isPrism: true, legacy: false, actsOn: 'projector' },
+  { id: 'macro_1_1', label: 'Macro 1:1', isPrism: false, legacy: false, actsOn: 'camera' },
+  { id: 'petzval_swirl', label: 'Petzval swirl', isPrism: false, legacy: false, actsOn: 'camera' },
+  { id: 'anamorphic_2x', label: 'Anamorphic 2×', isPrism: false, legacy: false, actsOn: 'camera' },
+  { id: 'tilt_shift', label: 'Tilt-shift', isPrism: false, legacy: false, actsOn: 'camera' },
 ];
 
 /** Ordered Lens Type IDs: index 0 is always `'classic'`, keeping today's look. */
@@ -54,6 +80,18 @@ export function lensTypeIndex(v: number | string | undefined): number {
 /** Resolve a numeric setting index (or string ID) to a `LensTypeId`. */
 export function lensTypeIdAt(v: number | string | undefined): LensTypeId {
   return LENS_TYPE_IDS[lensTypeIndex(v)] ?? 'classic';
+}
+
+/** The lens the projected show draws through: the pick if it is a projector lens, else Classic. */
+export function projectorLensIdAt(v: number | string | undefined): LensTypeId {
+  const opt = LENS_TYPE_OPTIONS[lensTypeIndex(v)];
+  return opt && opt.actsOn !== 'camera' ? opt.id : 'classic';
+}
+
+/** The lens the camera pass draws through: the pick if it is a camera lens, else Classic. */
+export function cameraLensIdAt(v: number | string | undefined): LensTypeId {
+  const opt = LENS_TYPE_OPTIONS[lensTypeIndex(v)];
+  return opt && opt.actsOn !== 'projector' ? opt.id : 'classic';
 }
 
 /** Cycle to the next Lens Type index (for the `'lens-type'` MIDI action). */

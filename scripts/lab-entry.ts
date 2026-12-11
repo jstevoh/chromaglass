@@ -43,6 +43,7 @@ import { RING_MAX_SEGMENTS, RING_SEGMENT_FLOATS } from '../src/gpu/ringDraw';
 import { layBreath, BREATH_STRESS } from '../src/lib/breath';
 import { PlateCaustics } from '../src/gpu/caustic';
 import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
+import type { LensTypeId, ProjectorLensDials } from '../src/lib/lens';
 import { WebGPUPostChain, stockOf } from '../src/gpu/post';
 import { lightAmount, physicalLight, sceneFormat } from '../src/lib/lightModel';
 import { Disposer, PipelineCache } from '../src/gpu/kit';
@@ -1004,6 +1005,13 @@ const api = {
       focusMax?: number;
       /** Draw the Vortex Rings look's rings (`lab.vortex`) over the plate (PLAN 56-1b). */
       rings?: boolean;
+      /*
+        The Lens Type (PLAN 31f-2, 31f-3; `npm run lenstypes`): which glass the
+        projected show is thrown through and which the camera looks through,
+        with the projector's dials, as the painter hands them from the picker
+        (src/engine/frame/draw.ts). Absent is Classic on both.
+      */
+      projectorLens?: LensTypeId; projectorDials?: ProjectorLensDials; cameraLens?: LensTypeId;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
       /*
@@ -1105,7 +1113,7 @@ const api = {
     };
     const fluids = cam.backPlate ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }];
     const camOn = !!cam.chain && (view.settings.camera ?? 0) > 0.001;
-    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N, cameraOn: camOn, postChain: !!cam.chain });
+    fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N, cameraOn: camOn, postChain: !!cam.chain, projectorLens: cam.projectorLens, projectorLensDials: cam.projectorDials, cameraLens: cam.cameraLens });
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
       if (cam.wholeDisplay) setLeanDisplay(device, 'rgba8unorm', null);
@@ -1155,7 +1163,7 @@ const api = {
       plate.draw(enc, camera ? camera.sceneView(size, size, plateFormat) : picture, { width: size, height: size }, layers, undefined, true, plateFormat);
       if (camera && plate.auxTarget) {
         const st = view.settings;
-        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light }, size, size);
+        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens }, size, size);
         if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
         camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
       }

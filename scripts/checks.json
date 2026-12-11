@@ -5250,6 +5250,20 @@
       ]
     },
     {
+      "name": "The Lens Types",
+      "shard": "open",
+      "run": "npm run lenstypes",
+      "why": [
+        "The lens the show goes through (PLAN 31f-2 to 31f-4), from outside its file:",
+        "the prism's copies where minimum deviation puts them (within 2%), the blue",
+        "copy farther than the red by the Abbe number's spread, turned by the Prism",
+        "Turn, the light kept; the fast lens's corner at cos⁴θ times the cat's-eye",
+        "overlap (3%); the dome fisheye equidistant (a pixel at 512); Classic, and a",
+        "camera lens picked on the projected show, the plate to the byte; the picker",
+        "and lens.ts one list in the stored order. The lab, about four minutes."
+      ]
+    },
+    {
       "name": "The A/B deck dissolve",
       "shard": "open",
       "run": "npm run decks",

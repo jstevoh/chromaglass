@@ -177,7 +177,8 @@ export interface PlateContext {
   cameraLens?: LensTypeId | Partial<LensSpec>;
   /**
    * Optional Projector Lens Type or partial LensSpec (`lib/lens.ts`, PLAN 31f-2).
-   * Absent falls back to `cameraLens` on projected shows or `'classic'`.
+   * Absent is `'classic'`: a camera lens never stands in for it (31f-4b), or a
+   * 100 mm macro's numbers would be thrown through the projector pass.
    */
   projectorLens?: LensTypeId | Partial<LensSpec>;
   /** Optional projector lens dial overrides (PLAN 31f-2 / 31f-4). */
@@ -523,7 +524,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     // The projector bank (PLAN 51a, lib/projectorBank.ts): two projectors only
     // where the shader adds them (bankHasTwo says where that is).
     const two = bankHasTwo(s, fluids.length, lampGround);
-    const activeLens = ctx.cameraOn ? (ctx.cameraLens ?? ctx.projectorLens) : (ctx.projectorLens ?? ctx.cameraLens);
+    // Each pass its own glass (PLAN 31f-4b): the camera's lens under the camera, the projector's on the show, never one standing in for the other.
+    const activeLens = ctx.cameraOn ? ctx.cameraLens : ctx.projectorLens;
     const lensUniforms = lensToPlateUniforms(focusBox, {
       lens: activeLens,
       focusSettings: s,
@@ -731,7 +733,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('lensFinish', finishInMain);
   // Projector Lens Types (PLAN 31f-2): active on projected shows when a non-classic projector lens is selected.
   lensToProjectorUniforms(projectorLensState(pack), {
-    lens: ctx.projectorLens ?? ctx.cameraLens,
+    lens: ctx.projectorLens,
     dials: ctx.projectorLensDials,
     projectedShow: !(s.renderStyle === 'photo') && !ctx.cameraOn,
     finishMode: finishInMain,

@@ -388,6 +388,7 @@
     "lampfield": "node scripts/lampfield.mjs",
     "projectors": "node scripts/projectors.mjs",
     "focus": "node scripts/focus.mjs",
+    "lenstypes": "node scripts/lenstypes.mjs",
     "decks": "node scripts/decks.mjs",
     "litstage": "node scripts/litstage.mjs",
     "milk": "node scripts/milk.mjs",
