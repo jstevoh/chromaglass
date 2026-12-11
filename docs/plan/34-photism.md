@@ -229,10 +229,31 @@ a grid of generic stock thumbnails: ours are the plate itself.
     standing stick, pull or heat lift, and does without the music's stir (presetsBeat.ts): its
     stir is its own on the kick. `npm run neonmix` (Mac, open shard); `npm run musicstir` knows a
     look that trades the music's stir for a hit's.
-  - **34a-9i-2. Open: other looks of water dyes under the same three motors.** Acid Trip's hue
-    spread fell 74° → 7° by 56 s of Cut and Run (Turbulence 0.8, Centre Gravity 0.2, Buoyancy
-    0.6); Galaxy, Microscopic Chaos, Stardust Collapse and Fractal Dream carry a centre pull
-    over 0.45 with a heat lift. Read each with floodprobe's hue spread, silent and with a song.
+  - **34a-9i-2. Five more looks mixed their colours to one, as Cyberpunk Neon did.** *Done
+    (2026-12-11):* every look read on the owner's Air with `npm run neonmix -- --survey all`
+    (silent, 384², seed 1, the circular spread of the dye's hue over the dish after a minute
+    against the start), then each motor pulled in turn, the pulls repeated (within 4 points).
+    Acid Trip kept 9% (the stirring stick at 0.8 most of it, Centre Gravity and the heat lift the
+    rest), Macro Bead 23% (the stick alone), Stardust Collapse 39% (the stick, the heat lift and
+    its pull to the middle, which mixes in the measure of its weight), Fractal Dream 44% and Aurora
+    Borealis 57%: on those two the plate was tipped 15°, and dyed water, denser than clear, runs
+    downhill as a gravity current and overturns the layer the whole time. Now: Acid Trip no stick,
+    pull or heat lift (83-87%); Macro Bead no stick (91%, twice); Stardust Collapse no stick or heat
+    lift and its pull 0.55 → 0.1, so the motes still spiral in (89%); Fractal Dream flat and no
+    stick (97%); Aurora Borealis flat (96%). The four that lost their stick trade the music's mids
+    stir for a stir on a hit (presetsBeat.ts, as Cyberpunk did), in place of one of their three answers
+    to the drums: Vorticity Confinement on Stardust Collapse's kick and Fractal Dream's snare, Oil
+    Tension on Macro Bead's tonal mids. `npm run neonmix` holds all
+    five at 80%, with Acid Trip's old recipe as a second control; floodprobe prints the hue spread.
+  - **34a-9i-5. Open: Mushy Mushy and Ferro Paint still lose their colour spread.** The owner's
+    Mushy Mushy (24° of spread) kept 44% and still 61-64% with the stick, pull, heat lift, motor,
+    Evolve, Rain Drip, tilt and Vibration all off: something else mixes it (its Vorticity
+    Confinement 1.9, Slosh, Plate Rock, the comet pull and the chemistry are untried). Ferro Paint
+    kept 56%, 69% with the three motors off.
+  - **34a-9i-6. Open: with a song the fixed looks still narrow over minutes** (the kick's stir and
+    the music's pours, as Cyberpunk Neon at 180 s). Read each with floodprobe and a song. And
+    still, Acid Trip's dye covers less of the dish over a minute (78% → 48%, against 92% stirred):
+    without the stick nothing spreads its pools back over what evaporates.
   - **34a-9i-3. Open: Centre Gravity is a fixed pull, not a dish's slope.** `currentDrive`
     pushes dye over the plate's mean toward the middle at one speed everywhere (CUR_GRAV, tuned
     by eye); a concave dish's in-plane gravity grows with the radius and moves colour at Darcy's

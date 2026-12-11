@@ -118,6 +118,14 @@ interface BeatLook {
   drop?: { setting: string; feature: string }[];
 }
 
+/*
+  The music's stir traded for a stir on the kick (PLAN 34a-9i, 34a-9i-2):
+  the mids on Turbulence dropped, a hit's cord on Turbulence in its place.
+  The kick's depth is Acid Trip's own, which it carried already.
+*/
+const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
+const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
+
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
@@ -135,12 +143,59 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     the pull and the heat lift off and both Turbulence cords pulled).
   */
   cyberpunk: {
-    drop: [{ setting: 'beads', feature: 'hatsHit' }, { setting: 'turbulenceScale', feature: 'mid' }],
+    drop: [{ setting: 'beads', feature: 'hatsHit' }, MIDS_STIR],
     add: [onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
   },
+  /*
+    The other looks whose colours are dyes in one water and went to one
+    colour as Cyberpunk Neon did (PLAN 34a-9i-2). Read on the owner's Air
+    with `npm run neonmix -- --survey all` (silent, 384², seed 1: the circular
+    spread of the dye's hue over the dish, after a minute against the start),
+    then each motor pulled in turn and the pulls repeated (the same patch read
+    twice landed within 4 points):
+
+      - Acid Trip kept 9% of its spread (67.7° → 6.1°). The stirring stick at
+        0.8 is most of it (74% kept with it off); Centre Gravity's pull to the
+        middle and Buoyancy's heat lift are the rest, and only together (all
+        three off: 87%, 83%; any two: 67-77%). Its stir is on the kick
+        already (presets.ts).
+      - Macro Bead kept 23%: the stick (0.45) alone, 91% with it off, twice.
+        Its small Centre Gravity stays; it is what keeps that plate moving
+        (72% of its dye moved in the minute with it, 18% without).
+      - Stardust Collapse kept 39%: the stick, the heat lift, and the pull
+        that is the look ("spiral into the centre"), which mixes in the
+        measure of its weight: at 0.55, 0.2, 0.1 and 0 it kept 73%, 82%, 89%
+        and 96%. The motes still spiral in, at 0.1.
+      - Fractal Dream kept 44%, and with the three motors off still 57%:
+        the plate was tipped 15° (Plate Upright 0.25). Dyed water is denser
+        than clear, so on a tipped plate it runs downhill as a gravity
+        current and turns the layer over all the time, a conveyor like the
+        heat lift (Rain Drip and Vibration pulled the same way changed
+        nothing). Flat, 80%; flat and no stick, 97%. A real show's dish
+        lies flat on the projector's stage.
+      - Aurora Borealis (presets.ts only): the same tilt and nothing else,
+        57% → 96% laid flat. Its stick and the music's stir stay.
+
+    Mushy Mushy (the owner's look, 24° of spread, 61-64% with every motor
+    and the tilt off) and Ferro Paint (56%, 69% calm) mix by something not
+    found yet (34a-9i-5).
+  */
+  'acid-trip': { drop: [MIDS_STIR] },
+  /*
+    Each keeps three answers to the drums (`npm run soundpatch` 2), so the
+    stir on a hit takes the place of one: on Stardust Collapse and Fractal
+    Dream it is their Vorticity Confinement on the same drum, a swirl the
+    solver adds back by hand where the flow already curls, traded for a real
+    stir of the water; on Macro Bead its one answer that is not on a drum
+    (the tonal mids on Oil Tension), so its kick's cells and snare's lacing
+    stay.
+  */
+  'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
+  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
 };
 
-/** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the three looks their dials. */
+/** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the looks here their dials. */
 export function prepBeatLooks(looks: Preset[]): void {
   for (const p of looks) {
     const drive = PRESS_ONLY[p.id];

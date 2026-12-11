@@ -312,12 +312,12 @@ export const PRESETS: Preset[] = [
       blendMode: 'exclusion',
       gooeyEffect: 0.3,
       rotationSpeed: 0.421,      // the dish's motor; was 0.1 with a stir in the middle (PLAN 22j)
-      centerGravity: 0.2,        // 28i-7: at 0.6 every body slid into one amber blob in the middle
+      centerGravity: 0,          // 34a-9i-2: no standing pull (presetsBeat.ts)
       ledPlatform: true,
       ledMode: 'single',
       ledSpeed: 0.0,
       diffusionRate: 0.0002,
-      buoyancy: 0.6,
+      buoyancy: 0,
       advection: 0.8,
       damping: 0.95,
       heatDecay: 0.97,
@@ -335,7 +335,7 @@ export const PRESETS: Preset[] = [
       audioImpact: 0.8,
       airVelocity: 0.5,
       vibrationFrequency: 0.9,
-      turbulenceScale: 0.8,      // maximum chaos — ripples on ripples
+      turbulenceScale: 0,        // 34a-9i-2: stirs on the kick
       turbulenceDetail: 4,
       edgeRelief: 0.65,
       boundaryContrast: 0.75,     // hard psychedelic color interfaces
@@ -517,7 +517,7 @@ export const PRESETS: Preset[] = [
       platePressure: 0.15,
       glassSmear: 0.4,
       rainDrip: 0.2,
-      plateUpright: 0.25,      // tipped 15 degrees: Rain Drip's downhill (38u-12)
+      plateUpright: 0,         // 34a-9i-2: flat (presetsBeat.ts)
       viscosity: 'thin',
       evaporationRate: 0.008,
       // Curtains, not a sheet: a full plate on the lighter blend was one flat
@@ -692,7 +692,7 @@ export const PRESETS: Preset[] = [
       platePressure: 0.5,
       glassSmear: 0.7,
       rainDrip: 0.3,
-      plateUpright: 0.25,      // tipped 15 degrees: Rain Drip's downhill (38u-12)
+      plateUpright: 0,         // 34a-9i-2: flat (presetsBeat.ts)
       viscosity: 'thin',
       evaporationRate: 0.025,
       airVelocity: 0.25,
@@ -868,14 +868,14 @@ export const PRESETS: Preset[] = [
       blendMode: 'lighter',
       gooeyEffect: 0.05,
       rotationSpeed: 0.282,      // the dish's motor; was 0.06 with a stir in the middle (PLAN 22j)
-      centerGravity: 0.55,
+      centerGravity: 0.1,
       // Glitter wants a night sky. On the rainbow wheel, with the dye dried
       // and diffused away, the frame was the wheel and nothing else.
       ledPlatform: false,
       ledMode: 'single',
       ledSpeed: 0.0,
       diffusionRate: 0.0002,     // a spark stays a spark
-      buoyancy: 0.5,
+      buoyancy: 0,
       advection: 0.75,
       damping: 0.92,
       heatDecay: 0.93,
@@ -1106,7 +1106,7 @@ export const PRESETS: Preset[] = [
       airVelocity: 0.08,
       vibrationFrequency: 0.05,
       audioImpact: 0.6,
-      turbulenceScale: 0.45,
+      turbulenceScale: 0,
       turbulenceDetail: 3,
       layerScaleVariety: 0,
       boundaryContrast: 0.7,

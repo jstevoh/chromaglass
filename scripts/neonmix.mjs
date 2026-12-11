@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
- * Cyberpunk Neon's neons stay apart (PLAN 34a-9i).
+ * Cyberpunk Neon's neons stay apart (PLAN 34a-9i), and the colours of the
+ * other looks that mixed to one the same way (PLAN 34a-9i-2: Acid Trip,
+ * Macro Bead, Stardust Collapse, Fractal Dream, Aurora Borealis; LOOKS below).
  *
  *   npm run neonmix
+ *   npm run neonmix -- --survey all [--patch '{"turbulenceScale":0}']
  *
  * Reported on the site's music films (2026-12-09, Cyborg Ninja): within about
  * half a minute the separate neons mixed into one violet-magenta and the
@@ -62,6 +65,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port, untilServing } from './chromium.mjs';
 import { installFrameReader, engineQuery, waitForEngine } from './frame.mjs';
+import { PRESETS } from '../src/presets.ts';
 
 const LOOK = 'cyberpunk';
 const SECONDS = 60;
@@ -81,6 +85,23 @@ const STEPS = 0.8 * 30 * SECONDS;
 const DYED = 0.1;
 /* The share of the dish a run must keep dyed: 0.92 at the seed, 0.72 after three minutes of song with the fix, about 0.9 with the old recipe. */
 const COVER = 0.5;
+/*
+  The other looks of dyes in one water (PLAN 34a-9i-2, presetsBeat.ts says
+  what each was and why): the motors each now ships with, what it kept as it
+  shipped before (the survey, %), and the share of the dish its dye covers,
+  under COVER on the sparser plates (the survey's runs of the fix: Acid Trip
+  86% → 53% and 78% → 48%, Stardust Collapse 25% → 30%, Fractal Dream 44% → 48%, Aurora
+  Borealis 58%, Macro Bead 68% → 70%), each bar under the least it read.
+  Acid Trip's old recipe runs too, a second control on a plate of four
+  colours under a gel rather than Cyberpunk's five neons.
+*/
+const LOOKS = [
+  { id: 'acid-trip', ships: { turbulenceScale: 0, centerGravity: 0, buoyancy: 0 }, old: { turbulenceScale: 0.8, centerGravity: 0.2, buoyancy: 0.6 }, was: 9, cover: 0.35 },
+  { id: 'macro-bead', ships: { turbulenceScale: 0 }, was: 23, cover: 0.5 },
+  { id: 'stardust-collapse', ships: { turbulenceScale: 0, centerGravity: 0.1, buoyancy: 0 }, was: 39, cover: 0.2 },
+  { id: 'fractal-dream', ships: { turbulenceScale: 0, plateUpright: 0 }, was: 44, cover: 0.35 },
+  { id: 'aurora-borealis', ships: { plateUpright: 0 }, was: 57, cover: 0.45 },
+];
 
 const checks = [];
 const check = (n, ok, d = '') => { checks.push({ ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
@@ -94,12 +115,12 @@ for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { stop(); p
 await untilServing(PORT, { child: server });
 
 const browser = await launchChromium(chromium);
-const run = async (name, over) => {
+const run = async (name, over, look = LOOK, secs = SECONDS) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
     const page = await context.newPage();
     await installFrameReader(page);
-    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${LOOK}&seed=1${engineQuery()}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look}&seed=1${engineQuery()}`, { waitUntil: 'load' });
     await page.waitForTimeout(9000);
     await waitForEngine(page);
     for (let t = 0; t < 60; t++) {
@@ -130,12 +151,12 @@ const run = async (name, over) => {
       }
       const R = wSum > 0 ? Math.hypot(c, s) / wSum : 1;
       return { sdDeg: Math.sqrt(-2 * Math.log(Math.max(1e-9, R))) * 180 / Math.PI, cover: n / Math.max(1, inDish), size: S, cells,
-        gpu: !!g, readbacks: f.readbacks, steps: f.stepIndex, turb: f.lastSettings?.turbulenceScale, grav: f.lastSettings?.centerGravity, buoy: f.lastSettings?.buoyancy, adv: f.lastSettings?.advection, engine: d.engine };
+        gpu: !!g, readbacks: f.readbacks, steps: f.stepIndex, turb: f.lastSettings?.turbulenceScale, grav: f.lastSettings?.centerGravity, buoy: f.lastSettings?.buoyancy, adv: f.lastSettings?.advection, live: f.lastSettings, engine: d.engine };
     }, [keep, DYED]);
     const first = await read(true);
     let gpuHeld = first.gpu, sizeHeld = first.size > 0;
     const trace = [first.sdDeg];
-    for (let t = 0; t < SECONDS; t += 10) {
+    for (let t = 0; t < secs; t += 10) {
       await page.waitForTimeout(10000);
       const r = await read(false);
       gpuHeld &&= r.gpu; sizeHeld &&= r.size === first.size; trace.push(r.sdDeg);
@@ -145,9 +166,10 @@ const run = async (name, over) => {
     let moved = 0, laid = 0;
     for (let i = 0; i < first.cells.length; i++) { moved += Math.abs(last.cells[i] - first.cells[i]); laid += first.cells[i]; }
     const r = {
-      name, engine: first.engine, from: first.sdDeg, to: last.sdDeg, kept: last.sdDeg / Math.max(1e-9, first.sdDeg),
+      name, look, engine: first.engine, from: first.sdDeg, to: last.sdDeg, kept: last.sdDeg / Math.max(1e-9, first.sdDeg),
       cover: [first.cover, last.cover], moved: moved / Math.max(1e-9, laid), steps: last.steps - first.steps,
       readbacks: last.readbacks - first.readbacks, gpuHeld, sizeHeld, size: first.size, turb: last.turb, grav: last.grav, buoy: last.buoy, adv: last.adv,
+      live: Object.fromEntries(Object.keys(LOOKS.find(L => L.id === look)?.ships ?? {}).map(k => [k, last.live?.[k]])),
       held: (over.turbulenceScale === undefined || last.turb === over.turbulenceScale) && (over.centerGravity === undefined || last.grav === over.centerGravity) && (over.buoyancy === undefined || last.buoy === over.buoyancy) && (over.advection === undefined || last.adv === over.advection),
     };
     console.log(`     ${name}: hue spread ${trace.map(v => v.toFixed(1)).join(' → ')}° (kept ${(r.kept * 100).toFixed(0)}%), dyed ${(r.cover[0] * 100).toFixed(0)}% → ${(r.cover[1] * 100).toFixed(0)}% of the dish, moved ${(r.moved * 100).toFixed(1)}%, ${r.steps} steps, ${r.readbacks} readbacks, Turbulence ${r.turb}, Centre Gravity ${r.grav}, Buoyancy ${r.buoy}, ${r.engine}`);
@@ -155,25 +177,58 @@ const run = async (name, over) => {
   } finally { await context.close(); }
 };
 
+/*
+  The survey (PLAN 34a-9i-2): not a check, the tool that found which looks
+  mix. `node scripts/neonmix.mjs --survey all` (or a list of ids) reads each
+  look's hue spread over a silent minute as it ships, and with `--patch`
+  (JSON settings) as patched, and prints one line a look and a JSON file
+  (scratch/neonmix-survey.json). Build first (`npm run build`).
+*/
+const SURVEY = process.argv.includes('--survey') ? process.argv[process.argv.indexOf('--survey') + 1] : null;
+if (SURVEY) {
+  const at = process.argv.indexOf('--patch'), patch = at > 0 ? JSON.parse(process.argv[at + 1]) : {};
+  const ids = SURVEY === 'all' ? PRESETS.map((p) => p.id) : SURVEY.split(',');
+  const out = [];
+  try {
+    for (const id of ids) {
+      try { out.push(await run(id, patch, id)); } catch (e) { console.log(`     ${id}: ${e.message.slice(0, 160)}`); }
+    }
+  } finally { await browser.close(); stop(); }
+  const fs = await import('node:fs');
+  fs.mkdirSync('scratch', { recursive: true });
+  fs.writeFileSync('scratch/neonmix-survey.json', JSON.stringify({ patch, out: out.map(({ cells, ...r }) => r) }, null, 1));
+  console.log('\n  look                 from   to    kept  dyed');
+  for (const r of out.sort((a, b) => a.kept - b.kept)) console.log(`  ${r.look.padEnd(20)} ${r.from.toFixed(1).padStart(5)} ${r.to.toFixed(1).padStart(5)} ${(r.kept * 100).toFixed(0).padStart(4)}% ${(r.cover[1] * 100).toFixed(0).padStart(4)}%`);
+  process.exit(0);
+}
+
 try {
   const ships = await run('as it ships', {});
   const old = await run('the old recipe (stick 0.5, pull 0.5, heat lift 0.8)', { turbulenceScale: 0.5, centerGravity: 0.5, buoyancy: 0.8 });
   const frozen = await run('frozen (Advection 0)', { advection: 0 });
-  const runs = [ships, old, frozen];
+  const more = [];
+  for (const L of LOOKS) more.push({ L, r: await run(`${L.id} as it ships`, {}, L.id) });
+  const acid = LOOKS.find(L => L.id === 'acid-trip');
+  const acidOld = await run('acid-trip, the old recipe', acid.old, acid.id);
+  const runs = [ships, old, frozen, ...more.map(m => m.r), acidOld];
   check('each run is the GPU solver, kept all the minute, its readbacks landing',
     runs.every(r => r.gpuHeld && r.readbacks >= SECONDS * 10),
     runs.map(r => `${r.name} ${r.gpuHeld ? 'gpu' : 'lost its solver'} ${r.readbacks} readbacks`).join('; '));
   check(`each run stepped at least ${STEPS} times`, runs.every(r => r.steps >= STEPS), runs.map(r => `${r.name} ${r.steps}`).join('; '));
   check('each run kept one grid all the minute (a regrid would compare cells of two grids)', runs.every(r => r.sizeHeld),
     runs.map(r => `${r.name} ${r.size}²${r.sizeHeld ? '' : ', moved'}`).join('; '));
-  check(`each dish held dye over at least ${COVER * 100}% of it at both ends (an emptied dish reads no spread, and would pass the control)`,
-    runs.every(r => r.cover[0] >= COVER && r.cover[1] >= COVER),
+  const coverOf = (r) => LOOKS.find(L => L.id === r.look)?.cover ?? COVER;
+  check(`each dish held dye over its share of the dish at both ends (Cyberpunk Neon ${COVER * 100}%, the sparser looks their own: an emptied dish reads no spread, and would pass a control)`,
+    runs.every(r => r.cover[0] >= coverOf(r) && r.cover[1] >= coverOf(r)),
     runs.map(r => `${r.name} ${(r.cover[0] * 100).toFixed(0)}% → ${(r.cover[1] * 100).toFixed(0)}%`).join('; '));
   check('each run kept the settings it was given to the end', runs.every(r => r.held),
     runs.map(r => `${r.name} Turbulence ${r.turb}, Centre Gravity ${r.grav}, Buoyancy ${r.buoy}, Advection ${r.adv}`).join('; '));
-  check('the look ships with no standing stick, centre pull or heat lift', ships.turb === 0 && ships.grav === 0 && ships.buoy === 0,
+  check('Cyberpunk Neon ships with no standing stick, centre pull or heat lift', ships.turb === 0 && ships.grav === 0 && ships.buoy === 0,
     `Turbulence ${ships.turb}, Centre Gravity ${ships.grav}, Buoyancy ${ships.buoy}`);
-  check('the plate lays several neons (the hue spread starts over 15°)', runs.every(r => r.from > 15),
+  const unlike = LOOKS.flatMap(L => Object.entries(L.ships).filter(([k, v]) => PRESETS.find(p => p.id === L.id)?.settings?.[k] !== v).map(([k, v]) => `${L.id} ${k} ${PRESETS.find(p => p.id === L.id)?.settings?.[k]}, wants ${v}`));
+  for (const m of more) for (const [k, v] of Object.entries(m.L.ships)) if (m.r.live[k] !== v) unlike.push(`${m.L.id} plays ${k} ${m.r.live[k]}, wants ${v}`);
+  check('and the other looks ship, and play, the motors they were measured with (34a-9i-2)', unlike.length === 0, unlike.join('; ') || LOOKS.map(L => `${L.id} ${JSON.stringify(L.ships)}`).join('; '));
+  check('each plate lays several colours (the hue spread starts over 15°)', runs.every(r => r.from > 15),
     runs.map(r => `${r.name} ${r.from.toFixed(1)}°`).join('; '));
   check(`Cyberpunk Neon's hues keep at least ${KEEP * 100}% of their spread over a silent minute`,
     ships.kept >= KEEP, `${ships.from.toFixed(1)}° → ${ships.to.toFixed(1)}°`);
@@ -181,5 +236,11 @@ try {
     old.kept < HALF, `${old.from.toFixed(1)}° → ${old.to.toFixed(1)}°`);
   check(`and the plate still moves: its dye rearranged at least ${MOVES}x as much as frozen`,
     ships.moved > MOVES * frozen.moved, `${(ships.moved * 100).toFixed(1)}% against ${(frozen.moved * 100).toFixed(1)}% with Advection 0`);
+  check(`the other looks keep at least ${KEEP * 100}% of their hue spread over a silent minute (34a-9i-2)`,
+    more.every(m => m.r.kept >= KEEP), more.map(m => `${m.L.id} ${m.r.from.toFixed(1)}° → ${m.r.to.toFixed(1)}° (${(m.r.kept * 100).toFixed(0)}%, was ${m.L.was}%)`).join('; '));
+  check(`and Acid Trip's old recipe does not (under ${HALF * 100}%: the control for a look of four colours, not five)`,
+    acidOld.kept < HALF, `${acidOld.from.toFixed(1)}° → ${acidOld.to.toFixed(1)}°`);
+  check(`and each of their plates still moves, past ${MOVES}x what Cyberpunk Neon's frozen plate reads (the readback's own noise)`,
+    more.every(m => m.r.moved > MOVES * frozen.moved), more.map(m => `${m.L.id} ${(m.r.moved * 100).toFixed(1)}%`).join('; '));
 } finally { await browser.close(); stop(); }
 process.exit(checks.some(c => !c.ok) ? 1 : 0);
