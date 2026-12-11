@@ -660,7 +660,7 @@ export class FluidInputs extends FluidPasses {
    */
   private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true): void {
     this.foldDye(pass, true, fullRes);
-    if (this.thinLive && !this.mixGapPrimed) this.runMixGapSeen(pass);
+    this.primeMixGap(pass, this.thinLive);
     if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
     else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
     this.squeeze.swap();
