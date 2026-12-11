@@ -143,7 +143,15 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;
-  let gapRatio = max(view.gap / 0.03, 1e-4);
+  /*
+    A view nothing has packed yet (a fresh view texture, before the solver's
+    first packView) holds a gap of 0. That is no gap written, not a gap of
+    nothing: read as one, the depth law (18l-8a) drew the front plate's dye at
+    a ten-thousandth of itself, and the lab's Classic with Lacing up drew no
+    lacing at all (leandisplay's control, 0 bytes; 463 before 18l-8a and with
+    this). Read as the rest gap, as the surface's own gapOf does (plateSurface.ts).
+  */
+  let gapRatio = select(max(view.gap / 0.03, 1e-4), 1.0, view.gap <= 0.001);
   gapScale = select(pow(gapRatio, clamp(U.thickOptics, 1.0, 3.0)), gapRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,

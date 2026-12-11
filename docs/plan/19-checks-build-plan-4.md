@@ -542,8 +542,42 @@ What keeps it there is 19ap-1.
   signals it too, on a timeout and a cancel, and after a red check in a shard stops a server
   from this checkout still listening. Held by `npm run macguard` (harnessreap selftest: the
   timeout case red on the old checks.mjs, the group-only control leaves the server up). **c**
-  (owed) confirm on main's next owner-mac run: macports.sh's first lines name pid 51391 stopped
-  and the shard's checks run. **d** (noted, not CI's, left alone) on the Air, `vite preview`
+  ~~(owed)~~ confirmed 12-11 on main's 5cefa65 run (48825161873, job 150132198587): macports.sh
+  named pid 51391 on 14178 stopped, the ports came free and the plate shard's checks ran. **d** (noted, not CI's, left alone) on the Air, `vite preview`
   :4335 from ~/cg-scratch/diskfloor-pr (6 days) and :4199 from ~/cg-scratch/agy-qa33b-6
   (13 days): sessions' runs by hand that never stopped; the unshifted block, so they block no
   shard, but they hold memory; stopping them needs the owner's typed words on the Air.
+- **19ak-51. Main's reds at 5cefa65 once the Air's Mac shards ran again** (plan run 12-11 1:17 PM,
+  run 48825161873). Each red set against the last runs that got past the port wait (12-09's
+  5d3abed and 3b040aa, 12-10's d88b539 to bdb6069) and bisected in the lab where it reproduces.
+  ~~**a**~~ shipped: leandisplay's lacing controls (lab23, "lacing changes 0 bytes") were 18l-8a
+  (#1445; its parent 66ec820 green). Its depth law read a view nothing had packed yet (gap 0) as a
+  gap of nothing and drew the front plate's dye at 1e-4 of itself; now an unwritten gap is the
+  rest gap, as plateSurface's gapOf reads it. Lab `npm run leandisplay -- --looks classic`: 0 →
+  463 bytes (the parent's 463), both controls green; densedye's lines kept. **b** (open, a
+  check's read; not a bar) surface (f) "the front plate's own disc through the same tilt" is
+  #1445 too: parent +0.284 px, #1445 -0.258 (lab), Air -0.264, against the ray's 0.288. #1445
+  moves no uv (surfaceRays is untouched); it shades the dye by the gap, which under (f)'s steep
+  top runs from a tenth of the rest gap to nearly twice it across the band, and that shading,
+  meeting Physical's bright ring round the disc, moves every read of the disc's place tried: the
+  shadow's weight, its edges at their own half levels (main 0.027, parent 0.284), a coverage
+  normalised by a fitted interior level (main -0.227, parent 0.298), a disc four times as dense
+  (main -0.003, parent 0.289). Wants a read the depth's shading cannot move, or a scene whose gap
+  is level under the front disc while its top still tilts. **c** (open) bodies "moved the oil as
+  it moves with them off" (plate): Air 1.3e-3 against 1e-3 (6.9e-4 on 12-09; the MBP 5.8e-4 on
+  12-10). Lab: 7.9e-4 at 3b040aa and ec32f44, 9.0e-4 at d53c511 and on, so the third-order carry
+  (#1411, 53-11); 7b54f01 (before #1440) 9.0e-4 too. Why bodies on and off part further under
+  PPM is 53-11's to find; the bar is the owner's. **d** (open) grating "and under three quarters of
+  what the old plate grows" (fifth, MBP and GitHub's Mac): 88.7% (0.46 when written); green at
+  3b040aa (MBP), red from d88b539, so #1375 (dye rgba16float), #1411 (PPM), #1418, #1414 or
+  #1404; the lab's grating did not finish section 7 here under load (>30 min), so the bisect is a
+  Mac run. **e** (not new) pressfacets (bowl 0) and thick (the species' carry 1.02 of the
+  colour's) red on the Air since 12-09 at least, green on the MBP. **f** (not new) on both Macs
+  since 12-09 or before: airblow, forces, airlens, oilride, rimhold (38e-2d), lavacycle and
+  lavaround (the lava family), offthread (19ak-27c, the owner's card). **g** (one run) pools
+  (open, MBP): every line ok, then the process did not exit until its 11-minute timeout (4 to 5
+  min before). **h** (cloud, known) nolight 13, litstage; lab22's depth-law lines (Focus A racked,
+  the lens's law) red since 12-10 at least, not in this brief.
+  **i** (not code) soapheap's 8-minute timeout on lab14: 12-10's 615c5f5 and 5cefa65 side by side
+  in one lab take 1013 s and 1007 s; the same shard's bioluminescence went 10 to 15 min in the
+  same runs, so that runner was slow.
