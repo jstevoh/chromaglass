@@ -54,7 +54,8 @@
 //
 // Signing: with `--identity` (the Developer ID, from the keychain desktop.yml makes for
 // the run) every piece is signed with the hardened runtime and a timestamp; without it,
-// ad hoc, which is what a pull request's run and a hand run on a Mac make. `--notarize`
+// ad hoc and without the runtime (sign() says why), which is what a pull request's run and a
+// hand run on a Mac make. `--notarize`
 // sends the app and then the .dmg to Apple's notary service and staples both
 // (APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID, the Electron build's names).
 //
@@ -161,9 +162,15 @@ function setPlist(plist, key, type, value) {
  */
 const keychainArgs = () => (process.env.MAC_SIGN_KEYCHAIN ? ['--keychain', process.env.MAC_SIGN_KEYCHAIN] : []);
 
+// Ad hoc packs go without the hardened runtime. Measured on the owner's Mac (2026-12-11):
+// an ad hoc app signed with it died in its first second, dyld refusing Sparkle.framework
+// for "different Team IDs". The runtime's library validation loads only frameworks from the
+// app's own team, and an ad hoc signature has no team. (GitHub's Mac VM let it through, which
+// is why the PR run's open line was green.) The runtime is what notarization asks for, so a
+// Developer ID pack always has it and the check holds it there.
 function sign(path, identity, entitlements) {
-  const args = ['--force', '--sign', identity ?? '-', '--options', 'runtime'];
-  if (identity) args.push('--timestamp', ...keychainArgs());
+  const args = ['--force', '--sign', identity ?? '-'];
+  if (identity) args.push('--options', 'runtime', '--timestamp', ...keychainArgs());
   if (entitlements) args.push('--entitlements', entitlements);
   run('codesign', [...args, path]);
 }
@@ -338,7 +345,12 @@ async function checkPacked(app) {
   const verify = spawnSync('codesign', ['--verify', '--deep', '--strict', app], { encoding: 'utf8' });
   check('the signature holds, deep and strict', verify.status === 0, verify.stderr.trim());
   const flags = spawnSync('codesign', ['-dv', join(contents, 'MacOS', 'ChromaGlassNative')], { encoding: 'utf8' }).stderr;
-  check('the app runs with the hardened runtime', /flags=0x[0-9a-f]*\(runtime\)|runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? ''), /flags=[^\n]*/.exec(flags)?.[0]);
+  // A team's signature (Developer ID) must carry the hardened runtime; an ad hoc one has no
+  // team and is packed without it (sign() says why), and the line says which it read.
+  const team = /TeamIdentifier=(\S+)/.exec(flags)?.[1];
+  const runtime = /runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? '');
+  const signedByTeam = !!team && team !== 'not';
+  check('a Developer ID app runs with the hardened runtime (an ad hoc one has no team and goes without)', signedByTeam ? runtime : !runtime, `${signedByTeam ? `team ${team}` : 'ad hoc'}; ${/flags=[^\n]*/.exec(flags)?.[0]}`);
   const nodeEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', join(res, 'node')], { encoding: 'utf8' }).stdout;
   check('Node inside has the hardened runtime\'s JIT and nothing that lets a loader variable or an unsigned library in', /allow-jit/.test(nodeEnt) && !/disable-library-validation|allow-dyld-environment-variables/.test(nodeEnt), nodeEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', '));
   const nodeRun = spawnSync(join(res, 'node'), ['-e', 'let s=0;for(let i=0;i<5e6;i++)s+=i;console.log(process.versions.node, s)'], { encoding: 'utf8', timeout: 30_000 });
