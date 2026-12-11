@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press,refill
+ *   npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,

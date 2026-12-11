@@ -27,6 +27,7 @@ import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
+import { LIQUID_LEAST, airDonorFns, airLiquidAt, airMixed } from './fluid/airCarry';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
@@ -205,18 +206,7 @@ function cornered(src: string, name: string): string {
   still holds (the film wetting the glass), only keeps a room from nothing
   now: nothing divides by it. At 0.02 the two rings kept 3.5% and 5.7%.
 */
-const LIQUID_LEAST = 0.005;
-/** How much liquid a cell holds at this substep, for the air's carries and airGive. */
-function airLiquidAt(frac: string): string {
-  return `fn liquidAt(q: vec2i, n: i32) -> f32 {
-  if (A.a.y <= 0.0) { return 1.0; }
-  let c = clamp(q, vec2i(0), vec2i(n - 1));
-  let was = clamp(textureLoad(airWas, c, 0).r, 0.0, 1.0);
-  let now = clamp(textureLoad(airNow, c, 0).r, 0.0, 1.0);
-  return max(1.0 - A.a.y * mix(was, now, clamp(${frac}, 0.0, 1.0)), ${LIQUID_LEAST.toFixed(4)});
-}
-`;
-}
+// LIQUID_LEAST and liquidAt (airLiquidAt) live in wgsl/fluid/airCarry.ts, which the oil's mix carry shares (PLAN 15g-8e).
 /** The shares of a cell crossing its faces this substep, for airGive. */
 function airFaceShares(share: string): string {
   return `fn airFaceC(a: vec2i, e: vec2i, n: i32) -> f32 {
@@ -251,38 +241,7 @@ function airLiquid(src: string, name: string, frac: string): string {
 @group(0) @binding(${last + 3}) var airGive: texture_2d<f32>;
 @group(0) @binding(${last + 4}) var airIn: texture_2d<f32>;
 ${airLiquidAt(frac)}
-fn giveAt(q: vec2i, n: i32) -> f32 { return textureLoad(airGive, clamp(q, vec2i(0), vec2i(n - 1)), 0).r; }
-// East, west, north, south, the order airGive writes the inflow shares in.
-const AIR_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
-fn inAt(q: vec2i, n: i32) -> vec4f { return textureLoad(airIn, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
-// What q holds mixed with what its neighbours hand it at their least (all
-// they hold over their room, airGive), per unit of liquid: the least a
-// neighbour q with air hands on this substep. Where it has no air, all it
-// holds at first order times its give: 1, or its held share where its faces
-// together ask more than it holds (airGive, and wgsl/fluid/held.ts, PLAN
-// 19ak-38d-2e; the maze's sixths too since 2f).
-fn airLeast(${tParam}q: vec2i, n: i32) -> vec4f {
-  if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n) * giveAt(q, n); }
-  let i = inAt(q, n);
-  var held = mx(${t}q, n);
-  // Loops, not four terms written out: the pair carry calls this through
-  // eight fluxes, and written out SwiftShader's compiler lost the device.
-  for (var k = 0; k < 4; k++) {
-    let e = AIR_FACES[k];
-    held += i[k] * mx(${t}q + e, n) * giveAt(q + e, n);
-  }
-  return held * giveAt(q, n);
-}
-// What a donor a with air in it hands on per unit of liquid: its own liquid
-// mixed with the least that comes in this substep (the comment above).
-fn airDonor(${tParam}a: vec2i, n: i32) -> vec4f {
-  let i = inAt(a, n);
-  var held = mx(${t}a, n);
-  for (var k = 0; k < 4; k++) {
-    if (i[k] > 0.0) { held += i[k] * airLeast(${t}a + AIR_FACES[k], n); }
-  }
-  return held * giveAt(a, n);
-}
+${airDonorFns(t, tParam)}
 `;
   // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
   return (src.slice(0, at) + liquid + src.slice(at))
@@ -604,6 +563,8 @@ fn mixGapAt(q: vec2i, n: i32, t: f32) -> f32 {
       '  let m = select(here.rgb - d, vec3f((here.r * mixGapAt(p, n, A.a.y * sub[0]) - d.r) / mixGapAt(p, n, (A.a.y + 1.0) * sub[0]), here.g - d.g, here.b - d.b), A.a.z > 0.5);');
 }
 KERNELS.mixAdvectSub = mixVolumed(prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub'));
+// And taking the air, as the colour's carries do (PLAN 15g-8e, 38h-19c): see wgsl/fluid/airCarry.ts.
+KERNELS.mixAdvectSubAir = airMixed(KERNELS.mixAdvectSub);
 /*
   The oil's colour carried as the oil is (PLAN 38w-29): bodyAdvect with the
   oil's own limiter, superbee (mixAdvect's for the oil, and why), and none of

@@ -690,7 +690,7 @@ export class FluidPasses extends FluidFields {
   protected writeGardenView(pass: GPUComputePassEncoder): void {
     if (!this.garden) return;
     this.gardenView ??= this.disposer.track(this.device.createTexture({ label: 'garden view', size: [this.N, this.N], format: 'rgba32float', usage: FIELD_USAGE }));
-    // On the ouzo's view when there is one, so a garden and a cloud on one plate are both drawn (both add to the species, on different channels but the scatter, which they share as two hazes do).
+    // On the ouzo's view when there is one, so a garden and a cloud on one plate are both drawn (both add to the species on their own channels; the scatter they share, as two hazes do).
     const species = this.solventLive && this.cloudFresh && this.cloudView ? this.cloudView : this.species && this.speciesLive ? this.species.read : this.blank('rgba');
     this.run(pass, 'gardenView', this.gardenView, [species, this.garden.read], this.arg('none', [0, 0, 0, 0]));
     this.gardenFresh = true;
@@ -1142,7 +1142,7 @@ export class FluidPasses extends FluidFields {
   protected carrySubsteps(pass: GPUComputePassEncoder, name: 'bodyAdvect' | 'bodyAdvectSharp' | 'bodyAdvectSplit' | 'mixAdvect', field: PingPong, args: GPUBuffer, also?: PingPong, argsAt?: GPUBuffer[]): void {
     /*
       With `also`, two fields through the same faces in one pass: the
-      species (always rgba32float) on bodyAdvect's pair, or, for
+      species (rgba32float) on bodyAdvect's pair, or, for
       bodyAdvectSplit, the oil's share of the dye beside the dye (PLAN
       38w-33, carryShares, wgsl/fluid/split.ts). The split's first substep
       reads the whole dye and writes the water's share to a texture of its
@@ -1155,16 +1155,17 @@ export class FluidPasses extends FluidFields {
     const kernelName = split ? 'bodyAdvectSplitSub' : also ? 'bodyAdvectPairSub' : `${name}Sub`;
     /*
       The amounts' carries take the air while there is any (`argsAt`, from
-      airArgs; airLiquid in wgsl/fluid.ts, PLAN 15g-8b), in their Air kernels;
-      until one is built, the plain carry, which keeps every amount too.
+      airArgs; airLiquid in wgsl/fluid.ts, PLAN 15g-8b), the mix's
+      too (15g-8e); till one is built, the plain one.
     */
-    const airPipe = argsAt && name !== 'mixAdvect' ? this.pipeline(`${kernelName}Air`, field.format) : null;
+    const mixed = name === 'mixAdvect';
+    const airPipe = argsAt && (!mixed || this.airCarry) ? this.pipeline(`${kernelName}Air`, field.format) : null;
     const pipe = airPipe ?? this.pipeline(kernelName, field.format);
     if (!pipe) return;
     const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
     if (!onPipe) return;
     this.carryRuns++;
-    if (!airPipe && name !== 'mixAdvect') argsAt = undefined;
+    if (!(airPipe || mixed)) argsAt = undefined;
     else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
     const ride = this.ride();
     const air = airPipe ? this.airPair() : null;
@@ -1175,21 +1176,22 @@ export class FluidPasses extends FluidFields {
       if (whole) at = this.groupAt(at, whole);
       at = this.groupAt(this.groupAt(at, this.squeeze.read), ride);
       if (air) at = this.groupAt(at, air[0]);
-      if (name === 'mixAdvect') at = this.groupAt(at, this.ensureMixGap());
+      if (mixed) at = this.groupAt(at, this.ensureMixGap());
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(air ?? []), ...(name === 'mixAdvect' ? [this.ensureMixGap()] : [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(mixed ? [this.ensureMixGap()] : []), ...(air ?? [])]);
         at.group = g;
       }
       return g;
     };
-    // The split's water's share rides its own texture after the first substep; anything else, the field itself.
+    // The split's water's share rides its own texture after the first substep; else the field itself.
     const on = split ? this.ensureWaterShare() : field;
     // Taking the air, each substep its own arguments, which carry its index, and airGive before each, through the same dispatch.
     const gives = !!air;
+    const ga = mixed ? this.airArgBufs : argsAt!;
     const w = Math.ceil(this.N / 8);
     const a0 = argsAt ? argsAt[0] : args;
-    if (gives) this.airGive(pass, true, a0);
+    if (gives) this.airGive(pass, true, ga[0]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group(pipe, a0, field.read, on.write, also?.read, also?.write));
     pass.dispatchWorkgroups(w, w);
@@ -1200,7 +1202,7 @@ export class FluidPasses extends FluidFields {
     for (let k = 0; k < CARRY_PAIRS; k++) {
       for (let half = 1; half <= 2; half++) {
         const a = argsAt ? argsAt[half + 2 * k] : args;
-        if (gives) this.airGive(pass, true, a, 12 * k);
+        if (gives) this.airGive(pass, true, ga[half + 2 * k], 12 * k);
         pass.setPipeline(onPipe);
         pass.setBindGroup(0, half === 1
           ? there ?? group(onPipe, a, on.read, on.write, also?.read, also?.write)
@@ -1218,13 +1220,13 @@ export class FluidPasses extends FluidFields {
       also!.swap();
     } else if (gives && this.air) {
       for (const f of also ? [field, also] : [field]) {
-        this.run(pass, 'airShed', f.write, [f.read, this.air.prev, this.air.field], a0);
+        this.run(pass, 'airShed', f.write, [f.read, this.air.prev, this.air.field], ga[0]);
         f.swap();
       }
     }
     // And the rest of the way with the glass's drift.
     if (split) { this.shiftShares(pass, field, also!); return; }
-    this.shiftCarried(pass, field, name === 'mixAdvect' ? (this.mixGapPrimed ? 'mixVol' : 'mix') : 'amount');
+    this.shiftCarried(pass, field, mixed ? (this.mixGapPrimed ? 'mixVol' : 'mix') : 'amount');
     if (also) this.shiftCarried(pass, also);
   }
 

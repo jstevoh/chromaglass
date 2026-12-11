@@ -468,11 +468,11 @@ export class FluidCover extends FluidReads {
   private readonly mixArgBufs: GPUBuffer[] = [];
   private readonly mixArgNames = Array.from({ length: 1 + 2 * CARRY_PAIRS }, (_, i) => `mix advect thin @${i}`);
 
-  /** Per-substep uniform arguments for `mixAdvectSub` volume carry (substep index in `A.a.y`, primed flag in `A.a.z`). */
-  protected mixArgs(sealed: number, disp: number, vol: boolean): GPUBuffer[] {
+  /** Per-substep uniform arguments for `mixAdvectSub` volume carry (substep index in `A.a.y`, primed flag in `A.a.z`, the air's room in `A.a.w`: mixAdvectSubAir, wgsl/fluid/airCarry.ts). */
+  protected mixArgs(sealed: number, disp: number, vol: boolean, room = 0): GPUBuffer[] {
     const v = this.argScratch;
     for (let i = 0; i < this.mixArgNames.length; i++) {
-      v[0] = sealed; v[1] = i; v[2] = vol ? 1 : 0; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
+      v[0] = sealed; v[1] = i; v[2] = vol ? 1 : 0; v[3] = room; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
       this.mixArgBufs[i] = this.argWrite(this.mixArgNames[i]);
     }
     return this.mixArgBufs;
