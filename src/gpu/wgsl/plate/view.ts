@@ -181,20 +181,6 @@ const DROP_BIGGEST: f32 = 0.045;
 // DROP_NA and the indices: EDGE_LIGHT_WGSL (plateTransmit.ts), which the closeup reads first.
 const DROP_X: f32 = DROP_NA / (2.0 * N_WATER * (1.0 - N_WATER / N_OIL));
 const DROP_CORE: f32 = DROP_X / sqrt(1.0 + DROP_X * DROP_X);
-/*
-  An air bubble, by the same arithmetic. Air (1.0) in water bends light the
-  other way from oil, and far harder: 1 - n_water/n_air is a third, where
-  oil's 1 - n_water/n_oil is a tenth. So at the same aperture the slope
-  that loses a ray is 0.28, not 1.0, and the core is 0.27 of the curved
-  part: a small bubble is a dark disc round a pin-point, a big one a clear
-  window edged in a band 0.73 of half the gap wide, two and a half times a
-  drop's hair. (The research's table has 0.78 to 0.94 of the radius dark
-  for the bare lens; 0.73 is the same effective aperture the drops use.)
-*/
-const AIR_X: f32 = DROP_NA / (2.0 * N_WATER * (N_WATER / N_AIR - 1.0));
-const AIR_CORE: f32 = AIR_X / sqrt(1.0 + AIR_X * AIR_X);
-/** How much of the plate's light the band takes: it leaves a tenth, less than a drop's 0.15, the bend being three times as hard. */
-const AIR_DARK: f32 = 0.9;
 /** The upright magnification a projected ball gives the dye just under it, M = f/(f - d) at d = R, f = 5.4R. */
 const DROP_MAG: f32 = 1.23;
 /*

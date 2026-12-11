@@ -163,52 +163,6 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let irid = (0.25 + 0.75 * U.iridescence) * (0.4 + 0.6 * k3);
 
       /*
-        As the projector throws it. Everything below this block is the
-        camera's bubble, tuned by eye against macro photographs, and those
-        photographs are lit from the front: their bright crescents are a
-        room light reflected, their film colour a soap film facing the lens.
-        A bubble between the glasses of a projector is neither (the research
-        in the project's files, bubbles-and-drops.md, item 2). It is a pocket
-        of air with the liquid pushed out: its walls are the meniscus and
-        the glass, not a film; the 2% a water and air surface reflects goes
-        back toward the lamp, never to the screen; and its curved edge bends
-        the light three times as hard as an oil drop's, far past what the
-        projection lens takes in. So on the plate:
-
-        - **A dark band from the aperture**, past AIR_CORE (0.27) of the
-          curved part: all but a pin-point of a small bubble, which is how
-          air reads in every projected show, a pepper of dark dots; round a
-          big one, which the glasses flatten into a pancake, a band 0.73 of
-          half the gap wide, narrowing as the glasses are pressed together.
-          Shaped by the gap exactly as a drop is (dropFlat, dropBand), the
-          band's inner edge softened over 0.7 of a screen pixel: where in its
-          bubble a point is comes from a linear field (wgsl/air.ts), good to
-          well under a texel of the air, so a texel of the air would blur a
-          small bubble's core away.
-        - **A middle that is the plate there**, not a disc of its own. Light
-          that crosses a slab of air is the light the plate would show with
-          no bubble at all, so the middle is outColor (the plate under the
-          bubble, the lamp where the ground is the lamp, black where it is
-          black) with at most a tenth of the wetting film's hue, which is
-          all the film on the glass can carry. It used to be the dye's own
-          normalised hue at 41 to 77 per cent of full strength, which on the
-          dark ground is a dim dye-coloured disc inside a black band: a
-          donut, the owner's report of 2026-10-19, in every one of the eight
-          clarities (k1 only moved its brightness). Measured in the lab
-          before and after, scripts/bubblelook.mjs.
-        - **No film colour unless asked for.** Iridescence at its default,
-          a quarter, is what every look has always had, and the camera's
-          bubble still wears it; the plate takes only what is asked above
-          that, as a performer turning a soap film up (the looks that set
-          0.6 and 0.9 get most of it; a look at 0.3, a trace), as the
-          light through it, never more than the lamp (bubbleFilm.ts).
-        - **No highlight**, the second lamp's included: its glint was a
-          reflection toward the screen, which the lamp beneath never makes.
-
-        The zoom crosses from this to the camera where the drops do
-        (dropCam), so a bubble and a drop change view together.
-      */
-      /*
         As the projector throws it now (PLAN 38h-18, wgsl/bubbleOptics.ts):
         the meniscus traced at every point, averaged over the pixel's
         footprint across the rim, and drawn whole. What it replaced, and why:
@@ -240,22 +194,28 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           film on the glass a breath of it, so the window is the ground the
           look draws on (the black ground, or the lamp through two faces of
           air), under the stage's hot-spot.
-        - **No film colour.** A trapped pocket has no soap film facing the
-          lens; its walls are the meniscus and the glass (the research in the
-          project's files, bubbles-and-drops.md, item 2). Iridescence stays
-          the camera's.
+        - **The wetting film, as a dial.** A pocket has no soap film facing
+          the lens, but a moving one slides on a film of the liquid left on
+          each glass (Bretherton's film, h ~ 1.34 (gap/2) Ca^(2/3)): about two
+          microns for a 1 mm gap at a centimetre a second. In transmission its
+          fringes are a few per cent and, seventh order under white light,
+          wash out, so at Iridescence's default the window carries none; turned
+          past a quarter, projectorFilm lays the look's film colour over the
+          light through the window as it did before (bubbleFilm.ts), a dial
+          ramping past real.
       */
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
         let rhoA = airHalfGap(fuvBase);
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
+        let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         for (var k = 0; k < 4; k++) {
           let rk = max(rB + (f32(k) - 1.5) * 0.25 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rhoA);
-            cp += bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot;
+            cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
           }
         }
         cp *= 0.25;

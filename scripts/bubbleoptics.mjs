@@ -44,10 +44,11 @@
  *      (lagging, as a moving bubble's does) and at the full radius draw the
  *      same picture inside the rim and across the hole's ramp outside it.
  *  10. The profile on the dye-as-light ground is the trace's, at the true
- *      gap: the window is the ground; the lit band peaks inside the wall,
+ *      gap: the window is the ground (the plate with no dye there); the lit band peaks inside the wall,
  *      before the critical angle; the trapped ring holds the liquid's light;
  *      the contact, where the reflected ray escapes, is darker than both.
- *  11. On the lamp: the window is the lamp as clear water shows it, and the
+ *  11. On the lamp (the default settings, the stage's full lamp): the window
+ *      is the lamp as clear water shows it, and the
  *      band past the critical angle is dark.
  */
 import { build } from 'esbuild';
@@ -64,7 +65,7 @@ const f3 = (v) => v.toFixed(3);
 const out = 'node_modules/.cache/bubbleoptics-cpu.mjs';
 await build({
   stdin: {
-    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { CAUCHY_WATER, cauchy } from './src/lib/optics.ts';",
+    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { CAUCHY_WATER, cauchy } from './src/lib/optics.ts'; export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';",
     resolveDir: '.', loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
@@ -154,8 +155,10 @@ if (!LAW_ONLY) {
     const N = 192, SIZE = 512, ZOOM = 4, CELLS = 10;
     const run = (opts) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, opts }) => {
       await lab.create(N, N);
-      const s = { ...lab.look('oil-and-water').settings, ...opts.settings };
-      const DT = s.globalSpeed * 0.2;
+      const look = lab.look('oil-and-water').settings;
+      // Line 11 draws on the defaults, whose lamp is the stage's full white; Oil & Water's lamp is dimmed for its dye light.
+      const s = opts.plain ? { ...opts.settings } : { ...look, ...opts.settings };
+      const DT = look.globalSpeed * 0.2;
       const over = { thinGap: 1, dt: DT };
       lab.dyeDisc(0.5, 0.5, opts.disc, [0.9, 0.25, 0.35], opts.amount);
       lab.flush(DT); await lab.step(10, over);
@@ -169,7 +172,7 @@ if (!LAW_ONLY) {
       return { px: Array.from(new Uint8ClampedArray(p)), u, v };
     }, { N, SIZE, ZOOM, CELLS, opts });
     const PER = SIZE * 1.5 * ZOOM, cell = PER / N, R = CELLS * cell;
-    const rho = 0.5 * (0.002 / 0.03 / 0.2) * 0.03 * PER;     // the real half gap, px (wgsl/bubbleOptics.ts airHalfGap)
+    const rho = 0.5 * B.DISH_GAP_FIELD_UV * B.DISH_REST_GAP * PER;     // the real half gap at rest, px (wgsl/bubbleOptics.ts airHalfGap)
     const lumOf = (px) => (x, y) => {
       const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
       const at = (i, j) => { const k = 4 * (i + j * SIZE); return 0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2]; };
@@ -206,6 +209,8 @@ if (!LAW_ONLY) {
     }
     // 10. The profile on the dye-as-light ground.
     {
+      // The same plate with no dye laid: everywhere the ground (Oil & Water's is a dim teal, not black).
+      const bare = await run({ ...base, amount: 0 });
       const lum = lumOf(whole.px);
       const flat = R - rho;
       const at = (s) => circle(lum, c, flat + s * rho);
@@ -214,11 +219,13 @@ if (!LAW_ONLY) {
       let peakS = 0, peak = -1;
       for (let s = 0.02; s <= 0.98; s += 0.01) { const l = at(s); if (l > peak) { peak = l; peakS = s; } }
       const sc = 1 / nG, sEsc = Math.sqrt((1 + Math.sqrt(1 - 1 / (nG * nG))) / 2);
-      // The trapped ring and the contact, each a pixel in from its ends (the footprint averages a pixel).
-      let trapped = 0, nT = 0; for (let s = sc + 1.2 / rho; s <= sEsc - 1.2 / rho; s += 0.25 / rho) { trapped += at(s); nT++; }
+      // The trapped ring (2.5 px wide at this zoom) and the contact, each 0.8 px in from its ends: past the pixel's four samples (±0.375 px) and the bilinear read.
+      let trapped = 0, nT = 0; for (let s = sc + 0.8 / rho; s <= sEsc - 0.8 / rho; s += 0.2 / rho) { trapped += at(s); nT++; }
       trapped /= Math.max(nT, 1);
       const contact = at(0.5 * (sEsc + 1));
-      check('10a. the window is the black ground', windowL <= 12, `window ${windowL.toFixed(1)} (≤ 12)`);
+      const groundL = circle(lumOf(bare.px), c, 0.5 * flat);
+      check('10a. the window is the ground the look draws on, no dye light in it', Math.abs(windowL - groundL) <= 4 && windowL < 0.3 * liquid,
+        `window ${windowL.toFixed(1)}, the plate's ground there with no dye ${groundL.toFixed(1)} (within 4), the liquid ${liquid.toFixed(0)}`);
       check('10b. the lit band peaks inside the wall, before the critical angle', peakS > 0.02 && peakS < sc && peak > windowL + 40,
         `peak ${peak.toFixed(0)} at s ${peakS.toFixed(2)} (critical ${sc.toFixed(3)}), window ${windowL.toFixed(0)}`);
       check('10c. the trapped ring holds the liquid\'s light', nT >= 2 && trapped >= 0.9 * liquid, `ring ${trapped.toFixed(0)} against the liquid ${liquid.toFixed(0)} (${nT} circles)`);
@@ -226,12 +233,12 @@ if (!LAW_ONLY) {
     }
     // 11. On the lamp.
     {
-      const lamp = await run({ ...base, disc: 0.12, amount: 0.6, settings: { lampGround: 1 } });
+      // Clear water: no dye laid, so round the bubble the lamp through water alone.
+      const lamp = await run({ ...base, amount: 0, plain: true, settings: { lampGround: 1 } });
       const lum = lumOf(lamp.px);
       const cl = centreOf(lamp);
       const windowL = circle(lum, cl, 0.5 * (R - rho));
-      // Clear water, the dye disc's radius 0.12 out from the middle, past the bubble.
-      const clear = circle(lum, [SIZE / 2, SIZE / 2], 0.2 * PER);
+      const clear = circle(lum, cl, R + 4 * cell);
       const sc = 1 / nG;
       let band = Infinity; for (let s = sc + 1.5 / rho; s <= 0.9; s += 0.25 / rho) band = Math.min(band, circle(lum, cl, R - rho + s * rho));
       check('11. on the lamp the window is clear water\'s lamp and the trapped band is dark', clear > 20 && Math.abs(windowL - clear) <= 0.08 * clear && band <= 0.25 * windowL,

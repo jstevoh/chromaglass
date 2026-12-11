@@ -24,6 +24,16 @@
       "always": true
     },
     {
+      "name": "The bubble's meniscus law (Snell, Fresnel, trapped light)",
+      "shard": "logic",
+      "run": "node scripts/bubbleoptics.mjs --law",
+      "why": [
+        "PLAN 38h-18: the node half of scripts/bubbleoptics.mjs, the ray traced back",
+        "through a projected bubble's meniscus against the laws it is built from,",
+        "and the WGSL twin's constants against src/lib/bubbleOptics.ts. Seconds."
+      ]
+    },
+    {
       "name": "The site builds",
       "shard": "logic",
       "run": "npx --no-install vite build",
@@ -1865,7 +1875,11 @@
         "and a dark halo outside it): the same bubble in an oil body on Oil &",
         "Water's plate, the ring and the circles outside the rim the same all",
         "round, no halo; its control reads the relief off the grid's hole and",
-        "must fail. Four labs on SwiftShader: in lab9 beside the moiré check until lab13 (PLAN.md 19ak-40)."
+        "must fail. Four labs on SwiftShader: in lab9 beside the moiré check until lab13 (PLAN.md 19ak-40).",
+        "Since PLAN 38h-18 the inside of the rim is the meniscus traced: lines 1 to 3",
+        "read the rims on the lamp ground (the dark ground's rim has a lit band and a",
+        "dark gap of its own, not one edge), line 4's control also puts the plate back",
+        "as the picture inside the rim, and line 5's takes the colour's hole back too."
       ]
     },
     {
@@ -1880,6 +1894,21 @@
         "along 96 rays in the projector and the closeup, and on a lab made to read",
         "the mask as before, which must fail the same bar. Two labs of two",
         "plates on SwiftShader: beside bubbleround, in lab13 since PLAN.md 19ak-40."
+      ]
+    },
+    {
+      "name": "A projected bubble's light is its meniscus traced",
+      "shard": "lab13",
+      "run": "npm run bubbleoptics",
+      "why": [
+        "The owner, 2026-12-10: the bubbles are 'two colour grey white things that",
+        "are pixelated' (PLAN 38h-18, scripts/bubbleoptics.mjs). The projected bubble",
+        "was half the solver's grid hole (mixed in at Bubbles strength) and two levels",
+        "of its own; now drawn whole from the law in src/lib/bubbleOptics.ts. The laws",
+        "(also in logic, --law) hold the ray trace to Snell, Fresnel, total internal",
+        "reflection and the WGSL twin's constants; the lab lines hold the plate to it:",
+        "the same inside the rim at any Bubbles strength and any lag of the hole, the",
+        "dye ground's rim profile, the lamp ground's window. One lab on SwiftShader."
       ]
     },
     {

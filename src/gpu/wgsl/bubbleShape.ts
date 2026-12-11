@@ -257,10 +257,19 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
     let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
     return vec3f(mix(fuv, at, keep), 1.0);
   }
+  /*
+    Inside the rim the projector no longer reads this decode (38h-18: its
+    bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
+    camera mixes it in, and the camera still shapes its bubble's wall from
+    the drops' half gap (closeupDepth.ts), so the share here keeps that wall
+    until both move to the real gap together (PLAN 38h-18e). Moved alone, the
+    camera's 2.5-cell bubble read 1.07 of the liquid through its wall where
+    it reads 1.0 (npm run airlens).
+  */
   let R = h.geo.z;
-  let rho = airHalfGap(fuv);
+  let rho = dropHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
-  let share = clamp(1.0 - min(R / max(rho, 1e-6), 1.0) * sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
+  let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
   return vec3f(at, share);
 }
 
