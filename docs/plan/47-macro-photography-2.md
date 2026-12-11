@@ -392,6 +392,20 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       Pro, headed, holds 512² (1.36 refreshes) but not 768² once settled after a move up (4.59
       refreshes against `gridmove`'s 2.5 bar; one reading, on battery). Re-read plugged in; if it
       holds, the governor should not have climbed (47p-7c-2r's leave-above-1.2x rule).
+      - *Audit (2026-12-11, `origin/main` `5cefa651`; no source or check code changed — awaits
+        plugged-in 120 Hz MacBook Pro reading):* (1) *Hardware blocker:* this session runs on the
+        60 Hz MacBook Air (`Mac16,12`, `Apple M4`, `28E850` `1920 x 1080 @ 60.00Hz`), which cannot
+        hold `512²` or `768²` at refresh (`47p-7c-2t`, `47p-7c-2t-d`, `scripts/gridmove.mjs:77-79`).
+        The required plugged-in `npm run gridmove -- --looks lava-lamp --grids 512,768 --headed`
+        re-read (and `npm run framecost` if `768²` still misses) can only run on the 120 Hz
+        MacBook Pro. (2) *Governor / check state (`src/lib/governor.ts`, `scripts/rungs-measured.mjs`):*
+        on `origin/main`, `npm run rungs` (`177/177 checks passed`) replays `47p-7c-2r`'s earlier
+        plugged-in MacBook Pro reading where Lava Lamp held `768²` (`7.8 ms` step, `9.5 ms` lag,
+        `0` misses; `4.6 ms` average work vs `LEAVE_OVER` `1.2 × 4.48 = 5.38 ms` at
+        `src/lib/governor.ts:178,1001`). Whether the `4.59`-refresh miss was battery throttling
+        alone or requires changing governor thresholds (`LEAVE_OVER` / stepping-frame pricing,
+        cf. `53-5b-3`) and `scripts/rungs-measured.mjs` (Claude Code check code) depends on that
+        plugged-in 120 Hz MacBook Pro reading.
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two
