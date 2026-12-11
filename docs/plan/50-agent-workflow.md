@@ -135,7 +135,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
-  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on.
+  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)
+  - **50e-3:** *(found measuring `50e-2`)* `leanDisplayWgsl` currently rewrites disabled gate tests to `false` while keeping all `371.5–371.7 KB` of `plateWgsl(DISPLAY_MAIN)` (`372.2 KB` whole) in the WGSL module source; stripping dead gated branches and unreferenced pass/module blocks for disabled gates can cut parsed WGSL bytes per lean variant further.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the

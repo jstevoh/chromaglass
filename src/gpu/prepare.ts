@@ -611,6 +611,7 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
   const ahead = builds.filter((b) => !b.later).sort((a, b) => rank(a) - rank(b));
   const opening = await buildInTurn(device, 'opening', ahead, OPENING_LANES, opts.quiet);
   const later = builds.filter((b) => b.later).sort((a, b) => rank(a) - rank(b));
+  if (later.length > 0) PipelineCache.setBehind(device, true);
   // Nobody waits on it, so nobody would hear it fail: the builds cannot
   // throw, but reading the lists can (a kernel renamed under one).
   // Render pipelines first here too, so the plate's whole display
@@ -618,7 +619,8 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
   // waits on, comes before the hundred-odd kernels of other looks.
   pendingLater.set(device, () => {
     void buildInTurn(device, 'later', later, LATER_LANES)
-      .catch((err) => console.warn('ChromaGlass: the rest of the pipelines could not be built behind the show; the frame builds them.', err));
+      .catch((err) => console.warn('ChromaGlass: the rest of the pipelines could not be built behind the show; the frame builds them.', err))
+      .finally(() => PipelineCache.setBehind(device, false));
   });
   return opening;
 }
