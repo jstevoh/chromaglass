@@ -1,0 +1,161 @@
+/*
+ * The plate drawn by Dawn outside the page, and the page's own beside it (PLAN 13-native-6a).
+ *
+ *   npm run dawnplate                         the helper on Dawn with no screen: Classic laid, stepped and drawn, read back once
+ *   npm run dawnplate -- --app                a Mac: the app's own CAMetalLayer showing the helper's IOSurfaces (builds mac/dawn first)
+ *   npm run dawnplate -- --web                the same frames on Chromium's WebGPU, into a canvas (headed on a Mac)
+ *   npm run dawnplate -- --webview            the same frames in the Mac app's web view (the app opened with no engine of its own)
+ *   npm run dawnplate -- --app --web --webview --grid 512 --size 1024 --seconds 20 --out <dir>
+ *
+ * One file of frames (scripts/dawnplate-entry.ts) runs on every host, so the
+ * rows differ only in where the WGSL runs and how the frame reaches the
+ * screen: the lab's solver and the plate's shader, Classic laid by the app's
+ * own seedPreset and stepped with the look's own liquid.
+ *
+ * The plain run (no flag) is the one a cloud session and Linux can make, on
+ * Mesa's software Vulkan (`apt-get install mesa-vulkan-drivers`): the npm
+ * `webgpu` package's dawn.node, pinned below and installed into the cache on
+ * first use, not a dependency of the site. It asks what this road rests on:
+ * the engine's WGSL, written for the page, builds every pipeline the look
+ * needs on Dawn in Node with no GPU error; and what it draws is a look, lit
+ * across most of the frame in many colours, not a blank or one flat colour.
+ * The control the same line must fail: the helper's own texture read back
+ * without a frame ever drawn into it, through the same readback and the
+ * same count. Without it, a readback that answered anything but black, or a
+ * count that called any picture a look, would pass for the engine drawing.
+ */
+import { build } from 'esbuild';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const cache = join(root, 'node_modules', '.cache', 'dawnplate');
+mkdirSync(cache, { recursive: true });
+const args = process.argv.slice(2);
+const flag = (f) => args.includes(`--${f}`);
+const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
+/** The npm package's version: mac/dawn/build.sh builds the same one with the IOSurface import. */
+const DAWN_NPM = '0.6.2';
+const grid = Number(opt('grid', 512)), size = Number(opt('size', 1024)), seconds = Number(opt('seconds', 20)), steps = Number(opt('steps', 1));
+const out = opt('out', mkdtempSync(join(tmpdir(), 'dawnplate-')));
+mkdirSync(out, { recursive: true });
+let failed = 0;
+const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; };
+
+async function bundles() {
+  await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(cache, 'plate.mjs'), logLevel: 'warning', absWorkingDir: root });
+  await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'iife', platform: 'browser', outfile: join(cache, 'plate-page.js'), logLevel: 'warning', absWorkingDir: root,
+    // The crash log's optional address read from Vite's import.meta.env: empty here, as no crash is sent from this page.
+    logOverride: { 'empty-import-meta': 'silent' } });
+}
+
+/** The npm dawn.node, for the run with no screen. */
+function npmDawn() {
+  const dir = join(cache, `npm-${DAWN_NPM}`);
+  const index = join(dir, 'node_modules', 'webgpu', 'index.js');
+  if (!existsSync(index)) {
+    const r = spawnSync('npm', ['install', '--prefix', dir, '--no-save', '--no-audit', '--no-fund', `webgpu@${DAWN_NPM}`], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('npm could not install webgpu');
+  }
+  return index;
+}
+
+function runHost(env, extra) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs'), ...extra], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '';
+    child.stdout.on('data', (d) => { text += d; });
+    child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+    child.on('exit', (code) => {
+      const last = text.trim().split('\n').pop() ?? '';
+      try { done({ code, ...JSON.parse(last) }); } catch { done({ code, error: text.slice(-600) }); }
+    });
+  });
+}
+
+const rows = {};
+await bundles();
+
+if (!flag('app') && !flag('web') && !flag('webview')) {
+  const N = Number(opt('grid', 256)), px = Number(opt('size', 256));
+  const env = { CG_DAWN_NPM: npmDawn() };
+  const drawn = await runHost(env, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '8', '--png', join(out, 'dawn.png')]);
+  const blank = await runHost(env, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '0', '--blank']);
+  console.log(`Dawn in Node: ${drawn.adapter ?? '?'}; ${N}² grid, ${px}² frame; step ${drawn.stepMs?.toFixed(1)} ms, draw ${drawn.drawMs?.toFixed(1)} ms (software here: times are not the Mac's)`);
+  line(drawn.code === 0 && !drawn.error, `the helper laid Classic, stepped and drew on Dawn outside a page${drawn.error ? `: ${drawn.error}` : ''}`);
+  line(Array.isArray(drawn.errors) && drawn.errors.length === 0, `no GPU error building or running the engine's pipelines (${drawn.errors?.length ?? '?'}${drawn.errors?.length ? `: ${drawn.errors[0]}` : ''})`);
+  line(drawn.lit > 0.5 && drawn.colours >= 8, `the frame is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
+  line(blank.code === 0 && !(blank.lit > 0.5 && blank.colours >= 8), `control, a frame never drawn, fails that line: ${(100 * (blank.lit ?? 0)).toFixed(0)}% lit, ${blank.colours} colours`);
+  rows.offscreen = drawn;
+}
+
+if (flag('app')) {
+  /*
+   * The app's own surface. CG_DAWN_NODE names a dawn.node with the import
+   * (mac/dawn/build.sh, twenty minutes the first time); without it the build
+   * runs here first.
+   */
+  let dawnNode = process.env.CG_DAWN_NODE;
+  if (!dawnNode) {
+    const r = spawnSync('bash', [join(root, 'mac/dawn/build.sh')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+    if (r.status !== 0) throw new Error('mac/dawn/build.sh failed');
+    dawnNode = r.stdout.trim().split('\n').pop();
+  }
+  const pkg = join(root, 'mac');
+  const b = spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { stdio: 'inherit' });
+  if (b.status !== 0) throw new Error('swift build failed');
+  const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
+  const file = join(out, 'app.json');
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: join(cache, 'plate.mjs'), CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-')) };
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps)], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
+  const app = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { error: `no results (exit ${r.status})` };
+  rows.app = app;
+  line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
+  line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
+}
+
+const pageArgs = `${grid}, ${size}, ${seconds}, ${steps}`;
+if (flag('web')) {
+  const { launchChromium } = await import('./chromium.mjs');
+  const browser = await launchChromium({ headless: process.platform !== 'darwin' });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  await page.setContent('<!doctype html><body style="margin:0;background:#000"></body>');
+  await page.addScriptTag({ content: readFileSync(join(cache, 'plate-page.js'), 'utf8') });
+  rows.web = await page.evaluate(`dawnplate.runPage(${pageArgs})`).catch((e) => ({ error: String(e).slice(0, 400) }));
+  await browser.close();
+  line(!rows.web.error && rows.web.frames > 0, `Chromium drew the same frames into a canvas: ${(rows.web.framesPerSecond ?? 0).toFixed(1)}/s${rows.web.error ? `; ${rows.web.error}` : ''}`);
+}
+
+if (flag('webview')) {
+  /*
+   * The app's own web view, opened as `npm run macshell` opens it but on
+   * `?tvlink`, a page that runs no engine, so the frames drawn are only these.
+   */
+  const pkg = join(root, 'mac');
+  spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { stdio: 'inherit' });
+  const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
+  const data = mkdtempSync(join(tmpdir(), 'cg-dawnplate-web-'));
+  const file = join(data, 'question.js');
+  writeFileSync(file, `${readFileSync(join(cache, 'plate-page.js'), 'utf8')}\nreturn JSON.stringify(await dawnplate.runPage(${pageArgs}));`);
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: 'tvlink', CHROMAGLASS_BONJOUR: '0' };
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, encoding: 'utf8', timeout: (seconds + 180) * 1000 });
+  const said = (r.stdout ?? '').split('\n').find((l) => l.startsWith('RESULT '));
+  try { rows.webview = said ? JSON.parse(said.slice(7)) : { error: `no answer (exit ${r.status})` }; } catch { rows.webview = { error: said.slice(0, 400) }; }
+  line(!rows.webview.error && rows.webview.frames > 0, `the app's web view drew the same frames into a canvas: ${(rows.webview.framesPerSecond ?? 0).toFixed(1)}/s${rows.webview.error ? `; ${rows.webview.error}` : ''}`);
+}
+
+const shown = Object.entries(rows).filter(([k]) => k !== 'offscreen');
+if (shown.length) {
+  console.log(`\n${grid}² grid, ${size}² frame, ${steps} step a frame, ${seconds} s:`);
+  console.log('host        frames/s  step ms  draw ms  frame gap / asked-to-drawn ms  wall paint-to-light ms');
+  for (const [k, v] of shown) {
+    const gap = v.frameGapMs ?? v.askedToDrawnMs;
+    console.log(`${k.padEnd(10)}  ${(v.framesPerSecond ?? 0).toFixed(1).padStart(8)}  ${(v.stepMs ?? 0).toFixed(2).padStart(7)}  ${(v.drawMs ?? 0).toFixed(2).padStart(7)}  ${(gap ?? 0).toFixed(2).padStart(29)}  ${v.wall ? ((v.askedToDrawnMs ?? 0) + (v.wall.latencyMsMean ?? 0)).toFixed(1).padStart(22) : '—'.padStart(22)}`);
+  }
+}
+writeFileSync(join(out, 'dawnplate.json'), JSON.stringify(rows, null, 2));
+console.log(`\n${failed ? `${failed} FAIL` : 'all ok'}; numbers in ${join(out, 'dawnplate.json')}`);
+process.exit(failed ? 1 : 0);

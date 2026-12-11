@@ -1064,10 +1064,20 @@ const api = {
       chain?: boolean | { sensor: boolean };
       /** Read Foam Optics' surface back after the draw (PLAN 47b-12, gpu/foamSurface.ts), for `foam()`. */
       readFoam?: boolean;
+      /*
+        Draw into this texture, in this format, and read nothing back (PLAN
+        13-native-6a): the Mac app's Node helper hands the plate an IOSurface
+        imported into Dawn, and a host presenting to a canvas hands it the
+        canvas's texture, so the frame is drawn where it is shown and never
+        copied. The plate is built for the format (a pipeline is built for one
+        attachment), and the render answers null.
+      */
+      into?: { texture: GPUTexture; format: GPUTextureFormat };
     } = {}) {
     const l = lab!;
     const device = l.solver['device'] as GPUDevice;
-    const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, 'rgba8unorm');
+    const fmt: GPUTextureFormat = cam.into?.format ?? 'rgba8unorm';
+    const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, fmt);
     plate.surfaceHeld = surfaceHeld;
     if (cam.keepPlate && !l.kept) l.kept = plate;
     // The closeup's drop kernels, built behind the show in the app; here before the one frame drawn (PLAN §29a).
@@ -1108,11 +1118,11 @@ const api = {
     fillPlateUniforms(plate.pack, { view, fluids, width: size, height: size, derived: true, grid: l.N, cameraOn: camOn, postChain: !!cam.chain });
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
-      if (cam.wholeDisplay) setLeanDisplay(device, 'rgba8unorm', null);
-      else if (cam.leanDrop) setLeanDisplay(device, 'rgba8unorm', mask & ~cam.leanDrop, 'forced');
-      else setLeanDisplay(device, 'rgba8unorm', mask, cam.leanBehind ? 'behind' : 'asked');
+      if (cam.wholeDisplay) setLeanDisplay(device, fmt, null);
+      else if (cam.leanDrop) setLeanDisplay(device, fmt, mask & ~cam.leanDrop, 'forced');
+      else setLeanDisplay(device, fmt, mask, cam.leanBehind ? 'behind' : 'asked');
     }
-    const target = device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const target = cam.into?.texture ?? device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const enc = device.createCommandEncoder();
     // Asked for the grain and there is none (an adapter without
     // float32-filterable): the plate would read a blank 1×1 texture and draw
@@ -1192,12 +1202,18 @@ const api = {
       return { kind: kind as string, tex };
     });
     const row = Math.ceil(size * 4 / 256) * 256;
-    const reads = [{ kind: 'wall', tex: target }, ...owns].map(({ kind, tex }) => {
+    const reads = (cam.into ? owns : [{ kind: 'wall', tex: target }, ...owns]).map(({ kind, tex }) => {
       const buf = device.createBuffer({ size: row * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [size, size]);
       return { kind, tex, buf };
     });
     device.queue.submit([enc.finish()]);
+    if (cam.into) {
+      // Drawn where it is shown: nothing to read, and the kept plate stays (a host keeps one).
+      if (plate !== l.kept) plate.dispose();
+      for (const c of chained) c.dispose();
+      return null;
+    }
     const pictures: Record<string, number[]> = {};
     for (const { kind, tex, buf } of reads) {
       await buf.mapAsync(GPUMapMode.READ);
