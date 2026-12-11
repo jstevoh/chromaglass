@@ -301,6 +301,7 @@
     "tank": "node scripts/tank.mjs",
     "tankgpu": "PW_WEBGPU=1 node scripts/tankgpu.mjs",
     "faraday": "PW_WEBGPU=1 node scripts/faraday.mjs",
+    "faradaywall": "PW_WEBGPU=1 node scripts/faradaywall.mjs",
     "surfaceheight": "PW_WEBGPU=1 node scripts/surfaceheight.mjs",
     "caustics": "PW_WEBGPU=1 node scripts/caustics.mjs",
     "boilgpu": "PW_WEBGPU=1 node scripts/boilgpu.mjs",

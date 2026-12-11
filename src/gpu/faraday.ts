@@ -29,6 +29,7 @@ import {
   FARADAY_DEPTH, FARADAY_G, FARADAY_HZ_MAX, FARADAY_HZ_MIN, FARADAY_NU, FARADAY_RHO, FARADAY_ROCK_MAX, FARADAY_SHAKE_MAX, FARADAY_SIGMA,
   faradayCapillaryShare, faradayCubicScale, faradayDetuneNL, faradayFloorFriction, faradayGrowth, faradayK, faradayStreamingGamma,
 } from '../lib/faraday';
+import { OPEN_RIM } from '../lib/turntable';
 import type { Opening } from './opening';
 
 export { FARADAY_N };
@@ -94,7 +95,7 @@ export interface FaradayField {
 const FARADAY_PROG_MUL = 1.0;
 
 /* Where the cubic sits in a slot's pass list (the constructor's order). */
-const CUBIC_PASS = 14;
+const CUBIC_PASS = 17;
 
 export class FaradayPlate {
   readonly id = nextPlateId++;
@@ -117,7 +118,7 @@ export class FaradayPlate {
   readonly meanFlow: { readonly zu: GPUBuffer; readonly n: number; readonly id: number };
   /** One uniform buffer a substep slot, so each substep's seed is its own (writes land before the encoder runs). */
   private readonly uni: GPUBuffer[] = [];
-  /* Each substep slot's eighteen passes, their bind groups built once (one uniform buffer a slot); the cubic's are rebuilt on a new plate flow. */
+  /* Each substep slot's twenty-one passes, their bind groups built once (one uniform buffer a slot); the cubic's are rebuilt on a new plate flow. */
   private readonly passes: { pipe: GPUComputePipeline; group: GPUBindGroup; x: number; y: number }[][] = [];
   private readonly args = new Float32Array(32);
   /* The strobe's slip, radians, carried across steps so a rock never jumps (wrapped at a turn). */
@@ -131,6 +132,12 @@ export class FaradayPlate {
   private k2 = 0;
   private dual = false;
   private seed = 1;
+  /**
+   * The dish's wall (PLAN 48f-3, wgsl/faraday.ts faradayWall): the surface
+   * pinned at the open rim. Only a lab's control turns it off, to show what
+   * the wrapped square alone makes.
+   */
+  wall = true;
 
   /** The kernels, for the show to build before it opens (gpu/prepare.ts): ahead when the look opens with the shaker on. */
   static prepare(device: GPUDevice, open: Opening): Prep[] {
@@ -169,14 +176,17 @@ export class FaradayPlate {
       return p;
     };
     const fft = pipe('faradayFft'), height = pipe('faradayHeight'), triad = pipe('faradayTriad'), force = pipe('faradayForce'), stream = pipe('faradayStream');
-    const advance = pipe('faradayAdvance');
+    const advance = pipe('faradayAdvance'), wall = pipe('faradayWall');
     this.cubicPipe = pipe('faradayCubic');
     const flat = Math.ceil((n * n) / 64);
     const at = (p: GPUComputePipeline, res: (GPUBuffer | GPUTexture)[], x: number, y = 1) => ({ pipe: p, group: bindGroup(device, p, res), x, y });
     for (const uni of this.uni) {
       this.passes.push([
         at(fft, [uni, rowB, this.z], n), at(fft, [uni, colB, this.z], n),
-        at(height, [uni, this.z, h, this.stiff, eta, this.uv, this.zq], flat),
+        // The rim's image into spec (still real space), read as the amplitude, then taken forward for the advance.
+        at(wall, [uni, this.z, this.spec], flat),
+        at(height, [uni, this.spec, h, this.stiff, eta, this.uv, this.zq], flat),
+        at(fft, [uni, rowF, this.spec], n), at(fft, [uni, colF, this.spec], n),
         at(force, [uni, this.uv, this.zf], n / 8, n / 8),
         at(fft, [uni, rowF, this.zf], n), at(fft, [uni, colF, this.zf], n),
         at(stream, [uni, this.zf, this.zu], flat),
@@ -291,6 +301,7 @@ export class FaradayPlate {
     // The plate's flow in m/s a unit: what it moves the dye a step, over the step's seconds.
     a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * PLATE_METRES) / total : 0;
     a[28] = FARADAY_PROG_MUL;
+    a[31] = this.wall ? OPEN_RIM * n : 0;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
     const pass = enc.beginComputePass({ label: 'faraday' });
     for (let s = 0; s < subs; s++) {

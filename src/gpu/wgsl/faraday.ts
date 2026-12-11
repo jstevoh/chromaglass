@@ -51,8 +51,13 @@
  * threshold it is all there is, and it is a hundred thousand times too
  * faint to see (the check measures both).
  *
- * The grid is periodic: the plate's square, wrapped. A real dish's wall pins
- * the pattern and launches its own ripples (PLAN 48f-3). A wall was tried
+ * The grid is periodic, the plate's square wrapped, and the dish's round
+ * wall is laid on it (faradayWall, PLAN 48f-3, 2026-12-10): the surface
+ * pinned at the rim by an odd image of the inside written past it every
+ * substep, so the step's exact linear part reflects a wave there instead of
+ * swallowing it. The meniscus ripples a real wall launches at the drive's
+ * own frequency are still to come (48f-3b), and the waves' mean flow is
+ * still the square's (48f-3c). Before the wall, a wall was tried
  * (2026-11-28) as a damping outside the dish's rim: it swallowed the waves
  * that reached it where a brim-full dish reflects them, so the pattern grew
  * a quarter slower than the Mathieu rate and rang on after the shake
@@ -75,7 +80,8 @@ export const FARADAY_N = 256;
     drive2: the Second Tone's acceleration (m/s²), its frequency (Hz), the Lifshitz–Petrich
             three-wave coupling g2 (1/(s m)), the two rings' blend w12 (0 with one tone; PLAN 48f-5)
     rings:  k_1 (1/m), k_2 (1/m), the two rings' geometric growth rate √(L₁L₂) (1/s), unused
-    tri:    progressive streaming share μ_p, α_NL (1/(s m²)), strobe sin φ, unused
+    tri:    progressive streaming share μ_p, α_NL (1/(s m²)), strobe sin φ, the rim's radius in cells
+            (the dish's wall, faradayWall; 0 is the wrapped square alone)
 */
 const FP = /* wgsl */ `
 struct FP {
@@ -131,6 +137,83 @@ fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) t: u3
   for (var i = t; i < n; i += 64u) {
     z[idx(l, i, n)] = line[i] * scale;
   }
+}`,
+
+  /*
+    The dish's wall (PLAN 48f-3), between the back transform and everything
+    that reads the amplitude in real space. The owner saw Night Sea's waves
+    as "a cross-hatch over the image" (2026-12-10): a lattice of straight
+    lines laid square to the screen's edges, the same from one side of the
+    round dish to the other. That was the wrapped square, not the water. On
+    a periodic n × n grid the waves the ring may hold are the lattice of
+    whole wavenumbers (m, l) 2π/L, and the pairs along the grid's axes sit
+    on it exactly at every size, so the square that stands is the box's,
+    and nothing pins it to the rim. A real dish's edge does: the contact
+    line holds to the glass (Douady 1990's brim-full cell; Henderson and
+    Miles 1994 measured the pinned line in a circular cylinder), so the
+    surface does not move there, η = 0, and a wave that reaches it comes
+    back turned over rather than leaving. The interior pattern then takes
+    the disc's modes, its orientation is whatever the noise and the wall
+    pick, and the crests near the edge lie along it.
+
+    The tries that failed (2026-11-28, PLAN 48f-3) laid the wall as a
+    sponge or zeroed the field past the rim, and every one swallowed waves
+    (growth 1.11/s against the Mathieu rate's 1.85), because a hard mask on
+    a spectral step throws away the short, fast-turning waves a sharp edge
+    is made of. This one keeps them: past the rim the field is written as
+    the inside's image turned over, Z(r, θ) = −Z(2R − r, θ), so the step's
+    exact linear operator sees, across the wall, the odd mirror that holds
+    η = 0 there by symmetry. For a straight wall that image is exact and
+    the step keeps it, so the overwrite changes nothing and loses nothing;
+    on the curved rim it is right to the wall's curvature over a
+    wavelength (λ/R about a tenth at 30 Hz on the 0.2 m plate).
+
+    Read: z, the amplitude after the back transform. Written: spec, the
+    same field with the outside replaced by the image, still in real space;
+    the next two passes take it forward to the spectrum the advance steps,
+    and faradayHeight reads it before they do. tri.w is the rim's radius in
+    cells; 0 (a lab's control) copies z through untouched. The image's
+    point is read by Catmull-Rom from z, so a sample beside the wall reads
+    the outside as the step left it (nearly the image already), never a
+    cell this pass is writing.
+  */
+  faradayWall: /* wgsl */ `${FP}
+@group(0) @binding(1) var<storage, read> z: array<vec2f>;
+@group(0) @binding(2) var<storage, read_write> spec: array<vec2f>;
+fn at(x: i32, y: i32, n: i32) -> vec2f { return z[wrap(x, y, n)]; }
+fn cr(t: f32) -> vec4f {
+  let t2 = t * t;
+  let t3 = t2 * t;
+  return 0.5 * vec4f(-t3 + 2.0 * t2 - t, 3.0 * t3 - 5.0 * t2 + 2.0, -3.0 * t3 + 4.0 * t2 + t, t3 - t2);
+}
+fn between(p: vec2f, n: i32) -> vec2f {
+  let b = vec2i(floor(p));
+  let f = p - floor(p);
+  let wx = cr(f.x);
+  let wy = cr(f.y);
+  var out = vec2f(0.0);
+  for (var j = 0; j < 4; j++) {
+    let y = b.y + j - 1;
+    out += wy[j] * (wx.x * at(b.x - 1, y, n) + wx.y * at(b.x, y, n) + wx.z * at(b.x + 1, y, n) + wx.w * at(b.x + 2, y, n));
+  }
+  return out;
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = nOf();
+  if (id.x >= n * n) { return; }
+  let R = F.tri.w;
+  let half = 0.5 * f32(n);
+  let p = vec2f(f32(id.x % n), f32(id.x / n)) + 0.5 - half;
+  let r = length(p);
+  if (R <= 0.0 || r < R) {
+    spec[id.x] = z[id.x];
+    return;
+  }
+  // The image across the rim, along the same radius: inside by as much as this cell is out.
+  let back = max(0.0, 2.0 * R - r);
+  let q = p * (back / r) + half - 0.5;
+  spec[id.x] = -between(q, i32(n));
 }`,
 
   /*
