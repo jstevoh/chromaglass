@@ -56,7 +56,8 @@
  *      it): line 4's bubble laid in an oil body on Oil & Water's plate, Oil
  *      Bodies on, whose index makes the optical path's step at the grid's
  *      hole four times the water's. Round every circle on the ring (0.85 to
- *      0.97 of the radius, past half a pixel of its slope since 38h-18) and outside it (half a cell to three cells past
+ *      0.97 of the radius, past what a perfectly round picture varies at the
+ *      same pixels since 38h-18) and outside it (half a cell to three cells past
  *      the rim) the picture varies by no more than RELIEF_LV, and the darkest
  *      of the outer circles is under the liquid four cells out by no more
  *      than HALO_LV; and the control, the relief read off the grid's hole
@@ -233,16 +234,28 @@ const relief = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
   /*
     Since 38h-18 the ring is the meniscus traced, a curve that climbs forty
     levels a pixel in places (half the real gap is 14 px here). Round a
-    circle there a bilinear read between pixel centres is off by up to half
-    a pixel of that slope wherever the circle crosses the raster, whatever
-    the bubble draws: measured 8.0 at 0.95 R where the slope is 21 a pixel,
-    1.5 at 0.87 R where the picture is flat. What is judged is the spread
-    past that half pixel; the raw spread is printed.
+    circle there the raster itself varies the read, whatever the bubble
+    draws: measured 8.0 at 0.95 R, 1.5 at 0.87 R where the picture is flat.
+    So the same circles are read on a perfectly round picture laid at the
+    same pixel centres from this one's own profile (the mean round each
+    circle, a tenth of a pixel apart), and what is judged is the spread
+    past that one's; the raw spread is printed.
   */
+  const lo = 0.8 * R, hi = R + 2, step = 0.1, prof = [];
+  for (let d = lo - 2; d <= hi + 2; d += step) prof.push(circle(d).mean);
+  const profAt = (d) => { const t = Math.min(prof.length - 1.001, Math.max(0, (d - (lo - 2)) / step)); const i = Math.floor(t); return prof[i] * (1 - (t - i)) + prof[i + 1] * (t - i); };
+  const round = new Float32Array(SIZE * SIZE);
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) round[x + y * SIZE] = profAt(Math.hypot(x + 0.5 - cx, y + 0.5 - cy));
+  const lumR = (x, y) => {
+    const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+    const at = (i, j) => round[i + j * SIZE];
+    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  const circleR = (rad) => { let a = Infinity, b = -Infinity; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; const l = lumR(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad); a = Math.min(a, l); b = Math.max(b, l); } return b - a; };
   let ringRaw = 0;
   for (let f = 0.85; f <= 0.971; f += 0.01) {
-    const c = circle(f * R), slope = Math.abs(circle(f * R + 0.5).mean - circle(f * R - 0.5).mean);
-    ringRaw = Math.max(ringRaw, c.spread); ring = Math.max(ring, c.spread - 0.5 * slope);
+    const c = circle(f * R);
+    ringRaw = Math.max(ringRaw, c.spread); ring = Math.max(ring, c.spread - circleR(f * R));
   }
   for (let d = 0.5; d <= 3.001; d += 0.1) { const c = circle(R + d * cell); out = Math.max(out, c.spread); darkest = Math.min(darkest, c.mean); }
   const liquid = circle(R + 4 * cell).mean;
@@ -426,7 +439,7 @@ check(`the control reads the grid's hole inside the rim (least ${insideThen.toFi
 for (const [name, r] of [['the shader', reliefNow], ['the control (the relief read off the grid\'s hole)', reliefThen]]) {
   console.log(`   by a bubble in oil, ${name}: the ring varies ${r.ring.toFixed(1)} levels round a circle, outside the rim ${r.out.toFixed(1)}, the halo ${r.halo.toFixed(1)} under the liquid four cells out (${r.liquid.toFixed(0)})`);
 }
-check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFixed(1)} past half a pixel of its slope, raw ${reliefNow.ringRaw.toFixed(1)}, outside the rim ${reliefNow.out.toFixed(1)} levels round a circle ≤ ${RELIEF_LV}; the halo ${reliefNow.halo.toFixed(1)} ≤ ${HALO_LV})`,
+check(`in oil, no grid in the relief by a bubble (the ring ${reliefNow.ring.toFixed(1)} past a round picture's at the same pixels, raw ${reliefNow.ringRaw.toFixed(1)}, outside the rim ${reliefNow.out.toFixed(1)} levels round a circle ≤ ${RELIEF_LV}; the halo ${reliefNow.halo.toFixed(1)} ≤ ${HALO_LV})`,
   reliefNow.ring <= RELIEF_LV && reliefNow.out <= RELIEF_LV && reliefNow.halo <= HALO_LV);
 check(`the control reads the grid's hole in the relief (worst ${Math.max(reliefThen.ring, reliefThen.out).toFixed(1)} levels > ${RELIEF_CONTROL_LV}, the halo ${reliefThen.halo.toFixed(1)} > ${HALO_CONTROL_LV})`,
   Math.max(reliefThen.ring, reliefThen.out) > RELIEF_CONTROL_LV && reliefThen.halo > HALO_CONTROL_LV);

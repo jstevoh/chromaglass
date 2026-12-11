@@ -114,7 +114,7 @@ const CONTROL = {
   },
 };
 
-const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT }) => {
+const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT, REST_GAP }) => {
   const PER = SIZE * 1.5 * ZOOM; // pixels per plate uv at this zoom (the frame shows 1/1.5 of the plate)
   const pink = [1.2, 0.3, 0.8];
   // A row of bubbles across the middle, left to right, with a gap of GAP px.
@@ -140,6 +140,10 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     const fing = bubs.flatMap((_, i) => [0, 0, ((i + 0.5) / bubs.length) * Math.PI * 2 * 0.999, 0]);
     lab.solver().setBubbles(new Float32Array(list), bubs.length, 0.25, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
+    // The glasses at rest under the row, as line 2's band is placed for (the shader reads the gap there, airHalfGap).
+    const sq = await lab.squeeze();
+    const gapAt = sq ? sq.gap[Math.floor(0.5 * sq.n) * sq.n + Math.floor(0.5 * sq.n)] : NaN;
+    if (!(Math.abs(gapAt - REST_GAP) <= 0.1 * REST_GAP)) throw new Error(`bubblelook: the gap under the row reads ${gapAt}, not the rest gap ${REST_GAP}`);
     const view = { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5 };
     const grab = async (bubbles, macroAmount = 0) => {
       const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround }, { ...view, macroAmount, bubbles }));
@@ -182,7 +186,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     return { rows, offHash: hash(off), closeupHash: hash(closeup) };
   };
   return { dark: await scene(0), lamp: await scene(1) };
-}, { N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT });
+}, { N, SIZE, ZOOM, CELLS, MID_FRAC, BAND_DARK, RHO_UV, BAND_TILT, REST_GAP: DISH.DISH_REST_GAP });
 
 const plain = await openLab();
 let now, then;

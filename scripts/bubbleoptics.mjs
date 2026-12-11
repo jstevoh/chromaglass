@@ -199,13 +199,19 @@ if (!LAW_ONLY) {
     {
       const faint = await run({ ...base, strength: 0.2 }), strong = await run({ ...base, strength: 0.9 });
       const d = diff(faint, strong, c, R - 1);
-      check('8. the dial at 0.2 and at 0.9 draw the same bubble inside its rim', d <= 2, `most a channel differs ${d} (≤ 2)`);
+      // The control: the dial does reach the plate (at 0 no bubble is drawn, the grid's hole shows).
+      const off = await run({ ...base, strength: 0 });
+      const d0 = diff(faint, off, c, R - 1);
+      check('8. the dial at 0.2 and at 0.9 draw the same bubble inside its rim', d <= 2 && d0 > 40, `most a channel differs ${d} (≤ 2); at 0, ${d0} from 0.2 (> 40, the dial reaches the plate)`);
     }
     // 9. The hole never shows.
     {
       const lag = await run({ ...base, lag: 0.75 });
       const d = diff(whole, lag, c, R + 2 * cell);
-      check('9. a hole cut at 0.75 of the radius and at the full one draw the same, inside and across the ramp', d <= 6, `most a channel differs ${d} (≤ 6)`);
+      // The control: the holes themselves differ (the bubbles drawn off, the plate's hole shows).
+      const h1 = await run({ ...base, strength: 0 }), h75 = await run({ ...base, lag: 0.75, strength: 0 });
+      const dh = diff(h1, h75, c, R + 2 * cell);
+      check('9. a hole cut at 0.75 of the radius and at the full one draw the same, inside and across the ramp', d <= 6 && dh > 20, `most a channel differs ${d} (≤ 6); the two holes themselves ${dh} (> 20)`);
     }
     // 10. The profile on the dye-as-light ground.
     {

@@ -347,7 +347,9 @@ try {
     the difference reaches the hole's edge. Where the rim is is held by the
     lines below, to four and two hundredths of the radius against the law.
   */
-  const sized = [m.ball, m.small, m.big].every((b) => b.found >= b.rad - 3);
+  // And no wider than the hole's ramp past it (three texels, bubbleColumn's COLUMN_HOLE), so a skirt or halo drawn past the rim still fails.
+  const cellPx = (b, cells) => b.rad / cells;
+  const sized = [[m.ball, 0.8], [m.small, 2.5], [m.big, 12]].every(([b, cells]) => b.found >= b.rad - 3 && b.found <= b.rad + 3 * cellPx(b, cells) + 3);
   console.log(`     the bubbles found ${m.ball.found.toFixed(1)}, ${m.small.found.toFixed(1)} and ${m.big.found.toFixed(1)} px across their radius, laid ${m.ball.rad.toFixed(1)}, ${m.small.rad.toFixed(1)} and ${m.big.rad.toFixed(1)}`);
   /*
     How dark the band is, as well as where: what the law leaves there (none
@@ -394,7 +396,8 @@ try {
     outward); its brightest pixel in a hundred within six percent of the
     median, and its brightest within ten (the lab plate's grain tops out at
     1.045), so a highlight too small to move a hundredth of the window still
-    shows. And as grey as the plate under it, at the default Iridescence: each
+    shows. Since 38h-18 the plate is an even grey with no grain (measured
+    1.002 and 1.004), so the bars are three and five hundredths. And as grey as the plate under it, at the default Iridescence: each
     pixel's brightest channel within four levels of its dimmest on average,
     more than the same pixels have without the bubble (the lamp ground's own
     warm white is nine levels apart; the bar was four when the ground was grey)
@@ -403,7 +406,7 @@ try {
     beside it, has a dome and a highlight.
   */
   check('and its window is flat: no highlight, no film colour, no dome',
-    Math.abs(m.big.dome - 1) < 0.03 && m.big.glint < 1.06 && m.big.peak < 1.1 && m.big.chroma < m.big.plateChroma + 4,
+    Math.abs(m.big.dome - 1) < 0.03 && m.big.glint < 1.03 && m.big.peak < 1.05 && m.big.chroma < m.big.plateChroma + 4,
     `middle ×${m.big.dome.toFixed(3)} its outer part, brightest in a hundred ×${m.big.glint.toFixed(3)} the median and brightest ×${m.big.peak.toFixed(3)} (the closeup's bubble: ×${m.bigCam.dome.toFixed(2)}, ×${m.bigCam.glint.toFixed(2)}, ×${m.bigCam.peak.toFixed(2)}); chroma ${m.big.chroma.toFixed(1)} a pixel against the plate's ${m.big.plateChroma.toFixed(1)} at Iridescence ${IRID}`);
   /*
     Iridescence asks for soap film. Turned up it must still colour the
