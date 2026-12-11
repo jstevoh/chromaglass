@@ -40,9 +40,9 @@
 //    second, unguarded opening as the control. Under the Mac's film lock, as every
 //    check that draws there is.
 //
-// Why part 3 is not in a CI shard yet: GitHub's macOS runners are macOS 15, whose web
-// engine has no WebGPU, and the app has no packed build to check until step 4 of the
-// plan. Until then it is run by hand on the owner's Mac, and PLAN.md says so.
+// Where part 3 runs: GitHub's macOS 15 runners have no WebGPU in the web engine, so it is
+// run on the owner's Macs (macOS 26). The packed app (13-native-4) has its own check,
+// `node scripts/macpack.mjs --check`, on GitHub's macOS 26 runner in desktop.yml.
 //
 // Not a skip when Swift is missing: a machine without it cannot prove parts 1 and 2,
 // and saying so in red is the only answer that does not read as a pass (as tvswift).

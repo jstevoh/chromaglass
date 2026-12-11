@@ -2,8 +2,9 @@
 
 The show in a Swift app, in place of Electron (PLAN.md §13, **13-native**; asked by the
 owner on 2026-11-28). It is being built beside the Electron app in `desktop/`, which
-keeps shipping until this one does everything it does. Nothing here is released yet:
-today it runs from the repository.
+keeps shipping until this one does everything it does. It runs from the repository
+(a debug build) and, from 13-native-4, ships as a second download, **ChromaGlass Native**
+("Updates and the packed app" below).
 
 ## Why
 
@@ -72,6 +73,20 @@ On a Mac, `npm run raytrace` (under the Mac lock on the owner's) builds `cgray-p
 and holds the finished pictures to the CPU's answers; anywhere else it fails and says
 so, and `npm run raytrace -- --core` is the part that needs no Metal.
 
+## Updates and the packed app (13-native-4)
+
+| Part | File | What it does |
+|---|---|---|
+| The updater's rules | `Sources/ChromaGlassShellCore/UpdateRules.swift` | The Electron app's (desktop/updates.js), for Sparkle: never a restart, a window or a question on its own; nothing fetched while the show is on a projector or live, looked at again ten minutes later; one notification a version, none over a projector; a version found stays found offline; Install Updates Automatically off fetches nothing until a click; Restart to Update mid-show asks first; the assistant is refused, never the room asked. Foundation only, so `npm run macshell -- --core` drives it on Linux (`cgshell-probe updates`, scripts/macshell-updates.mjs) |
+| Sparkle | `Sources/ChromaGlassNative/Updater.swift` | Sparkle 2 under those rules: `checkForUpdateInformation` when nothing may be fetched, `checkForUpdatesInBackground` with silent downloads when it may, Sparkle's own window only after a click and only when macOS needs a password to replace the app. Sparkle's scheduler is off; the rules' clock is the only one. The ChromaGlass menu's two items, the bridge's `updates` (state, act, setAuto, onChange on "update") and quiet (provisional) notifications. Linked only into the packed app (`canImport(Sparkle)`), so the package keeps no dependencies |
+| The packer | `scripts/macpack.mjs` | "ChromaGlass Native.app" (bundle id `art.chromaglass.native`, beside the Electron app's): the release build, Sparkle without its XPC services, Node (pinned, checksum checked, hardened runtime with only V8's two entitlements: `packaging/node.entitlements`), the server (the Electron build's own file list), the site, the stream's client; signed inside-out, notarized, a .dmg, the .zip Sparkle installs and the EdDSA-signed appcast. `--check` holds each of those to the packed app and opens it to see it serve its own site |
+| The release | `.github/workflows/desktop.yml` (`native`, `native-release`) | On GitHub's macOS 26 runner. "Publish ChromaGlass Native" on main: `native-v<version>`, never GitHub's "latest" (the Electron app's updater and the site read that one), and the appcast and the .dmg re-uploaded to the fixed `native-feed` release, which installed copies read |
+
+The feed's public key is `packaging/sparkle-public-key.txt`; its private half is the
+`SPARKLE_ED_PRIVATE_KEY` secret of the `mac-signing` environment and the owner's Mac's
+keychain. Not yet: signed deltas (13-native-4c), the assistant's update door in this app
+(13-native-4b).
+
 ## The bridge is one contract with two hosts
 
 `src/` talks to a Mac app only through `window.__CHROMAGLASS_NATIVE__` and must never
@@ -80,7 +95,6 @@ ask which host made it. `npm run macshell` runs `desktop/preload.cjs` and
 other lacks, or that differs in kind. A PR that adds a member to one adds it to the
 other, or lists it in the check's `OWED` with the step that brings it. Owed today:
 
-- `updates`: 13-native-4
 - `ndi` (NDI Out): 13.3-7
 
 The whole list of what the Electron download has and this app owes, bridge or not, is
