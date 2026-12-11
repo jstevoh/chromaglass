@@ -198,6 +198,17 @@ is in the project's files).
   against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
   should push nothing; Classic is back at 0.25 until both are found, and the fix runs
   heldpress at 0.4 flat as well.
+  *Found 2026-12-11 (review of #1459, CHANGES):* on Classic's glass at a 0.6 dome and
+  platePressure 0.25 (main + 38w-19a, SwiftShader) the far plate reads 8.41e-4, and in the held
+  window the squeeze source `12μ ḣ/h³` is non-zero on exactly two cells of the 256² squeeze grid,
+  both on the press's rim (gaps 0.018 and 0.020, half the rest), each closing at a constant
+  −0.047 a second after 240 held steps, while the film under the press sits on the floor at rate
+  0. A film under Stefan's law slows as it thins, so those two cells are the fault. Opening the
+  squeeze solve's wall (p = 0 at the edge instead of Neumann) changed nothing (8.38e-4).
+  #1459's fix, mobility weighted by `h/rest·cover`, was turned down: it makes every domed look's
+  film flow as if flat, though `−(h²/12μ)∇p` with the real gap, and the vorticity
+  `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
+  and keeps `h²`.
   - ~~**38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
     session, on main.**~~ **shipped (this PR)**: Mac Metal already passed `12/12`
     (`vortex alone 1.000 to 1.000`), while SwiftShader (`google swiftshader`) reproduced
