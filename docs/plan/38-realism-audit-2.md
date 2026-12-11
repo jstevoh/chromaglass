@@ -198,13 +198,24 @@ is in the project's files).
   against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
   should push nothing; Classic is back at 0.25 until both are found, and the fix runs
   heldpress at 0.4 flat as well.
-  - **38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
-    session, on main.** `npm run heldpress` at d4eda2c on a cloud machine: 11 of 12, the
-    red line "control: a turning is seen when there is one", vortex alone 0.016 to 1.000
-    where it asks over 0.9 at every circle (press + 2% vortex reads 0.0200 on both gaps,
-    which passes). The same on a branch that only moved the step loop, so it is main's or
-    the machine's. It is a Mac `plate` check, so a pull request never runs it; find whether
-    the Mac reads the same, and if not what the cloud's solver path does to a lone vortex. (S)
+  - ~~**38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
+    session, on main.**~~ **shipped (this PR)**: Mac Metal already passed `12/12`
+    (`vortex alone 1.000 to 1.000`), while SwiftShader (`google swiftshader`) reproduced
+    `0.0161` at `0.9` of the palm (`vortex alone 0.0150` after 1 step, `0.0161` after 6,
+    and `0.9674` with `nu: 0`). Cause: `storeRound_rgba16float` in
+    `src/gpu/wgsl/fluid/pressure.ts` called `quantizeToF16(v)` without handling the
+    subnormal range (`|v| < 6.103515625e-5 = 2^-14`), where SwiftShader flushes
+    subnormals to `0` and `r + sign(e) * ulp` turned every subnormal velocity (`1e-5` at
+    `0.9` of the palm) into `2^-24` (`5.96e-8`) on every viscosity `jacobi` pass. Added
+    a subnormal branch `round(v * 16777216.0) * (1.0 / 16777216.0)` for
+    `|v| < 6.103515625e-5`; SwiftShader now reads `0.999944` to `0.999992` (`0.999992`
+    at `0.9`) and Mac Metal stays `12/12` (`1.000 to 1.000`).
+  - **38w-19b. Found along the way (38w-19a): `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`
+    has the same subnormal `quantizeToF16` assumption.** `nearestHalf` (`heatPack`) calls
+    `quantizeToF16(t)` and `max(abs(r), 6.1e-5)` without a `|t| < 6.103515625e-5` branch,
+    so SwiftShader flushing subnormals to `0` turns any subnormal temperature into
+    `±2^-24` (`5.96e-8`). Give it the same `round(t * 16777216.0) * (1.0 / 16777216.0)`
+    subnormal path as `storeRound_rgba16float`. (S)
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
