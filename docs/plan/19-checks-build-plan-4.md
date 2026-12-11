@@ -501,3 +501,30 @@ What keeps it there is 19ap-1.
   records of their own like `applySplats`), not a wider list in the check. **e** (owed, no id
   before) lab13 `bubbleround` worst 15.6 > 15 (the halo 22.6 < 25) and Mac fifth `grating`
   worst channel 88.7% against < 75%: red with no item.
+- **19ak-49. Main's device-lost reds from the bubble PRs (#1435, #1436)** (plan run 12-10
+  10:17 PM; deploy runs 48697391335 on 615c5f5 and 48722273127 on 438c17e). ~~**a**~~ lab9
+  `framegroups` and `glint`, lab `framereads` (its owed lines) and lab22/lab23 `leandisplay`:
+  "device lost A valid external Instance reference no longer exists", green at 4bbfa77. Cause:
+  SwiftShader can no longer build the whole display. Its GPU process exits 11; under gdb its
+  draw threads call a null routine (the pixel program it failed to build). Not one function:
+  with #1435's traced bubble taken out piece by piece, dropping any one of bubbleLight's body,
+  airHalfGap's extra viewAt or projectorFilm still crashed, and only all three together passed;
+  halving lightThrough's spectral copies (forty fewer six-band spectra, ~8k of ~255k inlined
+  tokens) did not help. The view decode did: viewTexel returned a private `array<f32, 9>` per
+  texel and viewAt mixed them in a counted loop, in two dozen inlined places; now two vec4s and
+  the film, mixed as vectors, the same arithmetic. Shipped: whole display builds (Classic 128,
+  ~22 s), with room for one more traced-bubble-sized block on top (tried); framegroups 9/9, glint
+  29/29, framereads 30/30, leandisplay both shares (see the PR). Lesson with 47z-1f: the whole
+  display sits near SwiftShader's line, so a display change is tried with
+  `lab.render(160, look('classic').settings, { wholeDisplay: true })` before pushing.
+  **b** (the owner's card, 12-11) `projectors` line 6, cloud and Mac alike: "middle over the
+  wall 0.999 at B, 0.913 at A ... mean 2.43 at A and 0.00 at B". The traced bubble (38h-18) no
+  longer darkens B's light: with the crossfade at B, A's lamp is out and B's beam never crosses
+  the front plate, so the bubble is not on the wall. The old dark band multiplied the finished
+  wall, B's light included, which is how the line's "drawn as at A" clause passed. Physically
+  the new picture is right; the clause is the bar. **c** (found) Air shards `tools`, `open`,
+  `fifth`, `plate` red three runs running on "after 600s something on the owner's Mac still
+  listens on a harness's port": node pid 51391 on [::1]:14178, which is `qa.mjs`'s 4178 in the
+  owner-mac block (HARNESS_PORT_SHIFT 10000): a qa server left up by an earlier job on that
+  runner (cancelled or timed out before its cleanup). Owed: kill it on the Air (one `kill` of
+  that pid), and qa.mjs to close its server on SIGTERM so a cancelled job leaves nothing behind.

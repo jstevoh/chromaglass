@@ -44,13 +44,24 @@ export const VIEW = /* wgsl */ `
   scale) and the film in eight each: see packView in wgsl/fluid.ts.
 */
 struct View { phase: f32, oil: f32, acid: f32, soap: f32, bz: f32, pr: f32, gap: f32, bzu: f32, film: f32 };
-fn viewTexel(p: vec2i) -> array<f32, 9> {
+/*
+  One texel decoded into two vec4s and the film, and the four mixed as
+  vectors: the same mix on the same nine numbers as the array and loop it
+  replaced, component for component. The array was a private array<f32, 9>
+  per texel indexed by a loop counter, which the software GPU the lab and CI
+  draw on (SwiftShader) builds as memory addressed per lane, in every one of
+  the two dozen places viewAt is inlined into the whole display; after #1435's
+  traced bubble (38h-18) the whole display grew past what SwiftShader can
+  build and every check drawing it lost its device (PLAN 19ak-49).
+*/
+struct ViewTexel { lo: vec4f, hi: vec4f, film: f32 };
+fn viewTexel(p: vec2i) -> ViewTexel {
   let d = vec2i(textureDimensions(view0)) - 1;
   let q = textureLoad(view0, clamp(p, vec2i(0), d), 0);
   let a = unpack2x16unorm(q.x); let b = unpack2x16unorm(q.y);
   let c = unpack2x16unorm(q.z); let e = unpack2x16unorm(q.w);
   let u = f32((q.w >> 16u) & 255u) / 255.0;
-  return array<f32, 9>(a.x, a.y, b.x, b.y, c.x, c.y, e.x, u * u, f32(q.w >> 24u) / 255.0);
+  return ViewTexel(vec4f(a, b), vec4f(c, e.x, u * u), f32(q.w >> 24u) / 255.0);
 }
 fn viewAt(uv: vec2f) -> View {
   let n = vec2f(textureDimensions(view0));
@@ -59,9 +70,10 @@ fn viewAt(uv: vec2f) -> View {
   let f = q - floor(q);
   let t00 = viewTexel(i); let t10 = viewTexel(i + vec2i(1, 0));
   let t01 = viewTexel(i + vec2i(0, 1)); let t11 = viewTexel(i + vec2i(1, 1));
-  var o = array<f32, 9>();
-  for (var k = 0; k < 9; k++) { o[k] = mix(mix(t00[k], t10[k], f.x), mix(t01[k], t11[k], f.x), f.y); }
-  return View(o[0] * ${PHASE_VIEW_TOP}.0, o[1], o[2] * 2.0 - 1.0, o[3], o[4], o[5] * 4.0, o[6] * 0.06, o[7], o[8]);
+  let lo = mix(mix(t00.lo, t10.lo, f.x), mix(t01.lo, t11.lo, f.x), f.y);
+  let hi = mix(mix(t00.hi, t10.hi, f.x), mix(t01.hi, t11.hi, f.x), f.y);
+  let film = mix(mix(t00.film, t10.film, f.x), mix(t01.film, t11.film, f.x), f.y);
+  return View(lo.x * ${PHASE_VIEW_TOP}.0, lo.y, lo.z * 2.0 - 1.0, lo.w, hi.x, hi.y * 4.0, hi.z * 0.06, hi.w, film);
 }
 ${INTERFACE_WGSL}
 
