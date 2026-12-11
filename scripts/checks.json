@@ -5342,14 +5342,16 @@
       "name": "Cyberpunk Neon's neons stay apart",
       "shard": "open",
       "run": "npm run neonmix",
-      "timeout": 10,
+      "timeout": 18,
       "why": [
-        "PLAN 34a-9i (scripts/neonmix.mjs): silent, the spread of the dye's hue",
-        "across the dish keeps 80% over a minute in the app on Metal; the old",
-        "recipe (the stirring stick at 0.5, Centre Gravity 0.5, Buoyancy 0.8)",
-        "must fall under half, as the control; and the plate's dye must be",
-        "rearranged 1.5x as much as the plate frozen (Advection 0). Needs the",
-        "app's GPU solver: a Mac shard, three runs of about 70 s."
+        "PLAN 34a-9i, 34a-9i-2 (scripts/neonmix.mjs): silent, the spread of the",
+        "dye's hue across the dish keeps 80% over a minute in the app on Metal,",
+        "on Cyberpunk Neon and the five looks that mixed the same way (Acid Trip,",
+        "Macro Bead, Stardust Collapse, Fractal Dream, Aurora Borealis); the old",
+        "recipes of Cyberpunk Neon and Acid Trip must fall under half, as the",
+        "controls; and every plate's dye must be rearranged 1.5x as much as the",
+        "plate frozen (Advection 0). Needs the app's GPU solver: a Mac shard,",
+        "nine runs of about 70 s."
       ]
     },
     {

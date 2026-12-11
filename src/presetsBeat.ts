@@ -181,9 +181,18 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     found yet (34a-9i-5).
   */
   'acid-trip': { drop: [MIDS_STIR] },
-  'macro-bead': { drop: [MIDS_STIR], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR], add: [KICK_STIR] },
-  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR], add: [KICK_STIR] },
+  /*
+    Each keeps three answers to the drums (`npm run soundpatch` 2), so the
+    stir on a hit takes the place of one: on Stardust Collapse and Fractal
+    Dream it is their Vorticity Confinement on the same drum, a swirl the
+    solver adds back by hand where the flow already curls, traded for a real
+    stir of the water; on Macro Bead its one answer that is not on a drum
+    (the tonal mids on Oil Tension), so its kick's cells and snare's lacing
+    stay.
+  */
+  'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
+  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
 };
 
 /** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the looks here their dials. */

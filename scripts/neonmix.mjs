@@ -90,13 +90,13 @@ const COVER = 0.5;
   what each was and why): the motors each now ships with, what it kept as it
   shipped before (the survey, %), and the share of the dish its dye covers,
   under COVER on the sparser plates (the survey's runs of the fix: Acid Trip
-  86% → 53%, Stardust Collapse 25% → 30%, Fractal Dream 44% → 48%, Aurora
+  86% → 53% and 78% → 48%, Stardust Collapse 25% → 30%, Fractal Dream 44% → 48%, Aurora
   Borealis 58%, Macro Bead 68% → 70%), each bar under the least it read.
   Acid Trip's old recipe runs too, a second control on a plate of four
   colours under a gel rather than Cyberpunk's five neons.
 */
 const LOOKS = [
-  { id: 'acid-trip', ships: { turbulenceScale: 0, centerGravity: 0, buoyancy: 0 }, old: { turbulenceScale: 0.8, centerGravity: 0.2, buoyancy: 0.6 }, was: 9, cover: 0.4 },
+  { id: 'acid-trip', ships: { turbulenceScale: 0, centerGravity: 0, buoyancy: 0 }, old: { turbulenceScale: 0.8, centerGravity: 0.2, buoyancy: 0.6 }, was: 9, cover: 0.35 },
   { id: 'macro-bead', ships: { turbulenceScale: 0 }, was: 23, cover: 0.5 },
   { id: 'stardust-collapse', ships: { turbulenceScale: 0, centerGravity: 0.1, buoyancy: 0 }, was: 39, cover: 0.2 },
   { id: 'fractal-dream', ships: { turbulenceScale: 0, plateUpright: 0 }, was: 44, cover: 0.35 },
