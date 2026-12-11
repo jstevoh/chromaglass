@@ -129,16 +129,7 @@ phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied
   *Measure:* each type's numbers printed against its source; the prism's copy offset
   within 2 % of δ at the type's apex angle and index, and red-to-blue offsets in the ratio
   its V predicts.
-- **31f-3. Camera Lens Types.** On the Photograph style and the closeup:
-  **Macro 1:1** (depth of field from the macro law, total DoF ≈ 2·N·c·(1 + m)/m² at
-  magnification m, so a dome's top and its foot cannot both be sharp); **Petzval
-  swirl** (a portrait Petzval's field curvature and cat's-eye vignetting, which swirls the
-  out-of-focus discs toward the frame's edge); **Anamorphic 2×** (an oval pupil, so blur
-  discs are ovals squeezed 2:1, and the frame desqueezed); **Tilt-shift** (the focal
-  plane tilted by the Scheimpflug rule, so a band across the plate is sharp).
-  *Measure:* in the lab, the macro type's sharp band against the DoF law within 10 %; the
-  anamorphic disc's aspect 2.0 ± 0.1; the tilt-shift's sharp band where Scheimpflug puts
-  it; the swirl's discs elongated tangentially, more with distance from the centre.
+- ~~**31f-3. Camera Lens Types.**~~ **shipped (this PR)**: `src/lib/lens.ts` adds `CAMERA_LENS_SPECS` (`macro_1_1`, `petzval_swirl`, `anamorphic_2x`, `tilt_shift`), `effectiveMagnification`, `macroTotalDofMm`, `catseyePupilBounds`, `petzvalCocRadiusPx`, `scheimpflugFocusZMm`, `scheimpflugCocRadiusPx`, and updates `lensToCameraUniforms`; `src/gpu/wgsl/cameraFields.ts`, `src/gpu/camera.ts`, and `src/gpu/wgsl/camera.ts` implement Macro 1:1 depth of field (`total DoF = 2*N*c*(1+m)/m^2`), Petzval field curvature plus tangential cat's-eye pupil clipping (`(abs(u_r)+s)^2 + u_t^2 <= 1`), Anamorphic 2× oval pupil & sensor-space desqueeze, and the Scheimpflug tilted focal plane (`1/d_i + 1/d_o = 1/f`). (Check owed: permanent `npm run` check for Macro 1:1 DoF band within 10%, Anamorphic 2× disc aspect 2.0 ± 0.1 and desqueezed 1:1 framing, Scheimpflug sharp band placement, and Petzval tangential elongation increasing from centre.)
 - **31f-4. Lens Type on the desks and the phone.** The picker and its dials (f-number,
   distortion, dispersion, the prism's turn) on the Design desk's Lens section and the
   Perform desk, in the phone's remote, MIDI-learnable, and saved in presets; absent from

@@ -39,7 +39,14 @@ import {
   focusBoxPx,
 } from './projectorFocus';
 
-export type LensTypeId = 'classic' | 'standard';
+export type CameraLensTypeId =
+  | 'classic'
+  | 'standard'
+  | 'macro_1_1'
+  | 'petzval_swirl'
+  | 'anamorphic_2x'
+  | 'tilt_shift';
+export type LensTypeId = CameraLensTypeId;
 export type LensMapping = 'rectilinear' | 'equidistant';
 
 /** Maximum physical height encoded in `aux.z` when the physical camera path runs, mm (4 mm max squeeze gap). */
@@ -54,6 +61,8 @@ export interface LensSpec {
   label: string;
   /** True only for `'classic'` so default renders match legacy shader arithmetic bit for bit. */
   legacy: boolean;
+  /** Published datasheet or lens-design reference cited for these optical numbers. */
+  source?: string;
   /** Focal length, millimetres (camera: 50 mm; overhead head: 320 mm). */
   focalLengthMm: number;
   /** Sensor or stage width across the frame's long side, millimetres (36 mm full-frame sensor). */
@@ -81,12 +90,114 @@ export interface LensSpec {
   petzvalRadiusMm: number;
   /** Overhead projector pupil dimensions [long, short] in millimetres (for 31a focus blur). */
   pupilMm: readonly [number, number];
+  /** Minimum optical reproduction ratio m (e.g. 1.0 for a 1:1 macro lens). */
+  minMagnification?: number;
+  /** Lens-plane tilt angle for Scheimpflug focus plane, degrees (0 = parallel to sensor). */
+  tiltDeg?: number;
+  /** Azimuth in degrees of the tilt direction vector in screen space (90 = horizontal sharp band). */
+  tiltAxisDeg?: number;
 }
 
 const SENSOR_MM = SENSOR_METRES * 1000;
 const PROJECTOR_CLASSIC_PUPIL_MM: readonly [number, number] = [PUPIL_LONG_M * 1000, PUPIL_SHORT_M * 1000];
 
-/** Built-in lens specifications. `'classic'` preserves legacy pixels; `'standard'` is a 50 mm f/2.8 lens. */
+/** Camera lens specifications (PLAN 31f-3), each from a cited datasheet or lens-design reference. */
+export const CAMERA_LENS_SPECS: Record<Exclude<CameraLensTypeId, 'classic' | 'standard'>, LensSpec> = {
+  macro_1_1: {
+    id: 'macro_1_1',
+    label: 'Macro 1:1',
+    legacy: false,
+    source: 'Canon EF 100mm f/2.8L Macro IS USM / Nikon 105mm f/2.8G class (f = 100 mm, f/2.8, 1:1 magnification m = 1.0, DoF = 2*N*c*(1+m)/m^2)',
+    focalLengthMm: 100,
+    sensorWidthMm: SENSOR_MM,
+    fNumber: 2.8,
+    mapping: 'rectilinear',
+    k1: 0,
+    k2: 0,
+    pupilVignette: 0.15,
+    cos4Power: 4,
+    abbeV: 64.17,
+    dispersionScale: 0.2,
+    bladeCount: 9,
+    anamorphicSqueeze: 1,
+    petzvalRadiusMm: 0,
+    pupilMm: PROJECTOR_CLASSIC_PUPIL_MM,
+    minMagnification: 1.0,
+    tiltDeg: 0,
+    tiltAxisDeg: 90,
+  },
+  petzval_swirl: {
+    id: 'petzval_swirl',
+    label: 'Petzval swirl',
+    legacy: false,
+    source: 'Joseph Petzval 1840 portrait doublet / Lomography Petzval 85mm f/2.2 class (f = 85 mm, f/2.2, inward Petzval |R_P| = 110 mm, barrel cat-eye s = 0.68)',
+    focalLengthMm: 85,
+    sensorWidthMm: SENSOR_MM,
+    fNumber: 2.2,
+    mapping: 'rectilinear',
+    k1: -0.02,
+    k2: 0,
+    pupilVignette: 0.68,
+    cos4Power: 4,
+    abbeV: 52,
+    dispersionScale: 0.45,
+    bladeCount: 0,
+    anamorphicSqueeze: 1,
+    petzvalRadiusMm: 110,
+    pupilMm: PROJECTOR_CLASSIC_PUPIL_MM,
+    minMagnification: 0,
+    tiltDeg: 0,
+    tiltAxisDeg: 90,
+  },
+  anamorphic_2x: {
+    id: 'anamorphic_2x',
+    label: 'Anamorphic 2×',
+    legacy: false,
+    source: 'Cooke Anamorphic/i 50mm T2.3 / Panavision C-Series 50mm 2x class (f = 50 mm, f/2.3, 2.0x horizontal squeeze & desqueeze, 2:1 oval pupil)',
+    focalLengthMm: 50,
+    sensorWidthMm: SENSOR_MM,
+    fNumber: 2.3,
+    mapping: 'rectilinear',
+    k1: -0.06,
+    k2: 0,
+    pupilVignette: 0.08,
+    cos4Power: 4,
+    abbeV: 50,
+    dispersionScale: 0.35,
+    bladeCount: 0,
+    anamorphicSqueeze: 2.0,
+    petzvalRadiusMm: 0,
+    pupilMm: PROJECTOR_CLASSIC_PUPIL_MM,
+    minMagnification: 0,
+    tiltDeg: 0,
+    tiltAxisDeg: 90,
+  },
+  tilt_shift: {
+    id: 'tilt_shift',
+    label: 'Tilt-shift',
+    legacy: false,
+    source: 'Canon TS-E 45mm f/2.8 / Nikon PC-E 45mm f/2.8D class (f = 45 mm, f/2.8, Scheimpflug lens tilt alpha = 6 deg along 90 deg vertical axis)',
+    focalLengthMm: 45,
+    sensorWidthMm: SENSOR_MM,
+    fNumber: 2.8,
+    mapping: 'rectilinear',
+    k1: 0,
+    k2: 0,
+    pupilVignette: 0.2,
+    cos4Power: 4,
+    abbeV: 56,
+    dispersionScale: 0.25,
+    bladeCount: 8,
+    anamorphicSqueeze: 1,
+    petzvalRadiusMm: 0,
+    pupilMm: PROJECTOR_CLASSIC_PUPIL_MM,
+    minMagnification: 0,
+    tiltDeg: 6,
+    tiltAxisDeg: 90,
+  },
+};
+
+/** Built-in lens specifications. `'classic'` preserves legacy pixels; `'standard'` is a 50 mm f/2.8 lens; camera lens types follow PLAN 31f-3. */
 export const LENS_SPECS: Record<LensTypeId, LensSpec> = {
   classic: {
     id: 'classic',
@@ -126,6 +237,10 @@ export const LENS_SPECS: Record<LensTypeId, LensSpec> = {
     petzvalRadiusMm: 0,
     pupilMm: PROJECTOR_CLASSIC_PUPIL_MM,
   },
+  macro_1_1: CAMERA_LENS_SPECS.macro_1_1,
+  petzval_swirl: CAMERA_LENS_SPECS.petzval_swirl,
+  anamorphic_2x: CAMERA_LENS_SPECS.anamorphic_2x,
+  tilt_shift: CAMERA_LENS_SPECS.tilt_shift,
 };
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -203,8 +318,9 @@ export function brownConradyUv(
   const aspect = width / Math.max(1, height);
   const sensorMmPerRad = spec.sensorWidthMm / Math.max(aspect, 1);
   const f = Math.max(1, spec.focalLengthMm);
+  const sq = Math.max(0.5, fin(spec.anamorphicSqueeze, 1));
   const radU = [(u - 0.5) * aspect, v - 0.5];
-  const xu = (radU[0] * sensorMmPerRad) / f;
+  const xu = (radU[0] * sensorMmPerRad) / (f * sq);
   const yu = (radU[1] * sensorMmPerRad) / f;
   const ru = Math.hypot(xu, yu);
   let px = xu;
@@ -216,7 +332,7 @@ export function brownConradyUv(
     py *= s;
   }
   const [xd, yd] = brownConradyMap(px, py, spec.k1 * distortionScale, spec.k2 * distortionScale);
-  const radD = [(xd * f) / sensorMmPerRad, (yd * f) / sensorMmPerRad];
+  const radD = [(xd * sq * f) / sensorMmPerRad, (yd * f) / sensorMmPerRad];
   return [radD[0] / aspect + 0.5, radD[1] + 0.5];
 }
 
@@ -228,6 +344,15 @@ export function pupilOverlap(s: number): number {
   if (s <= 0) return 1;
   if (s >= 1) return 0;
   return (2 / Math.PI) * (Math.acos(s) - s * Math.sqrt(1 - s * s));
+}
+
+/**
+ * Bounding radial and tangential half-axes `[aRadial, aTangential]` of the cat's-eye
+ * pupil lune `(abs(u_r) + s)^2 + u_t^2 <= 1` at normalized pupil offset `s`.
+ */
+export function catseyePupilBounds(s: number): [number, number] {
+  const sc = clamp01(fin(s, 0));
+  return [1 - sc, Math.sqrt(Math.max(0, 1 - sc * sc))];
 }
 
 /**
@@ -247,22 +372,39 @@ export function relativeIllumination(
   const aspect = width / Math.max(1, height);
   const sensorMmPerRad = spec.sensorWidthMm / Math.max(aspect, 1);
   const f = Math.max(1, spec.focalLengthMm);
+  const sq = Math.max(0.5, fin(spec.anamorphicSqueeze, 1));
   const rad = [(u - 0.5) * aspect, v - 0.5];
-  const xd = (rad[0] * sensorMmPerRad) / f;
+  const xd = (rad[0] * sensorMmPerRad) / (f * sq);
   const yd = (rad[1] * sensorMmPerRad) / f;
   const [xu, yu] = brownConradyInvert(xd, yd, spec.k1 * distortionScale, spec.k2 * distortionScale);
   const rUndist = Math.hypot(xu, yu);
   const theta = spec.mapping === 'equidistant' ? Math.min(rUndist, 1.56) : Math.atan(rUndist);
   const cosTerm = spec.cos4Power > 0 ? Math.pow(Math.max(0, Math.cos(theta)), spec.cos4Power) : 1;
-  const rEdge = (Math.hypot(0.5 * aspect, 0.5) * sensorMmPerRad) / f;
+  const rEdge = (Math.hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
   const sPupil = spec.pupilVignette * vignetteScale * (rUndist / Math.max(1e-5, rEdge));
   return cosTerm * pupilOverlap(sPupil);
+}
+
+/** Effective optical magnification `m` for a lens spec and closeup `zoom` (respecting `minMagnification`). */
+export function effectiveMagnification(
+  spec: Pick<LensSpec, 'sensorWidthMm' | 'minMagnification'>,
+  zoom = 1,
+): number {
+  const z = Math.max(1, fin(zoom, 1));
+  const frameM = ((spec.sensorWidthMm * 1e-3) * 1.5 * z) / DISH_METRES;
+  return Math.max(Math.max(0, fin(spec.minMagnification, 0)), frameM);
+}
+
+/** Macro depth-of-field law: total sharp band in millimetres `2 * N * c * (1 + m) / m^2`. */
+export function macroTotalDofMm(fNumber: number, magnification: number, cocMm = 0.03): number {
+  const m = Math.max(1e-4, fin(magnification, 1));
+  return (2 * Math.max(0.5, fin(fNumber, 2.8)) * Math.max(0, cocMm) * (1 + m)) / (m * m);
 }
 
 /**
  * Thin-lens circle-of-confusion radius in screen pixels for a point at real height
  * `zMm` when focused at `focusMm`, at f-number `fNumber` and closeup zoom `zoom`.
- * Matches `lib/glint.ts` `defocusRadiusPx` (object-side CoC converted by pixels/m).
+ * Matches `lib/glint.ts` `defocusRadiusPx` when `minMagnification = 0`.
  */
 export function thinLensCocRadiusPx(
   zMm: number,
@@ -271,13 +413,81 @@ export function thinLensCocRadiusPx(
   zoom: number,
   maxRes: number,
   sensorWidthMm = SENSOR_MM,
+  minMagnification = 0,
 ): number {
-  const z = Math.max(1, fin(zoom, 1));
-  const m = ((sensorWidthMm * 1e-3) * 1.5 * z) / DISH_METRES;
-  const dzMetres = Math.abs(zMm - focusMm) * 1e-3;
-  const pxPerMetre = (1.5 * maxRes * z) / DISH_METRES;
-  const diameterMetres = (dzMetres * m) / (Math.max(0.5, fNumber) * (1 + m));
-  return 0.5 * diameterMetres * pxPerMetre;
+  const m = effectiveMagnification({ sensorWidthMm, minMagnification }, zoom);
+  const dzMm = Math.abs(zMm - focusMm);
+  const cocSensorMm = (dzMm * m * m) / (Math.max(0.5, fNumber) * (1 + m));
+  return 0.5 * cocSensorMm * (maxRes / Math.max(1, sensorWidthMm));
+}
+
+/**
+ * Petzval field curvature circle-of-confusion radius in screen pixels at image
+ * radius `rImgMm` on the sensor (inward focal sag `r^2 / (2 * R_P)`).
+ */
+export function petzvalCocRadiusPx(
+  rImgMm: number,
+  fNumber: number,
+  magnification: number,
+  petzvalRadiusMm: number,
+  maxRes: number,
+  sensorWidthMm = SENSOR_MM,
+): number {
+  if (!(petzvalRadiusMm > 0)) return 0;
+  const m = Math.max(1e-4, magnification);
+  const cocSensorMm = (rImgMm * rImgMm) / (2 * Math.max(0.5, fNumber) * (1 + m) * petzvalRadiusMm);
+  return 0.5 * cocSensorMm * (maxRes / Math.max(1, sensorWidthMm));
+}
+
+/**
+ * Scheimpflug focal height `zMm` (mm above the bottom glass) as a function of
+ * sensor coordinate `xImgMm` along the tilt direction, where `1/d_i + 1/d_o = 1/f`.
+ */
+export function scheimpflugFocusZMm(
+  xImgMm: number,
+  focusMm: number,
+  focalLengthMm: number,
+  magnification: number,
+  tiltDeg: number,
+): number {
+  const f = Math.max(1, focalLengthMm);
+  const m = Math.max(1e-4, magnification);
+  const alpha = (fin(tiltDeg, 0) * Math.PI) / 180;
+  if (Math.abs(alpha) < 1e-6) return focusMm;
+  const cosT = Math.cos(alpha);
+  const sinT = Math.sin(alpha);
+  const si = f * (1 + m);
+  const so = f * (1 + 1 / m);
+  const di = Math.max(f * 1.001, si + xImgMm * sinT);
+  const doSharp = (f * di) / (di - f);
+  return focusMm + so - (doSharp - (xImgMm / m) * sinT);
+}
+
+/**
+ * Thin-lens Scheimpflug circle-of-confusion radius in screen pixels at sensor
+ * coordinate `xImgMm` and surface height `zMm`.
+ */
+export function scheimpflugCocRadiusPx(
+  xImgMm: number,
+  zMm: number,
+  focusMm: number,
+  focalLengthMm: number,
+  fNumber: number,
+  magnification: number,
+  tiltDeg: number,
+  maxRes: number,
+  sensorWidthMm = SENSOR_MM,
+): number {
+  const f = Math.max(1, focalLengthMm);
+  const m = Math.max(1e-4, magnification);
+  const alpha = (fin(tiltDeg, 0) * Math.PI) / 180;
+  const sinT = Math.sin(alpha);
+  const si = f * (1 + m);
+  const so = f * (1 + 1 / m);
+  const di = Math.max(f * 1.001, si + xImgMm * sinT);
+  const doDist = Math.max(1, (xImgMm / m) * sinT + (so - (zMm - focusMm)));
+  const cocSensorMm = 0.5 * (f / Math.max(0.5, fNumber)) * di * Math.abs(1 / di + 1 / doDist - 1 / f);
+  return cocSensorMm * (maxRes / Math.max(1, sensorWidthMm));
 }
 
 /**
@@ -306,6 +516,8 @@ export interface CameraLensInput {
   distortion?: number;
   vignette?: number;
   zoom?: number;
+  tiltDeg?: number;
+  tiltAxisDeg?: number;
 }
 
 /** Resolved uniforms written into `CAMERA_LAYOUT` by `gpu/camera.ts`. */
@@ -336,6 +548,15 @@ export interface CameraLensUniforms {
   cos4Power: number;
   sensorEdgeTan: number;
   anamorphicSqueeze: number;
+  petzvalScale: number;
+  tiltRad: number;
+  tiltDir: [number, number];
+  scheimpflugSi: number;
+  scheimpflugSo: number;
+  scheimpflugM: number;
+  scheimpflugStop: number;
+  /** Effective optical magnification `m` (informational for checks and readouts). */
+  magnification: number;
   /** Effective f-number used (informational for checks and readouts). */
   fNumber: number;
 }
@@ -378,6 +599,14 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       cos4Power: 0,
       sensorEdgeTan: 1,
       anamorphicSqueeze: 1,
+      petzvalScale: 0,
+      tiltRad: 0,
+      tiltDir: [0, 1],
+      scheimpflugSi: spec.focalLengthMm,
+      scheimpflugSo: spec.focalLengthMm,
+      scheimpflugM: 1,
+      scheimpflugStop: 0,
+      magnification: 1,
       fNumber: spec.fNumber,
     };
   }
@@ -386,6 +615,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const aspect = width / Math.max(1, height);
   const zoom = Math.max(1, fin(view.zoom, 1));
   const focusMm = clamp01(view.focus) * AUX_HEIGHT_MAX_MM;
+  const magnification = effectiveMagnification(spec, zoom);
 
   // Explicit `fNumber` sets the aperture stop directly; otherwise `aperture` dial scales the spec's f-number
   // (`aperture = 0` closes DoF to 0, `aperture = 0.5` is the spec's nominal fNumber, `1.0` opens 1 stop brighter).
@@ -395,14 +625,21 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
     : spec.fNumber / Math.max(0.1, 2 * Math.max(0.05, aperture));
   const dofActive = explicitStop || aperture > 0.001;
   const cocScale = dofActive
-    ? thinLensCocRadiusPx(1, 0, fNumber, zoom, maxRes, spec.sensorWidthMm)
+    ? thinLensCocRadiusPx(1, 0, fNumber, zoom, maxRes, spec.sensorWidthMm, spec.minMagnification ?? 0)
     : 0;
 
   const distScale = Math.max(0, fin(view.distortion, 1));
   const vigScale = Math.max(0, fin(view.vignette, 1));
   const sensorMmPerRad = spec.sensorWidthMm / Math.max(aspect, 1);
   const f = Math.max(1, spec.focalLengthMm);
-  const sensorEdgeTan = (Math.hypot(0.5 * aspect, 0.5) * sensorMmPerRad) / f;
+  const sq = Math.max(0.5, fin(spec.anamorphicSqueeze, 1));
+  const sensorEdgeTan = (Math.hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
+  const petzvalScale = dofActive && spec.petzvalRadiusMm > 0
+    ? petzvalCocRadiusPx(1, fNumber, magnification, spec.petzvalRadiusMm, maxRes, spec.sensorWidthMm)
+    : 0;
+  const tiltDeg = fin(view.tiltDeg, spec.tiltDeg ?? 0);
+  const tiltRad = (tiltDeg * Math.PI) / 180;
+  const tiltAxisRad = (fin(view.tiltAxisDeg, spec.tiltAxisDeg ?? 90) * Math.PI) / 180;
 
   return {
     resolution: [width, height],
@@ -430,7 +667,15 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
     pupilVignette: spec.pupilVignette,
     cos4Power: spec.cos4Power,
     sensorEdgeTan,
-    anamorphicSqueeze: Math.max(0.5, spec.anamorphicSqueeze),
+    anamorphicSqueeze: sq,
+    petzvalScale,
+    tiltRad,
+    tiltDir: [Math.cos(tiltAxisRad), Math.sin(tiltAxisRad)],
+    scheimpflugSi: f * (1 + magnification),
+    scheimpflugSo: f * (1 + 1 / Math.max(1e-4, magnification)),
+    scheimpflugM: magnification,
+    scheimpflugStop: dofActive ? fNumber : 0,
+    magnification,
     fNumber,
   };
 }
