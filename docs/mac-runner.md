@@ -19,7 +19,8 @@ Mac is free, and on GitHub's machines as before when it is not.
   (`scripts/macrunner-hook.sh`, installed by the setup script as
   `~/.chromaglass-runner/job-started.sh` and named in `~/actions-runner/.env`), which fails
   the job before its first step unless it is `deploy.yml` on `main`, started by a push or
-  by hand. A `pull_request_target`, `workflow_run` or scheduled run also has `main` as its
+  by hand, or `desktop.yml` on `main` started by hand (the native app's release, which
+  builds with the owner's macOS 27 SDK; the owner's choice, 2026-12-11). A `pull_request_target`, `workflow_run` or scheduled run also has `main` as its
   ref, hence the event as well. `bash scripts/macrunner-hook.sh --selftest` runs it
   against each of those. The hook lives outside the runner's folder so neither a job nor a
   runner update can rewrite it. As well, pull requests from every outside contributor wait

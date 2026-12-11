@@ -356,16 +356,15 @@ jobs:
   # The native app (mac/, PLAN.md 13-native-4): see the top of this file.
   native:
     name: Native Mac app (packed, checked)
-    # Where it is built: GitHub's macOS 26 runner, for a pull request and for main's
-    # runs by hand that sign and release alike. It was the owner's Mac for releases (the
-    # app is written against the macOS 27 SDK the owner's Macs build with, and an app
-    # linked against an older SDK can be handed older behaviour by AppKit and WebKit on a
-    # newer system), but the owner's runners take only main's deploy.yml
-    # (scripts/macrunner-hook.sh), and the first release run (2026-12-11) was refused
-    # there. GitHub's newest image carries Xcode 26.6 and the macOS 26.5 SDK, the
-    # packed app passes all of `macpack.mjs --check` on it, and what an older SDK
-    # changes on macOS 27 is PLAN 13-native-4h.
-    runs-on: macos-26
+    # Where it is built. A pull request's run: GitHub's macOS 26 runner (a self-hosted
+    # runner never takes a pull request's job: the repository is public, and a fork's
+    # workflow is the fork's; checks.yml says the same). Main's runs by hand, which sign
+    # and may release: the owner's Mac (PLAN 19ah), because the app is written against the
+    # macOS 27 SDK the owner's Macs build with, and an app linked against an older SDK is
+    # handed older behaviour by AppKit and WebKit on a newer system. GitHub's newest image
+    # carries Xcode 26.6 and the macOS 26.5 SDK (its readme, 2026-11-30), so what it packs
+    # is proven for packing, signing and opening, and the build that ships is the owner's.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
     # Notarization twice (the app, then the .dmg) on a slow day for Apple's queue: the
     # Electron job's reasons for 75 minutes, with room for the second round trip.
     timeout-minutes: 90
