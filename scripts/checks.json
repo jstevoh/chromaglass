@@ -724,6 +724,20 @@
       ]
     },
     {
+      "name": "The glass comes down with the kick",
+      "shard": "sound",
+      "run": "npm run beatstroke",
+      "why": [
+        "The press on the kick (PLAN 57-16): the show's own band heard through the",
+        "render's ear at 60 and 30 fps, the press's depth folded on its kicks. The",
+        "bass level takes a rise whole, so the glass comes down in the readings",
+        "that first hold the kick (0.99 of the stroke at 60, 0.51 through the old",
+        "smoothing, the control) and its fastest frame, the squeeze film's push, is",
+        "at least twice the old one's; the stroke as deep and let up as before",
+        "within 25%. Arithmetic only, about ten seconds."
+      ]
+    },
+    {
       "name": "The beat without a kick drum",
       "shard": "sound2",
       "run": "npm run pulse",
