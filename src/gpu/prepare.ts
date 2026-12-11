@@ -534,7 +534,7 @@ export function startLaterPrepare(device: GPUDevice): void {
 
 /**
  * Thin-gap air-carry kernels (`bodyAdvectSubAir`, `bodyAdvectPairSubAir`,
- * `bodyAdvectThinAir`, `airShed`) triggered when boil steam or bubbles turn
+ * `bodyAdvectThinAir`, `airShed`, `mixAdvectSubAir`) triggered when boil steam or bubbles turn
  * `airCarry` on, built behind the show in the `fluid` cache scope.
  */
 function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }, open: Opening): Prep[] {
@@ -547,6 +547,8 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
     out.push(cache.computePrep(`airShed:${f}`, kernel('airShed', f), true));
   }
   out.push(cache.computePrep(`bodyAdvectPairSubAir:${dye}`, kernel('bodyAdvectPairSubAir', dye), true));
+  // The oil's mix taking the air (PLAN 15g-8e, 38h-19c), on a look that carries the mix.
+  if (open.mix || open.oil) out.push(cache.computePrep('mixAdvectSubAir:rgba32float', kernel('mixAdvectSubAir', RGBA32), true));
   for (const f of [...new Set([dye, RGBA32])]) {
     out.push(cache.computePrep(`bodyAdvectThinAir:${f}`, kernel('bodyAdvectThinAir', f), true));
   }

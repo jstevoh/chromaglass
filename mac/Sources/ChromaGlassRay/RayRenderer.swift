@@ -151,7 +151,10 @@ public final class RayRenderer {
         tracedWidth = max(16, Int(Float(width) * tier.scale)); tracedHeight = max(16, Int(Float(height) * tier.scale))
         queue = device.makeCommandQueue()!
         func text(_ n: String) throws -> String {
-            guard let u = Bundle.module.url(forResource: n, withExtension: "msl") else { throw RayError.shader("\(n).msl is not in the bundle") }
+            // A packed app keeps this library's resources in Contents/Resources (Bridge.resources says why).
+            let inside = Bundle.main.resourceURL?.appendingPathComponent("ChromaGlassMac_ChromaGlassRay.bundle")
+            let bundle = inside.flatMap { FileManager.default.fileExists(atPath: $0.path) ? Bundle(url: $0) : nil } ?? Bundle.module
+            guard let u = bundle.url(forResource: n, withExtension: "msl") else { throw RayError.shader("\(n).msl is not in the bundle") }
             return try String(contentsOf: u, encoding: .utf8)
         }
         let src = "#include <metal_stdlib>\n#include <metal_raytracing>\nusing namespace metal;\nusing namespace raytracing;\n" + (try text("optics")) + (try text("trace"))

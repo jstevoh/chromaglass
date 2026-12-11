@@ -1,0 +1,8 @@
+# The public half of the EdDSA key that signs the native app's updates (scripts/macpack.mjs
+# writes it into the packed app as SUPublicEDKey; Sparkle refuses any update it did not sign).
+# The private half is the `SPARKLE_ED_PRIVATE_KEY` secret in the `mac-signing` environment,
+# which only main's release run can read; it was made with Sparkle's own generate_keys on the
+# owner's Mac and lives in that Mac's login keychain too. Losing it means installed copies
+# can no longer be updated (Sparkle's key-rotation path needs both keys), so it is never rotated
+# casually. One line, base64, below.
+VOCxTaQFdrUUd+v1oM5+khIPtWMnuX3LVlUfjNdWDb8=

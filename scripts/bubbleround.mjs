@@ -65,7 +65,11 @@
  *      of the outer circles is under the liquid four cells out by no more
  *      than HALO_LV; and the control, the relief read off the grid's hole
  *      (CONTROL_RELIEF_HOLE), varies by more than RELIEF_CONTROL_LV with a halo
- *      over HALO_CONTROL_LV.
+ *      over HALO_CONTROL_LV. That bar was 15 until 15g-8e (2026-12-11): the
+ *      control's halo of 22.6 was partly oil the mix's carry wrongly left at
+ *      the hole's edge; with the oil leaving with its liquid the hole alone
+ *      gives 9.3, so the owner lowered the bar to 8 (the shader's own line
+ *      went from 0.4 to 0.0).
  *
  *   6. no bead inside the pocket (PLAN 38h-19: the owner's Mac film of 38h-18
  *      had oil beads drawn on a pocket's window): Classic's plate (the lamp)
@@ -105,7 +109,7 @@ const INSIDE_CELLS = 8, LAG = 0.75, INSIDE_LV = 24, INSIDE_CONTROL_LV = 50, INSI
   show is only the plate's own read of the hole: measured 13.1 levels round
   a circle and a 22.6 halo, against the shader's 1.9 and 0.4.
 */
-const RELIEF_LV = 8, RELIEF_CONTROL_LV = 10, HALO_LV = 12, HALO_CONTROL_LV = 15;
+const RELIEF_LV = 8, RELIEF_CONTROL_LV = 10, HALO_LV = 12, HALO_CONTROL_LV = 8;
 // Line 6: the beads inside the pocket (levels, any channel, 0-255).
 const BEAD_IN_LV = 3, BEAD_OUT_LV = 12, BEAD_CONTROL_LV = 30;
 // Cells across, and where in a texel each centre falls (so no bubble sits on the grid's symmetry).

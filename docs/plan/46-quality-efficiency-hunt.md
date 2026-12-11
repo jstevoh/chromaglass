@@ -41,6 +41,13 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 
 ## Items
 
+- **46-0c · samelook's "flow a tenth slower" control passes on Classic** (S; found 2026-12-11
+  landing #1430 on SwiftShader): the control fails a bar on Roy but not on Classic (5 steps
+  `0.11 %` of pixels past 2 against the `0.5 %` bar, 20 steps `0.05 %`, sixty `colour 0.01`), so
+  a cloud run is red whatever the PR changes (#1430's CI Measure shard was green: find whether
+  CI ran it). Not #1430's: every look drew byte for byte as its base. Either Classic's opening thin gap barely moves in 5-20 steps (find a
+  slowdown its step reads, as the old diffusion and viscosity controls were found to read
+  nothing) or the control asks only the looks it can move; the bars stay the owner's.
 - **46-2 · A named shortcut in the guard:** samelook steps each look with the step
   parameters that share a name with its settings, because the app's own mapping from a
   look's settings to a step lives inside `LiquidVisualizer.tsx` and the lab cannot call it.

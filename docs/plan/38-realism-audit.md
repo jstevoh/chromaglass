@@ -389,6 +389,39 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       likely cause is the air's carries (15g-8f donor rule, 38h-16b refill, both owed in
       `npm run bubbleair`): the lens's dye leaves with the air and the oil blocks it coming
       back. Fix there, not by masking the plate.
+      *Rebuilt 2026-12-11* (`scratch/notch.mjs`, copied to
+      /mnt/project-files/handoff/bubbles-rest-2026-12-11/): Classic, 128², a body of radius
+      0.06 with a straw pocket of 0.05 grown into its side over twenty steps and held thirty,
+      drawn at 1728 px a plate. The notch shows (a white strip between the body's flat face and
+      the pocket, the rim's band missing along it, jagged ends). Ruled out: the air stamp's soft
+      edge (soft 0.02 in place of 0.25 draws the same) and the oil's mix staying under the air
+      (15g-8e's mix, built: the same picture). The solver's line through the contact: the
+      body's face at mix 0.5 near 0.486, the water lens's two cells at 0.64 and 0.50 of the
+      pool's 0.81 dye, then the hole; the drawn rim near 0.494. So the lens has lost a third of
+      its colour, but the strip is drawn white, brighter than that liquid: the rim's band
+      itself comes out lamp-white where the liquid beside it is the oil body. Next: draw the
+      band's liquid read (liqB, COLUMN_HOLE past the rim) and bubbleLight's trapped share over
+      an oil body, and the entering physics (oil on water against air, E > 0: the water film
+      between a body and a pocket drains and the oil meets the air with its own meniscus,
+      as dark as the water's).
+      *Shipped 2026-12-11* (`npm run bubblenotch`): it was the plate after all, and not the
+      bubble's optics. Crisp Edges reads each pixel of the oil's tanh band at the band's edge on
+      its own side, a cell or two out; beside a pocket the water's side of that is the grid's
+      hole, so the lens read the lamp (249/236/240 where the lens's own colour is 193/104/130)
+      and the rim's band went missing along it. With Crisp Edges off the plate drew lens and
+      rim whole. Now the move stops short of the air (layer0.ts: pulled back by four times the
+      air the field has at the moved point beyond the pixel's own). Lamp-white pixels by the
+      body 58% → 0%, the rim facing the body 244 → 0 levels lighter than facing away, its band
+      within 1.25 px of its place elsewhere. The Metal film (pre-#1435 against this, page
+      https://claude.ai/artifact/XLnMgHD6CQ8DPyrtG5VQBh) then showed small dark spikes where
+      Classic's drops meet a rim: the pocket's disc was looked up at the crisp-moved point too,
+      so it is now read at the unmoved one (bubblesDrops.ts, rim0): 7 dark pixels by the body
+      → 0. Still on that film, Oil & Water's oil-touch take: a dark blob of clear oil at one
+      side of the pocket and dark radial streaks in the ring just outside its rim, where the
+      plate reads the liquid radially past the grid's hole (bubbleColumn, COLUMN_HOLE) and the
+      oil beside it changes with the angle; both open as 38h-19g. Left: two faint pink glints where the
+      lens's ends meet the rim, a few pixels each; the water lens itself still carries two
+      thirds of the pool's dye (the 15g-8f donor rule, owed in `npm run bubbleair`).
     - **38h-19c. Oil Bodies cling to a pocket and trail it** (M–L, Medium, solver). The
       owner's "dye hole sticks out past the round bubble" in Oil & Water 0.8: the dark tails
       are clear oil hugging the pocket (a dark oil body in the lab bridges to the pocket's rim
@@ -397,10 +430,63 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       tension, so oil wets the hole's edge as if spreading were favourable. Real oils on
       water against air have a negative spreading coefficient: a lens at the meniscus, not a
       film round it. Build 15g-8e `mix`, then give the phase an oil–air tension at the hole.
+      *First half shipped 2026-12-11:* the oil's mix takes the air (15g-8e `mix`, 0.220 → -0.008
+      left in a whole bubble's middle), so a pocket no longer keeps the oil it lands on while its
+      colour leaves. The lab's moving pocket through a body's edge (`scratch/oiltail.mjs`) drew
+      no clear oil on main or with this; oil left within three cells of its rim outside the body
+      7 → 4 cells. The oil–air tension (a lens at the meniscus, Cahn–Hilliard with a wetting
+      condition at the air) is still open, and whether the Mac's tails are gone is the film's.
+      *The physics, for whoever builds it:* the entering coefficient E = σ_aw + σ_ow − σ_oa is
+      positive for a mineral oil on water (about 72 + 50 − 30 mN/m), so oil does attach to a
+      pocket's meniscus: a body that bridges to a pocket's rim is flotation, the real thing, and
+      must stay. The spreading coefficient S = σ_aw − σ_ow − σ_oa is negative (about −8), so it
+      stops as a lens with Neumann's angles (cos θ = (σ_aw − σ_oa)/σ_ow ≈ 0.84 through the oil),
+      not a film run all round the rim. The wetting condition at the hole is that angle, not a
+      repulsion. Build it only if the Mac film (Oil & Water, pre-#1435 against now) still shows
+      the tails after 15g-8e; the lab never drew them.
     - **38h-19e. The rim is twice the real shows' width** (S–M, Medium). On the lamp looks
       the dark wall of a 6 mm pocket is about 16% of its radius (half the 2 mm gap); the real
       shows' rims are hairlines. Measure a real watch glass's gap and the projector's
       aperture before changing either: both move every look.
+      *Measured 2026-12-11, kept.* A pocket's dark wall is its meniscus, about half the gap
+      wide whatever the pocket's size (under the projection lens's narrow aperture nearly all
+      of the half-round bends the lamp off it), so the wall's share of the radius is
+      ρ/R: a hairline on a big pocket, a sixth of a 6 mm one. What sets the width is the gap
+      against the dish, and the one real show here with its dish in frame is Liquid Light Lab's
+      overhead projection (sRCtWxj0zIc, 1920×1080, the disc about 385 px): two small pockets
+      at 0:36, 11 px across, have dark walls 2.5–3 px wide, 0.007–0.008 of the disc, and an oil
+      body's wall at 0:52 is 5 px, 0.013 (codec blur adds about a pixel). Ours is 0.005 of the
+      plate (1 mm on 0.2 m). So the real gap is, if anything, deeper than 2 mm, not shallower,
+      and the JLS film's hairlines are big pockets (R/ρ over ten), not a thinner wall. The
+      gap stays. What the real dishes have that ours does not is a gap that thins toward the
+      rim (two watch glasses of different curvature), so a pocket near the edge has a thinner
+      wall: 38r's curved glasses, off by default, are where that lives.
+    - **38h-19g. Beside an oil body on Oil & Water: a dark blob and radial streaks** (M,
+      Medium). The Metal film of 2026-12-11 (oil-touch take: a straw pocket blown into an oil
+      drop's side). After 38h-19b and 15g-8e the big ragged dark halo is gone, but a smaller
+      jagged dark blob stays at one side of the pocket (clear oil left against it: on a
+      dye-as-light ground clear liquid is black), and the ring a few cells outside the rim has
+      dark radial streaks: the plate reads that ring radially out past the grid's hole
+      (bubbleColumn, COLUMN_HOLE 3), which by an oil body lands on oil at some angles and water
+      at others. The blob is 38h-19c's question (oil should stop as a lens at Neumann's angle,
+      not cling); the streaks want the ring read at the hole's edge along the liquid's own
+      boundary, not along the ray. Lab repro first: `scripts/bubblenotch.mjs`'s plate with
+      Oil & Water's look.
+      *Streaks shipped 2026-12-11:* in the lab (a pocket of 6 cells pressed into an oil body
+      of 10 on Oil & Water) the oil's dark edge ran into the rim as a straight radial cut:
+      every pixel of the band from the rim to COLUMN_HOLE out read the one point at the
+      hole's edge on its ray. `pastHole` (wgsl/bubbleShape.ts) now mirrors the liquid past
+      the edge into the band, for the colour and the relief, so the oil's edge curves into
+      the rim; along the rays where the ring varies the band now spreads 47 levels (the old
+      read 3), with no halo (`npm run bubblespoke`, two controls). Tried and dropped: pressing
+      a band two holes wide onto the one past it; the air field names a bubble only about a
+      hole past its rim, so the read stopped on the field's square skirt. *Open:* the dark
+      blob. The lab, with a still or a moving pocket in or beside an oil body, draws none;
+      the Metal take's blob reached about a third of the radius past the rim, about where
+      the hole's edge lies on a pocket of ten cells, so it may be the same band (a dark oil
+      edge copied in along every ray of one side) or the solver's own liquid: clear oil held
+      against the pocket (38h-19c's second half, the oil–air tension at the hole) or colour
+      short after a refill (15g-8f). A Metal take after this ships tells which.
     - **38h-19f. Beads pushed out to a pocket's rim** (S, Low). 38h-19 hides the part of a
       bead past the pocket's rim; the bead itself should be carried out to the meniscus and
       held there (flotation), on the CPU where both lists live (lib/beads.ts, lib/bubbles.ts).

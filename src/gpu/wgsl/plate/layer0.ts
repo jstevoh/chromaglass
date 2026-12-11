@@ -112,6 +112,28 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   let px0 = max(length(dpdx(fuv0)), length(dpdy(fuv0)));
   let rim0 = fuv0;
   fuv0 = crispInterface(fuv0, px0);
+  /*
+    Not into a pocket of air (PLAN 38h-19b). Crisp Edges draws an oil
+    body's rim a pixel wide by reading each pixel of the solver's tanh band
+    at the band's edge on its own side: a pixel on the water's side is read
+    a cell or two further out, where the water is pure. Beside a pocket
+    there is no pure water out there: the body is pressed against the air,
+    the water between them is a lens a cell or two wide, and past it is the
+    grid's hole, with no dye at all. The owner's "jagged notches where drops
+    touch the rim" were that: in the lab (Classic, a body of radius 0.06
+    with a straw pocket grown into its side) the lens's pixels read the hole
+    and drew lamp-white, 249/236/240, where its liquid is the pool's magenta
+    at two thirds strength (193/104/130 a cell further on), and with Crisp
+    Edges off the same plate drew the lens its colour and the rim whole. So
+    the move stops short of the air: by the air the field has at the moved
+    point beyond what it has at the pixel itself, so inside a pocket, where
+    both are air, nothing changes, and away from any pocket the field is 0.
+    Whole by a quarter of air: the grid has emptied a cell of its dye well
+    before the field calls it all air (the stamp's edge is a quarter wide),
+    and pulled back only by the share, the lens's ends drew pale pink wings.
+  */
+  let crispAir = textureSampleLevel(air0, samp, fuv0, 0.0).r - textureSampleLevel(air0, samp, rim0, 0.0).r;
+  fuv0 = mix(fuv0, rim0, clamp(crispAir * 4.0, 0.0, 1.0));
   let fuvBase = fuv0;
 
   var flow0 = vec2f(0.0);
@@ -121,7 +143,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;
-  gapScale = mix(1.0, clamp(view.gap / 0.03, 0.3, 3.0), clamp(U.thickOptics, 0.0, 1.0));
+  let gapRatio = max(view.gap / 0.03, 1e-4);
+  gapScale = select(pow(gapRatio, clamp(U.thickOptics, 1.0, 3.0)), gapRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
     and the film's own dye (20b-13) the film's path. 1 with no film.
@@ -129,14 +152,11 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   let ft0 = filmDyeThrough(view.film, gapScale);
   gapScale *= 1.0 - view.film;
   let layerGap0 = gapScale;
-  filmWater = 1.0 - view.film;
   // Inside a bubble's rim the column is air and the meniscus's wedge, not the grid's hole (bubbleShape.ts, 38h-16).
   let col0 = bubbleColumn(fuv0, px0, dropCam);
   gapScale *= col0.z;
-  filmWater *= col0.z;
   var fluid0 = decodeFluidParts(layer0, parts0, col0.xy, blurFluid, useBlur, dof, 0);
   gapScale = 1.0;
-  filmWater = 1.0;
   // What the lamp gets through, and the decode it came with (onGround).
   let through0 = dyeThrough;
   let tint0 = fluid0.rgb;

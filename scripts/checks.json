@@ -481,7 +481,13 @@
         "an older deploy this run cancels as free, the night of 2026-12-07 with a control.",
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
-        "registers again a runner GitHub deleted, and --dry changes nothing."
+        "registers again a runner GitHub deleted, and --dry changes nothing.",
+        "And 19ak-50 (scripts/harnessreap.mjs): a check past its timeout, or a cancelled",
+        "shard, leaves no server it started detached (control: the group alone leaves it,",
+        "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
+        "left without it (control); a leftover listening from this checkout is stopped",
+        "while one from another folder is left, live, with lsof as the Air reads it; and",
+        "a look that cannot see is an error, never \"nothing left\"."
       ]
     },
     {
@@ -1911,6 +1917,41 @@
       ]
     },
     {
+      "name": "A pocket pressed against an oil body keeps its rim and its water",
+      "shard": "lab13",
+      "run": "npm run bubblenotch",
+      "why": [
+        "The owner's Metal film of 38h-18: jagged dark notches where drops touch a",
+        "bubble's rim on the lamp looks (PLAN 38h-19b, scripts/bubblenotch.mjs).",
+        "Crisp Edges read the water beside an oil body a cell out, which beside a",
+        "pocket is the grid's hole, so the water lens drew lamp-white and the",
+        "pocket's band went missing along it; and the pocket's disc, read at the",
+        "moved point too, left small dark spikes off the rim (the Metal film of",
+        "2026-12-11). On Classic, a pocket grown into a body's side: the lens's",
+        "lamp-white share, its dark spikes, the rim's darkest and its place facing",
+        "the body against facing away, on the shader and on three labs with one",
+        "edit or both taken back, each of which must draw what was there. One",
+        "small plate, four labs, about four minutes: lab13 beside bubbleround."
+      ]
+    },
+    {
+      "name": "The liquid by an oil body keeps its own lines across a pocket's hole",
+      "shard": "lab13",
+      "run": "npm run bubblespoke",
+      "why": [
+        "The owner's Metal film of 2026-12-11 (Oil & Water, a straw pocket blown",
+        "into an oil drop's side): dark radial streaks round the pocket (PLAN",
+        "38h-19g, scripts/bubblespoke.mjs). The plate filled the band between the",
+        "rim and the grid's hole's edge with one point a ray, so the oil's dark",
+        "edge there was drawn as spokes; pastHole now mirrors the liquid past the",
+        "edge into the band. On Oil & Water, a pocket grown into an oil body's",
+        "side: the band's spread along the rays where the ring varies, and no",
+        "halo, on the shader and on two labs (read at the edge, read in place),",
+        "each of which must draw what was there. One small plate, three labs,",
+        "about two minutes: lab13 beside bubblenotch."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab13",
       "run": "npm run bubbleoptics",
@@ -2719,7 +2760,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=oldplate,species,mix,maze,donor,press,refill",
+      "run": "npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill",
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
         "scripts/bubbleair.mjs): on bubbledye's plate, the old plate's bubbles",
@@ -5361,14 +5402,16 @@
       "name": "Cyberpunk Neon's neons stay apart",
       "shard": "open",
       "run": "npm run neonmix",
-      "timeout": 10,
+      "timeout": 18,
       "why": [
-        "PLAN 34a-9i (scripts/neonmix.mjs): silent, the spread of the dye's hue",
-        "across the dish keeps 80% over a minute in the app on Metal; the old",
-        "recipe (the stirring stick at 0.5, Centre Gravity 0.5, Buoyancy 0.8)",
-        "must fall under half, as the control; and the plate's dye must be",
-        "rearranged 1.5x as much as the plate frozen (Advection 0). Needs the",
-        "app's GPU solver: a Mac shard, three runs of about 70 s."
+        "PLAN 34a-9i, 34a-9i-2 (scripts/neonmix.mjs): silent, the spread of the",
+        "dye's hue across the dish keeps 80% over a minute in the app on Metal,",
+        "on Cyberpunk Neon and the five looks that mixed the same way (Acid Trip,",
+        "Macro Bead, Stardust Collapse, Fractal Dream, Aurora Borealis); the old",
+        "recipes of Cyberpunk Neon and Acid Trip must fall under half, as the",
+        "controls; and every plate's dye must be rearranged 1.5x as much as the",
+        "plate frozen (Advection 0). Needs the app's GPU solver: a Mac shard,",
+        "nine runs of about 70 s."
       ]
     },
     {

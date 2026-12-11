@@ -33,12 +33,35 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   `alpha = 1 − exp(−2.8·d·…)` goes to `0`, reading as a milky halo on thin washes (`milk`
   aside, `colours.mjs` also checks `d = 0.35` paler than `1.0`). Replacing or dropping
   `0.35` waits on retiring the black ground (`18b-2`) or an owner decision on a real GPU.
-- **18l-8. Colour through the gap's depth** (M; Medium). Only 2 of 34 looks turn on `gapScale`
-  (`plate.ts:2346`); transmission is under 1 on 9; and `saturationBoost` (`plate.ts:3475`)
-  lifts 31 looks by 1.3 to 1.6. Light through dye falls by Beer–Lambert, T = 10^(−εch), so a
-  thinner gap is paler and a deeper one richer with no boost. Draw every look through the
-  gap's depth and retune the boosts away. Check: halving the gap halves ln T within 5%. (38v,
+- **18l-8. Colour through the gap's depth** (M; Medium). **Partly shipped (18l-8a, 2026-12-10):**
+  every look now draws through the gap's depth (`DEFAULT_SETTINGS.thicknessOptics = 1`,
+  `oil-and-water` `0.6` and `red-cabbage` `0.4` pins dropped in `src/presets.ts`, `Layer Depth`
+  range `1..3` in `deskPins.ts`/`LookSections.tsx`/`plateUniforms.ts` so the dial never switches
+  the law off, `layer0.ts` drops the `0.3` floor so `gapScale = (view.gap / 0.03)^thickOptics`
+  over `[0.004, 0.06]`, and `detail.ts` `decodeFluidRaw` uses `gapScale` in place of `filmWater`).
+  *Its check (2026-12-11, `npm run densedye` lines 4-5):* at the default Layer Depth a plate
+  pressed to 0.79 of the rest gap reads `ln T` at the rest's times the amount's ratio times the gap's
+  (`0.616/0.615/0.618` against `0.618`; main `0.764/0.771/0.780`, the amount alone), and Layer Depth 2
+  squares the gap's share (`0.475/0.488/0.490` against `0.489`); `3/5` on main, `5/5` here. The
+  first measure (halving the gap halves `ln T` within 5%), on Mac GPU:
+  `gap 0.06 → 0.03 → 0.015 → 0.0075` gives `ln T` ratios `0.497 / 0.502 / 0.505` red and
+  `0.501 / 0.502 / 0.504` green across all presets, within 1% of `0.500`, vs `main` `1.000`
+  at default, `0.714 / 0.801 / 0.898` on `red-cabbage`, `0.624 / 0.701 / 0.827` on
+  `oil-and-water`, and `0.597` at `0.015 → 0.0075` with `1.0` due to the `0.3` clamp). (38v,
   from RS-51.)
+- **18l-8b. Drop remaining `transmission < 1` pins** (split from `18l-8`, 2026-12-10; needs Mac
+  look checks and owner's eyes on a real GPU). `18l-5` (#1419) and `18l-6`/`18l-7` (#1379)
+  dropped `magnet-garden`, `mixer.mjs`, and `poster-1969`; eight active looks still pin
+  `transmission < 1` (`classic` 0.4, `jellyfish-bloom` 0.3, `velvet-underground` 0.55,
+  `clock-glass` 0.35, `splodascope` 0.4, `roy` 0.5, `saffron-lace` 0.5, `foam-cells`/`foam-light`
+  0.4, `night-sea` 0.4, plus `vortex-rings` 0.4 on hold). Drop each pin and retune against
+  `looks`, `royopen`, `benday`, `dropcolour`, `lace`, `foamlight`, `foamoptics`, `glow`, and
+  `grainedge`.
+- **18l-8c. Retune `saturationBoost` away across looks** (split from `18l-8`, 2026-12-10;
+  links to `53-18` and `38v-9`; needs the owner's eyes on a real GPU). `saturationBoost` still
+  lifts 31+ looks by `1.3–1.6` (`DEFAULT_SETTINGS.saturationBoost = 1.45`, including
+  `presetsOwner.ts` and `magnet-garden` where `npm run spikes` relies on `1.4`). Retune the
+  boosts down to `1.0` with real `dyeBudget` / `exposure` / `dimmer` adjustments per look.
 
 ## 18m. A drop slumps under its own weight (replaces a drop that sits or blurs)
 **Shipped** (#364): a pool of dye on a level plate runs out along the lower glass as a

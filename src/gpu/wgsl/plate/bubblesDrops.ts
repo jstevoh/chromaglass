@@ -76,7 +76,17 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     112 levels inside the rim between the same plate with beads and with
     none, where the bead's drawing was already held out of the pocket.
   */
-  let fuvAir = fuvBase - beadShift;
+  /*
+    Nor where Crisp Edges moved it (38h-19b): that move places an oil
+    body's rim, and a pocket beside the body has its own rim, round, where
+    it is. Read at the moved point, a pixel just outside the pocket whose
+    oil read was moved toward the air found itself in the pocket's dark
+    band: the small dark spikes the owner's Metal film of 2026-12-11 showed
+    where Classic's drops meet a bubble's rim, after the strip itself was
+    gone. rim0 is the point before that move, the bead's bend taken back as
+    above.
+  */
+  let fuvAir = rim0 - beadShift;
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
     let spx = 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);

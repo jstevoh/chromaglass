@@ -117,6 +117,17 @@ const result = await page.evaluate(async ({ w, h, fps, seed, secs }) => {
           if (!zone) continue;
           zone[0] += dye[k * 4]; zone[1] += dye[k * 4 + 1]; zone[2] += dye[k * 4 + 2]; zone[3] += dye[k * 4 + 3]; zone[4] += tmp; zone[5]++;
         }
+        // The dye's hue spread over the dish (PLAN 34a-9i, as neonmix reads it): circular, each dyed cell weighted by its saturation.
+        let hc = 0, hs = 0, hw = 0;
+        for (let k = 0; k < S * S; k++) {
+          const i = k % S, j = (k - i) / S;
+          if (Math.hypot((i + 0.5) / S - 0.5, (j + 0.5) / S - 0.5) >= 0.48 || !(dye[k * 4 + 3] > 0.1)) continue;
+          const r = dye[k * 4], gg = dye[k * 4 + 1], b = dye[k * 4 + 2], mx = Math.max(r, gg, b), ch = mx - Math.min(r, gg, b);
+          if (!(ch > 1e-4)) continue;
+          const h = (mx === r ? ((gg - b) / ch) % 6 : mx === gg ? (b - r) / ch + 2 : (r - gg) / ch + 4) * Math.PI / 3, w = ch / mx;
+          hc += w * Math.cos(h); hs += w * Math.sin(h); hw += w;
+        }
+        row.hueDeg = +(Math.sqrt(-2 * Math.log(Math.max(1e-9, hw > 0 ? Math.hypot(hc, hs) / hw : 1))) * 180 / Math.PI).toFixed(1);
         const avg = (z) => z.slice(0, 5).map((v) => +(v / Math.max(1, z[5])).toFixed(3));
         row.mid = avg(acc.mid); row.rim = avg(acc.rim); row.tmax = +tmax.toFixed(2); row.hot = hot;
         // Where the hottest cell is (its distance from the middle, a share of the dish's half-width) and the dye it holds.
@@ -160,7 +171,7 @@ console.log('t     white magenta | plate0 mean  colour            | mid rgb,a,T 
 for (const row of result.rows) {
   const l = light[Math.floor(row.t)] ?? { white: '-', magenta: '-' };
   const p = row.plates[0] ?? { mean: '-', colour: [] };
-  console.log(`${String(row.t).padStart(5)} ${String(l.white).padStart(5)} ${String(l.magenta).padStart(5)} | ${p.mean} ${JSON.stringify(p.colour)} | ${JSON.stringify(row.mid)} | ${JSON.stringify(row.rim)} | ${row.tmax} ${row.bubbles} ${row.hot ?? ''} ${row.hotAt ? JSON.stringify(row.hotAt) : ''}`);
+  console.log(`${String(row.t).padStart(5)} ${String(l.white).padStart(5)} ${String(l.magenta).padStart(5)} | ${p.mean} ${JSON.stringify(p.colour)} | ${JSON.stringify(row.mid)} | ${JSON.stringify(row.rim)} | hue ${row.hueDeg ?? ""}° | ${row.tmax} ${row.bubbles} ${row.hot ?? ''} ${row.hotAt ? JSON.stringify(row.hotAt) : ''}`);
 }
 console.log(`floodprobe: wrote ${OUT}/probe.json and film.mp4`);
 process.exit(0);

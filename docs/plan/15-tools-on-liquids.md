@@ -87,6 +87,10 @@ Left, each its own plan item:
     path and the oil's mix (`mixAdvectSub`) do not. So under a bubble with Oil Bodies a body's
     colour and its edge can part, and two setups `npm run thick` holds equal differ under air.
     Give each the same accounting (airLiquid takes any amount carry), with a lab case per carry.
+    *The oil's mix shipped 2026-12-11* (`mixAdvectSubAir`, wgsl/fluid/airCarry.ts; 38h-19c's first
+    half): the mix's upwind values take the colour's donor rule where a face has air, airGive
+    before each substep on the colour's own arguments, airShed after. Left in a whole bubble's
+    middle: 0.220 of the pool's oil (main) to -0.008, the amount kept to 0.000%.
     Check written first: `npm run bubbleair` ids `species`, `mix`, `maze` (no more left in a whole
     bubble's middle than the colour's own carry leaves there, 0.005 over it at most, today a bar of
     0.011; main 0.343 for the species alone, 0.203 for the oil's mix, 0.031 on the maze's path,

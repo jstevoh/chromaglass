@@ -62,7 +62,9 @@ const check = (ok, what, detail = '') => {
 };
 
 const DEPLOY_KEY = ['FIREBASE_SERVICE_ACCOUNT'];
-const SIGNING = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'];
+// SPARKLE_ED_PRIVATE_KEY signs the native app's update feed (PLAN 13-native-4): whoever holds it can
+// ship to every installed Native copy, as whoever holds the certificate can, so it is held the same way.
+const SIGNING = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'SPARKLE_ED_PRIVATE_KEY'];
 const KEYS = [...DEPLOY_KEY, ...SIGNING];
 const MAIN_BY_HAND = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'";
 const SIGNING_ENV = `\${{ ${MAIN_BY_HAND} && 'mac-signing' || '' }}`;
@@ -220,7 +222,9 @@ check(named('FIREBASE_SERVICE_ACCOUNT').join() === 'deploy.yml', 'the deploy key
 check(SIGNING.every((s) => named(s).join() === 'desktop.yml'), 'the signing secrets are named only in desktop.yml', SIGNING.map((s) => `${s}: ${named(s).join(', ') || 'nowhere'}`).join('; '));
 const deployJob = jobs(deploy.split('\n'))?.find((j) => j.name === 'deploy');
 const buildJob = jobs(desktop.split('\n'))?.find((j) => j.name === 'build');
-check(deployJob?.environment === 'firebase-live' && buildJob?.environment === SIGNING_ENV, 'the jobs that hold the keys were found, each in its environment', `deploy ${deployJob?.environment ?? 'not found'}, build ${buildJob?.environment ?? 'not found'}`);
+// The native app's job (PLAN 13-native-4) signs, notarizes and signs the feed with the same keys.
+const nativeJob = jobs(desktop.split('\n'))?.find((j) => j.name === 'native');
+check(deployJob?.environment === 'firebase-live' && buildJob?.environment === SIGNING_ENV && nativeJob?.environment === SIGNING_ENV, 'the jobs that hold the keys were found, each in its environment', `deploy ${deployJob?.environment ?? 'not found'}, build ${buildJob?.environment ?? 'not found'}, native ${nativeJob?.environment ?? 'not found'}`);
 for (const f of files) {
   const text = read(f);
   const wrong = [...secretsRule(text), ...permissionsRule(text), ...pinRule(text), ...(f === 'desktop.yml' ? triggerRule(text) : [])];

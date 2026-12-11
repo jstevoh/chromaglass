@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Wait until no process on this Mac listens on a harness's port (PLAN.md 19ah).
+# Wait until no process on this Mac listens on a harness's port (PLAN.md 19ah),
+# after stopping the ones CI itself left in this checkout (19ak-50).
 #
 # The owner's Mac is a self-hosted runner for main's deploys, and it is also
 # where sessions run the harnesses by hand. Every harness serves the built app
@@ -26,6 +27,14 @@ limit="${1:-600}"
 ports=$(node scripts/ports.mjs --list)
 [ -n "$ports" ] || { echo "::error title=Harness ports::scripts/ports.mjs listed no harness port; its pattern no longer matches how harnesses ask for theirs"; exit 1; }
 echo "this runner's block: HARNESS_PORT_SHIFT=${HARNESS_PORT_SHIFT:-0}"
+# First, CI's own leftovers (PLAN.md 19ak-50): a server listening on a port in
+# this block whose working folder is this runner's own checkout was started by
+# an earlier job here (one job at a time per runner, so none of this one's is
+# up yet) and outlived it; on 2026-12-10 one held 14178 for sixteen hours and
+# every shard on the Air went red behind it. Those are stopped here
+# (scripts/harnessreap.mjs). Anything else, a session's run by hand from
+# another folder, is still only waited for and named below, never killed.
+node scripts/harnessreap.mjs --reap || echo "::warning title=Harness ports::could not stop a server CI left in this checkout; waiting as before"
 held() { lsof -nP -iTCP:"$ports" -sTCP:LISTEN 2>/dev/null | tail -n +2 || true; }
 waited=0
 while :; do

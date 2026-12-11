@@ -317,11 +317,26 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
       the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
       build beside saves is only seen where a solver is hundreds of megabytes.
+      - *Read (2026-12-11, MacBook Pro, `main` `e104b5d`, under maclock, on battery):* **headed**
+        (`--headed`, 120 Hz, 7.2-7.6 ms refreshes) no move had a frame gap over the bar: lava-lamp
+        → 768² 1.36 refreshes, → 512² 1.40; chemical-clock → 768² 1.35, → 512² 1.43; built on
+        the frame: none in any move (24/25 ok). The one red is lava-lamp holding 768² once settled
+        (4.59 refreshes after the move, bar 2.5): the grid, not the move (47p-7c-2r's climb
+        rule). **Headless** (20/25) read 10-19 refresh gaps, but lava-lamp held neither grid even
+        before the move (8.03 and 52.2 refreshes) and the refresh read 16.6 ms on a 120 Hz screen:
+        headless Chromium's own pacing, as on the Air (47p-7c-2t-e). One headless stall stands
+        alone: chemical-clock → 512² 316.7 ms (19.08 refreshes) with 1.01 before and after; not
+        seen headed, one reading. So 47p-7c-2t-d's condition is not met: no swap-frame gap.
+        Owed: the `--query swap=0` control and `swap=beside` on this Mac, plugged in; and
+        lava-lamp at 768² once settled (47p-7c-2t-f).
     - **47p-7c-2t-d** (`V1`, 2026-12-09, split from 47p-7c-2t-c) Only if 47p-7c-2t-b on the
       120 Hz MacBook Pro still finds a gap at the swap frame: skipping `project()` on a Thin Gap
       carry (`takeOver`), which changes the carried flow and requires a Claude check asserting
       that the thin solve's first step leaves the same field (and updating `gridmove`'s lab
       expectation).
+      - *Not needed (2026-12-11):* the MacBook Pro's headed read above finds no gap at the swap
+        frame at 512²⇄768² on either look (1.35-1.43 refreshes, bar 2.5), so `project()` stays
+        on the Thin Gap carry. Reopen only if a plugged-in headed read finds one.
       - *Audit (2026-12-10, `origin/main` `6ea7eb51`; no source or check code changed — awaits
         `47p-7c-2t-b` MBP reading and Claude Code check/brief):* (1) *Prerequisite gate
         unmet:* `47p-7c-2t-b` (`npm run gridmove -- --grids 512,768 --looks
@@ -369,6 +384,14 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
         (headed on `darwin` because headless Chromium paces `requestAnimationFrame` by its own
         timer), `scripts/gridmove.mjs` is headless and is check code owned by Claude Code
         (`AGENTS.md`, `docs/handoff.md`).
+      - *2026-12-11:* `npm run gridmove -- --headed` added (a window, paced by the display); CI
+        stays headless, since the MacBook Pro runner reads 1.01 there. Open: the Air's hand run
+        with `--headed` against the 2.5 bar; whether CI's Mac lane should be headed too waits on
+        one green Mac run with it (a headed window on the runner is unproven).
+    - **47p-7c-2t-f** (`V1`, 2026-12-11, found by 2t-b's read) Lava Lamp on the 120 Hz MacBook
+      Pro, headed, holds 512² (1.36 refreshes) but not 768² once settled after a move up (4.59
+      refreshes against `gridmove`'s 2.5 bar; one reading, on battery). Re-read plugged in; if it
+      holds, the governor should not have climbed (47p-7c-2r's leave-above-1.2x rule).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two

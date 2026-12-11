@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var server: ShowServer?
     private var show: ShowWindow?
     private var host: ShowHost?
+    private var updater: Updater?
     private var awake: NSObjectProtocol?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
@@ -39,6 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let host = ShowHost(launch: launch)
         self.host = host
         Menus.add(host.menu, before: "Window")
+        // The updater (Updater.swift, PLAN 13-native-4): its first look is twenty seconds
+        // on, after the show is up; until the window is, nothing counts as a show.
+        let updater = Updater(launch: launch)
+        updater.installMenu()
+        self.updater = updater
 
         // A screen that sleeps in the middle of a set is the one thing the room
         // notices. `userInitiated` also keeps App Nap off the app when its window is
@@ -69,8 +75,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         do {
-            show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
+            let show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
+            self.show = show
             host.show = show
+            if let updater {
+                show.updater = updater
+                updater.busy = { [weak show] in show?.busyWhy }
+                updater.quiet = { [weak show] in show?.projectorOpen ?? false }
+                updater.tell = { [weak show] state in show?.say("update", state) }
+            }
         } catch {
             fail("ChromaGlass could not open its window.", "\(error)")
         }
@@ -80,6 +93,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func finish(_ code: Int32) {
         server?.stop()
         server = nil
+        // A performer's quit goes through AppKit's own, so whatever waits on it hears it:
+        // Sparkle installs a version it holds when the app terminates (Updater.swift), and a
+        // bare exit() is not a termination AppKit announces. A check's launch, and a failure,
+        // leave with their code as before.
+        if code == 0, launch?.checkFile == nil {
+            NSApp.terminate(nil)
+            return
+        }
         exit(code)
     }
 

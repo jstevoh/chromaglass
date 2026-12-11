@@ -517,7 +517,7 @@ What keeps it there is 19ap-1.
   29/29, framereads 30/30, leandisplay both shares (see the PR). Lesson with 47z-1f: the whole
   display sits near SwiftShader's line, so a display change is tried with
   `lab.render(160, look('classic').settings, { wholeDisplay: true })` before pushing.
-  **b** (the owner's card, 12-11) `projectors` line 6, cloud and Mac alike: "middle over the
+  ~~**b**~~ (shipped: the owner chose on a card, 12-11, "B's light passes untouched": the line now asks the bubble drawn at A, 20+ levels against it off, and not on the wall at B, at most 1 level and a mean under 0.05; 9/9, B 0 levels) `projectors` line 6, cloud and Mac alike: "middle over the
   wall 0.999 at B, 0.913 at A ... mean 2.43 at A and 0.00 at B". The traced bubble (38h-18) no
   longer darkens B's light: with the crossfade at B, A's lamp is out and B's beam never crosses
   the front plate, so the bubble is not on the wall. The old dark band multiplied the finished
@@ -527,4 +527,23 @@ What keeps it there is 19ap-1.
   listens on a harness's port": node pid 51391 on [::1]:14178, which is `qa.mjs`'s 4178 in the
   owner-mac block (HARNESS_PORT_SHIFT 10000): a qa server left up by an earlier job on that
   runner (cancelled or timed out before its cleanup). Owed: kill it on the Air (one `kill` of
-  that pid), and qa.mjs to close its server on SIGTERM so a cancelled job leaves nothing behind.
+  that pid), and qa.mjs to close its server on SIGTERM so a cancelled job leaves nothing behind. Taken up by 19ak-50, in the workflow, for every harness rather than qa.mjs alone.
+- **19ak-50. The Air's Mac shards blocked by a harness server CI left listening** (plan run
+  12-11 5:17 AM). The 19ak-49c leftover: `vite preview --port 14178 --strictPort`, ppid 1, up
+  sixteen hours, working folder the owner-mac runner's own checkout; every owner-mac shard red
+  on macports.sh's 600 s wait (e.g. job 149811977178, run 48734466898). A session's hand `kill`
+  was refused by the Air's permission check, so the fix is in the workflow. Cause: harnesses
+  start their servers `detached` (a group of their own) and checks.mjs ended a timed-out or
+  cancelled check by signalling the check's group, which never reaches that server; the harness
+  died before its `finally`, the server went to launchd and kept the port. ~~**a**~~ shipped:
+  macports.sh first stops a listener in its block whose working folder is this checkout (CI's
+  own, `scripts/harnessreap.mjs --reap`); anything else is still only waited for and named.
+  ~~**b**~~ shipped: checks.mjs reads the check's whole process tree before signalling and
+  signals it too, on a timeout and a cancel, and after a red check in a shard stops a server
+  from this checkout still listening. Held by `npm run macguard` (harnessreap selftest: the
+  timeout case red on the old checks.mjs, the group-only control leaves the server up). **c**
+  (owed) confirm on main's next owner-mac run: macports.sh's first lines name pid 51391 stopped
+  and the shard's checks run. **d** (noted, not CI's, left alone) on the Air, `vite preview`
+  :4335 from ~/cg-scratch/diskfloor-pr (6 days) and :4199 from ~/cg-scratch/agy-qa33b-6
+  (13 days): sessions' runs by hand that never stopped; the unshifted block, so they block no
+  shard, but they hold memory; stopping them needs the owner's typed words on the Air.

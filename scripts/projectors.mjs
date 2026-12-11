@@ -272,16 +272,25 @@ const meanLin = (img) => { let s = 0, n = 0; each(img, k => { for (let c = 0; c 
   /*
     What the owner would see: no black disc where a bubble is, at either end
     of the crossfade (the pre-push review's worry, for a bubble lit by A's
-    lamp alone over B's picture). On the lab's projector view the bubble is
-    drawn the same at both ends, its middle as bright as the wall round it.
-    This line holds that outcome; it does not single out onWall (with onWall
-    returning its input the line still passes on this view, measured
-    2026-11-27), which is there for the paths that do light by lampBg after
-    the back plate (the closeup's pocket, camBounce).
+    lamp alone over B's picture), its middle as bright as the wall round it.
+    And where the bubble is on the wall at all: each plate sits in its own
+    projector, so with the crossfade at B, A's lamp is out and B's beam never
+    crosses the front plate. A bubble on the front plate is then not on the
+    wall: the B end is the same picture as with the bubble's drawing off,
+    while at A it is drawn (its rim against it off by 20 levels or more, the
+    positive control). Until #1435 this line asked for the bubble drawn the
+    same at both ends: the old bubble's dark band multiplied the finished
+    wall, B's light included, a shadow no real bubble on A's plate casts. The
+    traced bubble (38h-18) leaves B's light alone (B end 0.00 levels on
+    average against 2.43 at A), and the owner chose this reading on a card,
+    2026-12-11 (PLAN 19ak-49b). The line does not single out onWall (with
+    onWall returning its input the middle still passes on this view,
+    measured 2026-11-27), which is there for the paths that do light by
+    lampBg after the back plate (the closeup's pocket, camBounce).
   */
-  check('a bubble on the front plate is no black disc at the crossfade\'s B end: its middle as bright as the wall round it, drawn as at A; with B shut, dark',
-    b > 0.85 && a > 0.85 && dark < 0.01 && ring(shots.bubbleB) > 0.3 && drawn >= 20 && Math.abs(atB.mean - atA.mean) < 1,
-    `middle over the wall ${f3(b)} at B, ${f3(a)} at A; B shut ${f3(dark)}; drawn ${drawn} levels at most against it off, mean ${f2(atA.mean)} at A and ${f2(atB.mean)} at B`);
+  check('a bubble on the front plate is no black disc at the crossfade\'s B end: its middle as bright as the wall round it; drawn at A and not on the wall at B (B\'s beam never crosses the front plate); with B shut, dark',
+    b > 0.85 && a > 0.85 && dark < 0.01 && ring(shots.bubbleB) > 0.3 && drawn >= 20 && atB.m <= 1 && atB.mean < 0.05,
+    `middle over the wall ${f3(b)} at B, ${f3(a)} at A; B shut ${f3(dark)}; drawn ${drawn} levels at most against it off at A (mean ${f2(atA.mean)}), at B ${atB.m} at most (mean ${f2(atB.mean)})`);
 }
 
 const failed = checks.filter(c => !c.ok).length;
