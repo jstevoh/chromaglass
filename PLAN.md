@@ -236,7 +236,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    show), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
    Beside it, never in its way: the Mac app on Metal (tier N; 13-native-120, the page held at 60
-   on the 120 Hz laptop, and 13-native-6a this week, the plate on the app's own Metal surface by its go or no-go on
+   on the 120 Hz laptop, shipped 2026-12-10 at 120, its follow-ups 120c to 120e open; and 13-native-6a this week, the plate on the app's own Metal surface by its go or no-go on
    01-13, 13-native-6g).
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
    run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the

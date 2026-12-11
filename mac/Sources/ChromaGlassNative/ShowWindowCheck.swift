@@ -93,6 +93,13 @@ extension ShowWindow {
                 NSApp.activate(ignoringOtherApps: true)
                 window.makeKeyAndOrderFront(nil)
             } else {
+                // `NSApp.deactivate()` alone left the app active on the MacBook Pro
+                // (2026-12-10: "app active true", so the background line measured nothing).
+                // Since macOS 14 activation is cooperative: the active app yields to another
+                // and that one asks to come forward. Finder is always running, so it is the
+                // app handed the front, as a performer's click on the desktop would.
+                NSApp.yieldActivation(toApplicationWithBundleIdentifier: "com.apple.finder")
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
                 NSApp.deactivate()
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
