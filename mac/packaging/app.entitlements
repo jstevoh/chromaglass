@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!--
-  The packed native app's hardened-runtime entitlements (scripts/macpack.mjs, PLAN 13-native-4).
-  Only the two the show asks the person for: the microphone (the music) and a camera (a source).
-  No JIT here: the web engine compiles JavaScript in its own WebContent process, not in the app.
-  The system's sound needs no entitlement, only its usage sentence (Info.plist). Node's own,
-  narrower list is node.entitlements.
--->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.device.audio-input</key>

@@ -20,6 +20,9 @@
 //       release build is packed wherever it runs (Launch.swift: the licence door's
 //       rule) and has no `--check-eval` door: that flag is read only under `#if DEBUG`,
 //       so its words are not in the binary at all, which `--check` reads.
+//       Signed with mac/packaging/app.entitlements: the microphone and a camera, the two the
+//       show asks the person for, and no JIT (the web engine compiles JavaScript in its own
+//       WebContent process, not in the app; the system's sound needs only its sentence).
 //   Contents/Info.plist                the source's Info.plist (its usage sentences,
 //       which macOS reads before it asks for the microphone, a camera, the system's
 //       sound or the local network) with the shipping bundle id `art.chromaglass.native`
@@ -36,6 +39,9 @@
 //       entitlements V8 needs to compile JavaScript, never the ones that let a loader
 //       variable or an unsigned library in (mac/packaging/node.entitlements; PLAN
 //       13-native-4a, from the review of the licence door).
+//       The entitlement files carry no comments: macOS's own reader of them (AMFI) is
+//       stricter than XML, and refused a comment holding a double hyphen; what each file
+//       grants and why is written here and in mac/README.md instead.
 //   Contents/Resources/server, dist, desktop, node_modules/ws, package.json
 //       the show server (the same file list the Electron app packs, read from
 //       desktop/electron-builder.config.cjs so there is one list), the site as built
