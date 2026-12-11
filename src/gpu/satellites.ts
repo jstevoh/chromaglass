@@ -51,6 +51,9 @@ export class PlateSatellites {
   }
 
   ready(): boolean {
+    if (this.pipelines.isBehind) {
+      return this.pipelines.hasCompute('satellite step', SAT_STEP_WGSL) && this.pipelines.hasRender('satellite splat');
+    }
     return !!this.pipelines.computePipeline('satellite step', SAT_STEP_WGSL)
       && !!this.pipelines.renderPipeline('satellite splat', splatRecipe(this.device, this.format));
   }

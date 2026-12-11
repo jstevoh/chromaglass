@@ -147,6 +147,19 @@ export class PipelineCache {
     this.deviceIndex = store.device ?? 0;
   }
 
+  private static readonly behind = new WeakSet<GPUDevice>();
+
+  /** Mark whether `device` still has deferred `later` pipelines queued or building behind the show. */
+  static setBehind(device: GPUDevice, on: boolean): void {
+    if (on) PipelineCache.behind.add(device);
+    else PipelineCache.behind.delete(device);
+  }
+
+  /** Whether deferred `later` pipelines are still queued or building for this device. */
+  get isBehind(): boolean {
+    return PipelineCache.behind.has(this.device);
+  }
+
   /** How the page's shared pipelines were built (see `PipelineLedger`). */
   static ledger(): PipelineLedger {
     return ledger;

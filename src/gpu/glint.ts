@@ -115,7 +115,14 @@ export class PlateGlint {
 
   /** The pipelines this pass needs, or false while any is missing: then the plate draws straight to its target, as without it. */
   ready(format: GPUTextureFormat, toTexture: boolean, specks: boolean, sats = false): boolean {
-    if (!this.pipelines.renderPipeline(lensName(format, toTexture), lensRecipe(this.device, format, toTexture))) return false;
+    const lens = lensName(format, toTexture);
+    if (this.pipelines.isBehind) {
+      if (!this.pipelines.hasRender(lens)) return false;
+      if (sats && !this.sats.ready()) return false;
+      if (!specks) return true;
+      return this.pipelines.hasCompute('glint step', STEP_WGSL) && this.pipelines.hasRender('glint splat');
+    }
+    if (!this.pipelines.renderPipeline(lens, lensRecipe(this.device, format, toTexture))) return false;
     if (sats && !this.sats.ready()) return false;
     if (!specks) return true;
     return !!this.pipelines.computePipeline('glint step', STEP_WGSL) && !!this.pipelines.renderPipeline('glint splat', splatRecipe(this.device));
