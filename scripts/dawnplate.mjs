@@ -84,7 +84,7 @@ if (!flag('app') && !flag('web') && !flag('webview')) {
   const env = { CG_DAWN_NPM: npmDawn() };
   const drawn = await runHost(env, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '8', '--png', join(out, 'dawn.png')]);
   const blank = await runHost(env, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '0', '--blank']);
-  console.log(`Dawn in Node: ${drawn.adapter ?? '?'}; ${N}² grid, ${px}² frame; step ${drawn.stepMs?.toFixed(1)} ms, draw ${drawn.drawMs?.toFixed(1)} ms (software here: times are not the Mac's)`);
+  console.log(`Dawn in Node: ${drawn.adapter ?? '?'}; ${N}² grid, ${px}² frame; step ${drawn.stepMs?.toFixed(1)} ms, draw ${drawn.drawMs?.toFixed(1)} ms${/metal/i.test(drawn.adapter ?? '') ? '' : ' (software here: times are not the Mac\'s)'}`);
   line(drawn.code === 0 && !drawn.error, `the helper laid Classic, stepped and drew on Dawn outside a page${drawn.error ? `: ${drawn.error}` : ''}`);
   line(Array.isArray(drawn.errors) && drawn.errors.length === 0, `no GPU error building or running the engine's pipelines (${drawn.errors?.length ?? '?'}${drawn.errors?.length ? `: ${drawn.errors[0]}` : ''})`);
   line(drawn.lit > 0.5 && drawn.colours >= 8, `the frame is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
@@ -110,19 +110,23 @@ if (flag('app')) {
   const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
   const file = join(out, 'app.json');
   const env = { ...process.env, CHROMAGLASS_REPO: root, CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: join(cache, 'plate.mjs'), CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-')) };
-  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps)], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
   const app = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { error: `no results (exit ${r.status})` };
   rows.app = app;
   line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
+  console.log(`the last frame the wall presented, read from its IOSurface: ${join(out, 'app.png')}`);
   line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
 }
 
 const pageArgs = `${grid}, ${size}, ${seconds}, ${steps}`;
 if (flag('web')) {
   const { launchChromium } = await import('./chromium.mjs');
-  const browser = await launchChromium({ headless: process.platform !== 'darwin' });
+  const { chromium } = await import('playwright');
+  const browser = await launchChromium(chromium, { headless: process.platform !== 'darwin' });
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
-  await page.setContent('<!doctype html><body style="margin:0;background:#000"></body>');
+  // A localhost address, answered here: WebGPU is only in a secure context, which about:blank is not.
+  await page.route('http://localhost/dawnplate', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0;background:#000"></body>' }));
+  await page.goto('http://localhost/dawnplate');
   await page.addScriptTag({ content: readFileSync(join(cache, 'plate-page.js'), 'utf8') });
   rows.web = await page.evaluate(`dawnplate.runPage(${pageArgs})`).catch((e) => ({ error: String(e).slice(0, 400) }));
   await browser.close();
@@ -135,12 +139,17 @@ if (flag('webview')) {
    * `?tvlink`, a page that runs no engine, so the frames drawn are only these.
    */
   const pkg = join(root, 'mac');
+  // The app's show server serves the built site, ?tvlink included: built here when this tree has none.
+  if (!existsSync(join(root, 'dist', 'index.html'))) spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
   spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { stdio: 'inherit' });
   const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
   const data = mkdtempSync(join(tmpdir(), 'cg-dawnplate-web-'));
   const file = join(data, 'question.js');
   writeFileSync(file, `${readFileSync(join(cache, 'plate-page.js'), 'utf8')}\nreturn JSON.stringify(await dawnplate.runPage(${pageArgs}));`);
-  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: 'tvlink', CHROMAGLASS_BONJOUR: '0' };
+  // On top of other windows (ShowWindow.swift): an occluded web view's canvas waits on its drawables.
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: 'tvlink', CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1' };
+  // As macshell opens it: the server picks its own port and key.
+  delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
   const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, encoding: 'utf8', timeout: (seconds + 180) * 1000 });
   const said = (r.stdout ?? '').split('\n').find((l) => l.startsWith('RESULT '));
   try { rows.webview = said ? JSON.parse(said.slice(7)) : { error: `no answer (exit ${r.status})` }; } catch { rows.webview = { error: said.slice(0, 400) }; }

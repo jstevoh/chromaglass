@@ -11,11 +11,15 @@
 # MTLSharedEvent features where the adapter has them. Arm64 only (the package
 # builds both Mac architectures; the app runs on Apple silicon).
 #
-# A Mac only, with Xcode or its Command Line Tools, CMake, Ninja and Python 3.
+# A Mac only, with Xcode or its Command Line Tools, CMake, Go (Dawn's IDL
+# generator) and Python 3: `brew install cmake go` (Ninja comes with Dawn).
 # It fetches depot_tools and Dawn's
 # dependencies (several GB) and builds for twenty minutes or so on an M-series
 # Mac the first time; a second run reuses both and rebuilds only what changed.
 set -euo pipefail
+for tool in cmake go python3; do
+  command -v "$tool" >/dev/null || { echo "mac/dawn/build.sh needs $tool (brew install cmake go)" >&2; exit 1; }
+done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 VERSION="${CG_DAWN_VERSION:-0.6.2}"
 DIR="${CG_DAWN_DIR:-$HOME/cg-scratch/dawn}"

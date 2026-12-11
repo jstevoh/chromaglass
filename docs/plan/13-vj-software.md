@@ -423,6 +423,22 @@ built beside Gate A and never in its way.
   harder). Not taken: a Swift port of the engine with its WGSL compiled to Metal ahead of time
   (two engines to keep equal, for no measured speed; the owner's rule since 2026-11-29 is one
   shared engine).
+  *Measured 2026-12-11 on the MacBook Pro (M5 Max, 120 Hz)*: the road works with no copy.
+  node-webgpu v0.6.2's Dawn, built with the import (`mac/dawn/build.sh`, Command Line Tools,
+  CMake and Go, no Xcode), takes the app's global IOSurfaces by `IOSurfaceLookup` from the
+  helper process, and the app's wall presented every frame from them: 0 GPU errors, 0
+  refused. `npm run dawnplate` offscreen is 4/4 on Metal. Classic, 1024² frame, 20 s
+  (`--app --web --webview`): at 512² the app 60.6 frames a second (step 9.9 ms, draw 1.5,
+  asked to drawn 11.7, the wall's paint to light 58), Chromium 60.0 (8.9, 2.1, gap 16.7, at
+  its own 60 Hz), the web view 48.4 (11.0, 3.0, gap 17); at 768² the app 23.3 (35.2, 2.4,
+  38.1, 84), Chromium 21.9 (39.7, 3.1, 42.5), the web view 15.1 (48.0, 6.0, 59). The
+  measuring windows float above others: occluded, the web view's canvas waited up to
+  seconds a frame on its drawables and its row measured the occlusion.
+- **13-native-6a-1** *(S)*: the surfaces handed as mach ports, not `kIOSurfaceIsGlobal`
+  (Apple calls the flag deprecated; it still works on macOS 27.2).
+- **13-native-6a-2** *(M)*: Dawn's shared fence between the processes instead of the helper
+  answering only once the GPU finished: one frame in flight holds the app to every other
+  refresh at 120 Hz (asked to drawn 11.7 ms against an 8.3 ms refresh).
 - **13-native-6b** *(L, with 50c-7d onward and 50d)*: one engine, two hosts. 50d's message
   shape is served by the page's worker on the web and by the app's helper on the Mac; the desks
   stay in the web view and send the same messages; what lives in the page today (the ear, the

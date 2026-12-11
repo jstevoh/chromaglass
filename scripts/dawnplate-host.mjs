@@ -145,6 +145,14 @@ async function handle(m) {
     ({ size, steps = 1 } = m.open);
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
+    /*
+     * One frame into a texture of the helper's own before `ready`, as the page's
+     * side warms one before its clock starts: the plate's pipelines are built on
+     * it, so the app's seconds count frames, not shader compiles.
+     */
+    const warm = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
+    warm.destroy();
     for (const id of m.open.surfaces) {
       const s = dawn.importIOSurface(run.device, id, size, size);
       surfaces.push({ ...s, used: false });

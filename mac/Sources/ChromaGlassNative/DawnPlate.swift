@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import CGMetalWall
+import ImageIO
 import IOSurface
 import QuartzCore
 
@@ -32,6 +33,8 @@ final class DawnPlate: NSObject {
         var grid = 512
         var size = 1024
         var steps = 1
+        /// A PNG of the last frame the wall presented, read from its IOSurface (`--png`).
+        var png: URL?
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -48,6 +51,7 @@ final class DawnPlate: NSObject {
         if let v = number("--grid") { o.grid = Int(v) }
         if let v = number("--size") { o.size = Int(v) }
         if let v = number("--steps") { o.steps = Int(v) }
+        if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
         return o
         #else
         return nil
@@ -75,6 +79,8 @@ final class DawnPlate: NSObject {
     /// From asking for a frame to hearing it is finished on the GPU: the paint half of paint to light.
     private var turns: [Double] = []
     private var drawn = 0
+    /// The surface the wall was last handed, for the closing picture.
+    private var shown: Int?
     private var busyWaits = 0
     private let finished: (Int32) -> Void
 
@@ -118,6 +124,9 @@ final class DawnPlate: NSObject {
     }
 
     func start() throws {
+        // Above other windows for the measured seconds, as the web view's row is
+        // (CHROMAGLASS_CHECK_ON_TOP): an occluded window is not what a performer sees.
+        window.level = .floating
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         fromChild.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -161,6 +170,7 @@ final class DawnPlate: NSObject {
             if let d = m["drawMs"] as? Double { draws.append(d) }
             drawn += 1
             carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
+            shown = i
             asked = nil
         } else if let e = m["error"] as? String {
             errors.append(e)
@@ -203,9 +213,26 @@ final class DawnPlate: NSObject {
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
+        if let url = options.png, let i = shown { writePNG(surfaces[i], to: url) }
         send(["quit": true])
         wall.close()
         finished(errors.isEmpty && drawn > 0 ? 0 : 1)
+    }
+
+    /// The surface's own bytes, as the wall reads them: the frame on the layer, not a copy made
+    /// for showing. (A capture of the window itself needs Screen Recording, which a run from a
+    /// shell may not have.)
+    private func writePNG(_ surface: IOSurfaceRef, to url: URL) {
+        IOSurfaceLock(surface, .readOnly, nil)
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface), row = IOSurfaceGetBytesPerRow(surface)
+        let data = Data(bytes: IOSurfaceGetBaseAddress(surface), count: row * h)
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(dest, image, nil)
+        CGImageDestinationFinalize(dest)
     }
 
     private func childEnded(_ status: Int32) {
