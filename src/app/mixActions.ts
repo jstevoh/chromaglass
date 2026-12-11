@@ -1,7 +1,9 @@
 /**
  * Mixer MIDI pad actions moved out of `App.tsx` (PLAN 19ai-8, size budget) so
  * `App()`'s action switch can add `lens-type` without growing `App.tsx`.
- * A type guard over `MixAction`, so `tsc` still proves exhaustiveness.
+ * A type guard over `MixAction`, so `tsc` still proves exhaustiveness, and
+ * explicit `case 'mix-fade-…': fadeRow('…')` arms so `rowfade` finds them in
+ * `appSource`.
  */
 import type { MixMover, MixSource } from '../lib/mixer';
 
@@ -31,16 +33,6 @@ const BLEND_MOVERS: Partial<Record<MixAction, MixMover>> = {
   'mix-blend-mark': 'mark',
 };
 
-const FADE_SOURCES: Partial<Record<MixAction, MixSource>> = {
-  'mix-fade-led': 'led',
-  'mix-fade-gel': 'gel',
-  'mix-fade-lumia': 'lumia',
-  'mix-fade-front': 'front',
-  'mix-fade-back': 'back',
-  'mix-fade-film': 'film',
-  'mix-fade-mark': 'mark',
-};
-
 export function askMixAction(
   action: string,
   raiseMix: (m: MixMover) => void,
@@ -52,7 +44,14 @@ export function askMixAction(
   if (r) { raiseMix(r); return true; }
   const b = BLEND_MOVERS[k];
   if (b) { stepBlend(b); return true; }
-  const f = FADE_SOURCES[k];
-  if (f) { fadeRow(f); return true; }
-  return false;
+  switch (action) {
+    case 'mix-fade-led': fadeRow('led'); return true;
+    case 'mix-fade-gel': fadeRow('gel'); return true;
+    case 'mix-fade-lumia': fadeRow('lumia'); return true;
+    case 'mix-fade-front': fadeRow('front'); return true;
+    case 'mix-fade-back': fadeRow('back'); return true;
+    case 'mix-fade-film': fadeRow('film'); return true;
+    case 'mix-fade-mark': fadeRow('mark'); return true;
+    default: return false;
+  }
 }
