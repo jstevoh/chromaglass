@@ -151,6 +151,9 @@ export class PlateFocus {
 
   /** The pass's pipelines, or false while one is missing: then the plate draws sharp, straight to its target. */
   ready(format: GPUTextureFormat, toTexture: boolean, two: boolean): boolean {
+    if (this.pipelines.isBehind) {
+      return this.pipelines.hasRender(rowsName(two)) && this.pipelines.hasRender(colsName(format, toTexture));
+    }
     return !!this.pipelines.renderPipeline(rowsName(two), rowsRecipe(this.device, two))
       && !!this.pipelines.renderPipeline(colsName(format, toTexture), colsRecipe(this.device, format, toTexture));
   }
@@ -215,7 +218,7 @@ export class PlateFocus {
   /** The melt's pipelines at `scale`, or null while one is still building (then the melt draws at full size). */
   private lowPipes(format: GPUTextureFormat, toTexture: boolean, two: boolean, scale: number) {
     const p = this.pipelines, d = this.device;
-    const get = (name: string, make: () => RenderRecipe) => p.renderPipeline(name, this.recipe(name, make));
+    const get = (name: string, make: () => RenderRecipe) => (p.isBehind && !p.hasRender(name) ? null : p.renderPipeline(name, this.recipe(name, make)));
     const down = get(downName(two, scale), () => downRecipe(d, two, scale));
     const rows = get(lowRowsName(two), () => lowRowsRecipe(d, two));
     const cols = get(LOW_COLS, () => lowColsRecipe(d));

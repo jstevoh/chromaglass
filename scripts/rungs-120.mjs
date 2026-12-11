@@ -214,8 +214,12 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     What the GPU can give a plate on a screen of `hz` (PLAN 47p-7c-2n): the
     drawing every refresh and `rate` steps a second, as a share of the GPU's
     time, held to the share the 60 Hz budget was of a 60 Hz frame (9 ms of
-    16.7, 54 %; the governor's `FAST_SCREEN_SHARE` since 53-5b-2 raised the
-    60 Hz budget to 11 ms and kept the faster screens' share). The controls
+    16.7, 54 %, `FAST_SCREEN_SHARE`), and since 53-5b-3 to the governor's one
+    line read twice: the average frame under the refresh's share less 2 ms
+    a refresh (11 ms at 60 Hz, 4.47 at 120.5, 3.4 at 144, 2.7 at 165), and
+    the frame with the most steps in it under 11 ms. Written out here, not
+    read from the governor, so a change to its line has to be made here too
+    and say why (`Check changes:`). The controls
     below were first written to the 60 Hz budget in milliseconds, so a calm plate made its 60 Hz moves on every screen:
     light climbed to 512²@2 on a 120 Hz screen, 6 ms of drawing 120 times a
     second and 2.5 ms of step 60 times, 870 ms of GPU a second. This replay
@@ -230,8 +234,9 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   */
   const fitsShare = (machine, rung, rate, hz) => {
     const m = machine(rung, rate, 0);
-    // 9 × 60 / hz is FAST_SCREEN_SHARE (0.54) of the refresh: upToFit is asked only of screens faster than 60 Hz.
-    return m.draw + m.step * rate / hz < 9 * Math.min(1, 60 / hz);
+    // The average under (11 + 2) × 60 / hz − 2 ms, the stepping frame under 11 (PLAN 53-5b-3): upToFit is asked only of screens faster than 60 Hz.
+    const most = Math.max(1, Math.ceil(rate / hz - 0.05));
+    return m.draw + m.step * rate / hz < 13 * 60 / hz - 2 && m.draw + m.step * most < 11;
   };
   const upToFit = (moves, machine, hz) => {
     const i = moves.findIndex((m) => !fitsShare(machine, ladder[m.index], m.stepRate, hz));

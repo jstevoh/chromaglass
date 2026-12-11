@@ -839,29 +839,68 @@ for (const devicePx of [1, 1.5, 2, 3]) {
       held.moves.length === 0 && held.g.stepRate === 60, `${held.moves.length} moves, at ${held.g.stepRate}/s`);
 
     /*
-      Thirty steps on a 60 Hz screen keep the 9 ms budget (PLAN 53-5b-2).
-      The 11 ms of a 60 Hz frame is what 53-5b measured with every frame
-      stepping; at thirty the frame with the step costs the average and half
-      a step more. The Air read it on 12-09 (`npm run framecost`, one run a
-      build): with 11 at thirty, Chemical Clock held a 384² that 9 had left,
-      its stepping frames done 16.6 ms after submit at p90, and missed 50
-      refreshes in a second before it fell back. Replayed here at the Air's
-      grids, opening on 256² (4.2 ms of drawing, the Clock's), sixty missing
-      one refresh in four as the Air's does, and nothing missed at thirty so
-      that only the budget decides: a 7 ms step at 256² is 15.75 at 384²,
-      an average of 12.1 ms (over 9's leave line, 10.8, and under 11's,
-      13.2) and a stepping frame of 20, past the refresh. It must not end there.
-      The control is a 4 ms step (8.7 ms average, 13.2 stepping), which must
-      climb to 384² and stay, so the line is not "never climb at thirty".
+      Thirty steps on a 60 Hz screen: the frame with the step is held to the
+      budget, not the average (PLAN 53-5b-3; it was a 9 ms budget for the
+      average there, 53-5b-2). The 11 ms of a 60 Hz frame is what 53-5b
+      measured with every frame stepping; at thirty the frame with the step
+      costs the average and half a step more. The Air read it on 12-09 (`npm
+      run framecost`, one run a build): with the average held to 11 at
+      thirty, Chemical Clock held a 384² that 9 had left, its average 8.4 to
+      10.5 ms, its stepping frames done 13.0 ms after submit at p50 and 16.6
+      at p90, and missed 50 refreshes in a second before it fell back.
+      Replayed here at the Air's grids, opening on 256² (4.2 ms of drawing,
+      the Clock's), sixty missing one refresh in four as the Air's does, and
+      nothing missed at thirty so that only the price decides.
+
+      The plates the plan names: a 384² step of 12 to 15 ms (5.3 to 6.7 at
+      256²), an average of 10.2 to 11.7 ms and stepping frames of 16.2 to
+      19.2, past the refresh. Under the average's price 12 to 13.5 ended on
+      384² and 14 and 15 tried it at 14.5 s and stayed four seconds (the
+      audit on 83c064f6, PLAN 53-5b-3). None may end there, and the one try
+      `EXPLORE_UNDER` allows a grid never measured (256²'s own stepping frame
+      is 9.5 to 10.9, under or just over 0.9 of 11) lasts no more than the
+      settling and a second and a half, once in three minutes. The 7 ms step
+      (20 ms stepping) is 53-5b-2's, which never tried it.
+
+      The control is a 2.8 ms step at 256² (6.3 at 384²: 8.7 ms average, 10.5
+      stepping), which must climb to 384² and stay, so the line is not "never
+      climb at thirty". It was a 4 ms step (13.2 stepping) under 53-5b-2,
+      kept there by an 8.7 ms average under 9's leave line: the frame the
+      Clock missed 50 refreshes with is that frame (Check changes, 53-5b-3).
     */
     const airGrids = [512, 384, 256].map((grid) => ({ grid, dpr: 1 }));
     const clockAt = (step256) => (rung, rate) => ({ draw: 4.2, step: step256 * (rung.grid / 256) ** 2, miss: rate === 60 ? 0.25 : 0 });
     const airRun = (step256) => replay(clockAt(step256), { seconds: 180, rungs: airGrids, open: 2 });
-    const overRun = airRun(7), fitRun = airRun(4);
     const airText = (r) => `ends ${airGrids[r.g.rungIndex].grid}² ${r.g.stepRate}/s; ${r.moves.map((m) => `${m.at.toFixed(1)}s ${airGrids[m.index].grid}² ${m.stepRate}/s`).join(' → ') || 'no moves'}`;
+    // Seconds on 384² after the opening, and how many times it was taken.
+    const on384 = (r) => {
+      let held = 0;
+      r.moves.forEach((m, i) => { if (airGrids[m.index].grid === 384) held += (r.moves[i + 1]?.at ?? 180) - m.at; });
+      return { held, visits: r.moves.filter((m) => airGrids[m.index].grid === 384).length };
+    };
+    const overRun = airRun(7), fitRun = airRun(2.8);
     check('53-5b-2: at thirty on a 60 Hz screen a 384² whose stepping frame is past the refresh is not kept, one that fits is',
       airGrids[overRun.g.rungIndex].grid === 256 && airGrids[fitRun.g.rungIndex].grid === 384 && fitRun.g.stepRate === 30,
-      `7 ms step: ${airText(overRun)} | control, 4 ms step: ${airText(fitRun)}`);
+      `7 ms step: ${airText(overRun)} | control, 2.8 ms step (10.5 stepping at 384²): ${airText(fitRun)}`);
+    /*
+      And a pair that reaches 384² by its price and not by `EXPLORE_UNDER`
+      (the check-skeptic: the 2.8 ms control climbs only as a grid never
+      measured, and stays because it is under `LEAVE_OVER`, so it held green
+      with the stepping frame over-priced by a third). A heavy drawing, 9.3
+      ms, puts 256²'s own price at 10 ms or more, past 0.9 of 11, so nothing
+      is tried untried: a 0.7 ms step at 256² is 10.9 ms stepping at 384²,
+      under 11, and must be taken; 0.9 is 11.3, over, and must never be.
+    */
+    const heavyAt = (step256) => (rung, rate) => ({ draw: 9.3, step: step256 * (rung.grid / 256) ** 2, miss: rate === 60 ? 0.25 : 0 });
+    const heavyRun = (step256) => replay(heavyAt(step256), { seconds: 180, rungs: airGrids, open: 2 });
+    const heavyFits = heavyRun(0.7), heavyOver = heavyRun(0.9);
+    check('53-5b-3: by its price alone, a 384² whose stepping frame is 10.9 ms is taken at thirty and one at 11.3 never is',
+      airGrids[heavyFits.g.rungIndex].grid === 384 && on384(heavyOver).visits === 0,
+      `0.7 ms step: ${airText(heavyFits)} | 0.9 ms step: ${airText(heavyOver)}`);
+    const planned = [12, 13, 13.5, 14, 15].map((step384) => ({ step384, ...airRun(step384 / 2.25) }));
+    check('53-5b-3: a 30-step plate whose 384² step is 12 to 15 ms (stepping frames 16 to 19 ms, averages 10 to 12) never ends on 384², and tries it at most once in three minutes, for at most 4 s',
+      planned.every((r) => airGrids[r.g.rungIndex].grid === 256 && on384(r).visits <= 1 && on384(r).held < 4.5),
+      planned.map((r) => `${r.step384} ms: ${airText(r)}, ${on384(r).held.toFixed(1)} s on 384²`).join(' | '));
 
     /*
       Classic on the owner's Air (PLAN 47p-7c-2f): at the floor of thirty, a

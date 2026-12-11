@@ -39,43 +39,84 @@ const HOLD_MS = 20;
  * and 15 % at 13; cool and alone it held none missed up to 13.9 ms. So 11 ms
  * is the most a 60 Hz frame holds with the Mac busy, 66 % of the refresh,
  * the rest the compositor's and the timestamps' under-count. It was 9 from
- * the first governor, a guess with room; 53-5b-2 raised it, and on a faster
- * screen kept the share 9 was (`FAST_SCREEN_SHARE`).
+ * the first governor, a guess with room; 53-5b-2 raised it, and 53-5b-3
+ * holds every screen to it, the frame and the second both (below).
  */
 const WORK_BUDGET_MS = 11;
 /**
- * The share of a faster screen's refresh the GPU's work may take (PLAN
- * 47p-7c-2n): 4.5 ms of a 120 Hz refresh, measured on the owner's 120 Hz Mac
- * and not raised with the 60 Hz budget (53-5b-2), for a reason in the
- * frames. Sixty steps on a 120 Hz screen is a step every other frame: the
- * budget is held against the average frame, and the frame with the step in
- * it costs the average and half a step more. Chemical Clock at 1024² there
- * is priced at 4.3 ms a frame and 7.4 for its stepping frames, of the 8.3
- * (it held, 2 missed a minute); Lava Lamp at 1024² at 6.4 and 11.5 (it
- * stepped at 12.8 in fact, and missed 1745 a minute). At 66 % of the
- * refresh `npm run rungs`, which replays those measured costs, has Lava take
- * 1024² and Chemical Clock settle on it: five of its 120 Hz lines go red
- * (46e-4, 47p-7c-2n, 47p-7c-2r). At sixty steps on a 60 Hz screen every
- * frame steps and the average is the stepping frame, which is what 53-5b
- * measured. At thirty on a 60 Hz screen it is not: the average is half a
- * step under the stepping frame there too, and holding that frame itself to
- * the budget, on every screen, is PLAN 53-5b-3.
+ * One line for the GPU's frame on every screen, read twice (PLAN 53-5b-3):
+ * no frame's work past `WORK_BUDGET_MS`, and the average frame no more than
+ * `lineAt` of the screen's refresh, which is that same 11 ms on a 60 Hz
+ * screen. A state is priced at the larger of the two against 11 (`priceOf`).
+ * It replaces the three numbers the budget was before, 11 ms at sixty steps
+ * on a 60 Hz screen, 9 at thirty there (`THIRTY_BUDGET_MS`) and 54 % of a
+ * faster screen's refresh (`FAST_SCREEN_SHARE`).
+ *
+ * Why two readings. 53-5b measured 11 ms on the owner's Air with every frame
+ * stepping, where the frame and the average are the same frame, so the
+ * number says both at once and cannot say which mattered. They part where
+ * frames alternate, a step in some and none in the others, thirty steps on a
+ * 60 Hz screen and sixty on a 120 Hz one, and there each has failed alone:
+ *
+ *   - The frame. Chemical Clock at 384² and thirty steps on the Air (12-09)
+ *     averaged 8.4 to 10.5 ms, under 11, with its stepping frames done 13.0
+ *     ms after submit at p50 and 16.6 at p90, and missed 50 refreshes in a
+ *     second. The average had room; the frame with the step did not reach
+ *     its refresh, and a frame that misses its vsync is a held image
+ *     whatever the frame after it costs.
+ *   - The second. Lava Lamp at 1024² and sixty steps on the owner's 120 Hz
+ *     Mac (12-07) asked 1.3 + 12.8 ms of every other frame, 7.7 ms of 8.3
+ *     on average: the GPU 94 % busy, every frame done five refreshes after
+ *     its submit, 1745 misses a minute. No one frame needs to be long for
+ *     that; a queue that does not drain is enough.
+ *
+ * The frame's line is a time, not a share of the refresh, because that is
+ * what the two Macs agree on. On the 120 Hz Mac Lava at 768² had stepping
+ * frames of 7 to 8.5 ms, one a whole refresh long, and missed none, pinned,
+ * quiet and recording, and Chemical Clock's 1024² stepping frames of 7.4 ms
+ * held (2 a minute); on the Air the Clock's of 13 missed. 11 ms is under the
+ * one and over the others. As a share of the refresh (the Air's 66 %, 5.5
+ * ms of 8.3) it would have refused the 768² that 47p-7c-2r won for Lava.
+ *
+ * The average's line is the GPU's share of a refresh less a cost every
+ * refresh pays: `lineAt(R) = (WORK_BUDGET_MS + FRAME_RESERVE_MS) × R / 16.7
+ * − FRAME_RESERVE_MS`. A share alone cannot be both machines' number: the
+ * Air holds 66 % of a 60 Hz refresh (53-5b), and the 120 Hz Mac's readings
+ * put its edge between Lava's 768² at 4.6 ms of 8.3, held, and the Clock's
+ * 1024² at 5.6, left with 83 misses (47p-7c-2r run4), about 54 %, the 4.5
+ * ms 47p-7c-2n held it to. Work the screen pays once a refresh whatever the
+ * plate does is what takes a larger share of a shorter refresh: the
+ * browser's own compositing of the page and the canvas, the window
+ * server's, and the plate's passes the timestamps do not cover. 2 ms a
+ * refresh puts the line through both: 11.0 ms at 60 Hz and 4.47 at the
+ * Mac's 120.5. It is a fit to two machines, each measured, and not a reading
+ * of that cost itself (PLAN 53-5b-4).
+ *
+ * What that leaves where. On a 60 Hz screen at sixty both readings are the
+ * frame, and the line is 53-5b's 11 exactly; at thirty there the stepping
+ * frame is the larger, which is the fix (the Clock's 384², 13 to 16 ms
+ * stepping, priced over where its 8.7 to 10.2 average let it in). On the
+ * 120 Hz Mac at sixty the frame can reach 11 ms only once the average is
+ * past its line (it is the average twice less the drawing), so the average
+ * decides there, as it did. Faster screens get a little less than 54 %
+ * (144 Hz 3.4 ms of 6.9, 240 Hz 1.25 of 4.2), slower ones a little more
+ * for the average and the frame's 11 for any frame.
  */
-const FAST_SCREEN_SHARE = 0.54;
+const SIXTY_HZ_MS = 1000 / 60;
+const FRAME_RESERVE_MS = 2;
 /**
- * The budget for a 60 Hz frame while the plate steps thirty times a second
- * (ms), which stays the 9 it was (53-5b-2). At thirty the frames alternate
- * like sixty on a 120 Hz screen, and the frame with the step costs the
- * average and half a step more; 53-5b measured only frames that all step.
- * The Air read it (`npm run framecost`, 12-09, one run a build, on power):
- * at 11 Chemical Clock at thirty held 384², which 9 had left (its average
- * 8.4 to 10.5 ms, under 11 and over 9), its stepping frames done 13.0 ms
- * after submit at p50 and 16.6 at p90, and it missed 50 refreshes in one
- * second before it fell to 256²; on main it held 256² with none missed.
- * Classic and Lava Lamp missed none on either. Holding the stepping frame
- * itself to the budget, on every screen, is PLAN 53-5b-3.
+ * How much over a whole number of steps a frame's share of them may read
+ * before it is counted as one more (`priceOf`). Sixty steps on a screen
+ * judged at 16.6 or 16.7 ms is 0.996 to 1.002 steps a frame, one step in
+ * each frame and not two; on a 50 Hz screen sixty is 1.2, and one frame in
+ * five does carry two.
  */
-const THIRTY_BUDGET_MS = 9;
+const STEP_SLACK = 0.05;
+
+/** The average frame's line on a screen whose refresh is `refreshMs` (ms; `SIXTY_HZ_MS`). */
+function lineAt(refreshMs: number): number {
+  return (WORK_BUDGET_MS + FRAME_RESERVE_MS) * refreshMs / SIXTY_HZ_MS - FRAME_RESERVE_MS;
+}
 /**
  * How far behind its submits the GPU may run, in refreshes of the plate's
  * screen, before the plate is over its GPU whatever the timestamps say
@@ -998,12 +1039,13 @@ export class QualityGovernor {
       (`stepAt`) then prices it over the budget, so it is not tried again
       while the plate is the same plate.
     */
-    if (this.index < this.start && this.emaWork > LEAVE_OVER * this.budget()) {
+    const work = this.workNow();
+    if (this.index < this.start && work > LEAVE_OVER * WORK_BUDGET_MS) {
       this.overSince ??= now;
       if (now - this.overSince >= DOWN_AFTER_S) {
         this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('rung', this.index, held);
-        this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
+        this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
         this.index += 1;
         return this.moved(now, 'over');
       }
@@ -1016,7 +1058,7 @@ export class QualityGovernor {
     const share = floor ? this.refreshMissShare : this.missShare;
     const line = floor ? FLOOR_MISS_SHARE : MISS_SHARE;
     const missing = behind || (this.droppingSince === null ? share > line : share > line / 2);
-    if (missing && (behind || this.emaWork > this.budget() || this.steps < SIXTY) && (!floor || this.index < this.rungs.length - 1)) {
+    if (missing && (behind || work > WORK_BUDGET_MS || this.steps < SIXTY) && (!floor || this.index < this.rungs.length - 1)) {
       this.fastSince = null;
       this.slowSince ??= now;
       this.droppingSince ??= now;
@@ -1032,7 +1074,7 @@ export class QualityGovernor {
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
-          if (climbed) this.leftAt.set(this.rung.grid, this.emaWork / this.budget());
+          if (climbed) this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
           this.index = grid;
           if (grid > this.start) this.everSteppedDown = true;
           return this.moved(now, floor || climbed ? 'dropping' : 'carry');
@@ -1093,8 +1135,8 @@ export class QualityGovernor {
 
 
     // And no climb while the GPU finishes frames more than a refresh and a half after their submit (`LAG_CLIMB`).
-    const budget = this.budget();
-    if (this.emaFrame < FAST_MS && this.emaWork < budget && !(this.emaLag > LAG_CLIMB * this.screenMs())) {
+    const budget = WORK_BUDGET_MS;
+    if (this.emaFrame < FAST_MS && work < budget && !(this.emaLag > LAG_CLIMB * this.screenMs())) {
       this.fastSince ??= now;
       if (now - this.fastSince >= UP_AFTER_S) {
         // Up in the reverse order of down: the rungs the solver lost below
@@ -1110,12 +1152,14 @@ export class QualityGovernor {
         // And never to a grid where the carries' peak would cap them (PLAN 53-2).
         // Or, a grid never measured, while this one leaves room well to spare and its cells do not price it far over (PLAN 47p-7c-2r, `EXPLORE_UNDER`).
         const price = above >= 0 ? this.workAt(this.rungs[above], this.stepRate) : Infinity;
-        // The room is read off the step and the drawing (`workAt`'s own sum for this rung), not the average frame, which at sixty steps on a 120 Hz screen swings ±0.3 ms between frames with a step and frames without.
-        const here = this.emaStep > 0 ? this.emaDraw + this.emaStep * this.stepRate * this.emaFrame * 0.001 : this.emaWork;
+        // The room is this rung's own price, the step and the drawing read as `priceOf` reads them (PLAN 53-5b-3): not the average
+        // frame, which at sixty steps on a 120 Hz screen swings ±0.3 ms between frames with a step and frames without, and not the
+        // average work either, which at thirty on a 60 Hz screen is half a step under the frame that has to reach its refresh.
+        const here = work;
         // The one rung above the opening one is priced by its cells for this, measured or not, so a reading taken in a transient
         // (the recorder's start) does not shut it for the session: its retry clock, doubling, is what holds it off (`EXPLORE_UNDER`).
         const byCells = above >= 0 && this.emaStep > 0
-          ? this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2 + this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2 * this.stepRate * this.emaFrame * 0.001
+          ? this.priceOf(this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2, this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2, this.stepRate)
           : price;
         const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
           && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER)
@@ -1157,7 +1201,7 @@ export class QualityGovernor {
         const pictureWhole = this.index <= this.start && !rungWaiting && this.post === 0;
         const fasterWork = faster >= SIXTY ? this.workAt(this.rung, STEP_RATES[faster]) : 0;
         if (faster >= SIXTY && pictureWhole && (stepsFailedAt === undefined || now - stepsFailedAt >= this.retryAfter('steps', faster))
-          && fasterWork < this.budget(STEP_RATES[faster])) {
+          && fasterWork < budget) {
           this.steps = faster;
           return this.moved(now, 'fast', fasterWork);
         }
@@ -1183,11 +1227,11 @@ export class QualityGovernor {
         }
         this.fastSince = now;   // nothing to climb to; keep the clock fresh
         // Why not, for the debug page (`trail`): on the 120 Hz Mac the plate sat at its opening rung with every frame on time, and nothing said which gate held it.
-        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${price.toFixed(2)} of ${budget.toFixed(2)} ms (${this.stepAt.has(this.rungs[above].grid) ? 'measured' : 'by its cells'}), carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms`;
+        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${price.toFixed(2)} of ${budget.toFixed(2)} ms (${this.stepAt.has(this.rungs[above].grid) ? 'measured' : 'by its cells'}), carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms, priced ${work.toFixed(2)}`;
       }
       return false;
     }
-    if (this.emaFrame > HOLD_MS || this.emaWork >= budget || this.emaLag > LAG_CLIMB * this.screenMs()) this.fastSince = null;
+    if (this.emaFrame > HOLD_MS || work >= budget || this.emaLag > LAG_CLIMB * this.screenMs()) this.fastSince = null;
     return false;
   }
 
@@ -1204,39 +1248,42 @@ export class QualityGovernor {
   }
 
   /**
-   * The GPU's budget for a frame at `rate` steps a second: `WORK_BUDGET_MS`
-   * on a 60 Hz screen (or a slower one) at sixty, `THIRTY_BUDGET_MS` there
-   * at thirty, and on a faster one `FAST_SCREEN_SHARE` of its refresh, in
-   * milliseconds of the frames the plate is drawing (PLAN 47p-7c-2n, 53-5b-2;
-   * the share is the 9 ms of 16.7 the 60 Hz budget was when 2n measured it).
+   * What a state costs against `WORK_BUDGET_MS`, from what a step and the
+   * drawing cost in it (ms): the larger of its stepping frame, the drawing
+   * and the most steps one frame takes, `ceil(rate × refresh)`, and its
+   * average, the drawing and `rate × refresh` steps, over the refresh's
+   * line (`lineAt`) in the 11 ms's units (PLAN 53-5b-3; why both, at
+   * `SIXTY_HZ_MS`).
    *
-   * It was `WORK_BUDGET_MS` at sixty steps and below whatever the screen, and
-   * the same share of a 120 Hz refresh only above sixty (46e-4). But the
-   * budget is the GPU's time, and the frames it is compared with come once
-   * a refresh: on a 120 Hz screen a frame's average cost of 6.4 ms is 77 % of
-   * the GPU, not 38 %. That is how Lava Lamp climbed on the owner's new Mac:
-   * at 768² a step was 5.7 ms and the drawing 1.3, so 1024² was predicted at
-   * 1.3 + 10.2 × ½ = 6.4 ms a frame (`workAt`), under 9, and the rung that
-   * needed 94 % of the GPU (12.8 ms a step as it turned out, the cache cliff
-   * `workAt` warns of) was taken and never given back. As a share it is
-   * 4.5 ms of a 120 Hz frame: 1024² is not offered there, and Chemical
-   * Clock's 1024² (1.2 + 3.5 × 1.78 × ½ = 4.3 ms) still is, as the same Mac
-   * holds it (2 misses a minute). On a 60 Hz screen it is `WORK_BUDGET_MS`.
+   * On a 60 Hz screen at sixty the two are the same frame. At thirty there
+   * the stepping frame is the larger: the Air's Chemical Clock at 384², a
+   * 4.2 ms drawing and a 9 to 12 ms step, priced 13 to 16 against 11, where
+   * its average priced 8.7 to 10.2 and let it in. On a 120 Hz screen at
+   * sixty the average is the larger: its line is 4.5 ms of the 8.3, which
+   * Lava's 1024² (6.4 by its cells) is over and the Clock's (4.3) is not.
    *
-   * The frame's time is the screen's refresh (`screenS`), as 46e-4's was,
-   * and not the average frame: a plate missing refreshes at random has
-   * frames that stretch, and a budget that stretched with them would let the
-   * overload in. (A plate that settles to every other refresh of a 120 Hz
-   * screen is judged a 60 Hz one by the cadence, and given a 60 Hz frame's
-   * budget, which is what it is then drawing.) Until the refresh is judged,
-   * the average frame stands in. Within 2 % of 60 Hz it is 60 Hz: Chrome's
-   * stamps are rounded to 0.1 ms, so a 60 Hz median reads 16.6 as often as
-   * 16.7, and the 60 Hz budget is `WORK_BUDGET_MS` exactly.
+   * The refresh is the screen's (`screenMs`), not the average frame, as the
+   * budget's was since 47p-7c-2n: a plate missing refreshes at random has
+   * frames that stretch, and a price over the stretched frame lets the
+   * overload in (Poster on 120 Hz judged a 60 Hz one, `npm run rungs`, 46e).
+   * Until the refresh is judged it is a 60 Hz one.
    */
-  private budget(rate = this.stepRate): number {
-    const frameS = this.screenS > 0 ? this.screenS : this.emaFrame * 0.001;
-    if (frameS * STEP_RATES[SIXTY] < 0.98) return FAST_SCREEN_SHARE * frameS * 1000;
-    return rate >= STEP_RATES[SIXTY] ? WORK_BUDGET_MS : THIRTY_BUDGET_MS;
+  private priceOf(draw: number, step: number, rate: number): number {
+    const refresh = this.screenMs();
+    const share = rate * refresh * 0.001;
+    const most = Math.max(1, Math.ceil(share - STEP_SLACK));
+    return Math.max(draw + step * most, (draw + step * share) * WORK_BUDGET_MS / lineAt(refresh));
+  }
+
+  /**
+   * This state's own price (`priceOf`), from the step and the drawing as
+   * they stand, and never under the average work carried to a 60 Hz frame:
+   * an engine that times no step (WebGL, where it is the JavaScript's time)
+   * is priced on that alone, as it was.
+   */
+  private workNow(): number {
+    const average = this.emaWork * WORK_BUDGET_MS / lineAt(this.screenMs());
+    return this.emaStep > 0 ? Math.max(average, this.priceOf(this.emaDraw, this.emaStep, this.stepRate)) : average;
   }
 
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
@@ -1263,10 +1310,13 @@ export class QualityGovernor {
    * What a frame would cost the GPU on `rung` at `rate` steps a second, from
    * what a step and the drawing cost on this one (ms).
    *
+   * Priced as `priceOf` prices it (PLAN 53-5b-3): the frame with the most
+   * steps in it and the average, whichever is the larger against the line.
    * The steps a frame takes on average are the rate times the frame
    * interval: half a step at thirty a second on a 60 Hz display, one at
-   * sixty, so going to sixty adds half a step to every frame. A step's cost
-   * grows with the grid's cells and the drawing's with the pixels.
+   * sixty; the frame with a step in it takes a whole one whatever the
+   * average. A step's cost grows with the grid's cells and the drawing's
+   * with the pixels.
    *
    * The cells are a floor, not an estimate. The solver's passes are each one
    * thread a cell, multigrid included, so its arithmetic is the cells; but
@@ -1280,8 +1330,8 @@ export class QualityGovernor {
    * Never less than the frame costs now, which also covers an engine that
    * gives no split (WebGL: there it is the JavaScript time, as it was).
    *
-   * The frame is the screen's refresh (`screenMs`), the frame `budget` is
-   * held to, and not the average frame (53-5b-2). With the average, a plate
+   * The frame is the screen's refresh (`screenMs`), and not the average
+   * frame (53-5b-2). With the average, a plate
    * on a 120 Hz screen drawing at sixty with one refresh in eight missed
    * (Poster, 512²: 4.0 ms of drawing, an 8.2 ms step, `npm run rungs`'s 46e
    * replay) averages frames well short of 16.7 ms; the cadence judges that
@@ -1291,14 +1341,14 @@ export class QualityGovernor {
    * seconds later, steps skipped each time (`npm run rungs`, 46e).
    */
   private workAt(rung: QualityRung, rate: number): number {
-    if (!(this.emaStep > 0)) return this.emaWork;
+    if (!(this.emaStep > 0)) return this.workNow();
     // From the rung the two were measured on, which is this one once a frame
     // with timings has landed since the last move, and the last one until then.
     // A grid measured once settled is priced at what it cost (PLAN 47p-7c-2r, `stepAt`); the cells are the guess for one never run.
     const from = this.costRung;
     const step = rung.grid === from.grid ? this.emaStep : this.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
     const draw = this.emaDraw * (rung.dpr / from.dpr) ** 2;
-    return Math.max(this.emaWork, draw + step * rate * this.screenMs() * 0.001);
+    return Math.max(this.workNow(), this.priceOf(draw, step, rate));
   }
 
   /** Fold one frame's step and drawing costs in, first carried over to the rung it is now on. */

@@ -24,8 +24,19 @@ export const PRESSURE_KERNELS: Record<string, string> = {
     \`npm run heat\` line 11 cooled ten kelvin 30% faster than the law at
     Heat Decay 0.995 and line 12's lamp warmed a 5 K pool by 0.015 K where
     the law says 0.102, with SwiftShader, which rounds to the nearest, on
-    the law. storeRound is picked by the destination's format
-    (storeRound_DYE_FORMAT, named when the kernel is built for it).
+    the law.
+
+    Below the least normal half float (6.103515625e-5 = 2^-14), WGSL lets
+    quantizeToF16 flush subnormals to zero, and SwiftShader does (PLAN
+    38w-19a). Without a separate subnormal branch, ulp fell to 2^-24 while
+    r became 0, so every subnormal velocity was overwritten with a single
+    2^-24 ULP (5.96e-8): `npm run heldpress`'s lone vortex control (1e-5 at
+    0.9 of the palm) lost its outer ring through the viscosity Jacobi pass
+    on SwiftShader and read 0.016 instead of 1.000. Subnormals are exact
+    multiples of 2^-24, so rounding v * 2^24 directly keeps both Metal and
+    SwiftShader on the nearest half float. storeRound is picked by the
+    destination's format (storeRound_DYE_FORMAT, named when the kernel is
+    built for it).
   */
   jacobi: `${HEAD}
 @group(0) @binding(2) var x: texture_2d<f32>;
@@ -37,7 +48,8 @@ fn storeRound_rgba16float(v: vec4f) -> vec4f {
   let ulp = exp2(floor(log2(max(abs(r), vec4f(6.103515625e-5)))) - 10.0);
   let e = v - r;
   r += select(vec4f(0.0), sign(e) * ulp, abs(e) > 0.5 * ulp);
-  return select(r, v, abs(v) > vec4f(6e4));
+  let sub = round(v * 16777216.0) * (1.0 / 16777216.0);
+  return select(select(r, sub, abs(v) < vec4f(6.103515625e-5)), v, abs(v) > vec4f(6e4));
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
