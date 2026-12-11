@@ -312,7 +312,10 @@ phone. In this order, one PR each:
 - **13-native-4e** *(S, next)*: the first Native release, and an update round trip proven on a
   throwaway copy: release N, install it, release N+1, and see N find, fetch and install it on
   quit (and hold it while a projector is open). Needs `SPARKLE_ED_PRIVATE_KEY` in the
-  `mac-signing` environment and its public half in `mac/packaging/sparkle-public-key.txt`.
+  `mac-signing` environment and its public half in `mac/packaging/sparkle-public-key.txt` (both
+  done 2026-12-11). The first run by hand was refused by the owner's runner (it takes only
+  main's deploy.yml); by the owner's choice the guard now also takes main's desktop.yml run by
+  hand, so releases build on the owner's Mac with the macOS 27 SDK.
 - **13-native-4b** *(S)*: the owner's assistant's update door in this app (Electron's
   `updatesHook` reaches the show server's `assistantUpdates.js`; the rules' `install()` is
   written and checked, nothing calls it here yet).
