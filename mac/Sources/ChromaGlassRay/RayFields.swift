@@ -165,9 +165,14 @@ public struct RayFields {
             dye = (ds, take(ds * ds * 4))
             if ms > 0 { motion = (ms, take(ms * ms * 2)) }
             let s = take(n * 8)
-            spheres = (0..<n).map { i in
-                RaySphere(center: SIMD3(s[i * 8], s[i * 8 + 1], s[i * 8 + 2]), radius: max(0, s[i * 8 + 3]),
-                          filmTop: s[i * 8 + 4], filmWaterline: s[i * 8 + 5], filmIor: s[i * 8 + 6], inside: Int(min(3, max(0, s[i * 8 + 7]))))
+            // One sphere's eight floats at a time, each named: written as one expression, the
+            // compiler on GitHub's macOS 26 runner gave up type-checking it in a release build.
+            spheres = (0..<n).map { (i: Int) -> RaySphere in
+                let b: Int = i * 8
+                let center = SIMD3<Float>(s[b], s[b + 1], s[b + 2])
+                let radius: Float = max(0, s[b + 3])
+                let inside: Int = Int(min(Float(3), max(Float(0), s[b + 7])))
+                return RaySphere(center: center, radius: radius, filmTop: s[b + 4], filmWaterline: s[b + 5], filmIor: s[b + 6], inside: inside)
             }
             // The finish's tail, when there is one and it is whole. A dimmer outside 0..1 or a knee outside (0, 1]
             // is not the plate's: kept at the default rather than drawn as a black or a blown wall.
