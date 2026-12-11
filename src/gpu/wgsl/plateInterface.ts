@@ -154,7 +154,7 @@ fn crispInterface(p: vec2f, px: f32) -> vec2f {
  * reads the oil's dye and the water's dye (`oilDyeBuf`, each packed on its
  * own: PLAN 53-3f, pack.ts packOil says why) in the pixel's column at
  * `c = oilFrac`, decodes each liquid independently at the pixel's
- * `gapScale` / `filmWater`, and averages their light rather than summing
+ * `gapScale`, and averages their light rather than summing
  * their absorbances across the grid-broadened interface.
  */
 export const OIL_DECODE_WGSL = /* wgsl */ `

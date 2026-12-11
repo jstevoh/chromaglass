@@ -320,7 +320,7 @@ const FROM_PANEL: DeskSpec[] = [
   { key: 'phIndicator', label: "pH Indicator", min: 0, max: 1, section: 'reactions' },
   { key: 'bzReaction', label: "BZ Reaction", min: 0, max: 1, section: 'reactions' },
   { key: 'liesegang', label: "Liesegang Rings", min: 0, max: 1, section: 'reactions' },
-  { key: 'thicknessOptics', label: "Layer Depth", min: 0, max: 1, section: 'lamp' },
+  { key: 'thicknessOptics', label: "Layer Depth", min: 1, max: 3, section: 'lamp' },
   { key: 'spectralOptics', label: "Spectral Mix", min: 0, max: 1, section: 'lamp' },
   { key: 'plateSpring', label: "Press Lift", min: 0, max: 1, section: 'squish' },
   { key: 'rainDrip', label: "Rain Drip", min: 0, max: 2, section: 'squish', wanderSpan: 1 },

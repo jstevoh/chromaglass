@@ -369,6 +369,10 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
         (headed on `darwin` because headless Chromium paces `requestAnimationFrame` by its own
         timer), `scripts/gridmove.mjs` is headless and is check code owned by Claude Code
         (`AGENTS.md`, `docs/handoff.md`).
+      - *2026-12-11:* `npm run gridmove -- --headed` added (a window, paced by the display); CI
+        stays headless, since the MacBook Pro runner reads 1.01 there. Open: the Air's hand run
+        with `--headed` against the 2.5 bar; whether CI's Mac lane should be headed too waits on
+        one green Mac run with it (a headed window on the runner is unproven).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two

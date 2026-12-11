@@ -955,9 +955,9 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Layer Depth"
-          value={settings.thicknessOptics ?? 0}
-          min={0}
-          max={1}
+          value={settings.thicknessOptics ?? 1}
+          min={1}
+          max={3}
           step={0.05}
           onChange={(v: number) => onUpdate({ thicknessOptics: v })}
           settingKey="thicknessOptics"

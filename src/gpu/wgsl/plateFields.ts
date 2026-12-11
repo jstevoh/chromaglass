@@ -160,7 +160,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'phIndicator', type: 'f32', note: 'how strongly the dye changes colour with acidity (a pH indicator)' },
   { name: 'bzShow', type: 'f32', note: 'the Belousov–Zhabotinsky reaction, in ferroin red and blue' },
   { name: 'liesShow', type: 'f32', note: 'Liesegang precipitate bands' },
-  { name: 'thickOptics', type: 'f32', note: 'how far colour depth follows the gap between the glasses' },
+  { name: 'thickOptics', type: 'f32', note: 'Beer–Lambert gap-depth exponent (1 = real gap depth, up to 3 = deeper contrast; 18l-8a)' },
   { name: 'spectral', type: 'f32', note: 'dyes mixed across six bands of the spectrum rather than three' },
   { name: 'benDay', type: 'f32', note: 'the finished picture printed as a comic: flat inks, Ben-Day dots in the tints (the Roy look)' },
   { name: 'lampGround', type: 'f32', note: 'the lamp shining up through the dye (PLAN 18b): 0 the dye painted as light on black, 1 the lamp filtered by it' },

@@ -6,6 +6,7 @@
  *   npm run gridmove -- --looks lava-lamp,chemical-clock --grids 512,768
  *   npm run gridmove -- --trace                    and a Chromium trace across each move
  *   npm run gridmove -- --query swap=0             the control: the move as it was
+ *   npm run gridmove -- --headed                   in a window, paced by the display (PLAN 47p-7c-2t-e)
  *
  * What was reported: on the owner's new Mac the governor's climb from 512² to
  * 768² under Lava Lamp was a 724 ms gap, one 729 ms animation frame with the
@@ -236,7 +237,17 @@ if (!has('no-build')) execSync('npm run build', { stdio: 'inherit' });
 const PORT = port(4381, 'GRIDMOVE_PORT');
 const { stop } = await startPreviewServer(PORT);
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required'] });
+/*
+  Headless unless asked (PLAN 47p-7c-2t-e). On the 60 Hz Air a headless
+  Chromium paced the plate by its own timer and starved it: Lava Lamp's
+  256² ⇄ 384² moves read 6-8 refreshes before, across and after each move,
+  at 14-16 steps a second, where the same moves in a window read 1.2 at
+  sixty (Antigravity's audit, #1425, 2026-12-10). The MacBook Pro runner
+  reads 1.01 headless, so CI keeps what it has; `--headed` is for a hand
+  run on a Mac whose headless numbers are the browser's, not the move's
+  (jitter.mjs and framecost.mjs are headed on the Mac for the same reason).
+*/
+const browser = await launchChromium(chromium, { headless: !has('headed'), args: ['--autoplay-policy=no-user-gesture-required'] });
 const report = { query: EXTRA, looks: [] };
 try {
   for (const look of LOOKS) {
