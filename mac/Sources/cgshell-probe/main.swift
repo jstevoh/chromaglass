@@ -60,6 +60,18 @@ import Foundation
 //       kept in the login Keychain under `--service` (a check's own by default; none on
 //       Linux), and a `--key` stands in for one there; each time the helper asks for a
 //       key, `key {name}` says so.
+//   cgshell-probe updates
+//       The updater's rules (`UpdateRules`) with stand-ins for Sparkle, the clock and the
+//       show, one JSON command a line on stdin: `{"start":{"current","auto","off"}}`
+//       first, then `{"busy":<why or null>}`, `{"quiet":<bool>}`, `{"fire":true}` (the
+//       earliest timer runs), `{"check":true}` (the performer's Check for Updates),
+//       `{"act":true}`, `{"auto":<bool>}`, `{"install":true}`, `{"offReason":{packed,
+//       hasFeed,env}}` (why a launch would not look, in `said`), `{"answer":<bool>}` (to
+//       the last question), or what Sparkle said: `{"sparkle":"found"|"notFound"|
+//       "ready"|"window"|"failed","version","message"}`. After each, one line `step
+//       {json}`: the state, the menu item, and everything the rules did so far (notes,
+//       dialogs, questions, what they asked Sparkle for, the timers waiting, the switch
+//       saved, what the assistant was told).
 
 func out(_ text: String) {
     FileHandle.standardOutput.write((text + "\n").data(using: .utf8)!)
@@ -85,7 +97,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live …")
+    out("usage: cgshell-probe serve|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -297,6 +309,75 @@ case "live":
     }
     live.stop()
     out("stopped")
+case "updates":
+    var notes: [[String]] = [], dialogs: [[String]] = [], questions: [String] = [], asks: [String] = [], saved: [Bool] = []
+    var timers: [(id: Int, at: TimeInterval, run: () -> Void)] = []
+    var nextTimer = 1, clock: TimeInterval = 0
+    var busy: String? = nil, quiet = false, said: Any = NSNull()
+    var pending: ((Bool) -> Void)?
+    var rules: UpdateRules?
+    var hooks = UpdateRules.Hooks()
+    hooks.notify = { notes.append([$0, $1]) }
+    hooks.dialog = { dialogs.append([$0, $1]) }
+    hooks.confirm = { message, _, _, _, answer in questions.append(message); pending = answer }
+    hooks.busy = { busy }
+    hooks.quiet = { quiet }
+    hooks.save = { saved.append($0) }
+    hooks.ask = { ask in
+        switch ask {
+        case .look(let download): asks.append(download ? "look+fetch" : "look")
+        case .installNow: asks.append("installNow")
+        case .window: asks.append("window")
+        }
+    }
+    hooks.after = { seconds, run in
+        let id = nextTimer
+        nextTimer += 1
+        timers.append((id, clock + seconds, run))
+        return id
+    }
+    hooks.cancel = { id in timers.removeAll { $0.id == id } }
+    while let line = readLine(strippingNewline: true) {
+        guard let data = line.data(using: .utf8), let cmd = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            out("unknown " + json(["line": line])); continue
+        }
+        if let start = cmd["start"] as? [String: Any] {
+            rules = UpdateRules(current: start["current"] as? String ?? "1.0.0", auto: start["auto"] as? Bool ?? true, off: start["off"] as? String, hooks: hooks)
+            rules?.start()
+        }
+        guard let u = rules else { out("unknown " + json(["line": "start first"])); continue }
+        if cmd.keys.contains("busy") { busy = cmd["busy"] as? String }
+        if let q = cmd["quiet"] as? Bool { quiet = q }
+        if cmd["fire"] != nil, let first = timers.min(by: { $0.at < $1.at }) {
+            timers.removeAll { $0.id == first.id }
+            clock = first.at
+            first.run()
+        }
+        if cmd["check"] != nil { u.check(manual: true) }
+        if cmd["act"] != nil { u.act() }
+        if let on = cmd["auto"] as? Bool { u.setAuto(on) }
+        if cmd["install"] != nil { said = u.install() ?? NSNull() }
+        if let o = cmd["offReason"] as? [String: Any] {
+            said = UpdateRules.offReason(packed: o["packed"] as? Bool ?? false, hasFeed: o["hasFeed"] as? Bool ?? false, environment: o["env"] as? [String: String] ?? [:]) ?? NSNull()
+        }
+        if let yes = cmd["answer"] as? Bool, let answer = pending { pending = nil; answer(yes) }
+        if let event = cmd["sparkle"] as? String {
+            let v = cmd["version"] as? String ?? ""
+            switch event {
+            case "found": u.found(v)
+            case "notFound": u.notFound()
+            case "ready": u.ready(v)
+            case "window": u.needsItsWindow(v)
+            case "failed": u.failed(cmd["message"] as? String ?? "failed")
+            default: out("unknown " + json(["sparkle": event]))
+            }
+        }
+        out("step " + json([
+            "state": u.state, "history": u.history, "menu": u.menuItem.map { ["label": $0.label, "enabled": $0.enabled] as [String: Any] } ?? NSNull(),
+            "notes": notes, "dialogs": dialogs, "questions": questions, "asks": asks, "saved": saved,
+            "timers": timers.sorted { $0.at < $1.at }.map { $0.at - clock }, "said": said,
+        ]))
+    }
 default:
     out("unknown mode \(mode)")
     exit(64)

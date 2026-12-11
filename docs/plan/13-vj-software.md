@@ -309,13 +309,27 @@ phone. In this order, one PR each:
   above its menu bar on its own Space, and parked when the cable is pulled, has been seen
   by no check: the owner's MacBook Pro with a monitor or projector, or a headless-display
   plug on the Air, filmed.
-- **13-native-4**: updates and release. Sparkle, never during a show (`desktop/updates.js`'s
-  rules and its check, `npm run updates`, on the new updater); signed and notarized in
-  `desktop.yml` on a macOS 26 runner, with Node and the site packed inside; a second
-  download, ChromaGlass Native, with its own bundle id so both apps sit on one Mac. A
-  packed app takes no signing key and no sign-in emulator from its environment
-  (desktop/main.js's rule, the review of #494), and the check's `--check-eval` door is
-  not in a release build. `macshell`'s app part joins a Mac shard here.
+- **13-native-4e** *(S, next)*: the first Native release, and an update round trip proven on a
+  throwaway copy: release N, install it, release N+1, and see N find, fetch and install it on
+  quit (and hold it while a projector is open). Needs `SPARKLE_ED_PRIVATE_KEY` in the
+  `mac-signing` environment and its public half in `mac/packaging/sparkle-public-key.txt`.
+- **13-native-4b** *(S)*: the owner's assistant's update door in this app (Electron's
+  `updatesHook` reaches the show server's `assistantUpdates.js`; the rules' `install()` is
+  written and checked, nothing calls it here yet).
+- **13-native-4c** *(S)*: signed deltas (Sparkle's `generate_appcast` from the last releases),
+  so an update is megabytes, not the whole app (Gate A row 4).
+- **13-native-4d** *(S)*: `npm run desktop`'s packed-app lines ("network off", "version",
+  "icon", "no debugger", "entitlements", the licence door on the build's check key) run on
+  the packed native app (Gate A row 6); `--check` covers the bundle, the signature, Node and
+  the site served, not yet the page's own lines. With them, 13-native-4a's last line: the
+  licence door tried on the real packed app (a forged key, a binary copied out of its bundle),
+  today tried on the core and read in `Launch.swift`.
+- **13-native-4g** *(S)*: `macshell`'s app part in a Mac shard of `checks.yml` (the owner's
+  Macs, macOS 27), so a PR that changes the app's Swift is checked on main's deploy and not
+  only by hand; held back from 13-native-4 because the app part's known reds (13-native-120e)
+  would turn main's Mac shards red on the day it joined.
+- **13-native-4f** *(S)*: a download's percent in the menu and the profile sheet (Sparkle's
+  silent path reports none; its user driver's progress could be read).
 - **13-native-5c** *(S)*: a WebM take has its length now, but still no Cues, so a player
   seeks in it by reading from the start (fine for a show's take in an editor, slow for an
   hour's in a browser). Write Cues at the end from the walk `withTakeDuration` already
@@ -484,17 +498,6 @@ built beside Gate A and never in its way.
   same question). Filming a window (`lib/filmCapture.ts`) asks the same question and must
   be answered for itself. Record and the stream do not ask it (13-native-5: the plate's
   canvas and the page's own sound graph), so only filming a window is left here.
-- **13-native-4a** *(with 13-native-4)*: what a packed app reads is already decided and
-  waits for the packing to fill it: the server, the site and Node inside the app's
-  Resources (`Launch.swift`), the stream's client beside the server (`desktop/liveSession.js`,
-  `live.js`, `rtmp.js` in a `desktop/` folder next to `server/`, where `LiveHost.swift`
-  looks), the build's own check key under `ChromaGlassCheckKey` in a
-  real Info.plist that replaces the one written into the binary today, and the app's
-  final bundle id in place of `art.chromaglass.native.dev`. From the review of the door
-  (2026-11-28): the Node inside the app is signed with the hardened runtime and without
-  the entitlements that let a loader variable or an unsigned library in; and the packed
-  check tries the door on the real packed app (a forged key, a copied-out binary), which
-  today is tried on the core and read in `Launch.swift`.
 - **13-native-node**: the helper needs a Node runtime inside the app. Measure what a
   stripped one adds to the download against the Electron app's size before 13-native-4
   picks how it is packed.

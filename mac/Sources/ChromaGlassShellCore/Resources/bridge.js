@@ -227,9 +227,23 @@
     }),
   });
 
+  /*
+    The updater (PLAN 13-native-4, the core's UpdateRules.swift, the app's Updater.swift):
+    the profile sheet's view of it, the Electron preload's `updates` member for member.
+    `state` asks, `act` does what the menu item does (only ever a click), `setAuto` is
+    Install Updates Automatically, and the app says each change on "update".
+  */
+  const updates = Object.freeze({
+    state: () => invoke('updates', { op: 'state' }),
+    act: () => invoke('updates', { op: 'act' }),
+    setAuto: (onNow) => invoke('updates', { op: 'auto', on: onNow === true }),
+    onChange: on('update', (fn, p) => fn(p)),
+  });
+
   const api = {
     shell: 'desktop',
     platform: 'darwin',
+    updates,
     requireSignIn: Boolean(boot && boot.requireSignIn === true),
     license: Object.freeze(license),
     onSystemAudioPcm,

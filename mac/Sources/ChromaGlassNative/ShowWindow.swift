@@ -54,6 +54,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var metalChoice: MetalProjectorChoice?
     /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
     private(set) var live: LiveHost!
+    /// The updater (Updater.swift, PLAN 13-native-4), the profile sheet's `updates` messages.
+    weak var updater: Updater?
     /// The Mac's touch screen on the plate (Fingers.swift, PLAN 13-native-touch): on the web view once the page says where its plate is.
     private var fingers: Fingers!
 
@@ -152,6 +154,22 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         metalChoice = choice
 
         if launch.offline { goOffline { [weak self] in self?.load() } } else { load() }
+    }
+
+    /// Why a show is on, for the updater (desktop/main.js `showBusy`, word for word): a
+    /// projector open (any window beside the show's, or the Metal wall), or a stream on air.
+    var busyWhy: String? {
+        if projectorOpen { return "the show is on the projector" }
+        if live?.helper.isOnAir == true { return "the show is live" }
+        return nil
+    }
+
+    /// Any window beside the show's: no notification over the wall (desktop/main.js `quiet`).
+    var projectorOpen: Bool { !opened.isEmpty || metal != nil }
+
+    /// Speak to the show's page on a channel of the bridge.
+    func say(_ channel: String, _ payload: Any) {
+        web.evaluateJavaScript(Bridge.emit(channel: channel, payload: payload), completionHandler: nil)
     }
 
     private var home: URL { URL(string: "http://localhost:\(port)/\(launch.query)")! }
@@ -372,6 +390,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             guard message.webView === web, let region = FingerRegion.parse(body) else { replyHandler(false, nil); return }
             fingers.setRegion(region)
             replyHandler(true, nil)
+        case "updates":
+            // The show's window only, as the Electron app's profile sheet is in the show's window.
+            guard message.webView === web, let updater else { replyHandler(nil, "the show's window only"); return }
+            replyHandler(updater.handle(body), nil)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)
         case "screens":

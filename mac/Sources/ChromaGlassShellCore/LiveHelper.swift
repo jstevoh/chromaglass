@@ -147,6 +147,9 @@ public final class LiveHelper {
         return true
     }
 
+    /// Whether a stream is on air: the updater's "the show is live" (desktop/main.js `showBusy`).
+    public var isOnAir: Bool { queue.sync { onAir } }
+
     public func counts() -> [String: Any] {
         queue.sync {
             ["running": process != nil, "pid": process.map { Int($0.processIdentifier) } ?? NSNull(), "started": started,

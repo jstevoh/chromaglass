@@ -47,7 +47,11 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
         super.init(target: nil, action: nil)
         allowedTouchTypes = [.direct]
         delaysPrimaryMouseButtonEvents = false
-        if #available(macOS 27.0, *) { isCancellableByScrollGesture = false }
+        // macOS 27's `isCancellableByScrollGesture`, by its key: the release is also built on
+        // GitHub's macOS 26 runner for a pull request (desktop.yml's native job), whose SDK
+        // has no such property, and on macOS 26 there is no such setting to turn off.
+        let cancellable = NSSelectorFromString("setCancellableByScrollGesture:")
+        if responds(to: cancellable) { setValue(false, forKey: "cancellableByScrollGesture") }
         delegate = self
     }
 

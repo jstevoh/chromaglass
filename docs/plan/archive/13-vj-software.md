@@ -259,3 +259,32 @@ Found on the way:
   listener's unheard 'error' throwing on a handshake hang-up and ending `npm run macshell` before
   its window lines; `scripts/rtmpListener.mjs` keeps such a failure in `failures` instead.
   bug 294338's other road (an `OffscreenCanvas` in a worker) was not needed.
+- ~~**13-native-4**~~: updates and release. **Shipped 2026-12-11** (PR #1443): Sparkle 2.10.1
+  under `desktop/updates.js`'s rules, in the core as `UpdateRules.swift` (never a restart, a
+  window or a question on its own; nothing fetched while the show is on the projector or live,
+  looked at again ten minutes later; one notification a version, quiet and none over a
+  projector; found stays found offline; Install Updates Automatically off fetches nothing until
+  a click; Restart to Update mid-show asks first; the assistant refused), held by
+  `npm run macshell`'s 49 updater lines (scripts/macshell-updates.mjs, `updates` off its OWED)
+  on the same scenarios as `npm run updates`. Sparkle's own scheduler off, its window only after
+  a click and only when macOS needs a password. Packed by `scripts/macpack.mjs` as
+  "ChromaGlass Native.app" (bundle id `art.chromaglass.native`, beside the Electron app) with
+  Node 22.24.0, the server, the site and the stream's client inside (13-native-4a), Sparkle
+  without its XPC services, Node with only V8's two entitlements, no `--check-eval` words in
+  the binary; `--check` holds each and opens the app to see it serve its own site.
+  `desktop.yml`'s `native` job: GitHub's macOS 26 runner for a pull request, the owner's Mac
+  for main's runs by hand (the app is written against the macOS 27 SDK; GitHub's newest image
+  has 26.5), signed, notarized, and "Publish ChromaGlass Native" releases `native-v<version>`
+  without taking GitHub's "latest" (the Electron app's updater reads that one) and re-uploads
+  the EdDSA-signed appcast to the fixed `native-feed` release. Found on the way:
+- ~~**13-native-4a**~~ *(shipped with 13-native-4, 2026-12-11)*: what a packed app reads is already decided and
+  waits for the packing to fill it: the server, the site and Node inside the app's
+  Resources (`Launch.swift`), the stream's client beside the server (`desktop/liveSession.js`,
+  `live.js`, `rtmp.js` in a `desktop/` folder next to `server/`, where `LiveHost.swift`
+  looks), the build's own check key under `ChromaGlassCheckKey` in a
+  real Info.plist that replaces the one written into the binary today, and the app's
+  final bundle id in place of `art.chromaglass.native.dev`. From the review of the door
+  (2026-11-28): the Node inside the app is signed with the hardened runtime and without
+  the entitlements that let a loader variable or an unsigned library in; and the packed
+  check tries the door on the real packed app (a forged key, a copied-out binary), which
+  today is tried on the core and read in `Launch.swift`.
