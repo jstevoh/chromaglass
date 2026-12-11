@@ -62,6 +62,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
+import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = process.env.CHECKS_MANIFEST || path.join(ROOT, 'scripts/checks.json');
@@ -465,7 +466,19 @@ export function runOne(c, { onOut = (b) => process.stdout.write(b), onErr = (b) 
     child.stderr.on('data', (b) => { onErr(b); keep(b); });
     let timedOut = false;
     const kill = (sig) => { try { process.kill(-child.pid, sig); } catch { /* gone */ } };
-    const timer = c.timeout ? setTimeout(() => { timedOut = true; kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), 10_000).unref(); }, c.timeout * 60_000) : null;
+    // The group alone missed the servers harnesses start detached, in groups
+    // of their own, and they outlived the check (PLAN.md 19ak-50,
+    // scripts/harnessreap.mjs): so the whole tree under the shell is read
+    // first, while the harness is still their parent, and signalled too.
+    const timer = c.timeout ? setTimeout(() => {
+      timedOut = true;
+      const tree = treeOf(child.pid);
+      kill('SIGTERM'); signalAll(tree, 'SIGTERM');
+      // Only while the check still runs: once it has ended, these pids may
+      // be reused by the next check's; a server left past that is the red
+      // check's reap's to stop (runShard), which reads what is listening now.
+      setTimeout(() => { if (!done) { kill('SIGKILL'); signalAll(tree, 'SIGKILL'); } }, 10_000).unref();
+    }, c.timeout * 60_000) : null;
     // Done when the shell has exited and its pipes have closed. 'close' alone
     // waits on the pipes, and a grandchild that outlives the shell (a server a
     // check started and never stopped) holds them open, which hung the shard
@@ -499,7 +512,7 @@ export function runOne(c, { onOut = (b) => process.stdout.write(b), onErr = (b) 
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
-    if (current) { try { process.kill(-current.pid, 'SIGKILL'); } catch { /* gone */ } }
+    if (current) { const tree = treeOf(current.pid); try { process.kill(-current.pid, 'SIGKILL'); } catch { /* gone */ } signalAll(tree, 'SIGKILL'); }
     process.exit(130);
   });
 }
@@ -564,7 +577,7 @@ const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
 // CHECKS_ONLY in the job), or null for all of them. The rest are named in a
 // notice, so a log never shows a check missing without saying it was left out.
-export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null) {
+export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false } = {}) {
   const all = manifest.checks.filter((c) => c.shard === shard);
   const list = only ? all.filter((c) => only.includes(c.name)) : all;
   if (only && list.length < all.length) {
@@ -607,6 +620,20 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     console.log('::endgroup::');
     const q = quarantined(c, r);
     results.push({ c, r, q });
+    // A red check may have died before stopping its server (a crash, a
+    // kill from outside): one still listening on a harness port from this
+    // checkout is this shard's own, and would hold the port for the checks
+    // after it (PLAN.md 19ak-50). Only for `--ci`, where checks run one at a
+    // time and nothing else of this checkout's is up: a session's run, or
+    // this file's own selftest beside others under `npm run quick`, would
+    // stop a sibling's server.
+    if (!r.ok && reapAfterRed) {
+      try {
+        const left = leftovers({ ports: await blockPorts() });
+        for (const x of left) console.log(`stopping a server ${c.name} left: ${describe(x)}`);
+        if (left.length) await reap(left);
+      } catch (e) { console.log(`::warning title=Harness servers::${escData(`could not look for a server ${c.name} left: ${e.message}`)}`); }
+    }
     const how = r.timedOut ? `stopped at its ${c.timeout}-minute timeout` : r.code != null ? `exit ${r.code}` : `ended by ${r.signal}`;
     if (r.ok) console.log(`✓ ${c.name}, ${fmtSecs(r.secs)}`);
     else if (q) {
@@ -1170,7 +1197,7 @@ export async function loadEsbuild() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const at = process.argv.indexOf('--ci');
-  if (at >= 0) process.exitCode = await runShard(process.argv[at + 1]);
+  if (at >= 0) process.exitCode = await runShard(process.argv[at + 1], undefined, undefined, { reap: true });
   else if (process.argv.includes('--list')) {
     const man = loadManifest();
     for (const s of [...man.shards.measure, ...man.shards.mac]) {

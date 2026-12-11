@@ -481,7 +481,13 @@
         "an older deploy this run cancels as free, the night of 2026-12-07 with a control.",
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
-        "registers again a runner GitHub deleted, and --dry changes nothing."
+        "registers again a runner GitHub deleted, and --dry changes nothing.",
+        "And 19ak-50 (scripts/harnessreap.mjs): a check past its timeout, or a cancelled",
+        "shard, leaves no server it started detached (control: the group alone leaves it,",
+        "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
+        "left without it (control); a leftover listening from this checkout is stopped",
+        "while one from another folder is left, live, with lsof as the Air reads it; and",
+        "a look that cannot see is an error, never \"nothing left\"."
       ]
     },
     {
