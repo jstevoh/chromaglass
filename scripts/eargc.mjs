@@ -763,9 +763,14 @@ if (!gc) {
     const quiet = { slots: [], lastChannel: -1, lastVelocity: [] };
     // Classic's two live setting cords (Sound Drive's mid on Turbulence Scale, the tonal mids on Oil Tension).
     const SETTING_CORDS = ['turbulenceScale', 'oilTension'];
-    const make = (id, without = false) => {
+    const make = (id, without = false, aim = null) => {
       const settings = { ...PRESETS.find((p) => p.id === id).settings };
       if (without) settings.sceneMappings = settings.sceneMappings.filter((m) => !SETTING_CORDS.includes(m.setting));
+      // `aim`: the two setting cords aimed at that one plate, on a picture of two plates (50c-7d-3a).
+      if (aim !== null) {
+        settings.layerCount = Math.max(2, aim + 1);
+        settings.sceneMappings = settings.sceneMappings.map((m) => (SETTING_CORDS.includes(m.setting) ? { ...m, layer: aim } : m));
+      }
       const at = { i: 0 };
       const refs = {
         sceneRef: { current: null }, filmSenseRef: { current: null }, backLookRef: { current: new BackLook() },
@@ -782,12 +787,13 @@ if (!gc) {
     };
     const FOLD_BAR = 320;
     const perFrame = {};
-    for (const id of ['poster-1969', 'classic', 'classic-without']) {
-      const look = id === 'classic-without' ? 'classic' : id, without = id === 'classic-without';
-      for (let k = 0; k < 60; k++) make(look, without).play();
+    for (const id of ['poster-1969', 'classic', 'classic-without', 'classic-plate1', 'classic-plate1-without']) {
+      const look = id.startsWith('classic') ? 'classic' : id, without = id.endsWith('-without');
+      const aim = id.startsWith('classic-plate1') ? 1 : null;
+      for (let k = 0; k < 60; k++) make(look, without, aim).play();
       let ran = 0, fresh = 0;
       const r = await leastOf3(async () => {
-        const m = make(look, without);
+        const m = make(look, without, aim);
         for (let k = 0; k < 10; k++) m.play();
         const h = m.refs.hearingRef.current, f0 = h.frames, n0 = h.fresh;
         const w = await kbPerFrame([0], m.play);
@@ -796,7 +802,7 @@ if (!gc) {
       });
       const b = r.kb * 1024 / N;
       perFrame[id] = b;
-      if (without) continue;
+      if (without || aim !== null) continue;
       // One context across frames, holding each frame's own sound as it is handed out.
       const m = make(id);
       const ctxs = new Set(), notes = new Set();
@@ -850,6 +856,46 @@ if (!gc) {
       check(`50c-7d-3: Classic's two live setting cords add under 96 B a frame to the fold (160 before), every frame's Oil Tension and Turbulence Scale the look's ridden by that frame's sound`,
         added < 96 && oil === N && turb === N && oilSeen.size > N / 2,
         `${added.toFixed(0)} B a frame added (${perFrame.classic.toFixed(0)} against ${perFrame['classic-without'].toFixed(0)} without them); Oil Tension right on ${oil} of ${N} frames (${oilSeen.size} values), Turbulence Scale on ${turb}`);
+    }
+    /*
+      50c-7d-3a (2026-12-11): the same two cords aimed at one plate (layer 1
+      of a picture of two), which the bay folded through its old keyed path
+      after 50c-7d-3 moved the picture onto numbers: each cord's setting read
+      and written by key in \`ride\`, read again in \`land\`, and a dirty key
+      kept per plate. Measured here, warm, least of three windows, on a
+      picture of two plates: 96 B a frame added on main (177 against 81),
+      32 after (81 against 49): the plate's fold on numbers
+      (\`PictureFold.rideLayer\`) holds both numbers in its own array and
+      writes each setting once. Barred at 64, between the two; main's bay
+      fails it.
+
+      The controls, as the picture's: every frame plate 1's Oil Tension and
+      Turbulence Scale are the look's ridden by that frame's sound, exactly,
+      and the picture itself (the front plate, \`global\`) keeps the look's
+      own values, so a cord aimed at one plate that leaked onto the whole
+      picture, or a plate fold that wrote nothing, fails.
+    */
+    {
+      const added = perFrame['classic-plate1'] - perFrame['classic-plate1-without'];
+      const m = make('classic', false, 1);
+      const s = m.refs.settingsRef.current;
+      const cordOn = (key) => s.sceneMappings.find((c) => c.setting === key);
+      const ride = (key, value, impact) => {
+        const t = SETTING_TRAVEL[key], moved = s[key] + value * cordOn(key).depth * impact * (t.max - t.min);
+        return Math.max(t.min, Math.min(t.max, moved));
+      };
+      let oil = 0, turb = 0, still = 0;
+      const oilSeen = new Set();
+      for (m.at.i = 0; m.at.i < N; m.at.i++) {
+        const patch = m.fold(null).patch, p1 = patch.layer(1), g = patch.global;
+        if (p1.oilTension === ride('oilTension', sounds[m.at.i].features.tonalMid, s.soundImpact ?? 1)) oil++;
+        if (p1.turbulenceScale === ride('turbulenceScale', Math.min(1, sounds[m.at.i].mid / 100), s.soundImpact ?? 1)) turb++;
+        if (g.oilTension === s.oilTension && g.turbulenceScale === s.turbulenceScale) still++;
+        oilSeen.add(p1.oilTension);
+      }
+      check(`50c-7d-3a: the same two cords aimed at one plate add under 64 B a frame to the fold (96 before), that plate's Oil Tension and Turbulence Scale ridden by each frame's sound and the picture left as the look has it`,
+        added < 64 && oil === N && turb === N && still === N && oilSeen.size > N / 2,
+        `${added.toFixed(0)} B a frame added (${perFrame['classic-plate1'].toFixed(0)} against ${perFrame['classic-plate1-without'].toFixed(0)} without them); plate 1's Oil Tension right on ${oil} of ${N} frames (${oilSeen.size} values), Turbulence Scale on ${turb}; the picture as the look on ${still}`);
     }
   }
 }

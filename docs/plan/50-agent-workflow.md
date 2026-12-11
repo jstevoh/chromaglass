@@ -107,8 +107,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       Scratch measurement (`node --experimental-strip-types --expose-gc` on `makeFold`):
       Classic's two setting cords aimed at `layer: 1` 166 → 70 B a frame (128 → 0 B added);
       with a landed `BackLook` (§16a) on plate 1, 346 → 96 B a frame (314 → 64 B added);
-      200,000-frame fuzz against main's `PatchBay`: 0 differences. Permanent `eargc` lines
-      for layer-aimed and back-look cords owed to Claude.
+      200,000-frame fuzz against main's `PatchBay`: 0 differences. `npm run eargc` line
+      `50c-7d-3a` holds the plate-aimed half: Classic's two cords aimed at plate 1 of two add
+      32 B a frame here against 96 on main (bar 64), plate 1 ridden exactly every frame and
+      the picture left as the look has it; main's bay fails it.
+      - **50c-7d-3c. The back-look half of 50c-7d-3a has no line.** A plate with its own look
+        (§16a, a landed `BackLook`) was measured once by hand (346 → 96 B a frame); an `eargc`
+        line needs a `BackLook` landed on plate 1 inside the fold's refs. (S)
     - **50c-7d-3b. Found along the way: eargc's fold line measured a cord that did nothing.**
       Its sounds carried an empty reading, so Classic's tonal-mids cord read no number and
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full
