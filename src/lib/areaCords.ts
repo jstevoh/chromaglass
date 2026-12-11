@@ -301,9 +301,10 @@ export class CordGate {
     caller and read by the step, not passed. A fraction handed to a call V8
     does not inline is a new boxed number, and the area hands step every
     gate on every solver step, up to 120 a second: the reading alone was a
-    box a cord a step. `step` reads them off the cord, as it always did, for
-    the patch bay's gated setting cords (sceneMap.ts). They start as
-    fractions so each field is held as a number from the first.
+    box a cord a step. The patch bay writes them too, from the numbers it
+    holds a cord (sceneMap.ts `BAY_NUMS`, PLAN 50c-7d-3); `step` reads them
+    off the cord, as it always did, for a one-off read and the checks. They
+    start as fractions so each field is held as a number from the first.
   */
   x = 0.5;
   th = 0.5;

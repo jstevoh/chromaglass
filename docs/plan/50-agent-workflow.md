@@ -86,14 +86,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     boxed number. #1399 gave Classic five beat hands, so Classic read 321 to 326 B a frame
     on main 2cc77e2 and failed eargc's fold line (bar 320; PLAN 19ak-46d). Hand cords are
     turned away first now: Classic 193 to 198 B, Poster 64 to 70, bar unchanged.
-  - **50c-7d-3. Found along the way: a live setting cord costs the fold about 65 B a frame.**
-    Classic's two (Sound Drive's mid on Turbulence Scale, the tonal mids on Oil Tension)
-    read 198 B together against 54 with neither. The same family: `m.depth` in `ride`,
-    `m.gain` in `sourceReading`, a gated cord's threshold, attack and release through
-    `CordGate.step`, and the settings' own values read by key in `ride` and `land` (a
-    double field read through a keyed, megamorphic load is boxed too). Read a cord list's
-    numbers once into a Float64Array, as `AreaHands` does (`CORD_NUMS`), and hold the
-    folded values in one, storing each setting once. (S)
+  - ~~**50c-7d-3. Found along the way: a live setting cord costs the fold about 65 B a frame.**~~
+    **Shipped** 2026-12-11. Classic's two (Sound Drive's mid on Turbulence Scale, the tonal
+    mids on Oil Tension) read 198 B together against 54 with neither: four boxed numbers a
+    cord a frame, the depth read twice off its literal and the setting read and written by
+    key in `ride`, read again in `land` and once more from the look in the restore. The bay
+    now reads a setting cord's depth, gain and gate numbers once by its place
+    (`lib/bayNumbers.ts` `readBayNums`, as `AreaHands`' `CORD_NUMS`), and folds the picture
+    on numbers, each setting's start read once a base and each written once (`PictureFold`).
+    `npm run eargc`'s new 50c-7d-3 line, with a real-shaped reading in its sounds: the two
+    cords added 160 B a frame on main (214 against 54) and add 48 after (97 against 49);
+    Classic's fold 209 → 97 B, Poster 96 → 80. Barred at 96 added; main's bay fails it.
+    What is left is the two keyed writes and the tonal mids read by name off the reading.
+    - **50c-7d-3a. Found along the way: the layer folds still ride by key.** A cord aimed at
+      one plate, and every cord on a plate with its own look (§16a), still goes through `ride`
+      and `land`, four boxes a cord as above. No shipped look aims one, so it waits for one
+      that does; `PictureFold` takes a slot's starting values and would serve it. (S)
+    - **50c-7d-3b. Found along the way: eargc's fold line measured a cord that did nothing.**
+      Its sounds carried an empty reading, so Classic's tonal-mids cord read no number and
+      rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full
+      reading now (this PR's `Check changes:`); the 50c-7d-1 line's numbers moved with it
+      (Classic 193 → 209 B on main's bay). Shipped with 50c-7d-3.
   - **50c-2b. Found along the way: the report is the page's.** It writes `window`,
     `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
     `governor`, `settings`) that checks then read and call. In a worker (50d) none of that

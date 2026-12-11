@@ -14,6 +14,7 @@ Plain TypeScript shared by the app, the lab and the node harnesses. No component
 - `moments.ts`: the MIDI pad actions that are a moment (Fire Rings, Reveal Logo), fired from App()'s action switch (`askMoment`, a type guard, `Moment`).
 - `padTarget.ts` (since 56-1a): `PAD_EXTRA_TOOLS` (Rings), tools a pad may hold beyond the layouts' eight `PAD_TOOLS`; `PadTool` is both.
 - `sceneMap.ts`: the patch bay, `PATCH_TARGETS`, `cordReading`.
+- `bayNumbers.ts`: the patch bay's numbers (PLAN 50c-7d-3): `readBayNums` and `BAY_NUMS` (a setting cord's depth, gain and gate numbers read once by its place), `LiveCord`, and `PictureFold` (the picture's fold on numbers, each setting written once). Only `sceneMap.ts` imports it.
 - `audioFeatures.ts`: named bands and onsets, `SOUND_SOURCES`; it re-exports `analyserEmulator`.
 - `pulseEar.ts`: the beat whatever plays it (`PulseEar`), owned by the ear: the kick where a kick keeps time, the band's whole-range attack (SuperFlux) where none does, entrained to the band's period so a melody note between beats is not the beat; it is the reading's `beat`. `hitSource.ts`'s `beatAt(reading)` is the time of the last beat, `beat ?? onsets.kick`, for the beat clock and Kick hit.
 - `checkHooks.ts`: every `window.chromaglass*` and `window.__cg*` name the app and the checks share.
