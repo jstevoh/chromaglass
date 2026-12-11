@@ -517,7 +517,7 @@ What keeps it there is 19ap-1.
   29/29, framereads 30/30, leandisplay both shares (see the PR). Lesson with 47z-1f: the whole
   display sits near SwiftShader's line, so a display change is tried with
   `lab.render(160, look('classic').settings, { wholeDisplay: true })` before pushing.
-  **b** (the owner's card, 12-11) `projectors` line 6, cloud and Mac alike: "middle over the
+  ~~**b**~~ (shipped: the owner chose on a card, 12-11, "B's light passes untouched": the line now asks the bubble drawn at A, 20+ levels against it off, and not on the wall at B, at most 1 level and a mean under 0.05; 9/9, B 0 levels) `projectors` line 6, cloud and Mac alike: "middle over the
   wall 0.999 at B, 0.913 at A ... mean 2.43 at A and 0.00 at B". The traced bubble (38h-18) no
   longer darkens B's light: with the crossfade at B, A's lamp is out and B's beam never crosses
   the front plate, so the bubble is not on the wall. The old dark band multiplied the finished
