@@ -4945,6 +4945,25 @@
       ]
     },
     {
+      "name": "The count and sizes of drops from a stir, owed",
+      "shard": "plate",
+      "run": "npm run stircount -- --owed=count,exponent,span",
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-2, 47z-2c (scripts/stircount.mjs): one oil pool (R = 64 cells) on",
+        "the 512² thin gap stirred five seconds at three rates a factor of 2 apart",
+        "(turbScale 2, 4, 8): counts 1 → 5 → 3, R_max 61.91 → 49.82 → 38.07 cells",
+        "(fitted exponent -0.351, 2.0% max residual) and top-rate span 27.55x, but",
+        "rate 8 smears 64% of the oil below c = 0.5 (4,592 of 12,883 cells, 35.7%)",
+        "and the zero-tension control gives nearly identical numbers (1 → 6 → 2,",
+        "61.75 → 50.17 → 37.93, exponent -0.352, span 16.30x, 4,537 cells >= 0.5)",
+        "from advection smearing alone. All three lines require >= 70% oil >= 0.5",
+        "at every rate and sit under --owed=count,exponent,span until PLAN 53-16.",
+        "On plate beside droplaw: 900 steps at 512² takes ~80 min on SwiftShader",
+        "(measured 5.14 s/step, past the 25-min lab shard bound) and ~1.5 min on Metal."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil",
       "shard": "plate",
       "run": "npm run oilride",

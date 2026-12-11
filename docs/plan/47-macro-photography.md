@@ -647,11 +647,23 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
-  - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
-    the drops and their sizes after five seconds; the count rises with the rate, the largest
-    surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
-    (the beads at the gap's scale, the bodies the stir could not stretch). What a ribbon
-    thinned to the gap does next is 47k's; what dissolves under three cells is 28k-3's.
+  - ~~**47z-2c. The count from a stir.**~~ (**shipped** `npm run stircount`, `scripts/stircount.mjs`,
+    on `plate` beside `droplaw` with `--owed=count,exponent,span`, 2026-12-11). With 38e-2 in,
+    one oil pool (`R = 64` cells) on the `512²` thin gap (`gapThickness 0.45`, `oilTension 0.9`,
+    5 s = 300 steps each) at `turbScale` 2, 4, 8 (factor of 2 apart; at `0.5, 1, 2` with
+    `dt 0.004` the pool stayed `1 → 1 → 1`, `R_max 63.94 → 63.87 → 61.91`): counts went
+    `1 → 5 → 3`, `R_max 61.91 → 49.82 → 38.07` cells (fitted exponent **−0.351**, max residual
+    2.0%), and top-rate span **27.55×** (`R_min 1.38` cells, `SPECK = 6`). However, at
+    `rate = 8` (`rmsVel 3.085`) 64.3% of the laid oil smeared below `c = 0.5` (`4,592` of
+    `12,883` cells ≥ `0.5`, 35.7%), and the zero-tension control (`oilTension = 0`) produced
+    almost identical numbers (`1 → 6 → 2`, `R_max 61.75 → 50.17 → 37.93`, exponent `−0.352`,
+    span `16.30×`, `4,537` cells ≥ `0.5`) from advection smearing alone (with the old `OIL_CELLS`
+    cap: `3 → 7 → 2`, `61.90 → 50.20 → 38.67`, exponent `−0.339`, `4,717` cells ≥ `0.5`).
+    So all three lines require ≥ 70% oil ≥ `0.5` at every rate and ship marked
+    `--owed=count,exponent,span` in `scripts/checks.json` until 53-16 ("Drops that survive").
+    Placed on `plate` (about 1 min on Metal) because 900 steps at `512²` measured `5.14 s/step`
+    (`~80 min`) on SwiftShader against the 25-min `lab` shard bound. What a ribbon thinned to
+    the gap does next is 47k's; what dissolves under three cells is 28k-3's.
 - **47z-3. Drops that touch and wait.** A crowd stays a crowd because the water film between
   two drops must drain before they merge, a time that grows with the drop's size and the
   viscosity; Film Hold holds a film until pressed, which is the threshold without the timing.
