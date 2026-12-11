@@ -27,6 +27,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 
 - `air.ts`: air splat (`AIR_SPLAT_WGSL`, `AIR_BOIL_WGSL`), and `AIR_RIM_WGSL`, shared with the plate: a bubble's fingered rim (`rimAt`) and what the field's fourth channel says, which bubble of the list a texel is (`AIR_LOOK_*`, `AIR_LOOK_SPAN` exported, PLAN 38h-15). `splat.ts`: pours, and the upsample of the CPU's deltas (`upsampleDeltaPress`, `upsampleDeltaSumPress` add a press's bowls, falloff mode 4, at the solver's cells: PLAN 18a-14). `stats.ts`: field summaries.
 - `camera.ts`, `cameraFields.ts`: camera pass.
+- `projectorLens.ts`, `projectorLensFields.ts`: projector lens & prism attachment pass (`PROJECTOR_LENS_WGSL`, `PROJECTOR_LENS_FIELDS`, `PROJECTOR_LENS_LAYOUT`, `PROJECTOR_LENS_STRUCT`; PLAN 31f-2).
 - `ferroDrop.ts`: closeup drop (`gapLc(gapMetres)`). `standing.ts`: domes (`filmTop(gapMetres)`).
 - `plateFilm.ts`: `FILM_FRAME_WGSL`, the film projector's frame on the plate (`filmFrame`, `filmOver`): Video Zoom, Across and Up, the frame's edge, its key and blend (PLAN 14ag).
 - `optics.ts`: `opticsWgsl(bands)` (8 or 16), the shared optics on the GPU (PLAN 52-1), the twin of `src/lib/optics.ts`: `optFresnel`, `optRefract`, `optCauchy` with `CAUCHY_WATER`/`OIL`/`GLASS`, `optFilmReflect`, `optFilmRgb` (always 16 bands), `optBandRgb`, `optBeer`, `optLightAlong`, `optSpecular`, the `OpticsSurface` and `OpticsLight` structs; band weights computed on the CPU and written in as constants; `npm run optics`.

@@ -33,6 +33,7 @@ import { BEAD_FLOATS } from '../lib/beadPack';
 import { SOAP_LUT_MAX_NM, SOAP_LUT_STEP_NM, soapFilmLut } from '../lib/soapFilm';
 import { GLINT_SCENE_FORMAT, PlateGlint } from './glint';
 import { FOCUS_SCENE_FORMAT, FOCUS_SHARE_FORMAT, PlateFocus } from './focus';
+import { PROJECTOR_LENS_FORMAT, PlateProjectorLens } from './projectorLens';
 import { drawTank, prepareTankDraw } from './tankDraw';
 import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
@@ -294,6 +295,8 @@ export class WebGPUPlate {
   readonly glint: PlateGlint;
   /** Each projector's focus (PLAN 51b): a pass after the display while a projector is soft. */
   readonly focus: PlateFocus;
+  /** Projector head lens & prism pass (PLAN 31f-2): active on non-classic projected shows. */
+  readonly projLens: PlateProjectorLens;
 
   private layers: LayerTargets[] = [];
   private stagedLayers: { size: number; layers: LayerTargets[] } | null = null;
@@ -463,6 +466,7 @@ export class WebGPUPlate {
         ? [cache.renderPrep(lensSceneName(open.display), displayRecipe(device, GLINT_SCENE_FORMAT, true, true, open.display), true)] : []),
       // Each projector's focus (PLAN 51b) and its displays, whole and lean: behind the show.
       ...PlateFocus.prepare(cache, device, format, picture),
+      ...PlateProjectorLens.prepare(cache, device, format, picture),
       ...prepareTankDraw(cache, device, format, picture),
       cache.renderPrep(focusName(), displayRecipe(device, FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true), true),
       ...(direct && open.display !== WHOLE_DISPLAY
@@ -486,6 +490,7 @@ export class WebGPUPlate {
     this.beads = new BeadMask(device, this.pipelines, this.disposer);
     this.glint = new PlateGlint(device, this.pipelines, this.disposer);
     this.focus = new PlateFocus(device, this.pipelines, this.disposer);
+    this.projLens = new PlateProjectorLens(device, this.pipelines, this.disposer);
     this.caustics = new PlateCaustics(device, this.pipelines, this.disposer);
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
@@ -724,6 +729,11 @@ export class WebGPUPlate {
       its picture unfinished, and it lays the finish (lensFinish, set by
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
+    const projLensWanted = !fields[0]?.tank && PlateProjectorLens.wanted(this.pack);
+    const projLensOn = projLensWanted && this.projLens.ready(format, toTexture);
+    if (!projLensWanted && this.projLens.holding) this.projLens.release();
+    const downstreamFmt = projLensOn ? PROJECTOR_LENS_FORMAT : format;
+    const downstreamToTex = projLensOn ? true : toTexture;
     const wanted = PlateGlint.wanted(this.pack);
     /*
       The satellites alone under a soft projector (PLAN 47b-8 with 47b-11):
@@ -733,7 +743,7 @@ export class WebGPUPlate {
     */
     const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
     const lensPipe = wanted && !satsOnly
-      && this.glint.ready(format, toTexture, this.pack.scalar('glitter') > 0.001, this.pack.scalar('satellites') > 0.001)
+      && this.glint.ready(downstreamFmt, downstreamToTex, this.pack.scalar('glitter') > 0.001, this.pack.scalar('satellites') > 0.001)
       ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
     const lensOn = !!lensPipe;
     // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
@@ -742,15 +752,18 @@ export class WebGPUPlate {
     // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
     const two = this.pack.scalar('projA', 3) > 0.5 || this.pack.scalar('backRing') > 0.5;
     const soft = PlateFocus.wanted(this.pack);
-    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(format, toTexture, two)
+    const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(downstreamFmt, downstreamToTex, two)
       ? this.sceneDisplayFor(this.pack.bytes, focusName, FOCUS_SCENE_FORMAT, true) : null;
     const focusOn = !!focusPipe;
     // Off: its pictures go (130 MB at 2560 by 1600 with two).
     if (!focusOn && this.focus.holding) this.focus.release();
     const finish = this.pack.scalar('finishInMain');
-    if (lensOn || focusOn) this.pack.set('finishInMain', 0);
+    const lensFinish = this.pack.scalar('lensFinish');
+    if (lensOn || focusOn || projLensOn) this.pack.set('finishInMain', 0);
+    if (projLensOn) this.pack.set('lensFinish', 0);
     this.device.queue.writeBuffer(this.uniformBuffer, 0, this.pack.bytes);
-    if (lensOn || focusOn) this.pack.set('finishInMain', finish);
+    if (lensOn || focusOn || projLensOn) this.pack.set('finishInMain', finish);
+    if (projLensOn) this.pack.set('lensFinish', lensFinish);
     // The pack's grid and l_c per gap unit, which change with a rung and not
     // with a frame: written when it does, not sixty times a second (14ab-5).
     if (grid !== this.packGrid) {
@@ -952,9 +965,11 @@ export class WebGPUPlate {
 
     // The tank's side view (PLAN 47n) draws in the plate's place when its look is up.
     if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
+    const downstreamTarget = projLensOn ? this.projLens.sceneView(size.width, size.height) : target;
     if (lensOn && aux && this.aux) {
       this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { pipe: lensPipe! });
-      this.glint.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank);
+      this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank);
+      if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
     if (focusOn && aux) {
@@ -963,7 +978,15 @@ export class WebGPUPlate {
       const glints = satsOnly && this.focus.scene
         ? this.glint.satellitesInto(encoder, this.pack, this.uniformBuffer, this.sampler, this.layers[0].vel, fields[0].view ?? this.blankU, fields[0].air ?? this.blank, this.focus.scene, size.width, size.height)
         : null;
-      this.focus.run(encoder, target, toTexture, format, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus', this.projFocusScratch), glints);
+      this.focus.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.uniformBuffer, this.sampler, this.source('mark'), two, this.pack.get('projFocus', this.projFocusScratch), glints);
+      if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
+      return;
+    }
+    if (projLensOn) {
+      this.keptMissStreak = 0;
+      this.releaseKept();
+      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT);
+      this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
     const blitPipe = !toTexture && !aux && fields.every((f) => f.writes !== undefined)
