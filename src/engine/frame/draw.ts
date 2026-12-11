@@ -63,6 +63,7 @@ import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib
 import { sourceSettings } from '../../lib/plateSources';
 import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
+import { lensChromaticArg, lensFNumberArg, lensTypeIdAt } from '../../lib/lensUi';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import type { VisualizerSettings } from '../../types';
@@ -220,6 +221,7 @@ export function makeDraw(
         cameraOn: !!cam,
         // With a chain, the finish happens at the end of it instead.
         postChain: !!post,
+        cameraLens: lensTypeIdAt(view.settings.lensType),
       });
       plate.pack.set('screenTop', s.screenTop).set('screenGamut', s.screenGamut);
       /*
@@ -274,15 +276,19 @@ export function makeDraw(
       }
       const markBlendNow = plate.pack.scalar('markBlend');
       if (cam) {
+        const lensType = lensTypeIdAt(view.settings.lensType);
         fillCameraUniforms(cam.pack, {
           time: view.time,
           amount: camAmt,
           refraction: view.settings.refraction ?? 0,
-          chromatic: view.settings.chromaticAberration ?? 0,
+          chromatic: lensChromaticArg(view.settings.chromaticAberration, view.settings.lensDispersion, lensType),
           focus: view.settings.focus ?? 0.5,
           aperture: view.settings.aperture ?? 0,
           bloom: view.settings.bloom ?? 0,
           light,
+          lensType,
+          fNumber: lensFNumberArg(view.settings.lensFNumber),
+          distortion: view.settings.lensDistortion ?? 1,
           zoom: view.shot.zoom,
           // Into the chain's half floats, nothing: its finish
           // dithers once, at the end.

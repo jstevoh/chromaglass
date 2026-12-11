@@ -8,7 +8,8 @@ import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
 import { metalProjectorState, metalRaysAvailable, subscribeMetalProjector } from '../../lib/metalProjector';
 import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
-import { Slider } from './controls';
+import { Slider, PinChips } from './controls';
+import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
 import type { SectionCtx } from './props';
 
 /*
@@ -420,7 +421,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
 };
 
 export const CameraSection = ({ c }: { c: SectionCtx }) => {
-  const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { settings, onUpdate, focusSection, pins, keep, shown, CARD, GRID, TITLE } = c;
   // What the Mac app says of the rays (drawing, or why not), as it changes: the line under Rays reads it.
   const [rays, setRays] = useState(() => metalProjectorState().rays);
   useEffect(() => subscribeMetalProjector((m) => setRays(m.rays)), []);
@@ -519,6 +520,40 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         */}
         <Slider label="Lens" value={settings.camera ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ camera: v })}
           settingKey="camera"
+        />
+        <div className="flex flex-col gap-2 mb-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[13px] font-medium text-text">Lens Type</div>
+            {pins && <PinChips settingKey="lensType" />}
+          </div>
+          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3" role="radiogroup" aria-label="Lens Type" data-testid="lens-type-picker">
+            {LENS_TYPE_OPTIONS.map((opt) => (
+              <button
+                role="radio"
+                aria-checked={lensTypeIndex(settings.lensType) === opt.index}
+                key={opt.id}
+                onClick={() => onUpdate({ lensType: opt.index })}
+                className={`py-1.5 px-2 rounded-lg text-[13px] font-medium border transition-all ${
+                  lensTypeIndex(settings.lensType) === opt.index ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
+                }`}
+                data-testid={`lens-type-${opt.id}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Slider disabled={settingDisabledReason('lensFNumber', settings)} label="f-number" value={settings.lensFNumber ?? 0} min={0} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensFNumber: v })}
+          settingKey="lensFNumber"
+        />
+        <Slider disabled={settingDisabledReason('lensDistortion', settings)} label="Distortion" value={settings.lensDistortion ?? 1} min={0} max={3} step={0.05} onChange={(v: number) => onUpdate({ lensDistortion: v })}
+          settingKey="lensDistortion"
+        />
+        <Slider disabled={settingDisabledReason('lensDispersion', settings)} label="Dispersion" value={settings.lensDispersion ?? 1} min={0} max={3} step={0.05} onChange={(v: number) => onUpdate({ lensDispersion: v })}
+          settingKey="lensDispersion"
+        />
+        <Slider disabled={settingDisabledReason('prismAngle', settings)} label="Prism Turn" value={settings.prismAngle ?? 0} min={-180} max={180} step={1} onChange={(v: number) => onUpdate({ prismAngle: v })}
+          settingKey="prismAngle"
         />
         <Slider disabled={(settings.camera ?? 0) <= 0.001 && 'needs Lens above 0'} label="Focus" value={settings.focus ?? 0.5} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ focus: v })}
           settingKey="focus"

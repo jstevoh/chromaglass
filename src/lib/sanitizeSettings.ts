@@ -17,6 +17,7 @@ import { SETTING_TRAVEL } from './sceneMap.ts';
 import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
+import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 
 const VALID_VISCOSITY = new Set<string>(VISCOSITY_MODES);
 const VALID_BLEND_MODE = new Set<string>(BLEND_MODES);
@@ -66,6 +67,14 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         out.simResolution = Math.round(value);
       }
       continue;
+    }
+
+    // Special case: lensType accepts either its stepped index or a LensTypeId string from older/hand-edited JSON
+    if (key === 'lensType') {
+      if (typeof value === 'string') {
+        if ((LENS_TYPE_IDS as readonly string[]).includes(value)) out.lensType = lensTypeIndex(value);
+        continue;
+      }
     }
 
     // Number settings

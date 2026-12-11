@@ -139,12 +139,8 @@ phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied
   *Measure:* in the lab, the macro type's sharp band against the DoF law within 10 %; the
   anamorphic disc's aspect 2.0 ± 0.1; the tilt-shift's sharp band where Scheimpflug puts
   it; the swirl's discs elongated tangentially, more with distance from the centre.
-- **31f-4. Lens Type on the desks and the phone.** The picker and its dials (f-number,
-  distortion, dispersion, the prism's turn) on the Design desk's Lens section and the
-  Perform desk, in the phone's remote, MIDI-learnable, and saved in presets; absent from
-  old presets reads as Classic overhead / today's camera. Ships with whichever of 31f-2 or
-  31f-3 lands first. *Measure:* `npm run panel`, `npm run desk`, `npm run phone`, and the
-  `setting-auditor` agent.
+- ~~**31f-4. Lens Type on the desks and the phone.**~~ **shipped (this PR)**: added `lensType`, `lensFNumber`, `lensDistortion`, `lensDispersion`, and `prismAngle` to `VisualizerSettings` / `DEFAULT_SETTINGS` (`0` = `'classic'` / nominal stop / 1× distortion & dispersion / 0° prism turn so absent keys in old presets read as Classic overhead / today's camera bit for bit), `src/lib/lensUi.ts` (deriving `LENS_TYPE_OPTIONS` dynamically from `LENS_SPECS`), `Settings → Look → Lens`, the Perform desk's `Lens` panel (`DeskPanels.tsx`), the phone's Looks sheet (`PhoneLens.tsx`), the phone remote (`RemoteControl.tsx`), `LEARNABLE_SETTINGS` + `'lens-type'` MIDI action, `PINNABLE`, `GLIDES`, `PATCH_TARGETS` (dials), `settingGate.ts`, `sanitizePatch`, and `src/engine/frame/draw.ts` (`cameraLens`, `lensType`, `fNumber`, `distortion`, `chromatic`).
+- **31f-4b. Wire `31f-2` / `31f-3` lens entries & `projectorLensDials` once `31f-2` lands.** When `31f-2` (`#1447`) or `31f-3` merges new specs into `src/lib/lens.ts`, append their entries to `LENS_CATALOG` in `src/lib/lensUi.ts` and pass `projectorLensDials: { fNumber: lensFNumberArg(view.settings.lensFNumber), distortion: view.settings.lensDistortion ?? 1, dispersion: view.settings.lensDispersion ?? 1, prismAngle: ((view.settings.prismAngle ?? 0) * Math.PI) / 180 }` to `fillPlateUniforms` in `src/engine/frame/draw.ts`.
 - **31f-5. Your own Lens Types (Pro).** *The owner, 2026-10-31: "just like liquids, let
   pro users create new lens types based on customizing key variables".* As a liquid is
   made from its properties (`lib/liquidFile.ts`, `*.liquids.json`), a Lens Type is made

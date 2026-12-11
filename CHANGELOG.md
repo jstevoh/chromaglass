@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Lens Type picker and dials on desks, phone, remote, MIDI and presets (PLAN 31f-4)
+
+- **Lens Type** (`lensType`) and its dials (**f-number** `lensFNumber`, **Distortion** `lensDistortion`, **Dispersion** `lensDispersion`, and **Prism Turn** `prismAngle`): added to `Settings → Look → Lens`, the Perform desk's Lens panel, the phone's Looks sheet (`PhoneLens.tsx`), the phone remote (`RemoteControl.tsx`), MIDI Learn (both `LEARNABLE_SETTINGS` and the `lens-type` pad action), sequence glides, patch targets (dials), and saved presets. Defaults to `0` (`'classic'`, Classic overhead / today's camera), keeping old presets and default renders bit-for-bit identical.
+
 ### Removed — Vortex Rings on hold (PLAN 56-1k)
 
 - The Vortex Rings look and its controls are out of the app for now, at the owner's word: no look, no Settings section, nothing on the phone or the remote, and a saved setting that still asks for rings shows none. The **Rings tool** goes with it: off the desk (and the R key), the phone's dock, the remote pad and MIDI pads, and a ring asked for from anywhere lays nothing. The code stays, behind one switch (`src/lib/vortexHold.ts`); the thin gap's momentum carry stays on every look.
