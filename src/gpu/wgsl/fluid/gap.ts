@@ -363,7 +363,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let gx = (packedBilerp(uv + e, S.n) - packedBilerp(uv - e, S.n)) * 0.5;
   let gy = (packedBilerp(uv + e.yx, S.n) - packedBilerp(uv - e.yx, S.n)) * 0.5;
   let h = textureLoad(sq, p, 0).r;
-  let coeff = -(h * h) / (12.0 * S.visc);
+  // On a domed gap, h = rest(r) varies radially everywhere on the plate, so
+  // -(h^2 / 12 visc) grad(spress) injects nonzero curl grad(rest^2) x grad(spress)
+  // across the far plate that project() keeps. Weight mobility by the local
+  // dent ratio (h / rest) relative to flat S.cover so an undisturbed dome is
+  // curl-free (pure gradient, deleted by project) while spokes/dents still
+  // pull dye inward, and flat plates (rest == S.cover) keep h identically.
+  let d = uv - vec2f(0.5);
+  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
+  let rest = clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP});
+  let hDent = clamp(h / max(rest, ${GAP_FLOOR}) * S.cover, ${GAP_FLOOR}, ${GAP_TOP});
+  let coeff = -(hDent * hDent) / (12.0 * S.visc);
   textureStore(dst, p, safeVel(vec4f(v.xy + coeff * vec2f(gx, gy), v.z, v.w)));
 }`,
 

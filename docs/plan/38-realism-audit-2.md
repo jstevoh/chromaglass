@@ -176,23 +176,16 @@ is in the project's files).
   by the grid). A conservative level set or a volume-of-fluid interface would carry the step
   itself, and the dye's own mixing across the band with it. Worth it only if a check finds the
   band's mixing showing through somewhere 38w-15 cannot reach (the chemistry, the oil's dye).
-- **38w-19. A held Press on a domed gap never comes to rest** (M; Medium). 38w-1 gave Classic a
-  plateCurve of 0.2 and main's deploy found `npm run heldpress` red: with the Press held on the
-  thin gap, the far plate's speed stayed at 4.5e-4 against the check's 3e-4, and the bubbles'
-  at 7.4e-5, not a twentieth of the closing. The same glass flat (plateCurve 0) reads 4.3e-5
-  and 1.2e-5; platePressure 0.25 with the dome still fails, so it is the dome. The rest gap is
-  `cover - GAP_REST·plateCurve·(r²-0.5)·2` (gap.ts), and a held press clamps it at rest under
-  Stefan's law, so the gap's slope along the radius stays and drives a flow the Press never
-  stops: a lubrication pressure gradient with nothing to balance it. Clock glasses are curved,
-  so the dome is the real geometry; a held press on one should squeeze the film to its
-  equilibrium and stop. Classic is flat until this is fixed (the fix after #917), and Comet
-  River (0.6), and the looks at 0.45 and 0.2, carry it. Find which term keeps the far plate
-  moving (the squeeze's source against the gap's own gradient) and run heldpress on a 0.6
-  dome as its check. Flat, the press's weight shows the same leak: at 38w-1's platePressure
-  of 0.4 the far plate is still (4.3e-5) but 0.51 of what is left points out from the press,
-  against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
-  should push nothing; Classic is back at 0.25 until both are found, and the fix runs
-  heldpress at 0.4 flat as well.
+- ~~**38w-19. A held Press on a domed gap never comes to rest**~~ (**shipped** 2026-12-11, `src/gpu/wgsl/fluid/gap.ts` `squeezeVelBuf` `hDent`; checks and Classic re-tune split to **38w-19b**) (M; Medium). 38w-1 gave Classic a
+  plateCurve of 0.2 and main's deploy found `npm run heldpress` red: `squeezeVelBuf` weighted
+  `-\nabla spress` by `h^2 / (12\mu)`. On a flat gap (`h == cover` outside the dent), that was
+  a pure gradient that `project()` deleted; on a domed gap `h = rest(r)` varies radially everywhere,
+  so `-(rest(r)^2 / 12\mu) \nabla spress` injected curl `\nabla(rest^2) \times \nabla spress` across
+  the whole far plate and accumulated `4.63e-4` (`0.2` dome) and `8.40e-4` (`0.6` dome). Fix:
+  `squeezeVelBuf` weights mobility by the local dent ratio `(h / rest) * cover` (`hDent`), keeping
+  `flat` bit-identical (`npm run lift` 33/33) while making an undisturbed dome curl-free (`0.2` dome
+  `3.55e-5` far, `9.41e-6` bubbles; `0.6` dome `3.48e-5` far, `2.51e-5` bubbles, `1.09e-5` outFlow;
+  `0.4` flat `4.59e-5` far, `fromP=0.47` under 0.5).
   - **38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
     session, on main.** `npm run heldpress` at d4eda2c on a cloud machine: 11 of 12, the
     red line "control: a turning is seen when there is one", vortex alone 0.016 to 1.000
@@ -200,6 +193,9 @@ is in the project's files).
     which passes). The same on a branch that only moved the step loop, so it is main's or
     the machine's. It is a Mac `plate` check, so a pull request never runs it; find whether
     the Mac reads the same, and if not what the cloud's solver path does to a lone vortex. (S)
+  - **38w-19b. Check owed and Classic preset re-tune from 38w-19** (S; Medium).
+    (1) `scripts/heldpress.mjs` check owed for `plateCurve: 0.6` (`p=0.25`: `3.48e-5` far / `2.51e-5` bubbles vs `8.40e-4` / `3.43e-4` before) and `plateCurve: 0, platePressure: 0.4` (`4.59e-5` far, `fromP=0.47`).
+    (2) Re-tuning Classic (`src/presets.ts`) back from flat `0` / `0.25` without breaking `npm run classicdish`: giving Classic `plateCurve: 0.2, platePressure: 0.4` directly failed `npm run classicdish` (`11/13`: 10/18 and 11/16 drops held, water luminance spread), so `src/presets.ts` was left flat here.
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
