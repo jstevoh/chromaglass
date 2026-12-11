@@ -9,8 +9,22 @@ public enum Bridge {
 
     public enum Failure: Error { case missingResource(String), notJSON }
 
+    /// Where the core's resources are. SwiftPM's `Bundle.module` looks beside the app's own
+    /// bundle (an .app's top folder, which code signing will not seal) and then at the
+    /// build machine's path, and ends the app when neither is there. The packed app keeps
+    /// the core's resource bundle in Contents/Resources (scripts/macpack.mjs), so that is
+    /// looked at first, and `Bundle.module` is only touched where the app runs from the
+    /// repository.
+    public static let resources: Bundle = {
+        if let inside = Bundle.main.resourceURL?.appendingPathComponent("ChromaGlassMac_ChromaGlassShellCore.bundle"),
+           FileManager.default.fileExists(atPath: inside.path), let bundle = Bundle(url: inside) {
+            return bundle
+        }
+        return Bundle.module
+    }()
+
     static func resource(_ name: String, _ ext: String) throws -> URL {
-        guard let url = Bundle.module.url(forResource: name, withExtension: ext) else {
+        guard let url = resources.url(forResource: name, withExtension: ext) else {
             throw Failure.missingResource("\(name).\(ext)")
         }
         return url

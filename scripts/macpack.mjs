@@ -1,0 +1,368 @@
+#!/usr/bin/env node
+// Packs the native Mac app (mac/, PLAN.md 13-native-4 and 13-native-4a) as it ships:
+// "ChromaGlass Native.app", a .dmg to download, a .zip that Sparkle updates from, and
+// the appcast that tells installed copies it is out. Then `--check` proves the packed
+// app is what it should be. A Mac only (Swift, codesign, hdiutil).
+//
+//   node scripts/macpack.mjs [--version 1.3.2400] [--out mac/release]
+//                            [--identity "Developer ID Application: …"] [--notarize]
+//   node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" [--version …]
+//
+// Why a script and not an Xcode project: the app is a Swift package (mac/Package.swift),
+// built and checked from the command line on the owner's Macs and in CI, and an Xcode
+// project would be a second description of the same targets that drifts. What Xcode
+// would add (the bundle's layout, the Info.plist, signing inside-out) is a page of
+// steps, written down here where `--check` can hold each one.
+//
+// What goes inside, and why each:
+//
+//   Contents/MacOS/ChromaGlassNative   the release build (`swift build -c release`). A
+//       release build is packed wherever it runs (Launch.swift: the licence door's
+//       rule) and has no `--check-eval` door: that flag is read only under `#if DEBUG`,
+//       so its words are not in the binary at all, which `--check` reads.
+//   Contents/Info.plist                the source's Info.plist (its usage sentences,
+//       which macOS reads before it asks for the microphone, a camera, the system's
+//       sound or the local network) with the shipping bundle id `art.chromaglass.native`
+//       in place of the debug `.dev` one, the version, and Sparkle's keys. Its own bundle
+//       id, not the Electron app's `app.chromaglass.desktop`, so both apps sit on one Mac
+//       until Gate A's hand-over (PLAN 13-native-handover) gives this one that identity.
+//   Contents/Frameworks/Sparkle.framework   Sparkle (a pinned release, its checksum
+//       checked), without its XPC services: those are for sandboxed apps, and this app
+//       is not sandboxed (the vendor's own guide says a non-sandboxed app may remove
+//       them, and Gate A row 4 asks for it). Everything left is signed inside-out.
+//   Contents/Resources/node            Node, for the show server and the stream's helper
+//       (13-native-node): the official build (a pinned version, its checksum checked
+//       against nodejs.org's list), signed with the hardened runtime and only the two
+//       entitlements V8 needs to compile JavaScript, never the ones that let a loader
+//       variable or an unsigned library in (mac/packaging/node.entitlements; PLAN
+//       13-native-4a, from the review of the licence door).
+//   Contents/Resources/server, dist, desktop, node_modules/ws, package.json
+//       the show server (the same file list the Electron app packs, read from
+//       desktop/electron-builder.config.cjs so there is one list), the site as built
+//       (the release job builds it as the Electron app's: VITE_MAC_APP and the rest),
+//       the stream's RTMP client beside the server where LiveHost.swift looks, the one
+//       package the server imports, and a package.json saying these are ES modules.
+//       Frozen inside the app: a deploy of the website cannot change a show.
+//   Contents/Resources/*.bundle        SwiftPM's resource bundles (bridge.js, serve.mjs,
+//       the ray tracer's shaders), where Bridge.resources and RayRenderer look first.
+//
+// Signing: with `--identity` (the Developer ID, from the keychain desktop.yml makes for
+// the run) every piece is signed with the hardened runtime and a timestamp; without it,
+// ad hoc, which is what a pull request's run and a hand run on a Mac make. `--notarize`
+// sends the app and then the .dmg to Apple's notary service and staples both
+// (APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID, the Electron build's names).
+//
+// The appcast: written when SPARKLE_ED_PRIVATE_KEY is set (only main's release run has
+// it, from the `mac-signing` environment). The key reaches Sparkle's `sign_update` on
+// its standard input, never its command line, where any process on the runner could
+// read it (Gate A row 4). Without the key the build still packs; its feed key is still
+// in the app (the public half, mac/packaging/sparkle-public-key.txt), and the release
+// job refuses to publish a build with no appcast.
+
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const opt = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : undefined; };
+const has = (name) => argv.includes(name);
+
+/** Pinned: what is fetched is what was read. A new version is a pull request that changes both lines. */
+export const SPARKLE = { version: '2.10.1', sha256: '1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27' };
+export const NODE = { version: '22.24.0', sha256: 'f9ae3f7a1f6b2824904a30a5c9bb0b9cd9ef0d8fbc1f1c9545adaa5bc8f071b8' };
+/** The shipping bundle id: not the Electron app's, so both can be installed (PLAN 13-native-4). */
+export const BUNDLE_ID = 'art.chromaglass.native';
+export const APP_NAME = 'ChromaGlass Native';
+/**
+ * Where installed copies read the newest version: a release of this repository whose tag
+ * never moves (the release job re-uploads `appcast.xml` to it). Not `releases/latest`: that
+ * is the Electron app's, which reads its own latest-mac.yml from GitHub's "latest" release
+ * (electron-updater asks /releases/latest), and the site links to its .dmg there; a Native
+ * release is published with make_latest false so it never takes that place.
+ */
+export const FEED_TAG = 'native-feed';
+export const FEED_URL = `https://github.com/jstevoh/chromaglass/releases/download/${FEED_TAG}/appcast.xml`;
+export const DMG = 'ChromaGlass-Native-mac-arm64.dmg';
+export const zipName = (v) => `ChromaGlass-Native-${v}.zip`;
+export const releaseTag = (v) => `native-v${v}`;
+
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], ...opts });
+const out = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', ...opts });
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+const du = (path) => Number(out('du', ['-sk', path]).split(/\s/)[0]) * 1024;
+
+/** The public half of the feed's EdDSA key, as committed; empty until the first key is made. */
+export function publicKey() {
+  if (process.env.SPARKLE_PUBLIC_ED_KEY) return process.env.SPARKLE_PUBLIC_ED_KEY.trim();
+  const file = join(root, 'mac', 'packaging', 'sparkle-public-key.txt');
+  const line = existsSync(file) ? readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) : '';
+  return line ?? '';
+}
+
+/** The server's files, from the Electron app's own list (one list, never two that drift). */
+function serverFiles() {
+  const config = createRequire(import.meta.url)(join(root, 'desktop', 'electron-builder.config.cjs'));
+  const entry = (config.files ?? []).find((f) => typeof f === 'object' && f.from === '../server');
+  if (!entry?.filter?.length) throw new Error('desktop/electron-builder.config.cjs lists no server files');
+  return entry.filter;
+}
+
+async function fetchChecked(url, file, want) {
+  if (existsSync(file) && sha256(file) === want) return;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  const got = sha256(file);
+  if (got !== want) { rmSync(file); throw new Error(`${url} is not the file pinned in scripts/macpack.mjs (sha256 ${got}, wanted ${want})`); }
+}
+
+/** Sparkle's framework and tools, and Node's binary, under mac/.build/vendor. */
+async function vendor() {
+  const dir = join(root, 'mac', '.build', 'vendor');
+  mkdirSync(dir, { recursive: true });
+  const sparkleTar = join(dir, `Sparkle-${SPARKLE.version}.tar.xz`);
+  await fetchChecked(`https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE.version}/Sparkle-${SPARKLE.version}.tar.xz`, sparkleTar, SPARKLE.sha256);
+  const sparkle = join(dir, `sparkle-${SPARKLE.version}`);
+  if (!existsSync(join(sparkle, 'Sparkle.framework'))) {
+    mkdirSync(sparkle, { recursive: true });
+    run('tar', ['-xJf', sparkleTar, '-C', sparkle, './Sparkle.framework', './bin']);
+  }
+  const nodeTar = join(dir, `node-v${NODE.version}-darwin-arm64.tar.xz`);
+  await fetchChecked(`https://nodejs.org/dist/v${NODE.version}/node-v${NODE.version}-darwin-arm64.tar.xz`, nodeTar, NODE.sha256);
+  const nodeDir = join(dir, `node-${NODE.version}`);
+  if (!existsSync(join(nodeDir, 'node'))) {
+    mkdirSync(nodeDir, { recursive: true });
+    run('tar', ['-xJf', nodeTar, '-C', nodeDir, '--strip-components', '2', `node-v${NODE.version}-darwin-arm64/bin/node`]);
+  }
+  return { frameworks: sparkle, sparkleBin: join(sparkle, 'bin'), node: join(nodeDir, 'node') };
+}
+
+function setPlist(plist, key, type, value) {
+  // -replace adds the key when it is missing and replaces it when it is there.
+  run('plutil', ['-replace', key, `-${type}`, String(value), plist]);
+}
+
+function sign(path, identity, entitlements) {
+  const args = ['--force', '--sign', identity ?? '-', '--options', 'runtime'];
+  if (identity) args.push('--timestamp');
+  if (entitlements) args.push('--entitlements', entitlements);
+  run('codesign', [...args, path]);
+}
+
+function notarize(file) {
+  const { APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID } = process.env;
+  if (!APPLE_ID || !APPLE_APP_SPECIFIC_PASSWORD || !APPLE_TEAM_ID) throw new Error('--notarize needs APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID');
+  // The password reaches notarytool by its own environment variable name (`--password` reads
+  // `@env:NAME`), so it is never on a command line that `ps` shows.
+  run('xcrun', ['notarytool', 'submit', file, '--apple-id', APPLE_ID, '--team-id', APPLE_TEAM_ID, '--password', '@env:APPLE_APP_SPECIFIC_PASSWORD', '--wait', '--timeout', '50m']);
+}
+
+async function pack() {
+  if (process.platform !== 'darwin') throw new Error('the native app is packed on a Mac');
+  const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  const version = opt('--version') ?? pkgVersion;
+  const outDir = resolve(opt('--out') ?? join(root, 'mac', 'release'));
+  const identity = opt('--identity') ?? null;
+  const v = await vendor();
+  if (!existsSync(join(root, 'dist', 'index.html'))) throw new Error('no dist/index.html: build the site first (npm run build, with VITE_MAC_APP=1 as the release does)');
+
+  // The release build, with Sparkle on its search path so Updater.swift's `canImport(Sparkle)`
+  // is true here and nowhere else, and the framework found inside the app at run time.
+  const mac = join(root, 'mac');
+  run('swift', ['build', '-c', 'release', '--product', 'ChromaGlassNative',
+    '-Xswiftc', '-F', '-Xswiftc', v.frameworks,
+    '-Xlinker', '-F', '-Xlinker', v.frameworks, '-Xlinker', '-framework', '-Xlinker', 'Sparkle',
+    '-Xlinker', '-rpath', '-Xlinker', '@executable_path/../Frameworks'], { cwd: mac });
+  const bin = out('swift', ['build', '-c', 'release', '--show-bin-path'], { cwd: mac }).trim();
+
+  rmSync(outDir, { recursive: true, force: true });
+  const app = join(outDir, `${APP_NAME}.app`);
+  const contents = join(app, 'Contents');
+  const res = join(contents, 'Resources');
+  mkdirSync(join(contents, 'MacOS'), { recursive: true });
+  mkdirSync(join(contents, 'Frameworks'), { recursive: true });
+  mkdirSync(res, { recursive: true });
+  cpSync(join(bin, 'ChromaGlassNative'), join(contents, 'MacOS', 'ChromaGlassNative'));
+  for (const b of readdirSync(bin).filter((n) => n.endsWith('.bundle'))) cpSync(join(bin, b), join(res, b), { recursive: true });
+
+  const plist = join(contents, 'Info.plist');
+  cpSync(join(mac, 'Sources', 'ChromaGlassNative', 'Info.plist'), plist);
+  setPlist(plist, 'CFBundleIdentifier', 'string', BUNDLE_ID);
+  setPlist(plist, 'CFBundleExecutable', 'string', 'ChromaGlassNative');
+  setPlist(plist, 'CFBundleDisplayName', 'string', APP_NAME);
+  setPlist(plist, 'CFBundleShortVersionString', 'string', version);
+  setPlist(plist, 'CFBundleVersion', 'string', version);
+  setPlist(plist, 'CFBundleIconFile', 'string', 'AppIcon');
+  setPlist(plist, 'LSApplicationCategoryType', 'string', 'public.app-category.entertainment');
+  // Sparkle's keys (Updater.swift and the core's UpdateRules say why each).
+  setPlist(plist, 'SUFeedURL', 'string', FEED_URL);
+  setPlist(plist, 'SUPublicEDKey', 'string', publicKey());
+  setPlist(plist, 'SUEnableAutomaticChecks', 'bool', 'NO');
+  setPlist(plist, 'SUVerifyUpdateBeforeExtraction', 'bool', 'YES');
+  // The check's key for this build alone (desktop.yml makes the pair and throws the private
+  // half away with the runner), as the Electron build's `checkKey`: the packed app opens only
+  // on a key, so the check of the built app must open it on one. Nobody holds it after.
+  if (process.env.CHROMAGLASS_BUILD_CHECK_KEY) setPlist(plist, 'ChromaGlassCheckKey', 'string', process.env.CHROMAGLASS_BUILD_CHECK_KEY);
+  cpSync(join(root, 'desktop', 'resources', 'icon.icns'), join(res, 'AppIcon.icns'));
+
+  // Sparkle, without the XPC services a non-sandboxed app does not use.
+  const fw = join(contents, 'Frameworks', 'Sparkle.framework');
+  run('ditto', [join(v.frameworks, 'Sparkle.framework'), fw]);
+  rmSync(join(fw, 'XPCServices'), { force: true, recursive: true });
+  rmSync(join(fw, 'Versions', 'B', 'XPCServices'), { force: true, recursive: true });
+
+  // The show: Node, the server, the site, the stream's client, the server's one package.
+  cpSync(v.node, join(res, 'node'));
+  mkdirSync(join(res, 'server'));
+  for (const f of serverFiles()) cpSync(join(root, 'server', f), join(res, 'server', f));
+  cpSync(join(root, 'dist'), join(res, 'dist'), { recursive: true });
+  mkdirSync(join(res, 'desktop'));
+  for (const f of ['liveSession.js', 'live.js', 'rtmp.js']) cpSync(join(root, 'desktop', f), join(res, 'desktop', f));
+  cpSync(join(root, 'node_modules', 'ws'), join(res, 'node_modules', 'ws'), { recursive: true });
+  writeFileSync(join(res, 'package.json'), `${JSON.stringify({ name: 'chromaglass-native-resources', private: true, type: 'module' }, null, 2)}\n`);
+
+  // Inside-out: Sparkle's helpers, then the framework, then Node, then the app.
+  sign(join(fw, 'Versions', 'B', 'Autoupdate'), identity);
+  sign(join(fw, 'Versions', 'B', 'Updater.app'), identity);
+  sign(fw, identity);
+  sign(join(res, 'node'), identity, join(mac, 'packaging', 'node.entitlements'));
+  sign(app, identity, join(mac, 'packaging', 'app.entitlements'));
+  run('codesign', ['--verify', '--deep', '--strict', '--verbose=1', app]);
+
+  const work = mkdtempSync(join(tmpdir(), 'macpack-'));
+  if (has('--notarize')) {
+    const z = join(work, 'notarize.zip');
+    run('ditto', ['-c', '-k', '--keepParent', app, z]);
+    notarize(z);
+    run('xcrun', ['stapler', 'staple', app]);
+  }
+
+  // The download: the app and a link to Applications, as the Electron .dmg has.
+  const stage = join(work, 'dmg');
+  mkdirSync(stage);
+  run('ditto', [app, join(stage, `${APP_NAME}.app`)]);
+  symlinkSync('/Applications', join(stage, 'Applications'));
+  const dmg = join(outDir, DMG);
+  run('hdiutil', ['create', '-volname', APP_NAME, '-srcfolder', stage, '-ov', '-format', 'UDZO', dmg]);
+  if (identity) run('codesign', ['--force', '--sign', identity, '--timestamp', dmg]);
+  if (has('--notarize')) { notarize(dmg); run('xcrun', ['stapler', 'staple', dmg]); }
+
+  // The update: Sparkle's preferred archive, made with ditto so the signature survives.
+  const zip = join(outDir, zipName(version));
+  run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, zip]);
+
+  let appcast = null;
+  if (process.env.SPARKLE_ED_PRIVATE_KEY) {
+    const said = spawnSync(join(v.sparkleBin, 'sign_update'), ['--ed-key-file', '-', zip], { input: process.env.SPARKLE_ED_PRIVATE_KEY, encoding: 'utf8' });
+    if (said.status !== 0) throw new Error(`sign_update failed: ${said.stderr}`);
+    const signature = /sparkle:edSignature="([^"]+)"/.exec(said.stdout)?.[1];
+    if (!signature) throw new Error(`sign_update said nothing usable: ${said.stdout}`);
+    appcast = join(outDir, 'appcast.xml');
+    writeFileSync(appcast, appcastXml({ version, signature, length: statSync(zip).size, sha: process.env.GITHUB_SHA }));
+  }
+  rmSync(work, { recursive: true, force: true });
+
+  const summary = {
+    version, identity: identity ? 'Developer ID' : 'ad hoc', notarized: has('--notarize'), appcast: !!appcast,
+    sizes: { app: du(app), node: statSync(join(res, 'node')).size, site: du(join(res, 'dist')), sparkle: du(fw), dmg: statSync(dmg).size, zip: statSync(zip).size },
+  };
+  writeFileSync(join(outDir, 'pack.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
+}
+
+/** The feed: one item, the newest version. Sparkle compares sparkle:version, and both versions are the release's. */
+export function appcastXml({ version, signature, length, sha }) {
+  const url = `https://github.com/jstevoh/chromaglass/releases/download/${releaseTag(version)}/${zipName(version)}`;
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  return `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>ChromaGlass Native</title>
+    <item>
+      <title>ChromaGlass ${esc(version)}</title>
+      <description>${esc(`ChromaGlass ${version} for the Mac (Apple silicon, macOS 26 or newer)${sha ? `, built from ${sha.slice(0, 7)}` : ''}.`)}</description>
+      <pubDate>${new Date().toUTCString()}</pubDate>
+      <sparkle:version>${esc(version)}</sparkle:version>
+      <sparkle:shortVersionString>${esc(version)}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <enclosure url="${esc(url)}" length="${length}" type="application/octet-stream" sparkle:edSignature="${esc(signature)}"/>
+    </item>
+  </channel>
+</rss>
+`;
+}
+
+// ── --check: the packed app is what it should be ──
+
+async function checkPacked(app) {
+  const results = [];
+  const check = (name, ok, detail = '') => { results.push(!!ok); console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
+  const contents = join(app, 'Contents');
+  const res = join(contents, 'Resources');
+  const plist = (key) => { try { return out('plutil', ['-extract', key, 'raw', '-o', '-', join(contents, 'Info.plist')]).trim(); } catch { return null; } };
+  const want = opt('--version');
+
+  check('the bundle id is the Native download\'s own, not the Electron app\'s nor the debug build\'s', plist('CFBundleIdentifier') === BUNDLE_ID, plist('CFBundleIdentifier'));
+  check('the version is the build\'s, in both of the bundle\'s version keys', plist('CFBundleShortVersionString') && plist('CFBundleShortVersionString') === plist('CFBundleVersion') && (!want || plist('CFBundleVersion') === want), `${plist('CFBundleShortVersionString')} / ${plist('CFBundleVersion')}`);
+  check('the feed is this repository\'s fixed Native feed, over https', plist('SUFeedURL') === FEED_URL, plist('SUFeedURL'));
+  const key = plist('SUPublicEDKey') ?? '';
+  check('the feed\'s public EdDSA key is in the app (32 bytes)', key.length > 0 && Buffer.from(key, 'base64').length === 32, key ? `${key.slice(0, 6)}…` : 'none: mac/packaging/sparkle-public-key.txt is empty');
+  check('Sparkle never looks by itself and never asks to (the app\'s own clock does)', plist('SUEnableAutomaticChecks') === 'false', plist('SUEnableAutomaticChecks'));
+  check('every usage sentence the source declares is in the packed Info.plist', ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription', 'NSAudioCaptureUsageDescription', 'NSLocalNetworkUsageDescription'].every((k) => /ChromaGlass/.test(plist(k) ?? '')));
+  const fw = join(contents, 'Frameworks', 'Sparkle.framework');
+  check('Sparkle is inside, without the XPC services a non-sandboxed app does not use', existsSync(join(fw, 'Versions', 'B', 'Sparkle')) && !existsSync(join(fw, 'Versions', 'B', 'XPCServices')) && !existsSync(join(fw, 'XPCServices')));
+  const parts = ['node', 'server/remote-server.js', 'dist/index.html', 'desktop/liveSession.js', 'desktop/live.js', 'desktop/rtmp.js', 'node_modules/ws/package.json', 'package.json', 'ChromaGlassMac_ChromaGlassShellCore.bundle', 'AppIcon.icns'];
+  const missing = parts.filter((p) => !existsSync(join(res, p)));
+  check('Node, the server, the site, the stream\'s client and the core\'s resources are inside', missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : '');
+  const binary = readFileSync(join(contents, 'MacOS', 'ChromaGlassNative'));
+  check('the release build has no --check-eval door (its words are not in the binary)', !binary.includes(Buffer.from('--check-eval')) && !binary.includes(Buffer.from('CHROMAGLASS_CHECK_STORAGE')));
+  const verify = spawnSync('codesign', ['--verify', '--deep', '--strict', app], { encoding: 'utf8' });
+  check('the signature holds, deep and strict', verify.status === 0, verify.stderr.trim());
+  const flags = spawnSync('codesign', ['-dv', join(contents, 'MacOS', 'ChromaGlassNative')], { encoding: 'utf8' }).stderr;
+  check('the app runs with the hardened runtime', /flags=0x[0-9a-f]*\(runtime\)|runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? ''), /flags=[^\n]*/.exec(flags)?.[0]);
+  const nodeEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', join(res, 'node')], { encoding: 'utf8' }).stdout;
+  check('Node inside has the hardened runtime\'s JIT and nothing that lets a loader variable or an unsigned library in', /allow-jit/.test(nodeEnt) && !/disable-library-validation|allow-dyld-environment-variables/.test(nodeEnt), nodeEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', '));
+  const nodeRun = spawnSync(join(res, 'node'), ['-e', 'let s=0;for(let i=0;i<5e6;i++)s+=i;console.log(process.versions.node, s)'], { encoding: 'utf8', timeout: 30_000 });
+  check(`Node inside runs JavaScript under its signature (${NODE.version})`, nodeRun.status === 0 && nodeRun.stdout.startsWith(NODE.version), (nodeRun.stdout || nodeRun.stderr).trim());
+
+  // The app itself, opened as a performer opens it: the show server comes up inside it,
+  // from the Node, server and site inside it, and the page it serves is the built site.
+  if (has('--no-open')) {
+    console.log('      not opened (--no-open)');
+  } else {
+    const data = mkdtempSync(join(tmpdir(), 'macpack-open-'));
+    const child = spawn(join(contents, 'MacOS', 'ChromaGlassNative'), [], { env: { ...process.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1' }, stdio: 'ignore' });
+    const wantHtml = readFileSync(join(res, 'dist', 'index.html'), 'utf8');
+    let served = null;
+    for (let i = 0; i < 60 && !served; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      for (let port = 3000; port < 3020 && !served; port++) {
+        try {
+          const r = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(500) });
+          const body = await r.text();
+          if (r.ok && body === wantHtml) served = port;
+        } catch { /* not this port, or not yet */ }
+      }
+    }
+    check('opened, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}` : 'nothing answered on 3000-3019 in 60 s');
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 3000));
+    if (child.exitCode === null) child.kill('SIGKILL');
+    rmSync(data, { recursive: true, force: true });
+  }
+
+  const passed = results.filter(Boolean).length;
+  console.log(`\n${passed} of ${results.length} passed`);
+  process.exit(passed === results.length ? 0 : 1);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const target = opt('--check');
+  (target ? checkPacked(resolve(target)) : pack()).catch((err) => { console.error(String(err?.stack ?? err)); process.exit(1); });
+}

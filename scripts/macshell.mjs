@@ -59,6 +59,7 @@ import vm from 'node:vm';
 import { hostCore, hostQuestion, judgeHost, playTone } from './macshell-host.mjs';
 import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.mjs';
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
+import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,7 +74,7 @@ const isMac = process.platform === 'darwin';
 const QUERY = '?debug&look=classic';
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { updates: '13-native-4 (updates and release)', ndi: '13.3-7 (NDI Out in the native app)' };
+const OWED = { ndi: '13.3-7 (NDI Out in the native app)' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -270,6 +271,20 @@ if (electronApi && nativeApi) {
     off();
     speak(channel, payload);
     check(`${member} hears the app on "${channel}", and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
+  }
+  // The updater (PLAN 13-native-4): the profile sheet's three calls reach the app as one
+  // message with its op, and what the app's updater says reaches onChange on "update".
+  {
+    const before = page.posted.length;
+    await Promise.all([nativeApi.updates.state(), nativeApi.updates.act(), nativeApi.updates.setAuto('yes')]);
+    const sent = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
+    check('updates: state, act and setAuto reach the app as its "updates" message, the switch made a plain true only for true', JSON.stringify(sent) === JSON.stringify(['updates:{"op":"state"}', 'updates:{"op":"act"}', 'updates:{"op":"auto","on":false}']), sent.join(' '));
+    const heard = [];
+    const off = nativeApi.updates.onChange((st) => heard.push(st?.status));
+    speak('update', { status: 'ready', version: '1.3.99' });
+    off();
+    speak('update', { status: 'none' });
+    check('updates.onChange hears the app on "update", and stops when removed', JSON.stringify(heard) === '["ready"]', JSON.stringify(heard));
   }
   // A listener that throws must not take the others with it: the app speaks to all of them.
   {
@@ -477,6 +492,13 @@ try {
   await windowsCore({ check, probeSays, root, scratch });
 } catch (err) {
   check('the screens, projector and saved files part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2e. the updater's rules (scripts/macshell-updates.mjs, PLAN 13-native-4) ──
+try {
+  updatesCore({ check, PROBE });
+} catch (err) {
+  check('the updater part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──
