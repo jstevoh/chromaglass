@@ -75,7 +75,8 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));
   // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
   let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
-  let lampT = lampC * pow(max(through, vec3f(1e-4)), vec3f(share)) * mix(bulb, ring, clamp(U.darkField, 0.0, 1.0));
+  let lampIn = lampC * pow(max(through, vec3f(1e-4)), vec3f(share));
+  let lampT = lampIn * mix(bulb, ring, clamp(U.darkField, 0.0, 1.0));
   // On the dye-as-light ground: the corners' thin dye, and the trapped share's view along the layer.
   let a = clamp(liq.a, 0.0, 0.999);
   let thin = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, share));
@@ -104,7 +105,26 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   */
   let dfOn = clamp(U.darkField, 0.0, 1.0);
   glow += tinted * max(AIR_RING_ON_DYE, dfOn) * mix(${f(1 / DARK_EXPOSURE)}, 1.0, dfOn);
-  if (U.lampGround <= 0.001) { return glow; }
-  return onWall(mixLight(glow, lampT, U.lampGround));
+  /*
+    And the lamp through the window, on every ground (PLAN 38h-19d). Read
+    beside real shows (an overhead projector's, filmed: Liquid Loops 1969,
+    a 2016 show on a dark ground, the dye-on-black liquid light of others),
+    every pocket's inside is the lamp, even where the ground round it is
+    black dye: a show's black is a dense dye in bright field, and air holds
+    none of it, so the lamp's beam crosses the pocket straight to the lens.
+    Drawn black there, the bubble read as a hole, the inverse of every
+    footage frame; the owner chose this reading on 2026-12-11. So on the
+    dye-as-light ground the window adds the bulb's light, through the
+    corners' liquid and off the aperture by the bend exactly as on the lamp
+    (lampIn, bulb), the band dimming the same way and the trapped ring left
+    the liquid's own light. Not under Dark Field, whose stop takes the
+    direct beam (the window is dark there, and the ring is added above).
+    Added as light, so the wall's own glow keeps its colour on the band; the
+    lamp ground's crossfade then runs from this to lampT as it did from glow.
+  */
+  let lampDirect = lampIn * bulb * (1.0 - dfOn);
+  let onDye = displayOf(lightOf(glow) + lightOf(lampDirect));
+  if (U.lampGround <= 0.001) { return onDye; }
+  return onWall(mixLight(onDye, lampT, U.lampGround));
 }
 `;

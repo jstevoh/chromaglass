@@ -42,7 +42,13 @@
  *      Coalescence has its own known answer: specks born on a plate with no
  *      oil, then its left half laid with oil all through; nine in ten on the
  *      left are taken (born again in the water), one in twenty at most on
- *      the right. The lab's reads throw on an empty answer, which the counts
+ *      the right. A pocket of air takes them the same way (PLAN 38h-19: the
+ *      owner's film had specks drawn inside a straw bubble's window): a
+ *      pocket of radius POCKET_R laid off the middle over specks born on a
+ *      clear plate, nine in ten inside it born again, one in twenty at most
+ *      outside it or inside its mirror in y (a field read upside down), none
+ *      alive inside after; and the control, the same pocket with no air
+ *      handed to the step, one in twenty at most inside it. The lab's reads throw on an empty answer, which the counts
  *      would otherwise take for every speck alive and in the oil.
  *   D. They ride the flow: on a plate with no oil pushed to +x, each
  *      speck's travel over its roll share (lib/satellites rollShare) is the
@@ -207,7 +213,9 @@ const population = async ({ N, SECONDS, dial, count, L_DISH }) => {
 };
 
 const { page, close } = await openLab();
-let pop, offs, ride, lens, take;
+let pop, offs, ride, lens, take, pocket, pocketBlind;
+// The straw's pocket laid over the specks (C's pocket line), plate uv: off the middle, so a field read flipped would miss it.
+const POCKET_R = 0.12, POCKET_X = 0.36, POCKET_Y = 0.62;
 try {
   const dial = L.FOAM_LIGHT.settings.satellites;
   // B. Off is off.
@@ -297,6 +305,41 @@ try {
     }
     return { left, right, leftTaken, rightTaken };
   });
+  /*
+    C, the known answer for a pocket of air (PLAN 38h-19): specks born on a
+    plate with no oil, then a straw's pocket laid over the middle, radius
+    POCKET_R. A speck inside it is gas inside gas, one body: its gas is the
+    pocket's and it is born again outside, and none is born inside. A margin
+    of two hundredths each side of the rim, where the field's ramp is, is
+    left out. The air reaches the specks only with the bubbles drawn (the
+    lab hands the plate the field when the camera's bubbles is up).
+  */
+  const pocketRun = (air) => page.evaluate(async ({ R, X, Y, air }) => {
+    await lab.create(256, 256);
+    lab.flush(); await lab.step(1);
+    const set = { satellites: 1 }, count = 8192;
+    const cam = (t, b) => ({ zoom: 1, keepPlate: true, time: t, bubbles: b });
+    await lab.render(32, set, cam(0, 0.51)); await lab.render(32, set, cam(1 / 60, 0.51));
+    const born = await lab.glintSpecks(count, 'sats');
+    lab.solver().setBubbles(new Float32Array([X, Y, R, 1]), 1, 0.25, new Float32Array(4));
+    lab.flush(); await lab.step(1);
+    for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60, air ? 0.51 : 0));
+    const after = await lab.glintSpecks(count, 'sats');
+    // Inside the pocket, outside it, and inside its mirror in y (no air there: a field read upside down would take those).
+    let inside = 0, outside = 0, mirror = 0, insideTaken = 0, outsideTaken = 0, mirrorTaken = 0, bornInside = 0;
+    for (let i = 0; i < count; i++) {
+      const o = i * 8;
+      if (after[o + 5] > 0.5 && Math.hypot(after[o] - X, after[o + 1] - Y) < R - 0.02) bornInside++;
+      if (born[o + 5] < 0.5) continue;
+      const r = Math.hypot(born[o] - X, born[o + 1] - Y), gone = after[o + 4] !== born[o + 4];
+      if (r < R - 0.02) { inside++; if (gone) insideTaken++; } else if (r > R + 0.02) { outside++; if (gone) outsideTaken++; }
+      if (Math.hypot(born[o] - X, born[o + 1] - (1 - Y)) < R - 0.02) { mirror++; if (gone) mirrorTaken++; }
+    }
+    return { inside, outside, mirror, insideTaken, outsideTaken, mirrorTaken, bornInside };
+  }, { R: POCKET_R, X: POCKET_X, Y: POCKET_Y, air });
+  pocket = await pocketRun(true);
+  // The control: the same pocket with the bubbles not drawn, so the step reads no air (a blank field).
+  pocketBlind = await pocketRun(false);
   // E. The lens up close, under dark field and bright field.
   lens = await page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM });
 } finally { await close(); }
@@ -333,6 +376,13 @@ check(`   it is the push that keeps them out: without it at least a tenth sit in
 check('   a cell laid over them takes them (born again in the water), and leaves the rest: the left half oiled, at least nine in ten taken there, at most one in twenty on the right',
   take.left >= 100 && take.right >= 100 && take.leftTaken >= 0.9 * take.left && take.rightTaken <= 0.05 * take.right,
   `left ${take.leftTaken} of ${take.left}, right ${take.rightTaken} of ${take.right}`);
+check('   a pocket of air laid over them takes them too, gas into gas (PLAN 38h-19): at least nine in ten inside it born again, at most one in twenty outside or in its mirror in y, and none born inside',
+  pocket.inside >= 100 && pocket.outside >= 100 && pocket.mirror >= 100 && pocket.insideTaken >= 0.9 * pocket.inside && pocket.outsideTaken <= 0.05 * pocket.outside
+    && pocket.mirrorTaken <= 0.05 * pocket.mirror && pocket.bornInside === 0,
+  `inside ${pocket.insideTaken} of ${pocket.inside}, outside ${pocket.outsideTaken} of ${pocket.outside}, mirror ${pocket.mirrorTaken} of ${pocket.mirror}, ${pocket.bornInside} alive inside after`);
+check('   and it is the air that takes them: the same pocket with no air handed to the step takes at most one in twenty inside it',
+  pocketBlind.inside >= 100 && pocketBlind.insideTaken <= 0.05 * pocketBlind.inside,
+  `inside ${pocketBlind.insideTaken} of ${pocketBlind.inside}`);
 
 {
   const per = ride.per.map((p) => ({ ...p, k: L.rollShare(p.a) }));

@@ -59,8 +59,8 @@ export class PlateSatellites {
     if (this.specks) { this.disposer.release(this.specks); this.specks = null; }
   }
 
-  /** Step `count` specks by the frame's displacement and seconds on the lead plate's flow and view. */
-  step(encoder: GPUCommandEncoder, count: number, disp: number, dt: number, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture): void {
+  /** Step `count` specks by the frame's displacement and seconds on the lead plate's flow, view and air (a pocket takes the specks it reaches, PLAN 38h-19). */
+  step(encoder: GPUCommandEncoder, count: number, disp: number, dt: number, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture, air: GPUTexture): void {
     if (!this.specks) {
       this.specks = this.disposer.track(this.device.createBuffer({ label: 'satellites', size: SATELLITE_MAX * SAT_STRIDE, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
@@ -73,7 +73,7 @@ export class PlateSatellites {
     this.device.queue.writeBuffer(this.stepArgs, 0, this.stepData);
     const cp = encoder.beginComputePass({ label: 'satellite step' });
     cp.setPipeline(pipe);
-    cp.setBindGroup(0, groupOf(this.device, pipe, [this.stepArgs, sampler, vel, view, this.specks]));
+    cp.setBindGroup(0, groupOf(this.device, pipe, [this.stepArgs, sampler, vel, view, this.specks, air]));
     cp.dispatchWorkgroups(Math.ceil(count / GROUP));
     cp.end();
   }

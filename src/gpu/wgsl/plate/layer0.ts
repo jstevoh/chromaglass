@@ -100,9 +100,11 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     of the zoom, near 1.45x.
   */
   let dropCam = smoothstep(0.4, 0.6, macroAmt);
+  // The bead's own bend of the point, kept so a pocket of air beside it can be read without it (bubblesDrops: fuvAir).
+  var beadShift = vec2f(0.0);
   if (U.beads > 0.001) {
     drop = dropLens(fuvSurf, dropCam);
-    if (drop.z >= 0.0) { fuv0 += drop.xy * clamp(U.beads * 3.0, 0.0, 1.0); }
+    if (drop.z >= 0.0) { beadShift = drop.xy * clamp(U.beads * 3.0, 0.0, 1.0); fuv0 += beadShift; }
   }
   // A screen pixel in plate units, for the ferrofluid's and oil's edges
   // (crispInterface), outside any branch: a derivative reads across the

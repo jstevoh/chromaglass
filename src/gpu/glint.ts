@@ -193,7 +193,7 @@ export class PlateGlint {
    * glass, the front plate's, so they are drawn sharp with A. Returns the
    * glints, or null while the satellites' pipelines are not there.
    */
-  satellitesInto(encoder: GPUCommandEncoder, pack: UniformPack, uniforms: GPUBuffer, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture, scene: GPUTexture, width: number, height: number): GPUTexture | null {
+  satellitesInto(encoder: GPUCommandEncoder, pack: UniformPack, uniforms: GPUBuffer, sampler: GPUSampler, vel: GPUTexture, view: GPUTexture, air: GPUTexture, scene: GPUTexture, width: number, height: number): GPUTexture | null {
     const sats = satelliteCount(pack.scalar('satellites'));
     if (sats <= 0 || !this.sats.ready()) return null;
     // The lens pass's own picture is not drawn on this path: let it go, and size the glints to the frame.
@@ -206,7 +206,7 @@ export class PlateGlint {
     }));
     const dt = this.frameSeconds(pack.scalar('time'));
     const disp = this.frameDisp(pack.scalar('cellClock'));
-    this.sats.step(encoder, sats, disp, dt, sampler, vel, view);
+    this.sats.step(encoder, sats, disp, dt, sampler, vel, view, air);
     const rp = encoder.beginRenderPass({
       label: 'satellite splat',
       colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
@@ -224,7 +224,8 @@ export class PlateGlint {
    * then the lens pass into `target`. `aux` is the plate's second
    * attachment (its normals, the dye's height, the bubbles), `vel` the lead
    * plate's packed flow, `view` its packed view (the oil the satellites
-   * keep out of), `mark` the logo the finish lays.
+   * keep out of), `air` its bubbles' air field (a pocket takes the specks
+   * it reaches), `mark` the logo the finish lays.
    */
   run(
     encoder: GPUCommandEncoder,
@@ -238,6 +239,7 @@ export class PlateGlint {
     vel: GPUTexture,
     mark: GPUTexture,
     view: GPUTexture,
+    air: GPUTexture,
   ): void {
     if (!this.scene) return;
     const [width, height] = this.size;
@@ -272,7 +274,7 @@ export class PlateGlint {
         cp.end();
       }
       // The satellites (PLAN 47b-8) ride the same flow by the same displacement and clock.
-      if (sats > 0) this.sats.step(encoder, sats, disp, dt, sampler, vel, view);
+      if (sats > 0) this.sats.step(encoder, sats, disp, dt, sampler, vel, view, air);
       const rp = encoder.beginRenderPass({
         label: 'glint splat',
         colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],

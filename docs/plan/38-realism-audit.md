@@ -370,6 +370,40 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       this one.
     - **38h-18f. The back plate seen through the window** (M, Medium). The window is the ground
       the look draws on; with a second plate behind (Back Depth) it should show that plate.
+  - ~~**38h-19. Nothing drawn inside a pocket of air**~~ *shipped 2026-12-11* (S, high). The
+    owner's Mac film of 38h-18 (Foam Light, 2026-12-10) had small beads on the pocket's black
+    window. They were Foam Light's satellite specks (drawn in the glints pass after the plate)
+    and the oil beads (drawn after the bubble block). A speck of air inside a pocket of air is
+    one body: the satellite step now reads the air field and a speck the pocket reaches gives
+    it its gas and is born again outside (`AIR_TAKES`, lib/satellites.ts); none is born
+    inside. An oil bead cannot be in the air: it enters the pocket's meniscus (entering
+    coefficient positive, the flotation law) and only its liquid side shows, so the plate
+    draws beads up to the pocket's drawn rim and none past it. `npm run satellites` C's pocket
+    line; `npm run bubbleround` line 6.
+    - **38h-19b. The water between an oil body and a pocket loses its colour** (M, Medium,
+      solver). The owner's "jagged dark notches where beads or drops touch the rim" on the
+      lamp looks (38h-18 film). The lab (an oil body laid touching a straw pocket on Classic,
+      `scratch/notch2.mjs` in that thread): the oil body is pressed flat against the pocket
+      and the thin water lens between them draws as a white sliver edged in black horns, with
+      Oil Bodies' own drawing off too, so it is in the solver's fields, not the plate. The
+      likely cause is the air's carries (15g-8f donor rule, 38h-16b refill, both owed in
+      `npm run bubbleair`): the lens's dye leaves with the air and the oil blocks it coming
+      back. Fix there, not by masking the plate.
+    - **38h-19c. Oil Bodies cling to a pocket and trail it** (M–L, Medium, solver). The
+      owner's "dye hole sticks out past the round bubble" in Oil & Water 0.8: the dark tails
+      are clear oil hugging the pocket (a dark oil body in the lab bridges to the pocket's rim
+      within twenty steps). The oil's mix carry does not take the air (15g-8e `mix`, owed: an
+      oil pool keeps 0.149 of its oil under a bubble), and the phase field sees no oil–air
+      tension, so oil wets the hole's edge as if spreading were favourable. Real oils on
+      water against air have a negative spreading coefficient: a lens at the meniscus, not a
+      film round it. Build 15g-8e `mix`, then give the phase an oil–air tension at the hole.
+    - **38h-19e. The rim is twice the real shows' width** (S–M, Medium). On the lamp looks
+      the dark wall of a 6 mm pocket is about 16% of its radius (half the 2 mm gap); the real
+      shows' rims are hairlines. Measure a real watch glass's gap and the projector's
+      aperture before changing either: both move every look.
+    - **38h-19f. Beads pushed out to a pocket's rim** (S, Low). 38h-19 hides the part of a
+      bead past the pocket's rim; the bead itself should be carried out to the meniscus and
+      held there (flotation), on the CPU where both lists live (lib/beads.ts, lib/bubbles.ts).
   - **38h-12. The back plate is drawn brighter than the front, so its grain moves its edges
     more** (S–M, nil; Low: the back plate shows only with two plates on). Found building
     38h-4. Drawn alone (front level 0) over the lab's plate, the back plate's grainless

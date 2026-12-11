@@ -66,8 +66,11 @@
  *   (no dye in air), a band that darkens smoothly as the bend walks the
  *   bulb's image off the aperture, every channel at its own index (water's
  *   1.331 at 656 nm, 1.337 at 486), and black where the light is trapped.
- * - **On the dye-as-light ground** (Lamp Ground 0): a black window (no dye to
- *   glow), the corners' thin dye rising toward the rim, and a bright ring in
+ * - **On the dye-as-light ground** (Lamp Ground 0): the lamp's window (since
+ *   38h-19d; black before, no dye to glow, which read as a hole beside every
+ *   real show filmed, where a pocket in black dye is the lamp: a show's
+ *   black is a dense dye in bright field, and air holds none), the
+ *   corners' thin dye rising toward the rim, and a bright ring in
  *   the liquid's own colour where the meniscus is tilted between the
  *   critical angle and the angle that lets the reflected ray escape: for
  *   water from s = 0.750 to s = 0.911 of the meniscus, the liquid seen

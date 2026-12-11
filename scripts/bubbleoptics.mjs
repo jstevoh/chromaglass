@@ -44,8 +44,9 @@
  *      (lagging, as a moving bubble's does) and at the full radius draw the
  *      same picture inside the rim and across the hole's ramp outside it.
  *  10. The profile on the dye-as-light ground is the trace's, at the true
- *      gap: the window is the ground (the plate with no dye there); the lit band peaks inside the wall,
- *      before the critical angle; the trapped ring holds the liquid's light;
+ *      gap: the window is the lamp, as a pocket in black dye is in every real
+ *      show (38h-19d; it was the ground, black, before); the wall dims off
+ *      it before the critical angle; the trapped ring holds the liquid's light;
  *      the contact, where the reflected ray escapes, is darker than both.
  *  11. On the lamp (the default settings, the stage's full lamp): the window
  *      is the lamp as clear water shows it, and the
@@ -213,6 +214,9 @@ if (!LAW_ONLY) {
       const dh = diff(h1, h75, c, R + 2 * cell);
       check('9. a hole cut at 0.75 of the radius and at the full one draw the same, inside and across the ramp', d <= 6 && dh > 20, `most a channel differs ${d} (≤ 6); the two holes themselves ${dh} (> 20)`);
     }
+    // 11's plate first: clear water on the lamp, which 10a's window is read against.
+    const lamp = await run({ ...base, amount: 0, plain: true, settings: { lampGround: 1 } });
+    const lampWindow = circle(lumOf(lamp.px), centreOf(lamp), 0.5 * (R - rho));
     // 10. The profile on the dye-as-light ground.
     {
       // The same plate with no dye laid: everywhere the ground (Oil & Water's is a dim teal, not black).
@@ -229,18 +233,19 @@ if (!LAW_ONLY) {
       let trapped = 0, nT = 0; for (let s = sc + 0.8 / rho; s <= sEsc - 0.8 / rho; s += 0.2 / rho) { trapped += at(s); nT++; }
       trapped /= Math.max(nT, 1);
       const contact = at(0.5 * (sEsc + 1));
-      const groundL = circle(lumOf(bare.px), c, 0.5 * flat);
-      check('10a. the window is the ground the look draws on, no dye light in it', Math.abs(windowL - groundL) <= 4 && windowL < 0.3 * liquid,
-        `window ${windowL.toFixed(1)}, the plate's ground there with no dye ${groundL.toFixed(1)} (within 4), the liquid ${liquid.toFixed(0)}`);
-      check('10b. the lit band peaks inside the wall, before the critical angle', peakS > 0.02 && peakS < sc && peak > windowL + 40,
-        `peak ${peak.toFixed(0)} at s ${peakS.toFixed(2)} (critical ${sc.toFixed(3)}), window ${windowL.toFixed(0)}`);
+      // The ground with no dye, round the bubble (inside it the bare plate's bubble is the lamp too).
+      const groundL = circle(lumOf(bare.px), c, R + 4 * cell);
+      let dim = Infinity, dimS = 0; for (let s = 0.02; s <= sc; s += 0.01) { const l = at(s); if (l < dim) { dim = l; dimS = s; } }
+      check('10a. the window is the lamp, as through air in black dye (38h-19d), not the ground', Math.abs(windowL - lampWindow) <= 0.08 * lampWindow && windowL > groundL + 60,
+        `window ${windowL.toFixed(1)}, the lamp's window on the lamp ground ${lampWindow.toFixed(1)} (within 8%), the plate's ground round it with no dye ${groundL.toFixed(1)} (60 under), the liquid ${liquid.toFixed(0)}`);
+      check('10b. the wall dims off the window before the critical angle, the bend walking the bulb off the lens', dim < windowL - 40 && dimS < sc,
+        `least ${dim.toFixed(0)} at s ${dimS.toFixed(2)} (critical ${sc.toFixed(3)}), window ${windowL.toFixed(0)}; brightest ${peak.toFixed(0)} at s ${peakS.toFixed(2)}`);
       check('10c. the trapped ring holds the liquid\'s light', nT >= 2 && trapped >= 0.9 * liquid, `ring ${trapped.toFixed(0)} against the liquid ${liquid.toFixed(0)} (${nT} circles)`);
       check('10d. the contact is darker than the trapped ring and the liquid', contact < trapped - 4 && contact < liquid - 4, `contact ${contact.toFixed(0)}, ring ${trapped.toFixed(0)}, liquid ${liquid.toFixed(0)}`);
     }
     // 11. On the lamp.
     {
-      // Clear water: no dye laid, so round the bubble the lamp through water alone.
-      const lamp = await run({ ...base, amount: 0, plain: true, settings: { lampGround: 1 } });
+      // Clear water: no dye laid, so round the bubble the lamp through water alone (run above).
       const lum = lumOf(lamp.px);
       const cl = centreOf(lamp);
       const windowL = circle(lum, cl, 0.5 * (R - rho));
