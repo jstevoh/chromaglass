@@ -113,7 +113,20 @@ one: the music reaches it only through Music Shake, a cord from the bass onto Sh
 story is in `docs/plan-shipped.md` under 48f. Open:
 
 - **48f-2. The saturation's coefficients, derived** (M). *Shipped 2026-11-28: dropped heuristic `FARADAY_S0 = 0.6` for derived Zhang & Viñals (1997) cubic saturation (`faradayCubicScale`), Tadjbakhsh–Keller / Concus nonlinear detuning (`faradayDetuneNL`), and Fourier 3-wave 2ω resonant triad `faradayTriad` (`K2w`, suppressing 60° hexagons and selecting 2-peak squares at 40/50/100 Hz under `faradayAdvance`'s 2×2 Floquet ETD1 step; `scratch/measure-faraday.mjs`: 40 Hz `ku=0.209, peaks=2`, 50 Hz `ku=0.179, peaks=2`, 100 Hz `ku=0.241, peaks=2`).*
-- **48f-3. The dish's wall** (M). The grid is periodic over the plate's square; a real
+- ~~**48f-3**~~ **Shipped 2026-12-10 (`npm run faradaywall`).** The owner saw Night Sea's waves
+  as "a cross-hatch over the image": the wrapped square's lattice, laid square to the screen and
+  the same right across the round dish. `faradayWall` (wgsl/faraday.ts) writes the inside's odd
+  image past the open rim every substep, Z(r) = −Z(2R − r): a pinned contact line (η = 0 at the
+  glass, Douady 1990, Henderson and Miles 1994) that the exact spectral step reflects from instead
+  of swallowing. Its lines: pinned at the rim, crests along the wall, the ring's power off the
+  grid's axes, growth at the Mathieu rate and ring-down at the damping, each against the same dish
+  without the wall. The history below is the tries that failed.
+- **48f-3b. The wall's meniscus ripples** (S–M). A real wall's meniscus rises and falls at the
+  drive's own frequency and launches waves at k(2f) from the rim (the first sponge version carried
+  them as `faradayMeniscus`); lay them on the wall 48f-3 built.
+- **48f-3c. The waves' mean flow held by the wall** (S). The VKM streaming (`faradayStream`) is
+  still solved on the wrapped square; the wall's no-through-flow belongs on it too.
+- **48f-3 (history). The dish's wall** (M). The grid is periodic over the plate's square; a real
   dish's rim pins the pattern and launches its own meniscus waves at the drive's own
   frequency. Lay the rim (lib/rimMask) as a wall in the step. *Tried 2026-11-28/29 (PR #1065's
   first version, taken out before it merged; the owner chose 2026-11-29 to ship the rest without
