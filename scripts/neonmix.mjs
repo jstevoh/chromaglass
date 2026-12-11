@@ -3,6 +3,7 @@
  * Cyberpunk Neon's neons stay apart (PLAN 34a-9i).
  *
  *   npm run neonmix
+ *   npm run neonmix -- --survey all [--patch '{"turbulenceScale":0}']
  *
  * Reported on the site's music films (2026-12-09, Cyborg Ninja): within about
  * half a minute the separate neons mixed into one violet-magenta and the
@@ -62,6 +63,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port, untilServing } from './chromium.mjs';
 import { installFrameReader, engineQuery, waitForEngine } from './frame.mjs';
+import { PRESETS } from '../src/presets.ts';
 
 const LOOK = 'cyberpunk';
 const SECONDS = 60;
@@ -94,12 +96,12 @@ for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { stop(); p
 await untilServing(PORT, { child: server });
 
 const browser = await launchChromium(chromium);
-const run = async (name, over) => {
+const run = async (name, over, look = LOOK, secs = SECONDS) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
     const page = await context.newPage();
     await installFrameReader(page);
-    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${LOOK}&seed=1${engineQuery()}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look}&seed=1${engineQuery()}`, { waitUntil: 'load' });
     await page.waitForTimeout(9000);
     await waitForEngine(page);
     for (let t = 0; t < 60; t++) {
@@ -135,7 +137,7 @@ const run = async (name, over) => {
     const first = await read(true);
     let gpuHeld = first.gpu, sizeHeld = first.size > 0;
     const trace = [first.sdDeg];
-    for (let t = 0; t < SECONDS; t += 10) {
+    for (let t = 0; t < secs; t += 10) {
       await page.waitForTimeout(10000);
       const r = await read(false);
       gpuHeld &&= r.gpu; sizeHeld &&= r.size === first.size; trace.push(r.sdDeg);
@@ -145,7 +147,7 @@ const run = async (name, over) => {
     let moved = 0, laid = 0;
     for (let i = 0; i < first.cells.length; i++) { moved += Math.abs(last.cells[i] - first.cells[i]); laid += first.cells[i]; }
     const r = {
-      name, engine: first.engine, from: first.sdDeg, to: last.sdDeg, kept: last.sdDeg / Math.max(1e-9, first.sdDeg),
+      name, look, engine: first.engine, from: first.sdDeg, to: last.sdDeg, kept: last.sdDeg / Math.max(1e-9, first.sdDeg),
       cover: [first.cover, last.cover], moved: moved / Math.max(1e-9, laid), steps: last.steps - first.steps,
       readbacks: last.readbacks - first.readbacks, gpuHeld, sizeHeld, size: first.size, turb: last.turb, grav: last.grav, buoy: last.buoy, adv: last.adv,
       held: (over.turbulenceScale === undefined || last.turb === over.turbulenceScale) && (over.centerGravity === undefined || last.grav === over.centerGravity) && (over.buoyancy === undefined || last.buoy === over.buoyancy) && (over.advection === undefined || last.adv === over.advection),
@@ -154,6 +156,31 @@ const run = async (name, over) => {
     return r;
   } finally { await context.close(); }
 };
+
+/*
+  The survey (PLAN 34a-9i-2): not a check, the tool that found which looks
+  mix. `node scripts/neonmix.mjs --survey all` (or a list of ids) reads each
+  look's hue spread over a silent minute as it ships, and with `--patch`
+  (JSON settings) as patched, and prints one line a look and a JSON file
+  (scratch/neonmix-survey.json). Build first (`npm run build`).
+*/
+const SURVEY = process.argv.includes('--survey') ? process.argv[process.argv.indexOf('--survey') + 1] : null;
+if (SURVEY) {
+  const at = process.argv.indexOf('--patch'), patch = at > 0 ? JSON.parse(process.argv[at + 1]) : {};
+  const ids = SURVEY === 'all' ? PRESETS.map((p) => p.id) : SURVEY.split(',');
+  const out = [];
+  try {
+    for (const id of ids) {
+      try { out.push(await run(id, patch, id)); } catch (e) { console.log(`     ${id}: ${e.message.slice(0, 160)}`); }
+    }
+  } finally { await browser.close(); stop(); }
+  const fs = await import('node:fs');
+  fs.mkdirSync('scratch', { recursive: true });
+  fs.writeFileSync('scratch/neonmix-survey.json', JSON.stringify({ patch, out: out.map(({ cells, ...r }) => r) }, null, 1));
+  console.log('\n  look                 from   to    kept  dyed');
+  for (const r of out.sort((a, b) => a.kept - b.kept)) console.log(`  ${r.look.padEnd(20)} ${r.from.toFixed(1).padStart(5)} ${r.to.toFixed(1).padStart(5)} ${(r.kept * 100).toFixed(0).padStart(4)}% ${(r.cover[1] * 100).toFixed(0).padStart(4)}%`);
+  process.exit(0);
+}
 
 try {
   const ships = await run('as it ships', {});
