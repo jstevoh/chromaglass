@@ -356,7 +356,15 @@ jobs:
   # The native app (mac/, PLAN.md 13-native-4): see the top of this file.
   native:
     name: Native Mac app (packed, checked)
-    runs-on: macos-26
+    # Where it is built. A pull request's run: GitHub's macOS 26 runner (a self-hosted
+    # runner never takes a pull request's job: the repository is public, and a fork's
+    # workflow is the fork's; checks.yml says the same). Main's runs by hand, which sign
+    # and may release: the owner's Mac (PLAN 19ah), because the app is written against the
+    # macOS 27 SDK the owner's Macs build with, and an app linked against an older SDK is
+    # handed older behaviour by AppKit and WebKit on a newer system. GitHub's newest image
+    # carries Xcode 26.6 and the macOS 26.5 SDK (its readme, 2026-11-30), so what it packs
+    # is proven for packing, signing and opening, and the build that ships is the owner's.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
     # Notarization twice (the app, then the .dmg) on a slow day for Apple's queue: the
     # Electron job's reasons for 75 minutes, with room for the second round trip.
     timeout-minutes: 90
@@ -427,10 +435,13 @@ jobs:
           security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
-          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          # Named to codesign by path (MAC_SIGN_KEYCHAIN, macpack.mjs) rather than found through the
+          # search list, which on the owner's Mac is the owner's own login's; create-keychain put it
+          # there, and delete-keychain at the end takes it off again with the keychain.
           id=$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)
           if [ -z "$id" ]; then echo "::error::no Developer ID Application identity in CSC_LINK"; exit 1; fi
           echo "name=$id" >> "$GITHUB_OUTPUT"
+          echo "MAC_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
       - name: Pack the native app
         env:
           IDENTITY: ${{ steps.identity.outputs.name }}
@@ -446,8 +457,15 @@ jobs:
           else
             node scripts/macpack.mjs --version "${{ steps.version.outputs.version }}"
           fi
+      # On the owner's Mac the app opens under the Mac lock, as every check that draws there does.
       - name: Check the packed app
-        run: node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}"
+        run: |
+          check=(node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}")
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ -f "$HOME/cg-scratch/bin/maclock.mjs" ]; then
+            node "$HOME/cg-scratch/bin/maclock.mjs" run --label "native release check" -- "${check[@]}"
+          else
+            "${check[@]}"
+          fi
       # What Gatekeeper says of a downloaded copy, asked of the app (the Electron job's reasons).
       - name: Gatekeeper
         id: gatekeeper

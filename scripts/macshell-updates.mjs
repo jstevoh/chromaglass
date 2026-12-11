@@ -134,7 +134,7 @@ export function updatesCore({ check, PROBE }) {
       { check: true }, { sparkle: 'failed', message: 'The Internet connection appears to be offline.' },
       { fire: true }, { sparkle: 'failed', message: 'offline' },
     ]);
-    check('updates (native): asked: up to date is said', s[2].dialogs.length === 1 && /up to date/.test(s[2].dialogs[0][0]));
+    check('updates (native): asked: up to date is said, and the state says none', s[2].dialogs.length === 1 && /up to date/.test(s[2].dialogs[0][0]) && s[2].state.status === 'none' && s[2].menu?.label === 'Check for Updates…', s[2].state.status);
     check('updates (native): asked, offline: says it could not reach the releases', s[4].dialogs.length === 2 && /Could not/.test(s[4].dialogs[1][0]) && s[4].state.status === 'error');
     check('updates (native): by itself, offline (a venue): says nothing', s[6].dialogs.length === 2 && s[6].notes.length === 0);
     check('updates (native): after an error the menu offers to look again', s[6].menu?.label === 'Check for Updates…');

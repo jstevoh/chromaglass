@@ -308,7 +308,8 @@ public final class UpdateRules {
 
     /// Sparkle found nothing newer (`updaterDidNotFindUpdate`).
     public func notFound() {
-        if !holding { set(.none, version: .some(nil)) }
+        // Status.none, spelled out: `.none` here would be Optional's, and set nothing.
+        if !holding { set(Status.none, version: .some(nil)) }
         answer(holding ? "ChromaGlass \(version ?? "") is waiting" : "ChromaGlass is up to date", holding ? "It is in the ChromaGlass menu." : "You have \(current), the newest version.")
     }
 

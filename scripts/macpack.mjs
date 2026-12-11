@@ -148,9 +148,16 @@ function setPlist(plist, key, type, value) {
   run('plutil', ['-replace', key, `-${type}`, String(value), plist]);
 }
 
+/**
+ * The keychain the run's identity is in (desktop.yml makes one per run): named to codesign
+ * rather than added to the user's search list, so a release built on the owner's Mac never
+ * touches the keychains the owner's own login uses.
+ */
+const keychainArgs = () => (process.env.MAC_SIGN_KEYCHAIN ? ['--keychain', process.env.MAC_SIGN_KEYCHAIN] : []);
+
 function sign(path, identity, entitlements) {
   const args = ['--force', '--sign', identity ?? '-', '--options', 'runtime'];
-  if (identity) args.push('--timestamp');
+  if (identity) args.push('--timestamp', ...keychainArgs());
   if (entitlements) args.push('--entitlements', entitlements);
   run('codesign', [...args, path]);
 }
@@ -250,7 +257,7 @@ async function pack() {
   symlinkSync('/Applications', join(stage, 'Applications'));
   const dmg = join(outDir, DMG);
   run('hdiutil', ['create', '-volname', APP_NAME, '-srcfolder', stage, '-ov', '-format', 'UDZO', dmg]);
-  if (identity) run('codesign', ['--force', '--sign', identity, '--timestamp', dmg]);
+  if (identity) run('codesign', ['--force', '--sign', identity, '--timestamp', ...keychainArgs(), dmg]);
   if (has('--notarize')) { notarize(dmg); run('xcrun', ['stapler', 'staple', dmg]); }
 
   // The update: Sparkle's preferred archive, made with ditto so the signature survives.
