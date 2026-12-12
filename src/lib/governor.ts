@@ -240,6 +240,40 @@ const MEMO_DRIFT_S = 5;
 const RETAKE = 0.85;
 const SUSPECT_OVER = 2;
 /**
+ * A rung's drawing, measured, instead of guessed from its pixels (PLAN
+ * 47p-7c-2w-e, `drawAt`, `rungKey`).
+ *
+ * What was reported: on the owner's 120 Hz MacBook Pro Galaxy never drew at
+ * two pixels to the point (`npm run toprung`, 12-12: 0% of its time, every
+ * way), and the owner's eye reads one pixel on a Retina panel as "pixelated
+ * and shitty". The governor priced the two-pixel rung as the one-pixel
+ * drawing times its pixels, four: Galaxy's 2.8 ms at 512² and one pixel came
+ * to 11.2, with a 3.4 ms step 14.6 against 11, and the rung was never tried.
+ * What the Mac measured, pinned on each (`npm run framecost -- --display
+ * native --query rung=1|2`, 12-12, origin/main 31c021e): the drawing 2.75 ms
+ * at one pixel and 4.98 at two, 1.8 times for four times the pixels, the
+ * whole frame 8.4 ms of GPU work and not one refresh of 120.5 Hz missed in
+ * 24 s. The plate pass went 1.96 → 4.16 (2.1 times), and the particle splat
+ * (0.8 ms) is drawn on the solver's grid at any pixels. So the four is a
+ * ceiling, not an estimate: some of a drawing is the grid's and some is the
+ * pass's own starting, as the step is mostly the cost of starting its passes
+ * at 512² on that GPU (`stepAt`).
+ *
+ * So the drawing is kept per rung, grid and pixels, as the step is per grid,
+ * and a rung that has been drawn on is priced at what it cost. The one rung
+ * above the opening one that only adds pixels is tried by the same rules as
+ * an untried grid (`EXPLORE_UNDER`, `EXPLORE_OVER`): Galaxy's opening rung
+ * prices 6.1 of 11 and its pixels by four 14.6, under 22, so it goes, holds
+ * at 8.4 and stays. A look whose drawing really is four times goes, settles
+ * over `LEAVE_OVER` and comes back, its measured drawing then pricing it out
+ * for as long as the look plays; and its grid is not counted left
+ * (`leftAt`), since the grid held: only pixels went (`pixelsLeftAt`). One
+ * left more than `SUSPECT_OVER` over is tried again as untried when its
+ * retry clock runs out, as a grid is: a recorder starting, or another app
+ * taking the GPU for a few seconds, is not what the pixels cost.
+ */
+const rungKey = (r: QualityRung): string => `${r.grid}@${r.dpr}`;
+/**
  * A missed step: a frame interval that owes a step and a half or more, or a
  * frame that drew two steps (one the audience never saw). Either way the
  * liquid stops and then jumps (PLAN.md 14aa-3).
@@ -480,6 +514,10 @@ export class QualityGovernor {
   private costRung: QualityRung;
   /** Each grid's step as measured once the plate had settled on it (ms, PLAN 47p-7c-2r, `MEMO_DRIFT`). */
   private readonly stepAt = new Map<number, number>();
+  /** Each rung's drawing as measured when its step was kept (ms, `rungKey`, PLAN 47p-7c-2w-e); this look's only. */
+  private readonly drawAt = new Map<string, number>();
+  /** How far over the budget each pixel rung was when it was left (`rungKey`, `SUSPECT_OVER`): `leftAt`'s, for pixels. */
+  private readonly pixelsLeftAt = new Map<string, number>();
   /** Since when a rung above the opening one has cost more than `LEAVE_OVER` of the budget. */
   private overSince: number | null = null;
   /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
@@ -1045,7 +1083,7 @@ export class QualityGovernor {
       if (now - this.overSince >= DOWN_AFTER_S) {
         this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('rung', this.index, held);
-        this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
+        this.leaving(this.index + 1, work);
         this.index += 1;
         return this.moved(now, 'over');
       }
@@ -1074,7 +1112,7 @@ export class QualityGovernor {
         if (grid > 0) {
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
-          if (climbed) this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
+          if (climbed) this.leaving(grid, work);
           this.index = grid;
           if (grid > this.start) this.everSteppedDown = true;
           return this.moved(now, floor || climbed ? 'dropping' : 'carry');
@@ -1161,8 +1199,15 @@ export class QualityGovernor {
         const byCells = above >= 0 && this.emaStep > 0
           ? this.priceOf(this.emaDraw * (this.rungs[above].dpr / this.costRung.dpr) ** 2, this.emaStep * (this.rungs[above].grid / this.costRung.grid) ** 2, this.stepRate)
           : price;
-        const untried = above >= 0 && above === this.start - 1 && this.rungs[above].grid !== this.costRung.grid
-          && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER)
+        // Or the same grid at more pixels, never drawn on by this look (PLAN 47p-7c-2w-e, `drawAt`).
+        const newGrid = above >= 0 && this.rungs[above].grid !== this.costRung.grid
+          && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER);
+        // Only where each drawing is an image (`oneDrawAnImage`): drawn faster than its steps, a plate pays its pixels on every
+        // refresh and the average's line (`lineAt`) is what prices them, which `LEAVE_OVER` was never fitted to.
+        const newPixels = above >= 0 && this.rungs[above].grid === this.costRung.grid && this.rungs[above].dpr > this.costRung.dpr
+          && (!this.drawAt.has(rungKey(this.rungs[above])) || (this.pixelsLeftAt.get(rungKey(this.rungs[above])) ?? 0) > SUSPECT_OVER)
+          && this.oneDrawAnImage();
+        const untried = above >= 0 && above === this.start - 1 && (newGrid || newPixels)
           && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
         // A grid previously left (`failedAt` this session, or `leftAt` kept across sessions, PLAN 47p-7c-2s)
         // is retaken only well under budget (`RETAKE`), unless `untried` says its reading was a transient.
@@ -1286,6 +1331,29 @@ export class QualityGovernor {
     return this.emaStep > 0 ? Math.max(average, this.priceOf(this.emaDraw, this.emaStep, this.stepRate)) : average;
   }
 
+  /**
+   * Whether the plate draws once an image: its frames come as often as its
+   * steps, within a twentieth (a 60 Hz screen at sixty, or a 120 Hz one
+   * through the image gate, lib/drawGate.ts, which the governor hears as
+   * frames of 16.6 ms), once the refresh has been judged: before that
+   * `screenMs` says 60 Hz on any screen. PLAN 47p-7c-2w-e, `drawAt`. And at sixty steps or
+   * fewer: 120 on a 120 Hz screen is taken only once no rung fits (46e-4),
+   * and a try from there gives up the rate it then misses at, steps skipped.
+   */
+  private oneDrawAnImage(): boolean {
+    return this.screenS > 0 && this.steps >= SIXTY && Math.abs(this.screenMs() * this.stepRate * 0.001 - 1) <= 0.05;
+  }
+
+  /**
+   * A climbed rung left for rung `to`, `work` over the budget: its grid
+   * counted left (`leftAt`), or where only pixels go, the pixels
+   * (`pixelsLeftAt`, PLAN 47p-7c-2w-e): the grid held.
+   */
+  private leaving(to: number, work: number): void {
+    if (this.rungs[to]?.grid === this.rung.grid) this.pixelsLeftAt.set(rungKey(this.rung), work / WORK_BUDGET_MS);
+    else this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
+  }
+
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
   private screenMs(): number {
     return this.screenS > 0 ? this.screenS * 1000 : 1000 / STEP_RATES[SIXTY];
@@ -1347,7 +1415,9 @@ export class QualityGovernor {
     // A grid measured once settled is priced at what it cost (PLAN 47p-7c-2r, `stepAt`); the cells are the guess for one never run.
     const from = this.costRung;
     const step = rung.grid === from.grid ? this.emaStep : this.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
-    const draw = this.emaDraw * (rung.dpr / from.dpr) ** 2;
+    // A rung drawn on is priced at its drawing (`drawAt`, PLAN 47p-7c-2w-e); one never drawn on by its pixels, a ceiling.
+    const same = rung.grid === from.grid && rung.dpr === from.dpr;
+    const draw = same ? this.emaDraw : this.drawAt.get(rungKey(rung)) ?? this.emaDraw * (rung.dpr / from.dpr) ** 2;
     return Math.max(this.workNow(), this.priceOf(draw, step, rate));
   }
 
@@ -1358,7 +1428,7 @@ export class QualityGovernor {
     if (cur !== this.costRung) {
       // Carried over at what the new grid was measured to cost, where it has been, else by its cells.
       this.emaStep = cur.grid === this.costRung.grid ? this.emaStep : this.stepAt.get(cur.grid) ?? this.emaStep * (cur.grid / this.costRung.grid) ** 2;
-      this.emaDraw *= (cur.dpr / this.costRung.dpr) ** 2;
+      this.emaDraw = this.drawAt.get(rungKey(cur)) ?? this.emaDraw * (cur.dpr / this.costRung.dpr) ** 2;
       this.costRung = cur;
     }
     const draw = Math.max(0, gpuMs - stepMs * steps);
@@ -1384,6 +1454,8 @@ export class QualityGovernor {
   loadMemo(memo: StepMemo | null | undefined): void {
     this.stepAt.clear();
     this.leftAt.clear();
+    this.drawAt.clear();
+    this.pixelsLeftAt.clear();
     this.driftSince = null;
     if (!memo) return;
     for (const [k, v] of Object.entries(memo.stepAt ?? {})) {
@@ -1419,7 +1491,8 @@ export class QualityGovernor {
     // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
     if (!(this.emaStep > 0) || (!leaving && (this.handover || this.costRung !== this.rung))) return;
     const grid = this.costRung.grid;
-    if (leaving) { this.stepAt.set(grid, this.emaStep); this.emitMemo(); return; }
+    if (leaving) { this.stepAt.set(grid, this.emaStep); this.drawAt.set(rungKey(this.costRung), this.emaDraw); this.emitMemo(); return; }
+    if (!this.drawAt.has(rungKey(this.costRung))) this.drawAt.set(rungKey(this.costRung), this.emaDraw);
     const kept = this.stepAt.get(grid);
     if (kept === undefined) { this.stepAt.set(grid, this.emaStep); this.emitMemo(); return; }
     if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
@@ -1427,7 +1500,10 @@ export class QualityGovernor {
     if (now - this.driftSince < MEMO_DRIFT_S) return;
     this.stepAt.clear();
     this.leftAt.clear();
+    this.drawAt.clear();
+    this.pixelsLeftAt.clear();
     this.stepAt.set(grid, this.emaStep);
+    this.drawAt.set(rungKey(this.costRung), this.emaDraw);
     this.driftSince = null;
     this.emitMemo();
   }

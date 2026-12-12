@@ -168,6 +168,7 @@ export const CHANGE_SEMITONES = 0.5;
 const JUMP_S = 5;
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : Number.isFinite(x) ? x : 0);
+const EMPTY_DROPS: MelodyDrop[] = Object.freeze([]) as unknown as MelodyDrop[];
 
 /** Place in the circle of fifths, 0..11 (C = 0, G = 1, D = 2 ...): a fifth is 7 semitones, and 7 times 7 is 1 mod 12. */
 export const fifthsPlace = (pitchClass: number): number => (((Math.round(pitchClass) * 7) % 12) + 12) % 12;
@@ -190,8 +191,9 @@ export function melodyPlace(fine: number, line: MelodyLine = DEFAULT_MELODY_LINE
 }
 
 export class MelodyWalk {
-  /** The note armed by its onset, waiting for its pitch to settle. */
-  private armed: { at: number; peak: number; settle: number; before: number; needsChange: boolean } | null = null;
+  /** The note armed by its onset, waiting for its pitch to settle (reused in place). */
+  private armedActive = false;
+  private readonly armed = { at: 0, peak: 0, settle: 0, before: 0, needsChange: false };
   private noteAt: number | null = null;
   private lastDropAt = -Infinity;
   /** The pitch of the last reading, to see a note change it. */
@@ -205,7 +207,7 @@ export class MelodyWalk {
 
   /** Forget: a stop, a render starting, a new stream. */
   reset(): void {
-    this.armed = null;
+    this.armedActive = false;
     this.noteAt = null;
     this.lastDropAt = -Infinity;
     this.last = null;
@@ -216,7 +218,7 @@ export class MelodyWalk {
    * Returns the drops this reading lets go of, normally none and sometimes one.
    */
   update(reading: AudioReading | null, line: MelodyLine = DEFAULT_MELODY_LINE): MelodyDrop[] {
-    if (!reading) { this.armed = null; return []; }
+    if (!reading) { this.armedActive = false; return EMPTY_DROPS; }
     const time = reading.time;
     // A clock that jumped is a new stream: a note armed on the old one is not a note on this one.
     if (this.last !== null && (time < this.last - 0.5 || time > this.last + JUMP_S)) this.reset();
@@ -241,26 +243,30 @@ export class MelodyWalk {
           the note and 7 of 15 (2 on the wrong note) 30 ms off it (the review
           of #537).
         */
-        const beside = (d: number | null | undefined) => d != null && Math.abs(d - note.at!) <= DRUM_WINDOW_S;
-        this.armed = {
-          at: note.at,
-          peak: clamp01(reading.note),
-          settle: Math.min(SETTLE_MAX_S, Math.max(0.03, reading.pitchSettleS ?? SETTLE_DEFAULT_S)),
-          // The pitch the onset's own reading still holds: the note before.
-          before: fine,
-          needsChange: beside(kick) || beside(snare),
-        };
+        const besideKick = kick != null && Math.abs(kick - note.at) <= DRUM_WINDOW_S;
+        const besideSnare = snare != null && Math.abs(snare - note.at) <= DRUM_WINDOW_S;
+        const a = this.armed;
+        a.at = note.at;
+        a.peak = clamp01(reading.note);
+        a.settle = Math.min(SETTLE_MAX_S, Math.max(0.03, reading.pitchSettleS ?? SETTLE_DEFAULT_S));
+        // The pitch the onset's own reading still holds: the note before.
+        a.before = fine;
+        a.needsChange = besideKick || besideSnare;
+        this.armedActive = true;
       }
     }
 
     const a = this.armed;
-    if (a) a.peak = Math.max(a.peak, clamp01(reading.note));
-    if (!a || time < a.at + a.settle) return [];
-    this.armed = null;
+    if (this.armedActive) {
+      const notePeak = clamp01(reading.note);
+      if (notePeak > a.peak) a.peak = notePeak;
+    }
+    if (!this.armedActive || time < a.at + a.settle) return EMPTY_DROPS;
+    this.armedActive = false;
     // Nothing pitched under the onset (a noise burst in the band): no note to place.
-    if (!(fine >= MELODY_LOW)) { this.unpitched++; return []; }
-    if (a.needsChange && Math.abs(fine - a.before) < CHANGE_SEMITONES) { this.drummed++; return []; }
-    if (a.at - this.lastDropAt < MIN_GAP_S) return [];
+    if (!(fine >= MELODY_LOW)) { this.unpitched++; return EMPTY_DROPS; }
+    if (a.needsChange && Math.abs(fine - a.before) < CHANGE_SEMITONES) { this.drummed++; return EMPTY_DROPS; }
+    if (a.at - this.lastDropAt < MIN_GAP_S) return EMPTY_DROPS;
     this.lastDropAt = a.at;
 
     const { x, y, along } = melodyPlace(fine, line);

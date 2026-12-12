@@ -508,6 +508,9 @@
     "takeduration": "node --experimental-strip-types scripts/takeduration.mjs",
     "carryheld": "node scripts/carryheld.mjs",
     "deskmemo": "esbuild scripts/deskmemo.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/deskmemo.mjs && node node_modules/.cache/deskmemo.mjs",
+    "enginehelper": "esbuild scripts/enginehelper.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/enginehelper.mjs && node node_modules/.cache/enginehelper.mjs",
+    "enginewire": "esbuild scripts/enginewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/enginewire.mjs && node node_modules/.cache/enginewire.mjs",
+    "enginestate": "esbuild scripts/enginestate.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/enginestate.mjs && node --expose-gc node_modules/.cache/enginestate.mjs",
     "toprung": "node scripts/toprung.mjs"
   },
   "dependencies": {

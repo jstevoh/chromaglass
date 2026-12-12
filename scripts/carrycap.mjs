@@ -250,9 +250,11 @@ function reader() {
     n.carries.capped === 12 && n.carries.clamped === 3 && n.carries.peak > 0.29 && n.carries.takeCapped() === 0, `capped ${n.carries.capped}, clamped ${n.carries.clamped}, peak ${n.carries.peak.toFixed(3)}`);
 }
 
-// 7. The wiring, from the source.
+// 7. The wiring, from the source. The governor's sample moved with the frame loop to
+// src/engine/frame/loop.ts (PLAN 50c-7d-9), comments and all, so the distance below is
+// measured on the same lines it always was.
 {
-  const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const viz = readFileSync('src/engine/frame/loop.ts', 'utf8');
   const hear = viz.indexOf('governorRef.current.hearCarry(gpu.renderer?.carry?.());');
   const sample = viz.indexOf('governorRef.current.sample(', hear);
   const start = readFileSync('src/engine/start.ts', 'utf8');

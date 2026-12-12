@@ -231,19 +231,35 @@ export function makeTick(refs: TickRefs) {
         plate that stalls for a second does not catch up with a flood).
       */
       queueMelodyDrops(melodyWalkRef.current.update(heard, melodyLineRef.current), (currentSettings.melodyWalk ?? 0) > 0, melodyQueueRef.current);
-      for (const e of songEvents) {
-        songEventsRef.current.push({ ...e, seq: ++songSeqRef.current });
+      for (let i = 0; i < songEvents.length; i++) {
+        songEventsRef.current.push({ ...songEvents[i], seq: ++songSeqRef.current });
         if (songEventsRef.current.length > 16) songEventsRef.current.shift();
       }
       const learned = soundBindingsRef.current;
       if (learned && learned.length > 0) {
         const clock = beatClockRef.current;
+        /*
+          A render's readings keep song time (seconds from 0) while `nowMs`
+          under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17 minutes),
+          so handing `nowMs` to `SoundLearn.step` made every heard onset
+          (`at * 1000`) look older than its `STALE_MS` (250 ms) and dropped
+          it, leaving only the clock's predicted beats (PLAN 50c-7d-4c). Where
+          the clock is fixed, sound learn and the clock's next beat go on the
+          reading's own clock (`songClockRef.current * 1000`), the one the
+          song's shape, bar grid and hits above already run on; the beat's
+          distance ahead is the clock's, carried across unchanged. Live, the
+          readings are on the page's clock and both stay on `nowMs`. The
+          hand-over between the two resets sound learn (`clocks.ts`), so the
+          song clock starting again at zero is never read as time going back.
+        */
+        const fixed = clockIsFixed();
+        const learnNow = fixed ? songClockRef.current * 1000 : nowMs;
         learnView.period = clock.period;
-        learnView.nextBeat = clock.nextBeat;
+        learnView.nextBeat = fixed && clock.nextBeat > 0 ? learnNow + (clock.nextBeat - nowMs) : clock.nextBeat;
         learnView.locked = clock.isLocked(nowMs, trust);
         learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
-        const fired = soundLearnRef.current.step(nowMs, heard, learnView, learned, songEvents);
-        for (const f of fired) onSoundTriggerRef.current?.(f.binding);
+        const fired = soundLearnRef.current.step(learnNow, heard, learnView, learned, songEvents);
+        for (let i = 0; i < fired.length; i++) onSoundTriggerRef.current?.(fired[i].binding);
       }
     }
 
@@ -288,7 +304,10 @@ export function makeTick(refs: TickRefs) {
         currentSettings.surge ?? 0,
         currentAudioData ? Math.min(1, currentAudioData.energy) : 0,
       );
-      for (const f of fluidsRef.current) if (f) {
+      const fluids = fluidsRef.current;
+      for (let i = 0; i < fluids.length; i++) {
+        const f = fluids[i];
+        if (!f) continue;
         f.phrase = phraseRef.current; f.dtSeconds = simStepS;
         f.sparseDarkLook = isSparseDark(currentSettings.lampGround, dyeLookTarget(f.seedMean, currentSettings.dyeBudget ?? 0.85, f.seedBudget));
         f.paceMul = paceNowRef.current.activity;
