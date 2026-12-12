@@ -1090,12 +1090,11 @@ if (!gc) {
       path. "Render" is the render as `npm run render` runs it, the fixed
       clock begun and ticked each frame (`showClock.ts`): there every
       `showNow()` and `showEpochS()` in the clocks and their collaborators
-      returns a number worked out from the frame, and the same code reads
-      about 650 B a frame more than under the page's (1,290 against 610, the
-      ticking of the clock itself 120 of it), which 50c-7d-4b did not touch
-      and which is its own plan item (50c-7d-4e). So the render's bar is
-      between its 1,290 and the 2,553 before 50c-7d-4b, and the two paths
-      without the fixed clock hold the 800 B the item asked for.
+      returns the frame's time, cached once a tick. It was once read as about
+      650 B a frame more than under the page's (1,290 against 610) and given
+      its own bar of 1,600, but that was this harness reading its first mode
+      cold, not the clock (50c-7d-4e): warmed with the others it reads about
+      620, so all three paths hold the 800 B the item asked for.
 
       The bar is 800 B a frame: the measured 487 (render) and 592 (live) of
       the scratch harness, 610 and 640 here, plus what V8's inlining adds
