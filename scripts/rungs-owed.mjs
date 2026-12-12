@@ -35,6 +35,7 @@ import { lines120 } from './rungs-120.mjs';
 import { linesMeasured } from './rungs-measured.mjs';
 import { linesImages } from './rungs-images.mjs';
 import { linesPixels } from './rungs-pixels.mjs';
+import { linesTake } from './rungs-take.mjs';
 
 export const RUNGS_OWED = ['4k', 'governor', '120', 'readout', 'grid32', '120hz', '144hz'];
 
@@ -263,4 +264,6 @@ export async function owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW,
 
   // ── 47p-7c-2w-e: two pixels tried and priced by the drawing they measured (scripts/rungs-pixels.mjs says why) ──
   linesPixels({ check, ladderAt, QualityGovernor, DrawGate });
+  // A take on the Retina screen asked per image (PLAN 47p-7c-2w-e-5, scripts/rungs-take.mjs).
+  linesTake({ check, ladderAt, QualityGovernor, DrawGate });
 }
