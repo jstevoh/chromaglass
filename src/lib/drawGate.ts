@@ -247,7 +247,7 @@ export class DrawGate {
   /** Optional explicit per-gate ambient cap (defaults to global ambient mode). */
   ambient = false;
   /**
-   * Draw each of the liquid's images once (PLAN 47p-7c-2v), while the solver
+   * Draw each of the liquid's images once (PLAN 47p-7c-2w), while the solver
    * steps sixty times a second or fewer (`stepRate`). On a screen
    * that refreshes 120 or 240 times a second (`imageScreen`) it is the
    * ambient 60 Hz ceiling; anywhere else it does nothing.
@@ -373,7 +373,7 @@ export class DrawGate {
    */
   onceAnImage(): boolean {
     const rate = this.stepRate?.();
-    return rate !== undefined && rate <= 60 && this.imageScreen();
+    return rate !== undefined && rate <= 60 && everyRefresh.size === 0 && this.imageScreen();
   }
 
   imageScreen(): boolean {
@@ -434,9 +434,28 @@ export class DrawGate {
 }
 
 /**
+ * Who needs every refresh drawn whatever the step rate (`holdEveryRefresh`).
+ *
+ * The Record button's take, for now. Chromium's `captureStream(60)` keeps a
+ * paint only once a sixtieth of a second has passed since the last it kept
+ * (PLAN 47p-7c-2v), and two 120.5 Hz refreshes are 16.6 ms, a hair under:
+ * painted every refresh the take keeps every second paint or every third,
+ * painted every second refresh it would keep every other paint, thirty
+ * frames a second. So while a take runs the canvas is painted every refresh
+ * as it was, and the governor prices the plate as it did; drawing once an
+ * image in a take waits on 2v (the take asks for each frame it keeps).
+ */
+const everyRefresh = new Set<string>();
+
+/** Hold the show's gate to every refresh while `on` (`who` names the holder: `'recording'`). */
+export function holdEveryRefresh(who: string, on: boolean): void {
+  if (on) everyRefresh.add(who); else everyRefresh.delete(who);
+}
+
+/**
  * The show's gate (`LiquidVisualizer`): paced to the wall (14b-120), each
  * image drawn once on a 120/240 Hz screen at the governor's step rate
- * (`stepRate`, PLAN 47p-7c-2v), unless the page asked `?draws=every`. Read
+ * (`stepRate`, PLAN 47p-7c-2w), unless the page asked `?draws=every`. Read
  * once, here, so the visualizer stays as large as it was (scripts/sizes.json).
  */
 export function imageGate(governor: { current: { stepRate: number } | null }): DrawGate {

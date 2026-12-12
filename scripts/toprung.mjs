@@ -1,5 +1,5 @@
 /**
- * How long each look holds the top of its ladder (PLAN 47p-7c-2v).
+ * How long each look holds the top of its ladder (PLAN 47p-7c-2w).
  *
  *   npm run toprung                                  ten looks, both ways, the screen's own scale
  *   npm run toprung -- --looks classic,lava-lamp --seconds 90
