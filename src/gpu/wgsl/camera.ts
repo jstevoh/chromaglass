@@ -24,6 +24,26 @@ import { LIGHT_WGSL } from './plateLight';
 import { PHYSICAL_WGSL } from './physicalLight';
 import { AUX_HEIGHT_MAX_MM } from '../../lib/lens';
 
+/**
+ * ISO 9358 / measured-lens Glare Spread Function (GSF) parameters (PLAN 38q-1b):
+ *   GSF(r) = ((p/2 - 1) / (pi * r0^2)) * (1 + (r / r0)^2)^(-p/2)
+ * where r is angular distance in units of frame height.
+ * Real multi-element lenses measured per ISO 9358 (Talvala et al. 2007,
+ * "Veiling Glare in High Dynamic Range Imaging"; CIE 146 / Spencer et al. 1995)
+ * exhibit a tight core (r0 = 0.006 of frame height) and an isotropic power-law
+ * tail r^(-p) across the entire field with exponent p = 2.25 (convergent 2D
+ * integral since p > 2). Each blurred mip level of the linear-light pyramid
+ * contributes a circularly symmetric Gaussian G_sigma(r) whose exact Student-t
+ * scale-mixture density over ln(sigma) reproduces GSF(r) seamlessly with zero
+ * gaps between taps and exact energy conservation.
+ */
+export const GLARE_CORE_R = 0.006;
+export const GLARE_POWER = 2.25;
+/** Gaussian downsample step std in source texels (> Nyquist so every mip is smooth and isotropic). */
+export const GLARE_SIGMA_STEP = 2.0;
+/** Maximum blurred mip levels in the glare pyramid (fits 3 vec4f uniform slots, up to 8192 px). */
+export const GLARE_MAX_MIPS = 12;
+
 export const CAMERA_WGSL = /* wgsl */ `
 ${CAMERA_STRUCT}
 ${LIGHT_WGSL}
@@ -32,6 +52,7 @@ ${PHYSICAL_WGSL}
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var scene: texture_2d<f32>;   // the plate, drawn
 @group(0) @binding(3) var aux: texture_2d<f32>;     // normal.xy (biased), height, bubble mask
+@group(0) @binding(4) var glare: texture_2d<f32>;   // linear-light Gaussian mip pyramid (PLAN 38q-1b)
 
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
 
@@ -121,6 +142,15 @@ override FLIP_Y: f32 = 1.0;
   out.pos = vec4f(xy.x, xy.y * FLIP_Y, 0.0, 1.0);
   out.uv = xy * 0.5 + 0.5;
   return out;
+}
+
+fn glareWeight(m: i32) -> f32 {
+  var w = array<f32, 12>(
+    U.glareW0.x, U.glareW0.y, U.glareW0.z, U.glareW0.w,
+    U.glareW1.x, U.glareW1.y, U.glareW1.z, U.glareW1.w,
+    U.glareW2.x, U.glareW2.y, U.glareW2.z, U.glareW2.w,
+  );
+  return w[m];
 }
 
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
@@ -254,10 +284,11 @@ override FLIP_Y: f32 = 1.0;
   // ── Bloom ───────────────────────────────────────────────────────
   // On Classic, light past 0.55 in display values (0.268 of linear light)
   // adds to the scene so existing looks stay bit-for-bit. On physical lens
-  // types (lensMode >= 0.5, PLAN 38q-1), bloom is the lens's own veiling-glare
-  // point-spread function on linear light with no threshold: four concentric
-  // rings of staggered azimuths convolving the linear scene and conserving
-  // light via mix(L_direct, L_psf, scatter).
+  // types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the lens's own
+  // ISO 9358 veiling-glare spread function on linear light with no threshold:
+  // a separable-Gaussian mip pyramid decoded to linear light via lightIn
+  // before downsampling and weighted by the Student-t scale-mixture of the
+  // power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
     if (U.lensMode < 0.5) {
       var glow = vec3f(0.0);
@@ -270,28 +301,16 @@ override FLIP_Y: f32 = 1.0;
       }
       col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
     } else {
-      var psfRadii = array<f32, 4>(0.004, 0.011, 0.025, 0.052);
-      var psfWeights = array<f32, 4>(0.44, 0.28, 0.18, 0.10);
-      var psfPhase = array<f32, 4>(0.0, 0.3926990817, 0.1963495408, 0.5890486225);
-      let lin = lightIn(col);
-      var psf = vec3f(0.0);
-      var wSum = 0.0;
-      for (var ring = 0; ring < 4; ring++) {
-        let rr = psfRadii[ring];
-        let rw = psfWeights[ring] * 0.125;
-        let ph = psfPhase[ring];
-        for (var i = 0; i < 8; i++) {
-          let ang = f32(i) * 0.7853981634 + ph;
-          let suv = uvScene + vec2f(cos(ang), sin(ang)) * ax * rr;
-          if (all(suv >= vec2f(0.0)) && all(suv <= vec2f(1.0))) {
-            psf += lightIn(tex2(scene, suv).rgb) * rw;
-            wSum += rw;
-          }
+      let nMips = min(i32(U.glareLevels), ${GLARE_MAX_MIPS});
+      if (nMips > 0 && all(uvScene >= vec2f(0.0)) && all(uvScene <= vec2f(1.0))) {
+        let lin = lightIn(col);
+        var psf = lin * U.glareCore;
+        for (var m = 0; m < nMips; m++) {
+          psf += textureSampleLevel(glare, samp, uvScene, f32(m)).rgb * glareWeight(m);
         }
+        let scatter = clamp(U.bloom * 0.35, 0.0, 0.85);
+        col = lightOut(mix(lin, psf, scatter));
       }
-      let psfLight = select(lin, psf / wSum, wSum > 1e-5);
-      let scatter = clamp(U.bloom * 0.35, 0.0, 0.85);
-      col = lightOut(mix(lin, psfLight, scatter));
     }
   }
 
@@ -326,5 +345,65 @@ override FLIP_Y: f32 = 1.0;
   let dth = hash(frag) + hash(frag + vec2f(17.31, 5.73)) - 1.0;
   outc += U.dither * dth * step(1.0 / 255.0, max(outc.r, max(outc.g, outc.b))) / 255.0;
   return vec4f(outc, 1.0);
+}
+`;
+
+/**
+ * Separable Gaussian downsample pass for the camera's veiling-glare pyramid
+ * (PLAN 38q-1b). Reads exact texels via textureLoad and decodes Classic
+ * display values with lightIn before any averaging (DECODE = 1 on the first
+ * horizontal pass from scene) so bilinear interpolation never averages encoded
+ * sRGB values. Always rendered with FLIP_Y = -1 to keep scene orientation.
+ */
+export const GLARE_BLUR_WGSL = /* wgsl */ `
+${CAMERA_STRUCT}
+${PHYSICAL_WGSL}
+@group(0) @binding(0) var<uniform> U: Camera;
+@group(0) @binding(1) var src: texture_2d<f32>;
+
+override AXIS: u32 = 0u;
+override DECODE: u32 = 0u;
+override FLIP_Y: f32 = -1.0;
+
+struct VsOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+};
+
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VsOut {
+  var p = array<vec2f, 6>(
+    vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
+    vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0),
+  );
+  let xy = p[i];
+  var out: VsOut;
+  out.pos = vec4f(xy.x, xy.y * FLIP_Y, 0.0, 1.0);
+  out.uv = xy * 0.5 + 0.5;
+  return out;
+}
+
+@fragment fn fs(in: VsOut) -> @location(0) vec4f {
+  let srcSize = vec2i(textureDimensions(src));
+  let center = in.uv * vec2f(srcSize) - 0.5;
+  let c = select(center.y, center.x, AXIS == 0u);
+  let fixedF = select(center.x, center.y, AXIS == 0u);
+  let limit = select(srcSize.y, srcSize.x, AXIS == 0u) - 1;
+  let fixedLimit = select(srcSize.x, srcSize.y, AXIS == 0u) - 1;
+  let mid = i32(round(c));
+  let fixedCoord = clamp(i32(round(fixedF)), 0, fixedLimit);
+  let inv2s2 = 0.5 / (${GLARE_SIGMA_STEP.toFixed(1)} * ${GLARE_SIGMA_STEP.toFixed(1)});
+  var sum = vec3f(0.0);
+  var wSum = 0.0;
+  for (var k = -6; k <= 6; k++) {
+    let coord = clamp(mid + k, 0, limit);
+    let d = f32(mid + k) - c;
+    let w = exp(-(d * d) * inv2s2);
+    let p = select(vec2i(fixedCoord, coord), vec2i(coord, fixedCoord), AXIS == 0u);
+    var tap = textureLoad(src, p, 0).rgb;
+    if (DECODE != 0u) { tap = lightIn(tap); } else { tap = max(tap, vec3f(0.0)); }
+    sum += tap * w;
+    wSum += w;
+  }
+  return vec4f(sum / wSum, 1.0);
 }
 `;
