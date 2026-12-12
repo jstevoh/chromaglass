@@ -12,7 +12,7 @@
  */
 
 import { DEFAULT_LIQUID_TYPES } from '../bottles';
-import { CARRY_SUBSTEPS, PLATE_METRES, R32, THIN_GAP_THICKNESS, thinGapViscosity } from './fluid/constants';
+import { PLATE_METRES, R32, THIN_GAP_THICKNESS, thinGapViscosity } from './fluid/constants';
 import { Disposer, PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
 import type { Opening } from './opening';
@@ -296,7 +296,7 @@ export class SurfaceHeight {
       vel: GPUTexture;
       mix: GPUTexture;
       gapThickness?: number;
-      thin?: { faces: GPUBuffer; sub: GPUBuffer; ind: GPUBuffer } | null;
+      thin?: { faces: GPUBuffer; sub: GPUBuffer; ind: GPUBuffer; pairs: number } | null;
       advectSubsteps?: number;
     },
     timing?: GPUComputePassTimestampWrites,
@@ -317,7 +317,7 @@ export class SurfaceHeight {
         const toH = groupOf(this.device, advPipe, [u, this.scratchH, this.hState, this.faces]);
         const toScratch = groupOf(this.device, advPipe, [u, this.hState, this.scratchH, this.faces]);
         pass.setPipeline(advPipe);
-        for (let k = 0; k < Math.floor(CARRY_SUBSTEPS / 2); k++) {
+        for (let k = 0; k < thin.pairs; k++) {
           pass.setBindGroup(0, toH);
           pass.dispatchWorkgroupsIndirect(thin.ind, 12 * k);
           pass.setBindGroup(0, toScratch);

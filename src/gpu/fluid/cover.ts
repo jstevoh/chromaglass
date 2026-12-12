@@ -12,7 +12,7 @@ import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, CARRY_PAIRS, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
@@ -466,7 +466,7 @@ export class FluidCover extends FluidReads {
   }
 
   private readonly mixArgBufs: GPUBuffer[] = [];
-  private readonly mixArgNames = Array.from({ length: 1 + 2 * CARRY_PAIRS }, (_, i) => `mix advect thin @${i}`);
+  private readonly mixArgNames = Array.from({ length: 1 + 2 * this.substepPairs }, (_, i) => `mix advect thin @${i}`);
 
   /** Per-substep uniform arguments for `mixAdvectSub` volume carry (substep index in `A.a.y`, primed flag in `A.a.z`, the air's room in `A.a.w`: mixAdvectSubAir, wgsl/fluid/airCarry.ts). */
   protected mixArgs(sealed: number, disp: number, vol: boolean, room = 0): GPUBuffer[] {

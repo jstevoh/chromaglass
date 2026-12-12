@@ -21,11 +21,14 @@ import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { RowUploads } from '../../lib/deltaRows';
-import { OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
+import { carrySubstepsAt, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
 
 export class FluidCore {
   readonly N: number;
   readonly L: number;
+  /** The most substeps the thin gap's carries take on this grid, and their pairs after the first (carrySubstepsAt, PLAN 47p-7c-2w-d). */
+  readonly substepCap: number;
+  readonly substepPairs: number;
   protected readonly M: number;
   protected readonly disposer = new Disposer();
   protected readonly pipelines: PipelineCache;
@@ -619,6 +622,8 @@ export class FluidCore {
   constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean }) {
     this.N = physicalSize;
     this.L = logicalSize;
+    this.substepCap = carrySubstepsAt(physicalSize);
+    this.substepPairs = (this.substepCap - 1) / 2;
     this.M = Math.max(32, Math.round(physicalSize / 2));
     this.pipelines = PipelineCache.for(device, 'fluid');
     this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps);

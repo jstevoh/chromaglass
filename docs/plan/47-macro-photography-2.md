@@ -438,6 +438,22 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       Clock's cost and flow growing with the reaction (more front, faster carries), and does main
       do the same at 512² past three minutes? Run framecost `--settle 240` on main and on 2r, and
       read `carries` beside the work. The fix is the reaction's, not the governor's, if main does.
+    - **47p-7c-2w-d** (`V1`, 2026-12-12, from 2w's MBP run: Classic, Oil & Water, Splodascope and
+      Clock Glass leave their top grid on `carry` moves, both ways) **Built (this PR).** Cause: the
+      thin gap's most substeps were a count of cells, 33 of 0.4 (13.2 cells a step), on every grid,
+      so the same liquid that fitted on 384² capped on 768² for being measured in cells half the
+      size, and the governor (53-2) gave up the grid for it or would not climb. Fix, the Courant
+      condition as it is: the most substeps grow with the grid above 384² (`carrySubstepsAt`, 45 on
+      512², 67 on 768², 89 on 1024², odd; each solver's `substepCap`, `substepPairs`), so the cap is
+      the same distance on the plate on every grid, and the governor's carry watch reads a grid's cap
+      the same way (`CarryWatch.capAt`, the reading's `capGrid`). A step that needs fewer runs no
+      more work than before (a pair not needed is an indirect dispatch of no workgroups); one that
+      needs more on a fine grid is real GPU time, which the governor prices as the step's measured
+      cost. Checks: `npm run carrycap` (8 new: Classic's press, 8 cells a step on 384², climbs to and
+      holds 768² where the flat cap held it at 512²; the table of caps; the wiring), `npm run
+      substeps` (the forced step's count is the grid's own cap). MBP numbers: MBP_2WD.
+      Open: **2w-d-2** the empty pairs grow with the cap (33 a carry on 768², 16 before): if the MBP's
+      work shows them, encode only the pairs the last steps asked for and twice that in reserve.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

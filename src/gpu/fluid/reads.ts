@@ -10,7 +10,7 @@ import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
-import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUBSTEPS, REST_GAP, RGBA32, type FieldStats } from './constants';
+import { CARRY_CLAMP, CARRY_COURANT, REST_GAP, RGBA32, type FieldStats } from './constants';
 import type { SurfaceProps } from '../surfaceHeight';
 import { FluidInputs } from './inputs';
 
@@ -361,7 +361,8 @@ export class FluidReads extends FluidInputs {
   /*
     What the carries' plan said, heard every frame without waiting (PLAN 53-2).
 
-    At the substeps' cap (CARRY_SUBSTEPS of CARRY_COURANT, 13.2 cells a step)
+    At the substeps' cap (substepCap of CARRY_COURANT, 13.2 cells a step on
+    384² and in proportion to the grid above it, carrySubstepsAt)
     the colour stops keeping up with its liquid: each substep carries more
     than its share, and past CARRY_CLAMP of a cell the flux step holds it
     back. Under Lava Pop's press at 768² the plan sat at 33 and the colour
@@ -379,7 +380,7 @@ export class FluidReads extends FluidInputs {
     taken after, kept by the copy's number, not this step's: the first
     copies after a change of rate are of steps at the old rate.
   */
-  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, clamp: CARRY_CLAMP * CARRY_SUBSTEPS };
+  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap };
   private carryRing: ReadbackRing | null = null;
   private carryAsked: GPUBuffer | null = null;
   private carryLanded = -1;

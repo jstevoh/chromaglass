@@ -145,6 +145,39 @@ export const CARRY_COURANT = 0.4;
 export const CARRY_SUBSTEPS = 33;
 export const CARRY_PAIRS = (CARRY_SUBSTEPS - 1) / 2;
 /*
+  The grid CARRY_SUBSTEPS was sized on (PLAN 47p-7c-2w-d), and the most
+  substeps a solver of any grid takes (`carrySubstepsAt`).
+
+  What was wrong. The cap was a number of cells, 13.2 a step, on every grid.
+  But a cell is a smaller piece of the plate on a finer grid, so the same
+  liquid crosses twice the cells a step on 768² as on 384²: the cap that
+  left Classic's press room at 384² (8 cells a step) capped it at 768² (16),
+  and the governor, told that a capped carry is colour left behind (PLAN
+  53-2), stepped the grid down, or would not climb to it (`fits`). On the
+  owner's MacBook Pro, which has the GPU for 768² at two pixels to the
+  point, Classic, Oil & Water, Splodascope and Clock Glass sat at a lower
+  grid and one pixel for that alone (`npm run toprung`, 2026-12-12).
+
+  The physics says the cap is a distance on the plate, not a count of
+  cells. An explicit upwind carry is stable, and keeps every amount, only
+  while no face carries more than its cell holds in one go (the Courant,
+  Friedrichs and Lewy condition): the substeps a step needs are the
+  fastest face's speed times the step's seconds over the cell's width, so
+  they grow with the grid for the same liquid. So the most substeps grow
+  with it too: CARRY_SUBSTEPS on CARRY_GRID and below, in proportion above
+  (odd, as the plan runs the first alone and the rest in pairs): 45 on
+  512², 67 on 768², 89 on 1024², the same 3.4% of the plate a step on
+  each. A step that needs fewer runs no more than it did: a pair the plan
+  does not need is an indirect dispatch of no workgroups. The cost of a
+  finer grid's extra substeps under a press is real work on the GPU, and
+  the governor already prices it, by the step's measured time, as it
+  prices every other part of a finer grid.
+*/
+export const CARRY_GRID = 384;
+export function carrySubstepsAt(n: number): number {
+  return Math.max(CARRY_SUBSTEPS, Math.ceil(CARRY_SUBSTEPS * n / CARRY_GRID) | 1);
+}
+/*
   The most of a cell one substep's flux step carries across a face (the
   `clamp(ve * k, -0.45, 0.45)` in bodyAdvect and its kin, wgsl/fluid/carry.ts):
   past it the colour stays behind its liquid. carryPlan counts the steps

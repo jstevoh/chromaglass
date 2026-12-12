@@ -93,12 +93,12 @@ const check = (name, ok, detail = '') => {
 mkdirSync('node_modules/.cache', { recursive: true });
 const out = 'node_modules/.cache/substeps-kernels.mjs';
 await build({
-  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight'; export { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } from './src/gpu/fluid/constants';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight'; export { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP, carrySubstepsAt } from './src/gpu/fluid/constants';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'warning',
 });
-const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } = await import(pathToFileURL(out).href);
-// The cap and the clamp in cells a step, from the solver's own constants (PLAN 53-2).
-const BARS_CAP = CARRY_SUBSTEPS, CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
+const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP, carrySubstepsAt } = await import(pathToFileURL(out).href);
+// The cap and the clamp in cells a step on this grid, from the solver's own constants (PLAN 53-2): 33 substeps up to 384², in proportion above (PLAN 47p-7c-2w-d).
+const BARS_CAP = carrySubstepsAt(N), CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
 // And the maze's sixths and their air's give, which run after carryCourant and read its faces too (PLAN 19ak-38d-2f).
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
   'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub', 'bodyAdvectThin', 'bodyAdvectThinAir', 'airGiveThin'];
@@ -241,7 +241,7 @@ try {
   else console.log(`  the colour moved ${r.moved.toPrecision(5)} a cell (no known answer at ${N}²)`);
   /*
     The cap's counts (PLAN 53-2): carryPlan adds one to `capped` for each
-    step whose fastest face asks more substeps than CARRY_SUBSTEPS and one to
+    step whose fastest face asks more substeps than the grid's cap and one to
     `clamped` for each that asks more than the flux step's clamp can carry
     in them; the governor steps the grid down on the first and a check fails
     on the second. On the measured plate (largest face about 4 cells a step)
