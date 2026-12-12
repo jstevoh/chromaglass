@@ -79,6 +79,7 @@ Changing a piece is a later PR, never the same one.
 | The macro camera and its film exposure | after the housekeeping: how far in the zoom is, the camera's move on the active layer with the music's say and the hand's aim, the shot pulled to the middle over the travel in, then the plate's density histogram exposing the film, its level held under the patch in view (137 lines) | `frame/macro.ts` | moved (50c-7d-8): `makeMacro(refs)`, made once per effect run beside the housekeeping; the frame calls `macroFrame(currentSettings, currentAudioData, realDt)` and takes `macroOn`, `macroAmount`, `shot` back from one reused object |
 | What the frame is and its hand-off to the draw | the values that advance once per drawn frame (the closeup detail's slide, the kaleidoscope's phase, the lamp's wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects' frame, the beads' mask), the checks' digest, `gpu.renderer.drawFrame`, the intro's first plate frame, the projector window and the frame taps, the flash guard's tiles (234 lines) | `frame/present.ts` | moved (50c-7d-8): `makePresent(refs)`, made once per effect run beside the macro camera; the frame calls `presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend, macroOn, macroAmount, shot)`, which hands nothing back |
 | The frame loop itself | `renderFrame` whole (105 lines): its head (the frame counted, the lost context, the fault doors, the heartbeat, the step rate, the fold), every stage above in its order, and its foot (the governor's judgement of the frame: the look synced, the carries heard, the frame's and one step's GPU cost sampled with the step clock's lateness), then the next frame asked for | `frame/loop.ts` | moved (50c-7d-9): `makeLoop(refs)`, made once per effect run after the stages it calls, which come in as refs; the guarded draw and a render's `step` call `renderFrame()`; it asks for the next frame through the effect's `rearm`, so the id the cleanup cancels stays the effect's |
+| The plate's own state | the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its helpers | `state.ts` | moved (50d-5a): `makeEngineState()`, taken once with `useState(makeEngineState)` and destructured under the same names, so no use changed; the prop mirrors (50d-5b), the canvas and intro slot, and six that need a component helper or a type from `components/` or `hooks/` stay |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -118,6 +119,18 @@ The rules it keeps, each written at length in `messages.ts`:
   reading (2.7 KB, 60 a second) and the room's flow lattices as bytes (6.8 KB, 20 a second);
   no one stream may take more than half of 512 KB a second (`enginewire`'s bars).
 
+The worker host (50d-5) lands in slices, each its own PR: **5a** the engine's own state made
+once outside React (`state.ts`, shipped); **5b** the boxes that mirror a prop (settings, the
+desk's layer, liquid, tool and amount, the triggers, the callbacks) become `settings`, `desk`
+and `command` messages applied at the top of the frame, and the callbacks `event`s, still on
+the page; **5c** the effect's body (the stages' makes, the device start, the run) becomes
+one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
+the checks' hooks, the debug report) behind the host; **5d** the component's helpers the loop
+calls (palette walk, drops, gesture appliers, the handle's acts) move beside the stages;
+**5e** the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`, `shot`, the
+handle's questions asked by id) behind `?engine=worker`, measured with `npm run offthread`'s
+lateness on the real app; **5f** on by default where 50d-4 says the worker has WebGPU.
+
 No shared memory (a shared array buffer) at first: it needs cross-origin isolation headers that the hosting,
 the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU the
 same engine runs on the page and each message is a call (Safari's worker support is
@@ -126,6 +139,15 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
+- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 165 boxes the frame
+  loop reads and writes that no prop or component helper fills (the hands, the clocks, the
+  music's memories, the camera, the bubbles, beads and chemistry, the governor), moved from
+  the component's `useRef`s verbatim but `useRef(` → `box(` (`useRef`'s overloads without
+  React, internal); `EngineState`. The component takes it once (`useState(makeEngineState)`);
+  the worker and the Mac helper make it with the same call. `npm run enginestate` holds that
+  it bundles with no React, `components/`, `hooks/` or `app/`, is made in plain Node, and
+  that one re-render of the component makes a few KB (17 KB, against 801 KB when the same
+  state was `useRef`s whose arguments every render built and dropped).
 - `messages.ts` (50d-3, the owner's OK 2026-12-12, no callers until 13-native-6b-1 and 50d-5): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),

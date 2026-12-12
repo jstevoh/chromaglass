@@ -301,7 +301,35 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     engine takes `EngineIn` at the top of its frame and posts `EngineOut`; the component
     becomes a client that sends patches and reads `shot`. The handle's questions turn
     asynchronous: every caller of `kicks()`, `layerReport()`, `plateReading()` and the rest
-    awaits an answer (grep `vizRef.current?.` in `src/app/`).
+    awaits an answer (grep `vizRef.current?.` in `src/app/`). Cut into slices on 2026-12-12
+    (`src/engine/README.md`, "In a worker"), each its own PR:
+    - **50d-5a. The engine's own state made once, outside React.** **Shipped** (2026-12-12):
+      the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its
+      helpers moved verbatim to `src/engine/state.ts` `makeEngineState()` (`useRef(` → `box(`),
+      taken once with `useState(makeEngineState)` under the same names. Found on the way: a
+      `useRef`'s argument runs every render, so each render of the plate's component built a
+      192² chemistry field, two room lattices, the bubbles, beads, sound learner and some
+      twenty more and dropped them: 801 KB a render, at ten renders a second while a fader
+      rides (`RIDE_VIEW_MS`) 7.8 MB a second of garbage on the plate's thread, now 17 KB a
+      render (`npm run enginestate`). Component 149,988 → 121,828 bytes.
+    - **50d-5b** *(M)*: the boxes that mirror a prop (settings, ride, the desk's layer, liquid,
+      tool and amount, the seed, clear and drain triggers, the output, the frame) become
+      `settings`, `desk` and `command` messages applied at the top of the frame, and the
+      callbacks (`onEngineStatus`, `onManualGesture`, `onMagnetInHand`, …) `event`s; still on
+      the page, every message a call.
+    - **50d-5c** *(M)*: the effect's body becomes one engine mount (canvas, state, host): the
+      stages' makes, the device start and the run; the page's own parts (window listeners,
+      the pointer, the checks' `window` hooks, the debug report) behind the host.
+    - **50d-5d** *(L)*: the component's helpers the loop calls (palette walk, drops, gesture
+      appliers, `keepFullRef`'s and `layOptsRef`'s, `layPhase`, `layPlate`) and the handle's
+      acts move beside the stages; `Handoff` and `AudioData`'s read part move to `src/lib` so
+      `handoffRef` and `hearingRef` join the state.
+    - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
+      `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
+      the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken
+      on the real app, page against worker, and the governor's rung held over a show.
+    - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU
+      (Chrome, Electron; Safari after its Mac run), the page path kept as the fallback.
   - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into
     `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand.
   - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
