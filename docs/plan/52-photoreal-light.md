@@ -172,6 +172,55 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or
   as negative sRGB) to the finish, which already encodes for P3.
+  - **52-3b audit (2026-12-12 on `origin/main` `69264e74`, no source or check code changed —
+    blocked on upstream spectral items, owner/Claude design decisions, `mac/` freeze, real-GPU
+    judging, and Claude Code check ownership):**
+    1. *Wide-gamut sources (`18l-1`, `52-7`, `52-5`, `filmTable`, `soapFilm`):*
+       - *Thin film's interference:* `filmColour` (`src/lib/filmTable.ts:67-70, 91-106`) and
+         `evalSoftBoxRgb` (`src/lib/soapFilm.ts:680-682, 705`) clamp negative linear sRGB to `0`
+         (`lampLinear` on Airy soap film `0..1260 nm` reaches `-0.02284` unscaled and `-0.09138`
+         at `gain = 4`); `optFilmRgb` (`src/gpu/wgsl/optics.ts:115-121`) computes unclipped
+         linear sRGB (reaches `-0.01318` in sRGB, `-0.00293` in P3), but is only called by
+         `optSpecular`, not wired into the live plate yet (`52-5`, `52-7`).
+       - *Dispersion:* `src/gpu/wgsl/plateSurface.ts:272-274, 282` evaluates 3 primary bands
+         (`SURF_BANDS = vec3f(610.0, 550.0, 465.0)`), explicitly deferred to `52-7`'s 8/16-band
+         spectral integration (`opticsWgsl`'s 16-band weights `optBandRgb` reach `-0.17735` in
+         linear sRGB, not wired into the plate).
+       - *Dyes' own spectra:* `18l-1` / `52-7` / `53-19` ("Real dye spectra, after a basis
+         study") remains open (`docs/plan/18-physics-3.md:5-21`); today's dyes (`src/lib/dye.ts`)
+         and `spectralThrough` (`src/gpu/wgsl/plateLight.ts:111-125`) use 3 RGB channels or 6
+         positive-weight bands and produce no negative sRGB.
+    2. *Clamps across passes, design choices, and `mac/` (`THE SHOW`):*
+       - `src/gpu/wgsl/physicalLight.ts` clamps `< 0` in `lightIn` (`max(c, 0)`), `lightOut`
+         (`max(l, 0)`), `sceneOf` -> `physLight` (`pow(max(c, 0), 2.2)`), `toneCurve`
+         (`max(l, 0)`), `toneCurveTo` (`max(l, 0)`), `shownOf`/`shownOn` -> `physDisplay`
+         (`pow(max(l, 0), 1/2.2)`), and `p3Display` (`physLight(c)` then `physDisplay(p)` after
+         `shownOn` already clamped `< 0`). `src/gpu/wgsl/plate/shared.ts:222-249` (`saturate3` /
+         `gradeOut`), `src/gpu/wgsl/plateLight.ts` (`lightOf`/`displayOf`), `camera.ts:329-332,
+         403`, `post.ts:271, 276, 319`, `plateThinFilm.ts:204-212`, `plateFoam.ts:217-224`, and
+         `platePolar.ts:172, 179` also clamp `< 0` in sRGB.
+       - Open architectural choices: (a) carrying "a wide space (or as negative sRGB)" across
+         passes (negative sRGB cannot live in `bgra8unorm` or unsigned `2.2` display encodes; a
+         wide working space like Display P3 or Rec. 2020 changes working primaries across every
+         pass, `gradeOut`, `gradeMix`, `toneCurveTo`'s channel peak, and `pictureOut`); (b) gamut
+         mapping vs clipping when `screenGamut == 0` and whether non-HDR P3 screens
+         (`src/lib/screenRange.ts:82, 99`, `52-3e`) enable `display-p3`; (c) `scripts/opticsmsl.mjs:95-122`
+         generates `mac/Sources/ChromaGlassRay/Resources/optics.msl` from `PHYSICAL_WGSL`
+         (`toneShoulder`, `toneCurve`), so modifying `toneCurve` breaks `opticsmsl.mjs --check`
+         unless `mac/` (frozen under `THE SHOW`) is updated.
+    3. *Check ownership, regex pins, and real-GPU judging (`docs/judging.md`):*
+       - No Claude Code brief or red check for `52-3b` exists on `main` (`scripts/hdrscreen.mjs`
+         tests only non-negative sRGB).
+       - `scripts/linearlight.mjs:153-155` regex-pins `lightIn`, `physLight`, and `physDisplay`
+         in `src/gpu/wgsl/physicalLight.ts` to their exact `max(..., vec3f(0.0))` text.
+       - `scripts/hdr.mjs:444-454` regex-pins `pictureOut(sceneOf(outColor), ...)`, `gradeOut`
+         (`saturate3`), `glint`/`focus` `lightIn`/`lightOut`, `camera` `physDisplay`, and `post`
+         `physDisplay`/`physLight`.
+       - `scripts/filmtable.mjs:63-80, 142` pins `filmColour` to `FILM_PY` `0..255` sRGB hex and
+         `plateWgsl` to `filmTableWgsl()`, and `scripts/soapfilm.mjs` pins `soapFilmRgb` to `0..1`
+         sRGB.
+       - Real-GPU eyes (`docs/judging.md`) on a Display P3 / XDR panel are required (headless
+         Chromium reports `dynamic-range: high false, color-gamut: p3 false`).
 - **52-3c. The stock and the camera toward the top**: after a film stock (its own shoulder
   meets white) and under a Classic camera finishing itself, an HDR screen shows the SDR
   picture. Give the stock's shoulder the screen's top, and route a Classic camera's frame
