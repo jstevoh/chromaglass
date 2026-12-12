@@ -328,6 +328,31 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
   shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
   fringe reads 30 to 40% of Cauchy's; on the lamp's white ground 98%.
+  - **52-4b audit (2026-12-12 on `origin/main` `59fbe1bc`, no source or check code changed —
+    blocked at 40m Mac deploy-queue cap before baseline/branch GPU checks could run):**
+    1. *Current state on `origin/main` (`59fbe1bc`):* `src/gpu/wgsl/plate/layer1.ts:17,23`
+       calls `backRay(fuv1)` and `backFluid(fuv1, ...)` (`src/gpu/wgsl/plateSurface.ts:390-428`),
+       which decodes `layer1` per band (`fuv1 + surfRay.xy * k[i]` when `spread >= 0.1 * px`),
+       while `layer1.ts` still evaluates `granulation` (`:46`), `near1 = bicubicSigned(derived1, fuv1)`
+       (`:54`), `surfaceNormal(1, fuv1, normal1)` (`:63`), `wallLight1(fuv1)` (`:69` ->
+       `defocusShadow(derived1, uv)` in `src/gpu/wgsl/caustic.ts:504-508`), `boundaryContrast`
+       `edge1` (`:73-76`), `meniscus` (`:88`), and `backRingLight(near1, normal1)` (`:149`,
+       `src/gpu/wgsl/plateDarkField.ts:149-152`) only at the green ray `fuv1`; `useBlur`
+       (`:38-41`) shapes `max(a)` rather than each band's coverage, and `reliefOf(fluid1.rgb,
+       tint1, alpha1)` (`:143`) collapses any per-band edge/shadowgraph ratio to one scalar on
+       `lampGround`.
+    2. *Check constraints & coverage:* `scripts/surface.mjs:172,282-307` (`(f)`) tests dispersion
+       only with `lampGround: 1`, `projectorFocus: 0.5`, and `darkField: 0` (no check covers the
+       black-ground fringe, per-band `wallLight1`, or per-band `backRingLight`; check owed to
+       Claude Code). Any `layer1.ts` refactor must also keep `scripts/backfoam.mjs:102`'s
+       exact `backRingLight(near1, normal1) * filt1` block and `scripts/lampcontrol.mjs:102-106`'s
+       `U.lampGround` structure intact.
+    3. *40-minute Mac deploy-queue cap:* `npm run surface` under `maclock` waited 2,415.4 s
+       (~40.25 min) behind consecutive deploy shards on `owner-mac` (`49029470811` `show`,
+       `49032504974` `fifth`, `49034747282` `open`) and was stopped at the 40-minute mark
+       (`feed-COMMON.txt`). Because `CLAUDE.md` requires running the lab/harness locally before
+       pushing any change the plate draws (`shards.pr` runs only `logic`/`sound`/`sound2`), no
+       untested WGSL change was pushed.
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
