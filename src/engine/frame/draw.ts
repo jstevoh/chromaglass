@@ -466,6 +466,30 @@ export function makeDraw(
         gpu.probe.arm(s.screenGamut, s.screenTop);
         riders.push(gpu.probe);
       }
+      // NDI® Out rides in the same frame encoder & submit while active (saves
+      // a second command buffer submit per frame and starts mapAsync immediately).
+      if (!isDraftRef.current && ndiWanted() && gpu.stage) {
+        if (gpu.ndiGrab && gpu.ndiGrab.device !== s.device) { gpu.ndiGrab.dispose(); gpu.ndiGrab = null; }
+        const grab = gpu.ndiGrab ??= new WebGPUPadGrab(s.device, { label: 'ndi frame', slots: NDI_GPU_IN_FLIGHT });
+        const stage = gpu.stage;
+        let start: (() => Promise<{ pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null>) | null = null;
+        let resolveRead: ((v: { pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null) => void) | null = null;
+        riders.push({
+          after(encoder, target) {
+            grabNdiFrame((w, h) => {
+              const fn = grab.encode(encoder, target, w, h, true, true);
+              if (!fn) return null;
+              start = fn;
+              return new Promise((r) => { resolveRead = r; });
+            }, canvas, stage.painted);
+          },
+          submitted() {
+            const fn = start, res = resolveRead;
+            start = null; resolveRead = null;
+            if (fn && res) void fn().then(res, () => res(null));
+          },
+        });
+      }
     }
     const frame = gpu.stage?.frame();
     if (riders) riders.length = 0;
@@ -482,17 +506,9 @@ export function makeDraw(
       grabPadPicture((w, h) => grab.grab(frame, w, h), frame.width, frame.height);
     }
 
-    // ── What NDI® Out sends ──────────────────────────────
-    // The same frame, read the same way, while the Mac app's NDI is on
-    // (PLAN 13.3-9): the canvas's VideoFrame read held the frame task for
-    // the whole readback (lib/ndiOut.ts says what it cost).
-    if (frame && !isDraftRef.current && ndiWanted()) {
-      if (gpu.ndiGrab && gpu.ndiGrab.device !== s.device) { gpu.ndiGrab.dispose(); gpu.ndiGrab = null; }
-      const grab = gpu.ndiGrab ??= new WebGPUPadGrab(s.device, { label: 'ndi frame', slots: NDI_GPU_IN_FLIGHT });
-      grabNdiFrame((w, h) => grab.grab(frame, w, h), canvas, s.painted);
-    } else if (gpu.ndiGrab && !ndiWanted()) {
-      // NDI off: its stages (up to 33 MB at 1080p) go now, not at the
-      // visualizer's teardown (engine/gpuState.ts releaseGrabs).
+    // NDI off: its stages (up to 66 MB at 1080p) go now, not at the
+    // visualizer's teardown (engine/gpuState.ts releaseGrabs).
+    if (gpu.ndiGrab && !ndiWanted()) {
       gpu.ndiGrab.dispose();
       gpu.ndiGrab = null;
     }

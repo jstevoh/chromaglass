@@ -391,3 +391,21 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   branch, on the component and on the loop's source: the loop's counts are unchanged except
   where the new module's own names add matches (`panel`'s two trigger lines read the loop
   and still match once).
+- ~~**50c-7d-4b. Found along the way: the clocks make about 1.8 KB a frame on their own.**~~
+  **Shipped** 2026-12-12 (`eargc` check line owed as 50c-7d-4d). `makeTick` calls
+  `clockIsFixed()`, not `fixedClock()`, so no `fixedClock()` copy ran; the 1.8 KB/frame
+  came from `Modulators.step` (~950–1,019 B/frame: `for..of` iterators on `LFO_BARS`,
+  `ONSET_NAMES`, `LFO_IDS`, `ENVELOPE_IDS` and string-keyed `Record` reads),
+  `HitSource.update` + `HarmonyEar` + `chroma` (~708 B/frame: `DRUMS` iterators,
+  `noteHeard` object, `Float64` boxing in `v`/`HarmonyEar`, `${hzPerBin}/${n}` string
+  keys in `chromaRange`/`ChromaEar`/`HarmonyEar`, `addBin` closure in
+  `chordChromaFromDb`), `tempoMultiplier` (~128 B/frame: `[lo, hi]` destructuring),
+  `Phrasing.step` (~112 B/frame: fresh `Phrase`), `MelodyWalk.update` (~96 B/frame: fresh
+  `[]` and `armed` / `beside`), `approachPace` (~56 B/frame: fresh `PaceSample` when
+  unchanged), `Cadence.hear` (~26–56 B/frame: `subarray().set().sort()`), and `tick.ts`
+  `for..of` iterators. Fixed across all ten modules (`Modulators` flat `Float64Array`/`Uint8Array`
+  and indexed loops, `HitSource`/`HarmonyEar` `Float64Array` stores and scalar cache keys,
+  module-level `addChordBin`, `EMPTY_DROPS`, reused `Phrase`, `approachPace` returning
+  `prev` when steady, insertion sort in `Cadence.hear`). Steady-state `makeTick` dropped
+  1,803.2 → 487.3 B/frame (render) and 1,917.9 → 591.7 B/frame (live), with 0 parity
+  diffs against `origin/main` across 20,720 test steps/frames.

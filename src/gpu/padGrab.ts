@@ -78,14 +78,23 @@ struct V { @builtin(position) pos: vec4f };
 }
 `;
 
-/** One picture being read: its texture, its buffer, and whether it is out. */
-interface Slot { tex: GPUTexture; buf: GPUBuffer; w: number; h: number; row: number; busy: boolean }
+/** One picture being read: its texture (lazy when direct copy skips it), its buffer, and whether it is out. */
+interface Slot { tex: GPUTexture | null; buf: GPUBuffer; w: number; h: number; row: number; busy: boolean }
+
+function directFormat(frame: GPUTexture, w: number, h: number): 'RGBX' | 'BGRX' | null {
+  if (frame.width !== w || frame.height !== h) return null;
+  if ((frame.usage & GPUTextureUsage.COPY_SRC) === 0) return null;
+  if (frame.format === 'rgba8unorm') return 'RGBX';
+  if (frame.format === 'bgra8unorm') return 'BGRX';
+  return null;
+}
 
 export class WebGPUPadGrab {
   private readonly disposer = new Disposer();
   private readonly pipelines: PipelineCache;
   private readonly sampler: GPUSampler;
   private readonly slots: Slot[] = [];
+  private scratch: Uint8ClampedArray | null = null;
   private disposed = false;
 
   private readonly label: string;
@@ -99,14 +108,39 @@ export class WebGPUPadGrab {
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   }
 
+  private readSlot<F extends 'RGBX' | 'BGRX'>(slot: Slot, w: number, h: number, format: F, reuse: boolean): Promise<{ pixels: Uint8ClampedArray; format: F } | null> {
+    return slot.buf.mapAsync(GPUMapMode.READ).then(() => {
+      try {
+        const mapped = new Uint8Array(slot.buf.getMappedRange());
+        const need = w * h * 4;
+        const out = reuse
+          ? (this.scratch && this.scratch.length === need ? this.scratch : (this.scratch = new Uint8ClampedArray(need)))
+          : new Uint8ClampedArray(need);
+        if (slot.row === w * 4) out.set(mapped.subarray(0, need));
+        else for (let y = 0; y < h; y++) out.set(mapped.subarray(y * slot.row, y * slot.row + w * 4), y * w * 4);
+        return { pixels: out, format };
+      } finally {
+        try { slot.buf.unmap(); } catch { /* destroyed under it */ }
+        slot.busy = false;
+      }
+    }, () => { slot.busy = false; return null; });
+  }
+
   /**
-   * Shrink `frame` to `w` by `h` and read it back: RGBA rows from the top,
-   * packed, or null when it cannot (every slot out, or the device gone). The
-   * pass and the copy are queued now, behind the frame; the promise settles
-   * when the GPU has done them.
+   * Encode the frame read onto `encoder` (for example inside `WebGPUStage`'s
+   * `FrameRider.after`, saving a second `queue.submit` per frame). Returns a
+   * starter thunk to call right after `queue.submit`, or null if no slot/pipeline.
    */
-  grab(frame: GPUTexture, w: number, h: number): Promise<Uint8ClampedArray | null> | null {
+  encode(encoder: GPUCommandEncoder, frame: GPUTexture, w: number, h: number, allowBgrx = false, reuse = false): (() => Promise<{ pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null>) | null {
     if (this.disposed) return null;
+    const direct = directFormat(frame, w, h);
+    if (direct && (direct === 'RGBX' || allowBgrx)) {
+      const slot = this.slot(w, h, false);
+      if (!slot) return null;
+      encoder.copyTextureToBuffer({ texture: frame }, { buffer: slot.buf, bytesPerRow: slot.row }, [w, h]);
+      slot.busy = true;
+      return () => this.readSlot(slot, w, h, direct, reuse);
+    }
     // The pipeline is per size: the picture's size is a constant in the
     // shader, which keeps the pass to a vertex and a fragment stage and no
     // uniform to write. A pad asks for one width all night.
@@ -122,9 +156,8 @@ export class WebGPUPadGrab {
       };
     });
     if (!pipeline) return null;
-    const slot = this.slot(w, h);
-    if (!slot) return null;
-    const encoder = this.device.createCommandEncoder({ label: this.label });
+    const slot = this.slot(w, h, true);
+    if (!slot || !slot.tex) return null;
     const pass = encoder.beginRenderPass({
       label: this.label,
       colorAttachments: [{ view: slot.tex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
@@ -134,19 +167,23 @@ export class WebGPUPadGrab {
     pass.draw(3);
     pass.end();
     encoder.copyTextureToBuffer({ texture: slot.tex }, { buffer: slot.buf, bytesPerRow: slot.row }, [w, h]);
-    this.device.queue.submit([encoder.finish()]);
     slot.busy = true;
-    return slot.buf.mapAsync(GPUMapMode.READ).then(() => {
-      try {
-        const mapped = new Uint8Array(slot.buf.getMappedRange());
-        const out = new Uint8ClampedArray(w * h * 4);
-        for (let y = 0; y < h; y++) out.set(mapped.subarray(y * slot.row, y * slot.row + w * 4), y * w * 4);
-        return out;
-      } finally {
-        try { slot.buf.unmap(); } catch { /* destroyed under it */ }
-        slot.busy = false;
-      }
-    }, () => { slot.busy = false; return null; });
+    return () => this.readSlot(slot, w, h, 'RGBX', reuse);
+  }
+
+  /**
+   * Shrink `frame` to `w` by `h` and read it back: RGBA rows from the top,
+   * packed, or null when it cannot (every slot out, or the device gone). The
+   * pass and the copy are queued now, behind the frame; the promise settles
+   * when the GPU has done them.
+   */
+  grab(frame: GPUTexture, w: number, h: number): Promise<Uint8ClampedArray | null> | null {
+    if (this.disposed) return null;
+    const encoder = this.device.createCommandEncoder({ label: this.label });
+    const start = this.encode(encoder, frame, w, h, false, false);
+    if (!start) return null;
+    this.device.queue.submit([encoder.finish()]);
+    return start().then((r) => r?.pixels ?? null);
   }
 
   /**
@@ -157,23 +194,27 @@ export class WebGPUPadGrab {
    * at three it was the slots as much as the sender that held the pad to 6
    * pictures a second. Each is about 1.4 MB at the widest picture.
    */
-  private slot(w: number, h: number): Slot | null {
+  private slot(w: number, h: number, needTex = true): Slot | null {
+    const makeTex = () => this.device.createTexture({
+      label: this.label, size: [w, h], format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    });
     const free = this.slots.find(s => !s.busy && s.w === w && s.h === h);
-    if (free) return free;
+    if (free) {
+      if (needTex && !free.tex) free.tex = makeTex();
+      return free;
+    }
     // A slot of another size, free: the pad's frame changed shape. Let it go.
     const stale = this.slots.findIndex(s => !s.busy && (s.w !== w || s.h !== h));
     if (stale >= 0) {
       const [s] = this.slots.splice(stale, 1);
-      s.tex.destroy();
+      s.tex?.destroy();
       s.buf.destroy();
     }
     if (this.slots.length >= this.most) return null;
     const row = Math.ceil((w * 4) / 256) * 256;
     const s: Slot = {
-      tex: this.device.createTexture({
-        label: this.label, size: [w, h], format: 'rgba8unorm',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-      }),
+      tex: needTex ? makeTex() : null,
       buf: this.device.createBuffer({ label: this.label, size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
       w, h, row, busy: false,
     };
@@ -184,7 +225,7 @@ export class WebGPUPadGrab {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const s of this.slots) { try { s.tex.destroy(); s.buf.destroy(); } catch { /* gone with the device */ } }
+    for (const s of this.slots) { try { s.tex?.destroy(); s.buf.destroy(); } catch { /* gone with the device */ } }
     this.slots.length = 0;
     this.disposer.dispose();
   }
