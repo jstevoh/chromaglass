@@ -114,6 +114,18 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50c-7d-3c. The back-look half of 50c-7d-3a has no line.** A plate with its own look
         (§16a, a landed `BackLook`) was measured once by hand (346 → 96 B a frame); an `eargc`
         line needs a `BackLook` landed on plate 1 inside the fold's refs. (S)
+        *Audit (2026-12-11 on `origin/main` `305d3d58`):* PR `#1460` already shipped the source
+        path (`PictureFold.rideLayer` in `src/lib/bayNumbers.ts` called from `PatchBay.fold` in
+        `src/lib/sceneMap.ts`, fed by `backLookRef.current.base(...)` in `src/engine/frame/fold.ts`),
+        while `scripts/eargc.mjs` (`25/25 checks passed`) covers only `50c-7d-1`, `50c-7d-3`, and
+        `50c-7d-3a` (`aim = 1`, `backLookRef` un-sent). A scratch `GCProfiler` check on `305d3d58`
+        with `BackLook` landed on plate 1 (`poster-1969` with `oilTension: 0.4`) measured `102 B` a
+        frame (`0` collections) with exact 600/600 `oilTension` and `turbulenceScale` parity on
+        both `patch.layer(1)` and `patch.global` (note: raw `poster-1969` in `src/presets.ts` omits
+        optional `oilTension`, so when testing a `BackLook` override vs `classic` both a look that
+        sets `oilTension` — or `oilTension` included on the test look — and `classic`'s `global`
+        must be checked). Blocked for Antigravity because adding a check line to `scripts/eargc.mjs`
+        belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **50c-7d-3b. Found along the way: eargc's fold line measured a cord that did nothing.**
       Its sounds carried an empty reading, so Classic's tonal-mids cord read no number and
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full
@@ -135,7 +147,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     guards, has no open PR. The worker is the last move, not the next one.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
-  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on.
+  - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)
+  - **50e-3:** *(found measuring `50e-2`)* `leanDisplayWgsl` currently rewrites disabled gate tests to `false` while keeping all `371.5–371.7 KB` of `plateWgsl(DISPLAY_MAIN)` (`372.2 KB` whole) in the WGSL module source; stripping dead gated branches and unreferenced pass/module blocks for disabled gates can cut parsed WGSL bytes per lean variant further.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the

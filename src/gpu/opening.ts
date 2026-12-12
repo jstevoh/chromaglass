@@ -34,6 +34,8 @@ import { DISH_GAP_FIELD_METRES, carrierViscosity, dishFollow, dragSeconds, liqui
 import { magnetDepth, magnetRadiusAt } from '../lib/magnetSize';
 import { SPIKE_ONSET, fieldOnAxis } from './wgsl/spikes';
 import { glintWanted } from '../lib/glint';
+import { focusDraws } from '../lib/projectorFocus';
+import { physicalLight } from '../lib/lightModel';
 
 /**
  * `?lean=0` opens on the whole display, as before `displayLean.ts`: the
@@ -174,17 +176,24 @@ export interface Opening {
   /** The water's glow (PLAN 48c, gpu/glow.ts): its one pipeline ahead when the look opens glowing, behind the show otherwise. */
   glow: boolean;
   /**
-   * Glitter or the side lamp up (the lens pass, PLAN 47e, gpu/glint.ts): the
-   * lens pass's display is built lean too, behind the show. Added with PLAN
-   * 19ak-26b: the owner's saved looks Mushy Mushy and Soapy Mess shipped with
-   * Glitter at 0.87 (34b-7, #1010), the first looks to open with the lens
-   * pass, and its scene's display was only ever the whole one, so `npm run
-   * leandisplay` found them drawn whole. The lens pass stays behind the show
-   * (a look's glitter arrives a few seconds in, never a held frame); the lean
-   * display under it is a third of the whole one's compile on a CPU-bound
-   * compiler, so the glitter arrives that much sooner.
+   * Glitter, Side Light or Satellites up (the lens pass, PLAN 47e, 47b-8,
+   * gpu/glint.ts): the lens pass's display is built lean too, first behind the
+   * show. Added with PLAN 19ak-26b (Mushy Mushy, Soapy Mess) and extended to
+   * Satellites (Foam Light) in PLAN 50e-2: the lens pass stays behind the show
+   * (a look's glitter arrives a few seconds in, never a held frame), and
+   * queuing its lean display ahead of the other behind-the-show variants lets
+   * it come up without waiting behind unused whole compiles.
    */
   lens: boolean;
+  /**
+   * A projector soft at opening (PLAN 51b, gpu/focus.ts): only then is the
+   * focus pass's lean display built behind the show (PLAN 50e-2). Looks that
+   * open sharp skip that compile and fall back to the whole focus display if
+   * focus is softened mid-show.
+   */
+  focus: boolean;
+  /** Physical light path at opening (PLAN 52-2): a camera opening draws into `picture` instead of `format`. */
+  physical: boolean;
   /**
    * The display's effects this look can reach (`displayLean.ts`): the
    * opening compiles a display with only these, and the whole one behind it.
@@ -289,7 +298,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     faraday: (s.faradayHz ?? 0) > 0,
     glow: (s.glow ?? 0) > 0.001,
-    lens: glintWanted(s.glitter ?? 0, s.sideLight ?? 0),
+    lens: glintWanted(s.glitter ?? 0, s.sideLight ?? 0, s.satellites ?? 0),
+    focus: focusDraws(s) && (Math.abs(s.projFocusA ?? 0) > 0 || ((s.twoProjectors ?? 0) > 0.5 && Math.abs(s.projFocusB ?? 0) > 0)),
+    physical: physicalLight(s),
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,

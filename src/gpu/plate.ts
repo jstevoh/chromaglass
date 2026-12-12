@@ -41,6 +41,7 @@ import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
 import { type FoamHold, holdFoamSurface } from './foamSurface';
 import { FOAM_BORDER_MAX } from './wgsl/foamSurface';
+import { sceneFormat } from '../lib/lightModel';
 
 /** What a layer needs on the way from the solver to the screen. */
 interface LayerTargets {
@@ -248,27 +249,19 @@ function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: b
 }
 
 /**
- * The lean display a device opened with, into the canvas's format: the
- * gates it keeps, its name, and how the whole one is come by: `behind`, the
- * app's opening, which builds it behind the show; `asked`, the lab, which
- * builds it on the draw that wants it; `forced`, a harness's control only,
- * which draws lean whatever the draw wants (`npm run leandisplay`).
+ * The lean display a device opened with: the gates it keeps and how the whole
+ * one is come by: `behind`, the app's opening, which builds it behind the show;
+ * `asked`, the lab, which builds it on the draw that wants it; `forced`, a
+ * harness's control only, which draws lean whatever the draw wants (`npm run leandisplay`).
  */
 type LeanMode = 'behind' | 'asked' | 'forced';
-interface Lean { format: GPUTextureFormat; mask: number; name: string; recipe: RenderRecipe; mode: LeanMode; wholeName: string }
+interface Lean { mask: number; mode: LeanMode }
 const leans = new WeakMap<GPUDevice, Lean>();
 
-/** Which lean display the canvas draws with on this device (`WebGPUPlate.prepare` sets it; the lab sets its own). Null: always whole. */
-export function setLeanDisplay(device: GPUDevice, format: GPUTextureFormat, mask: number | null, mode: LeanMode = 'asked'): void {
+/** Which lean display this device draws with (`WebGPUPlate.prepare` sets it; the lab sets its own). Null: always whole. */
+export function setLeanDisplay(device: GPUDevice, _format: GPUTextureFormat, mask: number | null, mode: LeanMode = 'asked'): void {
   if (mask === null || (mask === WHOLE_DISPLAY && mode !== 'forced')) { leans.delete(device); return; }
-  leans.set(device, {
-    format,
-    mask,
-    name: displayName(format, false, false, mask),
-    recipe: displayRecipe(device, format, false, false, mask),
-    mode,
-    wholeName: displayName(format, false, false),
-  });
+  leans.set(device, { mask, mode });
 }
 
 /** The display the plate last drew with, by name, for a harness (`npm run leandisplay`). */
@@ -421,27 +414,28 @@ export class WebGPUPlate {
 
   static prepare(device: GPUDevice, format: GPUTextureFormat, picture: GPUTextureFormat, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'plate');
-    /*
-      A look that opens through the camera or the film stock draws its
-      display flipped into their picture (below), never onto the canvas, so
-      its opening waits for no canvas display: the whole one is built behind
-      the show, for when they are turned off. Its lean one would be a compile
-      nothing draws with (Home Movie and Song Groove waited for theirs, and
-      `npm run startup` named it: waited for and asked for by none).
-    */
-    const direct = !open.camera && !open.stock;
-    setLeanDisplay(device, format, direct ? open.display : null, 'behind');
-    return [
-      // The display first: the opening asks for render pipelines first and
-      // in this order, and it is the longest compile of the show's opening
-      // (`gpu/prepare.ts`). Lean, compiled for what the opening look draws
-      // (`displayLean.ts`: a third of the compile on a CPU-bound compiler),
-      // and the whole one first behind the show for when a look reaches past it.
-      ...(!direct ? [cache.renderPrep(displayName(format, false), displayRecipe(device, format, false), true)]
-        : open.display === WHOLE_DISPLAY ? [cache.renderPrep(displayName(format, false), displayRecipe(device, format, false))] : [
-          cache.renderPrep(displayName(format, false, false, open.display), displayRecipe(device, format, false, false, open.display)),
-          cache.renderPrep(displayName(format, false), displayRecipe(device, format, false), true),
-        ]),
+    setLeanDisplay(device, format, open.display, 'behind');
+    const seen = new Set<string>();
+    const out: Prep[] = [];
+    const push = (...items: Prep[]) => {
+      for (const item of items) {
+        if (seen.has(item.key)) continue;
+        seen.add(item.key);
+        out.push(item);
+      }
+    };
+    const pushDisplay = (f: GPUTextureFormat, toTexture: boolean, aux: boolean, mask: number, share: boolean, later: boolean) => {
+      push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
+    };
+    const camFormat = sceneFormat(open.physical, open.camera, format, picture);
+    const targetFormat = open.camera ? camFormat : open.stock ? picture : format;
+    const targetTex = open.camera || open.stock;
+    const targetAux = open.camera;
+    // The display first: lean for whatever target the opening look draws
+    // (direct canvas, film stock, or camera), and the whole variant plus
+    // fallback variants for other looks/controls behind the show (PLAN 50e-2).
+    pushDisplay(targetFormat, targetTex, targetAux, open.display, false, false);
+    push(
       cache.computePrep('packVel', PACK_KERNELS.packVel),
       cache.computePrep('packOil', PACK_KERNELS.packOil, !open.oilBodies),
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
@@ -449,33 +443,28 @@ export class WebGPUPlate {
       ...PlateSurface.prepare(cache),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
-      // The lens pass (glitter, the side lamp; PLAN 47e): behind the show,
-      // even for the looks that open with it (Mushy Mushy, Soapy Mess): their
-      // glitter arrives a few seconds in rather than the opening waiting for it.
-      ...PlateGlint.prepare(cache, device, format, picture),
-      // And the display it draws under, flipped into its half-float picture (unless that is `format`, built below).
-      // The lens pass reads the aux, so this one keeps its second target (H2c-6).
-      ...(format === GLINT_SCENE_FORMAT ? []
-        : [cache.renderPrep(lensSceneName(), displayRecipe(device, GLINT_SCENE_FORMAT, true, true), true)]),
-      // Lean too, for a look that opens with the lens up, first behind the
-      // show: a third of the whole one's compile, so its glitter comes sooner.
-      ...(direct && open.lens && open.display !== WHOLE_DISPLAY
-        ? [cache.renderPrep(lensSceneName(open.display), displayRecipe(device, GLINT_SCENE_FORMAT, true, true, open.display), true)] : []),
-      // Each projector's focus (PLAN 51b) and its displays, whole and lean: behind the show.
-      ...PlateFocus.prepare(cache, device, format, picture),
-      ...prepareTankDraw(cache, device, format, picture),
-      cache.renderPrep(focusName(), displayRecipe(device, FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true), true),
-      ...(direct && open.display !== WHOLE_DISPLAY
-        ? [cache.renderPrep(focusName(open.display), displayRecipe(device, FOCUS_SCENE_FORMAT, true, true, open.display, true), true)] : []),
-      // Into a texture rather than the canvas: the film stock's picture (and
-      // the projector's) with one target, the camera's with two (H2c-6: the
-      // camera pass alone reads the second, so the opening builds the variant
-      // its first frame draws and leaves the other for later).
-      ...[...new Set([format, picture])].map((f) => cache.renderPrep(displayName(f, true, false), displayRecipe(device, f, true, false),
-        !(f === picture && open.stock && !open.camera))),
-      cache.renderPrep(displayName(format, true, true), displayRecipe(device, format, true, true), !open.camera),
-      ...[...new Set([format, picture])].map((f) => cache.renderPrep(blitName(f), blitRecipe(device, f), true)),
-    ];
+    );
+    // Passes active on the opening look (lens / focus) queue their lean scene
+    // display and pass pipelines first behind the show before unused whole variants.
+    if (open.lens) {
+      if (open.display !== WHOLE_DISPLAY) pushDisplay(GLINT_SCENE_FORMAT, true, true, open.display, false, true);
+      push(...PlateGlint.prepare(cache, device, format, picture));
+    }
+    if (open.focus) {
+      if (open.display !== WHOLE_DISPLAY) pushDisplay(FOCUS_SCENE_FORMAT, true, true, open.display, true, true);
+      push(...PlateFocus.prepare(cache, device, format, picture));
+    }
+    if (open.display !== WHOLE_DISPLAY) pushDisplay(targetFormat, targetTex, targetAux, WHOLE_DISPLAY, false, true);
+    pushDisplay(format, false, false, WHOLE_DISPLAY, false, true);
+    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, WHOLE_DISPLAY, false, true);
+    pushDisplay(FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true, true);
+    for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, WHOLE_DISPLAY, false, true);
+    pushDisplay(format, true, true, WHOLE_DISPLAY, false, true);
+    if (!open.lens) push(...PlateGlint.prepare(cache, device, format, picture));
+    if (!open.focus) push(...PlateFocus.prepare(cache, device, format, picture));
+    push(...prepareTankDraw(cache, device, format, picture));
+    for (const f of [...new Set([format, picture])]) push(cache.renderPrep(blitName(f), blitRecipe(device, f), true));
+    return out;
   }
 
   constructor(private readonly device: GPUDevice, readonly format: GPUTextureFormat) {
@@ -1306,10 +1295,10 @@ export class WebGPUPlate {
    */
   private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean): GPURenderPipeline | null {
     const lean = leans.get(this.device);
-    const behind = lean?.mode === 'behind';
+    const behind = this.pipelines.isBehind || lean?.mode === 'behind';
     const get = (mask: number) => {
       const name = nameOf(mask);
-      const pipe = behind && !this.pipelines.hasRender(name, true) ? null
+      const pipe = behind && !this.pipelines.hasRender(name, mask === WHOLE_DISPLAY) ? null
         : this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, mask, share));
       if (pipe) lastDisplay = name;
       return pipe;
@@ -1320,19 +1309,28 @@ export class WebGPUPlate {
 
   /**
    * Which display draws this one (`displayLean.ts`): the lean one while it
-   * draws this draw's uniforms exactly, else the whole one. While the whole
-   * one builds behind the show the lean one goes on (an effect past the
-   * opening shows a few seconds late, not a compile on the frame), and the
-   * whole one is asked for, so `npm run startup` sees a look reach past it.
+   * draws this draw's uniforms exactly, else the whole one. In `behind` mode
+   * only a prepared lean variant is chosen; while the whole one builds behind
+   * the show the lean one goes on (an effect past the opening shows a few
+   * seconds late, not a compile on the frame), and the whole one is asked for
+   * so `npm run startup` sees a look reach past it.
    */
   private displayNameFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): { name: string; recipe: RenderRecipe } {
-    const lean = !toTexture && !aux ? leans.get(this.device) : undefined;
-    if (!lean || lean.format !== format) return { name: displayName(format, toTexture, aux), recipe: displayRecipe(this.device, format, toTexture, aux) };
-    if (lean.mode === 'forced' || leanCovers(lean.mask, displayNeeds(bytes))
-      || (lean.mode === 'behind' && !this.pipelines.hasRender(lean.wholeName, true) && this.pipelines.hasRender(lean.name))) {
-      return { name: lean.name, recipe: lean.recipe };
+    const lean = leans.get(this.device);
+    const wholeName = displayName(format, toTexture, aux);
+    if (!lean) return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
+    const leanName = displayName(format, toTexture, aux, lean.mask);
+    if (lean.mode === 'behind') {
+      const hasLean = lean.mask !== WHOLE_DISPLAY && this.pipelines.hasRender(leanName);
+      if (hasLean && (leanCovers(lean.mask, displayNeeds(bytes)) || !this.pipelines.hasRender(wholeName, true))) {
+        return { name: leanName, recipe: displayRecipe(this.device, format, toTexture, aux, lean.mask) };
+      }
+      return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
     }
-    return { name: lean.wholeName, recipe: displayRecipe(this.device, format, false, false) };
+    if (lean.mode === 'forced' || (lean.mask !== WHOLE_DISPLAY && leanCovers(lean.mask, displayNeeds(bytes)))) {
+      return { name: leanName, recipe: displayRecipe(this.device, format, toTexture, aux, lean.mask) };
+    }
+    return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
   }
 
   private displayFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): GPURenderPipeline | null {

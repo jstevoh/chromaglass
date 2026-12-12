@@ -198,6 +198,17 @@ is in the project's files).
   against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
   should push nothing; Classic is back at 0.25 until both are found, and the fix runs
   heldpress at 0.4 flat as well.
+  *Found 2026-12-11 (review of #1459, CHANGES):* on Classic's glass at a 0.6 dome and
+  platePressure 0.25 (main + 38w-19a, SwiftShader) the far plate reads 8.41e-4, and in the held
+  window the squeeze source `12μ ḣ/h³` is non-zero on exactly two cells of the 256² squeeze grid,
+  both on the press's rim (gaps 0.018 and 0.020, half the rest), each closing at a constant
+  −0.047 a second after 240 held steps, while the film under the press sits on the floor at rate
+  0. A film under Stefan's law slows as it thins, so those two cells are the fault. Opening the
+  squeeze solve's wall (p = 0 at the edge instead of Neumann) changed nothing (8.38e-4).
+  #1459's fix, mobility weighted by `h/rest·cover`, was turned down: it makes every domed look's
+  film flow as if flat, though `−(h²/12μ)∇p` with the real gap, and the vorticity
+  `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
+  and keeps `h²`.
   - **38w-19b. Found along the way (38w-19a): `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`
     has the same subnormal `quantizeToF16` assumption.** `nearestHalf` (`heatPack`) calls
     `quantizeToF16(t)` and `max(abs(r), 6.1e-5)` without a `|t| < 6.103515625e-5` branch,
@@ -242,6 +253,14 @@ is in the project's files).
   THREAD_CELLS). Still open: Classic under a hand in the app at 512² judged (judging 151, skipped 2026-11-29, 54h-2), and
   the band's width against the strain rate, which a press thins into threads only once 38w-28
   gives the water its shear.
+  - *Band-width vs strain-rate audit on `origin/main` (`76966d5b`, Metal GPU, 2026-12-11; no source or check code changed — remaining interface-sharpening paths sit in `53-3h`, `53-3i-1`, `53-16a`, and `53-16` pending Claude Code check updates and real-GPU look review):*
+    1. *Existing thread-beading checks green on `origin/main` (`76966d5b`, Metal):* `npm run beads` (`5/5 checks passed`: `13` bodies, width `3.51 ± 83%`, `5.6` widths/bead; ribbon `1` body, `8.51 ± 11%`) and `npm run pinch` (`6/6 checks passed`: cutoff `kr = 1.16`, `4.89` widths/bead across four threads).
+    2. *Classic `512² @ 60 Hz` (`seed=1`, `mixCHPlan` = `6` substeps, `M·dt/s = 3.84 s⁻¹`):*
+       - Rest edge (`t = 0.0 s`): coarea width `N_band / (0.8 · Σ|∇c|) = 2.25` cells, `1/|∇c|` (`0.35 <= c <= 0.65`) `p50 = 1.79` (`p90 = 1.99`) cells, `ifaceShare` (`0.1 < c < 0.9` over `c > 0.05`) `= 0.199`, `haze(0.01..0.1) = 0.15%`, `151` bodies (`37` thin).
+       - Still plate (`beatSqueeze = 0, plateRock = 0, filmHold = 0.8`, `t = 0.2..2.0 s`): `filmHold` + capillary rounding drive interface `|∇u|` to `p50 = 16.2–71.4 s⁻¹`, `p95 = 256–574 s⁻¹`, `max = 1504–2503 s⁻¹` (`carry = 7–9`, `c = 2.46–3.55`), widening coarea width to `3.46–3.64` cells (`1/|∇c| p50 = 2.38–2.43`, `p90 = 4.54–4.81`), `ifaceShare = 0.302–0.329`, `haze = 0.87–1.18%`. With `filmHold = 0` still (`t = 2.0 s`): `|∇u|` drops (`p50 = 8.4 s⁻¹`, `p95 = 141.5 s⁻¹`), `ifaceShare = 0.251`, `bodies = 151 → 120`.
+       - Shipped hand (`38w-28`: `beatSqueeze = 1, plateRock = 0.3, kickGlass = true, filmHold = 0.8`, `t = 0.2..6.0 s`): interface `|∇u|` reaches `p50 = 51.1–89.2 s⁻¹` (`158.5 s⁻¹` on kick 1), `p95 = 344–705 s⁻¹`, `p99 = 609–1132 s⁻¹`, `max = 2126–3126 s⁻¹` (**`13×–23×`** `mixCHPlan`'s `3.84 s⁻¹` at the median, `90×–180×` at `p95`), widening coarea width to `4.02–4.40` cells (`1/|∇c| p50 = 2.74–3.14`, `p90 = 6.53–7.60` cells), `ifaceShare = 0.340–0.374`, `haze(0.01..0.1) = 2.01–2.73%`, `core(c>=0.5) = 89.6–90.2%`, `oilDye` in bodies `= 90.7–91.7%`, `bodies = 151 → 163` (`thin = 37 → 53`), `carry = 7–13` (`c = 2.65–4.81`). With `filmHold = 0` (`t = 6.0 s`): `|∇u| p50 = 23.5 s⁻¹`, `p95 = 242.5 s⁻¹`, coarea width `3.55` (`1/|∇c| p90 = 3.84`), `ifaceShare = 0.216`, `bodies = 151 → 70`. Round-five hand (`beatSqueeze = 0.6, plateRock = 1.6, sheet`): `|∇u| p50 = 89.6–131.7 s⁻¹`, `p95 = 292–610 s⁻¹`, coarea `3.55–4.08` (`p90 = 4.07–6.19`), `ifaceShare = 0.298–0.353`, `haze = 1.85–2.36%`. (`256²` shipped hand, `M·dt/s = 1.92 s⁻¹`: `|∇u| p50 = 8.2–26.1 s⁻¹`, `p95 = 32–51 s⁻¹`, coarea `3.11–3.48`, `ifaceShare = 0.360–0.399`, `haze = 1.13–2.78%`.)
+    3. *Controlled `12`-cell ribbon stretch (`512²`, `gap = 5.1` cells, `filmHold = 0`):* axis-aligned straining (`25.2–76.2 s⁻¹`) compresses the normal profile (`coarea = 2.99–3.48` cells, `1/|∇c| = 2.32–2.42`, `haze = 0.42–1.28%`, `1` body), then on `2.5 s` release `THREAD` pinches into `10–19` beads (`haze = 2.43–3.00%`); `45°` diagonal straining (`15.5–26.5 s⁻¹`) smears obliquely across grid faces (`coarea = 4.91–5.60` cells, `1/|∇c| p50 = 6.44–7.40`, `p90 = 17.00–20.05` cells, `ifaceShare = 0.776–0.806`, `haze = 4.03–4.14%`, `body = 1098–1209` vs `1800`), tearing into `3` pieces mid-stretch (`23–32` fragments, `5.59–7.51%` haze after relax).
+    4. *Why sharpening/reconstruction cannot land here without Claude Code check updates & owner review:* (a) strain-scaled Cahn–Hilliard (`53-3h`, `docs/plan/53-speed-then-visuals.md:167-174`) breaks `npm run lavaround` (`4/5 FAIL` at `margin >= 0.05`) and `npm run lavacycle` (`5/7 FAIL` at `margin >= 0.22`) until `53-3d` (`4c(1-c)`) or check updates land; (b) lowering `OIL_SPINODAL` or raising `MIX_CH_STEP` or compressing `mixAdvectSub` (`53-3i-1`, `docs/plan/53-speed-then-visuals.md:182-186`) breaks `npm run oilpace` / `MIX_CH_MAX_M` stability / `split.ts` + `oilride`; (c) sharp-interface reconstruction (`53-16` Rungs 1–3: `4c(1-c)` / Jain 2022 / THINC) is gated by `53-6` on stabilising `filmHold` at `512²`/`30 Hz` first (`53-16a`, matching the `p95 |∇u| = 256–574 s⁻¹` still-plate strain above); (d) `judging 151` requires the owner's eyes on a real GPU.
 - **38w-36. Lava Pop at the real shows' pace** (M; High, after 38w-28). The rigid glass and a
   real rock reach 0.79 %/s own and 4.2 s turnover against the real shows' 1.96–8.0 and 1.5–2.4
   (`npm run classichand`, whose bars are this PR's). A reciprocal press brings the liquid back,
