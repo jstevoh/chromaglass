@@ -84,14 +84,24 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       the live path as well as a render's, and give it an `eargc` line like the fold's: at a
       hundred and twenty frames a second that is a young-generation collection every few
       seconds, the kind of pause a smooth plate cannot hide. (M, V1)
-    - **50c-7d-4c. Found along the way: in a render, sound learn hears no onset.** A render's
-      readings keep song time (seconds from 0) while the clocks hand `SoundLearn.step` the show
-      clock's `showNow()`, which under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17
-      minutes); the step drops an onset older than 250 ms as history, so every heard onset in
-      a render is dropped and only the clock's predicted fires remain. Read from the code, not
-      yet from a render: the `eargc` line moves its readings onto the render's clock to hear
-      them. Put the two on one clock (the reading's time where the frame is a render's, as
-      the kick verdict already does) with a known-answer line in `npm run learn`. (S)
+    - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
+      Shipped 2026-12-12. Under `clockIsFixed()`, `makeTick` (`src/engine/frame/tick.ts`)
+      now hands `SoundLearn.step` `learnNow = songClockRef.current * 1000` (the reading's own
+      song-time milliseconds, matching `songShape`, `barGrid` and `hitSource` right above it)
+      and shifts `learnView.nextBeat` onto that same clock (`learnNow + (clock.nextBeat -
+      nowMs)` when `clock.nextBeat > 0`). Live (`!clockIsFixed()`), both stay on `nowMs`.
+      Measured on a 16 s 120 bpm kick/snare/hats song through `SongEar` and `makeTick` under
+      `beginFixedClock(60)`: before, `kick=0 snare=0 hats=0 beat=24 bar=6 (predicted=30
+      heard=0)` locked and `kick=0 snare=0 hats=0 (predicted=0 heard=0)` unlocked; after,
+      `kick=30 snare=16 hats=45 beat=24 bar=6 (predicted=78 heard=43)` locked, `kick=29
+      snare=15 hats=45 (predicted=0 heard=89)` unlocked, and on a 4 s mid-song loop window
+      `kick=24 snare=12 hats=36 beat=18 bar=5 (predicted=59 heard=36)`, matching the
+      known-answer `SoundLearn` run frame for frame.
+      - **50c-7d-4d. Known-answer line for 50c-7d-4c in `npm run learn` (check owed).**
+        Claude Code writes checks (`AGENTS.md`, `docs/handoff.md`): add a known-answer line
+        to `scripts/learn.mjs` driving `makeTick` under `beginFixedClock` with song-time
+        readings (`SongEar` / `analysePcm` from 0 s) and asserting heard and predicted drum
+        triggers fire as on the live clock. (S)
   - ~~**50c-7d-6. The grid and the governor's rung move to `src/engine/frame/grid.ts`.**~~
     Shipped 2026-12-12. The block under "Solver engine", 118 lines, verbatim at four spaces
     less: the rung's pixel ratio (the renderer resized when it moved), the grid (a render's,

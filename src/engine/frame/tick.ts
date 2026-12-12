@@ -238,11 +238,23 @@ export function makeTick(refs: TickRefs) {
       const learned = soundBindingsRef.current;
       if (learned && learned.length > 0) {
         const clock = beatClockRef.current;
+        /*
+          A render's readings keep song time (seconds from 0) while `nowMs`
+          under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17 minutes),
+          so handing `nowMs` directly to `SoundLearn.step` caused every heard
+          onset (`at * 1000`) to look older than `STALE_MS` (250 ms) and be
+          dropped, leaving only the clock's predicted beats (PLAN 50c-7d-4c).
+          Where the clock is fixed, put sound learn and the clock's next beat
+          on the reading's own clock (`songClockRef.current * 1000`), matching
+          how the song's shape, bar grid and hits above already run on it.
+        */
+        const fixed = clockIsFixed();
+        const learnNow = fixed ? songClockRef.current * 1000 : nowMs;
         learnView.period = clock.period;
-        learnView.nextBeat = clock.nextBeat;
+        learnView.nextBeat = fixed && clock.nextBeat > 0 ? learnNow + (clock.nextBeat - nowMs) : clock.nextBeat;
         learnView.locked = clock.isLocked(nowMs, trust);
         learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
-        const fired = soundLearnRef.current.step(nowMs, heard, learnView, learned, songEvents);
+        const fired = soundLearnRef.current.step(learnNow, heard, learnView, learned, songEvents);
         for (const f of fired) onSoundTriggerRef.current?.(f.binding);
       }
     }
