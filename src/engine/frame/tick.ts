@@ -53,6 +53,7 @@ import { clockIsFixed, showEpochS, showNow } from '../../lib/showClock';
 import type { SongEvent } from '../../lib/songShape';
 import { StepClock } from '../../lib/stepClock';
 import type { SoundBinding } from '../../lib/midi';
+import type { ClockView } from '../../lib/soundLearn';
 import type { TempoSource } from '../../lib/tempo';
 import { lookSpeed, musicPace, tempoMultiplier } from '../../lib/tempoPace';
 import { queueMelodyDrops } from '../../sim/noteVoicesStep';
@@ -131,6 +132,12 @@ export function makeTick(refs: TickRefs) {
   } = refs;
   // Refilled every frame in the same order, so it keeps one shape after the first.
   const out = {} as Ticked;
+  /*
+    Sound learn's view of the beat clock, made once and refilled on each
+    frame with a learned binding (PLAN 50c-7d-4a): it was a literal in the
+    call, an object a frame for as long as a trigger was learned.
+  */
+  const learnView: ClockView = { period: 0, nextBeat: 0, locked: false, leadMs: 0 };
   return (rendering: TickRendering | null, simStepS: number, currentAudioData: Folded['currentAudioData'],
     currentSettings: VisualizerSettings): Ticked => {
     const now = showEpochS();
@@ -231,12 +238,11 @@ export function makeTick(refs: TickRefs) {
       const learned = soundBindingsRef.current;
       if (learned && learned.length > 0) {
         const clock = beatClockRef.current;
-        const fired = soundLearnRef.current.step(nowMs, heard, {
-          period: clock.period,
-          nextBeat: clock.nextBeat,
-          locked: clock.isLocked(nowMs, trust),
-          leadMs: Math.max(0, currentSettings.beatLead ?? 0),
-        }, learned, songEvents);
+        learnView.period = clock.period;
+        learnView.nextBeat = clock.nextBeat;
+        learnView.locked = clock.isLocked(nowMs, trust);
+        learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
+        const fired = soundLearnRef.current.step(nowMs, heard, learnView, learned, songEvents);
         for (const f of fired) onSoundTriggerRef.current?.(f.binding);
       }
     }
