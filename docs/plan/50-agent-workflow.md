@@ -213,6 +213,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
     passes its own; the gate's stamps already take the refresh time a host hands in. Not a
     move: a change of who owns the clock, so its own PR with the wall and cadence runs. (S)
+    Shipped 2026-12-12. `RunRefs.scheduler` (`FrameScheduler`: `ask(frame)` returns an id,
+    `frame(ts)` called once at the host's next refresh with the time it began on the engine's
+    `performance.now()` clock; `cancel(id)` a no-op for an id answered or 0), defaulting to
+    `animationFrames`, the global `requestAnimationFrame` looked up when asked, so the engine
+    loads in a host with none. The seven calls in `run.ts` name the scheduler; the component
+    passes nothing and the page runs as before. Why the scheduler and not a `tick()` the host
+    pushes: the loop asks for its own next frame from three places (the frame's `rearm`, a
+    turned-down offer, a thrown frame's re-arm) and cancels from two, and the guard's re-arm
+    is what keeps a show going through a bad frame; handed the ask and the cancel, the loop is
+    the same code on every host. New check `npm run enginerun` (logic shard): the run in plain
+    Node with no animation frame, driven by a scheduler of the check's own: 600 frames on 600
+    ticks at 60 Hz, never more than one waiting; 600/600 frames handed the host's stamp with
+    callbacks up to 3 ms late; 120 Hz at sixty steps draws 604 of 1,200 (each image once),
+    at 120 steps all 1,200; stop draws 0 on 60 ticks, start 60 on 60; 600 throwing frames
+    re-asked through the host, 6 heals; the projector's ask cancels the host's frame; with no
+    scheduler 120 frames on 120 animation frames. Control (the window's calls put back in
+    today's file): 0 frames in Node. Four planted faults (stop that cancels nothing, no heal,
+    the stamp taken from the callback's time, an ask that cancels nothing) each turn a line
+    red. The app booted on software WebGPU: a test throw logged and the loop carried on,
+    projector asks drew 5 → 10. Next: 13-native-6b drives the helper's loop from its display
+    link through this.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
@@ -315,6 +336,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     2026-12-12 (WebKit's "hook WebGPU up to WorkerNavigator" bug read as open; Safari 26 ships
     WebGPU on the page). `npm run offthread` in Safari on the Air: the same probe as 50d-0.
     Until then the page path stays Safari's.
+    - **50d-4 audit (2026-12-12, `origin/main` `a3b91b60`, no source or check code changed):**
+      still open; no source, Mac-app, or check code changed here because `50d-4` hits three
+      boundaries / blockers:
+      1. *Check ownership (`scripts/offthread.mjs`):* `scripts/offthread.mjs:60,273` imports
+         `{ chromium } from 'playwright'` and calls `launchChromium(...)` with no Safari,
+         Playwright WebKit (`webkit-2359` installed locally), or `WKWebView` runner/flag;
+         adding or modifying check harnesses under `scripts/` is Claude Code's alone
+         (`AGENTS.md`, `docs/handoff.md`).
+      2. *Protected native app boundary (`mac/`):* `mac/Sources/ChromaGlassNative/ShowWindow.swift:69-128`
+         configures the native app's `WKWebView` (`KeepDrawing.preferences`,
+         `FollowDisplay.preferences`), and `mac/` is frozen / out of scope (`feed-COMMON.txt`).
+      3. *Mac deploy queue & 40-minute wait cap (`Apple M4`, `macOS 27.2.1`, `Safari 27.2`):*
+         `npm run offthread` (started on `origin/main` `85a12420`) waited 40 minutes in
+         `untilMacDeployDone()` behind four consecutive deploy shards on `owner-mac`
+         (`48987081976` tools, `48988795169` show, `48990171727` tools, `48991279264` plate)
+         with two queued jobs ahead (`hdrscreen.mjs`, `ahead-1c`), and was stopped at the
+         40-minute cap (`feed-COMMON.txt`); no Safari or `WKWebView` GPU probe ran while
+         deploys held the Mac. Check owed: a Safari / WebKit / `WKWebView` mode in
+         `scripts/offthread.mjs` (or a companion probe run once `owner-mac` is idle) to
+         record whether `WorkerNavigator.gpu`, `OffscreenCanvas.getContext('webgpu')`, and
+         worker `requestAnimationFrame` work in `Safari 27.2` and `WKWebView`.
   - **50d-5** *(L, after the owner's OK and 50c-7d's last stage)*: the worker host. The
     engine takes `EngineIn` at the top of its frame and posts `EngineOut`; the component
     becomes a client that sends patches and reads `shot`. The handle's questions turn
@@ -374,6 +416,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
     times written to seventeen digits. If the lane grows, the onsets go as a fixed array of
     numbers (strength, at, last) in source order, about a third the size. Not needed at 370 KB.
+    - *Audit on `origin/main` (`a3b91b60`, 2026-12-12; no source or check code changed — blocked
+      on cross-domain export, owner decision on deferred trigger/shape, and Claude Code check
+      ownership):*
+      1. **Not shipped and trigger not met:** `WireReading` (`src/engine/messages.ts:234`) is
+         still `Omit<AudioReading, 'spectrum'>` and `wireReading` (`:423-432`) copies
+         `onsets` via `structuredClone(v)` (`:429`) as `Record<SourceName, OnsetState>` (`17`
+         entries in `SOURCE_NAMES`, `src/lib/audioFeatures.ts:59,75,79,206`). On `origin/main`
+         (`a3b91b60`), `npm run enginewire` reports `46/46 enginewire checks pass`, with `ear`
+         at `2741 B` (`60/s`, `164460 B/s` / `161 KB/s` against `STREAM_BAR` `256 KB/s`),
+         `host -> engine` total `369.7 KB a second` (against `LANE_BAR` `512 KB/s`), and
+         `0.90 ms` to parse one second of the lane — the lane has not grown past `370 KB/s`.
+      2. **Cross-domain export (`src/engine/messages.ts`):** `messages.ts` (`:3-5`,
+         `docs/plan/50-agent-workflow.md:293-294`) is the typed boundary between the app/ear
+         domain and the engine domain, OK'd by the owner on 2026-12-12 (`50d-3`, `#1486`).
+         Packing `onsets` into a fixed number array changes exported `WireReading`, `EarMsg`,
+         `RenderAct` (`step`), and `wireReading` (plus adds a decoder for engine consumers)
+         across two domains, which requires the owner's OK first (`CLAUDE.md:30`).
+      3. **Owner decision on shape & check ownership:** `OnsetState`
+         (`src/lib/audioFeatures.ts:148-165`) has four fields (`hit`, `strength`, `at`, `last`),
+         whereas `50d-7` lists three (`strength, at, last`) — `earHopReader.ts:68` reads
+         `onsets[k].hit` in the ear before the wire while engine-side readers (`hitSource.ts:178-184`,
+         `soundLearn.ts:250`, `melodyWalk.ts:228-235`, `songShape.ts:426`) read `at` and
+         `last`/`strength` — so deciding whether `hit` is omitted/derived (`strength > 0`) and
+         whether the lane should pack before `370 KB/s` is exceeded needs the owner's decision.
+         No Claude Code brief or red check for `50d-7` exists on `main`, and
+         `scripts/enginewire.mjs:155-158` pins `READ_FIELDS` and `wr.onsets.kick.strength`.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)

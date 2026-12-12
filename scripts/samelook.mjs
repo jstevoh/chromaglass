@@ -58,12 +58,18 @@
  * shortcut a speed hunt would be tempted by, must each fail one: a coarser
  * grid (96² for 128², the "lower the rung" shortcut), the picture drawn at
  * half its pixels and scaled up (the "lower the share" one), the flow a tenth
- * slower (a cheaper or damped step), and Ferro Paint with its magnet off (a
- * look's own physics skipped). If a visible control passes, the bars are too
- * loose and the run is red. (Ten times the dye's diffusion was tried as a
+ * slower (a cheaper or damped step) and half as fast (a much slower one), and
+ * Ferro Paint with its magnet off (a look's own physics skipped). If a visible
+ * control passes, the bars are too loose and the run is red. (Ten times the dye's diffusion was tried as a
  * blur and one percent more viscosity as the rounding, and neither moved a
  * byte: the thin gap every look opens on reads neither. A control has to
- * change something the step reads.)
+ * change something the step reads. And the flow a tenth slower is laid on Roy
+ * only: Classic's soft dye moves a tenth less than a person can tell in five
+ * steps (0.11 % of its pixels past 2, a fifth of the bar) while Roy's dots are
+ * a threshold that flips at the pixel (0.83 %), so no bar Classic's picture
+ * keeps could ask for it, and a control that has to fail where the picture
+ * does not change would be red on every tree. Classic's own slowdown is the
+ * flow half as fast, which it does read.)
  *
  * In CI it runs on a pull request labelled `same-look` when it was opened, or
  * whose title starts with an id of the hunt's (a §46 id, or H2c-, 14aa-,
@@ -111,7 +117,16 @@ const GRID = 128, RENDER = 256, FIRST = 5, MID = 20, STEPS = `${FIRST},${MID},60
       Roy's dots are a threshold, where one rounding flips a pixel whole).
       The same tree twice, and the advection one part in ten thousand off:
       0.00 % and 0.000 % everywhere. The flow a tenth slower, at five: 0.78,
-      0.68, 1.01, 0.88 % (Roy also past 24 at 0.066 and 0.049 %). A grid of
+      0.68, 1.01, 0.88 % (Roy also past 24 at 0.066 and 0.049 %) when it was
+      first laid; measured again on SwiftShader at 46-0c, on Roy 0.83 and
+      1.49 % at five and 2.00 and 2.49 % at twenty, on Classic 0.11 and
+      0.20 % at five and 0.05 and 0.21 % at twenty, none of them past 24 on
+      Classic (the same with the stir a tenth slower, or dt a tenth less:
+      the plate cannot tell which of the three slowed it). The flow half as
+      fast: Classic 2.03 and 2.58 % at five, 2.09 and 2.05 % at twenty, Roy
+      2.79 and 2.20 % at five, 4.04 and 3.32 % at twenty. The thin gap's
+      current damping (0.99 to 0.9) moved not one pixel on either, so it is
+      no control either. A grid of
       96² for 128²: 3.0 to 5.7 %, past 24 0.6 to 3.0 %. Half the pixels: 4.6
       to 15.2 %, past 24 1.3 to 10.1 %. Ferro Paint's magnet off: 9.7 and
       23.9 % at five, 37.8 and 50.4 % at twenty.
@@ -285,12 +300,13 @@ try {
     a four-core machine took longer than this.
   */
   const [then, now] = await Promise.all([scenes(dir, 'samelook-ref', looks), scenes(ROOT, 'samelook-head', looks)]);
-  const [again, unseen, coarse, half, slow, unmagnet] = await Promise.all([
+  const [again, unseen, coarse, half, slow, halfFlow, unmagnet] = await Promise.all([
     scenes(ROOT, 'samelook-again', few),
     scenes(ROOT, 'samelook-round', [...few, '--over', JSON.stringify({ advection: 0.45 * (1 + 1e-4) })]),
     scenes(ROOT, 'samelook-grid', [...few, '--grid', '96']),
     scenes(ROOT, 'samelook-half', [...few, '--render', String(RENDER / 2)]),
-    scenes(ROOT, 'samelook-slow', [...few, '--over', JSON.stringify({ advection: 0.405 })]),
+    scenes(ROOT, 'samelook-slow', ['--looks', 'roy', '--over', JSON.stringify({ advection: 0.405 })]),
+    scenes(ROOT, 'samelook-half-flow', [...few, '--over', JSON.stringify({ advection: 0.225 })]),
     scenes(ROOT, 'samelook-magnet', ['--looks', 'ferro-paint', '--over', JSON.stringify({ magnetStrength: 0 })]),
   ]);
   const own = { shots: now.shots.filter((s) => CONTROL_LOOKS.includes(s.look)) };
@@ -310,16 +326,19 @@ try {
     `base ${then.meta.bundle} (${thenCount} inputs), this ${now.meta.bundle} (${nowCount} inputs), ${changedInputs.length} changed${changedInputs.length ? ` (${changedInputs.slice(0, 5).join(', ')})` : ''}`);
   const same = judge(own, again);
   check('control: this tree drawn twice is the same picture, byte for byte',
-    same.every((r) => (r.kind === 'pixels' ? r.share === 0 && r.far === 0 : r.mean === 0 && r.hist === 0 && r.detail === 0)), say(same));
+    same.length > 0 && same.every((r) => (r.kind === 'pixels' ? r.share === 0 && r.far === 0 : r.mean === 0 && r.hist === 0 && r.detail === 0)), say(same));
   const quiet = judge(own, unseen);
-  check('control: a change the size of a rounding (the advection one part in ten thousand off) passes every bar', quiet.every((r) => r.ok), say(quiet));
+  check('control: a change the size of a rounding (the advection one part in ten thousand off) passes every bar', quiet.length > 0 && quiet.every((r) => r.ok), say(quiet));
   for (const [name, rows, on] of [
     ['a coarser grid (96² for 128²)', judge(own, coarse), CONTROL_LOOKS],
     ['the picture at half its pixels, scaled up', judge(own, half), CONTROL_LOOKS],
-    ['the flow a tenth slower', judge(own, slow), CONTROL_LOOKS],
+    ['the flow a tenth slower (Roy: Classic\'s soft dye does not show it, see the bars)', judge({ shots: own.shots.filter((s) => s.look === 'roy') }, slow), ['roy']],
+    ['the flow half as fast', judge(own, halfFlow), CONTROL_LOOKS],
     ['Ferro Paint with its magnet off', judge({ shots: now.shots.filter((s) => s.look === 'ferro-paint') }, unmagnet), ['ferro-paint']],
   ]) {
-    const caught = [...new Set(rows.filter((r) => !r.ok).map((r) => r.look))];
+    // Only a row that was measured is a catch: one with no twin in the other run reads not ok too, and a control that
+    // found nothing to compare would otherwise pass on that.
+    const caught = [...new Set(rows.filter((r) => r.kind && !r.ok).map((r) => r.look))];
     check(`control: ${name} fails a bar on every look it is laid on`, on.every((l) => caught.includes(l)), say(rows));
   }
 
