@@ -145,6 +145,7 @@
 
 import { isGlobalAmbientMode } from './ambient.ts';
 import { stepsAsked } from './pinnedSteps.ts';
+import { aheadAsked, type FramesAhead } from './framesAhead.ts';
 
 export type DrawSource = 'frame' | 'ask';
 export type DrawPace = 'faster' | 'wall';
@@ -293,6 +294,13 @@ export class DrawGate {
    * draws every refresh as it always did.
    */
   stepRate: (() => number | undefined) | null = null;
+  /**
+   * The show's frames still on the GPU (PLAN 13-native-1c, lib/framesAhead.ts):
+   * while it is full an offer is turned down, whichever clock made it, so the
+   * show never runs more than two frames ahead of the GPU. Null, as a gate the
+   * checks build alone has it, never holds back.
+   */
+  ahead: FramesAhead | null = null;
   /** Whether two clocks pace to the faster display or to the wall's refresh (14b-120). */
   paceTo: DrawPace = 'faster';
   private readonly lastOffer: Record<DrawSource, number> = { frame: -Infinity, ask: -Infinity };
@@ -426,6 +434,13 @@ export class DrawGate {
       this.skipped[source]++;
       return false;
     }
+    // The GPU still has two of the show's frames to finish: this refresh
+    // passes undrawn and is not stamped, so the next drawn frame's interval
+    // spans it and the step clock carries its steps (lib/framesAhead.ts).
+    if (this.ahead?.full(now)) {
+      this.ahead.held++;
+      return false;
+    }
     this.lastDraw = now;
     this.spent.frame = source === 'frame';
     this.spent.ask = source === 'ask';
@@ -458,10 +473,14 @@ export function holdEveryRefresh(who: string, on: boolean): void {
  * image drawn once on a 120/240 Hz screen at the governor's step rate
  * (`stepRate`, PLAN 47p-7c-2w), unless the page asked `?draws=every`. Read
  * once, here, so the visualizer stays as large as it was (scripts/sizes.json);
- * `search` is the page's address, given by the checks.
+ * `ahead`, the engine's count of frames on the GPU, caps how far the show runs
+ * ahead of it (PLAN 13-native-1c, `?ahead=`); `search` is the page's address,
+ * given by the checks.
  */
-export function imageGate(governor: { current: { stepRate: number } | null }, search: string = globalThis.location?.search ?? ''): DrawGate {
+export function imageGate(governor: { current: { stepRate: number } | null }, ahead: FramesAhead | null = null, search: string = globalThis.location?.search ?? ''): DrawGate {
   const gate = new DrawGate('wall');
+  // The frames-in-flight cap (13-native-1c) holds whether or not images are drawn once.
+  if (ahead) { ahead.cap = aheadAsked(search); gate.ahead = ahead; }
   if (new URLSearchParams(search).get('draws') === 'every') return gate;
   // The rate the solver steps at: `?steps=` first, as the frame loop reads it (sim/stepping.ts `PINNED_STEP_RATE`), then the governor's.
   const pinned = stepsAsked(search);

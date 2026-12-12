@@ -219,7 +219,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
        */
       frameAt: lastTimeRef.current * 1000,
       /** The draw gate (PLAN.md §14b): offers drawn and turned down by window, and the refresh it is working to. */
-      drawGate: { drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), twoClocks: drawGate.twoClocks(performance.now()), stampFallbacks, stampMisses: { ...stampMisses } },
+      drawGate: { drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), twoClocks: drawGate.twoClocks(performance.now()), ahead: drawGate.ahead?.report() ?? null, stampFallbacks, stampMisses: { ...stampMisses } },
       /** The beat clock's period (ms, 0 unknown) and how sure it is: a lock right after a render is one carried over from it. */
       beat: { period: beatClockRef.current.period, confidence: beatClockRef.current.confidence },
       /** The sound level the next frame will read (`npm run ears` asks whether it keeps moving while this window is hidden). */

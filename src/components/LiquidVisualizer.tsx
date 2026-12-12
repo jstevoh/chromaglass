@@ -2032,12 +2032,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
 
     /*
       Which offers of a frame are drawn, from either window (PLAN.md §14b,
-      lib/drawGate.ts). The projector window asks on every one of its refreshes
-      (see __chromaglassFrame below) and this window's animation frames keep
-      coming while visible: a running wall clock paces the draws, and with no
-      wall up this window draws at its own rate.
+      lib/drawGate.ts), none while the GPU has two of ours (13-native-1c).
+      The projector asks each refresh (__chromaglassFrame below), this
+      window while visible: a running wall clock paces the draws, and with
+      no wall this window draws at its own rate.
     */
-    const drawGate = imageGate(governorRef);
+    const drawGate = imageGate(governorRef, gpu.ahead);
     /*
       The loop, guarded.
 
