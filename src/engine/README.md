@@ -81,7 +81,7 @@ Measured first (`npm run offthread`, 50d-0): WebGPU runs in a dedicated worker o
 transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under the page's
 measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
 10.1 ms on the page's thread. The Mac app runs the same engine in its Node helper on Dawn,
-drawing into IOSurfaces it shows on its own `CAMetalLayer` (13-native-6a). The desks stay in
+drawing into IOSurfaces it shows on its own CAMetalLayer (13-native-6a). The desks stay in
 the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, a draft
 with no callers, awaiting the owner's OK since it is an edge between domains). 50d-1's table
 that stood here is what it grew from. In short:
@@ -99,7 +99,7 @@ that stood here is what it grew from. In short:
 The rules it keeps, each written at length in `messages.ts`:
 
 - **Plain JSON for every control message**, so one codec serves a worker's `postMessage`,
-  the web view's `WKScriptMessageHandler` and the helper's JSON lines. `npm run enginewire`
+  the web view's script message handler and the helper's JSON lines. `npm run enginewire`
   sends one of every type and every variant through JSON and requires it back unchanged.
 - **Pictures on their own lane**, by reference; a film's frame never goes as pixels.
 - **Every input stamped where it started** (`at`, on its sender's clock; `hello` gives the
