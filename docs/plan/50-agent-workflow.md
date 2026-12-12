@@ -315,6 +315,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     2026-12-12 (WebKit's "hook WebGPU up to WorkerNavigator" bug read as open; Safari 26 ships
     WebGPU on the page). `npm run offthread` in Safari on the Air: the same probe as 50d-0.
     Until then the page path stays Safari's.
+    - **50d-4 audit (2026-12-12, `origin/main` `a3b91b60`, no source or check code changed):**
+      still open; no source, Mac-app, or check code changed here because `50d-4` hits three
+      boundaries / blockers:
+      1. *Check ownership (`scripts/offthread.mjs`):* `scripts/offthread.mjs:60,273` imports
+         `{ chromium } from 'playwright'` and calls `launchChromium(...)` with no Safari,
+         Playwright WebKit (`webkit-2359` installed locally), or `WKWebView` runner/flag;
+         adding or modifying check harnesses under `scripts/` is Claude Code's alone
+         (`AGENTS.md`, `docs/handoff.md`).
+      2. *Protected native app boundary (`mac/`):* `mac/Sources/ChromaGlassNative/ShowWindow.swift:69-128`
+         configures the native app's `WKWebView` (`KeepDrawing.preferences`,
+         `FollowDisplay.preferences`), and `mac/` is frozen / out of scope (`feed-COMMON.txt`).
+      3. *Mac deploy queue & 40-minute wait cap (`Apple M4`, `macOS 27.2.1`, `Safari 27.2`):*
+         `npm run offthread` (started on `origin/main` `85a12420`) waited 40 minutes in
+         `untilMacDeployDone()` behind four consecutive deploy shards on `owner-mac`
+         (`48987081976` tools, `48988795169` show, `48990171727` tools, `48991279264` plate)
+         with two queued jobs ahead (`hdrscreen.mjs`, `ahead-1c`), and was stopped at the
+         40-minute cap (`feed-COMMON.txt`); no Safari or `WKWebView` GPU probe ran while
+         deploys held the Mac. Check owed: a Safari / WebKit / `WKWebView` mode in
+         `scripts/offthread.mjs` (or a companion probe run once `owner-mac` is idle) to
+         record whether `WorkerNavigator.gpu`, `OffscreenCanvas.getContext('webgpu')`, and
+         worker `requestAnimationFrame` work in `Safari 27.2` and `WKWebView`.
   - **50d-5** *(L, after the owner's OK and 50c-7d's last stage)*: the worker host. The
     engine takes `EngineIn` at the top of its frame and posts `EngineOut`; the component
     becomes a client that sends patches and reads `shot`. The handle's questions turn
