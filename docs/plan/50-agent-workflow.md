@@ -57,7 +57,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
-    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear, the grid and the governor's rung, the room and film
+    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung, the room and film
     readings, then after the steps the layers' look, the macro camera, the digest and the draw.
   - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
     Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
@@ -76,13 +76,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
     counted against main and the branch, on the component and on the loop's source: the
     loop's counts are unchanged except where the new module's own names add matches.
-    - **50c-7d-4a. Found along the way: sound learn's clock view is an object a frame.**
-      With any sound-learn binding the frame hands `soundLearn.step` a fresh
-      `{ period, nextBeat, locked, leadMs }` literal and gets a fresh `fired` array back, so a
-      rig with one learned trigger makes two objects a frame, the kind of garbage 50c-7d-1 and 50c-7d-3 took out of the fold.
-      `npm run eargc` has no learned binding, so it does not see them. One view made once in
-      `makeTick` and refilled, and a reused fired list, with an `eargc` line holding a
-      learned rig to the bar. (S, V1)
+    - **50c-7d-4b. Found along the way: the clocks make about 1.8 KB a frame on their own.**
+      Bundled with their real collaborators and no learned binding, `makeTick`'s frame read
+      1.6 to 2.2 KB of heap a frame in the `eargc` harness, on a render's fixed clock (one
+      `fixedClock()` copy a frame is part of it; the beat clock, song shape, bar grid, hit
+      source, melody walk, LFOs and phrasing the rest, not yet split). Find where it goes, on
+      the live path as well as a render's, and give it an `eargc` line like the fold's: at a
+      hundred and twenty frames a second that is a young-generation collection every few
+      seconds, the kind of pause a smooth plate cannot hide. (M, V1)
+    - **50c-7d-4c. Found along the way: in a render, sound learn hears no onset.** A render's
+      readings keep song time (seconds from 0) while the clocks hand `SoundLearn.step` the show
+      clock's `showNow()`, which under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17
+      minutes); the step drops an onset older than 250 ms as history, so every heard onset in
+      a render is dropped and only the clock's predicted fires remain. Read from the code, not
+      yet from a render: the `eargc` line moves its readings onto the render's clock to hear
+      them. Put the two on one clock (the reading's time where the frame is a render's, as
+      the kick verdict already does) with a known-answer line in `npm run learn`. (S)
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in

@@ -898,6 +898,165 @@ if (!gc) {
         `${added.toFixed(0)} B a frame added (${perFrame['classic-plate1'].toFixed(0)} against ${perFrame['classic-plate1-without'].toFixed(0)} without them); plate 1's Oil Tension right on ${oil} of ${N} frames (${oilSeen.size} values), Turbulence Scale on ${turb}; the picture as the look on ${still}`);
     }
   }
+  /*
+    Sound learn on the frame (PLAN 50c-7d-4a). With any learned trigger the
+    clocks (`makeTick`, src/engine/frame/tick.ts) hand `SoundLearn.step` a
+    view of the beat clock every frame, and the step hands back what fired.
+    The plan item named two objects a frame there, the view's literal and a
+    fresh `fired` list; this line, written first and run on main's step,
+    measured 1,098 B a frame (two runs, warm, least of three windows),
+    because the step also filtered the bindings to triggers, made a set of
+    the sources they name, walked it with iterators, made its `fire` closure
+    and a `{ t, level }` pair a frame, and pushed onto and shifted off a list
+    of those that V8 copied to a new store every few frames. Now the view is
+    made once in `makeTick`, the list and the triggers and their sources are
+    kept by the step (the triggers worked out again when the bindings array
+    changes, as its `patchesOf` already was), its loops are indexed, and the
+    levels are a ring: 163 to 173 B a frame (six runs), the same 33 fires on
+    the same frames. Barred at 256, between the worst run of the new and the
+    best of the old; main's step and clocks run under this line fail it on
+    bytes and on their 600 views and 600 lists.
+
+    The stream: ten seconds of a 120 bpm kick with hats between, analysed as
+    the ear does at sixty readings a second, on a render's fixed clock (the
+    readings moved onto it, as the live ear's are on the page's). The rig: a
+    kick trigger and a beat trigger. The controls: the rig fired in the
+    window, and through the clocks themselves (bundled as the app builds
+    them, the real beat clock, song shape, bar grid, hit source, melody walk,
+    LFOs, phrasing and sound learn, plain stand-ins for the other refs) it
+    fired from the clock ahead of the sound and on the heard kick both, the
+    step was handed one view across every frame and handed back one list,
+    the two objects the item named. What the clocks cost a frame on their
+    own, about 1.8 KB on this stream, is a plan item of its own (50c-7d-4b).
+  */
+  {
+    globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+    globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+    globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+    const out = join(tmpdir(), `eargc-tick-${process.pid}.mjs`);
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    await build({
+      stdin: {
+        contents: [
+          "export { makeTick } from './src/engine/frame/tick.ts';",
+          "export { SoundLearn } from './src/lib/soundLearn.ts';",
+          "export { BeatClock } from './src/lib/beatClock.ts';",
+          "export { SongShape } from './src/lib/songShape.ts';",
+          "export { BarGrid } from './src/lib/barGrid.ts';",
+          "export { HitSource } from './src/lib/hitSource.ts';",
+          "export { MelodyWalk, melodyLine } from './src/lib/melodyWalk.ts';",
+          "export { Modulators } from './src/lib/modulators.ts';",
+          "export { Phrasing } from './src/lib/phrasing.ts';",
+          "export { PACE_NEUTRAL } from './src/lib/scenePacing.ts';",
+          "export { analysePcm } from './src/lib/audioFeatures.ts';",
+          "export { beginFixedClock, tickFixedClock, endFixedClock, RENDER_ORIGIN_MS } from './src/lib/showClock.ts';",
+          "export { DEFAULT_SETTINGS } from './src/types.ts';",
+        ].join('\n'),
+        resolveDir: root, loader: 'ts',
+      },
+      bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+    });
+    const { makeTick, SoundLearn, BeatClock, SongShape, BarGrid, HitSource, MelodyWalk, melodyLine, Modulators, Phrasing,
+      PACE_NEUTRAL, analysePcm, beginFixedClock, tickFixedClock, endFixedClock, RENDER_ORIGIN_MS, DEFAULT_SETTINGS } = await import(pathToFileURL(out).href);
+    // Ten seconds of a 120 bpm kick with a tick of hats between, analysed sixty readings a second.
+    const SR = 44100, FPS = 60, SECONDS = 10;
+    const pcm = new Float32Array(SR * SECONDS);
+    const r = rng(29);
+    for (let b = 0; b * 0.5 < SECONDS; b++) {
+      const k0 = Math.round(b * 0.5 * SR);
+      for (let i = 0; i < 0.15 * SR && k0 + i < pcm.length; i++) pcm[k0 + i] += 0.9 * Math.sin(2 * Math.PI * (55 + 60 * Math.exp(-i / 800)) * i / SR) * Math.exp(-i / (0.05 * SR));
+      const h0 = Math.round((b * 0.5 + 0.25) * SR);
+      for (let i = 0; i < 0.03 * SR && h0 + i < pcm.length; i++) pcm[h0 + i] += 0.25 * (r() * 2 - 1) * Math.exp(-i / (0.006 * SR));
+    }
+    for (let i = 0; i < pcm.length; i++) pcm[i] += 0.001 * (r() * 2 - 1);
+    const O = RENDER_ORIGIN_MS / 1000;
+    const onClock = (o) => (o && o.at != null ? { ...o, at: o.at + O } : o);
+    const sounds = analysePcm(pcm, SR, FPS).map((f) => ({
+      bass: 0.5, mid: 0.4, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0,
+      features: { ...f, time: f.time + O, onsets: Object.fromEntries(Object.entries(f.onsets).map(([k, o]) => [k, onClock(o)])), ...(f.beat ? { beat: onClock(f.beat) } : {}) },
+    }));
+    const N = sounds.length;
+    const settings = { ...DEFAULT_SETTINGS };
+    const T = (source, action) => ({ id: `${source}->${action}`, source, target: { kind: 'action', action } });
+    const RIG = [T('kick', 'preset-next'), T('beat', 'seed')];
+    const box = (v) => ({ current: v });
+    const make = (bindings) => {
+      const fires = { n: 0, kick: 0, beat: 0 };
+      const refs = {
+        c01: (v) => Math.max(0, Math.min(1, v)), fluidsRef: box([]), isAutomatedRef: box(false), isActiveRef: box(true),
+        evolveLoudRef: box(0), kickRef: box({ kick: false, predicted: false }), beatClockRef: box(new BeatClock()),
+        songShapeRef: box(new SongShape()), melodyQueueRef: box([]), melodyLineRef: box(melodyLine(null)), songClockRef: box(0),
+        barGridRef: box(new BarGrid()), phraseRef: box({ drive: 1, gust: 0, drift: 0.5 }), paceNowRef: box({ ...PACE_NEUTRAL }),
+        simMsRef: box(2), modRef: box(new Modulators(rng(3))), soundLearnRef: box(new SoundLearn()), hitSourceRef: box(new HitSource()),
+        soundBindingsRef: box(bindings), tempoMulRef: box(1), tempoRef: undefined, drawGate: { lastDraw: 0 }, governorRef: box(null),
+        stepClockRef: box(null), lastStampRef: box(0), lastTimeRef: box(0), stepsPerSecRef: box(60), catchUpRef: box(0),
+        stepFramesRef: box([0, 0, 0, 0]), lateStepFramesRef: box(0), frameBubblesRef: box(0), paceTargetRef: box({ ...PACE_NEUTRAL }),
+        simulationTimeRef: box(0), wanderClockRef: box(0), loudnessRef: box(0), kickCountRef: box(0),
+        heardKicksRef: box({ n: 0, lastAt: null }), melodyWalkRef: box(new MelodyWalk()), songEventsRef: box([]), songSeqRef: box(0),
+        onSoundTriggerRef: box((b) => { fires.n++; if (b.source === 'kick') fires.kick++; else fires.beat++; }), phrasingRef: box(new Phrasing(rng(5))),
+      };
+      const tickFrame = makeTick(refs);
+      const rendering = { fps: FPS, stepRate: FPS, frame: 0 };
+      const play = () => {
+        beginFixedClock(FPS);
+        try { for (let i = 0; i < N; i++) { tickFixedClock(); rendering.frame = i; tickFrame(rendering, 1 / FPS, sounds[i], settings); } }
+        finally { endFixedClock(); }
+      };
+      return { play, fires, refs };
+    };
+    /*
+      The bytes are the step's own, called as the clocks call it: one view
+      refilled each frame from what a real beat clock said on that frame
+      (worked out in a pass before, so the clock's own cost is not counted),
+      the frame's reading and the rig. Measured first as what the rig added
+      to the whole clocks bundled, the line read the clocks' own 1.8 to 2.2 KB
+      a frame on either side of the difference and swung from -199 to 851 B
+      between runs; the step alone is steady. Each window is a fresh engine
+      (a second pass of one would rewind the clock under it), least of three.
+    */
+    const clock = new BeatClock();
+    const lockedOn = new Uint8Array(N), periodOn = new Float64Array(N), nextOn = new Float64Array(N);
+    const trust = settings.beatPrediction ?? 0, lead = Math.max(0, settings.beatLead ?? 0);
+    for (let i = 0; i < N; i++) {
+      const now = RENDER_ORIGIN_MS + (i * 1000) / FPS;
+      clock.update(now, sounds[i].features.onsets.kick?.hit ? now : null, trust, lead);
+      periodOn[i] = clock.period; nextOn[i] = clock.nextBeat; lockedOn[i] = clock.isLocked(now, trust) ? 1 : 0;
+    }
+    const view = { period: 0, nextBeat: 0, locked: false, leadMs: 0 };
+    const stepAll = (engine, counted) => {
+      for (let i = 0; i < N; i++) {
+        view.period = periodOn[i]; view.nextBeat = nextOn[i]; view.locked = lockedOn[i] === 1; view.leadMs = lead;
+        const list = engine.step(RENDER_ORIGIN_MS + (i * 1000) / FPS, sounds[i].features, view, RIG);
+        counted.n += list.length;
+      }
+    };
+    for (let k = 0; k < 30; k++) stepAll(new SoundLearn(), { n: 0 });
+    let stepFired = 0;
+    const w = await leastOf3(async () => {
+      const engine = new SoundLearn(), counted = { n: 0 };
+      const res = await kbPerFrame([0], () => stepAll(engine, counted));
+      stepFired = counted.n;
+      return res;
+    });
+    const stepB = w.kb * 1024 / N;
+    // Through the clocks bundled: the views the step was handed and the lists it handed back, across every frame.
+    const m = make(RIG);
+    const fires = m.fires;
+    const step = m.refs.soundLearnRef.current.step;
+    const views = new Set(), lists = new Set();
+    let predicted = 0, heard = 0;
+    m.refs.soundLearnRef.current.step = function (now, reading, view, ...rest) {
+      const list = step.call(this, now, reading, view, ...rest);
+      views.add(view); lists.add(list);
+      for (const f of list) if (f.predicted) predicted++; else heard++;
+      return list;
+    };
+    m.play();
+    const LEARN_BAR = 256;
+    check(`50c-7d-4a: sound learn's step with a learned kick and beat trigger makes under ${LEARN_BAR} B a frame (1,070 before 50c-7d-4a), firing ahead of the sound and on the heard kick; the clocks hand it one view and get one fired list back across ${N} frames`,
+      w.during === 0 && stepB < LEARN_BAR && stepFired > 0 && fires.kick > 0 && fires.beat > 0 && predicted > 0 && heard > 0 && views.size === 1 && lists.size === 1,
+      `${stepB.toFixed(0)} B a frame, ${w.during} collections in the window, ${stepFired} fires; through the clocks ${fires.kick} kick and ${fires.beat} beat fires, ${predicted} ahead and ${heard} on the heard onset; ${views.size} view, ${lists.size} list`);
+  }
 }
 
 const failed = checks.filter((c) => !c.ok);

@@ -10,6 +10,7 @@ import { startDevice } from '../engine/start';
 import { makeStep } from '../engine/frame/step';
 import { makeFold } from '../engine/frame/fold';
 import { makeMagnetFor } from '../engine/frame/magnet';
+import { makeDrain } from '../engine/frame/drain';
 import { makeTick } from '../engine/frame/tick';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
@@ -2145,40 +2146,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         frameS = realDt;
         stepsThisFrame = simSteps;
 
-        // ── Drain animation ───────────────────────────
-        if (drainTriggerRef.current > lastDrainTrigger.current) {
-          lastDrainTrigger.current = drainTriggerRef.current;
-          drainFrameRef.current = 1;
-          macroCamRef.current.reset();
-          bubblesRef.current.clear();
-          harmonyRef.current = harmonyLockRef.current ?? (presetContractRef.current ? harmonyFromContract(presetContractRef.current, (currentSettings.hueJourney ?? 0) > 0) : pickHarmony()); // fresh palette after drain
-        }
-        if (drainFrameRef.current > 0) {
-          const DRAIN_FRAMES = 50;
-          const frame = drainFrameRef.current;
-          const t = frame / DRAIN_FRAMES;
-
-          for (const af of fluidsRef.current) af.gpu?.drainStep(t);
-
-          // Sixtieths, not steps: `DRAIN_FRAMES` is five sixths of a second and
-          // has to stay five sixths of a second at any rate. The floor this
-          // used to carry made a frame that took no step advance the drain
-          // anyway, which at thirty steps on a 60 Hz screen finished it a
-          // third early.
-          drainFrameRef.current += sixtieths;
-          if (drainFrameRef.current > DRAIN_FRAMES) {
-            for (const af of fluidsRef.current) af.clearAll();
-            drainFrameRef.current = 0;
-          }
-        }
-
-        // ── Clear trigger ─────────────────────────────
-        if (clearTriggerRef.current > lastClearTrigger.current) {
-          lastClearTrigger.current = clearTriggerRef.current;
-          const af = fluidsRef.current[activeLayerRef.current];
-          if (af) af.clearAll();
-          if (activeLayerRef.current === 0) bubblesRef.current.clear();
-        }
+        // The drain and the clear: in src/engine/frame/drain.ts since PLAN 50c-7d-5, as they were.
+        drainFrame(currentSettings, sixtieths);
 
         // ── Solver engine ─────────────────────────────
         // The GPU solver runs the same scheme at 2-4x the grid; the CPU solver
@@ -3451,6 +3420,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       stepsPerSecRef, catchUpRef, stepFramesRef, lateStepFramesRef, frameBubblesRef, paceTargetRef, simulationTimeRef,
       wanderClockRef, loudnessRef, kickCountRef, heardKicksRef, melodyWalkRef, songEventsRef, songSeqRef,
       onSoundTriggerRef, phrasingRef,
+    });
+    // The frame's drain and clear, moved to the engine as they were (src/engine/frame/drain.ts,
+    // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
+    const drainFrame = makeDrain({
+      fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
+      macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
     });
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
