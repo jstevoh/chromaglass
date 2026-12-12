@@ -57,8 +57,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
-    `stepsThisFrame`), the drain and clear, the grid and the governor's rung, the room and film
+    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear, the grid and the governor's rung, the room and film
     readings, then after the steps the layers' look, the macro camera, the digest and the draw.
+  - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
+    Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
+    verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
+    rides its clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
+    phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, the
+    step count with its catch-up cap and a render's integer count, the sixtieths and the
+    steps a second. `makeTick(refs)` (`TickRefs`: the steps' and the fold's ref shapes picked,
+    and 22 of its own) is made once per effect run beside the fold; the frame calls
+    `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`,
+    `realDt`, `time`, `simSteps`, `sixtieths` back from one object made once and refilled.
+    Two lines stayed in the component, `frameS = realDt` and `stepsThisFrame = simSteps`:
+    they write `renderFrame`'s own lets, read only by the governor's sample at the frame's
+    end, so the frame sets them right after the call rather than handing the module a setter.
+    The component 218,716 → 206,050 bytes, `renderFrame` 1,043 lines; `rungs-120`'s catch-up
+    cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
+    counted against main and the branch, on the component and on the loop's source: the
+    loop's counts are unchanged except where the new module's own names add matches.
+    - **50c-7d-4a. Found along the way: sound learn's clock view is an object a frame.**
+      With any sound-learn binding the frame hands `soundLearn.step` a fresh
+      `{ period, nextBeat, locked, leadMs }` literal and gets a fresh `fired` array back, so a
+      rig with one learned trigger makes two objects a frame, the kind of garbage 50c-7d-1 and 50c-7d-3 took out of the fold.
+      `npm run eargc` has no learned binding, so it does not see them. One view made once in
+      `makeTick` and refilled, and a reused fired list, with an `eargc` line holding a
+      learned rig to the bar. (S, V1)
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
