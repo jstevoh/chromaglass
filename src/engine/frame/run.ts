@@ -31,9 +31,37 @@
  * (`animationFrameId = requestAnimationFrame(render)`), `stopLoop` the
  * `cancelAnimationFrame(animationFrameId)` the effect ran in a render's
  * `begin` and `step` and in its cleanup, and `startLoop` the two together, as
- * a render's `end` ran them. The scheduler is still the window's
- * `requestAnimationFrame`: a host without one (the Mac's helper) is a later
- * piece (50c-7d-11), and changing the clock is not a move.
+ * a render's `end` ran them.
+ *
+ * Whose clock (PLAN 50c-7d-11). The move kept the window's
+ * `requestAnimationFrame` as the scheduler, because changing the clock is not
+ * a move. Now the clock is the host's: `RunRefs.scheduler` asks for the next
+ * frame and cancels one asked for, and the seven calls that named
+ * `requestAnimationFrame` and `cancelAnimationFrame` name it instead. The
+ * page passes nothing and gets `animationFrames`, which is those two calls,
+ * so the page and a worker (which has its own `requestAnimationFrame` on a
+ * transferred canvas, 50d-0) run exactly as before. The Mac app's Dawn helper
+ * has no animation frame at all: its frames come from the display link the
+ * native app owns (13-native-6b), so it passes a scheduler that answers on
+ * that link's ticks.
+ *
+ * Why the scheduler and not a `tick()` the host calls. The loop asks for its
+ * own next frame, as its last line, from three places (`rearm`, a turned-down
+ * offer in `render`, a thrown frame in `draw`), and cancels one in two
+ * (`askFrame`, `stopLoop`). A host that pushed ticks instead would have to
+ * know which of those the frame was in, and the guard's re-arm after a throw,
+ * which is what keeps a show going through a bad frame, would become the
+ * host's job in every host. With the ask and the cancel handed in, the loop
+ * is the same code on every host and only the clock changes.
+ *
+ * What a scheduler owes the run. `ask(render)` calls `render(ts)` once, at the
+ * host's next refresh, with `ts` the time that refresh began on this engine's
+ * `performance.now()` clock (the draw gate's stamp; `refreshStamp` falls back
+ * to the time the callback ran for a stamp further than a second behind or
+ * ahead of it, and counts it). It returns an id that `cancel` takes; `cancel`
+ * of an id already answered, or of 0, does nothing, as
+ * `cancelAnimationFrame` does, because `stopLoop` cancels whatever was asked
+ * last without knowing whether it has run.
  */
 import { wallAsked, plateFrame } from '../../lib/earClock';
 import { imageGate, refreshStamp } from '../../lib/drawGate';
@@ -41,6 +69,27 @@ import { SELF_HEAL_FRAMES } from '../../sim/stepping';
 import type { Box } from '../types';
 import type { makeGuards } from '../guards';
 import type { LoopRefs } from './loop';
+
+/**
+ * A host's clock for the loop's next frame (PLAN 50c-7d-11): `ask` has
+ * `frame` called once at the next refresh with the time it began, on this
+ * engine's `performance.now()` clock, and returns an id; `cancel` drops the
+ * frame of that id, and does nothing for one already answered or for 0.
+ */
+export interface FrameScheduler {
+  ask(frame: (ts: number) => void): number;
+  cancel(id: number): void;
+}
+
+/**
+ * The page's scheduler, and a worker's: the global animation frame. Looked up
+ * when asked, not when this module loads, so the engine still loads in a host
+ * that has none (the Mac's Dawn helper, a Node check) and passes its own.
+ */
+export const animationFrames: FrameScheduler = {
+  ask: (frame) => requestAnimationFrame(frame),
+  cancel: (id) => cancelAnimationFrame(id),
+};
 
 /**
  * What the run reads of the component and the effect, each under its own
@@ -53,6 +102,8 @@ export type RunRefs = Pick<LoopRefs, 'governorRef' | 'renderingRef' | 'gpu'> & {
   healStage: ReturnType<typeof makeGuards>['healStage'];
   /** The frame itself (src/engine/frame/loop.ts). */
   renderFrame: () => void;
+  /** The host's clock for the next frame; the global animation frame (`animationFrames`) when left out. */
+  scheduler?: FrameScheduler;
 };
 
 /**
@@ -62,6 +113,7 @@ export type RunRefs = Pick<LoopRefs, 'governorRef' | 'renderingRef' | 'gpu'> & {
  */
 export function makeRun(refs: RunRefs) {
   const { governorRef, renderingRef, plateTsRef, gpu, healStage, renderFrame } = refs;
+  const scheduler = refs.scheduler ?? animationFrames;
   let animationFrameId = 0;
   /*
     Which offers of a frame are drawn, from either window (PLAN.md §14b,
@@ -105,8 +157,8 @@ export function makeRun(refs: RunRefs) {
   const render = (ts?: number) => {
     if (renderingRef.current) return;
     if (!drawGate.offer('frame', refreshStamp(ts, performance.now()))) {
-      cancelAnimationFrame(animationFrameId);
-      animationFrameId = requestAnimationFrame(render);
+      scheduler.cancel(animationFrameId);
+      animationFrameId = scheduler.ask(render);
       return;
     }
     // The ear reads for this frame first, if its own loop has not yet
@@ -139,15 +191,16 @@ export function makeRun(refs: RunRefs) {
         frameErrors = 0;
         healStage(`frames keep throwing (${String((err as Error)?.message ?? err).slice(0, 160)})`);
       }
-      cancelAnimationFrame(animationFrameId);
-      animationFrameId = requestAnimationFrame(render);
+      scheduler.cancel(animationFrameId);
+      animationFrameId = scheduler.ask(render);
     }
   };
 
   /*
     A frame the projector window can ask for (the wall going fullscreen).
 
-    This loop is `requestAnimationFrame` and nothing else, and a browser
+    On the page this loop is `requestAnimationFrame` and nothing else (the
+    run's default scheduler, `animationFrames` above), and a browser
     stops rAF for a window it considers hidden. The projector window mirrors
     whatever *this* window draws — it pushes, it does not pull, because a
     presented WebGPU canvas answers a pull with black — so the moment this
@@ -194,14 +247,14 @@ export function makeRun(refs: RunRefs) {
     // nothing either.
     wallAsked(now);
     plateTsRef.current = null;
-    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    if (animationFrameId) scheduler.cancel(animationFrameId);
     draw();
   };
 
   /** Asks for the next animation frame, keeping its id where `stopLoop` cancels it (the loop's `rearm`). */
-  const rearm = () => { animationFrameId = requestAnimationFrame(render); };
+  const rearm = () => { animationFrameId = scheduler.ask(render); };
   /** Cancels the frame asked for, as a render's `begin` and `step` and the effect's cleanup did. */
-  const stopLoop = () => { cancelAnimationFrame(animationFrameId); };
+  const stopLoop = () => { scheduler.cancel(animationFrameId); };
   /** Cancels and asks again, as a render's `end` did: the live loop back. */
   const startLoop = () => { stopLoop(); rearm(); };
   return { drawGate, render, draw, askFrame, rearm, stopLoop, startLoop };
