@@ -14,6 +14,8 @@ import { makeDrain } from '../engine/frame/drain';
 import { makeChem } from '../engine/frame/chem';
 import { makeGrid } from '../engine/frame/grid';
 import { makeHouse } from '../engine/frame/house';
+import { makeMacro } from '../engine/frame/macro';
+import { makePresent } from '../engine/frame/present';
 import { makeRoom } from '../engine/frame/room';
 import { makeTick } from '../engine/frame/tick';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
@@ -31,29 +33,26 @@ import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type 
 import { phasePour } from '../lib/phasePour';
 import { PALETTE_RGB, hexToRgb, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
-import { magnetsOnPlate } from '../gpu/plateUniforms';
 import { type PostTest } from '../gpu/post';
 import { type GpuFailure } from '../gpu/device';
 import type { TempoSource } from '../lib/tempo';
 import { FlashGuard } from '../lib/flashGuard';
-import { tapFrameCopies } from '../lib/frameTaps';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import { BeatClock } from '../lib/beatClock';
 import { AutoSpin, SpinHand, type SpinDrag } from '../lib/turntable';
-import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
+import { rackDeck, rackStage, stageClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
-import { CELL_TRAVEL } from '../lib/detailFlow';
 import { makeHandTilt } from '../lib/handTilt';
-import { restingHand, type RockHand, frameSway, lampRock, type CoverGlass } from '../lib/plateRock';
+import { restingHand, type RockHand, type CoverGlass } from '../lib/plateRock';
 import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/platform';
 import { QualityGovernor } from '../lib/governor';
-import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
+import { BubbleField } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
 import { ChemistryField } from '../lib/chemistry';
 import { SCENE_LATTICE, type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
 import { AreaHands, musicDyeIn, type AreaSink, type LayOptions, type MasterGains } from '../lib/areaCords';
-import { clearDrops, dropsLive } from '../lib/dropImpact';
+import { clearDrops } from '../lib/dropImpact';
 import { BackLook } from '../lib/backLook';
 import { type SoundBinding } from '../lib/midi';
 import { SoundLearn } from '../lib/soundLearn';
@@ -68,13 +67,13 @@ import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
 import { Modulators } from '../lib/modulators';
 import * as crashLog from '../lib/crashLog';
-import { makeRng, restartStreams, showSeed, streamDraws, type Rng } from '../lib/rng';
+import { makeRng, restartStreams, showSeed, type Rng } from '../lib/rng';
 import { clockIsFixed, showEpochS, showNow } from '../lib/showClock';
-import { adoptIntro, introOut, introPlateFrame } from '../lib/intro';
+import { adoptIntro, introOut } from '../lib/intro';
 import { type VideoPourState } from '../lib/videoFlow';
 import { newInkTitleRun, queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
+import { macroAmountOf, GRID_SIZE, GRID_SCALE, FILM_BINS } from '../sim/constants';
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
@@ -2177,378 +2176,14 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // they were. What the frame is reads the one name it hands back.
         const isDarkBlend = houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time);
 
-        // ── Macro camera ──────────────────────────────────────
-        // Locks the frame onto one bead of dye. Off, this stays at the plate-wide
-        // framing (centre 0.5,0.5 at zoom 1) and costs nothing.
-        /*
-          How far in we are, from the zoom alone.
+        // The macro camera and its film exposure: in src/engine/frame/macro.ts since PLAN 50c-7d-8, as they
+        // were. What the frame is and the draw read the three names it hands back.
+        const { macroOn, macroAmount, shot } = macroFrame(currentSettings, currentAudioData, realDt);
 
-          This used to be `macroMode === true` and nothing else, which made the
-          zoom slider inert until a toggle somewhere else was found and turned
-          on — and made the closeup a cut rather than a move: one frame at the
-          plate, the next at six times on a bead, with a different exposure,
-          a different depth of field and a different silhouette.
-
-          The zoom is the control now. At 1 the frame is the whole plate; past
-          it the camera picks a subject and pushes in, and `macroAmount` carries
-          how far along that travel we are so the closeup's own behaviours can
-          fade in over it instead of switching. Fully in by two times, which is
-          about where a bead is big enough for any of them to read.
-
-          And the zoom alone: `macroMode` no longer floors it at 4x (PLAN
-          QA-32c, the Close-up button gone; see macroZoomOf).
-        */
-        const wantZoom = macroZoomOf(currentSettings);
-        const macroAmount = macroAmountOf(currentSettings);
-        const macroOn = wantZoom > 1.005;
-        if (macroOn !== lastMacroOnRef.current) {
-          lastMacroOnRef.current = macroOn;
-          if (macroOn) macroCamRef.current.reset();   // pick a fresh subject on the way in
-        }
-        if (macroOn && fluidsRef.current.length > 0) {
-          if (isActiveRef.current && drainFrameRef.current === 0) {
-            const subject = fluidsRef.current[activeLayerRef.current] ?? fluidsRef.current[0];
-            const maxDim = Math.max(canvas.width, canvas.height) * 1.5;
-            const camBass = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
-            macroShotRef.current = macroCamRef.current.update(
-              { density: subject.readDensity, vx: subject.readVx, vy: subject.readVy, size: GRID_SIZE },
-              realDt,
-              {
-                zoom: wantZoom,
-                chase: currentSettings.macroChase ?? 0.6,
-                hold: Math.max(0.5, currentSettings.macroHold ?? 5),
-                floor: filmLevelRef.current,
-                energy: currentAudioData ? Math.min(1, currentAudioData.energy) : 0,
-                sync: currentSettings.macroSync ?? 0,
-                // How far the music may move the frame (Frame Sway, lib/plateRock.ts):
-                // the sync's punch-in, push and tremor ride it, as the plate's own
-                // sway does; 0 by default, so the song times the cuts and moves nothing.
-                sway: frameSway(currentSettings.frameSway),
-                bass: camBass,
-                beat: kickRef.current.kick,
-                treble: currentAudioData ? Math.min(1, currentAudioData.treble / 70) : 0,
-                spanX: canvas.width / maxDim,
-                spanY: canvas.height / maxDim,
-                mode: currentSettings.macroCamera ?? 'hold',
-                aimX: currentSettings.macroAimX ?? 0.5,
-                aimY: currentSettings.macroAimY ?? 0.5,
-                onLand: onAimRef.current,
-              },
-            );
-            camBassRef.current = camBass;
-          }
-          /*
-            Off the middle over the travel in, not at the first notch: the
-            camera goes to its subject at any zoom, and at 1.1x the frame
-            moved a fifth of the plate, a lurch on the slider's first step.
-          */
-          const raw = macroShotRef.current;
-          macroShotRef.current = { ...raw, cx: 0.5 + (raw.cx - 0.5) * macroAmount, cy: 0.5 + (raw.cy - 0.5) * macroAmount };
-        } else {
-          macroShotRef.current = { cx: 0.5, cy: 0.5, zoom: 1, whip: 0 };
-        }
-        const shot = macroShotRef.current;
-
-        // ── Macro film exposure ───────────────────────────────────
-        // The solver spreads dye into a wash whose absolute density depends on
-        // the preset, the audio and how long it has been running. A closeup
-        // needs a *subject*, so read the plate's own density histogram each
-        // frame and expose for it: everything under the level where the top
-        // fifth of the plate begins renders as bare ground, and the range
-        // above it is stretched to full opacity. Slewed, so exposure drifts
-        // rather than pumping.
-        if ((macroOn || (currentSettings.exposure ?? 0) > 0.001) && fluidsRef.current.length > 0) {
-          const f0 = fluidsRef.current[activeLayerRef.current] ?? fluidsRef.current[0];
-          const bins = filmHistRef.current;
-          bins.fill(0);
-          let samples = 0;
-          for (let j = 1; j < GRID_SIZE - 1; j += 3) {
-            for (let i = 1; i < GRID_SIZE - 1; i += 3) {
-              const d = f0.readDensity[i + j * GRID_SIZE];
-              const b = d <= 0 ? 0 : Math.min(FILM_BINS - 1, (d * FILM_BIN_SCALE) | 0);
-              bins[b]++;
-              samples++;
-            }
-          }
-          // Walk down from the densest bin to the paint/ground split and to a
-          // near-peak level, and derive the exposure from the two.
-          const paintCount = samples * 0.14;
-          const peakCount = samples * 0.03;
-          let acc = 0, levelBin = 0, peakBin = FILM_BINS - 1;
-          for (let b = FILM_BINS - 1; b >= 0; b--) {
-            acc += bins[b];
-            if (acc >= peakCount && peakBin === FILM_BINS - 1) peakBin = b;
-            if (acc >= paintCount) { levelBin = b; break; }
-          }
-          let level = levelBin / FILM_BIN_SCALE;
-          /*
-            Never above what is in the frame.
-
-            The level is the plate's: where its densest seventh begins. Zoomed
-            far in, the frame is a small patch of that plate, and on a look
-            that fills evenly the patch can sit wholly under the level, so all
-            of it rendered as bare ground. Measured (npm run controls), Macro
-            Zoom at 16 turned Poster 1969, Fractal Dream and Clock Glass black.
-            So the level stays under the patch actually being shown.
-          */
-          if (macroOn) {
-            const maxDim = Math.max(canvas.width, canvas.height) * 1.5;
-            const hx = 0.5 * canvas.width / maxDim / Math.max(1, shot.zoom);
-            const hy = 0.5 * canvas.height / maxDim / Math.max(1, shot.zoom);
-            let inView = 0, n = 0;
-            for (let sj = -3; sj <= 3; sj++) {
-              for (let si = -3; si <= 3; si++) {
-                const gx = Math.floor((shot.cx + si / 3 * hx) * GRID_SIZE);
-                const gy = Math.floor((shot.cy + sj / 3 * hy) * GRID_SIZE);
-                if (gx < 0 || gy < 0 || gx >= GRID_SIZE || gy >= GRID_SIZE) continue;
-                inView += Math.max(0, f0.readDensity[gx + gy * GRID_SIZE]);
-                n++;
-              }
-            }
-            if (n > 0) level = Math.min(level, 0.6 * inView / n);
-          }
-          // Floor the spread: a nearly flat histogram would otherwise produce a
-          // huge gain and a hard-edged, binary-looking frame.
-          const peak = Math.max(level + 0.35, peakBin / FILM_BIN_SCALE);
-          const slew = 1 - Math.exp(-2.5 * Math.min(0.25, realDt));
-          filmLevelRef.current += (level - filmLevelRef.current) * slew;
-          filmGainRef.current += (3.2 / (peak - level) - filmGainRef.current) * slew;
-        }
-
-        // ── What the frame is, before anything is drawn ───────
-        // These advance once per rendered frame, here and not in the draw
-        // below, which made them the renderer's business rather than the
-        // show's; the draw only reads them (docs/webgpu-plan.md, P3).
-
-        // How far the macro detail slides with the paint: plate-uv per unit
-        // of the cell clock per unit of the solver's velocity, which the
-        // shader multiplies the packed flow by. Zero at the plate itself,
-        // where the detail holds still, as it always has.
-        /*
-          A constant, and the clock does the work (lib/detailFlow.ts).
-
-          This was one step's travel over this frame's `realDt`, and the
-          closeup's cells slide by the flow times their whole life so far, so
-          every frame time that was not exactly a sixtieth moved all of them
-          at once: the reported jitter at 6x, where the cells are big enough
-          to see. Now the lead plate counts its dye's travel step by step
-          (`cellClock`) and the cells slide on that, so nothing measured from
-          a frame is in it. It also no longer needs the frame's peak speed,
-          which it read off a sparse pass over the grid every frame: the flow
-          is packed raw, in half float, which needs no range (pack.ts).
-        */
-        const flowRate = macroOn ? CELL_TRAVEL : 0;
-        const cellClock = fluidsRef.current[0]?.cellClock ?? 0;
-
-        // The kaleidoscope's phase is integrated here rather than in the
-        // shader, so a change of rate does not move where the rig already is.
-        // See the note in the fragment source.
-        if (isActiveRef.current) kaleidoPhaseRef.current += (currentSettings.kaleidoSpin ?? 0) * realDt * 6.283185307179586;
-
-        // The gloss's light wanders slowly, and with Frame Sway up the
-        // plate's rock moves it too (lib/plateRock.ts); off by default, as a
-        // jump on every kick reads as the frame moving. The hot-spot stays on
-        // the stage's axis whatever this does (wgsl/lampField.ts, 38a).
-        {
-          const motion = c01(currentSettings.lampMotion ?? 0);
-          const rock = rockRef.current;
-          const lamp = lampRef.current;
-          const [rockLx, rockLy] = lampRock(rock, currentSettings.plateRock, currentSettings.frameSway);
-          lamp.x = 0.5 + noise2D(time * 0.021, 11.3) * 0.34 * motion + rockLx;
-          lamp.y = 0.5 + noise2D(13.7, time * 0.017) * 0.34 * motion + rockLy;
-          lamp.x2 = 0.5 - (lamp.x - 0.5) * 0.7 + noise2D(time * 0.019, 27.1) * 0.3 * motion;
-          lamp.y2 = 0.5 - (lamp.y - 0.5) * 0.7 + noise2D(29.3, time * 0.023) * 0.3 * motion;
-        }
-
-        turnClocks(clocks, realDt, currentSettings);
-
-        // Second-layer throw: zoom grows with the setting, drift is a slow
-        // Lissajous so the two scales slide past each other.
-        {
-          const variety = Math.max(0, Math.min(2, currentSettings.layerScaleVariety ?? 0));
-          const view = layer1ViewRef.current;
-          view.zoom = 1 + variety * 1.6;
-          view.dx = Math.sin(time * 0.05) * 0.07 * variety;
-          view.dy = Math.cos(time * 0.037) * 0.07 * variety;
-        }
-
-        // The bubbles are packed for whoever draws them. Fewer bubbles, not
-        // fainter ones: the setting governs how many are on the plate, and
-        // each one still has to read as a lens rather than as a smudge, so
-        // its strength starts well above zero and climbs slowly. Scaling both
-        // by the same number made a plate at the new default nearly
-        // invisible — the harness caught it as "0 pixels changed".
-        {
-          const bubbleAmt = c01(currentSettings.bubbles ?? 0);
-          // And the ones blown by hand on a look with none of its own.
-          const count = bubbleAmt > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
-          bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
-          bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + bubbleAmt * 0.8);
-          bubbleDebugRef.current.amount = bubbleAmt;
-        }
-
-        // The frame the effects run on.
-        fxFrameRef.current = fxHoldRef.current ?? (fxFrameRef.current + 1) >>> 0;
-
-        // The beads, on the frames they moved (`moved()`; null: the last
-        // mask stands), drawn on the GPU (14ab-6). Off, the shader is told 0.
-        const beadMask = (currentSettings.beads ?? 0) > 0 ? beadsRef.current.moved() : null;
-
-        // ── The frame, handed to whatever draws it ────────────
-        // The renderer reads the show's state through `view` and nothing
-        // else, which is what lets a second one take the same call
-        // (docs/webgpu-plan.md, P3).
-        /*
-          The checks' digest of this frame (see `FrameDigest`), taken here,
-          after everything the frame decides and before it is drawn. Only
-          while a render that asked for it is running: live, and in a render
-          nobody is comparing, this is one property read.
-        */
-        if (rendering?.digestOn) {
-          const f0 = fluidsRef.current[0];
-          const rd = f0?.readDensity, rvx = f0?.readVx;
-          const cell = (fx: number, fy: number) => Math.floor(fx * GRID_SIZE) + Math.floor(fy * GRID_SIZE) * GRID_SIZE;
-          let settingsHash = 0x811c9dc5;
-          const js = JSON.stringify(currentSettings);
-          for (let i = 0; i < js.length; i++) { settingsHash ^= js.charCodeAt(i); settingsHash = Math.imul(settingsHash, 0x01000193); }
-          rendering.digest = {
-            frame: rendering.frame,
-            showNow: showNow(),
-            realDt,
-            simTime: time,
-            steps: simSteps,
-            canvas: `${canvas.width}x${canvas.height}`,
-            grid: f0?.gpu?.N ?? 0,
-            layers: fluidsRef.current.length,
-            settings: (settingsHash >>> 0).toString(16),
-            active: isActiveRef.current,
-            evolve: isAutomatedRef.current,
-            audioEnergy: currentAudioData?.energy ?? -1,
-            audioBass: currentAudioData?.bass ?? -1,
-            kick: kickRef.current.kick,
-            kicks: kickCountRef.current,
-            // What moves the whole frame rather than the liquid (Frame Sway,
-            // lib/plateRock.ts): the cover glass's slide handed to the plate
-            // (m/s; the liquid goes at half of it), the lamp's share of the
-            // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
-            coverVx: coverRef.current.vx,
-            coverVy: coverRef.current.vy,
-            lampRock: Math.hypot(...lampRock(rockRef.current, currentSettings.plateRock, currentSettings.frameSway)),
-            beatSway: frameSway(currentSettings.frameSway),
-            loudness: loudnessRef.current,
-            tempoMul: tempoMulRef.current,
-            phraseDrive: phraseRef.current.drive,
-            phraseGust: phraseRef.current.gust,
-            phraseDrift: phraseRef.current.drift,
-            lfo1: modRef.current.value('lfo1'),
-            lfo4: modRef.current.value('lfo4'),
-            clockLean: f0?.clockLeanNow ?? 0,
-            dt: f0?.dt ?? 0,
-            solverSteps: f0?.stepCount ?? 0,
-            meanDensity: f0?.meanDensity ?? 0,
-            angle: rotationAnglesRef.current[0] ?? 0,
-            spin: spinVelRef.current[0] ?? 0,
-            rockX: rockRef.current.x,
-            rockY: rockRef.current.y,
-            lampX: lampRef.current.x,
-            lampY: lampRef.current.y,
-            gel: clocks.gel,
-            kaleido: kaleidoPhaseRef.current,
-            filmLevel: filmLevelRef.current,
-            filmGain: filmGainRef.current,
-            flashGain: flashGainRef.current,
-            shot: `${shot.cx},${shot.cy},${shot.zoom}`,
-            harmony: harmonyRef.current.join(','),
-            beads: beadsRef.current.beads.length,
-            bubbles: bubblesRef.current.bubbles.length,
-            diceLay: DICE.lay.draws,
-            diceMusic: DICE.music.draws,
-            diceEvolve: DICE.evolve.draws,
-            dicePalette: DICE.palette.draws,
-            diceFluid: f0?.rng.draws ?? 0,
-            // The plate's other streams, by name (null: not asked for yet),
-            // so a stream that drew once more in one render than the other
-            // names itself in render-app's log.
-            diceHands: streamDraws('plate.hands'),
-            diceLiquids: streamDraws('plate.liquids'),
-            diceChemistry: streamDraws('plate.chemistry'),
-            diceBeads: streamDraws('plate.beads'),
-            diceBubbles: streamDraws('plate.bubbles'),
-            diceMacro: streamDraws('plate.macro'),
-            diceModulators: streamDraws('plate.modulators'),
-            dicePhrasing: streamDraws('plate.phrasing'),
-            macroClock: macroCamRef.current.time,
-            cellClock: f0?.cellClock ?? null,
-            magnetHand: magnetHandRef.current ? `${magnetHandRef.current.x},${magnetHandRef.current.y},${magnetHandRef.current.at}` : 'none',
-            magnetLook: magnetLookRef.current ? `${magnetLookRef.current.x},${magnetLookRef.current.y}` : 'none',
-            rbCentre: rd?.[cell(0.5, 0.5)] ?? -1,
-            rbA: rd?.[cell(0.3, 0.3)] ?? -1,
-            rbB: rd?.[cell(0.7, 0.35)] ?? -1,
-            rbC: rd?.[cell(0.4, 0.72)] ?? -1,
-            rbVx: rvx?.[cell(0.5, 0.5)] ?? -1,
-            tip: f0 ? `${f0.drops.trickle},${dropsLive(f0.drops)}` : '',
-            fxFrame: fxFrameRef.current,
-          };
-        }
-        const seen = gpu.renderer?.drawFrame({
-          settings: currentSettings, time, shot,
-          macroOn, macroAmount, isDarkBlend,
-          flowRate, cellClock,
-          rotations: rotationAnglesRef.current,
-          harmony: harmonyRef.current,
-          lamp: lampRef.current,
-          magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
-          gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters, rack: clocks.rack.share,
-          kaleidoPhase: kaleidoPhaseRef.current,
-          layer1: layer1ViewRef.current,
-          bubbles: bubbleDebugRef.current,
-          bubblePack: { packed: bubblesRef.current.packed, shape: bubblesRef.current.packedShape },
-          dimmerGain: flashGainRef.current * paceNowRef.current.dim,
-          filmLevel: filmLevelRef.current,
-          filmGain: filmGainRef.current,
-          mark: markRef.current,
-          film: filmRef.current,
-          audio: {
-            pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,
-            brightness: audioDataRef.current?.features?.brightness ?? 0,
-            beatPhase: beatClockRef.current?.period > 0
-                ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
-                : 0,
-            // How far the beat may turn and breathe the frame (Frame Sway, lib/plateRock.ts).
-            beatSway: frameSway(currentSettings.frameSway),
-          },
-          beadMask,
-          outputCfg: rendering ? DEFAULT_OUTPUT : outputCfgRef.current,
-          postForce: postForceRef.current,
-          postTest: postTestRef.current,
-          fxFrame: fxFrameRef.current,
-          fxSeed: fxSeedRef.current,
-        }, fluidsRef.current) ?? null;
-        // The intro was covering for this frame: the first with a step in it,
-        // or the first at all when the show opens paused. The fade begins on
-        // the frame the plate is presented, so the plate is never held back.
-        introPlateFrame((fluidsRef.current[0]?.stepCount ?? 0) > 0 || !isActiveRef.current);
-
-        /*
-          The projector window, in this task (docs/webgpu-plan.md, P3).
-
-          It used to pull: its own rAF, drawing this canvas into its own. A
-          presented WebGPU canvas answers that with black, so the projector
-          draws it here instead — in the frame task that drew it, where the
-          canvas is readable on either engine — and the mirror keeps only the
-          letterbox and its own size.
-        */
-        const mirror = isDraftRef.current ? undefined : (window as unknown as { __chromaglassMirror?: (c: HTMLCanvasElement) => void }).__chromaglassMirror;
-        if (mirror) {
-          try { mirror(canvas); } catch { /* the projector window went away mid-frame */ }
-        }
-        // The remote's Draw and the Live Show, in this task (lib/frameTaps.ts).
-        if (!isDraftRef.current) tapFrameCopies(canvas, gpu.stage?.painted ? gpu.projector?.streamCanvas ?? null : null);
-
-        // The flash guard: the tiles the frame just read, folded into the
-        // next frame's gain.
-        if (seen !== null) flashGainRef.current = flashRef.current.sampleTiles(showNow(), seen);
-        else if (flashGainRef.current !== 1) { flashRef.current.reset(); flashGainRef.current = 1; }
+        // What the frame is and the frame handed to whatever draws it: in src/engine/frame/present.ts since
+        // PLAN 50c-7d-8, as they were.
+        presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend,
+          macroOn, macroAmount, shot);
       }
 
       // Governor: judge this frame. A rung change takes effect through the
@@ -2909,6 +2544,21 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, isActiveRef, rotationAnglesRef, beatClockRef,
       wanderClockRef, spinVelRef, dishSpinRef, liquidSpinRef, spinHandsRef, canvas, dishAngleRef, autoSpinRef,
       spinScratch,
+    });
+    // The macro camera and its film exposure, moved to the engine as they were
+    // (src/engine/frame/macro.ts, PLAN 50c-7d-8), made once per effect run beside the housekeeping.
+    const macroFrame = makeMacro({
+      fluidsRef, drainFrameRef, activeLayerRef, isActiveRef, kickRef, macroCamRef, camBassRef, macroShotRef,
+      lastMacroOnRef, filmLevelRef, filmGainRef, onAimRef, canvas, filmHistRef,
+    });
+    // What the frame is and its hand-off to the draw, moved to the engine as they were
+    // (src/engine/frame/present.ts, PLAN 50c-7d-8), made once per effect run beside the macro camera.
+    const presentFrame = makePresent({
+      c01, fluidsRef, noise2D, harmonyRef, bubblesRef, beadsRef, rockRef, coverRef, paceNowRef, magnetHandRef, markRef,
+      rotationAnglesRef, isAutomatedRef, isActiveRef, beatClockRef, kickRef, phraseRef, macroCamRef, kaleidoPhaseRef,
+      lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
+      filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
+      postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, canvas, gpu,
     });
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,

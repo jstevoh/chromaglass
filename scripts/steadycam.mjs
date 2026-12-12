@@ -255,7 +255,8 @@ check('every shipped look and show stage at Frame Sway 0, in Hold, Follow and Au
 
 // ── 5. The frame loop calls these, and not a copy ────────────────────
 {
-  const show = readFileSync(new URL('../src/components/LiquidVisualizer.tsx', import.meta.url), 'utf8');
+  // The macro camera's call, in src/engine/frame/macro.ts since PLAN 50c-7d-8 (the component's text before).
+  const show = readFileSync(new URL('../src/engine/frame/macro.ts', import.meta.url), 'utf8');
   const cam = readFileSync(new URL('../src/lib/macroCamera.ts', import.meta.url), 'utf8');
   check('the frame loop hands the camera Frame Sway as its `sway`', /sway:\s*frameSway\(currentSettings\.frameSway\)/.test(show));
   check('the camera\'s punch, push and tremor carry it: `move = sync * sway`, the punch by `move`, the tremor by `move`, the push by `sway` or `move`',
