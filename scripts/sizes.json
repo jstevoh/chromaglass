@@ -25,7 +25,7 @@
     "scripts/startup.mjs": 103482,
     "scripts/wall.mjs": 135581,
     "src/App.tsx": 151826,
-    "src/components/LiquidVisualizer.tsx": 121828,
+    "src/components/LiquidVisualizer.tsx": 115197,
     "src/sim/fluidSimulation.ts": 164140
   }
 }

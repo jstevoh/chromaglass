@@ -195,6 +195,24 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     effect's cleanup cancels. Into the engine beside `loop.ts`, so a host (the page's worker,
     the Mac's Dawn helper) starts and stops one engine loop and the component only mounts it.
     A move. (S)
+    Shipped 2026-12-12. The draw gate's make, the guard's two counters, `render`, `draw` and
+    the projector's `askFrame` (132 lines with their comments) to `src/engine/frame/run.ts`,
+    `makeRun(refs)` made once per effect run before the debug report and the clocks that read
+    the gate; it keeps `animationFrameId` as its own `let`, so the lines that write and cancel
+    it read as they did, and hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`,
+    `stopLoop` and `startLoop`. The 132 lines checked verbatim by script at two spaces less;
+    the component's four other places that touched the id read `stopLoop()` (a render's
+    `begin` and `step`, the cleanup) and `startLoop()` (a render's `end`), and the loop's
+    `rearm` is the run's. The frame and the self-heal, declared later in the effect, are
+    reached through arrows. Component 149,988 → 143,357 bytes. Booted on software WebGPU
+    against main: one test throw logged and the loop carried on, frames and projector asks
+    kept counting on both. Next: 50c-7d-11.
+  - **50c-7d-11. The run's clock from its host.** `run.ts` still asks the window's (or a
+    worker's) `requestAnimationFrame` for the next frame. The Mac's Dawn helper has none: its
+    frames come from the display link the native app owns (13-native-6b). Take the scheduler
+    (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
+    passes its own; the gate's stamps already take the refresh time a host hands in. Not a
+    move: a change of who owns the clock, so its own PR with the wall and cadence runs. (S)
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
@@ -311,7 +329,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       192² chemistry field, two room lattices, the bubbles, beads, sound learner and some
       twenty more and dropped them: 801 KB a render, at ten renders a second while a fader
       rides (`RIDE_VIEW_MS`) 7.8 MB a second of garbage on the plate's thread, now 17 KB a
-      render (`npm run enginestate`). Component 149,988 → 121,828 bytes.
+      render (`npm run enginestate`). Component 143,357 → 115,197 bytes.
     - **50d-5b** *(M)*: the boxes that mirror a prop (settings, ride, the desk's layer, liquid,
       tool and amount, the seed, clear and drain triggers, the output, the frame) become
       `settings`, `desk` and `command` messages applied at the top of the frame, and the

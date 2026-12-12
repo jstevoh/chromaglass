@@ -16,6 +16,7 @@ import { makeChem } from '../engine/frame/chem';
 import { makeGrid } from '../engine/frame/grid';
 import { makeHouse } from '../engine/frame/house';
 import { makeLoop } from '../engine/frame/loop';
+import { makeRun } from '../engine/frame/run';
 import { makeMacro } from '../engine/frame/macro';
 import { makePresent } from '../engine/frame/present';
 import { makeRoom } from '../engine/frame/room';
@@ -25,8 +26,6 @@ import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remote
 import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
-import { wallAsked, plateFrame } from '../lib/earClock';
-import { imageGate, refreshStamp } from '../lib/drawGate';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
@@ -59,7 +58,7 @@ import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter'
 import { keepFullState } from '../sim/keepFull';
 import { LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { SELF_HEAL_FRAMES, resolveSimResolution } from '../sim/stepping';
+import { resolveSimResolution } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
 import { type LookPhase, type VisualizerRender } from '../sim/frameTypes';
@@ -1528,7 +1527,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // renderer started (docs/webgpu-plan.md, P3). Both branches below build
     // one and call `startWith`.
     const tier = detectTier();
-    let animationFrameId = 0;
     // The GPU state the loop and the device's start share, the engine's from here on
     // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
     const gpu = makeGpuState();
@@ -1536,84 +1534,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // (src/engine/faults.ts, PLAN 50c-2a).
     const faults = makeFaultState();
 
-    /*
-      Which offers of a frame are drawn, from either window (PLAN.md §14b,
-      lib/drawGate.ts). The projector window asks on every one of its refreshes
-      (see __chromaglassFrame below) and this window's animation frames keep
-      coming while visible: a running wall clock paces the draws, and with no
-      wall up this window draws at its own rate.
-    */
-    const drawGate = imageGate(governorRef);
-    /*
-      The loop, guarded.
-
-      `renderFrame` schedules the next frame as its last line, so anything
-      that threw in the fourteen hundred lines before it ended the show: no
-      error on screen, no recovery, a still plate until a reload. That was
-      the "stops and never comes back" on the live site that no device loss
-      explained. Now a frame that throws is logged and the next one is asked
-      for regardless; and frames that keep throwing — a second and a half of
-      them — are treated like a lost device: the stage is destroyed, which
-      runs the recovery that rebuilds everything from scratch. Three of those
-      inside a minute and it stops trying, says so as a fatal, and keeps the
-      loop alive in case whatever it was clears.
-    */
-    let frameErrors = 0;
-    let lastFrameErrorLog = -Infinity;
-    /*
-      This window's own animation frame. Offered to the gate first: while the
-      projector is asking too, a frame that lands just after one the
-      projector's ask drew is turned down, and the next is asked for at once,
-      so this window's clock keeps ticking (and keeps being measured) whether
-      or not it draws. With no projector asking, every image is drawn once.
-
-      Offered at `ts`, the time its refresh began, not the time this callback
-      got to run (lib/drawGate.ts says why at length: a callback that waited
-      behind the projector's draw in the same refresh looked like the next
-      refresh's once a draw cost more than 0.6 of one). Called with nothing
-      when the renderer starts the loop, and then it is now.
-    */
-    const render = (ts?: number) => {
-      if (renderingRef.current) return;
-      if (!drawGate.offer('frame', refreshStamp(ts, performance.now()))) {
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
-        return;
-      }
-      // The ear reads for this frame first, if its own loop has not yet
-      // (lib/earClock.ts plateFrame, PLAN.md §14f), so the frame hears itself.
-      plateTsRef.current = ts ?? null;
-      // Guarded: the whole ear reads here now, and a throw in it must cost
-      // this frame its fresh reading, never the loop its re-arm (draw's own
-      // guard below is what keeps the plate going).
-      if (ts !== undefined) {
-        try { plateFrame(ts); } catch (err) { console.error('ChromaGlass: the ear threw reading for the plate\'s frame', err); }
-      }
-      draw();
-    };
-    /** One frame, guarded; whichever window asked for it has already been let through the gate. */
-    const draw = () => {
-      // A song render is drawing the frames (`renderApiRef` below): the
-      // browser's frame is not one of them.
-      if (renderingRef.current) return;
-      try {
-        renderFrame();
-        frameErrors = 0;
-      } catch (err) {
-        frameErrors++;
-        const now = performance.now();
-        if (frameErrors === 1 || now - lastFrameErrorLog > 5000) {
-          lastFrameErrorLog = now;
-          console.error(`ChromaGlass: a frame threw (${frameErrors} in a row); the loop carries on.`, err);
-        }
-        if (frameErrors >= SELF_HEAL_FRAMES) {
-          frameErrors = 0;
-          healStage(`frames keep throwing (${String((err as Error)?.message ?? err).slice(0, 160)})`);
-        }
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
-      }
-    };
+    // The loop's run, moved to the engine as it was (src/engine/frame/run.ts, PLAN 50c-7d-10): the draw
+    // gate, the guarded draw, this window's animation frame and the projector's ask, and the frame id the
+    // cleanup cancels. Made here, before the debug report and the clocks that read its gate; the frame
+    // itself and the self-heal are declared below, so it reaches them through arrows, as the report does.
+    const { drawGate, render, askFrame, rearm, stopLoop, startLoop } = makeRun({
+      governorRef, renderingRef, plateTsRef, gpu,
+      healStage: (why) => healStage(why),
+      renderFrame: () => renderFrame(),
+    });
 
     // The render's stamps and the plate's clocks, moved to the engine as they were
     // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
@@ -1656,7 +1585,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const asked = governor && within !== undefined ? resolveSimResolution(settingsRef.current.simResolution, governor, gpu.renderer.maxTexture, within) : 256;
         const grid = o.grid ?? (asked > cap && within !== undefined ? within : asked);
         const stepRate = o.stepRate ?? 60;
-        cancelAnimationFrame(animationFrameId);
+        stopLoop();
         renderingRef.current = { fps: o.fps, stepRate, frame: 0, width: o.width, height: o.height, grid, digestOn: !!o.digest, digest: null };
         trackReadbacks(true);
         gpu.renderer.resize();
@@ -1734,7 +1663,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const r = renderingRef.current;
         if (!r) throw new Error('step with no render running');
         audioDataRef.current = audio;
-        cancelAnimationFrame(animationFrameId);
+        stopLoop();
         renderFrame();
         r.frame++;
         return new VideoFrame(canvas, { timestamp: timestampUs, duration: durationUs });
@@ -1792,65 +1721,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         setStaged(stageRef.current !== null);
         // The loop first, so that a resize which throws on a half-dead
         // device still leaves the show drawing (its guard handles the rest).
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
+        startLoop();
         try { gpu.renderer?.resize(); resize(); } catch (e) { console.error('ChromaGlass: resizing after a render', e); }
       },
     };
 
-    /*
-      A frame the projector window can ask for (the wall going fullscreen).
-
-      This loop is `requestAnimationFrame` and nothing else, and a browser
-      stops rAF for a window it considers hidden. The projector window mirrors
-      whatever *this* window draws — it pushes, it does not pull, because a
-      presented WebGPU canvas answers a pull with black — so the moment this
-      window is occluded the wall holds its last frame and the show freezes on
-      it. Which is exactly what going fullscreen on the second screen does:
-      the wall fills a display, this window is behind it, and the picture
-      stops.
-
-      So the window that *is* visible drives. The projector runs its own rAF
-      and calls this; the draw gate is what keeps that from becoming a second
-      clock when both windows are up (PLAN.md §14b, lib/drawGate.ts).
-
-      The guard here used to compare an ask only with the projector's
-      previous ask, 6 ms back. The show's own frames never set it, so with
-      both windows visible on two displays' clocks every ask drew a second
-      frame in the show's refresh: `npm run wall` measured 119.1 to 120.2
-      draws a second against a 60 Hz display, with the projector's clock at
-      every phase it tried. Now every draw is stamped whichever window asked, and
-      an offer within 0.6 of a refresh of the last draw is turned down, an
-      ask here or one of this window's own frames in `render` above, but only
-      while both clocks are running. With this window covered its own frames
-      have stopped, the wall's clock is the only one, and every ask draws,
-      however ragged a busy machine makes them.
-
-      `ts` is the time the projector's refresh began, already on this
-      window's clock (CastDisplay converts it), so that an ask waiting behind
-      this window's draw in the same refresh is still seen as that refresh's.
-      An ask without one (a harness, a projector window from an older build)
-      is offered at the time it ran, as before.
-    */
-    const askFrame = (ts?: number) => {
-      if (!gpu.renderer || renderingRef.current) return; // wait on startWith / render (19ak-46e)
-      const now = performance.now();
-      if (!drawGate.offer('ask', refreshStamp(ts, now))) return;   // this refresh already has a frame
-      // The ear reads on the wall's clock: with this window covered its own
-      // frames have stopped, and so, until PLAN.md §14a, had its hearing
-      // (lib/earClock.ts). The plate asks for the reading at the top of the
-      // frame (`hear`, PLAN.md §14f), so this frame hears it; it used to go
-      // through React and land a frame later. It reads only while this
-      // window's frames are
-      // missing, so a visible show hears as it did. And only for an ask the
-      // gate let through: the ear takes one reading per drawn frame (its
-      // smoothing is per reading), so an ask that draws nothing hears
-      // nothing either.
-      wallAsked(now);
-      plateTsRef.current = null;
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-      draw();
-    };
     // A draft's frames are the desk's (PLAN.md 8b): the projector asks the wall's engine.
     if (!isDraftRef.current) (window as unknown as { __chromaglassFrame?: (ts?: number) => void }).__chromaglassFrame = askFrame;
 
@@ -1984,12 +1859,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):
     // the frame's head, every stage above in its order, and the governor's judgement at its foot. Made
     // once per effect run after the stages it calls; the guarded draw and a render's `step` call it.
-    // It asks for the next frame through `rearm`, so the id the cleanup cancels stays the effect's.
+    // It asks for the next frame through `rearm`, the run's (src/engine/frame/run.ts), which keeps the id `stopLoop` cancels.
     const renderFrame = makeLoop({
       framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
       canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
       roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
-      rearm: () => { animationFrameId = requestAnimationFrame(render); },
+      rearm,
     });
 
     // ── The stage ─────────────────────────────────────────────────────
@@ -2069,7 +1944,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       window.removeEventListener('resize', resize);
       // Its listeners off and the fingers let go of, where they always were (src/engine/pointer.ts).
       pointer.detach();
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
       // And the frame the projector could ask for goes with it (only ever the wall engine's).
       if (!isDraftRef.current) delete (window as unknown as { __chromaglassFrame?: () => void }).__chromaglassFrame;
       unprovide();

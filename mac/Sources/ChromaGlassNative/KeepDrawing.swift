@@ -30,7 +30,7 @@ import WebKit
 /// Dock: the engine stops a window that is not on any screen whatever it is told, as
 /// a browser does. The show handles that itself, as it does in a browser: the
 /// projector's window runs its own animation frames and asks the show for each one
-/// (LiquidVisualizer's `askFrame`), so the wall keeps going while the desks are in the
+/// (`askFrame` in src/engine/frame/run.ts), so the wall keeps going while the desks are in the
 /// Dock. The check measures the minimised case beside a bare window all the same, so
 /// the day the engine lets it be kept, the line says so.
 enum KeepDrawing {
