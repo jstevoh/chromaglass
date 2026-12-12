@@ -1556,6 +1556,18 @@
       ]
     },
     {
+      "name": "The engine's state, made once",
+      "shard": "logic",
+      "run": "npm run enginestate",
+      "why": [
+        "The plate's own state (src/engine/state.ts, PLAN 50d-5a): it bundles with nothing",
+        "from React or components/ and is made in plain Node, as the web's worker and the Mac",
+        "helper will make it; the component takes it once, so one re-render makes a few KB,",
+        "against about 0.8 MB when the same state was useRefs whose arguments every render",
+        "built and dropped (the control, rebuilt from the files as they are). Node only."
+      ]
+    },
+    {
       "name": "Which screens get HDR",
       "shard": "logic",
       "run": "npm run screenrange",
