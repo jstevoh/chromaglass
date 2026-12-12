@@ -104,7 +104,7 @@ try {
             t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, label: s.label,
             frameMs: s.frameMs, workMs: s.workMs, lagMs: s.gpuLagMs,
             drawn: (gate.drawn?.frame ?? 0) + (gate.drawn?.ask ?? 0), skipped: (gate.skipped?.frame ?? 0) + (gate.skipped?.ask ?? 0),
-            refreshMs: gate.refreshMs, moves: s.moves ?? [], ladder: s.ladder ?? null,
+            refreshMs: gate.refreshMs, moves: s.moves ?? [], ladder: s.ladder ?? null, carryPeak: s.carryPeak ?? null, carryCapped: s.carryCapped ?? null,
           };
         });
         const first = await read();
@@ -126,12 +126,23 @@ try {
         run.medianWork = median(rows.map(s => s.workMs));
         run.medianFrame = median(rows.map(s => s.frameMs));
         run.end = rows.length ? `${rows.at(-1).grid}²@${rows.at(-1).dpr} ${rows.at(-1).stepRate}/s` : '–';
+        /*
+          The carries (PLAN 47p-7c-2w-d): the fastest face the governor heard,
+          as cells a step on 384² at sixty steps (the grid the substeps' cap of
+          13.2 is set on, and from which it grows with the grid), and the
+          capped steps heard. A peak past 13.2 caps on every grid above 384²
+          as well; one under it fits all of them.
+        */
+        const peaks = run.samples.map((s) => s.carryPeak).filter(Number.isFinite);
+        run.carryPeak384 = peaks.length ? Math.max(...peaks) * 384 / 60 : NaN;
+        run.carryCapped = last.carryCapped ?? NaN;
       } catch (e) {
         run.problems.push(`run failed: ${e.message.slice(0, 200)}`);
       } finally {
         await session.close();
       }
       console.log(`${look.padEnd(18)} ${way.padEnd(5)} 768²: ${pc(run.at768).padStart(4)}  2px: ${pc(run.atTwoPx).padStart(4)}  768²@2: ${pc(run.at768TwoPx).padStart(4)}  grid p50 ${run.medianGrid ?? '–'}  ends ${run.end}  draws/s ${n1(run.drawsPerS)}  work p50 ${n1(run.medianWork)} ms  frame p50 ${n1(run.medianFrame)} ms${run.problems.length ? `  !! ${run.problems.join('; ')}` : ''}`);
+      if (Number.isFinite(run.carryPeak384)) console.log(`    carries: fastest face ${n1(run.carryPeak384)} cells a step on 384² at sixty (cap 13.2 there, in proportion above), ${run.carryCapped} capped steps heard`);
       if (run.moves?.length) console.log(`    moves: ${run.moves.join(' | ')}`);
       fs.writeFileSync(path.join(OUT, 'toprung.json'), JSON.stringify(report, null, 1));
     }

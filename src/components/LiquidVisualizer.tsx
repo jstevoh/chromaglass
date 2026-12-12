@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { makeEngineState } from '../engine/state';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug, makeStatusPublisher } from '../engine/debug';
 import { makeFaultState } from '../engine/faults';
@@ -15,18 +16,16 @@ import { makeChem } from '../engine/frame/chem';
 import { makeGrid } from '../engine/frame/grid';
 import { makeHouse } from '../engine/frame/house';
 import { makeLoop } from '../engine/frame/loop';
+import { makeRun } from '../engine/frame/run';
 import { makeMacro } from '../engine/frame/macro';
 import { makePresent } from '../engine/frame/present';
 import { makeRoom } from '../engine/frame/room';
 import { makeTick } from '../engine/frame/tick';
-import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
-import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
+import { BLOW_LEASH } from '../lib/blowAim';
+import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
 import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
-import { wallAsked, plateFrame } from '../lib/earClock';
-import { imageGate, refreshStamp } from '../lib/drawGate';
-import type { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
@@ -34,55 +33,35 @@ import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type 
 import { phasePour } from '../lib/phasePour';
 import { PALETTE_RGB, hexToRgb, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
-import { type PostTest } from '../gpu/post';
 import { type GpuFailure } from '../gpu/device';
 import type { TempoSource } from '../lib/tempo';
-import { FlashGuard } from '../lib/flashGuard';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
-import { BeatClock } from '../lib/beatClock';
-import { AutoSpin, SpinHand, type SpinDrag } from '../lib/turntable';
+import { SpinHand, type SpinDrag } from '../lib/turntable';
 import { rackDeck, rackStage, stageClocks } from '../lib/stageClocks';
-import { MacroCamera, type MacroShot } from '../lib/macroCamera';
-import { makeHandTilt } from '../lib/handTilt';
-import { restingHand, type RockHand, type CoverGlass } from '../lib/plateRock';
 import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/platform';
-import { QualityGovernor } from '../lib/governor';
-import { BubbleField } from '../lib/bubbles';
-import { BeadField } from '../lib/beads';
-import { ChemistryField } from '../lib/chemistry';
-import { SCENE_LATTICE, type SceneReading } from '../lib/sceneSense';
+import { type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
-import { AreaHands, musicDyeIn, type AreaSink, type LayOptions, type MasterGains } from '../lib/areaCords';
+import { AreaHands, musicDyeIn, type AreaSink, type LayOptions } from '../lib/areaCords';
 import { clearDrops } from '../lib/dropImpact';
-import { BackLook } from '../lib/backLook';
 import { type SoundBinding } from '../lib/midi';
-import { SoundLearn } from '../lib/soundLearn';
-import { SongShape, type SongEvent } from '../lib/songShape';
-import { HitSource } from '../lib/hitSource';
-import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
-import { makeNoteVoices, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
-import { BarGrid, Accent } from '../lib/barGrid';
-import { RoomStir } from '../lib/roomStir';
+import { melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
+import { type VoiceTool } from '../lib/noteVoices';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
-import { Phrasing, type Phrase } from '../lib/phrasing';
-import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
-import { Modulators } from '../lib/modulators';
 import { makeRng, restartStreams, showSeed, type Rng } from '../lib/rng';
-import { clockIsFixed, showEpochS, showNow } from '../lib/showClock';
+import { clockIsFixed, showNow } from '../lib/showClock';
 import { adoptIntro, introOut } from '../lib/intro';
-import { type VideoPourState } from '../lib/videoFlow';
-import { newInkTitleRun, queueInkTitle } from '../lib/inkTitleRun';
+import { queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { macroAmountOf, GRID_SIZE, GRID_SCALE, FILM_BINS } from '../sim/constants';
+import { macroAmountOf, GRID_SIZE, GRID_SCALE } from '../sim/constants';
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
-import { type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
+import { LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { SELF_HEAL_FRAMES, resolveSimResolution } from '../sim/stepping';
+import { resolveSimResolution } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
-import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
+import { type LookPhase, type VisualizerRender } from '../sim/frameTypes';
 import { buildPlateSnapshot, applyPlateSnapshot, type PlateSnapshotData } from '../sim/plateSnapshot';
 import type { PlateSnapshot } from './visualizerHandle';
 import { recolourHandoff, type Handoff } from './paletteRecolour';
@@ -284,7 +263,42 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const isDraftRef = useRef(draft);
   /** Where the intro goes once the plate is on the page: just above the canvas, under everything else in the frame. */
   const introSlotRef = useRef<HTMLDivElement>(null);
-  const fluidsRef = useRef<FluidSimulation[]>([]);
+  /*
+    The plate's own state: the boxes the frame loop reads and writes that no
+    prop fills, made once by `makeEngineState` (src/engine/state.ts, where
+    each one's comment now lives) on the first render. They were `useRef`s
+    here, whose arguments React evaluated on every render and dropped, about
+    0.8 MB a render (50d-5a); a host without React (the worker, the Mac
+    helper) makes the same state with the same call.
+  */
+  const {
+    fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef,
+    turingDriftRef, harmonyLockRef, presetContractRef, paletteWindowRef, journeyRef, backLookRef,
+    backDyesRef, backHandoffRef, platesScratchRef, bubblesRef, bubbleDebugRef, beadsRef, rockRef,
+    coverRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
+    flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef, filmStirRef,
+    lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
+    markRef, videoPourRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,
+    videoPourReadsRef, injectStyleRef, plateLiquidsRef, areasRef, areaBottlesRef, areaKicksRef,
+    wanderClockRef, rotationAnglesRef, spinVelRef, lastFlickRef, dishSpinRef, liquidSpinRef,
+    dishAngleRef, autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef,
+    selfHealsRef, plateKeptRef, gridCapRef, plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef,
+    mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef, blowStepsRef, remoteHandsRef,
+    extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef, beatClockRef,
+    tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
+    kickCountRef, heardKicksRef, musicBubblesRef, soundLearnRef, songShapeRef, hitSourceRef,
+    melodyWalkRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songEventsRef,
+    songSeqRef, songClockRef, barGridRef, accentRef, phrasingRef, phraseRef, lastFloodRef,
+    frameBubblesRef, paceTargetRef, paceNowRef, lastThinRef, autoEventsRef, autoStrokeRef,
+    camBassRef, gestureFrameRef, beadFrameRef, dropClockRef, dropLaidRef, macroCamRef,
+    macroShotRef, filmHistRef, stepClockRef, lastStampRef, simMsRef, stepsPerSecRef,
+    framesDrawnRef, catchUpRef, stepFramesRef, lateStepFramesRef, gpuSupportedRef, engineStatusRef,
+    engineStatusAtRef, governorRef, dprRef, stageRef, resizeRef, reladderRef, renderingRef,
+    renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef, drawnRectRef, plateAtRef,
+    wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
+    magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
+    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
+  } = useState(makeEngineState)[0];
   /*
     The noise a look is laid with and the CPU turbulence stirs by.
 
@@ -329,14 +343,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const drainTriggerRef = useRef(drainTrigger);
   const clearTriggerRef = useRef(clearTrigger);
   /*
-    Every plate count and clear count this engine was handed, in order (the
-    last forty of each), for the debug hook. A harness reading the current
-    value misses a value handed for one render and taken back in the next,
-    which is when it does its damage: the plate-count effect drops or lays a
-    plate on it (`npm run draftwall`, PLAN.md 8b).
-  */
-  const handedRef = useRef<{ layers: number[]; clears: number[]; total: { layers: number; clears: number } }>({ layers: [], clears: [], total: { layers: 0, clears: 0 } });
-  /*
     And Seed, which is the reason the other two went unnoticed for so long.
 
     Seed is the same kind of counter, and it worked — but only because it was
@@ -354,43 +360,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   useEffect(() => { drainTriggerRef.current = drainTrigger; }, [drainTrigger]);
   useEffect(() => { clearTriggerRef.current = clearTrigger; handedRef.current.clears.push(clearTrigger); handedRef.current.total.clears++; }, [clearTrigger]);
   useEffect(() => { seedCountRef.current = seedCount; }, [seedCount]);
-  const drainFrameRef = useRef(0); // >0 means drain animation is running
-  /**
-   * Where the mirror rig has turned to, in radians.
-   *
-   * Integrated rather than derived from elapsed time: a rate multiplied by
-   * elapsed time moves the whole history, so every nudge of the speed used to
-   * jump the pattern. In turns per second, which is why the 2π.
-   */
-  const kaleidoPhaseRef = useRef(0);
-  // The opening palette from a generator of its own, keyed on the seed: this
-  // line runs on every render, and a draw from the palette stream here would
-  // move every colour after it by however many times React rendered.
-  const harmonyRef = useRef(pickHarmony(makeRng(showSeed(), 'plate.palette', 'opening')));
-  // Seconds of the plate's own time the print's feed/kill map has drifted through (turingDrift, 26d-6).
-  const turingClockRef = useRef(0);
-  /** The Drift the solver is handed: the setting's, moved toward by TURING_DRIFT_PER_SECOND. */
-  const turingDriftRef = useRef(0);
-  const harmonyLockRef = useRef<number[] | null>(null); // user-pinned palette
-  const presetContractRef = useRef<number[] | null>(PRESET_CONTRACTS['classic']); // the preset's allowed dyes
-  /** The sequencer's window onto the contract (size null = whatever the journey allows), and the hue journey's own lead. */
-  const paletteWindowRef = useRef<{ size: number | null; lead: number }>({ size: null, lead: 0 });
-  const journeyRef = useRef({ lead: 0, lastAt: -1 });
-  /*
-    The back plate's own look (PLAN.md §16a, lib/backLook.ts). How it moves
-    is `backLookRef`, the patch bay's base for layer 1, so every patch still
-    rides it. What it pours is `backDyesRef` (dyes, pour styles, liquids),
-    read by every pour aimed at plate 1 through `harmonyOf` and its siblings.
-    Null follows the front, as every show does until a Go to Back Plate or
-    a deck Go (51c-2, which pins what the back shows: `pinBack`). With dyes
-    of its own, a front Go's handoff lays plate 0 only (thinning both wiped
-    a back plate just given a look), and a focus dissolve racks A alone.
-  */
-  const backLookRef = useRef(new BackLook());
-  const backDyesRef = useRef<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null>(null);
-  const backHandoffRef = useRef<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null } | null>(null);
-  /** The fold's per-plate bases, one array reused: [front (always its own fold), back]. */
-  const platesScratchRef = useRef<(VisualizerSettings | null)[]>([null, null]);
   /** The palette plate `layer` pours from. A palette the user pinned wins on every plate. */
   const harmonyOf = (layer: number): number[] => {
     const own = layer >= 1 ? backDyesRef.current : null;
@@ -503,92 +472,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (journeyOn && contract.length >= 3) return windowOf(contract, dyesOnPlate(contract.length, true), lead);
     return contract.length <= WORKING_DYES ? windowOf(contract, null, lead) : harmonyWithin(contract);
   };
-  const bubblesRef = useRef(new BubbleField(GRID_SIZE));
-  /** The last values handed to the bubble uniforms, for the harness. */
-  const bubbleDebugRef = useRef({ count: 0, strength: 0, amount: 0 });
-  const beadsRef = useRef(new BeadField(GRID_SIZE));
-  /** The plate's tilt: a damped spring kicked by the beat, plus a slow ambient sway. */
-  const rockRef = useRef<RockHand & { lastBass: number }>({ ...restingHand(), lastBass: 0 });
-  const coverRef = useRef<CoverGlass>({ x: 0, y: 0, vx: 0, vy: 0 });
-  /** Where the projector lamp sits under the plate (fluid uv), and the second one. */
-  const lampRef = useRef({ x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 });
-  /** The camera pass, built the first time a frame asks for it. */
-  /** The output pass: the projector's geometry and grade. Built only if it would change a pixel. */
-  /**
-   * The post chain (lib/postChain.ts): built the first frame an effect is on,
-   * dropped when none is, so with every effect off the plate still finishes
-   * the frame itself and nothing else is allocated.
-   */
-  /** The harness's switches: run the chain with no effect on, and its test effect. */
-  const postForceRef = useRef(false);
-  const postTestRef = useRef<PostTest | null>(null);
-  /**
-   * The effects' clock and dice: a frame count and a seed, never the wall
-   * clock or Math.random, so the same seed makes the same film twice.
-   */
-  const fxFrameRef = useRef(0);
-  const fxSeedRef = useRef(1);
-  /** The harness's hold on the effects' clock: while set, every frame is this frame. */
-  const fxHoldRef = useRef<number | null>(null);
-  /**
-   * Three flashes a second, and no more.
-   *
-   * The probe reads back what actually reached the screen; the guard counts
-   * the flashes in it and, only once there are too many, hands back a gain
-   * that rides the master dimmer. Nothing in this app was built to strobe, but
-   * any audio band can be mapped onto any setting including `dimmer`, and a
-   * bass-driven master brightness at 150 bpm is a 2.5 Hz full-field flash that
-   * nobody chose. See `lib/flashGuard.ts`.
-   */
-  const flashRef = useRef(new FlashGuard());
-  /** The gain the guard asked for last frame, applied to this one's dimmer. */
-  const flashGainRef = useRef(1);
-  /** How the second layer is currently viewed (zoom about the centre plus drift), for brush mapping. */
-  const layer1ViewRef = useRef({ zoom: 1, dx: 0, dy: 0 });
-  const externalTiltRef = useRef({ x: 0, y: 0, at: -1e9 });
-  const handTiltRef = useRef(makeHandTilt());
-  const chemRef = useRef(new ChemistryField(GRID_SIZE));
-  /**
-   * The steady part of the room's flow, learned and subtracted. Two floats a
-   * lattice cell, and the reason a camera that can see the projection screen
-   * does not turn the plate into an oscillator.
-   */
-  const roomStirRef = useRef(new RoomStir(SCENE_LATTICE));
-  /**
-   * The film's own stir, with its own learned baseline.
-   *
-   * Not the room's instance. `RoomStir` learns the steady part of the field it
-   * is given and subtracts it, and a locked-off shot and a room with a fan in
-   * the corner have nothing to say to each other — sharing one would have each
-   * source cancelling the other's background.
-   */
-  const filmStirRef = useRef(new RoomStir(SCENE_LATTICE));
-  /** The reading the room's hands last acted on, so each one acts once. */
-  const lastHandsAtRef = useRef(-1);
-  /** The settings with the room's mappings folded in, rewritten each frame. */
-  /**
-   * The patch bay, and the scratch it folds into.
-   *
-   * One per visualizer, built once: folding makes a settings object for the
-   * picture and one per plate, and allocating those sixty times a second to
-   * throw them away shows up as a stutter long before it shows up as a bug.
-   */
-  /**
-   * The LFOs and envelopes, stepped here because this is where the frame is.
-   *
-   * Handed out on the visualizer's handle so a note, a pad or a phone tap can
-   * fire the envelopes without any of them needing to know what one is.
-   */
-  const modRef = useRef(new Modulators());
-  const patchRef = useRef<PatchBay | null>(null);
-  /** The area cords' gates and paddles (PLAN 25h), stepped with the solver. */
-  const areaHandsRef = useRef(new AreaHands());
-  /** Where they lay, one sink per plate, made once (lib/areaCords.ts fluidSink: the lab lays through it too). */
-  const areaSinksRef = useRef(new WeakMap<FluidSimulation, AreaSink>());
-  /** The whole plate as an area, one per count of dyes (lib/areaCords.ts plateArea, PLAN 38v-1). */
-  const platesAreaRef = useRef<PlateArea[]>([]);
-  /** The masters' worth this frame, refilled in place (lib/areaCords.ts CORD_MASTERS). */
-  const cordMastersRef = useRef<MasterGains>({});
   /** A slug's scatter, drawn from the plate's music stream as the kick's bloom was. */
   const musicDice = useCallback(() => DICE.music.float(), []);
   /** The hands' lay options, refilled each step (no object a frame). */
@@ -623,14 +506,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   });
   if (!patchRef.current) patchRef.current = new PatchBay(settings);
   const [clocks] = useState(stageClocks);
-  /** The mark: a still over the finished frame, uploaded once and then left alone. */
-  const markRef = useRef<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>(null);
 
-  const videoPourRef = useRef<HTMLVideoElement | null>(null);
-  const inkTitleRef = useRef(newInkTitleRun());
-  const videoFlowCtxRef = useRef<CanvasRenderingContext2D | null>(null);
-  /** The video the pour's last frame was of, and that frame for the CPU's loop (lib/videoFlow.ts). */
-  const videoFlowRef = useRef<VideoPourState>({ source: null, prev: null });
   /** The frame drawn at the grid's size and read back, for a solver with no pass of its own; null when it cannot be read (another origin's video). */
   const readVideoFrame = (v: CanvasImageSource, S: number): Uint8ClampedArray | null => {
     if (!videoFlowCtxRef.current) {
@@ -646,7 +522,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     } catch { return null; }
   };
 
-  const filmRef = useRef<{ video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null }>({ video: null, kind: 'none', stream: null, url: null });
   const filmVideo = () => {
     const f = filmRef.current;
     if (!f.video) {
@@ -669,10 +544,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     if (f.video) { f.video.pause(); f.video.removeAttribute('src'); f.video.srcObject = null; }
     f.kind = 'none';
   };
-  /** Told when a captured window is taken away from the browser's side. */
-  const filmEndedRef = useRef<(() => void) | null>(null);
-  /** Frames the plate's loop found a poured video ready to read, for `npm run myvideo`. */
-  const videoPourReadsRef = useRef(0);
   /*
     What the plate holds as its pour and its film, under `?debug`, so
     `npm run myvideo` can ask whether the video it watched play is the one the
@@ -696,67 +567,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       pour: videoPourRef.current, film: filmRef.current.video, filmKind: filmRef.current.kind, pourReads: videoPourReadsRef.current,
     });
   }, []);
-  const injectStyleRef = useRef<string[]>(['drop']);
-  const plateLiquidsRef = useRef<string[]>(PRESET_LIQUIDS['classic']);   // the dish, as the contract ref is the dyes
-  /**
-   * The live look's areas of the dish (lib/plateAreas.ts), or null for a look
-   * built the old way: where its liquids, its automation's drops and its
-   * music's hands land. Set with the liquids, wherever a look takes the plate.
-   */
-  const areasRef = useRef<PlateArea[] | null>(null);
-  /**
-   * Whether the bottles poured are still the look's own. An area pours its own
-   * liquid while they are; once a hand picks the plate's bottles
-   * (setPlateLiquids), the areas keep their places and colours and pour what
-   * was picked.
-   */
-  const areaBottlesRef = useRef(true);
-  /** Kicks landed on an area look, so successive kicks take its bass areas in turn (areaForBand). */
-  const areaKicksRef = useRef(0);
-  /** Seconds of wall clock, for gestures that should not slow with the look. */
-  const wanderClockRef = useRef(0);
-  const rotationAnglesRef = useRef<number[]>([]);
-  /*
-    The plate's angular velocity, in radians a second, one per layer.
-
-    Rotation used to be a speed and nothing else: the angle took
-    `rotationSpeed * dt` every frame and the plate turned at exactly what the
-    slider said. A plate is a thing with mass resting on something, so this
-    carries the speed as *state* — a flick adds to it, the bed it rests on
-    takes it away, and the slider becomes a motor the flywheel relaxes toward
-    rather than a position it is teleported to.
-  */
-  const spinVelRef = useRef<number[]>([]);
-  const lastFlickRef = useRef(0);
-  /*
-    The turntable (PLAN.md §22, lib/turntable.ts), one per layer, beside the
-    look's own flywheel above: the dish's speed (Auto Spin and the Spin
-    tool), the liquid's bulk speed following it (added to the picture's
-    turn), the dish's angle (for Tempo's lock), Auto Spin's motor, and the
-    hands on the Spin tool.
-  */
-  const dishSpinRef = useRef<number[]>([]);
-  const liquidSpinRef = useRef<number[]>([]);
-  const dishAngleRef = useRef<number[]>([]);
-  const autoSpinRef = useRef<AutoSpin[]>([]);
-  const spinHandsRef = useRef<SpinHand[]>([]);
   const spinHandOf = (layer: number): SpinHand => (spinHandsRef.current[layer] ??= new SpinHand());
 
-  /**
-   * The GL context, lost and got back.
-   *
-   * A projector plugged into a running laptop, a Mac switching between its
-   * integrated and discrete GPU, a driver that resets under load: the browser
-   * takes the context away and every texture, buffer and program with it. The
-   * default behaviour is that the canvas stays black for good and only a
-   * reload brings it back — which mid-set also loses the plate, the cue list
-   * and the sequencer's place. So the loss is caught instead: the GPU half of
-   * the solver is dropped without a readback (`dropGpu`, which exists for
-   * exactly this), and because the dye field lives in the CPU arrays as well,
-   * the plate survives. `glEpoch` then rebuilds every GL object against the
-   * new context and the show carries on where it was.
-   */
-  const glLostRef = useRef(false);
   /** Why there is no GPU to draw with, for the "needs WebGPU" screen. */
   const [gpuFailure, setGpuFailure] = useState<GpuFailure | null>(null);
   // The intro over the plate (lib/intro.ts): taken into the plate's frame as
@@ -766,28 +578,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   useEffect(() => { if (gpuFailure) introOut('failure'); }, [gpuFailure]);
   const [glLost, setGlLost] = useState(false);
   const [glEpoch, setGlEpoch] = useState(0);
-  /** The look that is on the plate, so a rebuild can put the same one back. */
-  const livePresetRef = useRef('classic');
-  /**
-   * Asking again for a device that did not come back. After a loss the
-   * adapter is often not there on the first ask — the GPU process is still
-   * restarting, or the driver is mid-reset — and giving up on that first
-   * answer is what left the plate black until a reload. Reset on a success.
-   */
-  const recoveryTriesRef = useRef(0);
-  /** When the stage was last rebuilt because frames kept throwing (ms), for the three-a-minute limit. */
-  const selfHealsRef = useRef<number[]>([]);
-  /** Whether the loss just handled kept the plate, so the recovery does not lay the look over it (S1). */
-  const plateKeptRef = useRef(false);
   /** A look handing over to the next, or a recolour (paletteRecolour.ts says why). */
   const handoffRef = useRef<Handoff | null>(null);
-  /**
-   * The largest grid this GPU has shown it can hold, learned the hard way.
-   * A rebuild makes a new governor, which starts at the ladder's usual rung;
-   * without this it would climb straight back into the grid that ran out of
-   * memory and lose the plate again, round and round.
-   */
-  const gridCapRef = useRef(Number.POSITIVE_INFINITY);
 
   // Refs for reactive data (avoids useEffect thrashing).
   const audioDataRef = useRef(audioData);
@@ -817,8 +609,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
    * really moved with the fader from one handed a copy that never changed.
    */
   const ridingRef = useRef({ frames: 0, laid: 0, drawn: settings as VisualizerSettings });
-  /** The animation frame the plate is drawing (its timestamp), null for a frame the wall asked for. */
-  const plateTsRef = useRef<number | null>(null);
   /** What React last rendered, before a fader's ride is laid over it (`ride`). */
   const settingsPropRef = useRef(settings);
   /** What the plate draws: `settingsPropRef` as of this frame's ride. Every reader in the loop reads this one. */
@@ -834,147 +624,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   onPinchZoomRef.current = onPinchZoom;
   const toolAmountRef = useRef(toolAmount);
   toolAmountRef.current = Math.max(0.1, Math.min(3, Number.isFinite(toolAmount) ? toolAmount : 1));
-  /** An Alt-drag on the closeup camera: where it started, and the aim it moves. */
-  const aimDragRef = useRef<{ x0: number; y0: number; moved: number; aimX: number; aimY: number; sent: number } | null>(null);
-  /** What the plate's pointer saw of Alt, for the harness (chromaglassDebug().aimProbe). */
-  const aimProbeRef = useRef({ downs: 0, altDowns: 0, aims: 0, zoom: 0, hasAim: false });
   const isAutomatedRef = useRef(isAutomated);
   const isActiveRef = useRef(isActive);
-  const isMouseDownRef = useRef(false);
-  const mousePosRef = useRef({ x: 0, y: 0 });
-  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
-  /**
-   * Where the finger and the streak last acted, consumed each step.
-   *
-   * They took their direction from the pointer's move between the last two
-   * mouse events, and the plate steps several times a frame with no event
-   * while the pointer is still: so the last move was applied again every
-   * step for as long as the button was held, and a finger that had stopped
-   * went on pushing the liquid. This is the move since the tool last acted.
-   */
-  const strokeLastRef = useRef<{ x: number; y: number } | null>(null);
-  // The pointer's Blow's last way of travel (BlowDir), kept like its stroke.
-  const blowDirRef = useRef<BlowDir | undefined>(undefined);
-  /**
-   * The pointer's Blow steps, straw and wind, and the colour the wind carried: read by `npm run tools`.
-   * `directed` counts the wind steps that had a way to go (a move within BLOW_DIR_HOLD_MS) and
-   * `carries` the ones whose carry ran (a fresh dye reading), so a stroke that pushed little says
-   * whether the wind lost its direction or waited on readings.
-   */
-  const blowStepsRef = useRef({ straw: 0, wind: 0, carried: 0, strawFirst: 0, directed: 0, carries: 0, aired: 0 });
-  const remoteHandsRef = useRef(createRemoteHands());
-  /**
-   * Every finger on the glass after the first (the phone).
-   *
-   * The first finger is the pointer, as it always was: `mousePosRef`, the
-   * button, the stroke and the drop clock above, the magnet, the performance
-   * recorder. Before this a second finger did nothing and moving it moved
-   * nothing; now each one is a hand of its own, with its own place, its own
-   * stroke (so a finger dragged left and one dragged right each streak their
-   * own way) and its own drop clock (so each lays its first drop as it lands).
-   * Keyed by the touch's identifier; emptied when the fingers leave.
-   */
-  const extraHandsRef = useRef(new Map<number, { x: number; y: number; stroke: { x: number; y: number } | null; clock: number; laid: DropLaid; magnetAt?: number; blowDir?: BlowDir }>());
-  /** Which touch is the pointer, while one is. */
-  const primaryTouchRef = useRef<number | null>(null);
-  /**
-   * Two fingers on the closeup, moving the camera: where they started, and
-   * the zoom and aim they started from. Held until every finger is up, so
-   * lifting one of the pair does not turn the other into a brush mid-pinch.
-   */
-  const pinchRef = useRef<{
-    d0: number; mx0: number; my0: number; zoom0: number; aimX: number; aimY: number; sent: number;
-    /** The latest span, sent on lift if the frame's throttle held it back. */
-    last: { d: number; mx: number; my: number } | null;
-    /** Whether the pair has moved together far enough to be a pan, not only a pinch. */
-    panned: boolean;
-  } | null>(null);
-  const simulationTimeRef = useRef(0);
-  const lastTimeRef = useRef(showEpochS());
-  /** The beat clock: kicks from the tempo, ahead of the microphone, once it has locked. */
-  const beatClockRef = useRef(new BeatClock());
-  /** The music's pace on the plate's clock (lib/tempoPace.ts), slewed, and the loudness it is taken from. */
-  const tempoMulRef = useRef(1);
-  /** When the reactions were last seeded (see the reactions' note in the loop). */
-  const bzSeedAtRef = useRef(0);
-  /** Drop sites poured by music cords this step, for Oguz-Prosperetti air entrainment (38u-13). */
-  const musicDropsRef = useRef<{ x: number; y: number }[]>([]);
-  const liesSeedAtRef = useRef(0);
-  const loudnessRef = useRef(0);
-  /** The music's level over the last half minute, for Evolve's hands (lib/slowEvolve.ts). */
-  const evolveLoudRef = useRef(0);
-  const kickRef = useRef<{ kick: boolean; predicted: boolean }>({ kick: false, predicted: false });
-  /** Every kick since the plate started, for a show that acts on every Nth one. */
-  const kickCountRef = useRef(0);
-  /**
-   * Every kick onset the ear handed the clock, once each (`npm run kicks`,
-   * and the Mac's checks, compare it with the kicks the clock fired and the
-   * kicks the band played).
-   */
-  const heardKicksRef = useRef({ n: 0, lastAt: null as number | null });
-  /**
-   * What the music did with its chances to release air, for
-   * `chromaglassDebug().musicBubbles()` (`npm run kickbubbles`): the kicks
-   * that reached the decision with room on the plate, the ones that released
-   * air, the releases on a held bass note, and the Audio Impact, drive and
-   * Bubbles the frame itself last used (the plate's settings, which a song's
-   * chorus can lift above the App's).
-   */
-  const musicBubblesRef = useRef({ chances: 0, kicks: 0, held: 0, impact: NaN, drive: NaN, amount: NaN });
-  /*
-    Sound learn, read by the loop through refs like every other live prop: the
-    bindings change when the map does, the trigger handler on every render of
-    the app, and neither is a reason to rebuild the loop.
-  */
-  const soundLearnRef = useRef(new SoundLearn());
-  /*
-    The song's shape, heard live (lib/songShape.ts). Fed every frame, whether
-    or not anything is bound to it, so the section is known the moment a
-    sequence or a binding asks. Its events go to sound learn's triggers on the
-    frame they are heard, and are kept, numbered, for the app to poll.
-  */
-  const songShapeRef = useRef(new SongShape());
-  /*
-    The hits and the note, as something a patch can listen to
-    (lib/hitSource.ts): each drum's last hit, held and let fall over a
-    quarter second. Fed with the shape, read by the patch bay's fold on the
-    next frame.
-  */
-  const hitSourceRef = useRef(new HitSource());
-  /**
-   * The melody (lib/melodyWalk.ts, PLAN 24.3-place): the walk hears every
-   * reading, the drops it lets go of wait here for the next running step that
-   * lays them (with the area cords'), and the line is the look's.
-   */
-  const melodyWalkRef = useRef(new MelodyWalk());
-  const melodyQueueRef = useRef<MelodyDrop[]>([]);
-  const melodyLineRef = useRef<MelodyLine>(melodyLine(null));
-  const noteVoicesRef = useRef(makeNoteVoices());
-  const voiceDropsRef = useRef<VoiceDrop[]>([]);
-  const songEventsRef = useRef<(SongEvent & { seq: number })[]>([]);
-  const songSeqRef = useRef(0);
-  const songClockRef = useRef(0);
-  /*
-    The bar (lib/barGrid.ts): where the beats fall and which is the one,
-    heard on the song shape's clock (or told by Link), so Accent the One
-    weighs each kick's press by its place in the bar.
-  */
-  const barGridRef = useRef(new BarGrid());
-  const accentRef = useRef(new Accent());
   const soundBindingsRef = useRef(soundBindings);
   soundBindingsRef.current = soundBindings;
   const onSoundTriggerRef = useRef(onSoundTrigger);
   onSoundTriggerRef.current = onSoundTrigger;
-  /**
-   * The plate's phrasing: what it should be doing this second.
-   *
-   * Stepped once a frame and read by the automation and by every solver, so
-   * both plates surge together rather than each breathing to its own weather.
-   */
-  const phrasingRef = useRef(new Phrasing());
-  const phraseRef = useRef<Phrase>({ drive: 1, gust: 0, drift: 0.5 });
-  /** When the last flood pour landed, so gusts cannot stack into a wash. */
-  const lastFloodRef = useRef(-1e9);
   /**
    * A flood: a wide, soft pour across a good share of the lead plate in one of
    * the working dyes, pushing the plate out of the way as it lands. `gust`
@@ -1013,109 +668,17 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // only as far as the blow above moves the liquid round them.
     if (bubbles > 0) bubblesRef.current.engulf(Math.floor(cx), Math.floor(cy), R * 0.6);
   };
-  /** The frame's Bubbles, patches and modulators folded in, for a pour that lands between frames. */
-  const frameBubblesRef = useRef(0);
-  /*
-    The scene a running sequence is playing (`lib/scenePacing.ts`): where the
-    sequencer says it should be, and where the plate has got to on its way
-    there, stepped a frame at a time by `approachPace`. The activity scales the
-    plate's clock (after the phrase's 2.5 s lean, not through it: see
-    `paceMul`) and how often the automation acts; the dim scales the light, on
-    top of the dimmer and the flash guard. Both 1 unless a sequence is pacing.
-  */
-  const paceTargetRef = useRef<PaceSample>({ ...PACE_NEUTRAL });
-  const paceNowRef = useRef<PaceSample>({ ...PACE_NEUTRAL });
-  const lastThinRef = useRef(-1e9);
-  /*
-    What the automation has actually done, for `npm run evolving`.
-
-    Counting rather than inferring: a harness can watch the plate change and
-    still not know *which* of the automation's hands changed it, and this
-    repository has spent a day on checks that could not tell one cause from
-    another. Two integers make the difference between "the plate moved" and
-    "evolving thinned it twice and drew a finger through it once".
-  */
-  const autoEventsRef = useRef({ thinned: 0, stroked: 0, poured: 0, palettes: 0, kept: 0 });
-  /*
-    A finger the automation is drawing, over frames rather than in one.
-
-    A gesture applied in a single frame is a stamp; the finger only reads as a
-    hand because it keeps moving, which is also the only reason it moves
-    liquid at all (bubbles-plan.md §H: a drag leaves a shear, a push leaves a
-    gradient the projection removes). So a stroke is a small piece of state
-    that advances a step a frame and then stops.
-  */
-  const autoStrokeRef = useRef<{ x: number; y: number; dx: number; dy: number; left: number } | null>(null);
-  const camBassRef = useRef(0);     // the camera's own onset memory, per frame
   const onManualGestureRef = useRef(onManualGesture);
-  const gestureFrameRef = useRef(0); // throttles gesture recording to ~15 Hz
-  const beadFrameRef = useRef(0);    // the beads' own frame clock (see the populate call)
-  const dropClockRef = useRef(0);    // solver steps since the dropper was pressed (Drop Height lets go of drops on it)
-  const dropLaidRef = useRef<DropLaid>(freshLaid());  // what the pointer's Drop has laid since it was pressed (DropLaid)
-  const macroCamRef = useRef(new MacroCamera());
-  const macroShotRef = useRef<MacroShot>({ cx: 0.5, cy: 0.5, zoom: 1, whip: 0 });
-  const filmHistRef = useRef(new Uint32Array(FILM_BINS));
-  /** Live steps a frame, counted by the refresh where the refresh allows (lib/stepClock.ts); made on the first frame. */
-  const stepClockRef = useRef<StepClock | null>(null);
-  /** The refresh stamp the last frame drew at (ms, `drawGate.lastDraw`), for the interval the step clock is given. */
-  const lastStampRef = useRef(Number.NaN);
-  /** Milliseconds the last frame spent in the solver: the catch-up cap adapts to it. */
-  const simMsRef = useRef(0);
-  /** Solver steps a second, smoothed — 60 when the show is keeping wall-clock time. */
-  const stepsPerSecRef = useRef(60);
-  /**
-   * Frames the loop has been through, live or rendered: how `npm run render-app`
-   * tells that the live loop is drawing again once a render hands the plate back.
-   */
-  const framesDrawnRef = useRef(0);
-  /** What the catch-up rule allowed last frame, for the debug readout. */
-  const catchUpRef = useRef(4);
-  /**
-   * Live frames by the steps they took: none, one, two, three or more. A
-   * frame of two at sixty steps a second is the liquid stopping and then
-   * jumping, the stutter `npm run stutter` counts (PLAN.md 14aa-3).
-   */
-  const stepFramesRef = useRef([0, 0, 0, 0]);
-  /** Of the frames of two steps or more, those after a missed refresh (an interval over 25 ms). */
-  const lateStepFramesRef = useRef(0);
   const onEngineStatusRef = useRef(onEngineStatus);
   const onBackLookClearedRef = useRef(onBackLookCleared);
   onBackLookClearedRef.current = onBackLookCleared;
   const outputCfgRef = useRef(output);
   outputCfgRef.current = output;
-  const gpuSupportedRef = useRef<boolean | null>(null);   // null = not probed yet
-  const engineStatusRef = useRef<EngineStatus | null>(null);
-  const engineStatusAtRef = useRef(0);
-  const governorRef = useRef<QualityGovernor | null>(null);
-  const dprRef = useRef(1);
-  /** The mirrored display's pixel size, when one is attached. */
-  const stageRef = useRef<{ width: number; height: number } | null>(null);
   /** The desk's preview hole, for the handlers that run outside the render. */
   const frameRef = useRef(frame);
   frameRef.current = frame;
-  const resizeRef = useRef<() => void>(() => {});
-  /** Build the governor's ladder again for the stage now attached, or none (PLAN.md §14c). */
-  const reladderRef = useRef<() => void>(() => {});
   const [staged, setStaged] = useState(false);
-  /**
-   * A song render in progress: its rate, the steps a second it holds the
-   * solver to, the frame it is on, the film's size and grid. Null live, and
-   * every branch that reads it leaves the live show exactly as it was.
-   */
-  const renderingRef = useRef<{
-    fps: number; stepRate: number; frame: number; width: number; height: number; grid: number;
-    /** Whether the checks asked for a digest of every frame (see `FrameDigest`), and the last frame's. */
-    digestOn: boolean; digest: FrameDigest | null;
-  } | null>(null);
-  const renderApiRef = useRef<VisualizerRender | null>(null);
-  const lastMacroOnRef = useRef(false);
-  const filmLevelRef = useRef(0.3);
-  const filmGainRef = useRef(4.5);
 
-  const drawnRectRef = useRef<(() => DOMRect) | null>(null);
-  /** A window point on the lead plate, in plate units, as a hand there would land (`chromaglassDebug().plateAt`). */
-  const plateAtRef = useRef<((clientX: number, clientY: number) => { x: number; y: number }) | null>(null);
-  const wallPointRef = useRef<((u: number, v: number, layer: number, turned: boolean, reach?: boolean) => { x: number; y: number }) | null>(null);
   /**
    * A gesture from any hand, applied to the plate.
    *
@@ -1277,50 +840,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     for (const f of fluidsRef.current) f?.bankHand();
   };
 
-  /**
-   * Clear the plate and lay a preset's look on it: its dye, its liquids, its
-   * palette.
-   *
-   * Pulled out of `applyPreset` because a lost GL context needs exactly this
-   * and nothing else. The registration of a user preset's dyes belongs to
-   * `applyPreset` (it is what the caller is telling us); laying the plate is
-   * the part that has to be repeatable from inside.
-   */
-  /*
-    The second plate, laid the way the look lays it.
-
-    A look that brings a second layer usually arrives with it: the settings
-    that add the layer and the call that lays the plate come in the same breath,
-    and the layer is only built once React has taken the new count, a moment
-    after the plate was laid. Laid only when it already existed, the second
-    plate came out empty whenever the look before had one layer, and stayed
-    empty: the music pours into the lead plate. Fillmore after Lumia had one
-    dish and an empty ring, Fillmore after Classic had two. So the layer is laid
-    here and again the moment it is built.
-  */
-  /** The opening look was laid before the GPU solver existed and still owes it its phase. */
-  const phasePendingRef = useRef(false);
-  /**
-   * The magnet, when a hand has it: where on the plate (0–1) and when it was
-   * last there. The Magnet tool, the phone pad and a replay all set it; the
-   * solver steps read it, and keep the magnet there after the hand lets go.
-   */
-  const magnetHandRef = useRef<{ x: number; y: number; at: number } | null>(null);
-  const remoteHoldsRef = useRef<RemoteHoldMap>(new Map());
-  /** Where the lead plate's look put its magnet last frame, to see it moved (see magnetFor). */
-  const magnetLookRef = useRef<{ x: number; y: number } | null>(null);
-  /** The magnet's own slow walk when nobody is holding it: where along its path. */
-  const magnetWalkRef = useRef(0);
-  const magnetWalkAtRef = useRef(0);
-  /** The settings handed to the lead plate's step, with the magnet where it is now. */
-  const magnetStepRef = useRef<Record<string, unknown>>({});
-  /** What the lead plate's magnet was last given, for the harness: where, how strong, and whether a hand held it. */
-  const lastMagnetRef = useRef<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>(null);
-  /** The lead solver the phase was last laid on, so a rebuilt one gets it too. */
-  const phaseSolverRef = useRef<unknown>(null);
-  /** Last frame's ferrofluid amount, to catch it being turned up mid-show. */
-  const phaseAmountRef = useRef(0);
-  const laidPresetRef = useRef<string | null>(null);
   const layPlate = (presetId: string, layBack = false, phase?: LookPhase) => {
     /*
       The plate's dice start again, from (seed, stream, this look), before
@@ -1451,15 +970,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     }
   };
   const layPhaseRef = useRef(layPhase);
-  /**
-   * Whether the ferrofluid on the lead plate was last put there by a hand (the
-   * bottle) rather than laid as the look's (layPhase). A new solver lays the
-   * look's again only over the look's own: over a hand's pour it would put the
-   * ring where the hand never poured (PLAN 15i). Carrying the pour across is 9w.
-   */
-  const phaseByHandRef = useRef(false);
-  /** How many times the ferrofluid has been laid afresh (layPhase), for the harness: a lay clears what was there. */
-  const phaseLaysRef = useRef(0);
   layPhaseRef.current = layPhase;
   /** Through a ref, because the context-loss listener is installed once, above this. */
   const layPlateRef = useRef(layPlate);
@@ -1916,13 +1426,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   useEffect(() => { onManualGestureRef.current = onManualGesture; }, [onManualGesture]);
   const onMagnetInHandRef = useRef(onMagnetInHand);
   useEffect(() => { onMagnetInHandRef.current = onMagnetInHand; }, [onMagnetInHand]);
-  /** When a hold last told the app it brought a magnet (onMagnetInHand), on the show's clock. */
-  const magnetToldRef = useRef(-Infinity);
   const onFerrofluidPouredRef = useRef(onFerrofluidPoured);
   useEffect(() => { onFerrofluidPouredRef.current = onFerrofluidPoured; }, [onFerrofluidPoured]);
-  /** When a hand last laid from a magnetic bottle, and when the app was last asked to draw it, on the show's clock. */
-  const ferroPouredAtRef = useRef(-Infinity);
-  const ferroToldRef = useRef(-Infinity);
   /*
     A hand laying from the Ferrofluid bottle onto `af`, this step.
 
@@ -2022,7 +1527,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // renderer started (docs/webgpu-plan.md, P3). Both branches below build
     // one and call `startWith`.
     const tier = detectTier();
-    let animationFrameId = 0;
     // The GPU state the loop and the device's start share, the engine's from here on
     // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
     const gpu = makeGpuState();
@@ -2030,84 +1534,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // (src/engine/faults.ts, PLAN 50c-2a).
     const faults = makeFaultState();
 
-    /*
-      Which offers of a frame are drawn, from either window (PLAN.md §14b,
-      lib/drawGate.ts), none while the GPU has two of ours (13-native-1c).
-      The projector asks each refresh (__chromaglassFrame below), this
-      window while visible: a running wall clock paces the draws, and with
-      no wall this window draws at its own rate.
-    */
-    const drawGate = imageGate(governorRef, gpu.ahead);
-    /*
-      The loop, guarded.
-
-      `renderFrame` schedules the next frame as its last line, so anything
-      that threw in the fourteen hundred lines before it ended the show: no
-      error on screen, no recovery, a still plate until a reload. That was
-      the "stops and never comes back" on the live site that no device loss
-      explained. Now a frame that throws is logged and the next one is asked
-      for regardless; and frames that keep throwing — a second and a half of
-      them — are treated like a lost device: the stage is destroyed, which
-      runs the recovery that rebuilds everything from scratch. Three of those
-      inside a minute and it stops trying, says so as a fatal, and keeps the
-      loop alive in case whatever it was clears.
-    */
-    let frameErrors = 0;
-    let lastFrameErrorLog = -Infinity;
-    /*
-      This window's own animation frame. Offered to the gate first: while the
-      projector is asking too, a frame that lands just after one the
-      projector's ask drew is turned down, and the next is asked for at once,
-      so this window's clock keeps ticking (and keeps being measured) whether
-      or not it draws. With no projector asking, every image is drawn once.
-
-      Offered at `ts`, the time its refresh began, not the time this callback
-      got to run (lib/drawGate.ts says why at length: a callback that waited
-      behind the projector's draw in the same refresh looked like the next
-      refresh's once a draw cost more than 0.6 of one). Called with nothing
-      when the renderer starts the loop, and then it is now.
-    */
-    const render = (ts?: number) => {
-      if (renderingRef.current) return;
-      if (!drawGate.offer('frame', refreshStamp(ts, performance.now()))) {
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
-        return;
-      }
-      // The ear reads for this frame first, if its own loop has not yet
-      // (lib/earClock.ts plateFrame, PLAN.md §14f), so the frame hears itself.
-      plateTsRef.current = ts ?? null;
-      // Guarded: the whole ear reads here now, and a throw in it must cost
-      // this frame its fresh reading, never the loop its re-arm (draw's own
-      // guard below is what keeps the plate going).
-      if (ts !== undefined) {
-        try { plateFrame(ts); } catch (err) { console.error('ChromaGlass: the ear threw reading for the plate\'s frame', err); }
-      }
-      draw();
-    };
-    /** One frame, guarded; whichever window asked for it has already been let through the gate. */
-    const draw = () => {
-      // A song render is drawing the frames (`renderApiRef` below): the
-      // browser's frame is not one of them.
-      if (renderingRef.current) return;
-      try {
-        renderFrame();
-        frameErrors = 0;
-      } catch (err) {
-        frameErrors++;
-        const now = performance.now();
-        if (frameErrors === 1 || now - lastFrameErrorLog > 5000) {
-          lastFrameErrorLog = now;
-          console.error(`ChromaGlass: a frame threw (${frameErrors} in a row); the loop carries on.`, err);
-        }
-        if (frameErrors >= SELF_HEAL_FRAMES) {
-          frameErrors = 0;
-          healStage(`frames keep throwing (${String((err as Error)?.message ?? err).slice(0, 160)})`);
-        }
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
-      }
-    };
+    // The loop's run, moved to the engine as it was (src/engine/frame/run.ts, PLAN 50c-7d-10): the draw
+    // gate, the guarded draw, this window's animation frame and the projector's ask, and the frame id the
+    // cleanup cancels. Made here, before the debug report and the clocks that read its gate; the frame
+    // itself and the self-heal are declared below, so it reaches them through arrows, as the report does.
+    const { drawGate, render, askFrame, rearm, stopLoop, startLoop } = makeRun({
+      governorRef, renderingRef, plateTsRef, gpu,
+      healStage: (why) => healStage(why),
+      renderFrame: () => renderFrame(),
+    });
 
     // The render's stamps and the plate's clocks, moved to the engine as they were
     // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
@@ -2150,7 +1585,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const asked = governor && within !== undefined ? resolveSimResolution(settingsRef.current.simResolution, governor, gpu.renderer.maxTexture, within) : 256;
         const grid = o.grid ?? (asked > cap && within !== undefined ? within : asked);
         const stepRate = o.stepRate ?? 60;
-        cancelAnimationFrame(animationFrameId);
+        stopLoop();
         renderingRef.current = { fps: o.fps, stepRate, frame: 0, width: o.width, height: o.height, grid, digestOn: !!o.digest, digest: null };
         trackReadbacks(true);
         gpu.renderer.resize();
@@ -2228,7 +1663,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         const r = renderingRef.current;
         if (!r) throw new Error('step with no render running');
         audioDataRef.current = audio;
-        cancelAnimationFrame(animationFrameId);
+        stopLoop();
         renderFrame();
         r.frame++;
         return new VideoFrame(canvas, { timestamp: timestampUs, duration: durationUs });
@@ -2286,65 +1721,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         setStaged(stageRef.current !== null);
         // The loop first, so that a resize which throws on a half-dead
         // device still leaves the show drawing (its guard handles the rest).
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = requestAnimationFrame(render);
+        startLoop();
         try { gpu.renderer?.resize(); resize(); } catch (e) { console.error('ChromaGlass: resizing after a render', e); }
       },
     };
 
-    /*
-      A frame the projector window can ask for (the wall going fullscreen).
-
-      This loop is `requestAnimationFrame` and nothing else, and a browser
-      stops rAF for a window it considers hidden. The projector window mirrors
-      whatever *this* window draws — it pushes, it does not pull, because a
-      presented WebGPU canvas answers a pull with black — so the moment this
-      window is occluded the wall holds its last frame and the show freezes on
-      it. Which is exactly what going fullscreen on the second screen does:
-      the wall fills a display, this window is behind it, and the picture
-      stops.
-
-      So the window that *is* visible drives. The projector runs its own rAF
-      and calls this; the draw gate is what keeps that from becoming a second
-      clock when both windows are up (PLAN.md §14b, lib/drawGate.ts).
-
-      The guard here used to compare an ask only with the projector's
-      previous ask, 6 ms back. The show's own frames never set it, so with
-      both windows visible on two displays' clocks every ask drew a second
-      frame in the show's refresh: `npm run wall` measured 119.1 to 120.2
-      draws a second against a 60 Hz display, with the projector's clock at
-      every phase it tried. Now every draw is stamped whichever window asked, and
-      an offer within 0.6 of a refresh of the last draw is turned down, an
-      ask here or one of this window's own frames in `render` above, but only
-      while both clocks are running. With this window covered its own frames
-      have stopped, the wall's clock is the only one, and every ask draws,
-      however ragged a busy machine makes them.
-
-      `ts` is the time the projector's refresh began, already on this
-      window's clock (CastDisplay converts it), so that an ask waiting behind
-      this window's draw in the same refresh is still seen as that refresh's.
-      An ask without one (a harness, a projector window from an older build)
-      is offered at the time it ran, as before.
-    */
-    const askFrame = (ts?: number) => {
-      if (!gpu.renderer || renderingRef.current) return; // wait on startWith / render (19ak-46e)
-      const now = performance.now();
-      if (!drawGate.offer('ask', refreshStamp(ts, now))) return;   // this refresh already has a frame
-      // The ear reads on the wall's clock: with this window covered its own
-      // frames have stopped, and so, until PLAN.md §14a, had its hearing
-      // (lib/earClock.ts). The plate asks for the reading at the top of the
-      // frame (`hear`, PLAN.md §14f), so this frame hears it; it used to go
-      // through React and land a frame later. It reads only while this
-      // window's frames are
-      // missing, so a visible show hears as it did. And only for an ask the
-      // gate let through: the ear takes one reading per drawn frame (its
-      // smoothing is per reading), so an ask that draws nothing hears
-      // nothing either.
-      wallAsked(now);
-      plateTsRef.current = null;
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-      draw();
-    };
     // A draft's frames are the desk's (PLAN.md 8b): the projector asks the wall's engine.
     if (!isDraftRef.current) (window as unknown as { __chromaglassFrame?: (ts?: number) => void }).__chromaglassFrame = askFrame;
 
@@ -2478,12 +1859,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):
     // the frame's head, every stage above in its order, and the governor's judgement at its foot. Made
     // once per effect run after the stages it calls; the guarded draw and a render's `step` call it.
-    // It asks for the next frame through `rearm`, so the id the cleanup cancels stays the effect's.
+    // It asks for the next frame through `rearm`, the run's (src/engine/frame/run.ts), which keeps the id `stopLoop` cancels.
     const renderFrame = makeLoop({
       framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
       canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
       roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
-      rearm: () => { animationFrameId = requestAnimationFrame(render); },
+      rearm,
     });
 
     // ── The stage ─────────────────────────────────────────────────────
@@ -2563,7 +1944,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       window.removeEventListener('resize', resize);
       // Its listeners off and the fingers let go of, where they always were (src/engine/pointer.ts).
       pointer.detach();
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
       // And the frame the projector could ask for goes with it (only ever the wall engine's).
       if (!isDraftRef.current) delete (window as unknown as { __chromaglassFrame?: () => void }).__chromaglassFrame;
       unprovide();

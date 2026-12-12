@@ -1546,6 +1546,42 @@
       "run": "npm run timecode"
     },
     {
+      "name": "The engine's messages",
+      "shard": "logic",
+      "run": "npm run enginewire",
+      "why": [
+        "The engine's message shape (src/engine/messages.ts, PLAN 50d-3, 13-native-6b-1):",
+        "every message type and every variant inside one survives JSON unchanged, so one",
+        "codec serves the web's worker and the Mac app's Dawn helper; the readings keep",
+        "what the frame reads; no stream takes more than half the control lane and the",
+        "lane stays under 512 KB a second. Node only, about a second."
+      ]
+    },
+    {
+      "name": "The Mac helper's engine lane",
+      "shard": "logic",
+      "run": "npm run enginehelper -- --lane-only",
+      "why": [
+        "The engine's messages as the Mac app's Dawn helper serves them (PLAN 13-native-6b-1,",
+        "scripts/dawnplate-engine.ts): a hello of another version refused; a stamp read on the",
+        "lane's clock through the port's origin, against an origin ten seconds off; a plate",
+        "setting reaching the plate's settings and not the step, a liquid setting reaching the",
+        "step; an unserved message counted, a clock ping answered. Node only, under a second."
+      ]
+    },
+    {
+      "name": "The engine's state, made once",
+      "shard": "logic",
+      "run": "npm run enginestate",
+      "why": [
+        "The plate's own state (src/engine/state.ts, PLAN 50d-5a): it bundles with nothing",
+        "from React or components/ and is made in plain Node, as the web's worker and the Mac",
+        "helper will make it; the component takes it once, so one re-render makes a few KB,",
+        "against about 0.8 MB when the same state was useRefs whose arguments every render",
+        "built and dropped (the control, rebuilt from the files as they are). Node only."
+      ]
+    },
+    {
       "name": "Which screens get HDR",
       "shard": "logic",
       "run": "npm run screenrange",
@@ -4910,6 +4946,21 @@
         "on software). The app's own surface (`npm run dawnplate -- --app`, a Dawn build",
         "of twenty minutes) and the web view's rows (`--web`, `--webview`) are by hand on",
         "the MacBook Pro under its lock."
+      ]
+    },
+    {
+      "name": "A desk drives the look on the Dawn plate",
+      "shard": "fifth",
+      "run": "npm run enginehelper",
+      "timeout": 6,
+      "why": [
+        "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), opened by the",
+        "engine's messages (`hello`, `open`) and sent `settings` and `desk` patches between",
+        "frames: four runs of one seeded plate, differing only in those messages. The",
+        "control (a patch to the value already held, a desk patch, a clock ping) must draw",
+        "the bare run's frame; Lamp Warmth (the plate's shader) and Turbulence (the liquid's",
+        "step) must each move the frame past it. On a Mac shard with `dawnplate`, since",
+        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan."
       ]
     },
     {

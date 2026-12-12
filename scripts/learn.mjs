@@ -37,6 +37,14 @@
 import { analysePcm } from '../src/lib/audioFeatures.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
 import { SoundLearn, runTrigger } from '../src/lib/soundLearn.ts';
+import { SongShape } from '../src/lib/songShape.ts';
+import { BarGrid } from '../src/lib/barGrid.ts';
+import { HitSource } from '../src/lib/hitSource.ts';
+import { MelodyWalk, melodyLine } from '../src/lib/melodyWalk.ts';
+import { Modulators } from '../src/lib/modulators.ts';
+import { Phrasing } from '../src/lib/phrasing.ts';
+import { PACE_NEUTRAL } from '../src/lib/scenePacing.ts';
+import { beginFixedClock, tickFixedClock, endFixedClock } from '../src/lib/showClock.ts';
 import {
   parseMidiMap, serializeMidiMap, saveMidiMap, loadMidiMap, withLoadedMap, MIDI_MAP_KEY, LEARNABLE_SETTINGS,
   ACTION_LABELS, triggerable, soundMappable,
@@ -314,6 +322,93 @@ let kickLead = NaN;
     barFires.length >= 5 && Math.abs(barFires.length - expectBars) <= 1 && gaps.every(g => Math.abs(g - 4 * ms(BEAT)) < 40)
       && barFires.every(x => x.predicted && beatFires.some(b => b.at === x.at)),
     `${barFires.length} bars over ${beatFires.length} beats from ${lockedAt === null ? '—' : (lockedAt / 1000).toFixed(2)} s; gaps ${fmt(Math.min(...gaps))}–${fmt(Math.max(...gaps))} ms`);
+}
+
+// ── On a render's clock ───────────────────────────────────────────────────
+
+/*
+  The same song through the frame's own clocks (`makeTick`,
+  src/engine/frame/tick.ts) on a render's fixed clock, as a film of a song
+  is made (PLAN 50c-7d-4c). A render's readings keep song time, seconds
+  from the song's start, while the show clock a render runs on starts at
+  `RENDER_ORIGIN_MS`, about seventeen minutes. The clocks handed sound
+  learn the show clock's time and the reading's onsets on song time, so
+  every heard onset looked seventeen minutes old, older than the step's
+  250 ms, and was thrown away: a film of a song fired only the beat and
+  bar triggers, from the clock, and never a drum's.
+  Measured with this line on the clocks before the fix: 0 of 30 kicks and
+  0 of 15 snares, nothing fired at all, because a drum's prediction is
+  learned from its heard hits and none was ever heard. The clocks now hand the
+  step the reading's own clock in a render, so a fire's time is song time
+  and can be claimed against the song's known hits exactly as the bare
+  engine's are above.
+
+  The rig a kick and a snare trigger. The beat clock, song shape, bar
+  grid, hit source, melody walk, LFOs and phrasing are the real ones; the
+  other refs are plain stand-ins (the line in `npm run eargc` builds the
+  clocks the same way). Asked: every kick and every snare claimed once,
+  nothing stray while the song plays, fires heard on the onset (before the
+  clock locks, nothing else can fire them) and predicted ahead of it once
+  locked, and the same count of kicks as the bare engine on the same song.
+*/
+// The clocks' module reaches the GPU code's constants as it loads, so the
+// browser's flag tables are given first and the module is loaded after them.
+globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+const { makeTick } = await import('../src/engine/frame/tick.ts');
+function throughTheClocks(readings, bindings) {
+  const box = (v) => ({ current: v });
+  const fires = [];
+  const settings = { ...DEFAULT_SETTINGS };
+  const refs = {
+    c01: (v) => Math.max(0, Math.min(1, v)), fluidsRef: box([]), isAutomatedRef: box(false), isActiveRef: box(true),
+    evolveLoudRef: box(0), kickRef: box({ kick: false, predicted: false }), beatClockRef: box(new BeatClock()),
+    songShapeRef: box(new SongShape()), melodyQueueRef: box([]), melodyLineRef: box(melodyLine(null)), songClockRef: box(0),
+    barGridRef: box(new BarGrid()), phraseRef: box({ drive: 1, gust: 0, drift: 0.5 }), paceNowRef: box({ ...PACE_NEUTRAL }),
+    simMsRef: box(2), modRef: box(new Modulators(rng(3))), soundLearnRef: box(new SoundLearn()), hitSourceRef: box(new HitSource()),
+    soundBindingsRef: box(bindings), tempoMulRef: box(1), tempoRef: undefined, drawGate: { lastDraw: 0 }, governorRef: box(null),
+    stepClockRef: box(null), lastStampRef: box(0), lastTimeRef: box(0), stepsPerSecRef: box(FPS), catchUpRef: box(0),
+    stepFramesRef: box([0, 0, 0, 0]), lateStepFramesRef: box(0), frameBubblesRef: box(0), paceTargetRef: box({ ...PACE_NEUTRAL }),
+    simulationTimeRef: box(0), wanderClockRef: box(0), loudnessRef: box(0), kickCountRef: box(0),
+    heardKicksRef: box({ n: 0, lastAt: null }), melodyWalkRef: box(new MelodyWalk()), songEventsRef: box([]), songSeqRef: box(0),
+    onSoundTriggerRef: box(null), phrasingRef: box(new Phrasing(rng(5))),
+  };
+  // The step hands back its own list, refilled every frame: copy what fired as it fires.
+  const step = refs.soundLearnRef.current.step;
+  refs.soundLearnRef.current.step = function (...args) {
+    const list = step.apply(this, args);
+    for (let i = 0; i < list.length; i++) fires.push({ ...list[i] });
+    return list;
+  };
+  const tickFrame = makeTick(refs);
+  const rendering = { fps: FPS, stepRate: FPS, frame: 0 };
+  beginFixedClock(FPS);
+  try {
+    readings.forEach((r, f) => {
+      tickFixedClock();
+      rendering.frame = f;
+      tickFrame(rendering, 1 / FPS, { bass: 0.5, mid: 0.4, energy: 0.5, treble: 0.3, volume: 50, timbre: 0, complexity: 0, features: r }, settings);
+    });
+  } finally { endFixedClock(); }
+  return fires;
+}
+
+{
+  const rig = [T('kick', PRESET_NEXT), T('snare', SEED)];
+  const fires = throughTheClocks(band.readings, rig);
+  const of = (source) => during(fires.filter(x => x.binding.source === source), band.truth);
+  const k = claim(of('kick'), band.truth.kick, 120, 40);
+  const sn = claim(of('snare'), band.truth.snare, 120, 40);
+  const heard = fires.filter(x => !x.predicted).length, ahead = fires.length - heard;
+  const bare = claim(play(band.readings, kickOnly).fires, band.truth.kick, 120, 40).found;
+  check("on a render's fixed clock, through the frame's clocks, every kick and snare fires once on song time",
+    k.found === band.truth.kick.length && sn.found === band.truth.snare.length && k.strays.length === 0 && sn.strays.length === 0
+      && k.twice.length === 0 && sn.twice.length === 0,
+    `${k.found} of ${band.truth.kick.length} kicks, ${sn.found} of ${band.truth.snare.length} snares, ${k.strays.length + sn.strays.length} stray, ${k.twice.length + sn.twice.length} twice (first fire at ${fires.length ? (fires[0].at / 1000).toFixed(2) : 'n/a'} s)`);
+  check('and heard on the onset as well as predicted ahead of it, as many kicks as the bare engine claims',
+    heard > 0 && ahead > 0 && k.found === bare,
+    `${heard} heard, ${ahead} predicted; ${k.found} kicks through the clocks, ${bare} through the engine alone`);
 }
 
 // ── Stopped ───────────────────────────────────────────────────────────────

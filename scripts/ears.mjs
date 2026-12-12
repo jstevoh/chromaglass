@@ -595,7 +595,7 @@ try {
     is an ask the ear missed.
 
     The tick draws nothing (it reads; only an ask or the window's own frame
-    calls `draw()`, LiquidVisualizer's `askFrame` and `render`), so the
+    calls `draw()`, `askFrame` and `render` in src/engine/frame/run.ts), so the
     count this held to, asks and ticks together within 2 of the frames drawn,
     was right only while ticks were 0 or 1. Slowed to a sixteenth here the
     wall's asks came more than 250 ms apart, the tick read in those gaps as it

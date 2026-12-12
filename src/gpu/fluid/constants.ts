@@ -145,6 +145,66 @@ export const CARRY_COURANT = 0.4;
 export const CARRY_SUBSTEPS = 33;
 export const CARRY_PAIRS = (CARRY_SUBSTEPS - 1) / 2;
 /*
+  The grid CARRY_SUBSTEPS was sized on (PLAN 47p-7c-2w-d), and the most
+  substeps a solver of any grid takes (`carrySubstepsAt`).
+
+  What was wrong. The cap was a number of cells, 13.2 a step, on every grid.
+  But a cell is a smaller piece of the plate on a finer grid, so the same
+  liquid crosses twice the cells a step on 768² as on 384²: the cap that
+  left Classic's press room at 384² (8 cells a step) capped it at 768² (16),
+  and the governor, told that a capped carry is colour left behind (PLAN
+  53-2), stepped the grid down, or would not climb to it (`fits`). On the
+  owner's MacBook Pro, which has the GPU for 768² at two pixels to the
+  point, Classic, Oil & Water, Splodascope and Clock Glass sat at a lower
+  grid and one pixel for that alone (`npm run toprung`, 2026-12-12).
+
+  The physics says the cap is a distance on the plate, not a count of
+  cells. An explicit upwind carry is stable, and keeps every amount, only
+  while no face carries more than its cell holds in one go (the Courant,
+  Friedrichs and Lewy condition): the substeps a step needs are the
+  fastest face's speed times the step's seconds over the cell's width, so
+  they grow with the grid for the same liquid. So the most substeps grow
+  with it too: CARRY_SUBSTEPS on CARRY_GRID and below, in proportion above
+  (odd, as the plan runs the first alone and the rest in pairs): 45 on
+  512², 67 on 768², 89 on 1024², the same 3.4% of the plate a step on
+  each. A step that needs fewer runs no more than it did: a pair the plan
+  does not need is an indirect dispatch of no workgroups. The cost of a
+  finer grid's extra substeps under a press is real work on the GPU, and
+  the governor already prices it, by the step's measured time, as it
+  prices every other part of a finer grid.
+*/
+export const CARRY_GRID = 384;
+export function carrySubstepsAt(n: number): number {
+  return Math.max(CARRY_SUBSTEPS, Math.ceil(CARRY_SUBSTEPS * n / CARRY_GRID) | 1);
+}
+/*
+  The pairs a step encodes, of the solver's most (PLAN 47p-7c-2w-d).
+
+  Every pair a step encodes is two dispatches a carry, run or not: a pair the
+  plan does not need is given no workgroups, but it is still a dispatch the
+  page asks for and the GPU walks past. Encoding a 768² solver's 33 pairs on
+  every step, where 16 were encoded before, was 36 more dispatches a quiet
+  thin step on 512² (`npm run encode`: 217 against main's 181) for substeps
+  that only a press uses, and GitHub's Mac VM drew the plate at 3 to 6 frames
+  a second against 14 to 59. So a step encodes CARRY_PAIRS, as it always
+  did, until the carries ask for more than three quarters of them, and then
+  twice what they asked, up to the solver's most: `peak` is the pairs the
+  fastest face of the last steps needed (its Courant number over
+  CARRY_COURANT), fading (reads.ts, `hearCarry`). A quiet step, and every
+  step on 384² and below, is the step it was.
+
+  What this gives up, said here and in PLAN 47p-7c-2w-d-2: the plan is read
+  back a step to three late, so a press whose need jumps past what is
+  encoded before the readback lands is carried in the encoded substeps for
+  those steps, as every step past 33 was before this item (the flux step's
+  clamp and the held outflow keep every amount; the colour runs a little
+  behind its liquid). carryPlan counts those steps as `short`, apart from
+  the capped steps the governor acts on.
+*/
+export function carryPairsFor(peak: number, most: number): number {
+  return peak <= 0.75 * CARRY_PAIRS ? CARRY_PAIRS : Math.min(most, Math.max(CARRY_PAIRS, Math.ceil(2 * peak)));
+}
+/*
   The most of a cell one substep's flux step carries across a face (the
   `clamp(ve * k, -0.45, 0.45)` in bodyAdvect and its kin, wgsl/fluid/carry.ts):
   past it the colour stays behind its liquid. carryPlan counts the steps

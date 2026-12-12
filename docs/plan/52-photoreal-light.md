@@ -118,20 +118,192 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   and 6.1 levels along the dial and the body of every look is 99.98% the same or more. Open:
   the lab's order did not carry to the app, where of six looks filmed only Milk Marble and
   Cyberpunk clipped; why, and the same measure taken in the app for every look.
+  - **52-2d audit (2026-12-12 on `origin/main` `9898d7b6`, no source or check code changed):**
+    1. *Why the lab's order (`npm run lightlooks`) did not carry to the app:*
+       - *Different metrics (`past` at Light 1 vs. `clipped` at Light 0) and uncapped
+         `gradeOut`:* `scripts/lightlooks.mjs:112` ranks looks by `past` (`max > lampLevel + 2`
+         at Physical `lightModel: 1`, `lampLevel = 224`), whereas the six films and
+         `LOOKS_AB=lightModel npm run looks` (`scripts/looks.mjs:99`) read `clipped`
+         (`max >= 254` at Classic `lightModel: 0`). In `src/gpu/wgsl/plate/display.ts:60` and
+         `src/gpu/wgsl/physicalLight.ts:324,346-349`, `gradeOut` runs `saturate3`
+         (`src/gpu/wgsl/plate/shared.ts:222-249`) with `top = 1.0` on Classic and
+         `top = GRADE_TOP` (`64.0`) on Physical. On Classic, `saturate3` eases saturation down
+         before any channel reaches `1.0`, while on Physical it pushes bright tinted lamp
+         washes (`saturationBoost` 1.5–1.6 in `chemical-clock`, `mushy-mushy`, `poster-1969`,
+         `soapy-mess`, `acid-trip`, `comet`, `stardust-collapse`) past `1.0` (e.g. for
+         `[0.95, 0.72, 0.55]` at `s = 1.5`, Classic reads `[252, 170, 110]` — `0%` clipped —
+         while Light 1 reads `[227, 152, 96]` > `226`, `past > 0`). Conversely, bare-lamp
+         white `[1, 1, 1]` (`milk-marble` 63.86%, `roy` paper 37.58%) hits `>= 254` at Classic
+         with `0%` past the lamp.
+       - *Omitted `chain` (film stock and camera) in `scripts/lightlooks.mjs`:*
+         `lightlooks.mjs:93,109` calls `lab.render` without `{ chain: true }`
+         (`scripts/lab-entry.ts:1125-1126,1182`), skipping `WebGPUPostChain` (`stock`) and
+         `WebGPUCamera`. On #1 `home-movie` (`lampGround: 1`, `lampWarmth: 3`, `stock: 0.85`,
+         `stockType: 3`), `lampTint(3)` (`src/lib/lampKelvin.ts:114-129`, `display.ts:45`)
+         gives `[1.363, 0.848, 0.377]`: without `stock`, Classic clamps bare lamp to
+         `[255, 205, 49]` (`cut 85.5%`) and Light 1 puts red at `244` (`#1` `past`); in the
+         app, Super 8 `stock` (`shoulder: 0.70`, `stockGate: 0.5`, `src/gpu/wgsl/post.ts:215-243,270-320`)
+         rolls `1.363` down below `1.0` (`[221, 193, 25]` at Light 0 -> `0.00%` clipped in
+         `52-2a`).
+       - *Omitted back layer (`backPlate`), synthetic 9-disc `0.18 s` lay, and `keepPlate` /
+         `bubbles`:* `lightlooks.mjs:78-91` lays 9 random dye discs for `60 * 0.003 = 0.18 s`
+         instead of `seedPreset` + `11s/14s` settling (`scripts/looks.mjs:34-35,178`), never
+         passes `backPlate: true` for `layerCount: 2` looks (`cyberpunk` `lighter`,
+         `acid-trip` `exclusion`, `comet` `screen`, `stardust-collapse` `lighter`,
+         `mushy-mushy` `multiply`, `home-movie` `screen` — where `cyberpunk`'s `4.05%`
+         clipping comes from its two `lighter` layers crossing, `src/presetsLight.ts:45-48`),
+         and omits `keepPlate` (`glint` flakes) and `bubbles`.
+    2. *App-wide measurement status & check ownership:* `52-2a` (#1140) already added
+       `clipped` (`max >= 254`) to `LOOKS_AB=lightModel npm run looks` (`scripts/looks.mjs:99,256`)
+       and measured all 47 looks then in the app on the Mac GPU (`src/presetsLight.ts:23-66`).
+       Still owed (Claude Code check ownership; plus Mac GPU queue currently held by active
+       `deploy` shards on `owner-mac`): extending `scripts/looks.mjs` (or an app-side
+       `past`/`mean`/`body` sweep on a paused frame across all 48 looks) to read `past`
+       (`> lampLevel + 2` at Light 1) and `mean` alongside `clipped`, and deciding whether
+       `scripts/lightlooks.mjs` should run with `{ chain: true, backPlate }` or stay a
+       single-plate diagnostic.
 - **52-3a. The real headroom from the native app**: the Swift app (`mac/`) reads
   `NSScreen.maximumExtendedDynamicRangeColorComponentValue` (it moves with the brightness
   slider) and hands it to the page as `ScreenProbe.reported`, so the top is the screen's and
   not an assumed two stops; whether WKWebView's WebGPU keeps `toneMapping: 'extended'` at all
   is the first thing to measure there (with 13-native-7). On the M5 Max: whether two stops
   clips at full brightness.
+  - **52-3a audit (2026-12-12 on `origin/main` `82e94112`, no source or check code changed —
+    blocked on `mac/` freeze, cross-domain exports, real-GPU / WKWebView measurement, and
+    Claude Code check ownership):**
+    1. *Not shipped on `origin/main` `82e94112`:* `src/lib/screenRange.ts:132` (`probeScreen`)
+       still hardcodes `reported: null`; `mac/` has no call to
+       `NSScreen.maximumExtendedDynamicRangeColorComponentValue`; `Screens.Display`
+       (`mac/Sources/ChromaGlassShellCore/Screens.swift:49-94`), `Projectors.displays()`
+       (`mac/Sources/ChromaGlassNative/Projectors.swift:81-88`),
+       `mac/Sources/ChromaGlassShellCore/Resources/screens.js:30-31`, `Resources/bridge.js`,
+       and `desktop/preload.cjs` carry no display headroom field; and
+       `mac/Sources/ChromaGlassRay/RayFields.swift:114` only reserves a float in the `CGT1`
+       tail comment for `52-3a`.
+    2. *`mac/` frozen / out of scope & `13-native-7` dependency:* `52-3a` is primarily a
+       native Swift app change (`mac/`) paired with `13-native-7` (`docs/plan/13-vj-software.md:365,460`,
+       Tier N after `13-native-6` in `PLAN.md:201`), while `mac/` and `desktop/` may not be
+       modified in this feed (`THE SHOW` rule).
+    3. *Cross-domain exports & live state ownership:* passing `NSScreen`'s live EDR headroom
+       from `mac/` (`AppKit` / `ChromaGlassShellCore` / `Resources/bridge.js` or `screens.js`)
+       into `src/lib/screenRange.ts` (`probeScreen`) and `src/gpu/stage.ts` (`WebGPUStage`)
+       requires designing a cross-domain bridge contract (`window.__CHROMAGLASS_NATIVE__` in
+       both `mac/Sources/ChromaGlassShellCore/Resources/bridge.js` and `desktop/preload.cjs`,
+       or a custom `window` / `screens.js` property). Because
+       `NSScreen.maximumExtendedDynamicRangeColorComponentValue` changes with the brightness
+       slider and screen moves, `WebGPUStage` (`src/gpu/stage.ts:68,87-96,129-137`, which
+       today fixes `this.screen` once at construction) and optionally `RayFields` (`CGT1`) also
+       need a dynamic headroom update path.
+    4. *Real-GPU & WKWebView measurement + owner eyes on M5 Max:* `52-3a` requires measuring
+       (a) whether `WKWebView` WebGPU preserves `toneMapping: { mode: 'extended' }` via
+       `getConfiguration()` on an HDR display (cannot be verified in headless Chromium's
+       `npm run hdrscreen` line 6, where `dynamic-range: high` is `false`), and (b) on the
+       owner's M5 Max at full brightness, whether `HDR_HEADROOM = 2` (`src/lib/screenRange.ts:48`)
+       clips (`docs/judging.md`).
+    5. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check for
+       `52-3a` exists on `main`. `scripts/macshell.mjs` (`macshell-windows.mjs`),
+       `scripts/screenrange.mjs`, and `scripts/hdrscreen.mjs` have no `ScreenProbe.reported`
+       bridge check or `WKWebView` `toneMapping: 'extended'` assertion.
 - **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or
   as negative sRGB) to the finish, which already encodes for P3.
+  - **52-3b audit (2026-12-12 on `origin/main` `69264e74`, no source or check code changed —
+    blocked on upstream spectral items, owner/Claude design decisions, `mac/` freeze, real-GPU
+    judging, and Claude Code check ownership):**
+    1. *Wide-gamut sources (`18l-1`, `52-7`, `52-5`, `filmTable`, `soapFilm`):*
+       - *Thin film's interference:* `filmColour` (`src/lib/filmTable.ts:67-70, 91-106`) and
+         `evalSoftBoxRgb` (`src/lib/soapFilm.ts:680-682, 705`) clamp negative linear sRGB to `0`
+         (`lampLinear` on Airy soap film `0..1260 nm` reaches `-0.02284` unscaled and `-0.09138`
+         at `gain = 4`); `optFilmRgb` (`src/gpu/wgsl/optics.ts:115-121`) computes unclipped
+         linear sRGB (reaches `-0.01318` in sRGB, `-0.00293` in P3), but is only called by
+         `optSpecular`, not wired into the live plate yet (`52-5`, `52-7`).
+       - *Dispersion:* `src/gpu/wgsl/plateSurface.ts:272-274, 282` evaluates 3 primary bands
+         (`SURF_BANDS = vec3f(610.0, 550.0, 465.0)`), explicitly deferred to `52-7`'s 8/16-band
+         spectral integration (`opticsWgsl`'s 16-band weights `optBandRgb` reach `-0.17735` in
+         linear sRGB, not wired into the plate).
+       - *Dyes' own spectra:* `18l-1` / `52-7` / `53-19` ("Real dye spectra, after a basis
+         study") remains open (`docs/plan/18-physics-3.md:5-21`); today's dyes (`src/lib/dye.ts`)
+         and `spectralThrough` (`src/gpu/wgsl/plateLight.ts:111-125`) use 3 RGB channels or 6
+         positive-weight bands and produce no negative sRGB.
+    2. *Clamps across passes, design choices, and `mac/` (`THE SHOW`):*
+       - `src/gpu/wgsl/physicalLight.ts` clamps `< 0` in `lightIn` (`max(c, 0)`), `lightOut`
+         (`max(l, 0)`), `sceneOf` -> `physLight` (`pow(max(c, 0), 2.2)`), `toneCurve`
+         (`max(l, 0)`), `toneCurveTo` (`max(l, 0)`), `shownOf`/`shownOn` -> `physDisplay`
+         (`pow(max(l, 0), 1/2.2)`), and `p3Display` (`physLight(c)` then `physDisplay(p)` after
+         `shownOn` already clamped `< 0`). `src/gpu/wgsl/plate/shared.ts:222-249` (`saturate3` /
+         `gradeOut`), `src/gpu/wgsl/plateLight.ts` (`lightOf`/`displayOf`), `camera.ts:329-332,
+         403`, `post.ts:271, 276, 319`, `plateThinFilm.ts:204-212`, `plateFoam.ts:217-224`, and
+         `platePolar.ts:172, 179` also clamp `< 0` in sRGB.
+       - Open architectural choices: (a) carrying "a wide space (or as negative sRGB)" across
+         passes (negative sRGB cannot live in `bgra8unorm` or unsigned `2.2` display encodes; a
+         wide working space like Display P3 or Rec. 2020 changes working primaries across every
+         pass, `gradeOut`, `gradeMix`, `toneCurveTo`'s channel peak, and `pictureOut`); (b) gamut
+         mapping vs clipping when `screenGamut == 0` and whether non-HDR P3 screens
+         (`src/lib/screenRange.ts:82, 99`, `52-3e`) enable `display-p3`; (c) `scripts/opticsmsl.mjs:95-122`
+         generates `mac/Sources/ChromaGlassRay/Resources/optics.msl` from `PHYSICAL_WGSL`
+         (`toneShoulder`, `toneCurve`), so modifying `toneCurve` breaks `opticsmsl.mjs --check`
+         unless `mac/` (frozen under `THE SHOW`) is updated.
+    3. *Check ownership, regex pins, and real-GPU judging (`docs/judging.md`):*
+       - No Claude Code brief or red check for `52-3b` exists on `main` (`scripts/hdrscreen.mjs`
+         tests only non-negative sRGB).
+       - `scripts/linearlight.mjs:153-155` regex-pins `lightIn`, `physLight`, and `physDisplay`
+         in `src/gpu/wgsl/physicalLight.ts` to their exact `max(..., vec3f(0.0))` text.
+       - `scripts/hdr.mjs:444-454` regex-pins `pictureOut(sceneOf(outColor), ...)`, `gradeOut`
+         (`saturate3`), `glint`/`focus` `lightIn`/`lightOut`, `camera` `physDisplay`, and `post`
+         `physDisplay`/`physLight`.
+       - `scripts/filmtable.mjs:63-80, 142` pins `filmColour` to `FILM_PY` `0..255` sRGB hex and
+         `plateWgsl` to `filmTableWgsl()`, and `scripts/soapfilm.mjs` pins `soapFilmRgb` to `0..1`
+         sRGB.
+       - Real-GPU eyes (`docs/judging.md`) on a Display P3 / XDR panel are required (headless
+         Chromium reports `dynamic-range: high false, color-gamut: p3 false`).
 - **52-3c. The stock and the camera toward the top**: after a film stock (its own shoulder
   meets white) and under a Classic camera finishing itself, an HDR screen shows the SDR
   picture. Give the stock's shoulder the screen's top, and route a Classic camera's frame
   through a finish that knows the screen.
+  - **52-3c audit (2026-12-12 on `origin/main` `edf7eb63`, no source or check code changed —
+    blocked on owner decisions, cross-domain exports, real-GPU judging, and Claude Code check
+    ownership):**
+    1. *Owner decisions & real-GPU eyes (`docs/judging.md`):*
+       - **Film stock toward `screenTop` (`src/gpu/wgsl/post.ts:237-320`):** `curve(x, toe,
+         shoulder)` clamps display input to `[0.0, 4.0]` and asymptotically approaches `1.0`
+         (`shoulder` is `0.70`–`0.86` in `stockOf`), while `mix(tonedOf(plain), physLight(c),
+         amt)` (`:319`) sends the unphotographed share through `tonedOf` (SDR `toneCurve`, top
+         `1.0`). Extending the stock to `topDisplay = pow(screenTop(), 1.0 / 2.2)` (`1.370` at
+         `top = 2`, `1.878` at `top = 4`) needs decisions on: (a) keeping `shoulder` fixed in
+         display values vs. scaling `shoulder` / `1.6` roll-off or meeting `topDisplay` at
+         `TONE_WHITE`; (b) post-curve `pow(max(c, vec3f(0.0)), vec3f(s.gamma))` (`s.gamma` is
+         `0.92`–`1.22` in `stockOf`: at `top = 2`, `1.370^1.22 = 1.468`, which is `2.33 > 2.0`
+         in linear light and would clip on a 2× HDR panel, whereas `1.370^0.92 = 1.336`,
+         `1.89 < 2.0`); (c) grain `weight = 4.0 * grey * (1.0 - grey)` (`:290`), which turns
+         negative for HDR highlights `grey > 1.0`; and (d) whether Classic (`lightModel == 0`)
+         with `stock > 0` stays clamped at `[0, 1]` on HDR screens.
+       - **Classic camera finishing itself (`src/engine/frame/draw.ts`, `src/gpu/wgsl/camera.ts`):**
+         currently `cameraNeedsChain(false, camAmt)` is `false` (`src/lib/lightModel.ts:52`),
+         `screenDirect(..., camera=true, chain=false, ...)` returns `false`
+         (`src/lib/screenRange.ts:160`), and `WebGPUStage.screenFor(false)` switches an HDR P3
+         canvas back to `srgb` + `standard`. Routing Classic camera through `WebGPUPostChain`
+         (`post.finish()`, always or only when `s.screen.hdr`) changes `finishInMain` in
+         `src/gpu/plateUniforms.ts:730` from `1` to `2`, moving `dimmer` and `mark` from
+         before the camera (refracted/blurred/vignetted/ACES-mapped) to after it; keeping
+         Classic camera finishing itself directly would instead require teaching `CAMERA_WGSL`
+         about `screenGamut` / `screenTop`. Both need owner/Claude direction and real-GPU eyes
+         on an XDR / P3 panel (headless Chromium reports `dynamic-range: high: false`,
+         `color-gamut: p3: false`).
+    2. *Cross-domain exports:* routing Classic camera through the chain or updating `stock()`
+       affects `cameraNeedsChain` / `sceneFormat` (`src/lib/lightModel.ts`), `screenDirect`
+       (`src/lib/screenRange.ts`), `WebGPUPostChain.stock` (`src/gpu/post.ts`, which currently
+       relies on `finish()` writing `screenTop` into the shared `ubo`), or `CameraView` /
+       `CAMERA_FIELDS` (`src/gpu/camera.ts`, `src/gpu/wgsl/cameraFields.ts`).
+    3. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check
+       for `52-3c` exists on `main`. `scripts/hdr.mjs:453` regex-pins
+       `if (physicalOn()) { return vec4f(mix(tonedOf(plain), physLight(c), amt), 1.0); }` in
+       `src/gpu/wgsl/post.ts:319`; `scripts/hdr.mjs:466-473` pins `cameraNeedsChain(false, 1)
+       === false`, `sceneFormat(false, true, 'stage', 'half') === 'stage'`, and `wantPost` in
+       `src/engine/frame/draw.ts:184`; `scripts/screenrange.mjs:85,108` pins
+       `screenDirect(false, true, false, false, false) === false` and the `screenDirect` call
+       in `draw.ts:210`; and `scripts/hdrscreen.mjs` tests `FINISH_WGSL` (`pictureOut`/`shownOn`)
+       rather than `STOCK_PASS_WGSL` or Classic camera finishing.
 - **52-3d. A frame copied in HDR**: while a copy is taken the wall goes SDR, so a recording
   matches the Air's. A recording or a stream in HDR (10-bit HEVC with PQ or HLG, which the
   M5 Max's encoder makes) would copy the extended frame instead; and the canvas's own frame

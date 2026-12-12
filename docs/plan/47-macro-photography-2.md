@@ -451,12 +451,66 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       cannot draw at two pixels in 11 ms (2x priced 13 to 14 ms): a 1.5-pixel rung (2.25 times the
       pixels, not four) between 512²@2 and 512²@1, and the plate's drawing cost per look read
       (`npm run framecost` passes) for what makes Galaxy's four times Classic's.
+      Built (this PR, the Galaxy half): the passes read on the MBP (`framecost --display native
+      --query rung=1|2`, ~/cg-scratch/galaxy-2we): Galaxy is not four times Classic's to draw at
+      two pixels, and its two pixels are not four times its one. Pinned at 512²@2 it did 8.4 ms of
+      GPU work a frame (plate 4.16, particle splat 0.82, the two layers' steps 3.38) with no refresh
+      missed in 24 s; at 512²@1, 6.2 (plate 1.96). The drawing went 2.75 → 4.98 ms, 1.8 times, so
+      pricing the pixels at four (14.4 of 11) was the whole fault. The governor now keeps each
+      rung's drawing as measured (`drawAt`, by grid and pixels, this look's only) and tries the one
+      rung above the opening one that only adds pixels by the untried grid's rules (`EXPLORE_UNDER`,
+      `EXPLORE_OVER`), only where each drawing is an image (sixty steps, through the image gate or on
+      a 60 Hz screen); a pixel rung it leaves does not count its grid left. `npm run rungs` lines
+      47p-7c-2w-e (scripts/rungs-pixels.mjs): Galaxy climbs to 512²@2 at 10.5 s and holds ten
+      minutes; a look whose drawing really is four times tries once and is back in 4 s; neither at
+      90 Hz nor drawing every refresh is it tried. Open: **2w-e-2** the 1.5-pixel rung, for a look
+      whose two pixels do not fit once measured (Clock Glass and Splodascope are carry-capped first,
+      2w-d); **2w-e-3** keep `drawAt` across sessions with `stepAt` (engine/governor.ts `readStepMemo`), so a look tries
+      its pixels once per machine and not once per visit; **2w-e-4** Classic's 2x row: 88 refreshes
+      missed pinned at 512²@2 with a 10.1 ms step, which is the solver (2w-d), not its drawing (2.6).
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
       Clock's cost and flow growing with the reaction (more front, faster carries), and does main
       do the same at 512² past three minutes? Run framecost `--settle 240` on main and on 2r, and
       read `carries` beside the work. The fix is the reaction's, not the governor's, if main does.
+    - **47p-7c-2w-d** (`V1`, 2026-12-12, from 2w's MBP run: Classic, Oil & Water, Splodascope and
+      Clock Glass leave their top grid on `carry` moves, both ways) **Built (this PR).** Cause: the
+      thin gap's most substeps were a count of cells, 33 of 0.4 (13.2 cells a step), on every grid,
+      so the same liquid that fitted on 384² capped on 768² for being measured in cells half the
+      size, and the governor (53-2) gave up the grid for it or would not climb. Fix, the Courant
+      condition as it is: the most substeps grow with the grid above 384² (`carrySubstepsAt`, 45 on
+      512², 67 on 768², 89 on 1024², odd; each solver's `substepCap`, `substepPairs`), so the cap is
+      the same distance on the plate on every grid, and the governor's carry watch reads a grid's cap
+      the same way (`CarryWatch.capAt`, the reading's `capGrid`). Every encoded pair is a dispatch
+      whether it runs or not (all 33 encoded on 512²'s 22: 217 dispatches a quiet thin step against
+      main's 193, `npm run encode`, and GitHub's Mac VM drew 3 to 6 frames a second against 14 to
+      59), so a step encodes main's 16 pairs until the last steps' fastest face asked for more than
+      12, then twice that, up to the grid's most (`carryPairsFor`, a fading peak in reads.ts): a quiet
+      step is main's step to the dispatch (193). A step that needs more on a fine grid is real GPU
+      time, which the governor prices as the step's measured cost. Checks: `npm run carrycap` (16:
+      Classic's press, 8 cells a step on 384², climbs to and holds 768² where the flat cap held it at
+      512²; the table of caps; what a step encodes; the wiring), `npm run substeps` (the forced step's
+      count is what it encoded, capped against the grid's own), `npm run carryheld`. MBP numbers
+      (`npm run toprung -- --seconds 60 --ways once`, main 31c021e against 969bc44, one run each,
+      window 1512×826 of 993 points, 2026-12-12), grid p50 and end, main → this: Splodascope 384²,
+      ends 384² on a `carry` move → 512², ends 512², no carry move (its fastest face 12.2 cells a step
+      on 384², under the cap); Classic, Oil & Water and Clock Glass unchanged, still `carry` moves:
+      their fastest faces were 64.5, 153.9 and 20.7 cells a step on 384² (17%, 40% and 5% of the plate
+      in one sixtieth of a second), past any cap a grid could give them: 2w-d-3. Chemical Clock no
+      carries (2.0 cells), both ended 768²@2 (main climbed at 47 s, this at 78 s, held both times by
+      cost, 11.0 and 11.3 ms of 11). Open: **2w-d-3** (`V1`, 2026-12-12, the MBP run above) find the
+      faces Classic, Oil & Water and Clock Glass report at 20 to 154 cells a step on 384²: no liquid
+      between the glasses moves 40% of the plate in a sixtieth of a second, so a face is reading a
+      velocity the liquid does not have (a pinch where the gap is near zero, the air edge, the rim),
+      and that one face sets every carry's substeps and the governor's grid. Read `readCarry`'s
+      Courant with the face's place (carryCourant could keep its cell) under each look's kick and
+      press, and fix the physics there, not the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      late, so a press whose need jumps past the encoded reserve is carried in those substeps for
+      those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
+      counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
+      every pair encoded only where a dispatch of no workgroups costs nothing measurable (read
+      per GPU), or the carries' substeps looped inside one dispatch per tile.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

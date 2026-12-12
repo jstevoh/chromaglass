@@ -98,6 +98,27 @@ async function readTexture(device, texture, n) {
 const ms = () => Number(process.hrtime.bigint()) / 1e6;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
+/*
+ * What a read-back frame is, for the checks: how much of it is lit, in how
+ * many colours (a blank or one flat colour is not a look), a hash of every
+ * pixel, and a 16×16 thumbnail of its mean red, green and blue per block, so a check can say how far two
+ * helpers' frames differ without carrying the whole frame over the pipe.
+ */
+function frameStats(px, size) {
+  let lit = 0, hash = 2166136261; const hues = new Set();
+  const B = 16, thumb = new Array(B * B * 3).fill(0), per = new Array(B * B).fill(0);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    // The helper's own textures are bgra8unorm, read back as stored: blue first.
+    const i = (y * size + x) * 4, b = px[i], g = px[i + 1], r = px[i + 2];
+    hash = Math.imul(hash ^ ((r << 16) | (g << 8) | b), 16777619) >>> 0;
+    if (r + g + b > 60) lit++;
+    hues.add(`${r >> 5},${g >> 5},${b >> 5}`);
+    const k = Math.floor(y * B / size) * B + Math.floor(x * B / size);
+    thumb[k * 3] += r; thumb[k * 3 + 1] += g; thumb[k * 3 + 2] += b; per[k]++;
+  }
+  return { lit: lit / (size * size), colours: hues.size, hash, thumb: thumb.map((v, i) => +(v / Math.max(1, per[Math.floor(i / 3)])).toFixed(2)) };
+}
+
 if (args.includes('--offscreen')) {
   /*
    * No app and no surface: frames drawn into a texture of the helper's own,
@@ -140,23 +161,14 @@ lines.on('line', (line) => { chain = chain.then(() => handle(JSON.parse(line))).
 lines.on('close', () => process.exit(0));
 
 async function handle(m) {
+  if (m.type !== undefined) return engineIn(m);
+  if (m.read !== undefined) return readBack(m.read);
   if (m.open) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
     ({ size, steps = 1 } = m.open);
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
-    /*
-     * One frame into a texture of the helper's own before `ready`, as the page's
-     * side warms one before its clock starts: the plate's pipelines are built on
-     * it, so the app's seconds count frames, not shader compiles.
-     */
-    const warm = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
-    warm.destroy();
-    for (const id of m.open.surfaces) {
-      const s = dawn.importIOSurface(run.device, id, size, size);
-      surfaces.push({ ...s, used: false });
-    }
+    await openSurfaces(m.open.surfaces);
     const adapter = await gpu.requestAdapter();
     say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
   } else if (m.draw !== undefined) {
@@ -169,4 +181,80 @@ async function handle(m) {
   } else if (m.quit) {
     process.exit(0);
   }
+}
+
+/*
+ * The plate's surfaces. One frame into a texture of the helper's own first,
+ * as the page's side warms one before its clock starts: the plate's
+ * pipelines are built on it, so the app's seconds count frames, not shader
+ * compiles. Then the app's IOSurfaces, by id. With no ids (the engine lane's
+ * `open` from a check, with no app to make surfaces) the helper draws into
+ * two textures of its own, which `read` can read back: the same frame lane,
+ * on a host with no screen.
+ */
+async function openSurfaces(ids) {
+  const warm = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
+  warm.destroy();
+  surfaces.length = 0;
+  if (ids.length) {
+    if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
+    for (const id of ids) surfaces.push({ ...dawn.importIOSurface(run.device, id, size, size), used: false });
+  } else {
+    for (let k = 0; k < 2; k++) {
+      const texture = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      surfaces.push({ texture, begin() {}, end() {}, used: false, own: true });
+    }
+  }
+}
+
+/*
+ * The engine's messages (PLAN 13-native-6b-1, src/engine/messages.ts): a line
+ * with a `type` is one of them, a line without is 6a's frame lane. The lane's
+ * own logic (the stamps, the patches, what each setting reaches) is
+ * scripts/dawnplate-engine.ts; what lives here is what needs the GPU: `open`
+ * lays the plate and its surfaces, `close` ends the helper. Its answers are
+ * the shape's too (`ready`, `fault`, `clockReply`), so the app reads one
+ * vocabulary back whichever host drew.
+ */
+const lane = new plate.EngineLane(performance.timeOrigin);
+async function engineIn(raw) {
+  const m = plate.readEngineIn(raw);
+  if (!m) { say({ type: 'fault', kind: 'crash', message: `no engine message of type ${JSON.stringify(raw.type)} in version ${plate.ENGINE_WIRE_VERSION}` }); return; }
+  try {
+    if (m.type === 'open') {
+      if (m.target.kind !== 'surfaces') throw new Error(`the helper draws into IOSurfaces, not a ${m.target.kind}`);
+      /*
+       * The plate is square (the dish, drawn into a square frame), as 6a's
+       * surfaces are: its side is the open's width, which the app makes equal
+       * to its height.
+       */
+      size = m.width;
+      const N = plate.gridOf(m.settings);
+      run = await plate.openClassic(N, 5, m.settings);
+      run.device.addEventListener('uncapturederror', (e) => say({ type: 'fault', kind: 'gpuError', message: e.error.message.slice(0, 300) }));
+      lane.open(m, run);
+      await openSurfaces(m.target.ids);
+      const adapter = await gpu.requestAdapter();
+      say({ type: 'ready', adapter: adapter?.info?.description ?? '', features: [...run.device.features], grid: N, stepRate: 60 });
+    } else if (m.type === 'close') {
+      process.exit(0);
+    } else {
+      for (const out of lane.take(m, performance.now())) say(out);
+    }
+  } catch (e) {
+    say({ type: 'fault', kind: 'crash', message: String(e?.stack ?? e).slice(0, 600) });
+  }
+}
+
+/*
+ * `{"read":i}`: surface i read back (the last frame drawn into it), with what
+ * the lane holds, for a check. Only the helper's own textures can be read:
+ * an IOSurface is the app's to read (`--png` writes the wall's last one).
+ */
+async function readBack(i) {
+  const s = surfaces[i];
+  if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
+  const px = await readTexture(run.device, s.texture, size);
+  say({ read: i, size, ...frameStats(px, size), lane: { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, unserved: lane.unserved, over: run.over } });
 }
