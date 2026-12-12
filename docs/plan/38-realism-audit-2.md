@@ -210,18 +210,6 @@ is in the project's files).
   `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
   and keeps `h²`. #1459 closed 2026-12-12 with no push after CHANGES (rule (c));
   its branch `antigravity/feed-38w-19-held-press-domed` holds the turned-down mobility fix.
-  - ~~**38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
-    session, on main.**~~ **shipped (this PR)**: Mac Metal already passed `12/12`
-    (`vortex alone 1.000 to 1.000`), while SwiftShader (`google swiftshader`) reproduced
-    `0.0161` at `0.9` of the palm (`vortex alone 0.0150` after 1 step, `0.0161` after 6,
-    and `0.9674` with `nu: 0`). Cause: `storeRound_rgba16float` in
-    `src/gpu/wgsl/fluid/pressure.ts` called `quantizeToF16(v)` without handling the
-    subnormal range (`|v| < 6.103515625e-5 = 2^-14`), where SwiftShader flushes
-    subnormals to `0` and `r + sign(e) * ulp` turned every subnormal velocity (`1e-5` at
-    `0.9` of the palm) into `2^-24` (`5.96e-8`) on every viscosity `jacobi` pass. Added
-    a subnormal branch `round(v * 16777216.0) * (1.0 / 16777216.0)` for
-    `|v| < 6.103515625e-5`; SwiftShader now reads `0.999944` to `0.999992` (`0.999992`
-    at `0.9`) and Mac Metal stays `12/12` (`1.000 to 1.000`).
   - **38w-19b. Found along the way (38w-19a): `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`
     has the same subnormal `quantizeToF16` assumption.** `nearestHalf` (`heatPack`) calls
     `quantizeToF16(t)` and `max(abs(r), 6.1e-5)` without a `|t| < 6.103515625e-5` branch,
@@ -240,11 +228,6 @@ is in the project's files).
     1. *Edge Relief 0 trace:* `18e-2` shipped (`#755`), and `19ak-31c` (`OIL_PURE = 0.0121` in `src/gpu/wgsl/plateInterface.ts`), `38w-17`, and `38w-17b` lifted `npm run classicdish`'s `Edge Relief 0` 2–8 px water ring from `94.9%`/`94.6%` to `97.4%` (seed 1, `183990 px` vs `183534 px` open at `49` levels) and `98.3%` (seed 2, `182317 px` vs `205232 px` open at `48` levels; `13/13` passing). On seed 1 with `lampHotspot: 0` (`384²` rendered at `1024 px`, `RIM_VIEW = 1.5`), `ring/open` is `97.08%` (`47.49` vs `48.92`), `bubbles: 0` and `oilBodies: 0` (at `crispEdges: 1`) move nothing (`47.40` vs `47.40` in `2–4 px`, `97.38%`), while `water/(1 - mix)` steps smoothly from `0.8207` (`2–4 px`, luma `47.40`) → `0.8130` (`4–6 px`, `47.43`) → `0.8019` (`6–8 px`, `47.64`) down to `0.7938` (`open >= 16 px`, `48.92`), so the remaining `-2.6%`/`-1.7%` is slightly higher water-dye concentration (`+1%` to `+3.4%`) in the interface tail rather than bubbles, oil decode, or blur.
     2. *Meniscus rim blockers (`47z-4` / `31s-2b`, owner real-GPU eyes):* with `edgeRelief > 0` on `origin/main`, `DERIVE_WGSL` reads `|∇OPL|` across the 3-cell Gaussian stencil (`SLOPE_REACH2 = 10`, `SLOPE_SIGMA = 1.5` in `src/gpu/wgsl/plateSlope.ts`, read in water cells since `18e-13`), spanning ~12 px past `s = 0.5` at `384²`/`1024 px` and darkening the 2–8 px ring to `88.97%` at `edgeRelief: 0.1`, `71.94%` at `0.3`, and `45.91%` at `0.6` on seed 1 (`89.67%` / `72.23%` / `45.63%` on seed 2). Replacing that wide band with a narrow oil meniscus rim from `N_OIL = 1.47` vs `N_WATER = 1.333` is tracked by `47z-4` (PR `#1382`, `CHANGES` 2026-12-10: SwiftShader device loss on `rimshadow`/`leandisplay`, unmeasured `framecost`, and look-by-look review across all `edgeRelief > 0.005` looks) and `31s-2b` (*"changes every oil look in focus, so films for the owner"*), requiring real-GPU films and the owner's call.
     3. *Check conflicts (`classicdish.mjs` and `rimshadow.mjs`):* turning the `classicdish` no-halo line into `"a rim, and no halo"` requires Claude Code to write the check (`scripts/classicdish.mjs:623,719-721` currently asserts `r.old < 0.92` at `HALO_OLD = 0.6`, which would fail if `edgeRelief: 0.6` stopped darkening the 2–8 px ring; and `scripts/rimshadow.mjs` asserts `derived.z` retains the 3-cell Gaussian reach).
-- **38w-26. `readField` and `fluids[0].n` report the CPU mirror, not the GPU grid** (S; Medium).
-  In the app on Metal the solver runs at 512² or 768², but `chromaglassDebug().fluids[0].n`
-  and `readField` answer 192², the CPU mirror's. A check or probe reading them thinks the plate
-  is coarser than it is (this thread lost an hour to it). Report the GPU grid, or name the field
-  `cpuN`, and say in `src/lib/checkHooks.ts` which grid each hook reads.
 - **38w-27. Classic's oil edge holds under stretch** (L; High, the owner's round five). Filmed
   2026-11-22 with a hand on the dish (Beat Squeeze 0.6, Plate Rock 1.6): cells merge and are
   pushed, but their edges blur into soft blobs and the colour washes out, where the 1969

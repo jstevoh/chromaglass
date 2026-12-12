@@ -178,9 +178,17 @@ function sign(path, identity, entitlements) {
 function notarize(file) {
   const { APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID } = process.env;
   if (!APPLE_ID || !APPLE_APP_SPECIFIC_PASSWORD || !APPLE_TEAM_ID) throw new Error('--notarize needs APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID');
-  // The password reaches notarytool by its own environment variable name (`--password` reads
-  // `@env:NAME`), so it is never on a command line that `ps` shows.
-  run('xcrun', ['notarytool', 'submit', file, '--apple-id', APPLE_ID, '--team-id', APPLE_TEAM_ID, '--password', '@env:APPLE_APP_SPECIFIC_PASSWORD', '--wait', '--timeout', '50m']);
+  // The password goes to notarytool as its value. This first passed `@env:APPLE_APP_SPECIFIC_PASSWORD`
+  // to keep it off the command line, but that prefix is altool's, not notarytool's: the first release
+  // run on the owner's Mac (run 48938538760, 2026-12-11) was refused "401 Invalid credentials", the
+  // literal text having been sent as the password. It is on the command line only for the submit,
+  // on the release run's own Mac, as @electron/notarize passes it for the Electron build.
+  // A failed run's error names its whole command, so it is replaced by one that does not.
+  try {
+    run('xcrun', ['notarytool', 'submit', file, '--apple-id', APPLE_ID, '--team-id', APPLE_TEAM_ID, '--password', APPLE_APP_SPECIFIC_PASSWORD, '--wait', '--timeout', '50m']);
+  } catch (e) {
+    throw new Error(`notarytool submit ${file} failed (exit ${e.status ?? '?'}); its own lines above say why`);
+  }
 }
 
 async function pack() {
