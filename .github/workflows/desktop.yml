@@ -443,7 +443,9 @@ jobs:
             set -- $ca
             curl -sSfL --retry 3 -o "$RUNNER_TEMP/$1.cer" "https://www.apple.com/certificateauthority/$1.cer"
             echo "$2  $RUNNER_TEMP/$1.cer" | shasum -a 256 -c - >/dev/null || { echo "::error::$1.cer from apple.com does not match its pinned sha256"; exit 1; }
-            security import "$RUNNER_TEMP/$1.cer" -k "$kc" >/dev/null
+            # The identity's .p12 may carry one already ("1 certificate imported" above, run
+            # 48928491668), and import refuses a second copy as "already exists": that is fine.
+            security import "$RUNNER_TEMP/$1.cer" -k "$kc" >/dev/null 2>&1 || true
             rm -f "$RUNNER_TEMP/$1.cer"
           done
           rm -f "$RUNNER_TEMP/cert.p12"
