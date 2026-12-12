@@ -505,7 +505,34 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       velocity the liquid does not have (a pinch where the gap is near zero, the air edge, the rim),
       and that one face sets every carry's substeps and the governor's grid. Read `readCarry`'s
       Courant with the face's place (carryCourant could keep its cell) under each look's kick and
-      press, and fix the physics there, not the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      press, and fix the physics there, not the cap. **2w-d-3, first half shipped** (2026-12-12,
+      the PR of the thread "Find the oil face moving too fast to carry"): the GPU keeps the place.
+      carryCourant keys each workgroup's fastest face with its cell and axis (the Courant number
+      on a log scale, half a percent a step), carryPlan reads it back as the step's face (sub[6])
+      and keeps the fastest the solver has carried with the narrower of its gaps over rest, that
+      gap's squeeze rate and the cells round it past the rim or the air edge (sub[7..11]);
+      `readCarry().at`/`.peak`, `carryHeard.peak`, `CarryWatch.where`, the debug status's
+      `carryPeakAt`, and `npm run toprung` prints it. `npm run carryheld` holds it (the step's
+      face is the CPU's fastest, 1.0000 of it; the kernel on made numbers keeps the face, 0.2 of
+      rest, rate -1.5, two cells past the rim, and a slower step leaves the peak). What the cloud
+      found: the app on software WebGPU (`?lockstep=1`, the band in real time) read Classic at 60.8
+      cells a step on 384² (192² run), the face on the rim of a film pinched to the floor (0.14 of
+      rest, 0.41 of the radius) beside a flank still closing; but there the band lands a kick on
+      every step, and the lab's Classic plate kicked every step reads the same (36.8 on 256²,
+      gap 0.133, the floor), while kicked at the band's 122 bpm (every 30 steps) it reads 3.5,
+      and every 12 steps (overlapping kicks) 3.5 too. So the MacBook Pro's 64.5, 153.9 and 20.7
+      are something the cloud does not play at the Mac's pace; Oil & Water and Clock Glass have
+      no Beat Squeeze at all. Open: **2w-d-3b** (`V1`, Mac) run `npm run toprung -- --looks
+      classic,oil-and-water,clock-glass --ways once` on the MBP and read the `fastest face` line:
+      where, what gap, closing or not, rim or air; then fix the phenomenon it names (the
+      suspects left: a bubble arriving whole in one step, the band's velocity pushes, a cover or
+      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3c** (`V1`, physics)
+      overlapping glass kicks add their depths (lib/glassPress.ts sums depth × share × bowl,
+      held only by the floor), each stamped by Stefan's law from the rest gap, so a second kick
+      on a film the first has thinned closes it as fast as on an open one and pinches it to the
+      floor (the lab's every-step run above): Stefan's law says the hand's work adds to 1/h², not
+      to the depth, so the kicks should combine as 1/h² = 1/rest² + Σ(1/h_k² − 1/rest²), which
+      keeps one kick exactly as it is. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:

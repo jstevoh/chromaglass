@@ -67,7 +67,19 @@ export interface CarryReading {
    * as it was before.
    */
   capGrid?: number;
+  /** The fastest face the layers' solvers have carried, and where (PLAN 47p-7c-2w-d-3); absent where a renderer does not say. */
+  where?: CarryPlace | null;
 }
+
+/**
+ * Where the carries' fastest face was (PLAN 47p-7c-2w-d-3): the face (its
+ * west or south cell and axis on a grid of `grid`, `r` its distance from the
+ * plate's middle in radii), its Courant number in cells a step, and what lay
+ * there that step: the narrower of its gaps over the rest gap, that gap's
+ * rate (the squeeze's, gap over the step's dt, below zero closing) and how many of the 25 cells round
+ * it are past the rim or the air edge.
+ */
+export interface CarryPlace { x: number; y: number; axis: 'east' | 'north'; r: number; courant: number; gap: number; rate: number; edge: number; grid: number }
 
 /** The peak speed halves in this many seconds without a face as fast (see above). */
 export const PEAK_HALF_S = 30;
@@ -82,6 +94,8 @@ export const CARRY_FIT = 0.9;
 export class CarryWatch {
   /** The fastest face heard, grids a second, fading (`PEAK_HALF_S`). */
   peak = 0;
+  /** The fastest face heard on any solver since the page opened, by the share of the plate it crossed in a step; for the debug surface (`npm run toprung`). */
+  where: CarryPlace | null = null;
   /** Capped and clamped steps heard so far, for the debug surface and the checks. */
   capped = 0;
   clamped = 0;
@@ -104,6 +118,7 @@ export class CarryWatch {
     if (this.heardAt !== null && now > this.heardAt) this.peak *= Math.pow(0.5, (now - this.heardAt) / PEAK_HALF_S);
     this.heardAt = now;
     if (Number.isFinite(r.speed) && r.speed > this.peak) this.peak = r.speed;
+    if (r.where && (!this.where || r.where.courant / r.where.grid > this.where.courant / this.where.grid)) this.where = { ...r.where };
     if (r.cap > 0) { this.cap = r.cap; this.capGrid = r.capGrid && r.capGrid > 0 ? r.capGrid : Number.POSITIVE_INFINITY; }
     /*
       A fall in the sum is a layer gone (removed, its Thin Gap off, or a
@@ -122,7 +137,7 @@ export class CarryWatch {
 
   /** Everything heard, from a governor rebuilt for a new ladder (`QualityGovernor.carry`): the plate did not change. */
   copyFrom(o: CarryWatch): void {
-    this.peak = o.peak; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap; this.capGrid = o.capGrid;
+    this.peak = o.peak; this.where = o.where; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap; this.capGrid = o.capGrid;
     this.seenCapped = o.seenCapped; this.seenClamped = o.seenClamped; this.heardAt = o.heardAt;
   }
 
