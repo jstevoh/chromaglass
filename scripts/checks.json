@@ -4891,6 +4891,26 @@
       ]
     },
     {
+      "name": "The engine draws on Dawn outside the page",
+      "shard": "fifth",
+      "run": "npm run dawnplate",
+      "timeout": 6,
+      "why": [
+        "The road out of the page (PLAN 13-native-6a): the engine's WGSL run by Dawn,",
+        "Chromium's own WebGPU, as a Node addon (the npm `webgpu` package at the version",
+        "mac/dawn/build.sh builds with the IOSurface import), the way the Mac app's helper",
+        "runs it. Classic laid by the app's own seedPreset, stepped with its liquid and",
+        "drawn by the plate's shader (scripts/dawnplate-entry.ts, the lab's solver and",
+        "plate): every pipeline builds with no GPU error, and the frame read back is lit",
+        "over half its area in eight colours or more, where the control (the same texture",
+        "never drawn into, through the same readback and count) is not. On a Mac shard",
+        "because Linux runners have no Vulkan (a cloud session installs Mesa's and runs it",
+        "on software). The app's own surface (`npm run dawnplate -- --app`, a Dawn build",
+        "of twenty minutes) and the web view's rows (`--web`, `--webview`) are by hand on",
+        "the MacBook Pro under its lock."
+      ]
+    },
+    {
       "name": "The magnet's pull, derived",
       "shard": "fifth",
       "run": "npm run magnetgain",

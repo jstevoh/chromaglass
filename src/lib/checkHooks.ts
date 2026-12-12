@@ -46,114 +46,125 @@ import type { BenchOptions } from './bench';
 declare global {
   interface Window {
     // ── The plate (components/LiquidVisualizer.tsx, `?debug`) ──
+    //
+    // Which grid each hook/field reads (PLAN 38w-26):
+    // - CPU mirror / logical grid (GRID_SIZE, 192²): `gridSize`, `cpuN`, `pointer().grid`,
+    //   `fluids[i].size`, `fluids[i].readDensity` / `readVx` / `readVy`, `plateStats()`,
+    //   `fluids[i].gpu.L`, and `fluids[i].gpu.readField(which)` / `readField(which, 'logical')`.
+    // - GPU solver physical grid (N², e.g. 512² or 768² on Metal): `gpuN`, `fluids[i].gpu.N`,
+    //   `status.grid`, `governor.rung.grid`, `chromaglassGovernor().rung.grid`,
+    //   `fluids[i].gpu.readField(which, 'gpu')`, `readAir()`, `readPhase()`, `readSqueeze()`,
+    //   `readSurfaceHeight()`, and `readChemistry()` / `readFilm()` (at each texture's own `pp.size[0]`).
+    // - GPU swirl grid (M² = round(N/2)²): `fluids[i].gpu.readSwirl()`.
+    // - Plate coordinates (0..1): `plateAt`, `wallToPlate`, `magnets()`.
 
-    /** The plate's whole report: the solver, the GPU, the governor, the hands, the music's ride. Its own fields are also its calls (`plateAt`, `throwFrames`, `simulateOutOfMemory`, …). */
+    /** The plate's whole report: the solver, the GPU, the governor, the hands, the music's ride. Grid: `cpuN`/`gridSize`/`fluids[i].size`/`readDensity`/`readField(w)` are the 192² CPU mirror; `gpuN`/`fluids[i].gpu.N`/`status.grid`/`governor.rung.grid`/`readField(w, 'gpu')`/`readAir()`/`readPhase()`/`readSqueeze()`/`readSurfaceHeight()` are the GPU solver grid (`N²`). Its own fields are also its calls (`plateAt`, `throwFrames`, `simulateOutOfMemory`, …). */
     chromaglassDebug?: () => unknown;
-    /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). */
+    /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). No grid (frame/step counters). */
     __cgRiding?: unknown;
-    /** The Mac touch screen's finger counts (engine/nativeFingers.ts, `npm run nativefingers`). */
+    /** The Mac touch screen's finger counts (engine/nativeFingers.ts, `npm run nativefingers`). No solver grid (touch screen pixel & chord counts). */
     __cgNativeFingers?: () => import('../engine/nativeFingers').FingerStats;
-    /** Turn the plates to given angles in radians, to reproduce a report's plate exactly. */
+    /** Turn the plates to given angles in radians, to reproduce a report's plate exactly. No grid (dish angles in radians). */
     chromaglassRotation?: (angles: number[]) => void;
-    /** The video pour and the film's video, for `npm run myvideo`. */
+    /** The video pour and the film's video, for `npm run myvideo`. No solver grid (video element/frame state). */
     __cgVideo?: () => unknown;
-    /** NDI® Out's page side in the Mac app (lib/ndiOut.ts): the road the last frame posted took (null before the first), the mean time a frame from tap to post and the first's, the mean time of it spent in the frame task, frames offered, posted and skipped; `prefer` picks the road ('gpu', the engine's read since PLAN 13.3-9, or the canvas's 'frame' or 'pixels'), for `npm run desktop` to measure each. */
+    /** NDI® Out's page side in the Mac app (lib/ndiOut.ts): the road the last frame posted took (null before the first), the mean time a frame from tap to post and the first's, the mean time of it spent in the frame task, frames offered, posted and skipped; `prefer` picks the road ('gpu', the engine's read since PLAN 13.3-9, or the canvas's 'frame' or 'pixels'), for `npm run desktop` to measure each. Grid: wall/canvas pixel dimensions (no solver grid). */
     __cgNdi?: (prefer?: 'gpu' | 'frame' | 'pixels') => { path: 'gpu' | 'frame' | 'pixels' | null; readMs: number; firstMs: number; tapMs: number; offered: number; posted: number; skipped: number };
-    /** The projector drawn by Metal, this side's counts (lib/metalProjector.ts, PLAN 13-native-1b). */
+    /** The projector drawn by Metal, this side's counts (lib/metalProjector.ts, PLAN 13-native-1b). Grid: wall/canvas pixel dimensions (no solver grid). */
     __cgMetalProjector?: () => import('./metalProjector').MetalTapStats;
-    /** The film sense (hooks/useFilmSense.ts): whether it runs, the video it reads, and its reading, for `npm run myvideo`. */
+    /** The film sense (hooks/useFilmSense.ts): whether it runs, the video it reads, and its reading, for `npm run myvideo`. No grid (audio/film energy scalar). */
     __cgFilmSense?: () => { enabled: boolean; src: string | null; ready: boolean; energy: number };
 
     // ── The show and the desks (App's hooks in `src/app/`, most in `useCheckHooks.ts`; `?debug`) ──
 
-    /** The tempo the show is following now, or null. */
+    /** The tempo the show is following now, or null. No grid. */
     chromaglassTempo?: () => unknown;
-    /** Patch the Wall's output (projector) config. */
+    /** Patch the Wall's output (projector) config. No solver grid (output pixel/wall geometry). */
     chromaglassOutput?: (patch: Partial<OutputConfig>) => void;
-    /** Cue a look as the desk would (it fades in on the next Go). */
+    /** Cue a look as the desk would (it fades in on the next Go). No grid. */
     chromaglassApplyPreset?: (id: string) => void;
-    /** Go to a look now, over `seconds` if given. */
+    /** Go to a look now, over `seconds` if given. No grid. */
     chromaglassGo?: (id: string, seconds?: number) => void;
-    /** Fire a controller's "this was hit" signal by its key, as the MIDI handler does. */
+    /** Fire a controller's "this was hit" signal by its key, as the MIDI handler does. No grid. */
     chromaglassTouch?: (key: string, value?: number) => void;
-    /** Run any one-shot action by name (the list a pad, a phone or OSC reaches). */
+    /** Run any one-shot action by name (the list a pad, a phone or OSC reaches). No grid. */
     chromaglassAction?: (name: string) => void;
-    /** Set settings on the running plate, and read them back. */
+    /** Set settings on the running plate, and read them back. No solver grid (exposes `simResolution` setting, not the governed `gpuN`). */
     chromaglassSettings?: (patch?: Partial<VisualizerSettings>) => VisualizerSettings;
-    /** The quality governor's state, or null before the plate is up. */
+    /** The quality governor's state, or null before the plate is up. Grid: `rung.grid` reports the GPU solver grid `N`. */
     chromaglassGovernor?: () => unknown;
-    /** Turn ambient mode on or off; returns whether it is on. */
+    /** Turn ambient mode on or off; returns whether it is on. No grid. */
     chromaglassAmbient?: (on?: boolean) => boolean;
-    /** The patch sanitiser a saved look goes through (`lib/sanitizePatch`). */
+    /** The patch sanitiser a saved look goes through (`lib/sanitizePatch`). No grid. */
     chromaglassSanitizePatch?: (patch: unknown) => unknown;
-    /** Pick the hand's tool: one of the tools `activeTool` names in App. */
+    /** Pick the hand's tool: one of the tools `activeTool` names in App. No grid. */
     chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings') => void;
-    /** Pick the layer a tool lays on, 0 or 1. */
+    /** Pick the layer a tool lays on, 0 or 1. No grid. */
     chromaglassLayer?: (layer: number) => void;
-    /** Pick the bottle a tool pours from. */
+    /** Pick the bottle a tool pours from. No grid. */
     chromaglassLiquid?: (id: string) => void;
-    /** Recolour a bottle. */
+    /** Recolour a bottle. No grid. */
     chromaglassLiquidColour?: (id: string, hex: string) => void;
-    /** The bottles on the shelf, by id. */
+    /** The bottles on the shelf, by id. No grid. */
     chromaglassBottles?: () => string[];
-    /** Set a tool's Amount. */
+    /** Set a tool's Amount. No grid. */
     chromaglassToolAmount?: (tool: string, v: number) => void;
-    /** Play a track from the shelf (the first when no `src` is given); returns the track. */
+    /** Play a track from the shelf (the first when no `src` is given); returns the track. No grid. */
     chromaglassMusic?: (src?: string) => unknown;
-    /** The song shows the show knows. */
+    /** The song shows the show knows. No grid. */
     chromaglassSongs?: () => unknown;
-    /** Start a song's show; returns its status. */
+    /** Start a song's show; returns its status. No grid. */
     chromaglassSongStart?: (id: string, opts?: { skip?: string[]; duration?: number }) => unknown;
-    /** The song show for a title and artist, if there is one. */
+    /** The song show for a title and artist, if there is one. No grid. */
     chromaglassSongFor?: (title: string, artist: string) => unknown;
-    /** Stop the song's show. */
+    /** Stop the song's show. No grid. */
     chromaglassSongStop?: () => void;
-    /** Pour rows of text onto the plate. */
+    /** Pour rows of text onto the plate. Grid: GPU solver grid (`N²`, via `pourInk`; falls back to CPU/logical `192²` without GPU `pourInk`). */
     chromaglassPourText?: (rows: { text: string; weight?: number }[], opts?: { colour?: string }) => unknown;
-    /** Start the bench (`npm run bench`). */
+    /** Start the bench (`npm run bench`). Grid: steps the active GPU solver grid `N²`. */
     chromaglassBench?: (opts?: BenchOptions) => void;
-    /** The cast session as the show sees it. */
+    /** The cast session as the show sees it. No grid. */
     chromaglassCastState?: () => unknown;
-    /** What a render could leave running in the live show: fades and glides on the film's clock. */
+    /** What a render could leave running in the live show: fades and glides on the film's clock. No grid. */
     chromaglassRenderPending?: () => { lookFade: boolean; dimmerFade: boolean; glides: number };
-    /** Render the loaded song (or the bytes given) to hashed frames, for `npm run render-app` and `npm run loopseam`; `toDisk` writes through the save picker instead of memory, for `npm run tvloops`. */
+    /** Render the loaded song (or the bytes given) to hashed frames, for `npm run render-app` and `npm run loopseam`; `toDisk` writes through the save picker instead of memory, for `npm run tvloops`. Grid: output pixels (`width × height`; steps the GPU solver grid `N²` and mirrors readbacks at logical `192²`). */
     chromaglassRender?: (o: { song?: ArrayBuffer; width: number; height: number; fps: number; seed: number; maxFrames?: number; loop?: { seconds: number; crossfade?: boolean; startSec?: number }; toDisk?: boolean; hashFrames?: boolean; raw?: boolean }) => Promise<unknown>;
-    /** The last `chromaglassRender`'s file as bytes, kept so a film too long for one base64 string (`raw: true`, `npm run sitefilms`) is read back in slices. */
+    /** The last `chromaglassRender`'s file as bytes, kept so a film too long for one base64 string (`raw: true`, `npm run sitefilms`) is read back in slices. No grid (encoded video bytes). */
     chromaglassRenderBytes?: Uint8Array | null;
-    /** The MIDI input and the gamepad as the desk sees them. */
+    /** The MIDI input and the gamepad as the desk sees them. No grid. */
     chromaglassInputs?: () => unknown;
 
-    // ── Set by a check, read by the app ──
+    // ── Set by a check, read by the app (no solver grid) ──
 
-    /** An array a check puts here to have every level a take writes pushed onto it (`src/app/useRowFades.ts`, `traceFade`); nothing is kept when it is absent. */
+    /** An array a check puts here to have every level a take writes pushed onto it (`src/app/useRowFades.ts`, `traceFade`); nothing is kept when it is absent. No grid. */
     __cgFadeLog?: unknown[];
-    /** The licence key's public key, swapped for a test pair by the licence checks (`lib/licenseKey.ts`). */
+    /** The licence key's public key, swapped for a test pair by the licence checks (`lib/licenseKey.ts`). No grid. */
     __cgTestLicensePublicKey?: JsonWebKey;
-    /** Where the Android app's Open in Chrome hands the show's address instead of Chrome, so a check can read it (`lib/appLink.ts`, `openInChrome`; `npm run controller`). */
+    /** Where the Android app's Open in Chrome hands the show's address instead of Chrome, so a check can read it (`lib/appLink.ts`, `openInChrome`; `npm run controller`). No grid. */
     __cgOpenExternal?: (url: string) => void;
-    /** Stands in for the phone apps' camera: the text a scanned code says, or null for a cancel (`lib/appLink.ts`, `scanLaptopCode`; `npm run controller`, part scan). */
+    /** Stands in for the phone apps' camera: the text a scanned code says, or null for a cancel (`lib/appLink.ts`, `scanLaptopCode`; `npm run controller`, part scan). No grid. */
     __cgScan?: () => Promise<string | null>;
 
-    // ── Elsewhere (the file and its gate on each line) ──
+    // ── Elsewhere (the file and its gate on each line; no solver grid unless noted) ──
 
-    /** The cast window's own report (components/CastDisplay.tsx, `?debug`). */
+    /** The cast window's own report (components/CastDisplay.tsx, `?debug`). Grid: cast canvas pixel dimensions (no solver grid). */
     chromaglassCast?: () => unknown;
-    /** Arm a fault in the named panel guard, or disarm with null (components/PanelGuard.tsx, `?debug`). */
+    /** Arm a fault in the named panel guard, or disarm with null (components/PanelGuard.tsx, `?debug`). No grid. */
     chromaglassPanelFault?: (name: string | null) => void;
-    /** The panel guards now mounted (components/PanelGuard.tsx, `?debug`). */
+    /** The panel guards now mounted (components/PanelGuard.tsx, `?debug`). No grid. */
     chromaglassPanels?: () => string[];
-    /** The hex-to-colour cache's size, a lookup, and a membership test (constants.ts, PLAN 14n; always). */
+    /** The hex-to-colour cache's size, a lookup, and a membership test (constants.ts, PLAN 14n; always). No grid. */
     chromaglassHexCacheSize?: () => number;
     chromaglassHexToRgb?: (hex: string) => { r: number; g: number; b: number };
     chromaglassHexCacheHas?: (hex: string) => boolean;
-    /** Fail a named pipeline's build, and clear those failures (gpu/kit.ts, S17; always). */
+    /** Fail a named pipeline's build, and clear those failures (gpu/kit.ts, S17; always). No grid. */
     chromaglassFailPipeline?: (name: string) => void;
     chromaglassResetFailures?: () => void;
-    /** The show's seed, as `?seed=` would set it from a fresh load (lib/rng.ts; always). */
+    /** The show's seed, as `?seed=` would set it from a fresh load (lib/rng.ts; always). No grid. */
     __cgSeed?: number;
-    /** The opening's record: what it waited on and why it left (lib/intro.ts; always). */
+    /** The opening's record: what it waited on and why it left (lib/intro.ts; always). No grid. */
     __cgIntro?: unknown;
-    /** Ask for the app's modules once the landing page has loaded (the page's preload script, vite.config.ts; main.tsx calls it). */
+    /** Ask for the app's modules once the landing page has loaded (the page's preload script, vite.config.ts; main.tsx calls it). No grid. */
     __cgPreloadApp?: () => void;
   }
 }

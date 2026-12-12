@@ -413,6 +413,44 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       output frame rate semantics (an owner decision). (4) This Mac is the 60 Hz Air (`M4`,
       `59.5 Hz` measured; `npm run jitter -- --control` clock `4.4%`, `674.2/min`, worst
       `18.3 ms`), not the 120 Hz MacBook Pro (`M5 Max`) needed to read the `< 5%` clock bar.
+    - **47p-7c-2w** (`V1`, the owner, 2026-12-12: on the 120 Hz MacBook Pro the plate keeps "switching
+      to lower performance", "pixelated"; "stay in the highest resolution as much as possible") **Built
+      (this PR).** Cause: at sixty steps a 120 Hz screen drew each of the liquid's images twice, and
+      the governor's 120 Hz line (4.47 ms of every 8.3, 53-5b-3) paid for both drawings, at two pixels
+      on the Retina screen four times a one-pixel drawing: Lava Lamp and Chemical Clock sat at one
+      pixel (2q's Retina rows), and spare room went to 120 steps a second, never to the pixels. Fix:
+      the show's draw gate (`imageGate`, lib/drawGate.ts) draws each image once on a 120 or 240 Hz
+      screen while the solver steps sixty or fewer (`?steps=` read as the loop reads it), so the
+      governor is fed 60 Hz frames and prices the plate against 11 ms; every refresh while a take
+      records (`holdEveryRefresh`, until 2v), at 120 steps, on 60/90/144/165 Hz, and with
+      `?draws=every`. Checks: `npm run rungs` (rungs-images.mjs, three lines), `npm run toprung` (the
+      Mac: share of each look's time at 768² and at two pixels, both ways). MBP numbers (`npm run toprung -- --seconds 60 --shots`, 1344dab, built-in
+      Retina at 120.5 Hz, 2026-12-12; window 1512×826 of 1512×993 points, not quite fullscreen): share
+      of 60 s at two pixels, main's way → once an image: Chemical Clock 0 → 100 % (768² 96 %), Poster,
+      1969 0 → 100 % (768² 100 %), Lava Lamp, Ferro Paint and Acid Trip 0 → 100 % (512²), Oil & Water
+      0 → 3 %, Classic, Splodascope, Clock Glass and Galaxy 0 → 0 %; drawn 120.0 → 62.7 to 69.2 a
+      second; no quiet-window miss either way (`npm run framecost -- --display native`, three looks).
+      Main's way held every look at one pixel with its average work 2.6 to 4.2 ms of 4.47 (the 2x rung
+      priced 13 to 24 ms against 11, its drawing four times the one-pixel one). Classic ended at 256²
+      once an image against 384² main's way: two `carry` moves (27.7 s, 39.5 s), the thin gap's capped
+      carries, not the GPU (`npm run framecost` once an image held it at 384², one carry move): 2w-d.
+      Gives up: 120 steps a second on a 120 Hz screen (46e-4) is no longer offered while images are
+      drawn once. Open: **47p-7c-2w-a** offer 120 steps again on top of the top rung, drawing every
+      refresh only once the 120 Hz line fits there; **2w-b** read 13-native-120c (133.5 frames a second
+      counted) and 120d (30 steps against Chromium's 61) again in the native app after this, since a
+      second callback in one refresh and a doubled drawing are both what this gate turns down;
+      **2w-c** a rung between 512² and 768² at two pixels, so a look that misses 768² by a little is
+      not sent to 512².
+      **2w-d** (2026-12-12, from 2w's MBP run) The other half of the drops is not the GPU: Classic,
+      Oil & Water, Splodascope and Clock Glass leave 512² and 384² on `carry` moves (the thin gap's
+      fastest face more cells a step than the carry takes, 53-2), both ways. A finer grid is more cells
+      a step at the same flow, so the carries cap first at the top. Carry in more substeps at a fine
+      grid (52-13a-1's substeps, priced as work) instead of giving the grid up, so the governor trades
+      GPU time for the grid and not the grid for the flow.
+      **2w-e** (2026-12-12, same run) Galaxy (a one-pixel drawing 2.8 ms), Clock Glass and Splodascope
+      cannot draw at two pixels in 11 ms (2x priced 13 to 14 ms): a 1.5-pixel rung (2.25 times the
+      pixels, not four) between 512²@2 and 512²@1, and the plate's drawing cost per look read
+      (`npm run framecost` passes) for what makes Galaxy's four times Classic's.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the

@@ -147,6 +147,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         window.contentView = web
         window.delegate = self
         window.center()
+        // A measuring check (scripts/dawnplate.mjs --webview) keeps the show above other
+        // windows: an occluded web view gets its canvas's drawables back late, and the
+        // numbers would be the occlusion's. The app no longer takes the front on launch.
+        if launch.checkFile != nil, ProcessInfo.processInfo.environment["CHROMAGLASS_CHECK_ON_TOP"] == "1" { window.level = .floating }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         let choice = MetalProjectorChoice { [weak self] on in self?.metalChoiceChanged(on) }

@@ -235,3 +235,20 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   a quicker press (down in 0.05 s): 0.97 %/s and 3.5 s but twice the oil's drift outward (−3.6 points
   in 5 s); less rock (0.15) changed nothing (0.95, 3.56 s); thinner water and the rhythm sheet at
   full (the handoff's).
+- ~~**38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
+  session, on main.**~~ **shipped (this PR)**: Mac Metal already passed `12/12`
+  (`vortex alone 1.000 to 1.000`), while SwiftShader (`google swiftshader`) reproduced
+  `0.0161` at `0.9` of the palm (`vortex alone 0.0150` after 1 step, `0.0161` after 6,
+  and `0.9674` with `nu: 0`). Cause: `storeRound_rgba16float` in
+  `src/gpu/wgsl/fluid/pressure.ts` called `quantizeToF16(v)` without handling the
+  subnormal range (`|v| < 6.103515625e-5 = 2^-14`), where SwiftShader flushes
+  subnormals to `0` and `r + sign(e) * ulp` turned every subnormal velocity (`1e-5` at
+  `0.9` of the palm) into `2^-24` (`5.96e-8`) on every viscosity `jacobi` pass. Added
+  a subnormal branch `round(v * 16777216.0) * (1.0 / 16777216.0)` for
+  `|v| < 6.103515625e-5`; SwiftShader now reads `0.999944` to `0.999992` (`0.999992`
+  at `0.9`) and Mac Metal stays `12/12` (`1.000 to 1.000`).
+- ~~**38w-26. `readField` and `fluids[0].n` report the CPU mirror, not the GPU grid**~~ **shipped** 2026-12-11 (S; Medium). `chromaglassDebug()` now reports `cpuN` (`192`, alongside `gridSize` for existing checks) and `gpuN` (`fluids[0]?.gpu?.N ?? null`, e.g. `512` on Metal; `FluidSimulation` holds `.size = 192`, not `.n`); `FluidReads.readField(which, grid = 'logical')` keeps `'logical'` (`L²`) as the default for existing callers and adds `'gpu'` (`N²`, reading `rgba32float` and `rgba16float` textures via `readTextureRgba` and zeroing inactive 1×1 blank textures); and `src/lib/checkHooks.ts` documents which grid each hook reads. Its check (2026-12-12) is two `npm run framereads` lines: `readField(which, 'gpu')` reads the solver's N² (128² against the mirror's 192² in the lab) for the dye and the half-float flow, agreeing with the mirror's means (signed and not) to 1% and 2% and with the dye where the mirror puts it, within half a cell; a field not on the plate reads zeros at N² and, once laid, the GPU's field at the mirror's mean; red with the `'gpu'` argument ignored and with the half decode's mantissa off by 2x. `gpuN` is read by no check yet: it is `fluids[0].gpu.N`, which checks already read.
+  In the app on Metal the solver runs at 512² or 768², but `chromaglassDebug().fluids[0].n`
+  and `readField` answer 192², the CPU mirror's. A check or probe reading them thinks the plate
+  is coarser than it is (this thread lost an hour to it). Report the GPU grid, or name the field
+  `cpuN`, and say in `src/lib/checkHooks.ts` which grid each hook reads.

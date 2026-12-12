@@ -131,8 +131,39 @@ export class SoundLearn {
   private decided = -Infinity;
   /** Beats since the clock locked, for `bar`; -1 while it is not locked. */
   private beatIndex = -1;
-  /** Recent (time, level) pairs, for "has the music been sounding". */
-  private levels: { t: number; level: number }[] = [];
+  /*
+    Recent levels and their times, for "has the music been sounding": a ring
+    of plain numbers, the oldest at `levelHead`, not a list of `{ t, level }`
+    pairs pushed on and shifted off, because a pair was an object made on
+    every frame and a list that is shifted at one end and pushed at the other
+    is copied to a new store every few frames as it runs out of room (PLAN
+    50c-7d-4a). Half a beat is fifteen frames at sixty and ninety at a slow
+    song's 750 ms on a 240 Hz screen; the ring doubles if a faster screen
+    ever fills it, as the ear's do.
+  */
+  private levelAt = new Float64Array(256);
+  private levelOf = new Float64Array(256);
+  private levelHead = 0;
+  private levelCount = 0;
+  /*
+    What `step` hands back and keeps between frames, made once (PLAN
+    50c-7d-4a). With one learned trigger, the frame made about a kilobyte of
+    garbage here sixty to a hundred and twenty times a second for the whole
+    show (`npm run eargc` measured 1,070 to 1,100 B a frame over the clocks'
+    own): a fresh `fired` list, the bindings filtered to triggers, the set of
+    sources they name and its iterators, the `fire` closure and the level
+    pair. The list is cleared and refilled each frame, so a caller reads it
+    before the next `step` (the render loop and the harnesses all do, in the
+    same breath). The triggers and the sources they name are worked out
+    again only when the bindings array changes, remembered by the array
+    itself as `patchesOf` remembers its patches: the MIDI hook replaces it
+    whenever the map changes and never otherwise.
+  */
+  private fired: SoundFire[] = [];
+  private triggersKnown = false;
+  private triggersFor: readonly SoundBinding[] | undefined = undefined;
+  private triggers: SoundBinding[] = [];
+  private used: SourceName[] = [];
   private patchesFor: readonly SoundBinding[] | null = null;
   private patches: SceneMapping[] = [];
 
@@ -141,7 +172,8 @@ export class SoundLearn {
     this.sources.clear();
     this.decided = -Infinity;
     this.beatIndex = -1;
-    this.levels = [];
+    this.levelHead = 0;
+    this.levelCount = 0;
   }
 
   /**
@@ -178,31 +210,42 @@ export class SoundLearn {
    * looked at; mappings are the patch bay's.
    */
   step(now: number, reading: AudioReading | null, clock: ClockView | null, bindings: readonly SoundBinding[] | undefined, song: readonly SongEvent[] = []): SoundFire[] {
-    const fired: SoundFire[] = [];
+    const fired = this.fired;
+    fired.length = 0;
     if (!reading) { this.reset(); return fired; }
-    const triggers = bindings ? bindings.filter(b => !isMapping(b)) : [];
+    if (!this.triggersKnown || bindings !== this.triggersFor) this.learnTriggers(bindings);
+    const triggers = this.triggers;
     if (triggers.length === 0) return fired;
 
     const period = clock && clock.period > 0 ? clock.period : 0;
     const near = period > 0 ? period * NEAR : NEAR_NO_CLOCK_MS;
-    const fire = (source: MusicSource, predicted: boolean) => {
-      for (const b of triggers) if (b.source === source) fired.push({ binding: b, at: now, predicted });
-    };
 
     // The song's shape: a moment each, fired as heard, never predicted.
-    for (const e of song) fire(e.kind, false);
+    for (let i = 0; i < song.length; i++) this.fire(song[i].kind, false, now);
 
     // How loud the music has been lately, for the prediction's "is anything
     // playing" test. Kept for half a beat (a quarter second with no beat).
-    this.levels.push({ t: now, level: reading.level });
+    if (this.levelCount === this.levelAt.length) this.growLevels();
+    {
+      const cap = this.levelAt.length, at = (this.levelHead + this.levelCount) % cap;
+      this.levelAt[at] = now;
+      this.levelOf[at] = reading.level;
+      this.levelCount++;
+    }
     const keep = (period > 0 ? period : 500) * 0.5;
-    while (this.levels.length > 1 && now - this.levels[0].t > keep) this.levels.shift();
-    const sounding = this.levels.some(l => l.level >= SOUNDING);
+    while (this.levelCount > 1 && now - this.levelAt[this.levelHead] > keep) {
+      this.levelHead = (this.levelHead + 1) % this.levelAt.length;
+      this.levelCount--;
+    }
+    let sounding = false;
+    for (let k = 0, cap = this.levelOf.length; k < this.levelCount; k++) {
+      if (this.levelOf[(this.levelHead + k) % cap] >= SOUNDING) { sounding = true; break; }
+    }
 
     // ── What was heard ─────────────────────────────────────────────
-    const used = new Set<SourceName>();
-    for (const b of triggers) if (isNamed(b.source)) used.add(b.source);
-    for (const name of used) {
+    const used = this.used;
+    for (let u = 0; u < used.length; u++) {
+      const name = used[u];
       const st = this.state(name);
       const at = reading.onsets[name]?.at ?? null;
       if (at === null || at === st.lastAt) continue;
@@ -214,7 +257,7 @@ export class SoundLearn {
       // Already fired for, ahead of the sound: this is that hit arriving.
       const i = st.pending.findIndex(b => Math.abs(t - b) <= near);
       if (i >= 0) { st.pending.splice(i, 1); continue; }
-      fire(name, false);
+      this.fire(name, false, now);
     }
 
     // ── What the clock says is coming ──────────────────────────────
@@ -230,24 +273,58 @@ export class SoundLearn {
         this.decided = beat;
         this.beatIndex++;
         if (sounding) {
-          fire('beat', true);
-          if (this.beatIndex % 4 === 0) fire('bar', true);
-          for (const name of used) {
+          this.fire('beat', true, now);
+          if (this.beatIndex % 4 === 0) this.fire('bar', true, now);
+          for (let u = 0; u < used.length; u++) {
+            const name = used[u];
             const st = this.state(name);
             if (!this.expects(st, beat, period, near)) continue;
             st.pending.push(beat);
-            fire(name, true);
+            this.fire(name, true, now);
           }
         }
       }
     }
     // A predicted beat whose sound never came is let go once it is past, so
     // it cannot absorb a later, real hit.
-    for (const name of used) {
+    for (let u = 0; u < used.length; u++) {
+      const name = used[u];
       const st = this.state(name);
       while (st.pending.length > 0 && now - st.pending[0] > near * 2) st.pending.shift();
     }
     return fired;
+  }
+
+  /** The level ring at twice the room, oldest first. */
+  private growLevels(): void {
+    const cap = this.levelAt.length, at = new Float64Array(cap * 2), of = new Float64Array(cap * 2);
+    for (let k = 0; k < this.levelCount; k++) {
+      at[k] = this.levelAt[(this.levelHead + k) % cap];
+      of[k] = this.levelOf[(this.levelHead + k) % cap];
+    }
+    this.levelAt = at;
+    this.levelOf = of;
+    this.levelHead = 0;
+  }
+
+  /** Every trigger bound to `source`, fired at `now`, into the frame's list. */
+  private fire(source: MusicSource, predicted: boolean, now: number): void {
+    const triggers = this.triggers;
+    for (let i = 0; i < triggers.length; i++) if (triggers[i].source === source) this.fired.push({ binding: triggers[i], at: now, predicted });
+  }
+
+  /**
+   * The bindings that are triggers (mappings are the patch bay's) and the
+   * analyser's sources they name, each once in the order first named, worked
+   * out when the bindings array changes.
+   */
+  private learnTriggers(bindings: readonly SoundBinding[] | undefined): void {
+    this.triggersKnown = true;
+    this.triggersFor = bindings;
+    this.triggers = bindings ? bindings.filter(b => !isMapping(b)) : [];
+    const used: SourceName[] = [];
+    for (const b of this.triggers) if (isNamed(b.source) && !used.includes(b.source)) used.push(b.source);
+    this.used = used;
   }
 
   /** Is this source expected on `beat`? See "Which beats a source is expected on". */
