@@ -236,7 +236,9 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    show: shipped 2026-12-11, the first Native release 13-native-4e next), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
    rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
    Beside it, never in its way: the Mac app on Metal (tier N; 13-native-120, the page held at 60
-   on the 120 Hz laptop, shipped 2026-12-10 at 120, its follow-ups 120c to 120e open; and 13-native-6a this week, the plate on the app's own Metal surface by its go or no-go on
+   on the 120 Hz laptop, shipped 2026-12-10 at 120, its follow-ups 120c to 120e open; and 13-native-6a, the road out of the page, shipped 2026-12-12: the engine's WGSL on Dawn in the app's Node helper draws
+   into IOSurfaces the app shows on its own layer with no copy, 60.6 frames a second at 512² on the 120 Hz laptop beside the web view's
+   48.4 (`npm run dawnplate`; 13-native-6a-1 and -6a-2 open); then 13-native-6b, the plate on the app's own Metal surface by its go or no-go on
    01-13, 13-native-6g).
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
    run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
