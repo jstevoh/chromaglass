@@ -6,6 +6,7 @@
  *   npm run dawnplate -- --web                the same frames on Chromium's WebGPU, into a canvas (headed on a Mac)
  *   npm run dawnplate -- --webview            the same frames in the Mac app's web view (the app opened with no engine of its own)
  *   npm run dawnplate -- --app --web --webview --grid 512 --size 1024 --seconds 20 --out <dir>
+ *   npm run dawnplate -- --app --in-flight 1  the app asking for one frame at a time, as before 13-native-6a-2 (the control)
  *
  * One file of frames (scripts/dawnplate-entry.ts) runs on every host, so the
  * rows differ only in where the WGSL runs and how the frame reaches the
@@ -40,6 +41,8 @@ const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? 
 /** The npm package's version: mac/dawn/build.sh builds the same one with the IOSurface import. */
 const DAWN_NPM = '0.6.2';
 const grid = Number(opt('grid', 512)), size = Number(opt('size', 1024)), seconds = Number(opt('seconds', 20)), steps = Number(opt('steps', 1));
+/** Frames the app asks of its helper at once (PLAN 13-native-6a-2): 2 by default, 1 the first version's. */
+const inFlight = Number(opt('in-flight', 2));
 const out = opt('out', mkdtempSync(join(tmpdir(), 'dawnplate-')));
 mkdirSync(out, { recursive: true });
 let failed = 0;
@@ -87,7 +90,7 @@ if (!flag('app') && !flag('web') && !flag('webview')) {
   console.log(`Dawn in Node: ${drawn.adapter ?? '?'}; ${N}² grid, ${px}² frame; step ${drawn.stepMs?.toFixed(1)} ms, draw ${drawn.drawMs?.toFixed(1)} ms${/metal/i.test(drawn.adapter ?? '') ? '' : ' (software here: times are not the Mac\'s)'}`);
   line(drawn.code === 0 && !drawn.error, `the helper laid Classic, stepped and drew on Dawn outside a page${drawn.error ? `: ${drawn.error}` : ''}`);
   line(Array.isArray(drawn.errors) && drawn.errors.length === 0, `no GPU error building or running the engine's pipelines (${drawn.errors?.length ?? '?'}${drawn.errors?.length ? `: ${drawn.errors[0]}` : ''})`);
-  line(drawn.lit > 0.5 && drawn.colours >= 8, `the frame is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
+  line(drawn.lit > 0.5 && drawn.colours >= 8, `frames drawn one at a time and then two in flight, and the last is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
   line(blank.code === 0 && !(blank.lit > 0.5 && blank.colours >= 8), `control, a frame never drawn, fails that line: ${(100 * (blank.lit ?? 0)).toFixed(0)}% lit, ${blank.colours} colours`);
   rows.offscreen = drawn;
 }
@@ -110,10 +113,11 @@ if (flag('app')) {
   const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
   const file = join(out, 'app.json');
   const env = { ...process.env, CHROMAGLASS_REPO: root, CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: join(cache, 'plate.mjs'), CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-')) };
-  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--in-flight', String(inFlight), '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
   const app = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { error: `no results (exit ${r.status})` };
   rows.app = app;
-  line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
+  line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer, ${app.inFlight ?? '?'} in flight: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s on a ${(app.refreshHz ?? 0).toFixed(0)} Hz screen, ${(app.missedPerMinute ?? 0).toFixed(0)} missed refreshes a minute${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
+  console.log(`  the helper's CPU a frame ${(app.encodeMs ?? 0).toFixed(2)} ms, the GPU's ${(app.gpuFrameMs ?? 0).toFixed(2)} ms (a refresh is ${app.refreshHz ? (1000 / app.refreshHz).toFixed(2) : '?'})`);
   console.log(`the last frame the wall presented, read from its IOSurface: ${join(out, 'app.png')}`);
   line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
 }
@@ -159,10 +163,18 @@ if (flag('webview')) {
 const shown = Object.entries(rows).filter(([k]) => k !== 'offscreen');
 if (shown.length) {
   console.log(`\n${grid}² grid, ${size}² frame, ${steps} step a frame, ${seconds} s:`);
-  console.log('host        frames/s  step ms  draw ms  frame gap / asked-to-drawn ms  wall paint-to-light ms');
+  /*
+   * The app's row has no step and draw split since 13-native-6a-2: its helper
+   * no longer waits between them (that wait was the cap). Its GPU column is
+   * the GPU's own time a frame, step and draw together; the pages' is their
+   * step plus draw, each half waited for.
+   */
+  console.log('host        frames/s  step ms  draw ms  GPU ms a frame  frame gap / asked-to-drawn ms  wall paint-to-light ms');
   for (const [k, v] of shown) {
     const gap = v.frameGapMs ?? v.askedToDrawnMs;
-    console.log(`${k.padEnd(10)}  ${(v.framesPerSecond ?? 0).toFixed(1).padStart(8)}  ${(v.stepMs ?? 0).toFixed(2).padStart(7)}  ${(v.drawMs ?? 0).toFixed(2).padStart(7)}  ${(gap ?? 0).toFixed(2).padStart(29)}  ${v.wall ? ((v.askedToDrawnMs ?? 0) + (v.wall.latencyMsMean ?? 0)).toFixed(1).padStart(22) : '—'.padStart(22)}`);
+    const gpu = v.gpuFrameMs ?? (v.stepMs ?? 0) + (v.drawMs ?? 0);
+    const dash = (x) => (x === undefined ? '—' : x.toFixed(2));
+    console.log(`${k.padEnd(10)}  ${(v.framesPerSecond ?? 0).toFixed(1).padStart(8)}  ${dash(v.stepMs).padStart(7)}  ${dash(v.drawMs).padStart(7)}  ${gpu.toFixed(2).padStart(14)}  ${(gap ?? 0).toFixed(2).padStart(29)}  ${v.wall ? ((v.askedToDrawnMs ?? 0) + (v.wall.latencyMsMean ?? 0)).toFixed(1).padStart(22) : '—'.padStart(22)}`);
   }
 }
 writeFileSync(join(out, 'dawnplate.json'), JSON.stringify(rows, null, 2));
