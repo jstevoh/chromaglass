@@ -263,6 +263,15 @@ phone. In this order, one PR each:
   wall's own picture back. Toggling the menu while a projector is up swaps it there and then
   (13.8g, for this app).
   Found on the way:
+  - **13-native-1c-3** *(S)*: the frames-in-flight cap in Chromium (the page and the Electron
+    app). Counted on `onSubmittedWorkDone`, it starved the show there: `npm run desktop`'s
+    ambient TV line on the Air (12-12, one run each) drew 9 frames a second capped against
+    34 on main, and GitHub's Mac VM 7, so Chromium reports a frame done well after the GPU
+    finished it. The cap is on by default only in the native app (`nativeShow`); elsewhere
+    the count runs without capping (`?ahead=2` caps by hand). Measure Chromium's answer
+    delay against the GPU's own timestamps, and find a reading it gives in time (the
+    canvas's `getCurrentTexture` back-pressure, a timestamp query's resolve) before turning
+    it on in the page.
   - **13-native-1c-2** *(S)*: a show pinned past the GPU draws fewer frames held to two ahead.
     Air, the app with the Metal wall at `?sim=512` (12-12, ~/cg-scratch/ahead-1c/ on the Air):
     29.2 frames a second with the cap off (11 deep), 17.3 at two ahead and 17.5 at three, the

@@ -296,3 +296,4 @@ Found on the way:
   `?ahead=N`, `npm run ahead`, a line in `npm run macshell` part 3b). Air, the app with the
   Metal wall at the plate's own 384²: deepest queue 11 → 2, the copy's map 37.2 → 22.6 ms,
   58-59 frames a second both ways. Pinned at 512²: map 285 → 102 ms, but see 13-native-1c-2.
+  On by default in the native app only: in Chromium the cap starved the show (13-native-1c-3).

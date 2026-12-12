@@ -62,8 +62,9 @@
  * governor does not leave the show there, and the fix for that is inside
  * the frame, not a deeper queue.
  *
- * `?ahead=N` caps at N frames (1 to 8); `?ahead=0` counts without capping,
- * the old way, for the A/B on the Mac (`npm run macshell -- --metal-query`,
+ * On by default in the native Mac app only (`nativeShow`, which says why:
+ * Chromium answers too late to count on). `?ahead=N` caps at N frames (1 to
+ * 8) anywhere; `?ahead=0` counts without capping, the old way, for the A/B on the Mac (`npm run macshell -- --metal-query`,
  * `npm run framecost`). `npm run ahead` holds it against a model of a GPU
  * queue.
  */
@@ -91,11 +92,32 @@ export interface AheadReport {
   off: boolean;
 }
 
-/** `?ahead=N`: the cap asked for in the page's address, 0 to 8; anything else the default. */
-export function aheadAsked(search: string): number {
+/**
+ * Whether this page is the native Mac app's show (its web engine carries the
+ * app's message handler, as lib/metalProjector.ts reads it): the one host the
+ * cap is on by default.
+ *
+ * Why only there. In WebKit the count answers promptly: the Air's native app
+ * at its own grid held 58 frames a second capped against 59 uncapped. In
+ * Chromium it does not, measured twice on 2026-12-12: the Electron app's
+ * ambient TV line on the Air drew 9 frames a second capped against 34 on
+ * main (`npm run desktop`, one run each), and GitHub's Mac VM 7. A frame
+ * Chromium has finished is reported done well after, so a cap counted on
+ * those answers holds back frames the GPU could take, which is a slower show
+ * for no lateness saved. So the page and Electron count (for `?debug` and the
+ * A/B) without capping until 13-native-1c-3 finds a reading Chromium gives
+ * in time; `?ahead=2` caps there by hand.
+ */
+export function nativeShow(): boolean {
+  const w = globalThis as unknown as { webkit?: { messageHandlers?: { chromaglass?: unknown } } };
+  return !!w.webkit?.messageHandlers?.chromaglass;
+}
+
+/** `?ahead=N`: the cap asked for in the page's address, 0 to 8; anything else this host's default (`FRAMES_AHEAD` in the native app, 0 elsewhere). */
+export function aheadAsked(search: string, native: boolean = nativeShow()): number {
   const raw = new URLSearchParams(search).get('ahead');
   const n = raw === null || raw === '' ? NaN : Number(raw);
-  return Number.isInteger(n) && n >= 0 && n <= 8 ? n : FRAMES_AHEAD;
+  return Number.isInteger(n) && n >= 0 && n <= 8 ? n : native ? FRAMES_AHEAD : 0;
 }
 
 export class FramesAhead {

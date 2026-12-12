@@ -67,12 +67,15 @@
  *      frame whose answer never comes holds offers back no longer than
  *      `AHEAD_STALE_MS`; a new queue (a device lost and found) starts the
  *      count again, and the old queue's late answers do not unhold the new.
- *   6. `?ahead=`: 0 counts without capping, 1 caps at one, nonsense is the
- *      default two; `?draws=every` (the old draw-every-refresh way) keeps the
- *      cap.
+ *   6. Where it is on, and `?ahead=`. In the native Mac app (`nativeShow`)
+ *      nothing asked is two, 0 counts without capping, 1 caps at one,
+ *      nonsense is two; anywhere else (Chromium, whose answers come late,
+ *      PLAN 13-native-1c-3) nothing asked is 0, counted and not capped, and
+ *      `?ahead=2` caps; `?draws=every` (the old draw-every-refresh way) keeps
+ *      the cap.
  */
 import { imageGate, DrawGate } from '../src/lib/drawGate';
-import { FramesAhead, FRAMES_AHEAD, AHEAD_STALE_MS, aheadAsked } from '../src/lib/framesAhead';
+import { FramesAhead, FRAMES_AHEAD, AHEAD_STALE_MS, aheadAsked, nativeShow } from '../src/lib/framesAhead';
 
 const checks = [];
 const check = (n, ok, d = '') => { checks.push(!!ok); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
@@ -86,7 +89,7 @@ const BROWSER_DEPTH = 6;
  * ms of GPU, answers landing `d` ms after the GPU is done. `search` is the
  * page's address (`?ahead=`). Returns what the run measured.
  */
-async function run({ hz = 60, cost, d = 1, seconds = 20, search = '', gate: makeGate } = {}) {
+async function run({ hz = 60, cost, d = 1, seconds = 20, search = `?ahead=${FRAMES_AHEAD}`, gate: makeGate } = {}) {
   const R = 1000 / hz;
   const ahead = new FramesAhead();
   const gate = makeGate ? makeGate(ahead) : imageGate({ current: { stepRate: 60 } }, ahead, search);
@@ -233,12 +236,15 @@ for (const [name, cost] of [['frames of 17 ms at 60 Hz (just over a refresh)', f
 
 // 6. The address.
 {
-  const asked = ['?ahead=0', '?ahead=1', '?ahead=banana', '?ahead=-1', '?ahead=9', ''].map((s) => aheadAsked(s));
-  const every = await run({ cost: fixed(38), d: 1, gate: (a) => imageGate({ current: { stepRate: 60 } }, a, '?draws=every') });
+  const asked = ['?ahead=0', '?ahead=1', '?ahead=banana', '?ahead=-1', '?ahead=9', ''].map((s) => aheadAsked(s, true));
+  const page = ['', '?ahead=banana', '?ahead=2'].map((s) => aheadAsked(s, false));
+  const every = await run({ cost: fixed(38), d: 1, gate: (a) => imageGate({ current: { stepRate: 60 } }, a, '?draws=every&ahead=2') });
+  const bare = await run({ cost: fixed(38), d: 1, search: '' });
   const one = await run({ cost: fixed(38), d: 1, search: '?ahead=1' });
-  check('6. ?ahead=0 counts without capping, ?ahead=1 caps at one, nonsense is two; ?draws=every keeps the cap',
-    asked.join() === `0,1,${FRAMES_AHEAD},${FRAMES_AHEAD},${FRAMES_AHEAD},${FRAMES_AHEAD}` && every.deepest <= FRAMES_AHEAD && one.deepest <= 1,
-    `asked ${asked.join(', ')}; ?draws=every deepest ${every.deepest}; ?ahead=1 deepest ${one.deepest}, ${one.perSecond.toFixed(2)}/s`);
+  check('6. in the native app ?ahead=0 counts without capping, ?ahead=1 caps at one, nonsense and nothing are two; elsewhere nothing is 0 (counted, not capped) and ?ahead=2 caps; ?draws=every keeps the cap',
+    asked.join() === `0,1,${FRAMES_AHEAD},${FRAMES_AHEAD},${FRAMES_AHEAD},${FRAMES_AHEAD}` && page.join() === `0,0,${FRAMES_AHEAD}`
+      && every.deepest <= FRAMES_AHEAD && one.deepest <= 1 && bare.deepest >= 6 && bare.held === 0 && bare.report.sent > 0 && !nativeShow(),
+    `native ${asked.join(', ')}; page ${page.join(', ')}; ?draws=every deepest ${every.deepest}; ?ahead=1 deepest ${one.deepest}, ${one.perSecond.toFixed(2)}/s; a page with no ?ahead (node is not the app) deepest ${bare.deepest}, held ${bare.held}, counted ${bare.report.sent}`);
 }
 
 const passed = checks.filter(Boolean).length;
