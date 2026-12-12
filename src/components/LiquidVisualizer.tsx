@@ -16,7 +16,7 @@ import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
 import { wallAsked, plateFrame } from '../lib/earClock';
-import { DrawGate, refreshStamp } from '../lib/drawGate';
+import { imageGate, refreshStamp } from '../lib/drawGate';
 import { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
@@ -2033,7 +2033,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       coming while visible: a running wall clock paces the draws, and with no
       wall up this window draws at its own rate.
     */
-    const drawGate = new DrawGate('wall');
+    const drawGate = imageGate(governorRef);
     /*
       The loop, guarded.
 
@@ -2055,8 +2055,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       projector is asking too, a frame that lands just after one the
       projector's ask drew is turned down, and the next is asked for at once,
       so this window's clock keeps ticking (and keeps being measured) whether
-      or not it draws. With no projector asking, every frame is drawn, as it
-      always was.
+      or not it draws. With no projector asking, every image is drawn once.
 
       Offered at `ts`, the time its refresh began, not the time this callback
       got to run (lib/drawGate.ts says why at length: a callback that waited

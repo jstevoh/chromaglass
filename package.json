@@ -506,7 +506,8 @@
     "ratepage": "node scripts/ratepagetest.mjs",
     "takeduration": "node --experimental-strip-types scripts/takeduration.mjs",
     "carryheld": "node scripts/carryheld.mjs",
-    "deskmemo": "esbuild scripts/deskmemo.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/deskmemo.mjs && node node_modules/.cache/deskmemo.mjs"
+    "deskmemo": "esbuild scripts/deskmemo.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/deskmemo.mjs && node node_modules/.cache/deskmemo.mjs",
+    "toprung": "node scripts/toprung.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
