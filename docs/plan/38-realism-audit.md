@@ -735,22 +735,25 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     0.151 of the light (under Classic's knee) still has 0.48% of its light moved and kept
     (1.0000) where Classic's moves none; red on a knee put back into the PSF and on the PSF
     added on top instead of mixed.
-  - **38q-1b. The glare's own shape** (S–M, after 38q-1; a named shortcut). 38q-1's
-    point-spread function is four rings of eight taps out to 5.2% of the frame, with weights
-    0.44/0.28/0.18/0.10 that are a stand-in, not a measured lens: a real lens's veiling glare
-    (the glare spread function of ISO 9358) has a core and a tail that falls off as a power of
-    the distance across the whole frame, so a glint lights the far corner a little. And eight
-    taps a ring at 5.2% are about 0.04 of the frame apart, so a glint far brighter than its
-    surround draws a ring of separate dots. Fit the rings to a published glare spread
-    function (a power-law tail, its exponent from a measured lens), sample it so a point
-    draws a smooth halo (more taps on the outer rings, or the tail from a blurred mip of the
-    scene), and hold it with lenstypes: a single bright pixel's halo falls as the law says
-    and has no gaps between taps. Two holes the 38q-1 lines leave, for this item's check (a skeptic
-    pass, 2026-12-12): neither tells a PSF summed on display values from one on linear light
-    (the even field is the same either way and the dim slide's contrast is too low), which a
-    white square on black would; and `moved` reads how much light moved, not where, so a
-    one-sided kernel passes. The lab's film cannot draw black (its key passes nothing under
-    0.18), so that square needs a relief or a dye, not a slide.
+  - ~~**38q-1b. The glare's own shape**~~ **shipped (this PR)**: replaced the four-ring 8-tap
+    stand-in (`0.44/0.28/0.18/0.10` out to `5.2%`) for physical lens types (`lensMode >= 0.5`)
+    with a linear-light separable-Gaussian mip pyramid (`GLARE_BLUR_WGSL` in `wgsl/camera.ts`,
+    `WebGPUCamera` in `src/gpu/camera.ts`) decoded via `lightIn(textureLoad(scene, ...))` before
+    averaging and summed with Student-t scale-mixture weights (`computeGlareWeights`) fitted to
+    the ISO 9358 / measured-lens power-law glare spread function (`GLARE_CORE_R = 0.006`,
+    `GLARE_POWER = 2.25`, `core + sum(weights) === 1`). Measured on Mac Metal GPU (`512²`
+    single bright pixel `L=100`): halo matches `(1 + (r/0.006)^2)^(-2.25/2)` within `0.921–1.007`
+    across `r = 4–220 px` (`0.0078–0.4297`), circle `min/max = 0.874–0.953` (no tap gaps),
+    4-side symmetry `0.14–2.16%`; `160²` white square on black `lightModel 0` vs `1` agrees to
+    `0.952–1.011` at `16–40 px`; `lenstypes` `14/14` (Standard even field `0.9998`, dim slide
+    moved `2.24%`, kept `1.0023`).
+  - **38q-1c, check owed. `lenstypes` check for `38q-1b` glare shape and the two `38q-1` skeptic
+    holes.** Extend `scripts/lenstypes.mjs` (Claude Code check ownership) to hold: (1) a single
+    bright pixel's halo follows the ISO 9358 power law (`GLARE_POWER = 2.25`, `GLARE_CORE_R =
+    0.006`) out toward the corner with no gaps between taps (`min/max` around circles); (2) a
+    white square on black via a relief or dye (not a slide, since the lab's film key passes
+    nothing under `0.18`) distinguishing linear-light summation from display-value summation; and
+    (3) directional / four-side symmetry so a one-sided kernel fails.
   - **38q-2. Closeup depth of field as a disc kernel per layer on linear light** (M, with
     **47d**): `wgsl/plate/layer0.ts` still computes `dof` as a `0.30` screen-radius mask and
     `wgsl/plate/detail.ts` (`decodeFluidDof`), `view.ts` (`decodeFluidParts`),
