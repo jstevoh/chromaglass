@@ -276,7 +276,9 @@ function reader() {
   */
   check('the renderer\'s reading carries the grid the cap grows from, the carry plan takes this solver\'s substeps and pairs, and its buffer is sized for them',
     /cap: CARRY_COURANT \* CARRY_SUBSTEPS, capGrid: CARRY_GRID/.test(start)
-      && passes.includes("[CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, 0]")
+      // The plan's dispatch is fields.ts's runCarryPlan since PLAN 47p-7c-2w-d-3, its last number the rest gap it reads the fastest face's gap against.
+      && fields.includes("[CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, REST_GAP]")
+      && passes.includes('this.runCarryPlan(pass);')
       && carryTs.includes('let at = 3u * u32(A.b.z);') && carryTs.includes('sub[5] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);')
       && /this\.choosePairs\(\);/.test(step)
       && fields.includes("label: 'carry pairs', size: 12 * (this.substepPairs + 1)")

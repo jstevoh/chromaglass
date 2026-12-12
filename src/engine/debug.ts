@@ -538,7 +538,7 @@ export function makeStatusPublisher(refs: StatusRefs) {
         // What is not the solver (platform.ts says how).
         otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
       };
-      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; status.carryPeak = governor.carries.peak; status.carryCapped = governor.carries.capped; }
+      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; status.carryPeak = governor.carries.peak; status.carryCapped = governor.carries.capped; status.carryPeakAt = governor.carries.where; }
       engineStatusRef.current = status;
       engineStatusAtRef.current = now;
       // One message kept and refilled: ten a second, read by the host at once (a worker's post clones it).

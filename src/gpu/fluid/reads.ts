@@ -17,6 +17,34 @@ import { FluidInputs } from './inputs';
 /** What the carries' pairs peak keeps a landed copy (PLAN 47p-7c-2w-d): half in about thirty, half a second at sixty steps. */
 const PAIRS_FADE = 0.977;
 
+/** A face of the solver's grid: the west or south cell's x and y, and which of its faces (PLAN 47p-7c-2w-d-3). */
+export interface CarryFace { x: number; y: number; axis: 'east' | 'north'; r: number }
+/**
+ * The fastest face the solver has carried and what lay there on that step:
+ * its Courant number (cells a step), the narrower of its two gaps over the
+ * rest gap, how fast that gap was moving (the squeeze's rate, gap over the
+ * step's dt, below zero closing)
+ * and how many of the 25 cells round it are past the rim or the air edge.
+ */
+export interface CarryPeak extends CarryFace { courant: number; gap: number; rate: number; edge: number }
+
+/**
+ * carryPlan's face (its cell's index times two plus its axis, -1 for none)
+ * on a grid of n, with r its distance from the plate's middle in radii (the
+ * rim near 1).
+ */
+export function carryFace(face: number, n: number): CarryFace | null {
+  if (!Number.isFinite(face) || face < 0) return null;
+  const cell = Math.floor(face / 2), x = cell % n, y = Math.floor(cell / n);
+  return { x, y, axis: face % 2 ? 'north' : 'east', r: Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2) };
+}
+
+/** carryPlan's sub[7..11] as a CarryPeak, or null before any face moved. */
+export function carryPeak(f: ArrayLike<number>, n: number): CarryPeak | null {
+  const at = f[7] > 0 ? carryFace(f[8], n) : null;
+  return at ? { ...at, courant: f[7], gap: f[9], rate: f[10], edge: f[11] } : null;
+}
+
 export class FluidReads extends FluidInputs {
 
   /**
@@ -346,19 +374,20 @@ export class FluidReads extends FluidInputs {
    * number that asked for them, and the whole cells of the glass's drift
    * taken out of them (driftCells): for a check. Null off a thin gap.
    */
-  async readCarry(): Promise<{ n: number; courant: number; capped: number; clamped: number; short: number; drift: [number, number]; glass: [number, number] } | null> {
+  async readCarry(): Promise<{ n: number; courant: number; capped: number; clamped: number; short: number; drift: [number, number]; glass: [number, number]; at: CarryFace | null; peak: CarryPeak | null } | null> {
     if (!this.carrySub) return null;
     const drift: [number, number] = this.riding ? [this.driftCells[0] + this.driftCells[2], this.driftCells[1] + this.driftCells[3]] : [0, 0];
-    const buf = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const buf = this.device.createBuffer({ size: 48, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = this.device.createCommandEncoder({ label: 'read carry' });
-    enc.copyBufferToBuffer(this.carrySub, 0, buf, 0, 32);
+    enc.copyBufferToBuffer(this.carrySub, 0, buf, 0, 48);
     this.submitRead(enc);
     await buf.mapAsync(GPUMapMode.READ);
     const f = new Float32Array(buf.getMappedRange().slice(0));
     buf.unmap();
     buf.destroy();
     // capped and clamped: the steps since the plan's buffer was made (carryPlan, PLAN 53-2).
-    return { n: f[1], courant: f[2], capped: f[3], clamped: f[4], short: f[5], drift, glass: [this.glassCells[0], this.glassCells[1]] };
+    // And where the fastest face was, this step's and the solver's fastest yet (PLAN 47p-7c-2w-d-3).
+    return { n: f[1], courant: f[2], capped: f[3], clamped: f[4], short: f[5], drift, glass: [this.glassCells[0], this.glassCells[1]], at: carryFace(f[6], this.N), peak: carryPeak(f, this.N) };
   }
 
   /*
@@ -383,7 +412,7 @@ export class FluidReads extends FluidInputs {
     taken after, kept by the copy's number, not this step's: the first
     copies after a change of rate are of steps at the old rate.
   */
-  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap };
+  readonly carryHeard: { speed: number; capped: number; clamped: number; cap: number; clamp: number; peak: CarryPeak | null } = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap, peak: null };
   private carryRing: ReadbackRing | null = null;
   private carryAsked: GPUBuffer | null = null;
   private carryLanded = -1;
@@ -394,7 +423,7 @@ export class FluidReads extends FluidInputs {
   /** In the step's encoder, after its commands: the plan's copy asked for (PLAN 53-2). */
   protected askCarry(enc: GPUCommandEncoder, seconds: number | undefined): void {
     if (!this.carrySub || !this.thinGapLive) return;
-    this.carryRing ??= new ReadbackRing(this.device, this.disposer, 32, 3, 'carry plan');
+    this.carryRing ??= new ReadbackRing(this.device, this.disposer, 48, 3, 'carry plan');
     this.carryAsked = this.carryRing.copyFrom(enc, this.carrySub);
     if (this.carryAsked) this.carrySeconds[this.carryRing.issued % 4] = seconds ?? 1 / 60;
   }
@@ -407,8 +436,9 @@ export class FluidReads extends FluidInputs {
     const data = ring.latest;
     if (!data || ring.landed === this.carryLanded) return;
     this.carryLanded = ring.landed;
-    const f = new Float32Array(data, 0, 5);
+    const f = new Float32Array(data, 0, 12);
     const h = this.carryHeard, c = this.carryCounts;
+    if (!h.peak || f[7] > h.peak.courant) h.peak = carryPeak(f, this.N);
     h.capped += f[3] - c[0];
     h.clamped += f[4] - c[1];
     c[0] = f[3]; c[1] = f[4];
