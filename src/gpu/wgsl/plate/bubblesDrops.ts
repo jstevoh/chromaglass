@@ -246,6 +246,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let rhoA = airHalfGap(fuvAir);
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
+        bubbleOil = viewAt(liqAt).oil;
         for (var k = 0; k < 4; k++) {
           let rk = max(rB + (f32(k) - 1.5) * 0.25 * spx, 0.0);
           if (rk >= rimB) {

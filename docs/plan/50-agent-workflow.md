@@ -114,6 +114,18 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50c-7d-3c. The back-look half of 50c-7d-3a has no line.** A plate with its own look
         (§16a, a landed `BackLook`) was measured once by hand (346 → 96 B a frame); an `eargc`
         line needs a `BackLook` landed on plate 1 inside the fold's refs. (S)
+        *Audit (2026-12-11 on `origin/main` `305d3d58`):* PR `#1460` already shipped the source
+        path (`PictureFold.rideLayer` in `src/lib/bayNumbers.ts` called from `PatchBay.fold` in
+        `src/lib/sceneMap.ts`, fed by `backLookRef.current.base(...)` in `src/engine/frame/fold.ts`),
+        while `scripts/eargc.mjs` (`25/25 checks passed`) covers only `50c-7d-1`, `50c-7d-3`, and
+        `50c-7d-3a` (`aim = 1`, `backLookRef` un-sent). A scratch `GCProfiler` check on `305d3d58`
+        with `BackLook` landed on plate 1 (`poster-1969` with `oilTension: 0.4`) measured `102 B` a
+        frame (`0` collections) with exact 600/600 `oilTension` and `turbulenceScale` parity on
+        both `patch.layer(1)` and `patch.global` (note: raw `poster-1969` in `src/presets.ts` omits
+        optional `oilTension`, so when testing a `BackLook` override vs `classic` both a look that
+        sets `oilTension` — or `oilTension` included on the test look — and `classic`'s `global`
+        must be checked). Blocked for Antigravity because adding a check line to `scripts/eargc.mjs`
+        belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **50c-7d-3b. Found along the way: eargc's fold line measured a cord that did nothing.**
       Its sounds carried an empty reading, so Classic's tonal-mids cord read no number and
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full

@@ -128,6 +128,46 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     no-cool-glass control's window in the wax's weight and tension is narrow. Shortcut in the
     meantime: a look's bottle-less oil is held at the looks' tuned tension (`fluid/core.ts`
     `oilSigma`).
+    *Measured on `origin/main` (`ac66a8bf`, Mac Metal; no source or check code changed):*
+    - Baseline on `main`: `npm run lavawax` `3/3`, `npm run sealed` `5/5`, `npm run lavacycle`
+      `5/7` (line 1 fails: plume 2 `0.71` at `40 s` beats plume 1 `0.69` at `19–20 s`, so
+      `peakOf` picks `40 s`; line 5 fails: `no cool glass` turns over in minute 2 with fall
+      `0.53` / rise `0.63`), `npm run lavaround` `4/5` (line 1 fails: disc oil drifts
+      `4373 → 4383`, worst `0.245%` vs `0.1%`).
+    - `19ak-25b` weight sweep on the `19ak-28d` `lavacycle` bars (`128²`, `120 s`, `σ = 0.0239 N/m`,
+      `SEALED_TENSION = 4`): `oilWeight = 0.45` passes (`LIT` `0.69@19s → 0.14`, min-2
+      `0.63/0.61`; `NOCOLD` `0.87@20s`, `0.72@40s`, min-2 `0.25/0.03`), `0.50` (`main`) fails
+      lines 1 & 5, `0.60` passes (`LIT` `0.68@20s → 0.13`, min-2 `0.56/0.58`; `NOCOLD`
+      `0.87@21s`, `0.64@40s`, min-2 `0.38/0.07`).
+    - Paraffin `σ` sweep at `oilWeight = 0.50`: `lavawax` (`128²`, `6 s`) passes across
+      `0.040–0.050 N/m` (`clear 92.0–92.1%`, `inBody 85.6–87.2%` vs `74.7–75.6%` off, `kept
+      28.5%` vs `99.2%`). On `lavacycle` (`SEALED_TENSION = 4`), `0.027 N/m` fails line 1
+      (`LIT 0.73@40s`, `NOCOLD 0.66@40s`, min-2 `0.47/0.20`), `0.045 N/m` fails lines 1 & 5
+      (`LIT 0.78@40s`, `NOCOLD 0.35@40s`, min-2 `0.72/0.72`), and `0.050 N/m` fails line 1
+      (`LIT 0.83@40s`, `NOCOLD 0.37@40s`, min-2 `0.33/0.10`); holding effective pull constant
+      (`σ = 0.045 N/m`, `SEALED_TENSION = 2.124` matching `0.0239 × 4`) passes `lavacycle`
+      (`LIT 0.69@19s → 0.13`, min-2 `0.60/0.57`; `NOCOLD 0.86@21s`, `0.74@40s`, min-2
+      `0.07/0.02`). On `lavaround` (`256²`, `120 s`), all tested `σ` fail line 1 (`worstDiscPct
+      0.227–0.246%`), and `meanRound` drops from `0.779` (`0.0239`, `4.8` bodies) to `0.688` at
+      `0.045 × 4` (below `0.72`, `2.8` bodies; `0.790` at `0.040`, `0.777` at `0.050`),
+      recovering to `0.733` when `capillary.ts:688` `thermoPull` is decoupled from
+      `A.a.x / OIL_TENSION_SIGMA` and `0.731` at `0.045 × 2.124` (`hazeEnd 37.6%` vs `43.8–45.8%`).
+    - *Blockers before code:* (1) `19ak-25b` is open and `main` is already red on `lavacycle` /
+      `lavaround`; (2) `0.045 N/m × SEALED_TENSION (4)` pushes explicit `mixForce` (`27f-9s` open)
+      to `7.5×` `0.0239` and `capillary.ts:688` scales upright `thermoPull` by `oilSigma /
+      OIL_TENSION_SIGMA`, needing an owner decision on `SEALED_TENSION` (or `27f-9s` first) and
+      real-GPU eyes on Lava Lamp; (3) routing paraffin `σ` only to Lava Lamp crosses exports in
+      `src/lib/oilLay.ts` (`layLavaLamp`), `src/sim/mixWait.ts` (`MixWait`), and
+      `src/gpu/solverTypes.ts` (`PlateSolver.addMix` adding `interfacial?`), and
+      `scripts/lavacycle.mjs`, `scripts/lavaround.mjs`, and `scripts/lavawax.mjs` call
+      `s.addMix(..., { oil: 1 })` directly (check updates belong to Claude Code).
+  - **38e-3b, open. Decouple upright `thermoPull` in `capillary.ts` from `oilSigma / OIL_TENSION_SIGMA`.**
+    When upright (`lamp > 0`), `src/gpu/wgsl/fluid/capillary.ts:688` derives `thermoPull` from
+    `A.a.x * (OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA) / SEALED_TENSION`, which inflates
+    thermal Marangoni drift by `oilSigma / OIL_TENSION_SIGMA` (`1.88×` at `0.045 N/m`) even
+    though `OIL_THERMAL_DSIGMA` (`6e-5 N/(m·K)`) is independent of `σ`. Pass or compute
+    `thermoPull` without scaling by `oilSigma` once `38e-3` gives bottle-less oil a `σ` other
+    than `OIL_TENSION_SIGMA`.
   - **38e-2d, open. The rim's Φ from the faces' own pull, and Film Hold's push on the step**
     (from 38e-2c). rimLaplace still integrates the cells' raw pull (`capillaryAt`), not the
     faces' P (κ at the middle, on the step), so a body at the rim is answered by a slightly
@@ -353,9 +393,21 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     across the pixel give the rim its sub-pixel edge. The wetting film on the glass keeps
     Iridescence's colour above a quarter, as before. `npm run bubbleoptics` (laws 7/7; lab),
     `bubblelook`, `bubbleround`, `airlens` restated on the law (see the PR's Check changes).
-    - **38h-18b. Oil's index at the bubble** (S, Medium). The meniscus is traced as water
-      (N_WATER_RGB); a bubble in an oil body bends by oil's 1.47. Read the liquid's index from
-      the species at the rim.
+    - ~~**38h-18b. Oil's index at the bubble**~~ *shipped 2026-12-11* (S, Medium). `bubbleIndexRgb(oil)`
+      (`src/lib/bubbleOptics.ts`) and `bubbleIndex` (`src/gpu/wgsl/bubbleOptics.ts`) mix
+      `N_WATER_RGB` and `N_OIL_RGB` (`CAUCHY_WATER` / `CAUCHY_OIL`, 1.4670 / 1.4720 / 1.4763
+      at 656 / 546 / 486 nm, 1.4697 at 589 nm) by `viewAt(liqAt).oil` (`bubblesDrops.ts`).
+      `npm run bubbleoptics` (18/18 ok): wholly in water byte-identical (0 diff); wholly in
+      oil 10.34% wider dark ring (predicts 10.34%, water-only ctrl 0.00%) and 67.0% lower
+      s=0.25 pupil light (predicts 67.8%); CPU/WGSL within 0.09 levels (water) and 0.65 (oil,
+      ctrl 74.6). Remaining: miscible `species` pours (`38h-18g`); `bubbleround` line 5 reads
+      9.6 on both shader and control (bar ≤ 8) at f=0.93 where oil's `sinOut=1` step meets
+      its double-blurred `round` reference.
+    - **38h-18g. Miscible poured species' index at the bubble** (S, Low). Found doing 38h-18b:
+      `display` already binds WebGPU's 16-texture limit and does not bind `speciesSrc`, so
+      miscible pours (glycerine, syrup) still refract as water while oil bodies (`view0.oil`)
+      bend at 1.47. Pack or pass the species index into the display (or into `airGeo` /
+      `oilDyeBuf`) and mix `N_WATER_RGB` toward it by `poured` share.
     - **38h-18c. GUIDE_GAPS traced** (M, Low). How far guided light runs before it leaves the
       layer is a chosen three gaps; trace it from the dye's absorbance and the glass faces.
     - **38h-18d. Dye fronts ring-lit at Dark Field 0** (S–M, Medium). On the black ground the

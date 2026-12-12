@@ -17,7 +17,7 @@
  * colour. Each channel at water's own index there, so the band's inner edge
  * keeps the faint colour a real one has (blue bent most).
  */
-import { AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, N_WATER_RGB } from '../../lib/bubbleOptics';
+import { AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, N_OIL_RGB, N_WATER_RGB } from '../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
 import { DARK_EXPOSURE } from './plateDarkField';
 
@@ -38,9 +38,15 @@ fn airHalfGap(uv: vec2f) -> f32 {
   return 0.5 * ${f(DISH_GAP_FIELD_UV)} * select(${f(DISH_REST_GAP)}, g, g > 0.001);
 }
 const N_WATER_RGB: vec3f = vec3f(${N_WATER_RGB.map(f).join(', ')});
+const N_OIL_RGB: vec3f = vec3f(${N_OIL_RGB.map(f).join(', ')});
 const GUIDE_GAPS: f32 = ${f(GUIDE_GAPS)};
 /** How much of the dark-field ring a pocket's wall catches on the dye-as-light ground (see bubbleLight). */
 const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
+/** Oil share (0..1) at the current bubble's rim, read from view0 before calling bubbleLight (PLAN 38h-18b). */
+var<private> bubbleOil: f32 = 0.0;
+fn bubbleIndex(oil: f32) -> vec3f {
+  return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
+}
 /*
   The light the lens takes from a point of a pocket's meniscus.
   s: the sine of the meniscus's tilt there (dropBand: 0 on the flat middle,
@@ -54,7 +60,7 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   let ci = sqrt(max(0.0, 1.0 - ss * ss));
   // The liquid's share of the gap on this line: the corners of a pancake's wall, the gap round a ball.
   let share = clamp(1.0 - min(ball, 1.0) * ci, 0.0, 1.0);
-  let n = N_WATER_RGB;
+  let n = bubbleIndex(bubbleOil);
   let st = n * ss;
   let refr = st < vec3f(1.0);
   // Fresnel, unpolarised, liquid to air; 1 past the critical angle.

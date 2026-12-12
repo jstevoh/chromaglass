@@ -652,6 +652,11 @@ The physics, in the order to build (each its own thread and PR):
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
     (the beads at the gap's scale, the bodies the stir could not stretch). What a ribbon
     thinned to the gap does next is 47k's; what dissolves under three cells is 28k-3's.
+    *2026-12-11:* #1451's `npm run stircount` got CHANGES. Its span line reads the smallest
+    labelled region, which is always the 6-cell speck floor (radius 1.38), so "span ≥ 10" is only
+    "the largest drop is over 13.8 cells and one speck survived". It should count drops from
+    about half the gap (radius 2.5). No zero-tension control runs in the script either, and
+    zero tension reads the same exponent (−0.352 against −0.351).
 - **47z-3. Drops that touch and wait.** A crowd stays a crowd because the water film between
   two drops must drain before they merge, a time that grows with the drop's size and the
   viscosity; Film Hold holds a film until pressed, which is the threshold without the timing.
