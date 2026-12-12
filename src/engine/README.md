@@ -75,7 +75,8 @@ Changing a piece is a later PR, never the same one.
 | The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
 | The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
 | The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
-| The rest of the frame, by stage | `renderFrame` (about 750 lines left): after the steps, the look and the readbacks the loop folds in, the macro camera, what the frame is, and its hand-off to the draw | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The housekeeping and the plates' turning | after the steps and the fields' readback: whether each plate has dye left and the lead plate's emergency drop, then each live plate's turning (the look's motor on its flywheel, Spin Wander, the music's push, the turntable, the liquid following the dish, the angle and view handed to the solver) (286 lines) | `frame/house.ts` | moved (50c-7d-7): `makeHouse(refs)`, made once per effect run beside the room; the frame calls `houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time)` and takes back `isDarkBlend`, which what the frame is reads |
+| The rest of the frame, by stage | `renderFrame` (about 470 lines left): the macro camera and its film exposure, what the frame is, and its hand-off to the draw | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -259,6 +260,16 @@ until it is measured) the same engine runs on the page and each message is a cal
   hands laid once per reading (a drop on arriving, a press standing still, a puff on the
   move), then a playing Video Pour's frame laid on the lead plate. Returns `roomDrive`,
   `roomReading`, `filmDrive`, `filmReading` in one object it refills each frame. 9 KB.
+- `frame/house.ts`: `makeHouse(refs)` (`HouseRefs`, the steps', clocks', debug report's and
+  pointer's ref shapes picked, plus the canvas, the turntable's angles and Auto Spin motors
+  and the one spin scratch) returns `(rendering, currentSettings, patch, currentAudioData,
+  realDt, time) => boolean`: after the steps and the fields' readback, before the macro
+  camera. Whether each plate has dye left (the lead plate gets a drop of the harmony every
+  five seconds when empty outside a drain), then each live plate's turning: the look's
+  motor relaxed into on a flywheel dragged by its bed, Spin Wander on its own wall clock,
+  the music's push, the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
+  liquid following the whole dish, and the angle, spins and view half sizes handed to the
+  solver. Returns `isDarkBlend`. 20 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made
