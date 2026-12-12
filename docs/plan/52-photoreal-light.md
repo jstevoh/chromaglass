@@ -118,6 +118,50 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   and 6.1 levels along the dial and the body of every look is 99.98% the same or more. Open:
   the lab's order did not carry to the app, where of six looks filmed only Milk Marble and
   Cyberpunk clipped; why, and the same measure taken in the app for every look.
+  - **52-2d audit (2026-12-12 on `origin/main` `9898d7b6`, no source or check code changed):**
+    1. *Why the lab's order (`npm run lightlooks`) did not carry to the app:*
+       - *Different metrics (`past` at Light 1 vs. `clipped` at Light 0) and uncapped
+         `gradeOut`:* `scripts/lightlooks.mjs:112` ranks looks by `past` (`max > lampLevel + 2`
+         at Physical `lightModel: 1`, `lampLevel = 224`), whereas the six films and
+         `LOOKS_AB=lightModel npm run looks` (`scripts/looks.mjs:99`) read `clipped`
+         (`max >= 254` at Classic `lightModel: 0`). In `src/gpu/wgsl/plate/display.ts:60` and
+         `src/gpu/wgsl/physicalLight.ts:324,346-349`, `gradeOut` runs `saturate3`
+         (`src/gpu/wgsl/plate/shared.ts:222-249`) with `top = 1.0` on Classic and
+         `top = GRADE_TOP` (`64.0`) on Physical. On Classic, `saturate3` eases saturation down
+         before any channel reaches `1.0`, while on Physical it pushes bright tinted lamp
+         washes (`saturationBoost` 1.5–1.6 in `chemical-clock`, `mushy-mushy`, `poster-1969`,
+         `soapy-mess`, `acid-trip`, `comet`, `stardust-collapse`) past `1.0` (e.g. for
+         `[0.95, 0.72, 0.55]` at `s = 1.5`, Classic reads `[252, 170, 110]` — `0%` clipped —
+         while Light 1 reads `[227, 152, 96]` > `226`, `past > 0`). Conversely, bare-lamp
+         white `[1, 1, 1]` (`milk-marble` 63.86%, `roy` paper 37.58%) hits `>= 254` at Classic
+         with `0%` past the lamp.
+       - *Omitted `chain` (film stock and camera) in `scripts/lightlooks.mjs`:*
+         `lightlooks.mjs:93,109` calls `lab.render` without `{ chain: true }`
+         (`scripts/lab-entry.ts:1125-1126,1182`), skipping `WebGPUPostChain` (`stock`) and
+         `WebGPUCamera`. On #1 `home-movie` (`lampGround: 1`, `lampWarmth: 3`, `stock: 0.85`,
+         `stockType: 3`), `lampTint(3)` (`src/lib/lampKelvin.ts:114-129`, `display.ts:45`)
+         gives `[1.363, 0.848, 0.377]`: without `stock`, Classic clamps bare lamp to
+         `[255, 205, 49]` (`cut 85.5%`) and Light 1 puts red at `244` (`#1` `past`); in the
+         app, Super 8 `stock` (`shoulder: 0.70`, `stockGate: 0.5`, `src/gpu/wgsl/post.ts:215-243,270-320`)
+         rolls `1.363` down below `1.0` (`[221, 193, 25]` at Light 0 -> `0.00%` clipped in
+         `52-2a`).
+       - *Omitted back layer (`backPlate`), synthetic 9-disc `0.18 s` lay, and `keepPlate` /
+         `bubbles`:* `lightlooks.mjs:78-91` lays 9 random dye discs for `60 * 0.003 = 0.18 s`
+         instead of `seedPreset` + `11s/14s` settling (`scripts/looks.mjs:34-35,178`), never
+         passes `backPlate: true` for `layerCount: 2` looks (`cyberpunk` `lighter`,
+         `acid-trip` `exclusion`, `comet` `screen`, `stardust-collapse` `lighter`,
+         `mushy-mushy` `multiply`, `home-movie` `screen` — where `cyberpunk`'s `4.05%`
+         clipping comes from its two `lighter` layers crossing, `src/presetsLight.ts:45-48`),
+         and omits `keepPlate` (`glint` flakes) and `bubbles`.
+    2. *App-wide measurement status & check ownership:* `52-2a` (#1140) already added
+       `clipped` (`max >= 254`) to `LOOKS_AB=lightModel npm run looks` (`scripts/looks.mjs:99,256`)
+       and measured all 47 looks then in the app on the Mac GPU (`src/presetsLight.ts:23-66`).
+       Still owed (Claude Code check ownership; plus Mac GPU queue currently held by active
+       `deploy` shards on `owner-mac`): extending `scripts/looks.mjs` (or an app-side
+       `past`/`mean`/`body` sweep on a paused frame across all 48 looks) to read `past`
+       (`> lampLevel + 2` at Light 1) and `mean` alongside `clipped`, and deciding whether
+       `scripts/lightlooks.mjs` should run with `{ chain: true, backPlate }` or stay a
+       single-plate diagnostic.
 - **52-3a. The real headroom from the native app**: the Swift app (`mac/`) reads
   `NSScreen.maximumExtendedDynamicRangeColorComponentValue` (it moves with the brightness
   slider) and hands it to the page as `ScreenProbe.reported`, so the top is the screen's and
