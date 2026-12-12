@@ -126,7 +126,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
-- `messages.ts` (50d-3, the owner's OK 2026-12-12, no callers until 13-native-6b-1 and 50d-5): `EngineIn`,
+- `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
+  `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from

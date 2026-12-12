@@ -21,9 +21,11 @@
 import './lab-entry';
 import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { setShowSeed } from '../src/lib/rng';
-import { stirOf } from '../src/lib/stir';
 import type { VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
+import { stepOver } from './dawnplate-engine';
+// The engine's messages the helper serves (PLAN 13-native-6b-1), for scripts/dawnplate-host.mjs.
+export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnplate-engine';
 
 /* The lab's API as lab-entry puts it on the global (window.lab in a page). */
 type LabApi = {
@@ -71,23 +73,22 @@ function classicLay(N: number, seed: number) {
 
 export type PlateRun = { settings: VisualizerSettings; over: Partial<GpuStepParams>; device: GPUDevice; N: number };
 
-/** Lays Classic on an N² solver and answers what each frame steps and draws with. */
-export async function openClassic(N = 512, seed = 5): Promise<PlateRun> {
+/*
+ * Lays Classic's dish on an N² solver and answers what each frame steps and
+ * draws with: the look's own settings, or those the page opened the helper
+ * with (`open`, PLAN 13-native-6b-1), which the dish is laid the same under.
+ */
+export async function openClassic(N = 512, seed = 5, settings?: VisualizerSettings): Promise<PlateRun> {
   const L = lab();
   await L.create(N, N);
-  const s = L.look('classic').settings;
+  const s = settings ?? L.look('classic').settings;
   const lay = classicLay(N, seed);
   const sv = L.solver();
   for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
   L.addDye(lay.water); L.addOilDye(lay.oil);
   L.flush();
-  // The look's own liquid, as classicdish steps it: Thin Gap, its carry, its oil and its stir.
-  const over: Partial<GpuStepParams> = {
-    thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
-    oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate,
-    turbScale: stirOf(s.turbulenceScale ?? 0), turbDetail: Math.max(1, Math.min(4, Math.round(s.turbulenceDetail ?? 3))),
-  } as Partial<GpuStepParams>;
-  return { settings: s, over, device: sv.device, N };
+  // The look's own liquid, as classicdish steps it (dawnplate-engine.ts's stepOver, which a settings patch reruns).
+  return { settings: s, over: stepOver(s), device: sv.device, N };
 }
 
 /*
