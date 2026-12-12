@@ -144,6 +144,7 @@
  */
 
 import { isGlobalAmbientMode } from './ambient.ts';
+import { stepsAsked } from './pinnedSteps.ts';
 
 export type DrawSource = 'frame' | 'ask';
 export type DrawPace = 'faster' | 'wall';
@@ -456,12 +457,14 @@ export function holdEveryRefresh(who: string, on: boolean): void {
  * The show's gate (`LiquidVisualizer`): paced to the wall (14b-120), each
  * image drawn once on a 120/240 Hz screen at the governor's step rate
  * (`stepRate`, PLAN 47p-7c-2w), unless the page asked `?draws=every`. Read
- * once, here, so the visualizer stays as large as it was (scripts/sizes.json).
+ * once, here, so the visualizer stays as large as it was (scripts/sizes.json);
+ * `search` is the page's address, given by the checks.
  */
-export function imageGate(governor: { current: { stepRate: number } | null }): DrawGate {
+export function imageGate(governor: { current: { stepRate: number } | null }, search: string = globalThis.location?.search ?? ''): DrawGate {
   const gate = new DrawGate('wall');
-  let every = false;
-  try { every = new URLSearchParams(globalThis.location?.search ?? '').get('draws') === 'every'; } catch { /* no page */ }
-  if (!every) gate.stepRate = () => governor.current?.stepRate;
+  if (new URLSearchParams(search).get('draws') === 'every') return gate;
+  // The rate the solver steps at: `?steps=` first, as the frame loop reads it (sim/stepping.ts `PINNED_STEP_RATE`), then the governor's.
+  const pinned = stepsAsked(search);
+  gate.stepRate = () => pinned ?? governor.current?.stepRate;
   return gate;
 }

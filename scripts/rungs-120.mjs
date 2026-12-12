@@ -97,6 +97,7 @@
 
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
+import { imageGate } from '../src/lib/drawGate';
 
 /** One refresh's worth of milliseconds at a 60 Hz display, the zone a GPU's scatter misses a refresh in (see above). */
 const MISS_ZONE_MS = 16.7 - 13;
@@ -127,9 +128,8 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     return stamps[i];
   };
   const g = new QualityGovernor(ladder, start, 0);
-  const gate = new DrawGate();
-  // `images`: the gate the app builds (imageGate, 47p-7c-2w), told the governor's step rate.
-  if (images) gate.stepRate = () => g.stepRate;
+  // `images`: the gate the app builds (imageGate, 47p-7c-2w), on the governor.
+  const gate = images ? imageGate({ current: g }, '') : new DrawGate();
   const clock = new StepClock();
   let k = 0, lastDrawn = -Infinity, lastImage = -Infinity, lastImageRate = 0;
   let skipped = 0, uneven = 0, holds = 0;

@@ -22,13 +22,17 @@
  *
  * The lines, each the feature and not a moment of it:
  *
- *   1. The gate's arithmetic, two seconds of stamps per screen: sixty draws
- *      a second on 120, 120.5 and 240 Hz at sixty steps, every one two (or
- *      four) refreshes after the last; every refresh at 120 steps; every
- *      refresh on 60, 90, 144 and 165 Hz, where a 60 Hz ceiling would drop
- *      images (90 Hz: 45 draws for 60 steps) or draw some twice; and every
- *      refresh everywhere for a gate nobody told the step rate (the wall's
- *      checks build their gates so), which is main's gate.
+ *   1. The gate the app builds (`imageGate`), two seconds of stamps per
+ *      screen: it judges 120, 120.5 and 240 Hz screens as image screens and
+ *      60, 90, 144 and 165 Hz not; at sixty steps it draws sixty a second on
+ *      the first, every one two (or four) refreshes after the last, and every
+ *      refresh on the others, where a 60 Hz ceiling would drop images (90
+ *      Hz: 45 draws for 60 steps) or draw some twice; every refresh at 120
+ *      steps, with the page pinned at `?steps=120` while the governor sits
+ *      at sixty, while a take records (`holdEveryRefresh`), and with
+ *      `?draws=every`; and sixty again once the take ends. A gate built
+ *      without a step rate (main's, and the wall's checks') draws every
+ *      refresh everywhere.
  *   2. The owner's Retina ladder on the 120.5 Hz screen, replayed with the
  *      Mac's own costs for Lava Lamp and Chemical Clock (47p-7c-2n, 12-07:
  *      a 768² step 5.7 and 3.5 ms, a one-pixel drawing 1.3 and 1.2, the
@@ -36,62 +40,86 @@
  *      refresh, as main draws, both end at one pixel, as the Mac found them;
  *      drawn once an image, both end at two pixels, and the Clock at 768²,
  *      with no step skipped and every image held one step's time after the
- *      opening. The drawing's cost by pixels is a model and named as one;
+ *      opening, at two stamp scatters (0 and ±0.05 ms, rungs-120.mjs says
+ *      why). Main's way from the opening rung spends what it has on 120
+ *      steps a second, the same picture moving more often, and never the
+ *      pixels. Once an image is also run from 768² at two pixels (a climbed
+ *      or remembered top) and holds it. Main's way from there is printed and
+ *      not judged: the replay holds the loop for a frame's cost and has no
+ *      GPU queue, so a plate overloaded at 120 Hz simply runs at 60 in it,
+ *      where on the Mac its GPU falls behind and the lag takes it down
+ *      (47p-7c-2n); that is the Mac's to show (`npm run toprung`). The drawing's cost by pixels is a model and named as one;
  *      the Mac's answer is `npm run toprung` (scripts/toprung.mjs), both
  *      ways on the same machine.
- *   3. And at 60 Hz the gate changes nothing: every 46e machine (Poster,
- *      the light plate, Classic, feather) makes the same moves, to the
- *      second, with the step rate told or not.
+ *   3. And at 60 Hz the gate changes nothing: it does not judge the screen
+ *      an image screen, and every 46e machine (Poster, the light plate,
+ *      Classic, feather) makes the same moves, to the second, through the
+ *      app's gate and main's.
  */
 import { replayAt } from './rungs-120.mjs';
+import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
 
 /** Stamps of `seconds` of a `hz` screen, rounded to 0.1 ms as Chrome's are. */
 const stampsOf = (hz, seconds) => Array.from({ length: Math.floor(seconds * hz) }, (_, i) => Math.round((i * 1000) / hz * 10) / 10);
+/** The opening: the gate has no refresh to judge until its eight gaps. */
+const OPENING_MS = 200;
 
 export function linesImages({ check, ladderAt, QualityGovernor, DrawGate }) {
   const seen = (r) => `${r.grid}²@${r.dpr}`;
 
   // ── 1. The gate ──
-  const drawsAt = (hz, rate) => {
-    const gate = new DrawGate();
-    if (rate !== null) gate.stepRate = () => rate;
+  // `rate` the governor's step rate (null: a gate built without one, main's); `search` the page's address; `hold` a take recording through the middle second.
+  const drawsAt = (hz, rate, { search = '', hold = false } = {}) => {
+    const gate = rate === null ? new DrawGate('wall') : imageGate({ current: { stepRate: rate } }, search);
     const drawn = [];
-    for (const t of stampsOf(hz, 2)) if (gate.offer('frame', t)) drawn.push(t);
-    // After the gate has its eight gaps (the first eight refreshes are drawn whatever the screen).
-    const after = drawn.filter((t) => t > 200);
-    const gaps = after.slice(1).map((t, i) => t - after[i]);
-    return { perS: drawn.length / 2, gaps: [...new Set(gaps.map((g) => Math.round(g)))] };
+    const stamps = stampsOf(hz, 3);
+    for (const t of stamps) {
+      if (hold) holdEveryRefresh('recording', t >= 1000 && t < 2000);
+      if (gate.offer('frame', t)) drawn.push(t);
+    }
+    holdEveryRefresh('recording', false);
+    const inWindow = (a, b) => drawn.filter((t) => t >= a && t < b);
+    const gaps = (ts) => [...new Set(ts.slice(1).map((t, i) => Math.round(t - ts[i])))];
+    const w = inWindow(OPENING_MS, 1000);
+    return { screen: gate.imageScreen(), perS: w.length / ((1000 - OPENING_MS) / 1000), gaps: gaps(w), held: inWindow(1000, 2000).length, after: inWindow(2000, 3000).length };
   };
   const screens = [60, 90, 120, 120.5, 144, 165, 240];
+  const images = new Set([120, 120.5, 240]);
   const at60 = Object.fromEntries(screens.map((hz) => [hz, drawsAt(hz, 60)]));
-  const at120 = drawsAt(120, 120);
-  const told = Object.fromEntries(screens.map((hz) => [hz, drawsAt(hz, null)]));
-  const near = (x, want) => Math.abs(x - want) <= 4;   // the opening's eight refreshes, drawn every one
+  const main = Object.fromEntries(screens.map((hz) => [hz, drawsAt(hz, null)]));
+  const at120 = drawsAt(120.5, 120);
+  const pinned = drawsAt(120.5, 60, { search: '?steps=120' });
+  const pinned60 = drawsAt(120.5, 60, { search: '?steps=60' });
+  const every = drawsAt(120.5, 60, { search: '?draws=every' });
+  const take = drawsAt(120.5, 60, { hold: true });
+  const near = (x, want) => Math.abs(x - want) <= 2;
   const even = (r, refreshes, hz) => r.gaps.length === 1 && Math.abs(r.gaps[0] - (refreshes * 1000) / hz) <= 1;
-  check('47p-7c-2w: at sixty steps the draw gate draws each image once on a 120, 120.5 and 240 Hz screen (sixty draws a second, evenly), every refresh at 120 steps, and every refresh on 60, 90, 144 and 165 Hz or when not told the step rate',
-    near(at60[120].perS, 60) && even(at60[120], 2, 120) && near(at60[120.5].perS, 60.25) && even(at60[120.5], 2, 120.5)
+  check('47p-7c-2w: the app\'s draw gate judges 120, 120.5 and 240 Hz image screens and draws each image once there at sixty steps (sixty a second, evenly); every refresh on 60, 90, 144 and 165 Hz, at 120 steps, pinned at ?steps=120, while a take records (sixty again after it), with ?draws=every, and for a gate built without a step rate',
+    screens.every((hz) => at60[hz].screen === images.has(hz))
+      && near(at60[120].perS, 60) && even(at60[120], 2, 120) && near(at60[120.5].perS, 60.25) && even(at60[120.5], 2, 120.5)
       && near(at60[240].perS, 60) && even(at60[240], 4, 240)
-      && near(at120.perS, 120)
       && [60, 90, 144, 165].every((hz) => near(at60[hz].perS, hz))
-      && screens.every((hz) => near(told[hz].perS, hz)),
-    `sixty steps: ${screens.map((hz) => `${hz} Hz ${at60[hz].perS}/s (gaps ${at60[hz].gaps.join('/')} ms)`).join(', ')}; 120 steps on 120 Hz ${at120.perS}/s; untold: ${screens.map((hz) => `${hz} Hz ${told[hz].perS}/s`).join(', ')}`);
+      && near(at120.perS, 120.5) && near(pinned.perS, 120.5) && near(pinned60.perS, 60.25) && near(every.perS, 120.5)
+      && near(take.held, 120.5) && near(take.after, 60.25) && near(take.perS, 60.25)
+      && screens.every((hz) => near(main[hz].perS, hz)),
+    `sixty steps: ${screens.map((hz) => `${hz} Hz ${at60[hz].screen ? 'image screen' : 'not'} ${at60[hz].perS.toFixed(1)}/s (gaps ${at60[hz].gaps.join('/')} ms)`).join(', ')}; on 120.5 Hz: 120 steps ${at120.perS.toFixed(1)}/s, ?steps=120 ${pinned.perS.toFixed(1)}/s, ?steps=60 ${pinned60.perS.toFixed(1)}/s, ?draws=every ${every.perS.toFixed(1)}/s, a take ${take.perS.toFixed(1)} → ${take.held} → ${take.after}/s; main's gate: ${screens.map((hz) => `${hz} Hz ${main[hz].perS.toFixed(1)}/s`).join(', ')}`);
 
   // ── 2. The owner's Retina screen ──
   const { rungs: retina, start } = ladderAt('local', 'strong', 2);
+  const top = retina.findIndex((r) => r.grid === 768 && r.dpr === 2);
   const onMac = (step768, draw1x) => (rung) => ({ draw: draw1x * rung.dpr ** 2, step: step768 * (rung.grid / 768) ** 2 });
   const looks = [{ name: 'Lava Lamp', machine: onMac(5.7, 1.3) }, { name: 'Chemical Clock', machine: onMac(3.5, 1.2) }];
-  const run = (machine, images, seed) => replayAt({ QualityGovernor, DrawGate, ladder: retina, start, machine, hz: 120.5, seconds: 120, seed, images });
-  const runs = looks.flatMap((l) => [1, 2].map((seed) => ({ ...l, seed, every: run(l.machine, false, seed), once: run(l.machine, true, seed) })));
-  const text = (r) => `${seen(r.g.rung)} ${r.g.stepRate}/s, ${r.moves.length} moves, ${r.skipped} skipped, ${r.uneven}/${r.holds} uneven, ${Math.round(r.drawn / 120)} draws/s`;
-  check('47p-7c-2w: on the owner\'s 120 Hz Retina screen, with the Mac\'s costs, Lava Lamp and Chemical Clock drawn every refresh end at one pixel; drawn once an image both end at two pixels, the Clock at 768², with no step skipped and every image held one step',
-    retina[0].grid === 768 && retina[0].dpr === 2
-      && runs.every((r) => r.every.g.rung.dpr === 1)
-      && runs.every((r) => r.once.g.rung.dpr === 2 && r.once.skipped === 0 && r.once.uneven === 0)
+  const run = (machine, from, images, jitter) => replayAt({ QualityGovernor, DrawGate, ladder: retina, start: from, machine, hz: 120.5, seconds: 120, jitter, images });
+  const runs = looks.flatMap((l) => [start, top].flatMap((from) => [0, 0.05].map((jitter) => ({ ...l, from, jitter, every: run(l.machine, from, false, jitter), once: run(l.machine, from, true, jitter) }))));
+  const text = (r) => `${seen(r.g.rung)} ${r.g.stepRate}/s, ${r.skipped} skipped, ${r.uneven}/${r.holds} uneven, ${Math.round(r.drawn / 120)} draws/s`;
+  check('47p-7c-2w: on the owner\'s 120 Hz Retina screen, with the Mac\'s costs, Lava Lamp and Chemical Clock drawn every refresh end at one pixel and 120 steps; drawn once an image, from the opening rung or from 768² at two, both end at two pixels, the Clock at 768², sixty draws a second, no step skipped and every image held one step',
+    top === 0 && start !== top
+      && runs.filter((r) => r.from === start).every((r) => r.every.g.rung.dpr === 1 && r.every.g.stepRate === 120)
+      && runs.every((r) => r.once.g.rung.dpr === 2 && r.once.g.stepRate === 60 && r.once.skipped === 0 && r.once.uneven === 0 && Math.abs(r.once.drawn / 120 - 60) <= 1)
       && runs.filter((r) => r.name === 'Chemical Clock').every((r) => r.once.g.rung.grid === 768),
-    `ladder ${retina.map(seen).join(' ')} from ${seen(retina[start])}; ${runs.map((r) => `${r.name} seed ${r.seed}: every ${text(r.every)} | once ${text(r.once)}`).join('; ')}`);
+    `ladder ${retina.map(seen).join(' ')}, opens ${seen(retina[start])}; ${runs.map((r) => `${r.name} from ${seen(retina[r.from])} ±${r.jitter}: every ${text(r.every)} | once ${text(r.once)}`).join('; ')}`);
 
   // ── 3. At 60 Hz nothing changes ──
-  const { rungs: ladder, start: start60 } = ladderAt('local', 'strong', 2);
   const poster = (rung, rate) => ({ draw: 4.0 * rung.dpr ** 2, step: rung.grid === 768 ? 25.1 : rung.grid === 512 ? (rate === 60 ? 9.8 : 8.2) : 8.2 * (rung.grid / 512) ** 2, share: 1 / 8 });
   const machines = [
     { name: 'Poster', machine: poster },
@@ -99,9 +127,9 @@ export function linesImages({ check, ladderAt, QualityGovernor, DrawGate }) {
     { name: 'Classic', machine: (rung) => ({ draw: 5.8 * rung.dpr ** 2, step: 7.1 * (rung.grid / 512) ** 2 }) },
     { name: 'feather', machine: (rung) => ({ draw: 0.6 * rung.dpr ** 2, step: 0.8 * (rung.grid / 512) ** 2 }) },
   ];
-  const moveText = (r) => r.moves.map((m) => `${m.at.toFixed(1)}s ${seen(ladder[m.index])} ${m.stepRate}/s`).join(' → ') || 'no moves';
-  const pairs = machines.map((m) => ({ ...m, a: replayAt({ QualityGovernor, DrawGate, ladder, start: start60, machine: m.machine, hz: 60, seconds: 120 }), b: replayAt({ QualityGovernor, DrawGate, ladder, start: start60, machine: m.machine, hz: 60, seconds: 120, images: true }) }));
-  check('47p-7c-2w: at 60 Hz the gate told the step rate changes nothing: every machine makes the same moves at the same times and draws the same frames',
-    pairs.every((p) => moveText(p.a) === moveText(p.b) && p.a.drawn === p.b.drawn),
-    pairs.map((p) => `${p.name}: ${moveText(p.b)}, ${p.b.drawn} draws${moveText(p.a) === moveText(p.b) && p.a.drawn === p.b.drawn ? '' : ` (untold: ${moveText(p.a)}, ${p.a.drawn})`}`).join('; '));
+  const moveText = (r) => r.moves.map((m) => `${m.at.toFixed(1)}s ${seen(retina[m.index])} ${m.stepRate}/s`).join(' → ') || 'no moves';
+  const pairs = machines.map((m) => ({ ...m, a: replayAt({ QualityGovernor, DrawGate, ladder: retina, start, machine: m.machine, hz: 60, seconds: 120 }), b: replayAt({ QualityGovernor, DrawGate, ladder: retina, start, machine: m.machine, hz: 60, seconds: 120, images: true }) }));
+  check('47p-7c-2w: at 60 Hz the app\'s gate is not an image screen and changes nothing: every machine makes the same moves at the same times and draws the same frames as through main\'s',
+    !at60[60].screen && pairs.every((p) => moveText(p.a) === moveText(p.b) && p.a.drawn === p.b.drawn),
+    pairs.map((p) => `${p.name}: ${moveText(p.b)}, ${p.b.drawn} draws${moveText(p.a) === moveText(p.b) && p.a.drawn === p.b.drawn ? '' : ` (main's: ${moveText(p.a)}, ${p.a.drawn})`}`).join('; '));
 }
