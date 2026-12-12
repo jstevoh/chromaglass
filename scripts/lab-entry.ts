@@ -441,7 +441,12 @@ const api = {
     stepped without it, and a press held step after step then had its gap
     sprung twice a step, a local opening the app never has.
   */
-  async step(n: number, over: Partial<GpuStepParams> = {}, flushed = false) {
+  /*
+    `wait` false returns once the steps are submitted, not finished: the Mac
+    app's Dawn helper (PLAN 13-native-6a-2) encodes the next frame while the
+    GPU still runs this one, and the queue keeps them in order.
+  */
+  async step(n: number, over: Partial<GpuStepParams> = {}, flushed = false, wait = true) {
     const l = lab!;
     // The app builds Thin Gap's pipelines before its first step (every look
     // opens on a thin gap); the lab builds them here, so it measures the
@@ -485,7 +490,7 @@ const api = {
       l.magnets = magnetsOnPlate(p);
       l.cellClock = advanceCellClock(l.cellClock, stepDisplacement(p.dt, p.advection, l.N));
     }
-    await l.solver['device'].queue.onSubmittedWorkDone();
+    if (wait) await l.solver['device'].queue.onSubmittedWorkDone();
   },
   addPhase(x: number, y: number, r: number, a: number) { lab!.solver.addPhase(x, y, r, a); },
   /**

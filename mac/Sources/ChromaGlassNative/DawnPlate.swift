@@ -11,7 +11,7 @@ import QuartzCore
 ///
 /// Only a debug build run from the repository opens it, and only when asked:
 ///
-///     ChromaGlassNative --dawn-plate <results.json> [--seconds 20] [--grid 512] [--size 1024] [--steps 1]
+///     ChromaGlassNative --dawn-plate <results.json> [--seconds 20] [--grid 512] [--size 1024] [--steps 1] [--in-flight 2]
 ///
 /// `node scripts/dawnplate.mjs --app` builds what it needs and launches it. It opens one
 /// window, plays Classic for the seconds asked, writes what it measured and quits; the
@@ -19,12 +19,25 @@ import QuartzCore
 /// plate's. Nothing here is a performer's yet: 13-native-6 puts it behind View → Plate
 /// Drawn by Metal once the engine's own frame loop has a second host (13-native-6b).
 ///
-/// Who may touch a surface when. There are three; the app asks the helper to draw into
-/// one only when the wall no longer lists that surface's last frame as `busy`, and the
-/// helper answers only after the GPU finished the frame, so no surface is written while
-/// it is read and nothing crosses between the processes but a surface's number. A frame
-/// is asked for on the display's own refresh, one at a time, so the plate runs at the
-/// screen's rate or below it, as the page's plate does.
+/// Who may touch a surface when. The app asks the helper to draw into a surface only
+/// when the wall no longer lists that surface's last frame as `busy` and no frame asked
+/// of the helper is still on its way into it, and the helper answers only after the GPU
+/// finished the frame, so no surface is written while it is read and nothing crosses
+/// between the processes but a surface's number. A frame is asked for on the display's
+/// own refresh, so the plate runs at the screen's rate or below it, as the page's plate
+/// does.
+///
+/// How many frames are asked for at once (PLAN 13-native-6a-2). The first version asked
+/// for one and waited to hear it drawn before asking again. On the MacBook Pro's 120 Hz
+/// screen that round trip (11.7 ms at 512², from asking to the GPU finishing) was longer
+/// than a refresh (8.3), so every other refresh went by with nothing new and the plate
+/// ran at 60 whatever the GPU could do. Now up to `inFlight` frames are asked for (two
+/// by default, as a browser keeps its own canvas): the helper encodes the next while the
+/// GPU runs this one, and the round trip overlaps a frame instead of adding to it. The
+/// cost is up to a frame more between a hand and the light it moves, which is what the
+/// page's own compositor already spends; `--in-flight 1` is the first version, the
+/// control the measurement compares against. Two in flight, one pending at the wall and
+/// one or two on its GPU need five surfaces, so five are made: a 1024² surface is 4 MB.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -33,6 +46,8 @@ final class DawnPlate: NSObject {
         var grid = 512
         var size = 1024
         var steps = 1
+        /// Frames asked of the helper at once (see above); 1 is the first version.
+        var inFlight = 2
         /// A PNG of the last frame the wall presented, read from its IOSurface (`--png`).
         var png: URL?
     }
@@ -51,6 +66,7 @@ final class DawnPlate: NSObject {
         if let v = number("--grid") { o.grid = Int(v) }
         if let v = number("--size") { o.size = Int(v) }
         if let v = number("--steps") { o.steps = Int(v) }
+        if let v = number("--in-flight") { o.inFlight = max(1, min(3, Int(v))) }
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
         return o
         #else
@@ -70,12 +86,14 @@ final class DawnPlate: NSObject {
     private let fromChild = Pipe()
     private var pending = Data()
     private var link: CADisplayLink?
-    private var asked: (surface: Int, at: CFTimeInterval)?
+    /// Frames asked of the helper and not yet heard drawn: surface → when asked.
+    private var asked: [Int: CFTimeInterval] = [:]
     private var started: CFTimeInterval = 0
     private var ready: [String: Any] = [:]
     private var errors: [String] = []
-    private var steps: [Double] = []
-    private var draws: [Double] = []
+    /// The helper's CPU to encode and submit a frame, and the GPU's own time on it.
+    private var encodes: [Double] = []
+    private var gpuGaps: [Double] = []
     /// From asking for a frame to hearing it is finished on the GPU: the paint half of paint to light.
     private var turns: [Double] = []
     private var drawn = 0
@@ -106,7 +124,7 @@ final class DawnPlate: NSObject {
             kIOSurfacePixelFormat: 0x4247_5241, // 'BGRA'
             kIOSurfaceIsGlobal: true,
         ]
-        for _ in 0..<3 {
+        for _ in 0..<(options.inFlight + 3) {
             guard let s = IOSurfaceCreate(props as CFDictionary) else { return nil }
             surfaces.append(s)
             carried.append(0)
@@ -159,19 +177,22 @@ final class DawnPlate: NSObject {
     private func took(_ m: [String: Any]) {
         if let r = m["ready"] as? [String: Any] {
             ready = r
+            // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
+            _ = wall.stateAndReset(true)
             started = CACurrentMediaTime()
             let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
             link.add(to: .main, forMode: .common)
             self.link = link
             DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
-        } else if let i = m["drawn"] as? Int, let a = asked, a.surface == i {
-            turns.append((CACurrentMediaTime() - a.at) * 1000)
-            if let s = m["stepMs"] as? Double { steps.append(s) }
-            if let d = m["drawMs"] as? Double { draws.append(d) }
+        } else if let i = m["drawn"] as? Int, let at = asked[i] {
+            turns.append((CACurrentMediaTime() - at) * 1000)
+            if let e = m["encodeMs"] as? Double { encodes.append(e) }
+            if let g = m["gpuGapMs"] as? Double { gpuGaps.append(g) }
             drawn += 1
+            // In the order asked: the helper's queue finishes frames in the order submitted.
             carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
             shown = i
-            asked = nil
+            asked[i] = nil
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -180,14 +201,16 @@ final class DawnPlate: NSObject {
         }
     }
 
-    /// The display's refresh: one frame asked for at a time, into a surface the wall is done with.
+    /// The display's refresh: a frame asked for, if fewer than `inFlight` are on their way,
+    /// into a surface the wall is done with and no asked frame is headed for. One a refresh,
+    /// so the helper is never asked ahead of the screen.
     @objc private func tick(_ link: CADisplayLink) {
-        guard asked == nil else { return }
+        guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { carried[$0] == 0 || !busy.contains(carried[$0]) }) else { busyWaits += 1; return }
-        asked = (free, CACurrentMediaTime())
+        guard let free = order.first(where: { asked[$0] == nil && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        asked[free] = CACurrentMediaTime()
         send(["draw": free])
     }
 
@@ -203,10 +226,15 @@ final class DawnPlate: NSObject {
         let skip = { (a: [Double]) in Array(a.dropFirst(min(10, a.count / 4))) }
         var wallState: [String: Any] = [:]
         for (k, v) in wall.stateAndReset(false) { wallState[k] = v }
+        // A refresh the wall took nothing new on is a missed refresh: the cadence a viewer sees.
+        let vsyncs = (wallState["vsyncs"] as? NSNumber)?.doubleValue ?? 0
+        let repeats = (wallState["repeats"] as? NSNumber)?.doubleValue ?? 0
         let out: [String: Any] = [
-            "grid": options.grid, "size": options.size, "steps": options.steps, "seconds": seconds,
+            "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": drawn, "framesPerSecond": seconds > 0 ? Double(drawn) / seconds : 0,
-            "stepMs": median(skip(steps)), "drawMs": median(skip(draws)), "askedToDrawnMs": median(skip(turns)),
+            "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
+            "missedPerMinute": seconds > 0 ? repeats * 60 / seconds : 0,
+            "encodeMs": median(skip(encodes)), "gpuFrameMs": median(skip(gpuGaps)), "askedToDrawnMs": median(skip(turns)),
             "busyWaits": busyWaits, "ready": ready, "errors": errors,
             "wall": wallState.filter { JSONSerialization.isValidJSONObject([$0.value]) },
         ]

@@ -23,13 +23,25 @@
  *   app  {"open":{"N":512,"seed":5,"size":1024,"steps":1,"surfaces":[id,id,id]}}
  *   host {"ready":{"adapter":"…","features":[…]}}            or {"error":"…"}
  *   app  {"draw":i}           draw the next frame into surface i (the wall no longer reads it)
- *   host {"drawn":i,"frame":n,"stepMs":…,"drawMs":…,"at":…}  finished on the GPU; `at` is process.hrtime in ms
+ *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…}  finished on the GPU; `at` is process.hrtime in ms
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
- * (CGMetalWall's `busy`), and the host answers only once the GPU has finished
- * the frame, so the two never touch one surface at once, with no fence to
- * pass between processes. That costs a frame of pipelining the fences would
- * win back (PLAN 13-native-6a-2).
+ * (CGMetalWall's `busy`), and the host says `drawn` only once the GPU has
+ * finished the frame, so the two never touch one surface at once, with no
+ * fence to pass between processes.
+ *
+ * More than one frame in flight (PLAN 13-native-6a-2). The host takes the
+ * next `draw` as soon as this one is submitted, not when the GPU finishes
+ * it: the frame's `drawn` is sent from its own completion, and the queue
+ * finishes frames in the order they were submitted, so `drawn` lines arrive
+ * in order. How many the app keeps asked for at once is the app's choice
+ * (DawnPlate.swift's `--in-flight`); 1 is the first version's one frame at a
+ * time, the control. `gpuGapMs` runs from when the GPU could start the frame
+ * (the previous frame's completion or this one's submit, whichever came
+ * later) to its completion: the GPU's own time a frame, which says whether a refresh's worth of time is the GPU's limit or
+ * the round trip's. Dawn's shared fence would let the app's wall wait on the
+ * GPU itself instead of on this line (13-native-6a-2b); what this wins is
+ * the throughput, which the round trip had been capping.
  */
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
@@ -133,6 +145,20 @@ if (args.includes('--offscreen')) {
   const texture = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const times = [];
   for (let f = 0; f < frames; f++) times.push(await plate.drawFrame(run, size, () => ({ texture, format: 'bgra8unorm' })));
+  /*
+   * And the app's way since 13-native-6a-2: frames submitted back to back, two
+   * in flight into two textures, each waited for only when its texture comes
+   * round again. A step that read a field the previous frame's draw had not
+   * finished with, or a pipeline the overlap broke, shows here as a GPU error
+   * or as a frame that is not a look.
+   */
+  const ring = [texture, run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT })];
+  const flying = [];
+  for (let f = 0; f < frames; f++) {
+    if (flying.length >= 2) await flying.shift();
+    flying.push((await plate.submitFrame(run, size, () => ({ texture: ring[f % 2], format: 'bgra8unorm' }))).done);
+  }
+  await Promise.all(flying);
   // `--blank` is the check's control: the helper's texture read back with no frame drawn into it.
   const px = args.includes('--blank') ? await readTexture(run.device, texture, size) : await plate.readFrame(run, size);
   if (opt('png')) writeFileSync(opt('png'), png(px, size, size));
@@ -154,7 +180,7 @@ if (args.includes('--offscreen')) {
 
 let run = null;
 const surfaces = [];
-let size = 0, steps = 1, frame = 0;
+let size = 0, steps = 1, frame = 0, lastDone = 0;
 const lines = createInterface({ input: process.stdin });
 let chain = Promise.resolve();
 lines.on('line', (line) => { chain = chain.then(() => handle(JSON.parse(line))).catch((e) => say({ error: String(e?.stack ?? e).slice(0, 600) })); });
@@ -172,12 +198,17 @@ async function handle(m) {
     const adapter = await gpu.requestAdapter();
     say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
   } else if (m.draw !== undefined) {
-    const s = surfaces[m.draw];
+    const s = surfaces[m.draw], i = m.draw, n = ++frame;
     // The surface's old contents are never read (the plate covers every pixel), so it begins uninitialised after its first frame too.
     s.begin(false);
-    const t = await plate.drawFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
+    const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
     s.end();
-    say({ drawn: m.draw, frame: ++frame, stepMs: +t.stepMs.toFixed(3), drawMs: +t.drawMs.toFixed(3), at: +ms().toFixed(3) });
+    // Not awaited: the next `draw` is taken while the GPU runs this one (see the top of this file).
+    t.done.then((at) => {
+      const gap = lastDone ? at - Math.max(lastDone, t.submitted) : at - t.submitted;
+      lastDone = at;
+      say({ drawn: i, frame: n, encodeMs: +t.encodeMs.toFixed(3), gpuGapMs: +gap.toFixed(3), at: +ms().toFixed(3) });
+    });
   } else if (m.quit) {
     process.exit(0);
   }
