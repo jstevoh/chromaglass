@@ -176,6 +176,49 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   meets white) and under a Classic camera finishing itself, an HDR screen shows the SDR
   picture. Give the stock's shoulder the screen's top, and route a Classic camera's frame
   through a finish that knows the screen.
+  - **52-3c audit (2026-12-12 on `origin/main` `edf7eb63`, no source or check code changed —
+    blocked on owner decisions, cross-domain exports, real-GPU judging, and Claude Code check
+    ownership):**
+    1. *Owner decisions & real-GPU eyes (`docs/judging.md`):*
+       - **Film stock toward `screenTop` (`src/gpu/wgsl/post.ts:237-320`):** `curve(x, toe,
+         shoulder)` clamps display input to `[0.0, 4.0]` and asymptotically approaches `1.0`
+         (`shoulder` is `0.70`–`0.86` in `stockOf`), while `mix(tonedOf(plain), physLight(c),
+         amt)` (`:319`) sends the unphotographed share through `tonedOf` (SDR `toneCurve`, top
+         `1.0`). Extending the stock to `topDisplay = pow(screenTop(), 1.0 / 2.2)` (`1.370` at
+         `top = 2`, `1.878` at `top = 4`) needs decisions on: (a) keeping `shoulder` fixed in
+         display values vs. scaling `shoulder` / `1.6` roll-off or meeting `topDisplay` at
+         `TONE_WHITE`; (b) post-curve `pow(max(c, vec3f(0.0)), vec3f(s.gamma))` (`s.gamma` is
+         `0.92`–`1.22` in `stockOf`: at `top = 2`, `1.370^1.22 = 1.468`, which is `2.33 > 2.0`
+         in linear light and would clip on a 2× HDR panel, whereas `1.370^0.92 = 1.336`,
+         `1.89 < 2.0`); (c) grain `weight = 4.0 * grey * (1.0 - grey)` (`:290`), which turns
+         negative for HDR highlights `grey > 1.0`; and (d) whether Classic (`lightModel == 0`)
+         with `stock > 0` stays clamped at `[0, 1]` on HDR screens.
+       - **Classic camera finishing itself (`src/engine/frame/draw.ts`, `src/gpu/wgsl/camera.ts`):**
+         currently `cameraNeedsChain(false, camAmt)` is `false` (`src/lib/lightModel.ts:52`),
+         `screenDirect(..., camera=true, chain=false, ...)` returns `false`
+         (`src/lib/screenRange.ts:160`), and `WebGPUStage.screenFor(false)` switches an HDR P3
+         canvas back to `srgb` + `standard`. Routing Classic camera through `WebGPUPostChain`
+         (`post.finish()`, always or only when `s.screen.hdr`) changes `finishInMain` in
+         `src/gpu/plateUniforms.ts:730` from `1` to `2`, moving `dimmer` and `mark` from
+         before the camera (refracted/blurred/vignetted/ACES-mapped) to after it; keeping
+         Classic camera finishing itself directly would instead require teaching `CAMERA_WGSL`
+         about `screenGamut` / `screenTop`. Both need owner/Claude direction and real-GPU eyes
+         on an XDR / P3 panel (headless Chromium reports `dynamic-range: high: false`,
+         `color-gamut: p3: false`).
+    2. *Cross-domain exports:* routing Classic camera through the chain or updating `stock()`
+       affects `cameraNeedsChain` / `sceneFormat` (`src/lib/lightModel.ts`), `screenDirect`
+       (`src/lib/screenRange.ts`), `WebGPUPostChain.stock` (`src/gpu/post.ts`, which currently
+       relies on `finish()` writing `screenTop` into the shared `ubo`), or `CameraView` /
+       `CAMERA_FIELDS` (`src/gpu/camera.ts`, `src/gpu/wgsl/cameraFields.ts`).
+    3. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check
+       for `52-3c` exists on `main`. `scripts/hdr.mjs:453` regex-pins
+       `if (physicalOn()) { return vec4f(mix(tonedOf(plain), physLight(c), amt), 1.0); }` in
+       `src/gpu/wgsl/post.ts:319`; `scripts/hdr.mjs:466-473` pins `cameraNeedsChain(false, 1)
+       === false`, `sceneFormat(false, true, 'stage', 'half') === 'stage'`, and `wantPost` in
+       `src/engine/frame/draw.ts:184`; `scripts/screenrange.mjs:85,108` pins
+       `screenDirect(false, true, false, false, false) === false` and the `screenDirect` call
+       in `draw.ts:210`; and `scripts/hdrscreen.mjs` tests `FINISH_WGSL` (`pictureOut`/`shownOn`)
+       rather than `STOCK_PASS_WGSL` or Classic camera finishing.
 - **52-3d. A frame copied in HDR**: while a copy is taken the wall goes SDR, so a recording
   matches the Air's. A recording or a stream in HDR (10-bit HEVC with PQ or HLG, which the
   M5 Max's encoder makes) would copy the extended frame instead; and the canvas's own frame
