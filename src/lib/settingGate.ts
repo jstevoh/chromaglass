@@ -1,4 +1,5 @@
 import type { VisualizerSettings } from '../types';
+import { isClassicLensType, isPrismLensType } from './lensUi';
 
 export interface SettingGateOpts {
   /** The back plate holds a look of its own, which draws as a second layer. */
@@ -52,6 +53,12 @@ export function settingDisabledReason(
     case 'chromaticAberration':
     case 'refraction':
       return !live(settings, 'camera', 0.001) && 'needs Lens above 0';
+    case 'lensFNumber':
+    case 'lensDistortion':
+    case 'lensDispersion':
+      return isClassicLensType(settings.lensType) && !corded(settings, key) && 'needs Lens Type off Classic';
+    case 'prismAngle':
+      return !isPrismLensType(settings.lensType) && !corded(settings, 'prismAngle') && 'needs Prism Lens Type';
     case 'filmPhysics': {
       const thin = live(settings, 'thinFilm', 0.001);
       const zoom = (settings.macroZoom ?? 1) > 1.05;

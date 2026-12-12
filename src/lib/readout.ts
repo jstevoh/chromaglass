@@ -28,6 +28,7 @@ import { MIX_CONTROLS, MIX_FADE_KEYS } from './mixer';
 import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_SHAPES, LFO_TRIGGERS } from './modulators';
 import type { EngineStatus } from './platform';
 import { SPIN_AUTO_NAMES } from './turntable';
+import { lensTypeLabelAt } from './lensUi';
 
 const signedZero = (v: number, digits = 1): number => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v);
 const lfoShapeUnit = (v: number): string => LFO_SHAPES[Math.max(0, Math.min(LFO_SHAPES.length - 1, Math.round(v)))] ?? 'sine';
@@ -109,6 +110,11 @@ const UNITS: Record<string, (v: number) => string> = {
   glowShear:  v => `${Math.round(v)} mPa`,
   glowRecharge: v => `${v.toFixed(1)} s`,
   lensStop:   v => `f/${v.toFixed(1)}`,
+  lensType:   v => lensTypeLabelAt(v),
+  lensFNumber: v => (v <= 0 ? 'Nominal' : `f/${Math.max(0.7, v).toFixed(1)}`),
+  lensDistortion: v => (v <= 0.005 ? 'Off' : `${v.toFixed(2)}×`),
+  lensDispersion: v => (v <= 0.005 ? 'Off' : `${v.toFixed(2)}×`),
+  prismAngle: v => `${Math.round(v)}°`,
   sideLightHue: v => `${Math.round(v)}°`,
   sideLightAngle: v => `${Math.round(v)}°`,
   rheinbergInner: v => `${Math.round(v)}°`,

@@ -101,6 +101,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'plateTiltX', 'plateTiltY',
   // Clear carrier drying time (PLAN RM-F): a set pace in seconds, not modulated on the beat.
   'dryTime',
+  // Lens Type switches the optical lens rig, never flicked on a beat (its dials are patchable, e.g. prism turn).
+  'lensType',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>

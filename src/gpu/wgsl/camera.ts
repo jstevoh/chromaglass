@@ -163,15 +163,18 @@ override FLIP_Y: f32 = 1.0;
       col = lightOut(col / 12.0);
     }
   } else {
-    // ── Physical lens mapping & Brown-Conrady distortion (PLAN 31f-1) ─
+    // ── Physical lens mapping & Brown-Conrady distortion (PLAN 31f-1, 31f-3) ─
     let sensorMmPerRad = U.sensorWidthMm / max(aspect, 1.0);
     let fMm = max(1.0, U.focalLengthMm);
+    let sq = max(U.anamorphicSqueeze, 0.5);
     let pNorm = (rad * sensorMmPerRad) / fMm;
-    pUndist = lensUndistortNorm(pNorm);
-    let theta = select(atan(length(pUndist)), min(length(pUndist), 1.55), U.mapping > 0.5);
+    let pSensorIn = vec2f(pNorm.x / sq, pNorm.y);
+    let pUndistSensor = lensUndistortNorm(pSensorIn);
+    pUndist = vec2f(pUndistSensor.x * sq, pUndistSensor.y);
+    let theta = select(atan(length(pUndistSensor)), min(length(pUndistSensor), 1.55), U.mapping > 0.5);
     var pRect = pUndist;
     if (U.mapping > 0.5) {
-      let ru = length(pUndist);
+      let ru = length(pUndistSensor);
       if (ru > 1e-5) { pRect = pUndist * (tan(theta) / ru); }
     }
     let radScene = pRect * (fMm / sensorMmPerRad);
@@ -187,24 +190,58 @@ override FLIP_Y: f32 = 1.0;
     let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
     let ca = (uvScene - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
 
-    let coc = abs(zMm - U.focus) * U.cocScale;
+    // Depth of field: thin-lens or Scheimpflug tilted focal plane, plus Petzval field curvature.
+    let radMm = pUndist * fMm;
+    let rImgMm = length(radMm);
+    let petzvalCoc = rImgMm * rImgMm * U.petzvalScale;
+    var baseCoc = (zMm - U.focus) * U.cocScale;
+    if (abs(U.tiltRad) > 1e-5 && U.scheimpflugStop > 0.0) {
+      let xImg = dot(radMm, U.tiltDir);
+      let sinT = sin(U.tiltRad);
+      let di = max(fMm * 1.001, U.scheimpflugSi + xImg * sinT);
+      let doDist = max(1.0, (xImg / max(U.scheimpflugM, 1e-4)) * sinT + (U.scheimpflugSo - (zMm - U.focus)));
+      let maxRes = max(U.resolution.x, U.resolution.y);
+      baseCoc = 0.5 * (fMm / U.scheimpflugStop) * di * (1.0 / di + 1.0 / doDist - 1.0 / fMm) * (maxRes / max(U.sensorWidthMm, 1.0));
+    }
+    let coc = abs(baseCoc - petzvalCoc);
     let r = coc / U.resolution.y;
-    let squeeze = vec2f(1.0 / max(U.anamorphicSqueeze, 0.5), 1.0);
+    let squeeze = vec2f(1.0 / sq, 1.0);
+
+    // Cat's-eye pupil offset s: clips the pupil radially so off-axis bokeh discs swirl tangentially.
+    let sPupil = U.pupilVignette * U.vignette * (length(pUndistSensor) / max(1e-5, U.sensorEdgeTan));
 
     if (coc < 0.35) {
       col = vec3f(sampleScene(uvScene + off + ca).r, sampleScene(uvScene + off).g, sampleScene(uvScene + off - ca).b);
     } else {
+      let radLen = length(rad);
+      let useCatseye = sPupil > 0.001 && radLen > 1e-5;
+      let sShape = min(sPupil, 0.85);
+      let aR = 1.0 - sShape;
+      let aT = sqrt(max(0.0, 1.0 - sShape * sShape));
+      let er = select(vec2f(1.0, 0.0), rad / radLen, radLen > 1e-5);
+      let et = vec2f(-er.y, er.x);
       col = vec3f(0.0);
+      var wSum = 0.0;
       for (var i = 0; i < 48; i++) {
-        let o = DISC48[i] * squeeze * r * ax;
-        col += lightIn(vec3f(sampleScene(uvScene + off + ca + o).r, sampleScene(uvScene + off + o).g, sampleScene(uvScene + off - ca + o).b));
+        var tap = DISC48[i];
+        var accept = true;
+        if (useCatseye) {
+          let ur = tap.x * aR;
+          let ut = tap.y * aT;
+          accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
+          tap = er * ur + et * ut;
+        }
+        if (accept) {
+          let o = tap * squeeze * r * ax;
+          col += lightIn(vec3f(sampleScene(uvScene + off + ca + o).r, sampleScene(uvScene + off + o).g, sampleScene(uvScene + off - ca + o).b));
+          wSum += 1.0;
+        }
       }
-      col = lightOut(col / 48.0);
+      col = lightOut(col / max(wSum, 1.0));
     }
 
     // Relative illumination in linear light: cos^p(theta) times cat's-eye pupil overlap.
     let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
-    let sPupil = U.pupilVignette * U.vignette * (length(pUndist) / max(1e-5, U.sensorEdgeTan));
     var pupil = 1.0;
     if (sPupil > 0.0 && sPupil < 1.0) {
       pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;

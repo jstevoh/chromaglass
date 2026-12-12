@@ -26,6 +26,7 @@ import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
+import { LENS_TYPE_OPTIONS, isClassicLensType, isPrismLensType, lensTypeIndex } from '../lib/lensUi';
 
 /**
  * The phone and the tablet. A control surface for a show running on the
@@ -989,6 +990,33 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
           </>)}
+          {/* Lens Type picker and its dials (PLAN 31f-4): Classic keeps today's projector and camera bit for bit. */}
+          <div className="mb-5" data-testid="remote-lens">
+            <label className="mb-3 flex flex-col gap-1.5 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">
+              Lens Type
+              <select
+                value={lensTypeIndex(value('lensType') as number | undefined)}
+                disabled={!connected}
+                onChange={(e) => patch({ lensType: Number(e.target.value) })}
+                className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[15px] font-medium normal-case tracking-normal text-text disabled:opacity-65"
+                data-testid="remote-lens-type"
+              >
+                {LENS_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.index} className="bg-zinc-900 text-white">{opt.label}</option>
+                ))}
+              </select>
+            </label>
+            {!isClassicLensType(value('lensType') as number | undefined) && (
+              <>
+                <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Distortion" field="lensDistortion" step={0.05} value={value('lensDistortion') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Dispersion" field="lensDispersion" step={0.05} value={value('lensDispersion') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            {isPrismLensType(value('lensType') as number | undefined) && (
+              <Slider label="Prism Turn" field="prismAngle" step={1} value={value('prismAngle') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+          </div>
           {/*
             Only while there is a film to colour (Thin Film on the dye, or the
             bubbles' Iridescence), as Maze Detail is only there with a maze:

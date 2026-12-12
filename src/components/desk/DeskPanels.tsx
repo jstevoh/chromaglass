@@ -34,6 +34,7 @@ import { LookChip } from '../ui/LookChip';
 import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
+import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
 
 /**
  * The bodies of the desk's panels (Desk v2).
@@ -1028,6 +1029,22 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={`section-knobs-${id}`}>
       <div className={scroller}>
+        {id === 'camera' && (
+          <label className="mb-1.5 flex items-center justify-between gap-2 text-[12px] text-dim">
+            <span className="shrink-0">Lens Type</span>
+            <select
+              value={lensTypeIndex(p.settings.lensType)}
+              onChange={e => p.onSetting({ lensType: Number(e.target.value) })}
+              className="h-7 min-w-0 flex-1 rounded-md border border-border-strong bg-elevated px-1.5 text-[12px] text-text outline-none focus:border-accent"
+              aria-label="Lens Type"
+              data-testid="desk-lens-type"
+            >
+              {LENS_TYPE_OPTIONS.map(opt => (
+                <option key={opt.id} value={opt.index}>{opt.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" />
         {oilGroundNote && (
           <p className="mt-2 text-[11px] leading-snug text-dim" data-testid="desk-clear-film-ground-note">

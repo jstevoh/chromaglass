@@ -132,6 +132,8 @@ import { useCheckHooks } from './app/useCheckHooks';
 import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
 import { askMoment } from './lib/moments';
+import { askMixAction } from './app/mixActions';
+import { nextLensTypeIndex } from './lib/lensUi';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -1649,6 +1651,7 @@ export default function App() {
       case 'spin-back':       flickPlate(1); break;
       case 'spin-reverse':    updateSettings({ spinRpm: -(settingsRef.current.spinRpm ?? 6) }); break;
       case 'spin-auto':       updateSettings({ spinAuto: (Math.round(settingsRef.current.spinAuto ?? 0) + 1) % 3 }); break;
+      case 'lens-type':       updateSettings({ lensType: nextLensTypeIndex(settingsRef.current.lensType) }); break;
       case 'clear':           clearPlate(); break;
       case 'drain':           drainPlate(); break;
       case 'lucky':           luckyPlate(); break;
@@ -1676,28 +1679,7 @@ export default function App() {
       case 'tempo-clear':     clearTempo(); break;
       case 'bank-next':       midiRef.current?.stepBank(1); break;
       case 'bank-prev':       midiRef.current?.stepBank(-1); break;
-      case 'mix-raise-led':   raiseMix('led'); break;
-      case 'mix-raise-back':  raiseMix('back'); break;
-      case 'mix-raise-film':  raiseMix('film'); break;
-      case 'mix-raise-mark':  raiseMix('mark'); break;
-      case 'mix-raise-gel':   raiseMix('gel'); break;
-      case 'mix-raise-lumia': raiseMix('lumia'); break;
-      case 'mix-blend-led':   stepBlend('led'); break;
-      case 'mix-blend-gel':   stepBlend('gel'); break;
-      case 'mix-blend-lumia': stepBlend('lumia'); break;
-      case 'mix-blend-back':  stepBlend('back'); break;
-      case 'mix-blend-film':  stepBlend('film'); break;
-      case 'mix-blend-mark':  stepBlend('mark'); break;
-      case 'mix-fade-led':    fadeRow('led'); break;
-      case 'mix-fade-gel':    fadeRow('gel'); break;
-      case 'mix-fade-lumia':  fadeRow('lumia'); break;
-      case 'mix-fade-front':  fadeRow('front'); break;
-      case 'mix-fade-back':   fadeRow('back'); break;
-      case 'mix-fade-film':   fadeRow('film'); break;
-      case 'mix-fade-mark':   fadeRow('mark'); break;
-      // Every action, or `tsc` names the one that is missing. A pad wired to
-      // an action nobody wrote a case for is a dead pad, and silent.
-      default: if (!askMoment(a)) unhandled('an action', a);
+      default: if (!askMixAction(a, raiseMix, stepBlend, fadeRow) && !askMoment(a)) unhandled('an action', a);
     }
   };
   /**

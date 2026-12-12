@@ -80,7 +80,7 @@ const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const CAMERA_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'renderStyle', 'macroZoom', 'iridescence',
+  'renderStyle', 'macroZoom', 'iridescence', 'lensType',
 ];
 
 const MACRO_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -134,6 +134,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
+  'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.
   'fingering', 'thinGap', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
@@ -413,6 +414,7 @@ export function knobsEqual(id: string, a: DeskProps, b: DeskProps): boolean {
     a.onOpenSection === b.onOpenSection &&
     !!a.backLook === !!b.backLook &&
     (id !== 'oil' || (a.settings.lampGround === b.settings.lampGround && a.settings.clearFilmDye === b.settings.clearFilmDye)) &&
+    (id !== 'camera' || a.settings.lensType === b.settings.lensType) &&
     sameSettingsKeys(a.settings, b.settings, keys) &&
     sameDisabledReasons(keys, a, b);
 }

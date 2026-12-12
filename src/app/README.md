@@ -72,6 +72,7 @@ comments, which moved with it.
 | `useDeskHandlers` | stable ref-backed callbacks (`handlers`), `ccFor`, `amountOf`, and memoised slices (`status`, `savedLooks`, `savedSetsNames`, `performance`, `cuedLook`, `dyeBottles`, `behaviourBottles`, `swatches`, `screens`, `renderSection`, and phone slices) for the desk and phone (PLAN 46h) |
 | `useCheckHooks` | the checks' `?debug` doors (`lib/checkHooks.ts` declares them) |
 | `useCrashState` | the black box's half from here |
+| `mixActions.ts` (not a hook) | `askMixAction`, `MixAction`: mixer MIDI pad actions (`mix-raise-*`, `mix-blend-*`, `mix-fade-*`) moved out of `App()` for the size budget |
 
 `shared.ts` holds what App and several hooks read: the look the page opens on, `randomLook` (the phone's Random look and a new song's look, through `pickLook`, PLAN 45a-13), the shapes
 of an armed look and the wall's look, and the keys the sound and the room camera are kept

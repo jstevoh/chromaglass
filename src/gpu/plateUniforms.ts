@@ -26,7 +26,14 @@ import { moireSheetIndex } from '../lib/moire';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { rackedDz } from '../lib/projectorFocus';
-import { lensToPlateUniforms, type LensSpec, type LensTypeId } from '../lib/lens';
+import {
+  lensToPlateUniforms,
+  lensToProjectorUniforms,
+  type LensSpec,
+  type LensTypeId,
+  type ProjectorLensDials,
+} from '../lib/lens';
+import { projectorLensState } from './projectorLens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
@@ -168,6 +175,14 @@ export interface PlateContext {
    * PLAN 31f-1). Absent defaults to `'classic'`, keeping today's picture bit for bit.
    */
   cameraLens?: LensTypeId | Partial<LensSpec>;
+  /**
+   * Optional Projector Lens Type or partial LensSpec (`lib/lens.ts`, PLAN 31f-2).
+   * Absent is `'classic'`: a camera lens never stands in for it (31f-4b), or a
+   * 100 mm macro's numbers would be thrown through the projector pass.
+   */
+  projectorLens?: LensTypeId | Partial<LensSpec>;
+  /** Optional projector lens dial overrides (PLAN 31f-2 / 31f-4). */
+  projectorLensDials?: ProjectorLensDials;
   /**
    * The post chain will run, so the plate does not finish the frame itself.
    * WebGL: `view.postForce || postTest.mode > 0`, and the chain built ok.
@@ -509,14 +524,17 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     // The projector bank (PLAN 51a, lib/projectorBank.ts): two projectors only
     // where the shader adds them (bankHasTwo says where that is).
     const two = bankHasTwo(s, fluids.length, lampGround);
+    // Each pass its own glass (PLAN 31f-4b): the camera's lens under the camera, the projector's on the show, never one standing in for the other.
+    const activeLens = ctx.cameraOn ? ctx.cameraLens : ctx.projectorLens;
     const lensUniforms = lensToPlateUniforms(focusBox, {
-      lens: ctx.cameraLens,
+      lens: activeLens,
       focusSettings: s,
       twoProjectors: two,
       longPx: Math.max(width, height),
       zoom: view.shot.zoom,
       rack: view.rack,
       lensStop: s.lensStop,
+      fNumber: ctx.projectorLensDials?.fNumber,
       cameraOn: ctx.cameraOn,
     });
     pack.set('lensStop', lensUniforms.lensStop);
@@ -538,6 +556,8 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     if (backRing) {
       const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
       backBoxPx(focusBox, s.projFocusA, s.backDepth, Math.max(width, height), view.shot.zoom, racking);
+      focusBox[2] *= lensUniforms.pupilScale[0];
+      focusBox[3] *= lensUniforms.pupilScale[1];
     }
     // B with no light on the wall has no picture to blur (its share of every
     // pixel is 0): a deck dissolve (51c-2) holds it melted while dark, and the
@@ -711,6 +731,14 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('finishInMain', finishInMain);
   // The lens pass lays this finish instead when it runs (gpu/glint.ts; WebGPUPlate.draw sets finishInMain to 0 for the display then).
   pack.set('lensFinish', finishInMain);
+  // Projector Lens Types (PLAN 31f-2): active on projected shows when a non-classic projector lens is selected.
+  lensToProjectorUniforms(projectorLensState(pack), {
+    lens: ctx.projectorLens,
+    dials: ctx.projectorLensDials,
+    projectedShow: !(s.renderStyle === 'photo') && !ctx.cameraOn,
+    finishMode: finishInMain,
+    zoom: view.shot.zoom,
+  }, width, height);
 }
 
 /**

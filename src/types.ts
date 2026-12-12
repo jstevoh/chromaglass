@@ -1111,6 +1111,11 @@ export interface VisualizerSettings {
   paperA: string;             // the backdrop's two colours
   paperB: string;
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
+  lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
+  lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
+  lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
+  lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
+  prismAngle: number;         // multi-facet prism attachment turn in degrees (-180..180, active on prism lens)
   focus: number;              // the focal plane as a height: 0 the glass, 1 the tops of the thickest domes
   aperture: number;           // how fast things go soft away from the focal plane
   bloom: number;              // glow around the highlights
@@ -1468,6 +1473,11 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   paperA: '#1e5fb8',
   paperB: '#f4c04a',
   camera: 0,
+  lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
+  lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
+  lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
+  lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)
+  prismAngle: 0,            // prism attachment straight ahead (degrees, active on Prism lens)
   focus: 0.55,
   aperture: 0.5,
   bloom: 0.4,

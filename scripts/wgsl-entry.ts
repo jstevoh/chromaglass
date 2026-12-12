@@ -13,6 +13,7 @@ import { SOAP_PLATE_KERNELS } from '../src/gpu/wgsl/soapFilmPlate';
 import { SOAP_AIR_KERNELS } from '../src/gpu/wgsl/soapAir';
 import { FINE_ADVECT_WGSL, FINE_REDUCE_WGSL, FINE_DETAIL_WGSL } from '../src/gpu/wgsl/fineDye';
 import { STEP_WGSL, SPLAT_WGSL, LENS_WGSL } from '../src/gpu/wgsl/glint';
+import { PROJECTOR_LENS_WGSL } from '../src/gpu/wgsl/projectorLens';
 import { SAT_STEP_WGSL, SAT_SPLAT_WGSL } from '../src/gpu/wgsl/satellites';
 import { TANK_KERNELS } from '../src/gpu/wgsl/tank';
 import { TANK_DRAW_WGSL } from '../src/gpu/tankDraw';
@@ -76,6 +77,9 @@ const FORMATS: Record<string, string> = {};
   // The satellite bubbles (PLAN 47b-8) run inside the glitter's lens pass.
   const glint = { step: STEP_WGSL, splat: SPLAT_WGSL, lens: LENS_WGSL, satStep: SAT_STEP_WGSL, satSplat: SAT_SPLAT_WGSL };
   for (const [name, code] of Object.entries(glint)) await check(`glint.${name}`, code);
-  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length} shaders`);
+  // The projector's head lens and prism (PLAN 31f-2), built behind the show: it runs only off Classic,
+  // so no harness that draws the default plate ever compiles it.
+  await check('projector.lens', PROJECTOR_LENS_WGSL);
+  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1} shaders`);
   return out;
 };
