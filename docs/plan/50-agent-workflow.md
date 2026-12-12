@@ -76,11 +76,25 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
     counted against main and the branch, on the component and on the loop's source: the
     loop's counts are unchanged except where the new module's own names add matches.
-    - **50c-7d-4d. Found along the way: add the permanent `eargc` line for `makeTick`'s clocks.**
-      50c-7d-4b cut `makeTick` from 1,803.2 → 487.3 B/frame (render) and 1,917.9 → 591.7
-      B/frame (live) in a scratch `GCProfiler` harness; add a permanent line in
-      `scripts/eargc.mjs` (both render and live paths, barred around 800 B/frame, asserting
-      0 collections and non-trivial `HitSource`/`Modulators`/`MelodyWalk` work). (S, check owed)
+    - ~~**50c-7d-4d. Found along the way: add the permanent `eargc` line for `makeTick`'s clocks.**~~
+      Shipped 2026-12-12 (`scripts/eargc.mjs`, the line after 50c-7d-4a's). The whole
+      `makeTick` bundled as the app builds it, every collaborator real, over the second half
+      of ten seconds of a 120 bpm kick with hats (after the beat clock locks, 20 unmeasured
+      passes, least of three fresh engines). Three paths, each barred: live under 800 B/frame
+      (642 here; 1,846 before 50c-7d-4b), a render's branches under the page's clock under 800
+      (610; 1,789 before), a render on its own fixed clock under 1,600 (1,290; 2,553 before);
+      each with 0 collections and controls that the hit source, the LFO and the melody walk
+      moved, the beat clock locked and the rig fired. A cost 50c-7d-4b did not touch came with
+      it, and is the next item. Planted: 40 numbers made a frame at the top of `tickFrame`
+      reads 1,634 / 975 / 1,007 B and fails the line.
+    - **50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**
+      The same clocks read 610 B a frame under the page's clock and 1,290 under
+      `beginFixedClock`: with the clock fixed every `showNow()` / `showEpochS()` in `makeTick`
+      and its collaborators returns a double worked out from the frame (`showClock.ts`), which
+      V8 boxes when the call is not inlined, and `tickFixedClock` itself reads 120 B (the
+      timers set walked with `for…of`). Cut it (cache the frame's time as a number written
+      once per `tickFixedClock`, indexed timer walk) and lower the render bar in
+      `scripts/eargc.mjs` (`RENDER_BAR`) to 800. (S)
     - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
       Shipped 2026-12-12 (Antigravity's #1503, re-carried onto main after 50c-7d-4b). Under
       `clockIsFixed()` the clocks (`src/engine/frame/tick.ts`) hand `SoundLearn.step` the
