@@ -87,14 +87,25 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       moved, the beat clock locked and the rig fired. A cost 50c-7d-4b did not touch came with
       it, and is the next item. Planted: 40 numbers made a frame at the top of `tickFrame`
       reads 1,634 / 975 / 1,007 B and fails the line.
-    - **50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**
-      The same clocks read 610 B a frame under the page's clock and 1,290 under
-      `beginFixedClock`: with the clock fixed every `showNow()` / `showEpochS()` in `makeTick`
-      and its collaborators returns a double worked out from the frame (`showClock.ts`), which
-      V8 boxes when the call is not inlined, and `tickFixedClock` itself reads 120 B (the
-      timers set walked with `for…of`). Cut it (cache the frame's time as a number written
-      once per `tickFixedClock`, indexed timer walk) and lower the render bar in
-      `scripts/eargc.mjs` (`RENDER_BAR`) to 800. (S)
+    - ~~**50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**~~
+      Shipped 2026-12-12 (`src/lib/showClock.ts`). Cached the fixed clock's time (`now` ms and
+      `epochS` s) in an unboxed `Float64Array(2)` written once per `beginFixedClock` /
+      `tickFixedClock` (replacing `{ fps, frame }` and per-call arithmetic, and avoiding
+      module-`let` HeapNumber boxing in `tickFixedClock`), and replaced the `Set` of timers and
+      its `for…of` / `[...timers]` walks with a flat `ShowTimer[]` walked by index (O(1)
+      swap-pop removal on `clearShowInterval`, reused snapshot buffer in `pumpShowIntervals`).
+      All exports and semantics unchanged (`npm run render` 105/105, `npm run timers` 6/6,
+      `npm run learn` 33/33). Measured on macOS Node v25.8.2: `tickFixedClock` alone 93.2 →
+      13.2 B/call; warm `makeTick` (`compare-clock`, 60-pass warmup) `render` 662.6 → 582.6
+      B/frame (matching `renderBranches` 580.6, `live` 593.5); `npm run eargc` under Node
+      v25.8.2 still prints `render` 1,559 B/frame on the first-mode 20-pass warmup (`render`
+      1,639 → 1,559 B, `render branches` 739, `live` 848) because TurboFan has not finished
+      tiering `makeTick` after 20 passes on V8 25 (`renderBranches` also reads 1,535 B when run
+      first). `RENDER_BAR` in `scripts/eargc.mjs` left at 1,600 for Claude Code (`50c-7d-4e-1`).
+      - **50c-7d-4e-1. Lower `RENDER_BAR` to 800 in `scripts/eargc.mjs`.** The `showClock.ts`
+        cut from `50c-7d-4e` is in; lower `RENDER_BAR` from 1,600 to 800 (and check whether
+        `eargc`'s 20-pass warmup on `makeTick` needs more warmup or steady-state ordering if
+        Node 25 reaches CI). Claude-owned check change. (S)
     - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
       Shipped 2026-12-12 (Antigravity's #1503, re-carried onto main after 50c-7d-4b). Under
       `clockIsFixed()` the clocks (`src/engine/frame/tick.ts`) hand `SoundLearn.step` the
