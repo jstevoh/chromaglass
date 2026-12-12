@@ -97,7 +97,8 @@
 
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
-import { imageGate } from '../src/lib/drawGate';
+import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
+import { TakeFrames, holdTakeFrames, tapTakeFrame } from '../src/lib/takeFrame';
 import { frameLoopSource } from './frameloop-source.mjs';
 
 /** One refresh's worth of milliseconds at a 60 Hz display, the zone a GPU's scatter misses a refresh in (see above). */
@@ -115,8 +116,15 @@ const HOLD_SLACK = 0.06;
  * Counts, after the opening, the steps drawn in a frame with
  * another (`skipped`) and the images held off one step's time (`uneven`, of
  * `holds`).
+ *
+ * `take` ({ from, to } seconds, `asked`, `fps`) records a take through that
+ * window as useRecorder does (PLAN 47p-7c-2w-e-5): `asked`, a `TakeFrames`
+ * held and tapped after each drawn frame (lib/takeFrame.ts), its kept stamps
+ * returned as `kept`; not, the gate held to every refresh (`holdEveryRefresh`).
+ * `inTake` counts the frames drawn in the window and `rungsInTake` the rungs
+ * they were drawn on.
  */
-export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0, images = false }) {
+export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0, images = false, take = null }) {
   const R = 1000 / hz;
   let x = seed >>> 0;
   const next = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; };
@@ -132,14 +140,25 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   // `images`: the gate the app builds (imageGate, 47p-7c-2w), on the governor.
   const gate = images ? imageGate({ current: g }, null, '') : new DrawGate();
   const clock = new StepClock();
+  let t0 = 0;
   let k = 0, lastDrawn = -Infinity, lastImage = -Infinity, lastImageRate = 0;
   let skipped = 0, uneven = 0, holds = 0;
   const moves = [];
   const frameS = [];
+  const kept = [];
+  let inTake = 0, taking = false;
+  const rungsInTake = new Set();
   while (stamp(k) < seconds * 1000) {
     const t = stamp(k);
+    const now = take !== null && t >= take.from * 1000 && t < take.to * 1000;
+    if (now !== taking) {
+      taking = now;
+      if (take.asked) holdTakeFrames(now ? new TakeFrames(take.fps ?? 60, () => kept.push(t0)) : null);
+      else holdEveryRefresh('recording', now);
+    }
     // A frame the gate turns away costs nothing and the loop asks again next refresh.
     if (!gate.offer('frame', t)) { k += 1; continue; }
+    if (taking) { inTake++; rungsInTake.add(`${g.rung.grid}@${g.rung.dpr}`); t0 = t; tapTakeFrame(t); }
     const dtS = Number.isFinite(lastDrawn) ? (t - lastDrawn) / 1000 : R / 1000;
     lastDrawn = t;
     frameS.push(dtS);
@@ -166,7 +185,9 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps, clock.late)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
     k += held;
   }
-  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame };
+  holdTakeFrames(null);
+  holdEveryRefresh('recording', false);
+  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame, kept, inTake, rungsInTake };
 }
 
 export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
