@@ -58,7 +58,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
     `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
-    readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot (50c-7d-9).
+    readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot, so the whole frame is one engine function (50c-7d-9, moved 2026-12-12), then the loop's guard and draw gate (50c-7d-10).
   - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
     Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
     verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
@@ -156,10 +156,28 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `frame/present.ts`, and `steadycam` (the camera handed Frame Sway) reads `frame/macro.ts`;
     every other hit reads `frameLoopSource()` or walks `src/`. `closeupland`'s browser half
     5/5 on software WebGPU.
-  - **50c-7d-9. The rest of `renderFrame`.** Its head (the lost context, the fault hooks, the
+  - ~~**50c-7d-9. The rest of `renderFrame`.**~~ Its head (the lost context, the fault hooks, the
     heartbeat, the step rate and the fold) and its foot (the governor's judgement of the frame
     on `frameS` and `stepsThisFrame`) around the engine calls, then `renderFrame` itself as an
     engine function the component only starts and stops. A move. (S)
+    Shipped 2026-12-12, the next step of the Metal road the owner asked to speed up (the
+    governor's sample, which keeps the plate on its top grid on the MacBook Pro, now travels
+    with the frame to whichever host runs it). `renderFrame` whole (105 lines) to
+    `src/engine/frame/loop.ts`, `makeLoop(refs)` made once per effect run after the stages it
+    calls, which it takes as refs with the boxes, `gpu`, the fault doors and the governor's
+    `syncLook`. Verbatim at two spaces less, 103 of 105 lines checked by script; the other two
+    are the two `animationFrameId = requestAnimationFrame(render)` statements, which read
+    `rearm()`, the effect's own arrow that keeps the id its cleanup cancels. Nothing else in
+    the component changed but the make and two imports the move left unused. The component
+    155,966 → 149,988 bytes. The text checks' patterns counted on main and the branch:
+    `carrycap` (the carries heard before the sample) reads `frame/loop.ts`; `rungs-120`
+    already read `frameLoopSource()`, its wording follows. Next: 50c-7d-10.
+  - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
+    component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
+    frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
+    effect's cleanup cancels. Into the engine beside `loop.ts`, so a host (the page's worker,
+    the Mac's Dawn helper) starts and stops one engine loop and the component only mounts it.
+    A move. (S)
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
