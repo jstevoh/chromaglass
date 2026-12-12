@@ -350,7 +350,17 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       },
       shot: macroShotRef.current,
       aimProbe: { ...aimProbeRef.current },
+      /**
+       * The CPU mirror / logical grid size (`GRID_SIZE`, 192²): what `fluids[i].size`,
+       * `fluids[i].readDensity`/`readVx`/`readVy`, `pointer().grid`, and `readField(which)`
+       * (without `'gpu'`) use. Kept as `gridSize` for existing checks; `cpuN` and `gpuN`
+       * beside it separate the CPU mirror from the live GPU solver grid (PLAN 38w-26).
+       */
       gridSize: GRID_SIZE,
+      /** CPU mirror / logical grid size (`GRID_SIZE`, 192²). */
+      cpuN: GRID_SIZE,
+      /** Physical GPU solver grid of the lead plate (`fluids[0].gpu?.N`, e.g. 512 or 768 on Metal), or null before a GPU solver attaches. */
+      gpuN: fluidsRef.current[0]?.gpu?.N ?? null,
       harmony: harmonyRef.current,
       paletteRgb: () => PALETTE_RGB.map(({ r, g, b }) => [r, g, b]),
       contract: presetContractRef.current,

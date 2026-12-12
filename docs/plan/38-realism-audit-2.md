@@ -209,18 +209,6 @@ is in the project's files).
   film flow as if flat, though `−(h²/12μ)∇p` with the real gap, and the vorticity
   `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
   and keeps `h²`.
-  - ~~**38w-19a. Found along the way (50c-7c): `heldpress`'s control is red in a cloud
-    session, on main.**~~ **shipped (this PR)**: Mac Metal already passed `12/12`
-    (`vortex alone 1.000 to 1.000`), while SwiftShader (`google swiftshader`) reproduced
-    `0.0161` at `0.9` of the palm (`vortex alone 0.0150` after 1 step, `0.0161` after 6,
-    and `0.9674` with `nu: 0`). Cause: `storeRound_rgba16float` in
-    `src/gpu/wgsl/fluid/pressure.ts` called `quantizeToF16(v)` without handling the
-    subnormal range (`|v| < 6.103515625e-5 = 2^-14`), where SwiftShader flushes
-    subnormals to `0` and `r + sign(e) * ulp` turned every subnormal velocity (`1e-5` at
-    `0.9` of the palm) into `2^-24` (`5.96e-8`) on every viscosity `jacobi` pass. Added
-    a subnormal branch `round(v * 16777216.0) * (1.0 / 16777216.0)` for
-    `|v| < 6.103515625e-5`; SwiftShader now reads `0.999944` to `0.999992` (`0.999992`
-    at `0.9`) and Mac Metal stays `12/12` (`1.000 to 1.000`).
   - **38w-19b. Found along the way (38w-19a): `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`
     has the same subnormal `quantizeToF16` assumption.** `nearestHalf` (`heatPack`) calls
     `quantizeToF16(t)` and `max(abs(r), 6.1e-5)` without a `|t| < 6.103515625e-5` branch,
@@ -235,11 +223,6 @@ is in the project's files).
   Untraced on the way: at Edge Relief 0 the water 2–8 px outside a rim is already about 5%
   darker than open water (94.9% and 94.6% on Metal), with no slope shading drawn. Find what
   darkens it (dye crowded at the rim by the flow, or the plate's own blur) before the rim goes in.
-- **38w-26. `readField` and `fluids[0].n` report the CPU mirror, not the GPU grid** (S; Medium).
-  In the app on Metal the solver runs at 512² or 768², but `chromaglassDebug().fluids[0].n`
-  and `readField` answer 192², the CPU mirror's. A check or probe reading them thinks the plate
-  is coarser than it is (this thread lost an hour to it). Report the GPU grid, or name the field
-  `cpuN`, and say in `src/lib/checkHooks.ts` which grid each hook reads.
 - **38w-27. Classic's oil edge holds under stretch** (L; High, the owner's round five). Filmed
   2026-11-22 with a hand on the dish (Beat Squeeze 0.6, Plate Rock 1.6): cells merge and are
   pushed, but their edges blur into soft blobs and the colour washes out, where the 1969
