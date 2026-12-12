@@ -353,9 +353,21 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     across the pixel give the rim its sub-pixel edge. The wetting film on the glass keeps
     Iridescence's colour above a quarter, as before. `npm run bubbleoptics` (laws 7/7; lab),
     `bubblelook`, `bubbleround`, `airlens` restated on the law (see the PR's Check changes).
-    - **38h-18b. Oil's index at the bubble** (S, Medium). The meniscus is traced as water
-      (N_WATER_RGB); a bubble in an oil body bends by oil's 1.47. Read the liquid's index from
-      the species at the rim.
+    - ~~**38h-18b. Oil's index at the bubble**~~ *shipped 2026-12-11* (S, Medium). `bubbleIndexRgb(oil)`
+      (`src/lib/bubbleOptics.ts`) and `bubbleIndex` (`src/gpu/wgsl/bubbleOptics.ts`) mix
+      `N_WATER_RGB` and `N_OIL_RGB` (`CAUCHY_WATER` / `CAUCHY_OIL`, 1.4670 / 1.4720 / 1.4763
+      at 656 / 546 / 486 nm, 1.4697 at 589 nm) by `viewAt(liqAt).oil` (`bubblesDrops.ts`).
+      `npm run bubbleoptics` (18/18 ok): wholly in water byte-identical (0 diff); wholly in
+      oil 10.34% wider dark ring (predicts 10.34%, water-only ctrl 0.00%) and 67.0% lower
+      s=0.25 pupil light (predicts 67.8%); CPU/WGSL within 0.09 levels (water) and 0.65 (oil,
+      ctrl 74.6). Remaining: miscible `species` pours (`38h-18g`); `bubbleround` line 5 reads
+      9.6 on both shader and control (bar ≤ 8) at f=0.93 where oil's `sinOut=1` step meets
+      its double-blurred `round` reference.
+    - **38h-18g. Miscible poured species' index at the bubble** (S, Low). Found doing 38h-18b:
+      `display` already binds WebGPU's 16-texture limit and does not bind `speciesSrc`, so
+      miscible pours (glycerine, syrup) still refract as water while oil bodies (`view0.oil`)
+      bend at 1.47. Pack or pass the species index into the display (or into `airGeo` /
+      `oilDyeBuf`) and mix `N_WATER_RGB` toward it by `poured` share.
     - **38h-18c. GUIDE_GAPS traced** (M, Low). How far guided light runs before it leaves the
       layer is a chosen three gaps; trace it from the dye's absorbance and the glass faces.
     - **38h-18d. Dye fronts ring-lit at Dark Field 0** (S–M, Medium). On the black ground the
