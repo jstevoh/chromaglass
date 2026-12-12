@@ -1532,6 +1532,18 @@
       "run": "npm run timecode"
     },
     {
+      "name": "The engine's messages",
+      "shard": "logic",
+      "run": "npm run enginewire",
+      "why": [
+        "The engine's message shape (src/engine/messages.ts, PLAN 50d-3, 13-native-6b-1):",
+        "every message type and every variant inside one survives JSON unchanged, so one",
+        "codec serves the web's worker and the Mac app's Dawn helper; the readings keep",
+        "what the frame reads; no stream takes more than half the control lane and the",
+        "lane stays under 512 KB a second. Node only, about a second."
+      ]
+    },
+    {
       "name": "Which screens get HDR",
       "shard": "logic",
       "run": "npm run screenrange",

@@ -145,6 +145,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
+  - **50d-3. The message shape for two hosts, drafted (2026-12-12, waits on the owner's OK).**
+    `src/engine/messages.ts`, no callers: every input that crosses today (settings as patches,
+    a MIDI fader's ride sent at once, the desk's tool and liquid, the pointer as stamped
+    samples, gestures, the handle's 29 acts and 9 questions, the ear's reading on its own
+    port, tempo, the room's and the film's readings, pictures by reference, a song render)
+    and what comes back (`shot` each frame, status, phase, the component's callbacks as
+    events, answers by id, faults). Plain JSON for every control message, so the web's worker
+    and the Mac app's helper take one codec (13-native-6b). `npm run enginewire`: every type
+    and variant through JSON unchanged, the lane about 370 KB a second at full rate (ear
+    165, room 135). Found on the way: the room's lattices as decimal JSON were 700 KB a
+    second, so they go as float32 bytes and its unread `motion` lattice stays behind.
+  - **50d-4** *(S, needs a Mac)*: does Safari (and the native app's WKWebView) give a
+    dedicated worker WebGPU on a transferred `OffscreenCanvas`? Not settled by a search on
+    2026-12-12 (WebKit's "hook WebGPU up to WorkerNavigator" bug read as open; Safari 26 ships
+    WebGPU on the page). `npm run offthread` in Safari on the Air: the same probe as 50d-0.
+    Until then the page path stays Safari's.
+  - **50d-5** *(L, after the owner's OK and 50c-7d's last stage)*: the worker host. The
+    engine takes `EngineIn` at the top of its frame and posts `EngineOut`; the component
+    becomes a client that sends patches and reads `shot`. The handle's questions turn
+    asynchronous: every caller of `kicks()`, `layerReport()`, `plateReading()` and the rest
+    awaits an answer (grep `vizRef.current?.` in `src/app/`).
+  - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into
+    `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand.
+  - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
+    times written to seventeen digits. If the lane grows, the onsets go as a fixed array of
+    numbers (strength, at, last) in source order, about a third the size. Not needed at 370 KB.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)
