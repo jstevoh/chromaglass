@@ -97,7 +97,7 @@
 
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
-import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
+import { imageGate } from '../src/lib/drawGate';
 import { TakeFrames, holdTakeFrames, tapTakeFrame } from '../src/lib/takeFrame';
 import { frameLoopSource } from './frameloop-source.mjs';
 
@@ -117,10 +117,10 @@ const HOLD_SLACK = 0.06;
  * another (`skipped`) and the images held off one step's time (`uneven`, of
  * `holds`).
  *
- * `take` ({ from, to } seconds, `asked`, `fps`) records a take through that
- * window as useRecorder does (PLAN 47p-7c-2w-e-5): `asked`, a `TakeFrames`
- * held and tapped after each drawn frame (lib/takeFrame.ts), its kept stamps
- * returned as `kept`; not, the gate held to every refresh (`holdEveryRefresh`).
+ * `take` ({ from, to } seconds, `fps`) records a take through that window as
+ * useRecorder does in Chromium (PLAN 47p-7c-2w-e-5): a `TakeFrames` held and
+ * tapped after each drawn frame (lib/takeFrame.ts), its kept stamps returned
+ * as `kept`.
  * `inTake` counts the frames drawn in the window and `rungsInTake` the rungs
  * they were drawn on.
  */
@@ -153,8 +153,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     const now = take !== null && t >= take.from * 1000 && t < take.to * 1000;
     if (now !== taking) {
       taking = now;
-      if (take.asked) holdTakeFrames(now ? new TakeFrames(take.fps ?? 60, () => kept.push(t0)) : null);
-      else holdEveryRefresh('recording', now);
+      holdTakeFrames(now ? new TakeFrames(take.fps ?? 60, () => kept.push(t0)) : null);
     }
     // A frame the gate turns away costs nothing and the loop asks again next refresh.
     if (!gate.offer('frame', t)) { k += 1; continue; }
@@ -186,7 +185,6 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     k += held;
   }
   holdTakeFrames(null);
-  holdEveryRefresh('recording', false);
   return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame, kept, inTake, rungsInTake };
 }
 

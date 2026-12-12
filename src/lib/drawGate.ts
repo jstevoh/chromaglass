@@ -452,7 +452,10 @@ export class DrawGate {
 /**
  * Who needs every refresh drawn whatever the step rate (`holdEveryRefresh`).
  *
- * The Record button's take, for now. Chromium's `captureStream(60)` keeps a
+ * The Record button's take where its track cannot be asked for frames (WebKit:
+ * lib/takeFrame.ts `canAskFrames`; in Chromium a take asks for one frame per
+ * image instead, PLAN 47p-7c-2w-e-5, and the gate draws once an image through
+ * it). Chromium's `captureStream(60)` keeps a
  * paint only once a sixtieth of a second has passed since the last it kept
  * (PLAN 47p-7c-2v), and two 120.5 Hz refreshes are 16.6 ms, a hair under:
  * painted every refresh the take keeps every second paint or every third,

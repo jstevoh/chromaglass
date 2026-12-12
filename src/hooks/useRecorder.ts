@@ -399,7 +399,9 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
     // The take's frames: asked for at each image the plate draws (`TakeFrames`, held to `fps`),
     // or, where they cannot be, the gate drawn every refresh for `captureStream(fps)` to keep.
     const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-    const askFrame = () => { paintAgain?.(); if (asked) track?.requestFrame?.(); };
+    // Only a canvas of our own is painted and asked for here, off the frame task: the plate's own
+    // canvas is asked for at each of its draws, and asked from a timer it would be read on no draw.
+    const askFrame = () => { if (!paintAgain) return; paintAgain(); if (asked) track?.requestFrame?.(); };
     if (asked) holdTakeFrames(new TakeFrames(fps, askFrame));
     else holdEveryRefresh('recording', true);
     /*

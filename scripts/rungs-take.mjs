@@ -20,8 +20,12 @@
  *      at 120 steps (every refresh) every second refresh is kept, sixty a
  *      second; on 60 Hz every refresh; a 30 fps take keeps thirty; and once
  *      the take is let go nothing more is asked for.
- *   2. Galaxy with the Mac's measured costs (rungs-pixels.mjs), at 512² and
- *      two pixels, records a minute: asked, the governor draws sixty images
+ *      The replay prices no recording cost, so the governor half says the
+ *      take leaves the gate (and so the governor) as it was, and the cost
+ *      half is the gate's draws a second, measured, times the Mac's costs.
+ *   2. Galaxy with the Mac's measured costs (rungs-pixels.mjs), opened at 512²
+ *      and two pixels (it climbs to 768² at two before the take), records a
+ *      minute: asked, the governor draws sixty images
  *      a second through the take at two pixels, keeps every one, and never
  *      leaves the rung; the old way (the gate held to every refresh) draws
  *      120.5 a second. The drawing's GPU time a second, from the Mac's
@@ -81,7 +85,7 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
   const twoAt512 = retina.findIndex((r) => r.grid === 512 && r.dpr === 2);
   const oneAt512 = retina.findIndex((r) => r.grid === 512 && r.dpr === 1);
   const TAKE = { from: 30, to: 90 };
-  const asked = [0, 0.05].map((jitter) => replayAt({ QualityGovernor, DrawGate, ladder: retina, start: twoAt512, machine: galaxy, hz: 120.5, seconds: 120, jitter, images: true, take: { ...TAKE, asked: true, fps: 60 } }));
+  const asked = [0, 0.05].map((jitter) => replayAt({ QualityGovernor, DrawGate, ladder: retina, start: twoAt512, machine: galaxy, hz: 120.5, seconds: 120, jitter, images: true, take: { ...TAKE, fps: 60 } }));
   const perS = (r) => r.inTake / (TAKE.to - TAKE.from);
   const keptGaps = (r) => r.kept.slice(1).map((t, i) => t - r.kept[i]);
   const movesIn = (r) => r.moves.filter((m) => m.at >= TAKE.from && m.at < TAKE.to).length;
