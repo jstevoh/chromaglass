@@ -33,7 +33,7 @@ type LabApi = {
   addDye(d: number[]): void;
   addOilDye(d: number[]): void;
   flush(): void;
-  step(n: number, over: Partial<GpuStepParams>, flushed: boolean): Promise<void>;
+  step(n: number, over: Partial<GpuStepParams>, flushed: boolean, wait?: boolean): Promise<void>;
   render(size: number, over: Partial<VisualizerSettings>, cam: Record<string, unknown>): Promise<number[] | null>;
 };
 const lab = (): LabApi => (globalThis as unknown as { lab: LabApi }).lab;
@@ -110,6 +110,35 @@ export async function drawFrame(run: PlateRun, size: number, into: () => { textu
   return { stepMs: t1 - t0, drawMs: t2 - t1 };
 }
 
+/*
+ * One frame handed to the GPU without waiting for it (PLAN 13-native-6a-2),
+ * for the Mac app's helper. `drawFrame` above waits twice a frame, once after
+ * the step and once after the draw, so the GPU sits idle while the CPU hears
+ * it finished and encodes what comes next, and the helper could not take the
+ * app's next frame until this one was done: one frame in flight. On the
+ * MacBook Pro at 512² that was 11.7 ms from asking to drawn against a
+ * refresh of 8.3, so the app showed every other refresh at 120 Hz, 60 frames
+ * a second, while the GPU's own work for the frame fitted the refresh.
+ *
+ * Here the steps and the draw go to the queue back to back and the function
+ * returns once they are submitted, with `done`, which resolves when the GPU
+ * has finished this frame and everything before it. The queue runs frames in
+ * the order they were submitted, so the next frame's step cannot overtake
+ * this frame's draw; what the host must still hold back is the surface,
+ * which it hands to the screen only once `done` says the GPU wrote it.
+ * `encodeMs` is the CPU's share (the submit), the part that overlaps the
+ * previous frame's GPU work now.
+ */
+export async function submitFrame(run: PlateRun, size: number, into: () => { texture: GPUTexture; format: GPUTextureFormat }, steps = 1) {
+  const L = lab();
+  const t0 = performance.now();
+  await L.step(steps, run.over, true, false);
+  await L.render(size, run.settings, { zoom: 1, keepPlate: true, into: into() });
+  const t1 = performance.now();
+  const done = run.device.queue.onSubmittedWorkDone().then(() => performance.now());
+  return { encodeMs: t1 - t0, submitted: t1, done };
+}
+
 /** The plate read back once, for a host to see that it drew a look and not a blank (the lab's own readback). */
 export async function readFrame(run: PlateRun, size: number): Promise<number[]> {
   return (await lab().render(size, run.settings, { zoom: 1 })) as number[];
@@ -157,4 +186,4 @@ export async function runPage(N: number, size: number, seconds: number, steps = 
   return { grid: N, size, steps, seconds: took, frames, framesPerSecond: frames / took, stepMs: median(stepMs), drawMs: median(drawMs), frameGapMs: median(gaps), format, errors };
 }
 
-(globalThis as unknown as { dawnplate: unknown }).dawnplate = { openClassic, drawFrame, readFrame, runPage };
+(globalThis as unknown as { dawnplate: unknown }).dawnplate = { openClassic, drawFrame, submitFrame, readFrame, runPage };
