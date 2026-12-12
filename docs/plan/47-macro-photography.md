@@ -647,6 +647,17 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
+  *Audit on `origin/main` (`a652cf4a`, 2026-12-11; no code changed):* `38e-2` (#1076), `47z-2b`
+  (#1098), and `47z-2d` are shipped; `47z-2c` (`npm run stircount`) was PR #1451, closed
+  2026-12-12 with no push after its `CHANGES` (count drops from `R >= 2.5`, run the
+  `oilTension = 0` control in the script; branch `antigravity/feed-47z-2c-stir-count` is the
+  start for whoever takes it). With #1451 measuring `count 1 → 5 → 3`
+  and `35.7%` oil `>= 0.5` at `rate = 8` (`oilTension = 0`: `1 → 6 → 2`, `35.2%`), the remaining
+  solver work for `47z-2` (`53-16` in `docs/plan/53-speed-then-visuals-2.md`) is blocked on 47z-2c
+  landing `stircount` and on `53-3d` / `53-3h` / `53-3i-1` (Claude Code brief, check updates to
+  `oilpace` / `bodies` / `oilride` / `lavaround` / `lavacycle`, and real-GPU look review). A Metal
+  GPU stir probe queued under `maclock` timed out at the 40-min foreground cap (`2398.3s`) waiting
+  behind active `deploy.yml` shards on `owner-mac`.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -657,6 +668,8 @@ The physics, in the order to build (each its own thread and PR):
     "the largest drop is over 13.8 cells and one speck survived". It should count drops from
     about half the gap (radius 2.5). No zero-tension control runs in the script either, and
     zero tension reads the same exponent (−0.352 against −0.351).
+    Closed 2026-12-12 with no push since (rule (c)); the branch
+    `antigravity/feed-47z-2c-stir-count` keeps the script for the next build.
 - **47z-3. Drops that touch and wait.** A crowd stays a crowd because the water film between
   two drops must drain before they merge, a time that grows with the drop's size and the
   viscosity; Film Hold holds a film until pressed, which is the threshold without the timing.
