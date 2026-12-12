@@ -168,6 +168,42 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   not an assumed two stops; whether WKWebView's WebGPU keeps `toneMapping: 'extended'` at all
   is the first thing to measure there (with 13-native-7). On the M5 Max: whether two stops
   clips at full brightness.
+  - **52-3a audit (2026-12-12 on `origin/main` `82e94112`, no source or check code changed —
+    blocked on `mac/` freeze, cross-domain exports, real-GPU / WKWebView measurement, and
+    Claude Code check ownership):**
+    1. *Not shipped on `origin/main` `82e94112`:* `src/lib/screenRange.ts:132` (`probeScreen`)
+       still hardcodes `reported: null`; `mac/` has no call to
+       `NSScreen.maximumExtendedDynamicRangeColorComponentValue`; `Screens.Display`
+       (`mac/Sources/ChromaGlassShellCore/Screens.swift:49-94`), `Projectors.displays()`
+       (`mac/Sources/ChromaGlassNative/Projectors.swift:81-88`),
+       `mac/Sources/ChromaGlassShellCore/Resources/screens.js:30-31`, `Resources/bridge.js`,
+       and `desktop/preload.cjs` carry no display headroom field; and
+       `mac/Sources/ChromaGlassRay/RayFields.swift:114` only reserves a float in the `CGT1`
+       tail comment for `52-3a`.
+    2. *`mac/` frozen / out of scope & `13-native-7` dependency:* `52-3a` is primarily a
+       native Swift app change (`mac/`) paired with `13-native-7` (`docs/plan/13-vj-software.md:365,460`,
+       Tier N after `13-native-6` in `PLAN.md:201`), while `mac/` and `desktop/` may not be
+       modified in this feed (`THE SHOW` rule).
+    3. *Cross-domain exports & live state ownership:* passing `NSScreen`'s live EDR headroom
+       from `mac/` (`AppKit` / `ChromaGlassShellCore` / `Resources/bridge.js` or `screens.js`)
+       into `src/lib/screenRange.ts` (`probeScreen`) and `src/gpu/stage.ts` (`WebGPUStage`)
+       requires designing a cross-domain bridge contract (`window.__CHROMAGLASS_NATIVE__` in
+       both `mac/Sources/ChromaGlassShellCore/Resources/bridge.js` and `desktop/preload.cjs`,
+       or a custom `window` / `screens.js` property). Because
+       `NSScreen.maximumExtendedDynamicRangeColorComponentValue` changes with the brightness
+       slider and screen moves, `WebGPUStage` (`src/gpu/stage.ts:68,87-96,129-137`, which
+       today fixes `this.screen` once at construction) and optionally `RayFields` (`CGT1`) also
+       need a dynamic headroom update path.
+    4. *Real-GPU & WKWebView measurement + owner eyes on M5 Max:* `52-3a` requires measuring
+       (a) whether `WKWebView` WebGPU preserves `toneMapping: { mode: 'extended' }` via
+       `getConfiguration()` on an HDR display (cannot be verified in headless Chromium's
+       `npm run hdrscreen` line 6, where `dynamic-range: high` is `false`), and (b) on the
+       owner's M5 Max at full brightness, whether `HDR_HEADROOM = 2` (`src/lib/screenRange.ts:48`)
+       clips (`docs/judging.md`).
+    5. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check for
+       `52-3a` exists on `main`. `scripts/macshell.mjs` (`macshell-windows.mjs`),
+       `scripts/screenrange.mjs`, and `scripts/hdrscreen.mjs` have no `ScreenProbe.reported`
+       bridge check or `WKWebView` `toneMapping: 'extended'` assertion.
 - **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or
