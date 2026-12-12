@@ -231,8 +231,8 @@ export function makeTick(refs: TickRefs) {
         plate that stalls for a second does not catch up with a flood).
       */
       queueMelodyDrops(melodyWalkRef.current.update(heard, melodyLineRef.current), (currentSettings.melodyWalk ?? 0) > 0, melodyQueueRef.current);
-      for (const e of songEvents) {
-        songEventsRef.current.push({ ...e, seq: ++songSeqRef.current });
+      for (let i = 0; i < songEvents.length; i++) {
+        songEventsRef.current.push({ ...songEvents[i], seq: ++songSeqRef.current });
         if (songEventsRef.current.length > 16) songEventsRef.current.shift();
       }
       const learned = soundBindingsRef.current;
@@ -255,7 +255,7 @@ export function makeTick(refs: TickRefs) {
         learnView.locked = clock.isLocked(nowMs, trust);
         learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
         const fired = soundLearnRef.current.step(learnNow, heard, learnView, learned, songEvents);
-        for (const f of fired) onSoundTriggerRef.current?.(f.binding);
+        for (let i = 0; i < fired.length; i++) onSoundTriggerRef.current?.(fired[i].binding);
       }
     }
 
@@ -300,7 +300,10 @@ export function makeTick(refs: TickRefs) {
         currentSettings.surge ?? 0,
         currentAudioData ? Math.min(1, currentAudioData.energy) : 0,
       );
-      for (const f of fluidsRef.current) if (f) {
+      const fluids = fluidsRef.current;
+      for (let i = 0; i < fluids.length; i++) {
+        const f = fluids[i];
+        if (!f) continue;
         f.phrase = phraseRef.current; f.dtSeconds = simStepS;
         f.sparseDarkLook = isSparseDark(currentSettings.lampGround, dyeLookTarget(f.seedMean, currentSettings.dyeBudget ?? 0.85, f.seedBudget));
         f.paceMul = paceNowRef.current.activity;

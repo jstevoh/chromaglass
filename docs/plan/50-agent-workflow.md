@@ -76,14 +76,11 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
     counted against main and the branch, on the component and on the loop's source: the
     loop's counts are unchanged except where the new module's own names add matches.
-    - **50c-7d-4b. Found along the way: the clocks make about 1.8 KB a frame on their own.**
-      Bundled with their real collaborators and no learned binding, `makeTick`'s frame read
-      1.6 to 2.2 KB of heap a frame in the `eargc` harness, on a render's fixed clock (one
-      `fixedClock()` copy a frame is part of it; the beat clock, song shape, bar grid, hit
-      source, melody walk, LFOs and phrasing the rest, not yet split). Find where it goes, on
-      the live path as well as a render's, and give it an `eargc` line like the fold's: at a
-      hundred and twenty frames a second that is a young-generation collection every few
-      seconds, the kind of pause a smooth plate cannot hide. (M, V1)
+    - **50c-7d-4d. Found along the way: add the permanent `eargc` line for `makeTick`'s clocks.**
+      50c-7d-4b cut `makeTick` from 1,803.2 → 487.3 B/frame (render) and 1,917.9 → 591.7
+      B/frame (live) in a scratch `GCProfiler` harness; add a permanent line in
+      `scripts/eargc.mjs` (both render and live paths, barred around 800 B/frame, asserting
+      0 collections and non-trivial `HitSource`/`Modulators`/`MelodyWalk` work). (S, check owed)
     - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
       Shipped 2026-12-12. Under `clockIsFixed()`, `makeTick` (`src/engine/frame/tick.ts`)
       now hands `SoundLearn.step` `learnNow = songClockRef.current * 1000` (the reading's own
@@ -97,7 +94,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       snare=15 hats=45 (predicted=0 heard=89)` unlocked, and on a 4 s mid-song loop window
       `kick=24 snare=12 hats=36 beat=18 bar=5 (predicted=59 heard=36)`, matching the
       known-answer `SoundLearn` run frame for frame.
-      - **50c-7d-4d. Known-answer line for 50c-7d-4c in `npm run learn` (check owed).**
+      - **50c-7d-4e. Known-answer line for 50c-7d-4c in `npm run learn` (check owed).**
         Claude Code writes checks (`AGENTS.md`, `docs/handoff.md`): add a known-answer line
         to `scripts/learn.mjs` driving `makeTick` under `beginFixedClock` with song-time
         readings (`SongEar` / `analysePcm` from 0 s) and asserting heard and predicted drum
