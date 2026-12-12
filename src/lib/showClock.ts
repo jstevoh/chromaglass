@@ -134,6 +134,8 @@ interface ShowTimer {
   /** Whether its last live fire came from `pumpShowIntervals` rather than `setInterval`. */
   pumped: boolean;
   cleared: boolean;
+  /** Slot in `timers` for O(1) swap-pop removal without Set iteration. */
+  index: number;
 }
 
 /** A show interval, as `showInterval` returns it and `clearShowInterval` takes it. */
@@ -144,33 +146,49 @@ const perf = (): number => {
   return p ? p.now() : Date.now();
 };
 
-let fixed: { fps: number; frame: number } | null = null;
-const timers = new Set<ShowTimer>();
+/*
+  The fixed clock caches `now` (ms) and `epochS` (s) in a `Float64Array(2)`
+  written once on `beginFixedClock` and `tickFixedClock`, and keeps active
+  intervals in a flat array walked by index instead of a `Set` walked with
+  `for…of`. Storing doubles in module-level `let` slots boxes two HeapNumbers
+  every tick in V8's module context, and under the old `{ fps, frame }` box
+  every `showNow()` and `showEpochS()` in a render worked out
+  `RENDER_ORIGIN_MS + (frame * 1000) / fps` (returning a fresh double each
+  call when not inlined), while `tickFixedClock` allocated a `Set` iterator
+  every frame even with zero timers (PLAN 50c-7d-4e).
+*/
+let isFixed = false;
+let fixedFps = 0;
+let fixedFrame = 0;
+// [0] = fixed now (ms), [1] = fixed epoch (s); unboxed doubles so tickFixedClock boxes nothing.
+const fixedTime = new Float64Array(2);
+const timers: ShowTimer[] = [];
+const pumpSnapshot: ShowTimer[] = [];
 const handles = new WeakMap<ShowIntervalHandle, ShowTimer>();
 let seq = 0;
 
 /** Milliseconds, for `performance.now()`: the browser's live, the frame's while rendering. */
 export function showNow(): number {
-  return fixed ? RENDER_ORIGIN_MS + (fixed.frame * 1000) / fixed.fps : perf();
+  return isFixed ? fixedTime[0] : perf();
 }
 
 /** Seconds, for `Date.now() * 0.001`: the browser's live, the frame's while rendering. */
 export function showEpochS(): number {
-  return fixed ? (RENDER_ORIGIN_MS + (fixed.frame * 1000) / fixed.fps) / 1000 : Date.now() * 0.001;
+  return isFixed ? fixedTime[1] : Date.now() * 0.001;
 }
 
 /** Whether a render owns the clock. */
 export function clockIsFixed(): boolean {
-  return fixed !== null;
+  return isFixed;
 }
 
 /** The render's frame number and rate, or null live. */
 export function fixedClock(): { fps: number; frame: number } | null {
-  return fixed ? { ...fixed } : null;
+  return isFixed ? { fps: fixedFps, frame: fixedFrame } : null;
 }
 
 function fireLive(t: ShowTimer): void {
-  if (t.cleared || fixed) return;
+  if (t.cleared || isFixed) return;
   const now = perf();
   if (t.pumped && now < t.due) return;
   t.pumped = false;
@@ -187,14 +205,16 @@ function fireLive(t: ShowTimer): void {
  */
 export function showInterval(fn: () => void, ms: number, key: string): ShowIntervalHandle {
   const period = Math.max(1, ms);
-  const t: ShowTimer = { fn, ms: period, key, seq: seq++, live: null, due: 0, pumped: false, cleared: false };
-  if (fixed) {
-    t.due = showNow() + t.ms;
+  const t: ShowTimer = {
+    fn, ms: period, key, seq: seq++, live: null, due: 0, pumped: false, cleared: false, index: timers.length,
+  };
+  if (isFixed) {
+    t.due = fixedTime[0] + t.ms;
   } else {
     t.due = perf() + t.ms;
     t.live = setInterval(() => fireLive(t), ms);
   }
-  timers.add(t);
+  timers.push(t);
   const handle = { __showTimer: true } as ShowIntervalHandle;
   handles.set(handle, t);
   return handle;
@@ -208,14 +228,22 @@ export function showInterval(fn: () => void, ms: number, key: string): ShowInter
  * clock (`tickFixedClock` drives intervals then).
  */
 export function pumpShowIntervals(now: number = perf()): number {
-  if (fixed) return 0;
+  if (isFixed) return 0;
+  const n = timers.length;
+  for (let i = 0; i < n; i++) pumpSnapshot[i] = timers[i];
   let fired = 0;
-  for (const t of [...timers]) {
-    if (t.cleared || now < t.due) continue;
-    t.pumped = true;
-    do { t.due += t.ms; } while (t.due <= now);
-    fired++;
-    t.fn();
+  try {
+    for (let i = 0; i < n; i++) {
+      const t = pumpSnapshot[i];
+      pumpSnapshot[i] = undefined!;
+      if (t.cleared || now < t.due) continue;
+      t.pumped = true;
+      do { t.due += t.ms; } while (t.due <= now);
+      fired++;
+      t.fn();
+    }
+  } finally {
+    pumpSnapshot.length = 0;
   }
   return fired;
 }
@@ -224,11 +252,18 @@ export function pumpShowIntervals(now: number = perf()): number {
 export function clearShowInterval(handle: ShowIntervalHandle | null | undefined): void {
   if (!handle) return;
   const t = handles.get(handle);
-  if (!t) return;
+  if (!t || t.cleared) return;
   if (t.live !== null) clearInterval(t.live);
   t.live = null;
   t.cleared = true;
-  timers.delete(t);
+  handles.delete(handle);
+  const idx = t.index;
+  const last = timers.pop()!;
+  if (idx < timers.length) {
+    timers[idx] = last;
+    last.index = idx;
+  }
+  t.index = -1;
 }
 
 /**
@@ -238,8 +273,13 @@ export function clearShowInterval(handle: ShowIntervalHandle | null | undefined)
  */
 export function beginFixedClock(fps: number): void {
   if (!(fps > 0) || !Number.isFinite(fps)) throw new Error(`the show clock needs a frame rate, not ${fps}`);
-  fixed = { fps, frame: 0 };
-  for (const t of timers) {
+  isFixed = true;
+  fixedFps = fps;
+  fixedFrame = 0;
+  fixedTime[0] = RENDER_ORIGIN_MS;
+  fixedTime[1] = RENDER_ORIGIN_MS / 1000;
+  for (let i = 0; i < timers.length; i++) {
+    const t = timers[i];
     if (t.live !== null) clearInterval(t.live);
     t.live = null;
     t.due = RENDER_ORIGIN_MS + t.ms;
@@ -252,13 +292,16 @@ export function beginFixedClock(fps: number): void {
  * owes. Returns how many fired, for the check.
  */
 export function tickFixedClock(): number {
-  if (!fixed) throw new Error('tickFixedClock with no render running');
-  fixed.frame++;
-  const now = showNow();
+  if (!isFixed) throw new Error('tickFixedClock with no render running');
+  const frame = ++fixedFrame;
+  const now = RENDER_ORIGIN_MS + (frame * 1000) / fixedFps;
+  fixedTime[0] = now;
+  fixedTime[1] = now / 1000;
   let fired = 0;
   for (;;) {
     let next: ShowTimer | null = null;
-    for (const t of timers) {
+    for (let i = 0; i < timers.length; i++) {
+      const t = timers[i];
       if (t.cleared || t.due > now) continue;
       if (!next || t.due < next.due || (t.due === next.due && (t.key < next.key || (t.key === next.key && t.seq < next.seq)))) next = t;
     }
@@ -272,10 +315,11 @@ export function tickFixedClock(): number {
 
 /** Give the clock back: time is the browser's again, and every show interval has its real timer. */
 export function endFixedClock(): void {
-  if (!fixed) return;
-  fixed = null;
+  if (!isFixed) return;
+  isFixed = false;
   const now = perf();
-  for (const t of timers) {
+  for (let i = 0; i < timers.length; i++) {
+    const t = timers[i];
     if (t.cleared || t.live !== null) continue;
     t.pumped = false;
     t.due = now + t.ms;
@@ -285,5 +329,5 @@ export function endFixedClock(): void {
 
 /** How many show intervals exist, for the check. */
 export function showIntervalCount(): number {
-  return timers.size;
+  return timers.length;
 }
