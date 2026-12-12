@@ -491,8 +491,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       time, which the governor prices as the step's measured cost. Checks: `npm run carrycap` (16:
       Classic's press, 8 cells a step on 384², climbs to and holds 768² where the flat cap held it at
       512²; the table of caps; what a step encodes; the wiring), `npm run substeps` (the forced step's
-      count is what it encoded, capped against the grid's own), `npm run carryheld`. MBP numbers:
-      MBP_2WD. Open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      count is what it encoded, capped against the grid's own), `npm run carryheld`. MBP numbers
+      (`npm run toprung -- --seconds 60 --ways once`, main 31c021e against 969bc44, one run each,
+      window 1512×826 of 993 points, 2026-12-12), grid p50 and end, main → this: Splodascope 384²,
+      ends 384² on a `carry` move → 512², ends 512², no carry move (its fastest face 12.2 cells a step
+      on 384², under the cap); Classic, Oil & Water and Clock Glass unchanged, still `carry` moves:
+      their fastest faces were 64.5, 153.9 and 20.7 cells a step on 384² (17%, 40% and 5% of the plate
+      in one sixtieth of a second), past any cap a grid could give them: 2w-d-3. Chemical Clock no
+      carries (2.0 cells), both ended 768²@2 (main climbed at 47 s, this at 78 s, held both times by
+      cost, 11.0 and 11.3 ms of 11). Open: **2w-d-3** (`V1`, 2026-12-12, the MBP run above) find the
+      faces Classic, Oil & Water and Clock Glass report at 20 to 154 cells a step on 384²: no liquid
+      between the glasses moves 40% of the plate in a sixtieth of a second, so a face is reading a
+      velocity the liquid does not have (a pinch where the gap is near zero, the air edge, the rim),
+      and that one face sets every carry's substeps and the governor's grid. Read `readCarry`'s
+      Courant with the face's place (carryCourant could keep its cell) under each look's kick and
+      press, and fix the physics there, not the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
