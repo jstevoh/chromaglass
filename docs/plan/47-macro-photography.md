@@ -647,6 +647,17 @@ The physics, in the order to build (each its own thread and PR):
   is the same along it), so it breaks only once stretched thinner than the gap, where 47k's
   thread curvature takes it: the crowd's sizes are set by the gap and the stretch, not by a
   free-shear cascade.
+  *Audit on `origin/main` (`a652cf4a`, 2026-12-11; no code changed):* `38e-2` (#1076), `47z-2b`
+  (#1098), and `47z-2d` are shipped; `47z-2c` (`npm run stircount`) was PR #1451, closed
+  2026-12-12 with no push after its `CHANGES` (count drops from `R >= 2.5`, run the
+  `oilTension = 0` control in the script; branch `antigravity/feed-47z-2c-stir-count` is the
+  start for whoever takes it). With #1451 measuring `count 1 → 5 → 3`
+  and `35.7%` oil `>= 0.5` at `rate = 8` (`oilTension = 0`: `1 → 6 → 2`, `35.2%`), the remaining
+  solver work for `47z-2` (`53-16` in `docs/plan/53-speed-then-visuals-2.md`) is blocked on 47z-2c
+  landing `stircount` and on `53-3d` / `53-3h` / `53-3i-1` (Claude Code brief, check updates to
+  `oilpace` / `bodies` / `oilride` / `lavaround` / `lavacycle`, and real-GPU look review). A Metal
+  GPU stir probe queued under `maclock` timed out at the 40-min foreground cap (`2398.3s`) waiting
+  behind active `deploy.yml` shards on `owner-mac`.
   - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
     the drops and their sizes after five seconds; the count rises with the rate, the largest
     surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
@@ -657,6 +668,8 @@ The physics, in the order to build (each its own thread and PR):
     "the largest drop is over 13.8 cells and one speck survived". It should count drops from
     about half the gap (radius 2.5). No zero-tension control runs in the script either, and
     zero tension reads the same exponent (−0.352 against −0.351).
+    Closed 2026-12-12 with no push since (rule (c)); the branch
+    `antigravity/feed-47z-2c-stir-count` keeps the script for the next build.
 - **47z-3. Drops that touch and wait.** A crowd stays a crowd because the water film between
   two drops must drain before they merge, a time that grows with the drop's size and the
   viscosity; Film Hold holds a film until pressed, which is the threshold without the timing.
@@ -691,6 +704,9 @@ page, add one build and a note:
   Needs a sharper film first (a film carried as its own thin field, or a phase field per drop
   colour as multiphase foam solvers do); then sticky films, or a gravity that drains a raft
   standing on a tilted plate.
+  - *Audit on `origin/main` (`525d2b2e`, rebased onto `91c5bf5c`, Metal GPU, 2026-12-12; no source or check code changed):*
+    - *Baseline on `525d2b2e`:* `npm run filmhold` `6/6` (`held 35 → 33, control 35 → 16` at `192²`, 10 s); `npm run foam` `7/7` (`39 → 38` cells, `33% → 75%` within `10°`, median `14.4° → 7.1°` at `384²`, 4 s). A 6 s Metal GPU probe on Splodascope's 35-drop crowd (`256²`) confirmed neither bowed glass nor gravity/tilt packs round drops into polygons today: `plateCurve 0.45` left `bodies 35→35` (`bboxFill 0.396→0.393`, `filmCells 2416→2179`); `plateCurve 1.0` left `bodies 35→35` (`bboxFill 0.396→0.392`, `filmCells 2417→2107`); `rockY -1` (`plateCurve 0`) merged to `35→30` (`bboxFill 0.396→0.410`, `filmCells 2416→1239`); `plateUpright 1` (`plateCurve 0`) merged to `35→24` at `oilWeight 0` and `35→14` at `oilWeight 1` (`bboxFill 0.396→0.456`, `filmCells 2425→1145`), with `47z-3` (`filmDrain`, `#1377`) also attenuating `mixMu`/`mixFilm`/`capCurve` on sustained contact.
+    - *Blockers before implementation:* (1) `47-macro-photography-2.md` orders `47z-6` after `28k-2 (a)` (sharper film / thin field or multiphase phase field), and `53-6` gates `53-16` Rung 2 (conservative phase field) on stabilising `filmHold` at `512²`/`30 Hz` (`53-16a`, still open); (2) architectural & owner choice needed between thin-film field vs. multiphase per-colour phase fields (`28k-2 (a)`) and between adhesive/sticky films vs. gravity-drained standing/tilted rafts, plus real-GPU judging and cross-domain export/settings decisions; (3) no Claude Code brief or red check exists on `main` for `47z-6` (`AGENTS.md`, `docs/handoff.md`).
 - **47z-7. Films that pop by draining, not only when pressed.** Foam Cells' films hold until a
   kick presses one past the hold; a real foam coarsens as films drain and rupture by chance,
   the small cells losing to the big (von Neumann's law in 2D: a cell's area changes at a rate
@@ -703,6 +719,9 @@ page, add one build and a note:
   the macro film has twenty or thirty. Thinner films (28k-2 (a)) give smaller cells; and with
   them `npm run foam`'s 120° bar can go toward the nine in ten first proposed, since the reader
   is exact only where a film runs straight for seven cells.
+  - *Audit on `origin/main` (`91c5bf5c`, Metal GPU, 2026-12-12; no source or check code changed):*
+    - *Baseline on `91c5bf5c`:* `npm run foam` `7/7` (`384²`, 4 s: `39 → 38 cells`, fill `0.84`, median `14.4° → 7.1°`, `33% → 75%` within `10°`, `oil 97814.9 → 97817.4`); `npm run filmhold` `6/6` (`192²`, 10 s: `held 35 → 33, control 35 → 16`). A 4 s Metal GPU probe on `91c5bf5c` (with `FOAM_CELL`/`FOAM_FILM`/`FOAM_LEAST` varied on `foam-cells`, `seed=7`) confirmed: (a) shrinking cells at `FOAM_FILM = 4` drops fill to `0.67` at `384²` (`cell=20`, `d=0.052`, `188c`, `w10=41%→71%`) and `0.71` at `512²` (`cell=25`, `d=0.049`, `224c→223c`, `w10=33%→78%`), leaving `29–33%` water (past the `1/6` dry-foam ceiling and under the `~0.84` jamming fraction); (b) thinning `FOAM_FILM` on today's Cahn–Hilliard + `FILM_WGSL` solver collapses the foam (`384²`, `film=2`: `40 → 8` cells / `45 → 1` junction / `0%` within `10°` at `cell=50`, `130 → 34` cells / `198 → 29` junctions / `59%` within `10°` at `cell=25`; `film=3`, `cell=25`: fill `0.76`, `w10=70%`, median `8.0°`).
+    - *Blockers before implementation:* (1) `47-macro-photography-2.md` orders `47z-8` after `28k-2 (a)` (a sharper film carried as its own thin field or multiphase per-colour phase field, `53-16` Rung 2), which `53-6` gates on stabilising `filmHold` at `512²`/`30 Hz` (`53-16a`, still open); (2) architectural & owner choice needed between a separate thin-film field vs. multiphase per-colour phase fields (`28k-2 (a)`), plus real-GPU judging against `cosmo-packed-foam-cells` (`docs/judging.md §128`); (3) raising `scripts/foam.mjs`'s `WITHIN` bar (`0.6` toward `0.9`) or modifying `scripts/foamjunctions.mjs` (`PAST=2, RUN=5`, 7-cell straight film requirement) is Claude Code's check ownership (`AGENTS.md`, `docs/handoff.md`), and no Claude Code brief or red check exists on `main` for `47z-8`.
 - **The magnet beside the drops.** `cosmo-ferro-maze-drops` (`--crop 0,0.22,1,0.53`):
   ferrofluid in a thin cell as a labyrinth where it is thick and a lattice of fine dots at a
   drop's thin rim, beside large orange drops; stripes against dots by the fill and the

@@ -252,19 +252,47 @@ override FLIP_Y: f32 = 1.0;
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
-  // Light the lens spreads, added as light; its knee is 0.55 in display
-  // values, 0.268 of the light, so the same highlights bloom (38p).
+  // On Classic, light past 0.55 in display values (0.268 of linear light)
+  // adds to the scene so existing looks stay bit-for-bit. On physical lens
+  // types (lensMode >= 0.5, PLAN 38q-1), bloom is the lens's own veiling-glare
+  // point-spread function on linear light with no threshold: four concentric
+  // rings of staggered azimuths convolving the linear scene and conserving
+  // light via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
-    let bloomUv = select(uv, uvScene, U.lensMode >= 0.5);
-    var glow = vec3f(0.0);
-    for (var i = 0; i < 8; i++) {
-      let ang = f32(i) * 0.7853981634;
-      let d = vec2f(cos(ang), sin(ang)) * ax;
-      let s1 = lightIn(tex2(scene, bloomUv + d * 0.012).rgb);
-      let s2 = lightIn(tex2(scene, bloomUv + d * 0.032).rgb);
-      glow += max(s1 - 0.268, vec3f(0.0)) * 0.7 + max(s2 - 0.268, vec3f(0.0)) * 0.4;
+    if (U.lensMode < 0.5) {
+      var glow = vec3f(0.0);
+      for (var i = 0; i < 8; i++) {
+        let ang = f32(i) * 0.7853981634;
+        let d = vec2f(cos(ang), sin(ang)) * ax;
+        let s1 = lightIn(tex2(scene, uv + d * 0.012).rgb);
+        let s2 = lightIn(tex2(scene, uv + d * 0.032).rgb);
+        glow += max(s1 - 0.268, vec3f(0.0)) * 0.7 + max(s2 - 0.268, vec3f(0.0)) * 0.4;
+      }
+      col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
+    } else {
+      var psfRadii = array<f32, 4>(0.004, 0.011, 0.025, 0.052);
+      var psfWeights = array<f32, 4>(0.44, 0.28, 0.18, 0.10);
+      var psfPhase = array<f32, 4>(0.0, 0.3926990817, 0.1963495408, 0.5890486225);
+      let lin = lightIn(col);
+      var psf = vec3f(0.0);
+      var wSum = 0.0;
+      for (var ring = 0; ring < 4; ring++) {
+        let rr = psfRadii[ring];
+        let rw = psfWeights[ring] * 0.125;
+        let ph = psfPhase[ring];
+        for (var i = 0; i < 8; i++) {
+          let ang = f32(i) * 0.7853981634 + ph;
+          let suv = uvScene + vec2f(cos(ang), sin(ang)) * ax * rr;
+          if (all(suv >= vec2f(0.0)) && all(suv <= vec2f(1.0))) {
+            psf += lightIn(tex2(scene, suv).rgb) * rw;
+            wSum += rw;
+          }
+        }
+      }
+      let psfLight = select(lin, psf / wSum, wSum > 1e-5);
+      let scatter = clamp(U.bloom * 0.35, 0.0, 0.85);
+      col = lightOut(mix(lin, psfLight, scatter));
     }
-    col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
   }
 
   // ── The sensor ──────────────────────────────────────────────────

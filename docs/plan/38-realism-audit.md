@@ -420,6 +420,12 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       liquid through the wall, bar 0.85 to 1.05): over a dark liquid the camera's wall adds
       light of its own. On an even grey of half the lamp, 1.07, the same on main's shader and
       this one.
+      *Audit (2026-12-12 on `origin/main` `ec7dbf8f`, no source or check code changed — blocked on Claude Code check re-derivation/updates):*
+      Baseline on `origin/main`: `npm run airlens` `10/11` (line 9 `FAIL`, `the camera 1.07 of the liquid round it from 0.4 to 0.55 of the radius, projected 0.05 at tilt 0.4 to 0.55`, bar `0.85` to `1.05`); `npm run closeupdepth` `5/5` (`middle 239.8`, `band 0 at 93 px`, `pool right - left 76.2`, `line 5 ballBlack 85.7 / 191.4 = 0.45`).
+      In WGSL, `src/gpu/wgsl/plate/bubblesDrops.ts` (line 169 `let rho = dropHalfGap(fuvAir)`) feeds `tB`, `curvedB`, `softB`, `lensUv`, and `airColumn` in `closeupDepth.ts`, and `src/gpu/wgsl/bubbleShape.ts` (`bubbleColumn` line 304) keeps `dropHalfGap(fuv)` in the blend. A scratch probe (`openLab` plugin swapping both to `airHalfGap`, leaving checks unchanged) shows moving to `airHalfGap` breaks both Claude-owned checks until they are updated:
+      1. `scripts/airlens.mjs` line 9 (`m.smallCam`, `2.5` cells on `192²`): `airHalfGap` at rest is `0.96` cells, making `2.5` cells a pancake (`dropFlat = 0.616`), so `ring(0.4, 0.55) / liquid` reads the flat clear window at `1.796` (bar `< 1.05`); even on the tilted wall (`tilt(0.4, 0.55) / liquid`) it reads `1.069` because `lensUv` lands inside `h.rim` where `airLiquid` reads the solver's thinned hole (the same cause of `1.07` / `1.58` on `main`, which `38h-16` noted needs line 9 re-derived from a traced ray through a ball before making the hole sharp). An actual ball (`0.8` cells) at `ring(0.4, 0.55)` reads `1.029`.
+      2. `scripts/closeupdepth.mjs` (`384²`, where `airHalfGap` is `1.92` cells): line 5 (`BALL = 4` cells, written for `B / 3 = 6` cells) becomes a pancake (`dropFlat = 0.52`) whose middle has `left = 0` (black on `lampGround: 0`), dropping `ballMid / ballLiquid` from `0.45` to `3.1 / 191.4 = 0.016` (bar `0.25` to `0.70`; at `BALL = 1.3` cells it reads `96.7 / 190.6 = 0.508`); line 2 (`B = 18`, `ZOOM = 4`) narrows the meniscus from `34.5` px to `10.8` px so `prof[band]` rises to `85.4 / 118.7 = 0.719` (bar `< 0.30`; at `EDGE_ZOOM = 12` `eBand` is still `0.0` at `-8` px and `eLine(<-3)` `65.6` at `-4` px vs `eLiquid = 121.3`); line 3 (`right - left > 40`) drops to `37.2` because `2 * rho * tan(turn)` shrinks 3.2×.
+      Blocked for Antigravity because rewriting/re-deriving `scripts/airlens.mjs` and `scripts/closeupdepth.mjs` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
     - **38h-18f. The back plate seen through the window** (M, Medium). The window is the ground
       the look draws on; with a second plate behind (Back Depth) it should show that plate.
   - ~~**38h-19. Nothing drawn inside a pocket of air**~~ *shipped 2026-12-11* (S, high). The
@@ -714,11 +720,50 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     already a filter (a product).
 
 - **38q. The camera's lens, not a grade** (S–M; Medium on the camera looks). Sharpens
-  **31a**, **31e**. ACES on an 8-bit scene, bloom thresholded at 0.55 in encoded values, a
-  smoothstep vignette (`wgsl/camera.ts:100-137`), and depth of field as a screen-radius mask
-  and a 5-tap cross (`plate.ts:1104-1113, 2484-2487`), the camera's circle of confusion from
-  the dye's opacity (`camera.ts:104-118`). Real: cos⁴ vignette, bloom as the lens's PSF on
-  linear light with no threshold, and a disc kernel of radius A·|z − z_f|/z_f per layer.
+  **31a**, **31e**. ACES on an 8-bit scene (`52-2` #1109 puts `Light > 0` in half-float
+  linear light), smoothstep vignette and opacity-driven CoC (`31f-1` #1427 adds linear-light
+  `cos⁴θ × pupil` vignetting, real-height CoC and `DISC48` DoF for physical lens types
+  `lensMode >= 0.5`). Remaining pieces:
+  - ~~**38q-1. Camera bloom as the lens's PSF on linear light with no threshold**~~
+    **shipped (this PR)**: for physical lens types (`lensMode >= 0.5` in `wgsl/camera.ts`),
+    bloom replaces the `0.55` encoded (`0.268` linear) threshold and unnormalized additive
+    sum with a four-ring concentric veiling-glare PSF on linear light (`mix(lin, psfLight,
+    scatter)`, zero threshold, energy-conserving on uniform fields), while `'classic'` keeps
+    legacy pixels bit-for-bit. Its check is `npm run lenstypes` line 6 (2026-12-12, the lab,
+    through the app's chain at 160 px): an even field keeps 1.0000 of its light through
+    Standard's bloom 1 where Classic's adds (1.3908), and a slide whose brightest pixel is
+    0.151 of the light (under Classic's knee) still has 0.48% of its light moved and kept
+    (1.0000) where Classic's moves none; red on a knee put back into the PSF and on the PSF
+    added on top instead of mixed.
+  - **38q-1b. The glare's own shape** (S–M, after 38q-1; a named shortcut). 38q-1's
+    point-spread function is four rings of eight taps out to 5.2% of the frame, with weights
+    0.44/0.28/0.18/0.10 that are a stand-in, not a measured lens: a real lens's veiling glare
+    (the glare spread function of ISO 9358) has a core and a tail that falls off as a power of
+    the distance across the whole frame, so a glint lights the far corner a little. And eight
+    taps a ring at 5.2% are about 0.04 of the frame apart, so a glint far brighter than its
+    surround draws a ring of separate dots. Fit the rings to a published glare spread
+    function (a power-law tail, its exponent from a measured lens), sample it so a point
+    draws a smooth halo (more taps on the outer rings, or the tail from a blurred mip of the
+    scene), and hold it with lenstypes: a single bright pixel's halo falls as the law says
+    and has no gaps between taps. Two holes the 38q-1 lines leave, for this item's check (a skeptic
+    pass, 2026-12-12): neither tells a PSF summed on display values from one on linear light
+    (the even field is the same either way and the dim slide's contrast is too low), which a
+    white square on black would; and `moved` reads how much light moved, not where, so a
+    one-sided kernel passes. The lab's film cannot draw black (its key passes nothing under
+    0.18), so that square needs a relief or a dye, not a slide.
+  - **38q-2. Closeup depth of field as a disc kernel per layer on linear light** (M, with
+    **47d**): `wgsl/plate/layer0.ts` still computes `dof` as a `0.30` screen-radius mask and
+    `wgsl/plate/detail.ts` (`decodeFluidDof`), `view.ts` (`decodeFluidParts`),
+    `plateInterface.ts` (`decodeFluidBodies`) and `layer1.ts` still run a 5-tap cross on
+    pre-decode dye density. Replace with per-layer depth `z`, a Focus dial `z_f` through the
+    2 mm gap, and a linear-light disc kernel of radius `A·|z − z_f|/z_f` (requires updating
+    `scripts/stillcloseup.mjs` lines 4/4b/4c, which currently assert the `0.30` mask on
+    `'classic'`, or gating behind non-classic / Focus).
+    *Audit (2026-12-12 on `origin/main` `16caa876`, no source or check code changed — blocked on owner decisions, cross-domain exports, real-GPU judging, and Claude Code check ownership):*
+    (1) *Check ownership:* no Claude Code brief or red check for `38q-2` / `47d` exists on `main`, and `scripts/stillcloseup.mjs` lines 4, 4b, and 4c (lines 146–153, 224–226) explicitly assert the `0.30` screen-radius `dof` mask on `'classic'` (`macroDepth: 0` vs `1` equal within `0.02%` inside `FOCUS_R = 0.25` and differing `> 1%` outside `SOFT_R = 0.42`).
+    (2) *Cross-domain exports:* `src/gpu/wgsl/plateFields.ts` (`PLATE_FIELDS`) and `src/lib/lens.ts` (`PlateLensUniforms` / `lensToPlateUniforms`, lines 865–910) only forward `projFocus`, `pupilScale`, `lensStop`, and `cameraOn` (`0` when `settings.camera <= 0.001`) to `src/gpu/plateUniforms.ts:528-541`. Wiring non-classic `lensMode` (when `camera: 0`), `focus` (`z_f`), or `cocScale` / aperture `A` into `wgsl/plate/*` changes cross-domain exports across `src/lib/lens.ts`, `src/gpu/wgsl/plateFields.ts`, `src/gpu/plateUniforms.ts`, and (if a new dial is added) `src/types.ts` + desks/phone/MIDI.
+    (3) *Owner decisions & real-GPU eyes:* requires choosing (a) which dial drives `z_f` (`settings.focus` `0..4 mm` in `WebGPUCamera`, `settings.projectorFocus` `0..2 mm` used by `wgsl/glint.ts:243` for `47d-1`, or a new `macroFocus` dial on desks/phone/MIDI) and whether blur uses `A·|z − z_f|/z_f` or `31f-3`/`47d`'s `thinLensCocRadiusPx`; (b) whether `'classic'` and the three closeup looks (`macro-bead`, `cell-bloom`, `lace-run`, all at `lensType: 0`, `camera: 0`, `macroDepth: 0.5–0.6`) change visually (needing real-GPU eyes) or remain gated behind non-classic `lensType`; and (c) per-layer depth `z` and linear-light architecture in `wgsl/plate/*` (where `decodeFluidDof` / `decodeFluidParts` / `decodeFluidBodies` / `backFluid` decode pre-ground dye before `onGround`, `macroDetail`, `thinFilmOver`, and `bubblesDrops.ts`, while expanding `decodeFluidBodies` across a multi-tap disc risks SwiftShader's WGSL compile budget noted in `plateInterface.ts:310-325` and `WebGPUCamera` in `wgsl/camera.ts` already applies `DISC48` in linear light post-plate via `aux.z` when `camera > 0` and `lensMode >= 0.5`).
+    (`npm run stillcloseup` queued behind a deploy shard on `owner-mac` under `maclock` for 40 min and was stopped per run rules without drawing.)
 
 - ~~**38r. The rest gap**~~ (shipped: part 1 at 6 mm, #613; part 2, 2 mm, #641, with 38r-6,
   38r-7, 38r-8 and 38r-9). `DISH_GAP_METRES` (`src/lib/turntable.ts`) is the gap's one number,

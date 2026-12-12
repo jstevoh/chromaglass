@@ -50,6 +50,11 @@
  *      within a quarter pixel at 512 of the law's own picture of an
  *      off-axis square, worked out here.
  *
+ *   6. the camera lens's bloom (PLAN 38q-1), its glare on linear light: an
+ *      even field keeps its light through it within 0.5%, and a slide all
+ *      under Classic's old knee still spreads; Classic's adds a third to the
+ *      even field and moves nothing on the dim slide (the controls).
+ *
  * Owed (PLAN 31f-3b): the camera types drawn by the camera pass in the lab
  * (the macro's sharp band against its depth of field, the anamorphic disc's
  * 2:1, the tilt-shift's band where Scheimpflug puts it, the Petzval swirl's
@@ -203,6 +208,26 @@ try {
     o.fishWhite = await r(S, white, pick(3));
     o.oldSide = await r(S, side, pick(4));
     o.oldWhite = await r(S, white, pick(4));
+    /*
+      6. The camera's bloom (PLAN 38q-1), through the chain the painter runs
+      (the camera, then the stock and the finish; the sensor's roll-off held
+      off so the light is read as it leaves the lens). Two greys of slide: an
+      even field, and a darker square on a grey whose brightest pixel stays
+      under Classic's knee (0.268 of the light).
+    */
+    const grey = (size, bg, fg) => {
+      const c = new OffscreenCanvas(size, size), g = c.getContext('2d');
+      g.fillStyle = `rgb(${bg},${bg},${bg})`; g.fillRect(0, 0, size, size);
+      if (fg != null) { g.fillStyle = `rgb(${fg},${fg},${fg})`; g.fillRect(size * 0.35, size * 0.35, size * 0.3, size * 0.3); }
+      return c;
+    };
+    const G = 160, even = grey(G, 200), dim = grey(G, 110, 70);
+    // The lab's own lamp, not NEUTRAL's flat ground: under it the dim slide sits under the knee.
+    const glow = async (film, cameraLens, bloom) => b64(await lab.render(G, { filmMix: 1, markMix: 0, lightModel: 1, camera: 1, aperture: 0, refraction: 0, chromaticAberration: 0, stockGrain: 0, stockWeave: 0, stockGate: 0, bloom }, { film, cameraLens, chain: { sensor: false } }));
+    for (const id of ['classic', 'standard']) for (const b of [0, 1]) {
+      o[`even_${id}${b}`] = await glow(even, id, b);
+      o[`dim_${id}${b}`] = await glow(dim, id, b);
+    }
     return o;
   }, [S, BIG, NEUTRAL, SQ, OFF, PICKS, TURN20]);
 } finally { await lab.close(); }
@@ -359,6 +384,31 @@ const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   check('the vintage singlet\'s barrel (k1 −0.06 at f 280 mm) pulls the off-axis square in as Brown–Conrady does, within a quarter pixel',
     off(old, oldWant) < 0.25 && off(old, flat) > 1,
     `${xy(old)} px vs ${xy(oldWant)}; ${f2(off(old, flat))} px in from where it lay`);
+}
+
+{
+  /*
+    6. The camera lens's bloom is the lens's own glare on linear light
+    (PLAN 38q-1): a share of each point's light is spread over the
+    point-spread function's rings, so it moves light and makes none (an even
+    field comes out as it went in), and it has no threshold (light under any
+    knee spreads as light over it does). Classic keeps its old bloom, which
+    adds the light past 0.268 on top: an even field brightens by a third and
+    the dim slide does not move at all. Classic's two readings are the
+    controls: a physical bloom that added light, or kept a knee, reads as
+    Classic does.
+  */
+  const sum = (im) => { let t = 0; for (let k = 0; k < im.length; k++) if (k % 4 !== 3) t += lin(im[k]); return t; };
+  const moved = (a, b) => { let t = 0; for (let k = 0; k < a.length; k++) if (k % 4 !== 3) t += Math.abs(lin(b[k]) - lin(a[k])); return t / sum(a); };
+  const most = (im) => { let m = 0; for (let k = 0; k < im.length; k++) if (k % 4 !== 3) m = Math.max(m, lin(im[k])); return m; };
+  const keep = (n) => sum(img[`${n}1`]) / sum(img[`${n}0`]);
+  const pct = (v) => `${(v * 100).toFixed(2)}%`;
+  check('38q-1: a physical camera lens\'s bloom keeps the light of an even field (within 0.5%), where Classic\'s adds to it (the control, over 20%)',
+    Math.abs(keep('even_standard') - 1) < 0.005 && keep('even_classic') > 1.2,
+    `even field through bloom 1: Standard ${keep('even_standard').toFixed(4)} of the light, Classic ${keep('even_classic').toFixed(4)}`);
+  check('38q-1: no threshold: on a slide whose brightest pixel is under Classic\'s knee the physical bloom still spreads light (over 0.1% of it moved) and keeps it (within 0.5%); Classic\'s moves none (the control)',
+    most(img.dim_classic0) < 0.268 && moved(img.dim_standard0, img.dim_standard1) > 0.001 && Math.abs(keep('dim_standard') - 1) < 0.005 && moved(img.dim_classic0, img.dim_classic1) === 0,
+    `brightest ${most(img.dim_classic0).toFixed(3)} of the light; Standard moved ${pct(moved(img.dim_standard0, img.dim_standard1))} and kept ${keep('dim_standard').toFixed(4)}; Classic moved ${pct(moved(img.dim_classic0, img.dim_classic1))}`);
 }
 
 const failed = checks.filter((c) => !c.ok).length;

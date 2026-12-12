@@ -98,6 +98,7 @@
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
 import { imageGate } from '../src/lib/drawGate';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 /** One refresh's worth of milliseconds at a 60 Hz display, the zone a GPU's scatter misses a refresh in (see above). */
 const MISS_ZONE_MS = 16.7 - 13;
@@ -489,12 +490,14 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     The replay retypes the visualizer's catch-up cap (the GPU path's, where
     the frame interval caps it); if the loop's cap changes, this replay is no
     longer the loop, so the cap is read from the source and the replay must
-    be brought along with it.
+    be brought along with it. The loop's source wherever it lives: the cap
+    moved with the frame's clocks to src/engine/frame/tick.ts (PLAN 50c-7d-4),
+    the governor's sample is still the component's.
   */
-  const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const viz = frameLoopSource();
   check('46e: the replay\'s catch-up cap is still the visualizer\'s (frame interval past 40 ms one step, past 24 two)',
     /frameMsNow > 40 \? 1 : frameMsNow > 24 \? 2 : SIM_MAX_CATCHUP/.test(viz),
-    'src/components/LiquidVisualizer.tsx: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
+    'src/engine/frame/tick.ts: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
   // And it feeds the governor the step clock's `late` as the replay does (46e-5): without it the
   // live governor would not see a carried frame as late, and the 144 Hz line is red on that replay.
   check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',

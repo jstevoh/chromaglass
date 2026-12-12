@@ -70,7 +70,12 @@ Changing a piece is a later PR, never the same one.
 | The renderer's draw | `gpuRenderer.drawFrame` in `start.ts` (moved there with 50c-6): the pictures' uploads, the camera, post chain and projector passes, the painter, the bubbles' hand-off, the pad's picture and the flash probe | `frame/draw.ts` | moved (50c-7): `makeDraw(canvas, s, plate, gpu, refs)`, made once per device; the first stage of the frame, since it was already out of React |
 | The solver's steps | the `for (let simStep …)` loop in `renderFrame` (1,045 lines): every hand, tool, sound and look on each step, then each layer's `step` | `frame/step.ts` | moved (50c-7b): `makeStep(refs)`, made once per effect run; the frame calls it with its fourteen values as arguments (50c-7c-1 dropped the unused `stepRate` since `simStepS` is `1 / stepRate`). Split by part (50c-7c): the loop stays in `frame/step.ts` and five of its sections are a module each beside it (`stepHands.ts`, `stepEvolve.ts`, `stepHandover.ts`, `stepMusic.ts`, `stepDish.ts`), each a pure move |
 | The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
-| The rest of the frame, by stage | `renderFrame` (about 1,270 lines left): the frame's clocks and step count, the drain and clear, the grid and rung, the room and film readings before the steps; the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
+| The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
+| The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
+| The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
+| The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
+| The rest of the frame, by stage | `renderFrame` (about 750 lines left): after the steps, the look and the readbacks the loop folds in, the macro camera, what the frame is, and its hand-off to the draw | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -211,6 +216,49 @@ until it is measured) the same engine runs on the page and each message is a cal
   fields written each frame (50c-7d-1), so the same object comes back every frame and
   holds only that frame's values. The reading is typed `PatchContext['sound']` (the engine may not
   import hooks/). 10 KB.
+- `frame/tick.ts`: `makeTick(refs)` (`TickRefs`, the steps' and the fold's ref shapes picked
+  plus 22 of its own) returns `(rendering, simStepS, currentAudioData, currentSettings) =>
+  Ticked`: the frame's clocks and its step count, after the fold and before the drain.
+  The frame's length (a render's 1/fps, else the refresh interval the draw gate let
+  through when it agrees with the wall clock), the kick verdict and everything on the
+  beat's clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
+  phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, then
+  the steps owed (the step clock with its catch-up cap, a render's in integers), their
+  sixtieths and the steps a second. Returns `now`, `realDt`, `time`, `simSteps`,
+  `sixtieths` in one object it refills each frame, and hands sound learn one clock view it
+  refills on a frame with a learned binding (50c-7d-4a). 20 KB.
+- `frame/drain.ts`: `makeDrain(refs)` (`DrainRefs`, the steps' ref shapes picked plus the
+  two prop counters, `drainTriggerRef` and `clearTriggerRef`, and the two the frame last
+  acted on) returns `(currentSettings, sixtieths) => void`: after the clocks and before the
+  grid. A Drain press starts the run (macro camera reset, bubbles cleared, the next
+  palette picked: the lock, else the look's contract, else a fresh harmony), each layer is
+  handed how far through it is (`drainStep(t)`) and the run advances by the frame's
+  sixtieths, every layer cleared at its end; a Clear press clears the active layer, and the
+  bubbles with it on the lead plate. 5 KB.
+- `frame/grid.ts`: `makeGrid(refs)` (`GridRefs`, the steps' and the status publisher's ref
+  shapes picked plus the effect's `gpu`, `publishStatus` and ten boxes of its own) returns
+  `(rendering, currentSettings, stepRate, now) => leadGpu`: after the drain and before the
+  chemistry. The governor's rung gives the pixel ratio (the renderer resized when it moved)
+  and the grid (a render's own, else the setting, else the rung on Auto), each layer is
+  handed that grid (`attachSolver`; a device that cannot hold one marks the GPU path
+  unsupported), then what a new solver is owed: the look's ferrofluid when the lead plate's
+  solver opened on nothing it could carry, the BZ and Liesegang seeds, the ferrofluid the
+  slider asks for over a bare plate and the word that the bottle's pour landed. Last, the
+  engine's status is published. 12 KB.
+- `frame/chem.ts`: `makeChem(refs)` (`ChemRefs`, the steps' ref shapes picked plus the
+  print's two clocks, `turingClockRef` and `turingDriftRef`) returns `(leadGpu,
+  currentSettings, sixtieths, time) => void`: after the grid and before the room. With
+  Chemistry on or Turing Reagent poured, and the plate live and not draining, the bath is
+  seeded once, the reaction stepped a share of the frame's sixtieths and its product laid
+  as dye (the look's palette, the print's ink or the reagent's own colour), metered so a
+  seeded reef does not overfill; with neither, the print ends and its drift rests. 8 KB.
+- `frame/room.ts`: `makeRoom(refs)` (`RoomRefs`, the steps' ref shapes picked, the
+  component's `performGesture`, the two sensor props and five of its own) returns
+  `(currentSettings, realDt) => RoomRead`: after the chemistry and before the steps. One
+  verdict a frame on whether the room's and the film's readings are fresh, the room's
+  hands laid once per reading (a drop on arriving, a press standing still, a puff on the
+  move), then a playing Video Pour's frame laid on the lead plate. Returns `roomDrive`,
+  `roomReading`, `filmDrive`, `filmReading` in one object it refills each frame. 9 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made

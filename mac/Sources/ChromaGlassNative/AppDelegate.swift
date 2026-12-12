@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var host: ShowHost?
     private var updater: Updater?
     private var awake: NSObjectProtocol?
+    /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
+    private var dawnPlate: AnyObject?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
     /// 27.2, where it also has half-float shaders, GPU timers and an HDR canvas).
@@ -34,6 +36,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         self.launch = launch
+        // The plate drawn by Dawn outside the page (DawnPlate.swift, PLAN 13-native-6a): a
+        // debug build's measuring run, in place of the show.
+        if #available(macOS 14.0, *), let asked = DawnPlate.options(packed: launch.packed) {
+            let repository = launch.config.serverRoot.deletingLastPathComponent()
+            guard let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) else {
+                fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac.")
+                return
+            }
+            dawnPlate = plate
+            do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)") }
+            return
+        }
         // The Show menu, and the controller and system sound the page asks for
         // (ShowHost). In the bar before the server is up: its items are there, grey
         // where they need a licence the server has not yet spoken for.

@@ -119,33 +119,43 @@ export class FluidReads extends FluidInputs {
   /** The clear film read back whole (thickness, solvent, ·, ·), or null with none on the plate. For checks. */
   async readFilm(): Promise<{ n: number; data: Float32Array } | null> {
     if (!this.film || this.filmLaid <= 0) return null;
-    const n = this.film.size[0];
-    const row = Math.ceil((n * 16) / 256) * 256;
-    const buf = this.device.createBuffer({ label: 'read film', size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const enc = this.device.createCommandEncoder({ label: 'read film' });
-    enc.copyTextureToBuffer({ texture: this.film.read }, { buffer: buf, bytesPerRow: row }, [n, n]);
-    this.submitRead(enc);
-    await buf.mapAsync(GPUMapMode.READ);
-    const all = new Float32Array(buf.getMappedRange().slice(0));
-    const out = new Float32Array(n * n * 4);
-    const stride = row / 4;
-    for (let y = 0; y < n; y++) out.set(all.subarray(y * stride, y * stride + n * 4), y * n * 4);
-    buf.unmap();
-    buf.destroy();
-    return { n, data: out };
+    return this.readTextureRgba(this.film.read, 'read film');
   }
 
   /** The mix or the reactions, read back whole (RGBA per texel). For checks. */
   async readChemistry(which: 'mix' | 'rxn' | 'lies' | 'chem'): Promise<{ n: number; data: Float32Array } | null> {
     const pp = which === 'chem' ? this.chem : which === 'mix' ? this.mix : which === 'rxn' ? this.rxn : this.lies;
     if (!pp) return null;
-    // The reaction's field is in the dye's format: half floats on a GPU that cannot filter full ones.
-    if (pp.format !== RGBA32) return this.readHalf(pp);
-    const n = pp.size[0];
+    return this.readTextureRgba(pp.read, `read ${which}`);
+  }
+
+  /** Read any RGBA32 or rgba16float texture back whole as floats at its native `n × n` grid. */
+  private async readTextureRgba(tex: GPUTexture, label: string): Promise<{ n: number; data: Float32Array }> {
+    const n = tex.width;
+    // The reaction's and velocity fields may be half floats (rgba16float); RGBA32 is 16 bytes/texel, half is 8.
+    if (tex.format !== RGBA32) {
+      const row = Math.ceil((n * 8) / 256) * 256;
+      const buf = this.device.createBuffer({ label, size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = this.device.createCommandEncoder({ label });
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [n, n]);
+      this.submitRead(enc);
+      await buf.mapAsync(GPUMapMode.READ);
+      const all = new Uint16Array(buf.getMappedRange().slice(0));
+      buf.unmap();
+      buf.destroy();
+      const half = (h: number) => {
+        const e = (h >> 10) & 31, m = h & 1023, sign = h & 32768 ? -1 : 1;
+        return sign * (e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15));
+      };
+      const out = new Float32Array(n * n * 4);
+      const stride = row / 2;
+      for (let y = 0; y < n; y++) for (let k = 0; k < n * 4; k++) out[y * n * 4 + k] = half(all[y * stride + k]);
+      return { n, data: out };
+    }
     const row = Math.ceil((n * 16) / 256) * 256;
-    const buf = this.device.createBuffer({ label: `read ${which}`, size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const enc = this.device.createCommandEncoder({ label: `read ${which}` });
-    enc.copyTextureToBuffer({ texture: pp.read }, { buffer: buf, bytesPerRow: row }, [n, n]);
+    const buf = this.device.createBuffer({ label, size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label });
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [n, n]);
     this.submitRead(enc);
     await buf.mapAsync(GPUMapMode.READ);
     const all = new Float32Array(buf.getMappedRange().slice(0));
@@ -154,27 +164,6 @@ export class FluidReads extends FluidInputs {
     for (let y = 0; y < n; y++) out.set(all.subarray(y * stride, y * stride + n * 4), y * n * 4);
     buf.unmap();
     buf.destroy();
-    return { n, data: out };
-  }
-  /** An rgba16float field read back whole as floats (the Gray–Scott field where it is half floats), for checks. */
-  private async readHalf(pp: PingPong): Promise<{ n: number; data: Float32Array }> {
-    const n = pp.size[0];
-    const row = Math.ceil((n * 8) / 256) * 256;
-    const buf = this.device.createBuffer({ label: 'read half', size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const enc = this.device.createCommandEncoder({ label: 'read half' });
-    enc.copyTextureToBuffer({ texture: pp.read }, { buffer: buf, bytesPerRow: row }, [n, n]);
-    this.submitRead(enc);
-    await buf.mapAsync(GPUMapMode.READ);
-    const all = new Uint16Array(buf.getMappedRange().slice(0));
-    buf.unmap();
-    buf.destroy();
-    const half = (h: number) => {
-      const e = (h >> 10) & 31, m = h & 1023, sign = h & 32768 ? -1 : 1;
-      return sign * (e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15));
-    };
-    const out = new Float32Array(n * n * 4);
-    const stride = row / 2;
-    for (let y = 0; y < n; y++) for (let k = 0; k < n * 4; k++) out[y * n * 4 + k] = half(all[y * stride + k]);
     return { n, data: out };
   }
 
@@ -630,8 +619,17 @@ export class FluidReads extends FluidInputs {
     return { dye: this.rbDye, vel: this.rbVel };
   }
 
-  /** Read a field straight out, waiting for the GPU. For the parity harness, not the show. */
-  async readField(which: 'dye' | 'vel' | 'grain' | 'oilDye' | 'species' | 'mix' | 'liquids0' | 'liquids1' | 'solvent' | 'cloud' | 'garden'): Promise<Float32Array> {
+  /**
+   * Read a field straight out, waiting for the GPU. For checks, not the show.
+   *
+   * By default (`grid = 'logical'`) downsamples the N×N solver texture to the
+   * logical L×L grid (`192²` in the app, matching `rbDyeView` and `rbVelView`).
+   * Pass `'gpu'` to read the full N×N GPU texture without downsampling (PLAN 38w-26).
+   */
+  async readField(
+    which: 'dye' | 'vel' | 'grain' | 'oilDye' | 'species' | 'mix' | 'liquids0' | 'liquids1' | 'solvent' | 'cloud' | 'garden',
+    grid: 'logical' | 'gpu' = 'logical',
+  ): Promise<Float32Array> {
     const src = which === 'dye' ? this.dye.read : which === 'vel' ? this.velForced : which === 'oilDye' ? this.oilDye?.read
       : which === 'mix' ? (this.mixLive ? this.mix?.read : this.blank('rgba'))
       : which === 'liquids0' ? (this.liquidsLive ? this.liquids0.read : this.blank('rgba'))
@@ -643,6 +641,11 @@ export class FluidReads extends FluidInputs {
       // The garden's metal, silicate and precipitate (wgsl/fluid/garden.ts), PLAN 48t.
       : which === 'garden' ? (this.gardenLive ? this.garden?.read : this.blank('rgba')) : this.grain?.read;
     if (!src) throw new Error(`no ${which} field`);
+    if (grid === 'gpu') {
+      // Inactive optional fields alias the 1×1 blank texture (no COPY_SRC); return zeroed N×N on the CPU.
+      if (src.width === 1 && this.N !== 1) return new Float32Array(this.N * this.N * 4);
+      return (await this.readTextureRgba(src, `read ${which} gpu`)).data;
+    }
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'read field' });

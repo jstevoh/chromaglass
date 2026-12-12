@@ -57,8 +57,72 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
-    `stepsThisFrame`), the drain and clear, the grid and the governor's rung, the room and film
-    readings, then after the steps the layers' look, the macro camera, the digest and the draw.
+    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
+    readings (50c-7d-6b, moved 2026-12-12), then after the steps the layers' look, the macro camera, the digest and the draw.
+  - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
+    Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
+    verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
+    rides its clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
+    phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, the
+    step count with its catch-up cap and a render's integer count, the sixtieths and the
+    steps a second. `makeTick(refs)` (`TickRefs`: the steps' and the fold's ref shapes picked,
+    and 22 of its own) is made once per effect run beside the fold; the frame calls
+    `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`,
+    `realDt`, `time`, `simSteps`, `sixtieths` back from one object made once and refilled.
+    Two lines stayed in the component, `frameS = realDt` and `stepsThisFrame = simSteps`:
+    they write `renderFrame`'s own lets, read only by the governor's sample at the frame's
+    end, so the frame sets them right after the call rather than handing the module a setter.
+    The component 218,716 → 206,050 bytes, `renderFrame` 1,043 lines; `rungs-120`'s catch-up
+    cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
+    counted against main and the branch, on the component and on the loop's source: the
+    loop's counts are unchanged except where the new module's own names add matches.
+    - **50c-7d-4b. Found along the way: the clocks make about 1.8 KB a frame on their own.**
+      Bundled with their real collaborators and no learned binding, `makeTick`'s frame read
+      1.6 to 2.2 KB of heap a frame in the `eargc` harness, on a render's fixed clock (one
+      `fixedClock()` copy a frame is part of it; the beat clock, song shape, bar grid, hit
+      source, melody walk, LFOs and phrasing the rest, not yet split). Find where it goes, on
+      the live path as well as a render's, and give it an `eargc` line like the fold's: at a
+      hundred and twenty frames a second that is a young-generation collection every few
+      seconds, the kind of pause a smooth plate cannot hide. (M, V1)
+    - **50c-7d-4c. Found along the way: in a render, sound learn hears no onset.** A render's
+      readings keep song time (seconds from 0) while the clocks hand `SoundLearn.step` the show
+      clock's `showNow()`, which under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17
+      minutes); the step drops an onset older than 250 ms as history, so every heard onset in
+      a render is dropped and only the clock's predicted fires remain. Read from the code, not
+      yet from a render: the `eargc` line moves its readings onto the render's clock to hear
+      them. Put the two on one clock (the reading's time where the frame is a render's, as
+      the kick verdict already does) with a known-answer line in `npm run learn`. (S)
+  - ~~**50c-7d-6. The grid and the governor's rung move to `src/engine/frame/grid.ts`.**~~
+    Shipped 2026-12-12. The block under "Solver engine", 118 lines, verbatim at four spaces
+    less: the rung's pixel ratio (the renderer resized when it moved), the grid (a render's,
+    else the setting, else the rung on Auto) handed to each layer's `attachSolver`, then what
+    a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's
+    pour, the bottle's word to the app) and the engine's status published. `makeGrid(refs)`
+    (`GridRefs`: the steps' and the status publisher's ref shapes picked, the effect's `gpu`,
+    `publishStatus` and ten boxes of its own) is made once per effect run beside the drain;
+    the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back
+    `leadGpu`, the one name the chemistry after it reads. A move, not a change of what the
+    governor picks: the rung's rules stay in `engine/governor.ts`, where 47p-7c-2w (the
+    120 Hz double draw) changes them. The component 204,898 → 198,977 bytes, `renderFrame`
+    896 lines. Every text check's patterns were counted against main and the branch, on the
+    component and on the loop's source: no check reads the moved lines from the component
+    alone, so none was repointed.
+  - ~~**50c-7d-6b. The chemistry and the room's and film's readings move to `src/engine/frame/chem.ts` and `room.ts`.**~~
+    Shipped 2026-12-12. The block under "Chemistry" (61 lines: the reaction seeded, stepped
+    and its product laid as dye, the print's drift slewed on the plate's own clock) and the
+    blocks under "The room", "The room's hands" and "Video Pour" (87 lines: one verdict a
+    frame on the room's and the film's sensor readings, the room's hands once per reading,
+    the Video Pour's frame), verbatim at four spaces less. `makeChem(refs)` and
+    `makeRoom(refs)` are made once per effect run beside the grid; the frame calls
+    `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back, and
+    `roomFrame(currentSettings, realDt)`, which hands `roomDrive`, `roomReading`, `filmDrive`
+    and `filmReading` back in one object it refills (no garbage added a frame). The
+    "Fixed-timestep phase" heading stays in the component above the room's call. The
+    component 198,977 → 190,526 bytes, `renderFrame` about 750 lines. The text checks'
+    patterns counted on main and the branch: `turing`'s two wiring checks (the print's ink,
+    its drift and map clock) read the component alone and now read `frameLoopSource()`, same
+    patterns. Next by stage: after the steps, the readbacks and the layers' look
+    ("Housekeeping & rotation"), the macro camera, what the frame is, and the draw.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in

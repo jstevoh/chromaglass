@@ -369,3 +369,25 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (`46m` startup check, `46h` `renders` bar/Go fade, `46p-2`, `53-13-1c`, `53-13-2b` `eargc`/
   `screenrange`) and separate follow-ups (`46p-3`, `50c-7c-9`, `50c-7d-1` `#1385`, `53-13-2b`
   CDP sites, `46h-2b` after launch) stay tracked under their own ids.
+- ~~**50c-7d-4a. Found along the way: sound learn's clock view is an object a frame.**~~
+  Shipped 2026-12-12 with 50c-7d-5. The item named two objects a frame (the view's
+  literal and a fresh `fired` list); the `eargc` line written for it measured main's step
+  at 1,098 B a frame with a kick and a beat trigger learned, because the step also
+  filtered the bindings, made a set of their sources and walked it with iterators, made a
+  closure and a `{ t, level }` pair a frame and shifted a list V8 kept copying. The view is
+  made once in `makeTick`, the list, the triggers and their sources are kept by the step
+  (worked out again when the bindings array changes, as `patchesOf` was), its loops are
+  indexed and the levels a ring: 163 to 173 B a frame, the same 33 fires on the same
+  frames; `npm run learn` 31/31 and `npm run shape` 92/92 unchanged. Barred at 256.
+- ~~**50c-7d-5. The drain and the clear move to `src/engine/frame/drain.ts`.**~~
+  Shipped 2026-12-12. From `// ── Drain animation` to the end of the clear trigger,
+  34 lines, verbatim at four spaces less: the Drain press's start (macro camera reset,
+  bubbles cleared, the next palette picked), each layer's `drainStep(t)` over five sixths
+  of a second by the frame's sixtieths and every layer cleared at its end, and the Clear
+  press on the active layer. `makeDrain(refs)` (`DrainRefs`: nine of the steps' ref shapes
+  picked and the four counters) is made once per effect run beside the clocks; the frame
+  calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back. The component
+  206,050 → 204,898 bytes. Every text check's patterns were counted against main and the
+  branch, on the component and on the loop's source: the loop's counts are unchanged except
+  where the new module's own names add matches (`panel`'s two trigger lines read the loop
+  and still match once).
