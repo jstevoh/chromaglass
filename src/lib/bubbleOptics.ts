@@ -89,15 +89,31 @@
  *   pupil overlap (as every slope on the plate is).
  * - The ray from the far face re-reflected inside the pocket (Fresnel's
  *   (1 − R)·R) is dropped: at most 4% at the band's inner edge.
- * - The liquid is water. A pocket inside an oil body (n 1.47) traps from
- *   s = 0.68: PLAN 38h-18b reads the oil's share at the bubble.
+ * - The liquid was water only until PLAN 38h-18b: `bubbleIndexRgb(oil)` mixes
+ *   `N_WATER_RGB` and `N_OIL_RGB` (`CAUCHY_WATER` / `CAUCHY_OIL`) by the oil
+ *   share at the bubble's rim (`viewAt(liqAt).oil` on the GPU). Shortcut:
+ *   miscible poured liquids in `species` (e.g. glycerine) are not bound in
+ *   the display pass (WebGPU's 16-texture ceiling) and still read water's
+ *   index there.
  */
-import { CAUCHY_WATER, cauchy } from './optics';
+import { CAUCHY_OIL, CAUCHY_WATER, cauchy } from './optics';
 
 /** The plate's red, green and blue as the lamp's three lines, nm (lampField's 656, 546, 486). */
 export const BUBBLE_LINES_NM = [656, 546, 486] as const;
 /** Water's index at each line (Cauchy's fit, lib/optics). */
 export const N_WATER_RGB = BUBBLE_LINES_NM.map((nm) => cauchy(CAUCHY_WATER.a, CAUCHY_WATER.b, nm)) as [number, number, number];
+/** Mineral oil's index at each line (Cauchy's fit, lib/optics: ~1.47 at 589 nm). */
+export const N_OIL_RGB = BUBBLE_LINES_NM.map((nm) => cauchy(CAUCHY_OIL.a, CAUCHY_OIL.b, nm)) as [number, number, number];
+
+/** Refractive index at each line for a liquid column with oil share `oil` (0..1). */
+export function bubbleIndexRgb(oil: number): [number, number, number] {
+  const t = Math.min(Math.max(oil, 0), 1);
+  return [
+    N_WATER_RGB[0] + (N_OIL_RGB[0] - N_WATER_RGB[0]) * t,
+    N_WATER_RGB[1] + (N_OIL_RGB[1] - N_WATER_RGB[1]) * t,
+    N_WATER_RGB[2] + (N_OIL_RGB[2] - N_WATER_RGB[2]) * t,
+  ];
+}
 /** A trapped ray's path through liquid, in gaps (see above). */
 export const GUIDE_GAPS = 3;
 /**

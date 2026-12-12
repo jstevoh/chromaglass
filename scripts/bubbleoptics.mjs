@@ -66,7 +66,7 @@ const f3 = (v) => v.toFixed(3);
 const out = 'node_modules/.cache/bubbleoptics-cpu.mjs';
 await build({
   stdin: {
-    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { CAUCHY_WATER, cauchy } from './src/lib/optics.ts'; export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';",
+    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { CAUCHY_OIL, CAUCHY_WATER, cauchy } from './src/lib/optics.ts'; export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';",
     resolveDir: '.', loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
@@ -146,6 +146,14 @@ const nG = B.N_WATER_RGB[1];
   const nOk = n && n[1].split(',').map(Number).every((v, i) => Math.abs(v - B.N_WATER_RGB[i]) < 1e-6);
   check('7. the shader bakes in the module\'s indices, GUIDE_GAPS and ring share', nOk && g && +g[1] === B.GUIDE_GAPS && ring && +ring[1] === B.AIR_RING_ON_DYE,
     n ? `n ${n[1]}` : 'not found');
+  const no = w.match(/const N_OIL_RGB: vec3f = vec3f\(([^)]*)\)/);
+  const noOk = no && no[1].split(',').map(Number).every((v, i) => Math.abs(v - B.N_OIL_RGB[i]) < 1e-6);
+  const wantOil = B.cauchy(B.CAUCHY_OIL.a, B.CAUCHY_OIL.b, 589);
+  const idx0 = B.bubbleIndexRgb(0), idx1 = B.bubbleIndexRgb(1);
+  const mixOk = idx0.every((v, i) => v === B.N_WATER_RGB[i]) && idx1.every((v, i) => Math.abs(v - B.N_OIL_RGB[i]) < 1e-9);
+  check('7b. oil\'s index from Cauchy (~1.47 at 589 nm) is baked into the shader and mixed at 0 and 1',
+    noOk && Math.abs(wantOil - 1.47) < 0.002 && mixOk,
+    `nOil ${B.N_OIL_RGB.map((v) => v.toFixed(4)).join(' / ')}, 589 nm ${wantOil.toFixed(4)}`);
 }
 
 if (!LAW_ONLY) {
@@ -258,6 +266,164 @@ if (!LAW_ONLY) {
   } finally {
     await close();
   }
+
+  // 12–14. Water-only byte-identical, oil's wider dark ring and lower pupil light, and CPU/WGSL agreement (PLAN 38h-18b).
+  const WATER_ONLY = {
+    name: 'water-only-bubble',
+    setup(b) {
+      b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]bubblesDrops\.ts$/ }, async (a) => {
+        const { readFileSync } = await import('node:fs');
+        const s = readFileSync(a.path, 'utf8');
+        const line = 'bubbleOil = viewAt(liqAt).oil;';
+        const found = s.split(line).length - 1;
+        if (found !== 1) throw new Error(`bubbleoptics: water-only control found ${found} of 1 "${line}" in wgsl/plate/bubblesDrops.ts`);
+        return { contents: s.replace(line, 'bubbleOil = 0.0;'), loader: 'ts' };
+      });
+    },
+  };
+  const OZ = 8, OC = 2.5, OS = 512, ON = 192;
+  const OPER = OS * 1.5 * OZ, OR = (OC / ON) * OPER;
+  const Orho = 0.5 * B.DISH_GAP_FIELD_UV * B.DISH_REST_GAP * OPER;
+  const Oflat = Math.min(0.95, Math.max(0, 1 - Orho / OR));
+  const Oball = Math.min(OR / Orho, 1);
+  const Ospx = 1 / OPER;
+  const shootMedium = (p, inOil) => p.evaluate(async ({ ON, OS, OZ, OC, inOil }) => {
+    await lab.create(ON, ON);
+    const s = {
+      lampGround: 1, lampHotspot: 0, lampWarmth: 0, saturationBoost: 1,
+      iridescence: 0.25, beads: 0, microDroplets: 0, ledPlatform: false, thinFilm: 0,
+      oilTension: 0.9, oilBodies: 1,
+    };
+    const DT = 0.01399 * 0.2;
+    const over = { thinGap: 1, dt: DT, oilTension: 0.9, oilBodies: 1 };
+    if (inOil) lab.solver().addMix(0.5, 0.5, 0.2, { oil: 1 });
+    lab.flush(DT); await lab.step(10, over, true);
+    const u = (Math.floor(0.5 * ON) + 0.37) / ON, v = (Math.floor(0.5 * ON) + 0.61) / ON;
+    lab.solver().setBubbles(new Float32Array([u, v, OC / ON, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    await lab.step(20, { ...over, bubbleClear: 1 });
+    const mix = inOil ? await lab.chemistry('mix') : null;
+    const rimMix = mix ? mix.data[(Math.floor((u + (OC + 3) / ON) * mix.n) + Math.floor(v * mix.n) * mix.n) * 4] : 0;
+    const px = await lab.render(OS, s, { zoom: OZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 1 });
+    return { px: Array.from(new Uint8ClampedArray(px)), u, v, rimMix };
+  }, { ON, OS, OZ, OC, inOil });
+  const shootBase = (p) => p.evaluate(async () => {
+    const N = 192, SIZE = 512, ZOOM = 4, CELLS = 10;
+    await lab.create(N, N);
+    const look = lab.look('oil-and-water').settings;
+    const DT = look.globalSpeed * 0.2;
+    const over = { thinGap: 1, dt: DT };
+    lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
+    lab.flush(DT); await lab.step(10, over);
+    const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
+    lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    await lab.step(20, { ...over, bubbleClear: 1 });
+    await lab.step(1, { ...over, bubbleClear: 0 });
+    return Array.from(new Uint8ClampedArray(await lab.render(SIZE, look, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));
+  });
+
+  const lab2 = await openLab();
+  let wBase, wShot, oShot;
+  try {
+    wBase = await shootBase(lab2.page);
+    wShot = await shootMedium(lab2.page, false);
+    oShot = await shootMedium(lab2.page, true);
+  } finally {
+    await lab2.close();
+  }
+  const ref = await openLab({ plugins: [WATER_ONLY], tag: WATER_ONLY.name });
+  let refBase, refW, refO;
+  try {
+    if (ref.js === lab2.js) throw new Error('bubbleoptics: water-only control built the same bundle');
+    refBase = await shootBase(ref.page);
+    refW = await shootMedium(ref.page, false);
+    refO = await shootMedium(ref.page, true);
+  } finally {
+    await ref.close();
+  }
+  let maxWaterDiff = 0;
+  for (let i = 0; i < wBase.length; i++) maxWaterDiff = Math.max(maxWaterDiff, Math.abs(wBase[i] - refBase[i]));
+  for (let i = 0; i < wShot.px.length; i++) maxWaterDiff = Math.max(maxWaterDiff, Math.abs(wShot.px[i] - refW.px[i]));
+  check('12. a bubble wholly in water draws byte-identical to the water-only shader', maxWaterDiff === 0,
+    `max channel diff ${maxWaterDiff} across dye and lamp grounds`);
+
+  const rgbCircle = (px, u, v, rad) => {
+    const cx = OS / 2 + (u - 0.5) * OPER, cy = OS / 2 - (v - 0.5) * OPER;
+    const at = (x, y) => {
+      const ix = Math.floor(x - 0.5), iy = Math.floor(y - 0.5), fx = x - 0.5 - ix, fy = y - 0.5 - iy;
+      const ch = (c) => {
+        const g = (i, j) => px[4 * (i + j * OS) + c];
+        return (g(ix, iy) * (1 - fx) + g(ix + 1, iy) * fx) * (1 - fy) + (g(ix, iy + 1) * (1 - fx) + g(ix + 1, iy + 1) * fx) * fy;
+      };
+      return [ch(0), ch(1), ch(2)];
+    };
+    const out = [0, 0, 0];
+    for (let k = 0; k < 192; k++) {
+      const t = (k / 192) * Math.PI * 2;
+      const c = at(cx + Math.cos(t) * rad, cy + Math.sin(t) * rad);
+      out[0] += c[0] / 192; out[1] += c[1] / 192; out[2] += c[2] / 192;
+    }
+    return out;
+  };
+  const lumRgb = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  const darkWidth = (shot) => {
+    const mid = lumRgb(rgbCircle(shot.px, shot.u, shot.v, 0.5 * Oflat * OR));
+    let prev = null;
+    for (let s = 0; s <= 1; s += 0.01) {
+      const l = lumRgb(rgbCircle(shot.px, shot.u, shot.v, (Oflat + s * (1 - Oflat)) * OR)) / mid;
+      if (l < 0.5) {
+        const sh = prev ? prev.s + ((prev.l - 0.5) / (prev.l - l)) * 0.01 : 0;
+        return 1 - sh;
+      }
+      prev = { s, l };
+    }
+    return 0;
+  };
+  const cpuHalfWidth = (n) => {
+    const l0 = B.meniscusLight(0, n, 0, Oball).lamp;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 50; k++) { const m = 0.5 * (lo + hi); if (B.meniscusLight(m, n, 0, Oball).lamp > 0.5 * l0) lo = m; else hi = m; }
+    return 1 - 0.5 * (lo + hi);
+  };
+  const dwWater = darkWidth(wShot), dwOil = darkWidth(oShot), dwCtrlOil = darkWidth(refO);
+  const predDwW = cpuHalfWidth(B.N_WATER_RGB[1]), predDwO = cpuHalfWidth(B.N_OIL_RGB[1]);
+  const wider = dwOil / dwWater - 1, predWider = predDwO / predDwW - 1;
+  const r25 = (Oflat + 0.25 * (1 - Oflat)) * OR;
+  const pupW = lumRgb(rgbCircle(wShot.px, wShot.u, wShot.v, r25));
+  const pupO = lumRgb(rgbCircle(oShot.px, oShot.u, oShot.v, r25));
+  const pupDrop = 1 - pupO / pupW;
+  const predPupDrop = 1 - B.meniscusLight(0.25, B.N_OIL_RGB[1], 0, Oball).lamp / B.meniscusLight(0.25, B.N_WATER_RGB[1], 0, Oball).lamp;
+  check('13. a bubble wholly in oil has a >=10% wider dark ring and lower pupil light, matching meniscusRay within 15%',
+    oShot.rimMix > 0.99 && wider >= 0.10 && Math.abs(wider / predWider - 1) <= 0.15 && Math.abs(pupDrop / predPupDrop - 1) <= 0.15 && dwCtrlOil / dwWater - 1 < 0.02,
+    `dark ring ${(100 * wider).toFixed(2)}% wider (predicts ${(100 * predWider).toFixed(2)}%, ctrl ${(100 * (dwCtrlOil / dwWater - 1)).toFixed(2)}%), s=0.25 light ${(100 * pupDrop).toFixed(1)}% lower (predicts ${(100 * predPupDrop).toFixed(1)}%), rim oil ${oShot.rimMix.toFixed(3)}`);
+
+  const cpuSample = (rNorm, nRgb) => {
+    const out = [0, 0, 0];
+    for (let k = 0; k < 4; k++) {
+      const rk = Math.max(rNorm + (k - 1.5) * 0.25 * Ospx / (OC / ON), 0);
+      if (rk >= 1) {
+        for (let ch = 0; ch < 3; ch++) out[ch] += 255 * 0.25;
+      } else {
+        const sk = Math.min(Math.max((rk - Oflat) / (1 - Oflat), 0), 1);
+        for (let ch = 0; ch < 3; ch++) out[ch] += 255 * B.meniscusLight(sk, nRgb[ch], 0, Oball).lamp * 0.25;
+      }
+    }
+    return out;
+  };
+  let worstW = 0, worstO = 0, worstCtrl = 0;
+  for (const s of [0, 0.15, 0.20, 0.25, 0.50, 0.70]) {
+    const rNorm = Oflat + s * (1 - Oflat);
+    const gW = rgbCircle(wShot.px, wShot.u, wShot.v, rNorm * OR), cW = cpuSample(rNorm, B.N_WATER_RGB);
+    const gO = rgbCircle(oShot.px, oShot.u, oShot.v, rNorm * OR), cO = cpuSample(rNorm, B.N_OIL_RGB);
+    const gC = rgbCircle(refO.px, refO.u, refO.v, rNorm * OR);
+    for (let ch = 0; ch < 3; ch++) {
+      worstW = Math.max(worstW, Math.abs(gW[ch] - cW[ch]));
+      worstO = Math.max(worstO, Math.abs(gO[ch] - cO[ch]));
+      worstCtrl = Math.max(worstCtrl, Math.abs(gC[ch] - cO[ch]));
+    }
+  }
+  check('14. CPU and WGSL agree within 1 level across water and oil menisci',
+    worstW <= 1 && worstO <= 1 && worstCtrl > 40,
+    `worst channel diff water ${worstW.toFixed(2)}, oil ${worstO.toFixed(2)} (≤ 1.0); water-only ctrl on oil ${worstCtrl.toFixed(1)} (> 40)`);
 }
 
 const bad = checks.filter((c) => !c.ok);
