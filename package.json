@@ -508,6 +508,7 @@
     "takeduration": "node --experimental-strip-types scripts/takeduration.mjs",
     "carryheld": "node scripts/carryheld.mjs",
     "deskmemo": "esbuild scripts/deskmemo.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/deskmemo.mjs && node node_modules/.cache/deskmemo.mjs",
+    "enginewire": "esbuild scripts/enginewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/enginewire.mjs && node node_modules/.cache/enginewire.mjs",
     "toprung": "node scripts/toprung.mjs"
   },
   "dependencies": {

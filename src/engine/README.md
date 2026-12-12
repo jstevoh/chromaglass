@@ -84,34 +84,56 @@ Changing a piece is a later PR, never the same one.
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
 
-## In a worker (50d, agreed 2026-11-28 under the owner's standing rule that design calls are ours)
+## In a worker, and in the Mac app's helper (50d, 13-native-6b)
 
 Measured first (`npm run offthread`, 50d-0): WebGPU runs in a dedicated worker on a
 transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under the page's
 measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
-10.1 ms on the page's thread. The shape the seam above becomes, once the frame is a module:
+10.1 ms on the page's thread. The Mac app runs the same engine in its Node helper on Dawn,
+drawing into IOSurfaces it shows on its own CAMetalLayer (13-native-6a). The desks stay in
+the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, a draft
+with no callers yet; an edge between domains, OK'd by the owner as drafted on 2026-12-12). 50d-1's table
+that stood here is what it grew from. In short:
 
-| Direction | Message | What it carries | Today |
-|---|---|---|---|
-| page → engine | `init` | the transferred canvas, its pixel size and ratio | the canvas element |
-| page → engine | `settings` | a patch of the keys that changed, at most one a page frame | refs filled from props |
-| page → engine | `hands` | the fingers, mapped to the plate on the page with the last `shot` (50c-1a) | `pointer.ts` writing the frame's refs |
-| page → engine | `command` | pour, drop, clear, a look's load | the gesture appliers |
-| page → engine | `resize` | the canvas's new size and ratio | the resize observer |
-| page → engine | `ask` | a debug report's key and an id (50c-2b) | `chromaglassDebug()` reading live objects |
-| ear → engine | a message channel of its own | the sound's reading, each ear tick, never through the page | the plate asks the ear's store |
-| engine → page | `shot` | each frame: the drawn rect, the plate point, the macro camera | shared refs |
-| engine → page | `status`, `phase` | the engine's status and the look's phase | callbacks |
-| engine → page | `governor` | the rung and the step rate, ten times a second | the desk reads the governor |
-| engine → page | `digest`, `answer`, `crash` | what the checks read, a debug answer by id, a crash report | `window` hooks |
+| Direction | Messages | Rate (most a second) |
+|---|---|---|
+| page → engine | `hello` (the port's clock origin), `open`, `resize`, `close` | on an act |
+| page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
+| page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `gesture` (the phone, a pad, the assistant) | 60 |
+| page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
+| ear → engine | `ear` (the bands and the reading, on the ear's own port) | 60 |
+| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
+| engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
+
+The rules it keeps, each written at length in `messages.ts`:
+
+- **Plain JSON for every control message**, so one codec serves a worker's `postMessage`,
+  the web view's script message handler and the helper's JSON lines. `npm run enginewire`
+  sends one of every type and every variant through JSON and requires it back unchanged.
+- **Pictures on their own lane**, by reference; a film's frame never goes as pixels.
+- **Every input stamped where it started** (`at`, on its sender's clock; `hello` gives the
+  clock's origin and `clock` pings refine it), applied at a fixed delay behind (54i-2).
+- **No question on a frame's path**: what the page needs every frame comes pushed in `shot`;
+  everything else is asked by id and answered later.
+- **The control lane is small**: about 370 KB a second at full rate, most of it the ear's
+  reading (2.7 KB, 60 a second) and the room's flow lattices as bytes (6.8 KB, 20 a second);
+  no one stream may take more than half of 512 KB a second (`enginewire`'s bars).
 
 No shared memory (a shared array buffer) at first: it needs cross-origin isolation headers that the hosting,
-the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU (Safari
-until it is measured) the same engine runs on the page and each message is a call.
+the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU the
+same engine runs on the page and each message is a call (Safari's worker support is
+50d-4, measured on a Mac).
 
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
+- `messages.ts` (50d-3, the owner's OK 2026-12-12, no callers until 13-native-6b-1 and 50d-5): `EngineIn`,
+  `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
+  `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
+  `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
+  them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
+  `wireReading`, `wireScene`, `sceneFromWire`. Checked by `npm run enginewire` against
+  `scripts/enginewire-examples.ts`, which `npm run lint` holds to the unions.
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
   tool's hands, the closeup's Alt-drag and two-finger camera; publishes `drawnRectRef`,
