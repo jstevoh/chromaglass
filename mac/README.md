@@ -190,7 +190,7 @@ The engine marks a covered window's page hidden, which stops its animation frame
 slows a hidden page's timers and process. `KeepDrawing.swift` turns all three off, by the
 engine's own setting names, each only if the engine answers to it. A window minimised to
 the Dock still stops, whatever it is told, as in a browser; the projector window's own
-frames carry the wall then (LiquidVisualizer's `askFrame`). `npm run macshell` measures
+frames carry the wall then (`askFrame` in src/engine/frame/run.ts). `npm run macshell` measures
 both beside a bare web view.
 
 ## The screen's own rate
