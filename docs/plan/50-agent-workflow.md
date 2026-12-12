@@ -398,9 +398,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
         `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
         host (50d-5c).
-    - **50d-5c** *(M)*: the effect's body becomes one engine mount (canvas, state, host): the
-      stages' makes, the device start and the run; the page's own parts (window listeners,
-      the pointer, the checks' `window` hooks, the debug report) behind the host.
+    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12): the
+      plate component's one long effect (the GPU state and fault doors, every stage's make, the
+      render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
+      verbatim to `src/engine/mount.ts` `mountEngine(canvas, state, inbox, lends, host)`, which
+      gives back the unmount; the effect calls it and returns that, on the same two deps. The
+      page's own parts are the host's (`EngineHost`; the page's is `components/plateHost.ts`
+      `pageHost(emit)`): the window's resize listener, the projector's and checks' frame ask
+      (`window.__chromaglassFrame`, never a draft's), the pointer and the `?debug` report, called
+      at the same lines and let go in the same order, and `emit`. What the component still
+      lends (41 helpers and refs, React's four setters) is `MountLends`, each typed as the stage
+      it is handed to types it, so the mount bundles with nothing from React, `components/` or
+      `hooks/` (`npm run enginestate`, a new line). The component takes the state whole
+      (`const state = useState(makeEngineState)[0]`, then destructures it). Component
+      110,284 → 83,110 bytes, under 100 KB, so its `sizes.json` ceiling is gone; mount.ts 36 KB.
+      Left for later, as items:
+      - **50d-5c-1** *(S, with 5d)*: the lends shrink as 5d moves each helper beside its stage;
+        `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged` become `status` messages the
+        page's host turns back into React state (5e), so a worker needs no setter.
+      - **50d-5c-2** *(S, with 5e)*: the render API (`renderApiRef`, begin/step/end of a song
+        render) is still written into a box the handle reads; in a worker its calls are `render`
+        messages and its answers come back by id.
     - **50d-5d** *(L)*: the component's helpers the loop calls (palette walk, drops, gesture
       appliers, `keepFullRef`'s and `layOptsRef`'s, `layPhase`, `layPlate`) and the handle's
       acts move beside the stages; `Handoff` and `AudioData`'s read part move to `src/lib` so
