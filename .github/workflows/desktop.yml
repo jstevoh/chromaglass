@@ -433,13 +433,30 @@ jobs:
           security set-keychain-settings -lut 7200 "$kc"
           security unlock-keychain -p "$pw" "$kc"
           security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          # Apple's Developer ID intermediates, beside the identity. GitHub's image has them in
+          # its system keychain; the owner's Macs do not, and there the identity read as not
+          # valid ("no Developer ID Application identity", run 48897405412 on the MacBook Pro,
+          # 2026-12-11): find-identity -v counts only identities whose chain reaches Apple's
+          # root, and codesign embeds the chain it can build, which the notary checks. Both
+          # generations (G2 from 2019, the first until 2027), pinned to their bytes.
+          for ca in "DeveloperIDG2CA f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a" "DeveloperIDCA 7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f"; do
+            set -- $ca
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/$1.cer" "https://www.apple.com/certificateauthority/$1.cer"
+            echo "$2  $RUNNER_TEMP/$1.cer" | shasum -a 256 -c - >/dev/null || { echo "::error::$1.cer from apple.com does not match its pinned sha256"; exit 1; }
+            security import "$RUNNER_TEMP/$1.cer" -k "$kc" >/dev/null
+            rm -f "$RUNNER_TEMP/$1.cer"
+          done
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
           # Named to codesign by path (MAC_SIGN_KEYCHAIN, macpack.mjs) rather than found through the
           # search list, which on the owner's Mac is the owner's own login's; create-keychain put it
           # there, and delete-keychain at the end takes it off again with the keychain.
           id=$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)
-          if [ -z "$id" ]; then echo "::error::no Developer ID Application identity in CSC_LINK"; exit 1; fi
+          if [ -z "$id" ]; then
+            # Names and validity only (no key material): says whether it is missing or untrusted.
+            security find-identity -p codesigning "$kc" | sed 's/^/  /'
+            echo "::error::no valid Developer ID Application identity in CSC_LINK"; exit 1
+          fi
           echo "name=$id" >> "$GITHUB_OUTPUT"
           echo "MAC_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
       - name: Pack the native app
