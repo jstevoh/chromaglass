@@ -453,9 +453,17 @@ built beside Gate A and never in its way.
   seconds a frame on its drawables and its row measured the occlusion.
 - **13-native-6a-1** *(S)*: the surfaces handed as mach ports, not `kIOSurfaceIsGlobal`
   (Apple calls the flag deprecated; it still works on macOS 27.2).
-- **13-native-6a-2** *(M)*: Dawn's shared fence between the processes instead of the helper
-  answering only once the GPU finished: one frame in flight holds the app to every other
-  refresh at 120 Hz (asked to drawn 11.7 ms against an 8.3 ms refresh).
+- **13-native-6a-2a** *(S, on the MacBook Pro)*: the rows 13-native-6a-2 shipped without,
+  the owner's laptop not being reachable that day: `npm run dawnplate -- --app` at 512², 768²
+  and 1024² with `--in-flight 1` and 2, and the tree before it (91c5bf5), under the lock:
+  frames a second, missed refreshes a minute, the GPU's time a frame against the 8.3 ms
+  refresh. If 512² does not reach 120 with the GPU's time under the refresh, find what else
+  waits (Dawn's event polling in Node is the first suspect).
+- **13-native-6a-2b** *(S)*: Dawn's shared fence (an `MTLSharedEvent` the wall's command
+  buffer waits on) instead of the helper's `drawn` line, so the wall can present a frame the
+  moment the GPU finishes it rather than after a CPU round trip through the helper's event
+  loop and the pipe. Worth it only if 6a-2a's paint to light says the round trip shows; it
+  needs the event handed across processes (XPC or a mach port, with 13-native-6a-1).
 - **13-native-6b** *(L, with 50c-7d onward and 50d)*: one engine, two hosts. 50d's message
   shape is served by the page's worker on the web and by the app's helper on the Mac; the desks
   stay in the web view and send the same messages; what lives in the page today (the ear, the

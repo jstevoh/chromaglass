@@ -297,3 +297,13 @@ Found on the way:
   Metal wall at the plate's own 384²: deepest queue 11 → 2, the copy's map 37.2 → 22.6 ms,
   58-59 frames a second both ways. Pinned at 512²: map 285 → 102 ms, but see 13-native-1c-2.
   On by default in the native app only: in Chromium the cap starved the show (13-native-1c-3).
+- **13-native-6a-2** Shipped 2026-12-12 *(M)*: one frame in flight held the app to every
+  other refresh at 120 Hz (asked to drawn 11.7 ms against an 8.3 ms refresh), because the
+  app asked for a frame only once the last was drawn and the helper waited on the GPU twice a
+  frame. Now the helper submits the step and the draw back to back (`submitFrame`, the lab's
+  `step` with `wait` false) and takes the next ask while the GPU runs this one, sending
+  `drawn` from each frame's own completion; the app keeps two asked (`--in-flight`, 1 the
+  control) over five surfaces and reports missed refreshes from the wall's repeats and the
+  GPU's own time a frame. `npm run dawnplate` draws two in flight offscreen too (cloud, Mesa:
+  4/4). The shared fence the item first named was not needed to lift the rate: it would take
+  the CPU's round trip off paint to light, which is 13-native-6a-2b.
