@@ -450,13 +450,17 @@ jobs:
           done
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
-          # Named to codesign by path (MAC_SIGN_KEYCHAIN, macpack.mjs) rather than found through the
-          # search list, which on the owner's Mac is the owner's own login's; create-keychain put it
-          # there, and delete-keychain at the end takes it off again with the keychain.
+          # Named to codesign by path (MAC_SIGN_KEYCHAIN, macpack.mjs), but also put on the user's
+          # search list for the run: trust is evaluated through that list, and on the owner's Macs
+          # the Developer ID intermediate is only in this keychain (GitHub's image has it in its
+          # system keychain). Run 48933011303 on the MacBook Pro found the identity and read
+          # "0 valid identities" with this keychain off the list. delete-keychain at the end takes
+          # it off again; the owner's own keychains stay on the list, after it.
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
           id=$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)
           if [ -z "$id" ]; then
-            # Names and validity only (no key material): says whether it is missing or untrusted.
-            security find-identity -p codesigning "$kc" | sed 's/^/  /'
+            # Counts only: the identity's name is the owner's and this repository's logs are public.
+            security find-identity -p codesigning "$kc" | grep -E 'identities found|Valid identities only|Matching identities' | sed 's/^/  /'
             echo "::error::no valid Developer ID Application identity in CSC_LINK"; exit 1
           fi
           echo "name=$id" >> "$GITHUB_OUTPUT"
