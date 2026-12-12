@@ -714,11 +714,25 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     already a filter (a product).
 
 - **38q. The camera's lens, not a grade** (S–M; Medium on the camera looks). Sharpens
-  **31a**, **31e**. ACES on an 8-bit scene, bloom thresholded at 0.55 in encoded values, a
-  smoothstep vignette (`wgsl/camera.ts:100-137`), and depth of field as a screen-radius mask
-  and a 5-tap cross (`plate.ts:1104-1113, 2484-2487`), the camera's circle of confusion from
-  the dye's opacity (`camera.ts:104-118`). Real: cos⁴ vignette, bloom as the lens's PSF on
-  linear light with no threshold, and a disc kernel of radius A·|z − z_f|/z_f per layer.
+  **31a**, **31e**. ACES on an 8-bit scene (`52-2` #1109 puts `Light > 0` in half-float
+  linear light), smoothstep vignette and opacity-driven CoC (`31f-1` #1427 adds linear-light
+  `cos⁴θ × pupil` vignetting, real-height CoC and `DISC48` DoF for physical lens types
+  `lensMode >= 0.5`). Remaining pieces:
+  - ~~**38q-1. Camera bloom as the lens's PSF on linear light with no threshold**~~
+    **shipped (this PR)**: for physical lens types (`lensMode >= 0.5` in `wgsl/camera.ts`),
+    bloom replaces the `0.55` encoded (`0.268` linear) threshold and unnormalized additive
+    sum with a four-ring concentric veiling-glare PSF on linear light (`mix(lin, psfLight,
+    scatter)`, zero threshold, energy-conserving on uniform fields), while `'classic'` keeps
+    legacy pixels bit-for-bit. (Check owed: add a `38q-1` PSF linearity / zero-threshold /
+    energy-conservation check alongside `31f-3b`.)
+  - **38q-2. Closeup depth of field as a disc kernel per layer on linear light** (M, with
+    **47d**): `wgsl/plate/layer0.ts` still computes `dof` as a `0.30` screen-radius mask and
+    `wgsl/plate/detail.ts` (`decodeFluidDof`), `view.ts` (`decodeFluidParts`),
+    `plateInterface.ts` (`decodeFluidBodies`) and `layer1.ts` still run a 5-tap cross on
+    pre-decode dye density. Replace with per-layer depth `z`, a Focus dial `z_f` through the
+    2 mm gap, and a linear-light disc kernel of radius `A·|z − z_f|/z_f` (requires updating
+    `scripts/stillcloseup.mjs` lines 4/4b/4c, which currently assert the `0.30` mask on
+    `'classic'`, or gating behind non-classic / Focus).
 
 - ~~**38r. The rest gap**~~ (shipped: part 1 at 6 mm, #613; part 2, 2 mm, #641, with 38r-6,
   38r-7, 38r-8 and 38r-9). `DISH_GAP_METRES` (`src/lib/turntable.ts`) is the gap's one number,
