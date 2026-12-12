@@ -447,6 +447,23 @@ built beside Gate A and never in its way.
   stay in the web view and send the same messages; what lives in the page today (the ear, the
   hands, MIDI) crosses as messages stamped where it started (54i-2). 50c and 50d are already
   the launch's V1 (frames on time), so this is the same work pointed at two hosts.
+  - **13-native-6b-1** *(the shape, 2026-12-12)*: 50d-3's `src/engine/messages.ts` is the
+    shape both hosts serve; the helper reads it as JSON lines (`readEngineIn` on its pipe),
+    the page's worker as `postMessage`. 6a's `open`/`draw`/`drawn` stay the Mac host's own
+    frame lane between the app and the helper (which surface a frame goes into), beside it.
+    The owner OK'd the shape as drafted (2026-12-12); next the helper takes `hello`/`open`/`settings`/`desk` first,
+    enough for a desk to drive a look on the Metal plate.
+  - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
+    to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
+    lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
+    fixed delay must sit above that hop's worst.
+  - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
+    decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
+    with AVFoundation into IOSurfaces and sends their ids (`PictureRef.surface`), the road
+    6a built for the plate going the other way.
+  - **13-native-6b-4** *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
+    (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
+    the page only for the desks, instead of through the page and back.
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
 - **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
   Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.
