@@ -144,6 +144,7 @@
  */
 
 import { isGlobalAmbientMode } from './ambient.ts';
+import { stepsAsked } from './pinnedSteps.ts';
 
 export type DrawSource = 'frame' | 'ask';
 export type DrawPace = 'faster' | 'wall';
@@ -164,6 +165,13 @@ export const AMBIENT_MIN_DRAW_MS = (1000 / 60) * 0.8;
 export const CLOCK_FRESH_MS = 250;
 /** How many of a clock's own gaps the refresh is the median of. */
 const GAPS = 8;
+/**
+ * How near 120 or 240 Hz a window's median refresh must read for
+ * `onceAnImage` to apply (ms). The governor's `FAST_SLACK_S` and the same
+ * reasons: stamps rounded to 0.1 ms read a 120 Hz refresh as 8.3 or 8.4, and
+ * 144 Hz (6.94) and 165 Hz (6.06) are far from either.
+ */
+const IMAGE_SLACK_MS = 0.15;
 /**
  * How old a refresh's timestamp may be when its callback runs and still be
  * believed: a second. A callback held up behind a long draw, a collection or
@@ -239,6 +247,52 @@ export class DrawGate {
   lastDraw = -Infinity;
   /** Optional explicit per-gate ambient cap (defaults to global ambient mode). */
   ambient = false;
+  /**
+   * Draw each of the liquid's images once (PLAN 47p-7c-2w), while the solver
+   * steps sixty times a second or fewer (`stepRate`). On a screen
+   * that refreshes 120 or 240 times a second (`imageScreen`) it is the
+   * ambient 60 Hz ceiling; anywhere else it does nothing.
+   *
+   * What was reported: on the owner's 120 Hz MacBook Pro the plate kept
+   * stepping down to a coarser grid and to one pixel in two on its Retina
+   * screen, "pixelated and shitty", where the high grid is the look. Why:
+   * at sixty steps a 120 Hz screen draws every image twice (the governor's
+   * own words, `STEP_RATES`: "the pointer and the timing get smoother, the
+   * liquid does not"), and the governor prices a state against 4.47 ms of
+   * every 8.3 ms refresh, the drawing paid twice per step. Classic at 512²
+   * and two pixels read 4.2 to 4.3 ms of that 4.47 (47p-7c-2q), at the edge,
+   * so a loud bar or a hand stepped it down. Drawn once an image the same
+   * plate is a 60 Hz one to the governor (the frames it is fed are 16.7 ms
+   * apart), priced against the 11 ms line every 60 Hz Mac is held to, and
+   * the second drawing's cost goes to the grid instead. What the audience
+   * loses is the second, identical drawing of each image: the liquid moves
+   * exactly as it did, sixty images a second, each held 16.7 ms, and a
+   * touch reaches the liquid at the next step as it did, because a step is
+   * drawn in the refresh it is taken in.
+   *
+   * Only on a whole multiple of sixty. The ceiling lets a draw through once
+   * 13.3 ms have passed: on 120 and 240 Hz that is every second or fourth
+   * refresh, sixty draws, one per step. On 90 Hz it would be every other
+   * refresh, 45 draws for 60 steps, an image in four never shown, and on
+   * 165 Hz 55; on 144 Hz it is 72, one draw in six of no new image. So the
+   * gate holds itself to the screens it is even on, judged from this
+   * window's own refresh (the frame clock's median gap, which every offer
+   * feeds whether it draws or not), and draws every refresh elsewhere as it
+   * did.
+   *
+   * What it gives up: 120 steps a second (46e-4) is offered only on a plate
+   * drawing every refresh of a 120 Hz screen, and a plate drawn once an
+   * image is fed 60 Hz frames, so it is not offered while this is on. That
+   * is the order the owner asked for (2026-12-12, "stay in the highest
+   * resolution as much as possible"): a grid is a picture, 120 steps is the
+   * same picture moving more often. `?draws=every` puts the old way back,
+   * for the A/B on the Mac (`npm run toprung`).
+   *
+   * The solver's step rate a second, read at every offer (`imageGate` gives
+   * it the governor's); null, as a gate the checks build alone has it,
+   * draws every refresh as it always did.
+   */
+  stepRate: (() => number | undefined) | null = null;
   /** Whether two clocks pace to the faster display or to the wall's refresh (14b-120). */
   paceTo: DrawPace = 'faster';
   private readonly lastOffer: Record<DrawSource, number> = { frame: -Infinity, ask: -Infinity };
@@ -310,6 +364,26 @@ export class DrawGate {
   }
 
   /**
+   * `onceAnImage` is whether this offer is held to one draw an image: the
+   * solver at sixty steps or fewer on an `imageScreen`.
+   *
+   * `imageScreen` is whether this window's own screen refreshes 120 or 240
+   * times a second, the screens where a 60 Hz ceiling is one draw per step: its
+   * frame clock's median gap within `IMAGE_SLACK_MS` of 8.33 or 4.17 ms.
+   * Before the clock has its gaps (the first eight frames), no.
+   */
+  onceAnImage(): boolean {
+    const rate = this.stepRate?.();
+    return rate !== undefined && rate <= 60 && everyRefresh.size === 0 && this.imageScreen();
+  }
+
+  imageScreen(): boolean {
+    const r = this.medians.frame;
+    if (!Number.isFinite(r) || this.gaps.frame.length < GAPS) return false;
+    return Math.abs(r - 1000 / 120) <= IMAGE_SLACK_MS || Math.abs(r - 1000 / 240) <= IMAGE_SLACK_MS;
+  }
+
+  /**
    * Whether the frame `source` offers for the refresh that began at `now` (ms;
    * see `refreshStamp`) should be drawn; stamps it if so. Every offer is
    * recorded as its clock's tick whether or not it draws. Two clocks' stamps
@@ -332,7 +406,7 @@ export class DrawGate {
     }
     this.lastOffer[source] = now;
     this.medianStamp[source] = now;
-    if ((this.ambient || isGlobalAmbientMode()) && now - this.lastDraw < AMBIENT_MIN_DRAW_MS) {
+    if ((this.ambient || isGlobalAmbientMode() || this.onceAnImage()) && now - this.lastDraw < AMBIENT_MIN_DRAW_MS) {
       this.skipped[source]++;
       return false;
     }
@@ -358,4 +432,39 @@ export class DrawGate {
     this.drawn[source]++;
     return true;
   }
+}
+
+/**
+ * Who needs every refresh drawn whatever the step rate (`holdEveryRefresh`).
+ *
+ * The Record button's take, for now. Chromium's `captureStream(60)` keeps a
+ * paint only once a sixtieth of a second has passed since the last it kept
+ * (PLAN 47p-7c-2v), and two 120.5 Hz refreshes are 16.6 ms, a hair under:
+ * painted every refresh the take keeps every second paint or every third,
+ * painted every second refresh it would keep every other paint, thirty
+ * frames a second. So while a take runs the canvas is painted every refresh
+ * as it was, and the governor prices the plate as it did; drawing once an
+ * image in a take waits on 2v (the take asks for each frame it keeps).
+ */
+const everyRefresh = new Set<string>();
+
+/** Hold the show's gate to every refresh while `on` (`who` names the holder: `'recording'`). */
+export function holdEveryRefresh(who: string, on: boolean): void {
+  if (on) everyRefresh.add(who); else everyRefresh.delete(who);
+}
+
+/**
+ * The show's gate (`LiquidVisualizer`): paced to the wall (14b-120), each
+ * image drawn once on a 120/240 Hz screen at the governor's step rate
+ * (`stepRate`, PLAN 47p-7c-2w), unless the page asked `?draws=every`. Read
+ * once, here, so the visualizer stays as large as it was (scripts/sizes.json);
+ * `search` is the page's address, given by the checks.
+ */
+export function imageGate(governor: { current: { stepRate: number } | null }, search: string = globalThis.location?.search ?? ''): DrawGate {
+  const gate = new DrawGate('wall');
+  if (new URLSearchParams(search).get('draws') === 'every') return gate;
+  // The rate the solver steps at: `?steps=` first, as the frame loop reads it (sim/stepping.ts `PINNED_STEP_RATE`), then the governor's.
+  const pinned = stepsAsked(search);
+  gate.stepRate = () => pinned ?? governor.current?.stepRate;
+  return gate;
 }
