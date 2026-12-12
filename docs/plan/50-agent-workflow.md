@@ -57,7 +57,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
-    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung, the room and film
+    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the room and film
     readings, then after the steps the layers' look, the macro camera, the digest and the draw.
   - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
     Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
@@ -92,6 +92,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       yet from a render: the `eargc` line moves its readings onto the render's clock to hear
       them. Put the two on one clock (the reading's time where the frame is a render's, as
       the kick verdict already does) with a known-answer line in `npm run learn`. (S)
+  - ~~**50c-7d-6. The grid and the governor's rung move to `src/engine/frame/grid.ts`.**~~
+    Shipped 2026-12-12. The block under "Solver engine", 118 lines, verbatim at four spaces
+    less: the rung's pixel ratio (the renderer resized when it moved), the grid (a render's,
+    else the setting, else the rung on Auto) handed to each layer's `attachSolver`, then what
+    a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's
+    pour, the bottle's word to the app) and the engine's status published. `makeGrid(refs)`
+    (`GridRefs`: the steps' and the status publisher's ref shapes picked, the effect's `gpu`,
+    `publishStatus` and ten boxes of its own) is made once per effect run beside the drain;
+    the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back
+    `leadGpu`, the one name the chemistry after it reads. A move, not a change of what the
+    governor picks: the rung's rules stay in `engine/governor.ts`, where 47p-7c-2w (the
+    120 Hz double draw) changes them. The component 204,898 → 198,977 bytes, `renderFrame`
+    896 lines. Every text check's patterns were counted against main and the branch, on the
+    component and on the loop's source: no check reads the moved lines from the component
+    alone, so none was repointed.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in

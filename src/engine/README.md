@@ -72,7 +72,8 @@ Changing a piece is a later PR, never the same one.
 | The fold before the steps | the frame's sound reading, the faders' ride, the patch bay's fold and `magnetFor` (221 lines) | `frame/fold.ts`, `frame/magnet.ts` | moved (50c-7d): `makeFold(refs)` and `makeMagnetFor(refs)`, made once per effect run; the frame calls `foldFrame(rendering)` and takes its five values back from one reused object, and hands the steps the one `magnetFor` |
 | The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
 | The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
-| The rest of the frame, by stage | `renderFrame` (about 1,010 lines left): the grid and rung, the room and film readings before the steps; the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
+| The rest of the frame, by stage | `renderFrame` (about 900 lines left): the room and film readings before the steps; the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -232,6 +233,16 @@ until it is measured) the same engine runs on the page and each message is a cal
   handed how far through it is (`drainStep(t)`) and the run advances by the frame's
   sixtieths, every layer cleared at its end; a Clear press clears the active layer, and the
   bubbles with it on the lead plate. 5 KB.
+- `frame/grid.ts`: `makeGrid(refs)` (`GridRefs`, the steps' and the status publisher's ref
+  shapes picked plus the effect's `gpu`, `publishStatus` and ten boxes of its own) returns
+  `(rendering, currentSettings, stepRate, now) => leadGpu`: after the drain and before the
+  chemistry. The governor's rung gives the pixel ratio (the renderer resized when it moved)
+  and the grid (a render's own, else the setting, else the rung on Auto), each layer is
+  handed that grid (`attachSolver`; a device that cannot hold one marks the GPU path
+  unsupported), then what a new solver is owed: the look's ferrofluid when the lead plate's
+  solver opened on nothing it could carry, the BZ and Liesegang seeds, the ferrofluid the
+  slider asks for over a bare plate and the word that the bottle's pour landed. Last, the
+  engine's status is published. 12 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made
