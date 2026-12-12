@@ -11,6 +11,7 @@ import { makeStep } from '../engine/frame/step';
 import { makeFold } from '../engine/frame/fold';
 import { makeMagnetFor } from '../engine/frame/magnet';
 import { makeDrain } from '../engine/frame/drain';
+import { makeGrid } from '../engine/frame/grid';
 import { makeTick } from '../engine/frame/tick';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
@@ -2149,124 +2150,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // The drain and the clear: in src/engine/frame/drain.ts since PLAN 50c-7d-5, as they were.
         drainFrame(currentSettings, sixtieths);
 
-        // ── Solver engine ─────────────────────────────
-        // The GPU solver runs the same scheme at 2-4x the grid; the CPU solver
-        // stays as the fallback for contexts without float render targets.
-        const governor = governorRef.current!;
-        const governed = currentSettings.simResolution === undefined || currentSettings.simResolution === 'auto';
-        // `renderScale()` is the `?dpr=` diagnostic override and 1 on every
-        // real visit. It multiplies the rung rather than replacing it so the
-        // governor keeps choosing, and keeps reporting what it chose.
-        const wantDpr = (governed ? governor.rung.dpr : 1) * renderScale();
-        if (wantDpr !== dprRef.current) {
-          dprRef.current = wantDpr;
-          gpu.renderer?.resize();
-        }
-        const wantRes = gpu.renderer ? (rendering?.grid ?? resolveSimResolution(currentSettings.simResolution, governor, gpu.renderer.maxTexture)) : 0;
-        for (const fluid of fluidsRef.current) {
-          if (gpu.renderer && !gpu.renderer.attachSolver(fluid, gpuSupportedRef.current === false ? 0 : wantRes)) {
-            gpuSupportedRef.current = false;
-          }
-        }
-        /*
-          The look's ferrofluid, laid on a new solver only when the plate's
-          own could not come with it.
-
-          The governor rebuilds the solver a few seconds into a show when it
-          moves the grid. The dye was carried across that and the phase was
-          not (Magnet Garden had its ferrofluid at 8 s and a bare gold pool
-          by 20), so every new solver got the look's ring again while
-          Ferrofluid was up. That put back the wrong ferrofluid: a pool
-          dragged into a shape came back as the ring, and ferrofluid poured
-          from the bottle on a look with none (Classic) came back as a ring
-          nobody poured, a different amount in a different place.
-
-          Now the old solver hands its ferrofluid to the new one, resampled
-          by area so the amount is the same (handOver and takeOver in
-          gpu/fluid.ts, PLAN 9w), and a solver that opened on that carry is
-          left alone, ferrofluid or none: a plate that had none had none
-          poured, and a new grid lays nothing on it (which `npm run magnet`
-          asks). The look's pour is for a solver that opened on nothing it
-          could take: the first one, for a look laid before it existed
-          (phasePending), or one after the device was lost, whose plate
-          comes back from the CPU's copy and whose ferrofluid never had one.
-        */
-        const lead = fluidsRef.current[0];
-        const leadGpu = lead?.gpu ?? null;
-        if (leadGpu !== phaseSolverRef.current) {
-          phaseSolverRef.current = leadGpu;
-          // Not over a hand's pour (phaseByHand): the look's ring would land where nobody poured (PLAN 15i).
-          if (leadGpu?.addPhase && (phasePendingRef.current
-            || ((settingsRef.current.phaseAmount ?? 0) > 0.002 && !lead?.openedOnCarry && !phaseByHandRef.current))) {
-            phasePendingRef.current = false;
-            layPhaseRef.current();
-          }
-        }
-        /*
-          The reactions start themselves (docs/physics-plan.md).
-
-          BZ: a broken wave, which is how every spiral in a dish of it
-          begins. A disc of activator with a wake of oxidised catalyst on one
-          side cannot spread into its own wake, so its two free ends curl
-          round and keep turning. A new one every half minute or so, where
-          the dish has gone quiet, as a stray bubble or speck does in a real
-          one. Liesegang: the outer electrolyte poured at the plate's centre
-          and kept topped up, a reservoir the rings grow out from.
-        */
-        {
-          const g = leadGpu;
-          const s = settingsRef.current;
-          const nowMs = showNow();
-          const live = g?.chemistryLive;
-          if (g?.addRxn && (s.bzReaction ?? 0) > 0.001 && (!live?.rxn || nowMs - bzSeedAtRef.current > 30000)) {
-            bzSeedAtRef.current = nowMs;
-            for (let k = 0; k < (live?.rxn ? 1 : 3); k++) {
-              const x = 0.2 + DICE.chem.float() * 0.6, y = 0.2 + DICE.chem.float() * 0.6, a = DICE.chem.angle();
-              g.addRxn(x, y, 0.035, { bz: 0.9 });
-              g.addRxn(x + Math.cos(a) * 0.03, y + Math.sin(a) * 0.03, 0.035, { bzWake: 0.9 });
-            }
-          }
-          if (g?.addLiesegang && (s.liesegang ?? 0) > 0.001 && nowMs - liesSeedAtRef.current > 1000) {
-            liesSeedAtRef.current = nowMs;
-            g.addLiesegang(0.5, 0.5, 0.06, 4);
-          }
-        }
-        /*
-          Ferrofluid turned up on a plate that has none: pour it. The phase
-          was only ever laid with a look, so the Ferrofluid slider raised
-          mid-show changed the setting and left the plate bare.
-        */
-        {
-          const amt = settingsRef.current.phaseAmount ?? 0;
-          // Not with the Ferrofluid bottle in the hand: that one goes where
-          // it is dropped, not over the whole plate. It turns the amount up
-          // only once it is poured (below), so the lead plate is bare then
-          // only when the hand poured on the back plate. (The Magnet needs
-          // no exception: neither picking nor holding it turns the amount up
-          // unless there is ferrofluid in the solver already: phaseIsLive.)
-          const pouringOwn = (selectedLiquidRef.current?.behaviour?.magnetic ?? 0) > 0;
-          if (amt > 0.002 && phaseAmountRef.current <= 0.002 && leadGpu?.addPhase
-              && !(leadGpu as { phaseIsLive?: boolean }).phaseIsLive && !pouringOwn) {
-            layPhaseRef.current();
-          }
-          phaseAmountRef.current = amt;
-          /*
-            And the bottle's ferrofluid drawn once it is poured. Picking the
-            Ferrofluid bottle turned the amount up, and with it up a new
-            solver or the next look laid the look's ring with nothing poured
-            (App's ferrofluidPoured). Now the amount rises when a hand has
-            laid from the bottle in the last second and the phase is in the
-            solver (phaseIsLive, on whichever plate it went to), so it never
-            rises over a bare plate and the pour above cannot fire for it.
-          */
-          const nowMs = showNow();
-          if (amt <= 0.002 && nowMs - ferroPouredAtRef.current < 1000 && nowMs - ferroToldRef.current > 250
-              && fluidsRef.current.some((f) => (f?.gpu as { phaseIsLive?: boolean } | undefined)?.phaseIsLive)) {
-            ferroToldRef.current = nowMs;
-            onFerrofluidPouredRef.current?.();
-          }
-        }
-        publishStatus(wantRes, governed, stepRate, now);
+        // The grid and the governor's rung, and what a new solver is owed: in src/engine/frame/grid.ts
+        // since PLAN 50c-7d-6, as they were. The lead plate's solver comes back for the chemistry.
+        const leadGpu = gridFrame(rendering, currentSettings, stepRate, now);
 
         // ── Chemistry ─────────────────────────────────────────
         // Boyle's bench: a reaction-diffusion field grows coral and cells in
@@ -3426,6 +3312,13 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const drainFrame = makeDrain({
       fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
       macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
+    });
+    // The frame's grid and governor's rung, moved to the engine as they were (src/engine/frame/grid.ts,
+    // PLAN 50c-7d-6), made once per effect run beside the drain; the frame's values its arguments.
+    const gridFrame = makeGrid({
+      fluidsRef, settingsRef, selectedLiquidRef, layPhaseRef, governorRef, dprRef, gpuSupportedRef, gpu,
+      publishStatus, phaseSolverRef, phasePendingRef, phaseByHandRef, phaseAmountRef, bzSeedAtRef, liesSeedAtRef,
+      ferroPouredAtRef, ferroToldRef, onFerrofluidPouredRef,
     });
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
