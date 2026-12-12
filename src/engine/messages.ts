@@ -1,8 +1,9 @@
 /**
  * The engine's messages: what a host sends the plate and what the plate sends
- * back (PLAN 50d, 13-native-6b). A draft with no callers yet: the owner OKs
- * the shape before any code is built on it, because it is the edge between
- * the app's domain (the desks, the ear, MIDI, the phone) and the engine's.
+ * back (PLAN 50d, 13-native-6b). No callers yet. It is the edge between the
+ * app's domain (the desks, the ear, MIDI, the phone) and the engine's, so the
+ * owner OKs its shape: he did, as drafted, on 2026-12-12. The hosts that
+ * serve it (the Mac helper, 13-native-6b-1; the web worker, 50d-5) follow.
  *
  * Why one shape for two hosts. On the web the engine moves into a dedicated
  * worker on a transferred OffscreenCanvas (50d, measured by 50d-0: the frame

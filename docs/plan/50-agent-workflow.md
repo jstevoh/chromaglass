@@ -275,7 +275,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50d-2. Found (52-12): the move waits on 50c-3 to 50c-7.** The frame is still one effect
     in a 358 KB component (19ai-10) and 50c stopped after its second move (11-27); 50c-3, the
     guards, has no open PR. The worker is the last move, not the next one.
-  - **50d-3. The message shape for two hosts, drafted (2026-12-12, waits on the owner's OK).**
+  - **50d-3. The message shape for two hosts (2026-12-12; the owner OK'd it as drafted the same day).**
     `src/engine/messages.ts`, no callers: every input that crosses today (settings as patches,
     a MIDI fader's ride sent at once, the desk's tool and liquid, the pointer as stamped
     samples, gestures, the handle's 29 acts and 9 questions, the ear's reading on its own

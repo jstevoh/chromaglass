@@ -451,7 +451,7 @@ built beside Gate A and never in its way.
     shape both hosts serve; the helper reads it as JSON lines (`readEngineIn` on its pipe),
     the page's worker as `postMessage`. 6a's `open`/`draw`/`drawn` stay the Mac host's own
     frame lane between the app and the helper (which surface a frame goes into), beside it.
-    Waits on the owner's OK; then the helper takes `hello`/`open`/`settings`/`desk` first,
+    The owner OK'd the shape as drafted (2026-12-12); next the helper takes `hello`/`open`/`settings`/`desk` first,
     enough for a desk to drive a look on the Metal plate.
   - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
     to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
