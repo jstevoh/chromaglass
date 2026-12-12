@@ -40,6 +40,7 @@
  * new ones.
  */
 import type { Box } from '../types';
+import type { Emit } from '../inbox';
 import type { BarGrid } from '../../lib/barGrid';
 import { tellBar } from '../../lib/barGrid';
 import type { DrawGate } from '../../lib/drawGate';
@@ -93,7 +94,8 @@ export type TickRefs = Pick<StepRefs, 'c01' | 'fluidsRef' | 'isAutomatedRef' | '
   melodyWalkRef: Box<MelodyWalk>;
   songEventsRef: Box<(SongEvent & { seq: number })[]>;
   songSeqRef: Box<number>;
-  onSoundTriggerRef: Box<((binding: SoundBinding) => void) | undefined>;
+  /** The engine's voice back to its host (`inbox.ts`): a trigger due on the beat is a `soundTrigger` event, by the binding's id. */
+  emit: Emit;
   phrasingRef: Box<Phrasing>;
 };
 
@@ -128,7 +130,7 @@ export function makeTick(refs: TickRefs) {
     soundBindingsRef, tempoMulRef, tempoRef, drawGate, governorRef, stepClockRef, lastStampRef, lastTimeRef,
     stepsPerSecRef, catchUpRef, stepFramesRef, lateStepFramesRef, frameBubblesRef, paceTargetRef, simulationTimeRef,
     wanderClockRef, loudnessRef, kickCountRef, heardKicksRef, melodyWalkRef, songEventsRef, songSeqRef,
-    onSoundTriggerRef, phrasingRef,
+    emit, phrasingRef,
   } = refs;
   // Refilled every frame in the same order, so it keeps one shape after the first.
   const out = {} as Ticked;
@@ -259,7 +261,7 @@ export function makeTick(refs: TickRefs) {
         learnView.locked = clock.isLocked(nowMs, trust);
         learnView.leadMs = Math.max(0, currentSettings.beatLead ?? 0);
         const fired = soundLearnRef.current.step(learnNow, heard, learnView, learned, songEvents);
-        for (let i = 0; i < fired.length; i++) onSoundTriggerRef.current?.(fired[i].binding);
+        for (let i = 0; i < fired.length; i++) emit({ type: 'event', at: performance.now(), event: { event: 'soundTrigger', bindingId: fired[i].binding.id } });
       }
     }
 

@@ -468,6 +468,28 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       2w-d); **2w-e-3** keep `drawAt` across sessions with `stepAt` (engine/governor.ts `readStepMemo`), so a look tries
       its pixels once per machine and not once per visit; **2w-e-4** Classic's 2x row: 88 refreshes
       missed pinned at 512²@2 with a 10.1 ms step, which is the solver (2w-d), not its drawing (2.6).
+      **2w-e-5** (2026-12-12, from 2w-e's MBP run: Galaxy recording a take at two pixels missed 92.6
+      refreshes a minute, 13.8 at one pixel, 0 in the quiet window) **Built (this PR).** Cause: a take
+      held the gate to every refresh (`holdEveryRefresh`), because `captureStream(60)` keeps every
+      second image of a plate drawn once an image on a 120.5 Hz screen, so the 4.98 ms two-pixel drawing
+      was paid twice a step. Of the two fixes the brief named, the cheaper by the Mac's own measures:
+      the take asks its track for a frame per drawn image (`captureStream(0)` + `requestFrame` from the
+      frame task, lib/takeFrame.ts `TakeFrames`, kept no closer than 0.8 of the take's frame interval),
+      so the gate draws once an image through a take: sixty drawings of 4.98 ms a second (about 300 ms
+      of GPU), against 600 held every refresh and 330 dropped to one pixel, and the film keeps two
+      pixels. Chromium only (the page, Electron, Android); WebKit records as before. `npm run rungs`
+      lines 47p-7c-2w-e-5 (scripts/rungs-take.mjs, each red with the keep rule broken); a 2D take in
+      cloud Chromium kept 181 of 181 and 91 of 91 asked frames, none between; macshell's encoder line
+      holds the asked take to `fps`. Open: **2w-e-5a** the MBP Record-button row at two pixels (Galaxy,
+      jitter's take through the Record button, `--display native`): refreshes missed a minute while
+      it records, against 92.6 before; **2w-e-5b** the asked capture in WebKit (Safari, the iPhone,
+      the native app's take, macshell's take lines), read on a Mac and an iPhone before it is turned
+      on there; **2w-e-5c** `npm run jitter`'s controls record at `captureStream(60)` while the looks
+      now record asked: record the controls as the app does, so the floor is the same capture's (until
+      then `--capture submit` is like for like); **2w-e-5d** the free site's watermarked and portrait
+      takes paint their own canvas only when the plate draws, so a plate that never draws (no WebGPU,
+      as in a cloud box's headless Chromium) writes a take of a few frames where it wrote black ones:
+      say so on the Record panel rather than save a near-empty file.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the

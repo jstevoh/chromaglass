@@ -142,7 +142,7 @@ function holdTool(tool, rate, thin, seconds, settings = {}, bottle = undefined) 
     mousePosRef: box(mouse), lastMousePosRef: box({ ...mouse }), strokeLastRef: box(null), blowDirRef: box(undefined),
     blowStepsRef: box({ straw: 0, wind: 0, carried: 0, strawFirst: 0, directed: 0, carries: 0, aired: 0 }),
     remoteHandsRef: box({ blows: new Map(), fingers: new Map(), pointer: new WeakMap() }), extraHandsRef: box(new Map()),
-    onManualGestureRef: box(() => { gestures++; }), gestureFrameRef: box(0), dropClockRef: box(0), dropLaidRef: box(freshLaid()),
+    emit: (out) => { if (out.type === 'event' && out.event.event === 'manualGesture') gestures++; }, gestureFrameRef: box(0), dropClockRef: box(0), dropLaidRef: box(freshLaid()),
     magnetHandRef: box(null), remoteHoldsRef: box(new Map()), handPoursFerro: () => {},
   };
   const hands = makeStepHands(refs);

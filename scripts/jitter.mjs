@@ -77,9 +77,13 @@
  * on a GPU-loaded twin it took 763 hitches a minute to 6, and on the looks it
  * recovered frames (Ferro 940 to 1430 of 1800) but left them hitching
  * (478 and 393 a minute) while their frames finished two to eight refreshes
- * late. Whether the app's recorder (`src/hooks/useRecorder.ts`) should do it
- * is a reading of this run on the Air with and without, not a guess: until
- * then `scripts/macshell-live.mjs` keeps holding it to `captureStream(fps)`.
+ * late. Since 47p-7c-2w-e-5 the app's recorder does it itself
+ * (lib/takeFrame.ts: `captureStream(0)`, a frame asked per image the plate
+ * draws, held to the take's frame rate; `scripts/macshell-live.mjs` holds it
+ * to `fps`), so in `timer` the looks are recorded the app's new way while the
+ * controls still record at `captureStream(60)`: for a like-for-like floor run
+ * `--capture submit` until the controls record as the app does (PLAN
+ * 47p-7c-2w-e-5c).
  *
  * And the control. Before the looks, in the same browser, a canvas the size
  * of the take draws a moving band every refresh and is recorded the way the
@@ -124,7 +128,7 @@ const SECONDS = Number(arg('seconds', 60));
 const CONTROL_SECONDS = Number(arg('control-seconds', CONTROL_ONLY ? 12 : 30));
 const TWIN_BESIDE = has('twin-beside');
 const CAPTURE = arg('capture', 'timer');
-if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer (the app\'s captureStream(fps)) or submit (captureStream(0) and a frame asked for at each submit)'); process.exit(2); }
+if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer (the Record button as the app records it, a frame asked per image since 47p-7c-2w-e-5; the controls at captureStream(60)) or submit (captureStream(0) and a frame asked for at each submit, looks and controls)'); process.exit(2); }
 const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
 /*
   The page, the controls' as well as the looks' so the twin stays the take's
@@ -649,7 +653,7 @@ function writeTable() {
   const md = [
     `# Jitter, ${report.at.slice(0, 16).replace('T', ' ')} UTC, ${sha}`,
     '',
-    `${report.platform}, Chromium ${report.headed ? 'headed' : 'headless'}, ${SECONDS} s a look through the Record button (${CAPTURE === 'submit' ? 'captured at each frame\'s submit, `captureStream(0)` and `requestFrame()`, controls too' : 'captured as the app does, `captureStream(fps)`'}), read frame by frame with reelreader's frame cadence (\`scripts/jitter.mjs\`). Bar: at most ${JITTER.hitchesPerMin} hitch a minute above the control, none over ${JITTER.worstMs} ms, clock within ${JITTER.intervalCV * 100}% (\`scripts/jittermarks.mjs\`).`,
+    `${report.platform}, Chromium ${report.headed ? 'headed' : 'headless'}, ${SECONDS} s a look through the Record button (${CAPTURE === 'submit' ? 'captured at each frame\'s submit, `captureStream(0)` and `requestFrame()`, controls too' : 'captured as the app does, a frame asked per image (lib/takeFrame.ts), the controls at `captureStream(60)`'}), read frame by frame with reelreader's frame cadence (\`scripts/jitter.mjs\`). Bar: at most ${JITTER.hitchesPerMin} hitch a minute above the control, none over ${JITTER.worstMs} ms, clock within ${JITTER.intervalCV * 100}% (\`scripts/jittermarks.mjs\`).`,
     '',
     `Controls, ${CONTROL_SECONDS} s each, drawn every refresh and recorded with the app's MIME, bitrates and chunking, one change at a time; the last, the take's twin, is the floor (\`controlTake\` in \`scripts/jitter.mjs\`):`,
     '',

@@ -7,6 +7,7 @@ import {
 import { clipContainer, coverCrop, isPortrait, type ClipShape } from '../lib/clipFrame';
 import { holdSdr } from '../lib/screenRange';
 import { holdEveryRefresh } from '../lib/drawGate';
+import { TakeFrames, holdTakeFrames, canAskFrames } from '../lib/takeFrame';
 import { withTakeDuration } from '../lib/webmDuration';
 
 /**
@@ -185,8 +186,10 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
   // extended canvas is clamped flat on the way into: the wall is finished
   // in standard range while it runs, so the film keeps the shoulder (52-3).
   useEffect(() => { holdSdr('recording', recording); return () => holdSdr('recording', false); }, [recording]);
-  // A take paints every refresh on a 120 Hz screen (lib/drawGate.ts `everyRefresh`, PLAN 47p-7c-2w).
-  useEffect(() => { holdEveryRefresh('recording', recording); return () => holdEveryRefresh('recording', false); }, [recording]);
+  // A take is asked for a frame per image (lib/takeFrame.ts, PLAN 47p-7c-2w-e-5), or where its
+  // track cannot be asked, holds the gate to every refresh (lib/drawGate.ts `everyRefresh`, 47p-7c-2w):
+  // both are let go when it ends, and when the recorder goes.
+  useEffect(() => () => { holdEveryRefresh('recording', false); holdTakeFrames(null); }, []);
 
   // `defaults` is what this device starts with when it has never chosen: a
   // phone opens on the portrait clip its screen is nearly the shape of.
@@ -244,6 +247,8 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
     if (!mime) { setError('This browser cannot record video in the requested format.'); return false; }
 
     const fps = activeOpts.fps || 60;
+    // Asked per image where the track can be (lib/takeFrame.ts): the plate keeps drawing once an image.
+    const asked = canAskFrames();
     const freeGated = isFreeTierGated();
     const maxSec = freeGated ? FREE_RECORD_MAX_SECONDS : null;
     let captureTarget: HTMLCanvasElement = canvas;
@@ -299,8 +304,10 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
           } catch { /* canvas not ready */ }
           if (freeGated) drawChromaGlassWatermark(ctx, proxy.width, proxy.height);
         };
+        // Asked per image, the copy is painted in the frame task, after the plate's draw
+        // (lib/takeFrame.ts `keep`), where the plate's canvas is readable; else on every frame.
         const drawMarked = () => { paint(); watermarkRaf = requestAnimationFrame(drawMarked); };
-        drawMarked();
+        if (asked) paint(); else drawMarked();
         paintAgain = paint;
         captureTarget = proxy;
         outW = proxy.width; outH = proxy.height;
@@ -309,7 +316,8 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
 
     let stream: MediaStream;
     try {
-      stream = (captureTarget as HTMLCanvasElement & { captureStream: (fps?: number) => MediaStream }).captureStream(fps);
+      const cap = captureTarget as HTMLCanvasElement & { captureStream: (fps?: number) => MediaStream };
+      stream = asked ? cap.captureStream(0) : cap.captureStream(fps);
     } catch (e) {
       if (watermarkRaf !== null) cancelAnimationFrame(watermarkRaf);
       setError(e instanceof Error ? e.message : 'The canvas refused to be captured.');
@@ -340,6 +348,8 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
       const raw = new Blob(chunksRef.current, { type: mime.split(';')[0] });
       chunksRef.current = [];
       for (const t of stream.getTracks()) t.stop();
+      holdTakeFrames(null);
+      holdEveryRefresh('recording', false);
       recRef.current = null;
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
       setRecording(false);
@@ -386,6 +396,14 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
 
     recRef.current = rec;
     rec.start(1000);
+    // The take's frames: asked for at each image the plate draws (`TakeFrames`, held to `fps`),
+    // or, where they cannot be, the gate drawn every refresh for `captureStream(fps)` to keep.
+    const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+    // Only a canvas of our own is painted and asked for here, off the frame task: the plate's own
+    // canvas is asked for at each of its draws, and asked from a timer it would be read on no draw.
+    const askFrame = () => { if (!paintAgain) return; paintAgain(); if (asked) track?.requestFrame?.(); };
+    if (asked) holdTakeFrames(new TakeFrames(fps, askFrame));
+    else holdEveryRefresh('recording', true);
     /*
       The proxy was painted before the stream was made from it, so the stream's
       first frame depends on the page's next animation frame: on a machine whose
@@ -393,11 +411,11 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
       that ends first has audio and no picture. Painted again now, a frame is
       certain from the first moment.
     */
-    paintAgain?.();
+    askFrame();
     // And twice more inside the first second, off the animation frame: one painted frame is not
     // always a video track (a recorder that saw a single frame before the stream settled wrote a
     // file with sound and no picture), and these do not wait on the page's frames.
-    for (const ms of [300, 900]) setTimeout(() => { if (recRef.current === rec) paintAgain?.(); }, ms);
+    for (const ms of [300, 900]) setTimeout(() => { if (recRef.current === rec) askFrame(); }, ms);
     setRecording(true);
     setSeconds(0);
     beganRef.current = performance.now();

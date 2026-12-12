@@ -17,6 +17,7 @@
  */
 import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
+import type { Emit } from '../inbox';
 import type { AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
 import type { BarGrid, Accent } from '../../lib/barGrid';
 import type { BeadField } from '../../lib/beads';
@@ -133,7 +134,8 @@ export interface StepRefs {
   lastThinRef: Box<number>;
   autoEventsRef: Box<{ thinned: number; stroked: number; poured: number; palettes: number; kept: number; }>;
   autoStrokeRef: Box<{ x: number; y: number; dx: number; dy: number; left: number; } | null>;
-  onManualGestureRef: Box<((g: { tool: string; x: number; y: number; dx?: number | undefined; dy?: number | undefined; color?: string | undefined; clear?: boolean | undefined; }) => void) | undefined>;
+  /** The engine's voice back to its host (`inbox.ts`): a painting hand is a `manualGesture` event, for the performance recorder. */
+  emit: Emit;
   gestureFrameRef: Box<number>;
   beadFrameRef: Box<number>;
   dropClockRef: Box<number>;

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { makeEngineState } from '../engine/state';
+import { usePlateInbox } from './plateInbox';
 import { attachPointer } from '../engine/pointer';
 import { attachDebug, makeStatusPublisher } from '../engine/debug';
 import { makeFaultState } from '../engine/faults';
@@ -300,6 +301,22 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
   } = useState(makeEngineState)[0];
   /*
+    The engine's inputs that were props (PLAN 50d-5b): made by the engine from
+    what it opens with and written only by `inbox.take` (`engine/inbox.ts`);
+    `usePlateInbox` posts each prop that changes as the message a worker will
+    be sent, and turns the engine's status and events back into the callbacks.
+  */
+  const { inbox, emit } = usePlateInbox({ spinVelRef, handedRef, lastFlickRef }, {
+    settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
+    isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,
+    onManualGesture, onSoundTrigger,
+  });
+  const {
+    settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
+    isAutomatedRef, isActiveRef, outputCfgRef, soundBindingsRef, seedCountRef, clearTriggerRef, drainTriggerRef,
+    lastSeedCount, lastClearTrigger, lastDrainTrigger, flickSpin,
+  } = inbox;
+  /*
     The noise a look is laid with and the CPU turbulence stirs by.
 
     `createNoise2D()` with no argument builds its permutation table from
@@ -319,47 +336,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       return field(x, y);
     };
   }, []);
-  const lastSeedCount = useRef(seedCount);
-  const lastClearTrigger = useRef(clearTrigger);
-  const lastDrainTrigger = useRef(drainTrigger);
-  /*
-    Drain and Clear, where the render loop can see them.
-
-    These are counters: the loop compares the prop against the last value it
-    acted on and runs the animation when it has gone up. But the loop lives
-    inside one very large effect whose dependencies are `[noise2D, seedCount,
-    glEpoch]`, so a press that raised `drainTrigger` did not re-run it and the
-    loop went on reading the value captured when the GL context was built.
-    Drain did nothing — until the next Seed or a resolution change happened to
-    rebuild the effect, at which point the loop woke up holding a counter that
-    had gone up while it was not looking and drained the plate *then*, one
-    press late and long after anyone had connected the two.
-
-    Seed works only by accident of being in that dependency list, which is
-    also why every seed rebuilds the whole GL context. Refs are how every
-    other live prop reaches this loop (`isActiveRef`, `settingsRef`), and they
-    are what these should have used.
-  */
-  const drainTriggerRef = useRef(drainTrigger);
-  const clearTriggerRef = useRef(clearTrigger);
-  /*
-    And Seed, which is the reason the other two went unnoticed for so long.
-
-    Seed is the same kind of counter, and it worked — but only because it was
-    in that dependency list. Which means every press of Seed was tearing down
-    and rebuilding the entire GL context: compiling every shader, reallocating
-    every framebuffer, rebuilding the simulations. A button people press
-    repeatedly while building a look was the most expensive thing in the app,
-    and the plate blinked each time.
-
-    Nothing in the effect's setup reads `seedCount` — the seeding itself
-    happens inside the render loop, from this comparison — so the rebuild was
-    never doing the work. It was only delivering the news.
-  */
-  const seedCountRef = useRef(seedCount);
-  useEffect(() => { drainTriggerRef.current = drainTrigger; }, [drainTrigger]);
-  useEffect(() => { clearTriggerRef.current = clearTrigger; handedRef.current.clears.push(clearTrigger); handedRef.current.total.clears++; }, [clearTrigger]);
-  useEffect(() => { seedCountRef.current = seedCount; }, [seedCount]);
   /** The palette plate `layer` pours from. A palette the user pinned wins on every plate. */
   const harmonyOf = (layer: number): number[] => {
     const own = layer >= 1 ? backDyesRef.current : null;
@@ -609,27 +585,12 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
    * really moved with the fader from one handed a copy that never changed.
    */
   const ridingRef = useRef({ frames: 0, laid: 0, drawn: settings as VisualizerSettings });
-  /** What React last rendered, before a fader's ride is laid over it (`ride`). */
-  const settingsPropRef = useRef(settings);
-  /** What the plate draws: `settingsPropRef` as of this frame's ride. Every reader in the loop reads this one. */
-  const settingsRef = useRef(settings);
-  const rideRef = useRef(ride);
+  // The fader's ride stays a function the frame calls (engine/inbox.ts says why, until 50d-5e).
   rideRef.current = ride;
-  const selectedLiquidRef = useRef(selectedLiquid);
-  const activeLayerRef = useRef(activeLayer);
-  const activeToolRef = useRef(activeTool);
   const onAimRef = useRef(onAim);
   onAimRef.current = onAim;
   const onPinchZoomRef = useRef(onPinchZoom);
   onPinchZoomRef.current = onPinchZoom;
-  const toolAmountRef = useRef(toolAmount);
-  toolAmountRef.current = Math.max(0.1, Math.min(3, Number.isFinite(toolAmount) ? toolAmount : 1));
-  const isAutomatedRef = useRef(isAutomated);
-  const isActiveRef = useRef(isActive);
-  const soundBindingsRef = useRef(soundBindings);
-  soundBindingsRef.current = soundBindings;
-  const onSoundTriggerRef = useRef(onSoundTrigger);
-  onSoundTriggerRef.current = onSoundTrigger;
   /**
    * A flood: a wide, soft pour across a good share of the lead plate in one of
    * the working dyes, pushing the plate out of the way as it lands. `gust`
@@ -668,12 +629,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // only as far as the blow above moves the liquid round them.
     if (bubbles > 0) bubblesRef.current.engulf(Math.floor(cx), Math.floor(cy), R * 0.6);
   };
-  const onManualGestureRef = useRef(onManualGesture);
-  const onEngineStatusRef = useRef(onEngineStatus);
-  const onBackLookClearedRef = useRef(onBackLookCleared);
-  onBackLookClearedRef.current = onBackLookCleared;
-  const outputCfgRef = useRef(output);
-  outputCfgRef.current = output;
   /** The desk's preview hole, for the handlers that run outside the render. */
   const frameRef = useRef(frame);
   frameRef.current = frame;
@@ -1171,7 +1126,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     },
     sendBack: (presetId, look, seconds, name = null, extras) => {
       // Not while a render owns both plates (see `resetStamps`).
-      if (stageRef.current) { onBackLookClearedRef.current?.(); return; }
+      if (stageRef.current) { emit({ type: 'event', at: performance.now(), event: { event: 'backLookCleared' } }); return; }
       const now = showNow();
       if (presetId === null || !look) {
         // Following the front again: its settings fade back to the front's and
@@ -1385,49 +1340,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     take();
     return heardNews?.(take);
   }, [audioData, heardNews]);
-  useEffect(() => {
-    settingsPropRef.current = settings;
-    settingsRef.current = rideRef.current ? rideRef.current(settings) : settings;
-  }, [settings]);
 
-  /**
-   * Spin a plate up, in radians a second added to whatever it is already doing.
-   *
-   * Exported on the debug hook as well as wired to the prop, so a harness can
-   * flick a plate without a pad or a pointer. A second flick adds to the
-   * first, which is what a hand does to a turntable.
-   */
-  const flickSpin = (layer: number, strength = 1): void => {
-    const l = Math.max(0, Math.min(spinVelRef.current.length - 1, Math.floor(layer)));
-    if (!(l >= 0) || spinVelRef.current.length === 0) return;
-    // Layers alternate direction, as they do for the motor, so a flick on the
-    // back plate turns the other way and the two shear against each other.
-    const dir = l % 2 === 0 ? 1 : -1;
-    // Up to about six-tenths of a turn a second at full strength, about the
-    // speed the rotationSpeed slider asks for at its top (lookMotorRate) and
-    // twelve times the fastest look's motor: a flick is meant to be seen.
-    const top = 2 * Math.PI * 0.6;
-    const add = dir * Math.max(0, Math.min(2, strength)) * (settingsRef.current.spinImpulse ?? 0.5) * top;
-    if (Number.isFinite(add)) spinVelRef.current[l] = (spinVelRef.current[l] ?? 0) + add;
-  };
-
-  useEffect(() => {
-    if (!spinFlick || spinFlick.seq === lastFlickRef.current) return;
-    lastFlickRef.current = spinFlick.seq;
-    flickSpin(spinFlick.layer);
-    // flickSpin reads refs only, so it does not belong in the dependencies.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spinFlick]);
-  useEffect(() => { selectedLiquidRef.current = selectedLiquid; }, [selectedLiquid]);
-  useEffect(() => { activeLayerRef.current = activeLayer; }, [activeLayer]);
-  useEffect(() => { activeToolRef.current = activeTool; }, [activeTool]);
-  useEffect(() => { isAutomatedRef.current = isAutomated; }, [isAutomated]);
-  useEffect(() => { isActiveRef.current = isActive; }, [isActive]);
-  useEffect(() => { onManualGestureRef.current = onManualGesture; }, [onManualGesture]);
-  const onMagnetInHandRef = useRef(onMagnetInHand);
-  useEffect(() => { onMagnetInHandRef.current = onMagnetInHand; }, [onMagnetInHand]);
-  const onFerrofluidPouredRef = useRef(onFerrofluidPoured);
-  useEffect(() => { onFerrofluidPouredRef.current = onFerrofluidPoured; }, [onFerrofluidPoured]);
   /*
     A hand laying from the Ferrofluid bottle onto `af`, this step.
 
@@ -1446,7 +1359,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     ferroPouredAtRef.current = now;
     if (af === fluidsRef.current[0]) phaseByHandRef.current = true;
   };
-  useEffect(() => { onEngineStatusRef.current = onEngineStatus; }, [onEngineStatus]);
 
   useEffect(() => {
     const onLicenseChanged = () => {
@@ -1550,7 +1462,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const { resetStamps, resetPlateClocks } = makeClocks({
       lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
       magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
-      backHandoffRef, onBackLookClearedRef, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
+      backHandoffRef, emit, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
       fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
       melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
       simulationTimeRef, stepClockRef, wanderClockRef, loudnessRef, evolveLoudRef, tempoMulRef, kickRef,
@@ -1734,7 +1646,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // the four fault hooks directly on `faults` (PLAN 50c-2a).
     const { unprovide } = attachDebug({
       faults,
-      isDraftRef, engineStatusRef, engineStatusAtRef, onEngineStatusRef, governorRef, gridCapRef, glLostRef,
+      isDraftRef, engineStatusRef, engineStatusAtRef, emit, governorRef, gridCapRef, glLostRef,
       activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
       beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
       stepFramesRef, lateStepFramesRef, externalTiltRef, blowStepsRef, bubblesRef, bubbleDebugRef, phraseRef,
@@ -1753,7 +1665,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const spinScratch: SpinDrag = { nu: 0, gap: 0, tau: 1 };
     const publishStatus = makeStatusPublisher({
       faults, fluidsRef, governorRef, dprRef, stageRef, gpuSupportedRef,
-      engineStatusRef, engineStatusAtRef, onEngineStatusRef, simMsRef, stepsPerSecRef, tier,
+      engineStatusRef, engineStatusAtRef, emit, simMsRef, stepsPerSecRef, tier,
       getRenderer: () => gpu.renderer,
     });
 
@@ -1780,7 +1692,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     });
     const magnetFor = makeMagnetFor({
       fluidsRef, settingsRef, toolAmountRef, isAutomatedRef, isActiveRef, extraHandsRef, magnetHandRef,
-      magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, onMagnetInHandRef, magnetToldRef,
+      magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, emit, magnetToldRef,
     });
     // The frame's clocks and step count, moved to the engine as they were (src/engine/frame/tick.ts,
     // PLAN 50c-7d-4), made once per effect run beside the fold; the frame's values its arguments.
@@ -1790,7 +1702,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       soundBindingsRef, tempoMulRef, tempoRef, drawGate, governorRef, stepClockRef, lastStampRef, lastTimeRef,
       stepsPerSecRef, catchUpRef, stepFramesRef, lateStepFramesRef, frameBubblesRef, paceTargetRef, simulationTimeRef,
       wanderClockRef, loudnessRef, kickCountRef, heardKicksRef, melodyWalkRef, songEventsRef, songSeqRef,
-      onSoundTriggerRef, phrasingRef,
+      emit, phrasingRef,
     });
     // The frame's drain and clear, moved to the engine as they were (src/engine/frame/drain.ts,
     // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
@@ -1803,7 +1715,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     const gridFrame = makeGrid({
       fluidsRef, settingsRef, selectedLiquidRef, layPhaseRef, governorRef, dprRef, gpuSupportedRef, gpu,
       publishStatus, phaseSolverRef, phasePendingRef, phaseByHandRef, phaseAmountRef, bzSeedAtRef, liesSeedAtRef,
-      ferroPouredAtRef, ferroToldRef, onFerrofluidPouredRef,
+      ferroPouredAtRef, ferroToldRef, emit,
     });
     // The frame's chemistry, and the room's and film's readings, moved to the engine as they were
     // (src/engine/frame/chem.ts and room.ts, PLAN 50c-7d-6b), made once per effect run beside the grid.
@@ -1851,7 +1763,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef,
       songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
       barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
-      autoEventsRef, autoStrokeRef, onManualGestureRef, gestureFrameRef, beadFrameRef,
+      autoEventsRef, autoStrokeRef, emit, gestureFrameRef, beadFrameRef,
       dropClockRef, dropLaidRef, macroCamRef, simMsRef, magnetHandRef, remoteHoldsRef, layPhaseRef,
       handPoursFerro,
     });

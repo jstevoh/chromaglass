@@ -8,7 +8,9 @@
  * staging canvases while it is on air (lib/liveFrame.ts, 37x-4d-6, where a
  * stream read on its own clock was black on SwiftShader and on Metal), and a
  * TV at home, its stage while one is connected (lib/tvFeed.ts, PLAN 12-tv), and
- * NDI® Out in the Mac app, its stage while it is on (lib/ndiOut.ts, PLAN 13.3). One
+ * NDI® Out in the Mac app, its stage while it is on (lib/ndiOut.ts, PLAN 13.3),
+ * and the Record button's take, asked for a frame per image (lib/takeFrame.ts,
+ * PLAN 47p-7c-2w-e-5). One
  * call from the frame loop, so a new copy is a line here and not in
  * LiquidVisualizer (19ai-10). Each tap is cheap when nobody is asking.
  */
@@ -16,6 +18,7 @@ import { tapPadPicture } from './padPicture';
 import { tapLiveFrame, liveFrameWanted } from './liveFrame';
 import { tapTvFeed, tvFeedWanted } from './tvFeed';
 import { tapNdiFrame, ndiWanted } from './ndiOut';
+import { tapTakeFrame } from './takeFrame';
 
 export function tapFrameCopies(canvas: HTMLCanvasElement, stackCanvas: HTMLCanvasElement | null = null): void {
   tapPadPicture(canvas);
@@ -23,6 +26,7 @@ export function tapFrameCopies(canvas: HTMLCanvasElement, stackCanvas: HTMLCanva
   if (stackCanvas) tapLiveFrame('stack', stackCanvas);
   tapTvFeed(canvas);
   tapNdiFrame(canvas);
+  tapTakeFrame();
 }
 
 /**
