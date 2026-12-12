@@ -325,6 +325,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
     times written to seventeen digits. If the lane grows, the onsets go as a fixed array of
     numbers (strength, at, last) in source order, about a third the size. Not needed at 370 KB.
+    - *Audit on `origin/main` (`a3b91b60`, 2026-12-12; no source or check code changed — blocked
+      on cross-domain export, owner decision on deferred trigger/shape, and Claude Code check
+      ownership):*
+      1. **Not shipped and trigger not met:** `WireReading` (`src/engine/messages.ts:234`) is
+         still `Omit<AudioReading, 'spectrum'>` and `wireReading` (`:423-432`) copies
+         `onsets` via `structuredClone(v)` (`:429`) as `Record<SourceName, OnsetState>` (`17`
+         entries in `SOURCE_NAMES`, `src/lib/audioFeatures.ts:59,75,79,206`). On `origin/main`
+         (`a3b91b60`), `npm run enginewire` reports `46/46 enginewire checks pass`, with `ear`
+         at `2741 B` (`60/s`, `164460 B/s` / `161 KB/s` against `STREAM_BAR` `256 KB/s`),
+         `host -> engine` total `369.7 KB a second` (against `LANE_BAR` `512 KB/s`), and
+         `0.90 ms` to parse one second of the lane — the lane has not grown past `370 KB/s`.
+      2. **Cross-domain export (`src/engine/messages.ts`):** `messages.ts` (`:3-5`,
+         `docs/plan/50-agent-workflow.md:293-294`) is the typed boundary between the app/ear
+         domain and the engine domain, OK'd by the owner on 2026-12-12 (`50d-3`, `#1486`).
+         Packing `onsets` into a fixed number array changes exported `WireReading`, `EarMsg`,
+         `RenderAct` (`step`), and `wireReading` (plus adds a decoder for engine consumers)
+         across two domains, which requires the owner's OK first (`CLAUDE.md:30`).
+      3. **Owner decision on shape & check ownership:** `OnsetState`
+         (`src/lib/audioFeatures.ts:148-165`) has four fields (`hit`, `strength`, `at`, `last`),
+         whereas `50d-7` lists three (`strength, at, last`) — `earHopReader.ts:68` reads
+         `onsets[k].hit` in the ear before the wire while engine-side readers (`hitSource.ts:178-184`,
+         `soundLearn.ts:250`, `melodyWalk.ts:228-235`, `songShape.ts:426`) read `at` and
+         `last`/`strength` — so deciding whether `hit` is omitted/derived (`strength > 0`) and
+         whether the lane should pack before `370 KB/s` is exceeded needs the owner's decision.
+         No Claude Code brief or red check for `50d-7` exists on `main`, and
+         `scripts/enginewire.mjs:155-158` pins `READ_FIELDS` and `wr.onsets.kick.strength`.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)
