@@ -912,8 +912,8 @@ if (!gc) {
     made once in `makeTick`, the list and the triggers and their sources are
     kept by the step (the triggers worked out again when the bindings array
     changes, as its `patchesOf` already was), its loops are indexed, and the
-    levels are a ring: 163 to 173 B a frame (six runs), the same 33 fires on
-    the same frames. Barred at 256, between the worst run of the new and the
+    levels are a ring: 163 to 178 B a frame (seven runs), the window's fires
+    the same in number as main's. Barred at 256, between the worst run of the new and the
     best of the old; main's step and clocks run under this line fail it on
     bytes and on their 600 views and 600 lists.
 
@@ -1017,10 +1017,15 @@ if (!gc) {
     const clock = new BeatClock();
     const lockedOn = new Uint8Array(N), periodOn = new Float64Array(N), nextOn = new Float64Array(N);
     const trust = settings.beatPrediction ?? 0, lead = Math.max(0, settings.beatLead ?? 0);
+    let lastKickAt = null, lockedFrames = 0;
     for (let i = 0; i < N; i++) {
       const now = RENDER_ORIGIN_MS + (i * 1000) / FPS;
-      clock.update(now, sounds[i].features.onsets.kick?.hit ? now : null, trust, lead);
+      // The kick as the clocks hear it: the onset's time moving (`beatAt`), not `hit`.
+      const at = sounds[i].features.onsets.kick?.at ?? null;
+      clock.update(now, at !== null && at !== lastKickAt ? now : null, trust, lead);
+      lastKickAt = at;
       periodOn[i] = clock.period; nextOn[i] = clock.nextBeat; lockedOn[i] = clock.isLocked(now, trust) ? 1 : 0;
+      lockedFrames += lockedOn[i];
     }
     const view = { period: 0, nextBeat: 0, locked: false, leadMs: 0 };
     const stepAll = (engine, counted) => {
@@ -1028,14 +1033,15 @@ if (!gc) {
         view.period = periodOn[i]; view.nextBeat = nextOn[i]; view.locked = lockedOn[i] === 1; view.leadMs = lead;
         const list = engine.step(RENDER_ORIGIN_MS + (i * 1000) / FPS, sounds[i].features, view, RIG);
         counted.n += list.length;
+        for (let j = 0; j < list.length; j++) if (list[j].predicted) counted.ahead++;
       }
     };
-    for (let k = 0; k < 30; k++) stepAll(new SoundLearn(), { n: 0 });
-    let stepFired = 0;
+    for (let k = 0; k < 30; k++) stepAll(new SoundLearn(), { n: 0, ahead: 0 });
+    let stepFired = 0, stepAhead = 0;
     const w = await leastOf3(async () => {
-      const engine = new SoundLearn(), counted = { n: 0 };
+      const engine = new SoundLearn(), counted = { n: 0, ahead: 0 };
       const res = await kbPerFrame([0], () => stepAll(engine, counted));
-      stepFired = counted.n;
+      stepFired = counted.n; stepAhead = counted.ahead;
       return res;
     });
     const stepB = w.kb * 1024 / N;
@@ -1044,8 +1050,9 @@ if (!gc) {
     const fires = m.fires;
     const step = m.refs.soundLearnRef.current.step;
     const views = new Set(), lists = new Set();
-    let predicted = 0, heard = 0;
+    let predicted = 0, heard = 0, calls = 0;
     m.refs.soundLearnRef.current.step = function (now, reading, view, ...rest) {
+      calls++;
       const list = step.call(this, now, reading, view, ...rest);
       views.add(view); lists.add(list);
       for (const f of list) if (f.predicted) predicted++; else heard++;
@@ -1053,9 +1060,9 @@ if (!gc) {
     };
     m.play();
     const LEARN_BAR = 256;
-    check(`50c-7d-4a: sound learn's step with a learned kick and beat trigger makes under ${LEARN_BAR} B a frame (1,070 before 50c-7d-4a), firing ahead of the sound and on the heard kick; the clocks hand it one view and get one fired list back across ${N} frames`,
-      w.during === 0 && stepB < LEARN_BAR && stepFired > 0 && fires.kick > 0 && fires.beat > 0 && predicted > 0 && heard > 0 && views.size === 1 && lists.size === 1,
-      `${stepB.toFixed(0)} B a frame, ${w.during} collections in the window, ${stepFired} fires; through the clocks ${fires.kick} kick and ${fires.beat} beat fires, ${predicted} ahead and ${heard} on the heard onset; ${views.size} view, ${lists.size} list`);
+    check(`50c-7d-4a: sound learn's step with a learned kick and beat trigger makes under ${LEARN_BAR} B a frame (1,098 before 50c-7d-4a), on a locked clock firing ahead of the sound and on the heard kick; the clocks hand it one view and get one fired list back on every one of ${N} frames`,
+      w.during === 0 && stepB < LEARN_BAR && lockedFrames > N / 4 && stepFired > 0 && stepAhead > 0 && calls === N && fires.kick > 0 && fires.beat > 0 && predicted > 0 && heard > 0 && views.size === 1 && lists.size === 1,
+      `${stepB.toFixed(0)} B a frame, ${w.during} collections in the window, ${lockedFrames} of ${N} frames locked, ${stepFired} fires (${stepAhead} ahead); through the clocks ${calls} steps, ${fires.kick} kick and ${fires.beat} beat fires, ${predicted} ahead and ${heard} on the heard onset; ${views.size} view, ${lists.size} list`);
   }
 }
 
