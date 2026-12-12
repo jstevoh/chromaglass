@@ -95,14 +95,20 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       timers set walked with `for…of`). Cut it (cache the frame's time as a number written
       once per `tickFixedClock`, indexed timer walk) and lower the render bar in
       `scripts/eargc.mjs` (`RENDER_BAR`) to 800. (S)
-    - **50c-7d-4c. Found along the way: in a render, sound learn hears no onset.** A render's
-      readings keep song time (seconds from 0) while the clocks hand `SoundLearn.step` the show
-      clock's `showNow()`, which under a fixed clock starts at `RENDER_ORIGIN_MS` (about 17
-      minutes); the step drops an onset older than 250 ms as history, so every heard onset in
-      a render is dropped and only the clock's predicted fires remain. Read from the code, not
-      yet from a render: the `eargc` line moves its readings onto the render's clock to hear
-      them. Put the two on one clock (the reading's time where the frame is a render's, as
-      the kick verdict already does) with a known-answer line in `npm run learn`. (S)
+    - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
+      Shipped 2026-12-12 (Antigravity's #1503, re-carried onto main after 50c-7d-4b). Under
+      `clockIsFixed()` the clocks (`src/engine/frame/tick.ts`) hand `SoundLearn.step` the
+      reading's own song time, `songClockRef.current * 1000` (the clock the song's shape, bar
+      grid and hits already run on), and carry the clock's next beat across by its distance
+      ahead; live, both stay on `showNow()`. The hand-over between the two clocks already
+      resets sound learn (`src/engine/clocks.ts`), so the song clock starting again at zero
+      is never read as time going back. Found while landing it: on the old clocks a render
+      fired no drum trigger at all, heard or predicted, because a drum's prediction is
+      learned from its heard hits; only beat and bar triggers fired. `npm run learn`'s two new
+      lines drive the real `makeTick` on a fixed clock over its 16 s song with a kick and a
+      snare trigger: main's clocks 0 of 30 kicks, 0 of 15 snares, 0 fires; now 30 of 30 and
+      15 of 15, none stray or twice, 11 heard and 36 predicted, the same 30 kicks as the bare
+      engine. `npm run eargc` 26/26 (50c-7d-4a's line unchanged at 173 B a frame).
   - ~~**50c-7d-6. The grid and the governor's rung move to `src/engine/frame/grid.ts`.**~~
     Shipped 2026-12-12. The block under "Solver engine", 118 lines, verbatim at four spaces
     less: the rung's pixel ratio (the renderer resized when it moved), the grid (a render's,
