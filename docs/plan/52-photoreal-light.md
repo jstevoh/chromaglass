@@ -70,6 +70,37 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.
+  - **52-2b audit (2026-12-12 on `origin/main` `a29fb80f`, no source or check code changed —
+    blocked on owner decisions, cross-domain exports, real-GPU judging, and Claude Code check
+    ownership):**
+    1. *Owner decisions & real-GPU eyes:* the item poses an unresolved choice ("A dial, or
+       the plate metered as a camera meters it", while `docs/plan/53-speed-then-visuals-2.md`
+       step 24 lists "exposure as a meter"). Requires deciding: (a) manual dial vs.
+       slow auto-meter vs. both; (b) naming, range (stops vs. linear gain), default, and UI
+       placement beside the existing `exposure` setting (`src/types.ts:1042`, histogram
+       dye-floor exposure in `src/engine/frame/macro.ts` and `LookSections.tsx:1011`);
+       (c) if metered, the target mean level ("a set level"), slew rate ("slowly"), gain
+       clamps so black-ground / dark-field looks do not lift noise into grey, and
+       interaction with `flashGuard` (`src/lib/flashGuard.ts` `sampleTiles`, `wgsl/probe.ts`,
+       `dimmerGain` in `src/engine/frame/present.ts:289` and `52-3e`'s open HDR-metering
+       question); plus real-GPU eyes (`docs/judging.md`) across dark/bright looks and
+       SDR/HDR (`52-3`).
+    2. *Cross-domain exports:* replacing constant `PHYSICAL_EXPOSURE` (`1` in
+       `src/gpu/wgsl/physicalLight.ts:103`, read by `tonedOf`, `shownOn`, and
+       `src/gpu/wgsl/post.ts:271`) with a runtime exposure changes shared `PHYSICAL_WGSL`
+       uniform contracts across `PLATE_FIELDS` (`src/gpu/wgsl/plateFields.ts`, `plateUniforms.ts`,
+       `glint.ts`, `focus.ts`, `projectorLens.ts`), `POST_FIELDS` (`src/gpu/wgsl/postFields.ts`,
+       `post.ts`), `CAMERA_FIELDS` (`src/gpu/wgsl/cameraFields.ts`, `camera.ts`), and
+       `scripts/opticsmsl.mjs` (`mac/` `optics.msl`); adding a dial or plate meter also
+       crosses `src/types.ts`, `src/lib/` (`lightModel.ts`, `settingsMap.ts`, `lookFade.ts`,
+       `midi.ts`), `src/engine/`, and `src/components/` (`LookSections.tsx`, `RemoteControl.tsx`,
+       desks/phone).
+    3. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check
+       for `52-2b` exists on `main`. `scripts/hdr-entry.ts:7,43` and
+       `scripts/hdrscreen-entry.ts:8,77` bind `PHYSICAL_EXPOSURE` as a pipeline constant,
+       `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
+       `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
+       pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
 - **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
   half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
   at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is

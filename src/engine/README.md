@@ -76,7 +76,9 @@ Changing a piece is a later PR, never the same one.
 | The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
 | The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
 | The housekeeping and the plates' turning | after the steps and the fields' readback: whether each plate has dye left and the lead plate's emergency drop, then each live plate's turning (the look's motor on its flywheel, Spin Wander, the music's push, the turntable, the liquid following the dish, the angle and view handed to the solver) (286 lines) | `frame/house.ts` | moved (50c-7d-7): `makeHouse(refs)`, made once per effect run beside the room; the frame calls `houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time)` and takes back `isDarkBlend`, which what the frame is reads |
-| The rest of the frame, by stage | `renderFrame` (about 470 lines left): the macro camera and its film exposure, what the frame is, and its hand-off to the draw | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The macro camera and its film exposure | after the housekeeping: how far in the zoom is, the camera's move on the active layer with the music's say and the hand's aim, the shot pulled to the middle over the travel in, then the plate's density histogram exposing the film, its level held under the patch in view (137 lines) | `frame/macro.ts` | moved (50c-7d-8): `makeMacro(refs)`, made once per effect run beside the housekeeping; the frame calls `macroFrame(currentSettings, currentAudioData, realDt)` and takes `macroOn`, `macroAmount`, `shot` back from one reused object |
+| What the frame is and its hand-off to the draw | the values that advance once per drawn frame (the closeup detail's slide, the kaleidoscope's phase, the lamp's wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects' frame, the beads' mask), the checks' digest, `gpu.renderer.drawFrame`, the intro's first plate frame, the projector window and the frame taps, the flash guard's tiles (234 lines) | `frame/present.ts` | moved (50c-7d-8): `makePresent(refs)`, made once per effect run beside the macro camera; the frame calls `presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend, macroOn, macroAmount, shot)`, which hands nothing back |
+| The frame loop itself | `renderFrame` whole (105 lines): its head (the frame counted, the lost context, the fault doors, the heartbeat, the step rate, the fold), every stage above in its order, and its foot (the governor's judgement of the frame: the look synced, the carries heard, the frame's and one step's GPU cost sampled with the step clock's lateness), then the next frame asked for | `frame/loop.ts` | moved (50c-7d-9): `makeLoop(refs)`, made once per effect run after the stages it calls, which come in as refs; the guarded draw and a render's `step` call `renderFrame()`; it asks for the next frame through the effect's `rearm`, so the id the cleanup cancels stays the effect's |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -270,6 +272,28 @@ until it is measured) the same engine runs on the page and each message is a cal
   the music's push, the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
   liquid following the whole dish, and the angle, spins and view half sizes handed to the
   solver. Returns `isDarkBlend`. 20 KB.
+- `frame/macro.ts`: `makeMacro(refs)` (`MacroRefs`, the steps', clocks' and pointer's ref shapes
+  picked, plus the canvas and the exposure's histogram) returns `(currentSettings,
+  currentAudioData, realDt) => MacroView`: after the housekeeping, before what the frame is.
+  How far in the camera is from the Macro Zoom alone, a fresh subject on the way in, the
+  camera's move on the active layer while the plate is live, the shot pulled to the middle
+  over the travel in; then the film's exposure from the plate's density histogram, held
+  under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
+  object made once and refilled. 12 KB.
+- `frame/present.ts`: `makePresent(refs)` (`PresentRefs`, the steps', clocks', debug
+  report's, start's and pointer's ref shapes picked, plus the canvas and `gpu`) returns
+  `(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend,
+  macroOn, macroAmount, shot) => void`: the last stage inside the frame's "there is a plate
+  to draw" test. What the frame is (the detail's slide, the kaleidoscope's phase, the lamp's
+  wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects'
+  frame, the beads' mask), the checks' digest when a render asked, the renderer's
+  `drawFrame`, the intro's first plate frame, the projector window and frame taps, and the
+  flash guard's tiles into the next frame's gain. 18 KB.
+- `frame/loop.ts`: `makeLoop(refs)` (`LoopRefs`, the debug report's, steps' and clocks' ref
+  shapes picked, plus the render in progress, the canvas, `gpu`, the fault doors, `rearm`,
+  the governor's `syncLook` and every stage's frame function) returns `renderFrame()`: the
+  whole frame as one call, head, stages and the governor's sample, ending in `rearm()`.
+  `LoopRendering` is what the stages read of a render. 12 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made
