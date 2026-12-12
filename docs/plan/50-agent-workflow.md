@@ -372,11 +372,32 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       twenty more and dropped them: 801 KB a render, at ten renders a second while a fader
       rides (`RIDE_VIEW_MS`) 7.8 MB a second of garbage on the plate's thread, now 17 KB a
       render (`npm run enginestate`). Component 143,357 → 115,197 bytes.
-    - **50d-5b** *(M)*: the boxes that mirror a prop (settings, ride, the desk's layer, liquid,
-      tool and amount, the seed, clear and drain triggers, the output, the frame) become
-      `settings`, `desk` and `command` messages applied at the top of the frame, and the
-      callbacks (`onEngineStatus`, `onManualGesture`, `onMagnetInHand`, …) `event`s; still on
-      the page, every message a call.
+    - **50d-5b. The props become the engine's messages.** **Shipped** (2026-12-12): the
+      boxes the frame read the component's props from (the settings and their ride, the
+      desk's layer, liquid, tool and amount, running and driven, the room's output, the sound
+      bindings, the Seed/Clear/Drain counters) are made by the engine (`src/engine/inbox.ts`
+      `makeInbox`) from what it opens with and written only by `take`, which applies one
+      `settings` patch, `desk` patch or `command` (`seed`, `clear`, `drain`, `spinFlick`) when
+      it arrives, between frames, where the component's copies were made (not queued for the
+      next frame: the pointer and the handle's acts read the tool and the settings between
+      frames). The six callbacks the stages called are `status` and `event` messages the
+      engine `emit`s; the page's side, posting each changed prop and turning events back into
+      the callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. Counters go as presses,
+      one per step a prop rose, so the debug hook's `clears` and `handed` read as before.
+      Component 115,197 → 110,284 bytes. Left for later, as items:
+      - **50d-5b-1** *(S, with 5e)*: the fader's ride is still a function the frame calls
+        (`rideRef`); in the worker App's MIDI handler sends it as `settings` with
+        `source: 'ride'`, stamped where the fader moved.
+      - **50d-5b-2** *(S, with 5e)*: a setting taken away goes in the patch as `undefined`,
+        which JSON drops; the worker's codec needs a way to say it (a list of keys gone, or
+        the whole object on such a change).
+      - **50d-5b-3** *(S, with 5e)*: `open` carries no counters, so a worker would count
+        Seed/Clear/Drain from 0 where the page counts from the props' first values; the
+        wall's and the draft's `clears` (`npm run draftwall`) compare the two. Add them to
+        `open` or compare counts since open.
+      - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
+        `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
+        host (50d-5c).
     - **50d-5c** *(M)*: the effect's body becomes one engine mount (canvas, state, host): the
       stages' makes, the device start and the run; the page's own parts (window listeners,
       the pointer, the checks' `window` hooks, the debug report) behind the host.

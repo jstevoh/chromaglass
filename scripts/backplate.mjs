@@ -318,8 +318,11 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
   const at = loop.indexOf('const resetStamps = () => {');
   const reset = at >= 0 ? loop.slice(at, at + 2000) : '';
   check('a render lets the back look go as it begins and ends, and tells App; a back Go during one is refused',
-    /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*onBackLookClearedRef\.current\?\.\(\);/.test(reset)
-    && /if \(stageRef\.current\) \{ onBackLookClearedRef\.current\?\.\(\); return; \}/.test(lv) && /onBackLookCleared=\{backLookCleared\}/.test(app));
+    /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*emit\(\{ type: 'event', at: performance\.now\(\), event: \{ event: 'backLookCleared' \} \}\);/.test(reset)
+    && /if \(stageRef\.current\) \{ emit\(\{ type: 'event', at: performance\.now\(\), event: \{ event: 'backLookCleared' \} \}\); return; \}/.test(lv)
+    // The engine says it as an event since 50d-5b; the page's host turns it back into App's callback.
+    && /case 'backLookCleared': c\.onBackLookCleared\?\.\(\); return;/.test(src('src/components/plateInbox.ts'))
+    && /onBackLookCleared=\{backLookCleared\}/.test(app));
 }
 check('each dish turns and drags at its own plate\'s settings',
   /const asked = Math\.max\(0, patch\.layer\(l\)\.rotationSpeed/.test(lv) && /\(1 \+ \(patch\.layer\(l\)\.platePressure \?\? 0\) \* 0\.8\)/.test(lv));

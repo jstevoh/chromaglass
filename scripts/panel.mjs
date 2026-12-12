@@ -64,6 +64,7 @@ import { VU_FULL, needleAtRest, needleDeg, stepNeedle } from '../src/lib/vuMeter
 import { MAX_DOTS, strobeOf } from '../src/lib/strobeRing.ts';
 import { MOUNT_MM, NOTCH_MM, SLOT_DEG, TRAY_SLOTS, WINDOW_H, WINDOW_H_MM, WINDOW_W, WINDOW_W_MM, stepOf, trayDeg } from '../src/lib/slideTray.ts';
 import { appSource } from './appSource.mjs';
+import { drainClearPressed, seedPressed } from './panel-presses.mjs';
 import { settingsSource, isSettingsPart } from './settingsSource.mjs';
 
 // The repository root as npm hands it over. Not `import.meta.url`: this file
@@ -998,9 +999,7 @@ check('the render loop reads Drain live, not from a closure',
 check('and Clear the same way',
   /clearTriggerRef\.current > lastClearTrigger\.current/.test(panel0)
   && !/if \(clearTrigger > lastClearTrigger\.current\)/.test(panel0));
-check('and both refs are kept up to date',
-  /drainTriggerRef\.current = drainTrigger/.test(panel0)
-  && /clearTriggerRef\.current = clearTrigger/.test(panel0));
+check('and both reach the loop at each press', drainClearPressed(panel0, root));
 /*
   And Seed, which is why the other two went unnoticed: it is the same kind of
   counter, and it worked — because it was in the effect's dependency list. So
@@ -1011,8 +1010,7 @@ check('and both refs are kept up to date',
   the loop and reached for the nearest tool.
 */
 check('Seed reaches the render loop through a ref too',
-  /seedCountRef\.current > lastSeedCount\.current/.test(panel0)
-  && /seedCountRef\.current = seedCount/.test(panel0));
+  /seedCountRef\.current > lastSeedCount\.current/.test(panel0) && seedPressed(panel0, root));
 check('and nothing but a lost context rebuilds the renderer',
   /\}, \[noise2D, glEpoch\]\);/.test(panel0) && !/\[noise2D, seedCount, glEpoch\]/.test(panel0));
 
