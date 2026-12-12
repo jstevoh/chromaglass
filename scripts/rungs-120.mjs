@@ -130,7 +130,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   };
   const g = new QualityGovernor(ladder, start, 0);
   // `images`: the gate the app builds (imageGate, 47p-7c-2w), on the governor.
-  const gate = images ? imageGate({ current: g }, '') : new DrawGate();
+  const gate = images ? imageGate({ current: g }, null, '') : new DrawGate();
   const clock = new StepClock();
   let k = 0, lastDrawn = -Infinity, lastImage = -Infinity, lastImageRate = 0;
   let skipped = 0, uneven = 0, holds = 0;

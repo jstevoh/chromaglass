@@ -70,7 +70,7 @@ export function linesImages({ check, ladderAt, QualityGovernor, DrawGate }) {
   // ── 1. The gate ──
   // `rate` the governor's step rate (null: a gate built without one, main's); `search` the page's address; `hold` a take recording through the middle second.
   const drawsAt = (hz, rate, { search = '', hold = false } = {}) => {
-    const gate = rate === null ? new DrawGate('wall') : imageGate({ current: { stepRate: rate } }, search);
+    const gate = rate === null ? new DrawGate('wall') : imageGate({ current: { stepRate: rate } }, null, search);
     const drawn = [];
     const stamps = stampsOf(hz, 3);
     for (const t of stamps) {

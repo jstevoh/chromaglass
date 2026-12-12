@@ -288,3 +288,12 @@ Found on the way:
   the entitlements that let a loader variable or an unsigned library in; and the packed
   check tries the door on the real packed app (a forged key, a copied-out binary), which
   today is tried on the core and read in `Launch.swift`.
+- ~~**13-native-1c**~~ *(M)* **shipped** (2026-12-12, thread "Cap how far the native show
+  runs ahead of the GPU"): the show's GPU queue when GPU-bound. At 512² on the Air (26
+  frames a second) a copy submitted after the frame's draw mapped ~205 ms later, that is,
+  the queue held five or more frames of the show's own work. The draw gate now turns an
+  offer down while two of the show's frames are unfinished on the GPU (lib/framesAhead.ts,
+  `?ahead=N`, `npm run ahead`, a line in `npm run macshell` part 3b). Air, the app with the
+  Metal wall at the plate's own 384²: deepest queue 11 → 2, the copy's map 37.2 → 22.6 ms,
+  58-59 frames a second both ways. Pinned at 512²: map 285 → 102 ms, but see 13-native-1c-2.
+  On by default in the native app only: in Chromium the cap starved the show (13-native-1c-3).

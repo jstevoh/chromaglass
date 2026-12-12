@@ -72,6 +72,13 @@ const isMac = process.platform === 'darwin';
 
 // The look `npm run desktop` opens the Electron app on: the same plate under the same bars.
 const QUERY = '?debug&look=classic';
+/*
+  What part 3b adds to the address, for the Mac's A/B runs only (PLAN
+  13-native-1c): `--metal-query '&sim=512&ahead=0'` holds the plate at 512²
+  with the frames-in-flight cap off, the Air's GPU-bound case where the copy
+  mapped ~205 ms late. The check itself runs with nothing added.
+*/
+const METAL_QUERY = (() => { const at = process.argv.indexOf('--metal-query'); return at > 0 ? String(process.argv[at + 1] ?? '') : ''; })();
 
 /** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
 const OWED = { ndi: '13.3-7 (NDI Out in the native app)' };
@@ -557,7 +564,13 @@ const METAL_QUESTION = `
   out.showFpsDuring = await rate(10000);
   const page1 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
   out.page = page1;
+  // How far the show ran ahead of the GPU over those ten seconds (PLAN 13-native-1c, lib/framesAhead.ts), and the governor's lag.
+  out.ahead = (dbg() && dbg().drawGate && dbg().drawGate.ahead) || null;
+  out.lagMs = (dbg() && dbg().status && dbg().status.gpuLagMs) || 0;
+  out.grid = (dbg() && dbg().status && dbg().status.grid) || 0;
   out.pageDrawn = page1 && page0 ? page1.drawn - page0.drawn : 0;
+  // The copy's map time over these ten seconds alone, not since the wall opened (13-native-1c).
+  out.mapWindowMs = page1 && page0 && page1.mapped > page0.mapped ? (page1.mapSum - page0.mapSum) / (page1.mapped - page0.mapped) : 0;
   out.pageSent = page1 && page0 ? page1.sent - page0.sent : 0;
   out.app = await m.stats(false);
   await m.stats(false);
@@ -718,7 +731,7 @@ async function litInTheApp() {
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
     // Offline as a show is: the frames' door must be inside the guard too.
-    metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1' } });
+    metal = await ask(METAL_QUESTION, { offline: true, extra: { CG_METAL_PROJECTOR: '1', ...(METAL_QUERY ? { CHROMAGLASS_QUERY: QUERY + METAL_QUERY } : {}) } });
     // The stream and a take (13-native-5), judged as it goes: its listener is this script's.
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
     // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
@@ -780,6 +793,25 @@ function judgeMetal(metal) {
     `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s, MetalFX ${w.presentedMetalFX}), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}, GPU ${Number(w.gpuMsMean ?? 0).toFixed(2)} ms, latency ${Number(w.latencyMsMean ?? 0).toFixed(1)} ms`);
   const l = a.look;
   check('lit wall: what the wall drew, read back from the wall, is the plate and not black', !!l && l.max > 64 && l.lit > 0.3, l ? `${l.width}×${l.height}, brightest ${l.max}, ${(l.lit * 100).toFixed(0)}% lit` : 'no picture read back');
+  /*
+    13-native-1c: the copy is submitted right after a frame's draw, so the
+    time it takes to map is how far the GPU was behind the show: before the
+    cap, 93.8 ms at 56.6 frames a second on the Air (12-05), five of the
+    show's frames, and ~205 ms at 512² (26 a second). With the show held to
+    two frames ahead of the GPU the copy waits for those two and its own,
+    so it maps within three of the show's frame intervals (and a frame's
+    own 17 ms at 60). The cap's count rides along: never more than two
+    unfinished when one was sent, and the offers it held.
+  */
+  const fps = a.showFpsDuring > 0 ? a.showFpsDuring : 60;
+  const mapBar = 3 * Math.max(1000 / fps, 1000 / 60);
+  // The count must have counted (the engine's draw calls it, and the queue answered): an
+  // empty or refused count passes the depth on nothing, and a GPU that keeps up maps quickly
+  // with no cap at all.
+  const ah = a.ahead;
+  const mapMs = a.mapWindowMs;
+  check('the show runs at most two frames ahead of the GPU: the copy maps within three of its frames', !!ah && ah.sent > 0 && !ah.off && (ah.cap === 0 || ah.deepest <= ah.cap) && mapMs > 0 && mapMs <= mapBar,
+    `map ${Number(mapMs).toFixed(1)} ms over the ten seconds (since the wall opened ${a.page?.mapMs}; bar ${mapBar.toFixed(0)} at ${fps.toFixed(1)}/s), grid ${a.grid}², GPU lag ${Number(a.lagMs).toFixed(1)} ms; frames ahead: ${ah ? `cap ${ah.cap}, counted ${ah.sent}, deepest ${ah.deepest}, mean ${(ah.waiting / Math.max(1, ah.sent)).toFixed(2)} already waiting at a send, ${ah.held} offers held${ah.off ? ', the queue would not say (off)' : ''}` : 'not read'}${METAL_QUERY ? `; asked ${METAL_QUERY}` : ''}`);
   check('the show keeps five sixths of its rate with the copy running', a.showFpsBefore > 0 && a.showFpsDuring >= a.showFpsBefore * 5 / 6, `${a.showFpsBefore?.toFixed?.(1)} frames/s before, ${a.showFpsDuring?.toFixed?.(1)} during`);
   check('closed from the page, the wall goes and the page stops copying', a.after?.open === false && a.hookAfter === 'undefined', `open ${a.after?.open}, hook ${a.hookAfter}`);
 }

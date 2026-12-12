@@ -475,6 +475,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       drawFrame: ((draw, lag) => (view: FrameView, fluids: FluidSimulation[]) => {
         const seen = draw(view, fluids);
         governorRef.current?.hearLag(lag.probe(gpu.stage?.device.queue));
+        // And count the frame until the GPU has done it: the draw gate holds the show to two ahead (13-native-1c).
+        gpu.ahead.sent(gpu.stage?.device.queue, performance.now());
         return seen;
       })(makeDraw(canvas, s, plate, gpu, {
         fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01,

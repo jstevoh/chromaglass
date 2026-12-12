@@ -263,12 +263,26 @@ phone. In this order, one PR each:
   wall's own picture back. Toggling the menu while a projector is up swaps it there and then
   (13.8g, for this app).
   Found on the way:
-  - **13-native-1c** *(M)*: the show's GPU queue when GPU-bound. At 512² on the Air (26
-    frames a second) a copy submitted after the frame's draw mapped ~205 ms later, that is,
-    the queue held five or more frames of the show's own work. That queue is the show's
-    lateness to its own controls too, not only the Metal wall's: measure it with the
-    solver-slowdown work (thread "Find why the solver step got ten times slower") and cap
-    what the show submits ahead of the GPU.
+  - **13-native-1c-3** *(S)*: the frames-in-flight cap in Chromium (the page and the Electron
+    app). Counted on `onSubmittedWorkDone`, it starved the show there: `npm run desktop`'s
+    ambient TV line on the Air (12-12, one run each) drew 9 frames a second capped against
+    34 on main, and GitHub's Mac VM 7, so Chromium reports a frame done well after the GPU
+    finished it. The cap is on by default only in the native app (`nativeShow`); elsewhere
+    the count runs without capping (`?ahead=2` caps by hand). Measure Chromium's answer
+    delay against the GPU's own timestamps, and find a reading it gives in time (the
+    canvas's `getCurrentTexture` back-pressure, a timestamp query's resolve) before turning
+    it on in the page.
+  - **13-native-1c-2** *(S)*: a show pinned past the GPU draws fewer frames held to two ahead.
+    Air, the app with the Metal wall at `?sim=512` (12-12, ~/cg-scratch/ahead-1c/ on the Air):
+    29.2 frames a second with the cap off (11 deep), 17.3 at two ahead and 17.5 at three, the
+    GPU 99 and 157 ms behind; without the wall 28.3 against 26.2. Chromium (`npm run framecost
+    -- --query '&sim=512'`): frame 116 → 158 ms, GPU lag 355-453 → 184-280 ms. The node model
+    (one frame at a time on the GPU) loses nothing at two, so the Mac's GPU must be doing
+    queued frames' work side by side: a deep queue fills the idle gaps between a step's many
+    small passes. Find which (Metal's GPU counters on one frame, capped and not) and fill the
+    gaps inside the frame (fewer passes, H2c, §53) rather than across frames, which is the
+    lateness. The governor steps the grid down from such a state within seconds, so the
+    show itself rarely sits there; a pinned grid (`?sim=`) does.
   - **13-native-1d** *(S)*: the web-view projector's frame clock ran at 70 a second while the
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the

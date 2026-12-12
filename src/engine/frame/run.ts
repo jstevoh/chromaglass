@@ -68,9 +68,11 @@ export function makeRun(refs: RunRefs) {
     lib/drawGate.ts). The projector window asks on every one of its refreshes
     (see __chromaglassFrame below) and this window's animation frames keep
     coming while visible: a running wall clock paces the draws, and with no
-    wall up this window draws at its own rate.
+    wall up this window draws at its own rate. And none while the GPU still
+    has two of the show's frames to finish (PLAN 13-native-1c,
+    lib/framesAhead.ts): the engine's draw counts them into `gpu.ahead`.
   */
-  const drawGate = imageGate(governorRef);
+  const drawGate = imageGate(governorRef, gpu.ahead);
   /*
     The loop, guarded.
 
