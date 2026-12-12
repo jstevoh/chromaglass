@@ -14,6 +14,7 @@ import { makeDrain } from '../engine/frame/drain';
 import { makeChem } from '../engine/frame/chem';
 import { makeGrid } from '../engine/frame/grid';
 import { makeHouse } from '../engine/frame/house';
+import { makeLoop } from '../engine/frame/loop';
 import { makeMacro } from '../engine/frame/macro';
 import { makePresent } from '../engine/frame/present';
 import { makeRoom } from '../engine/frame/room';
@@ -66,7 +67,6 @@ import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
 import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
 import { Modulators } from '../lib/modulators';
-import * as crashLog from '../lib/crashLog';
 import { makeRng, restartStreams, showSeed, type Rng } from '../lib/rng';
 import { clockIsFixed, showEpochS, showNow } from '../lib/showClock';
 import { adoptIntro, introOut } from '../lib/intro';
@@ -79,7 +79,7 @@ import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter'
 import { keepFullState } from '../sim/keepFull';
 import { type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE } from '../sim/stepping';
+import { SELF_HEAL_FRAMES, resolveSimResolution } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
@@ -2108,113 +2108,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         animationFrameId = requestAnimationFrame(render);
       }
     };
-    const renderFrame = () => {
-      framesDrawnRef.current++;
-      // The context is gone and not back yet. Keep the loop alive but touch
-      // nothing: the restore bumps `glEpoch`, which rebuilds and restarts it.
-      if (glLostRef.current) { animationFrameId = requestAnimationFrame(render); return; }
-      if (faults.throwFrames > 0) { faults.throwFrames--; throw new Error('a test throw (throwFrames)'); }
-      if (faults.stepDownFrames > 0) { faults.stepDownFrames--; governorRef.current?.failRung(performance.now() * 0.001); }
-      if (faults.stormFrames > 0 && gpu.stage) {
-        faults.stormFrames--;
-        // A buffer with no usage is a validation error, uncaptured by design.
-        try { gpu.stage.device.createBuffer({ size: 4, usage: 0 }); } catch { /* some implementations throw instead */ }
-      }
-      // The heartbeat: a visible tab that stops getting here has stopped.
-      if (!isDraftRef.current) crashLog.beat();
-      const workStart = performance.now();
-      let frameS = 0;
-      /** How many solver steps this frame took, for the governor's GPU budget. */
-      let stepsThisFrame = 0;
-      /*
-        How many steps a second this frame is aiming for, and what one of them
-        stands for in wall-clock seconds (H2b). Read once, here, so everything
-        downstream that counts steps where it means seconds — the accumulator,
-        the beads, the bubbles, the rocks, the room and film stirs, the liquid
-        chemistry — agrees with the solver about how long a step is.
-      */
-      const rendering = renderingRef.current;
-      const stepRate = rendering?.stepRate ?? PINNED_STEP_RATE ?? governorRef.current?.stepRate ?? 60;
-      const simStepS = 1 / stepRate;
-      // The frame's sound, the faders' ride and the patch bay's fold, before the steps: in
-      // src/engine/frame/fold.ts since PLAN 50c-7d, as they were. The magnet the steps hand each
-      // look (`magnetFor`) is made once per effect run beside it (frame/magnet.ts).
-      const { currentAudioData, patch, patchCtx, patchNow, currentSettings } = foldFrame(rendering);
-
-      if (fluidsRef.current.length > 0 && canvas.width > 0 && canvas.height > 0) {
-        // The frame's clocks and its step count: in src/engine/frame/tick.ts since PLAN 50c-7d-4, as
-        // they were. The two lets the governor's sample reads at the frame's end are set from them here.
-        const { now, realDt, time, simSteps, sixtieths } = tickFrame(rendering, simStepS, currentAudioData, currentSettings);
-        frameS = realDt;
-        stepsThisFrame = simSteps;
-
-        // The drain and the clear: in src/engine/frame/drain.ts since PLAN 50c-7d-5, as they were.
-        drainFrame(currentSettings, sixtieths);
-
-        // The grid and the governor's rung, and what a new solver is owed: in src/engine/frame/grid.ts
-        // since PLAN 50c-7d-6, as they were. The lead plate's solver comes back for the chemistry.
-        const leadGpu = gridFrame(rendering, currentSettings, stepRate, now);
-
-        // The chemistry: in src/engine/frame/chem.ts since PLAN 50c-7d-6b, as it was.
-        chemFrame(leadGpu, currentSettings, sixtieths, time);
-
-        // ── Fixed-timestep phase ───────────────────────────────
-        // Injection and the solver share one loop so dye-per-second, air
-        // bursts and beat rings stay constant whatever the frame rate is.
-        // The room's and the film's readings, the room's hands and the Video Pour: in src/engine/frame/room.ts
-        // since PLAN 50c-7d-6b, as they were. The steps read the four names it hands back.
-        const { roomDrive, roomReading, filmDrive, filmReading } = roomFrame(currentSettings, realDt);
-
-        // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
-        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
-          magnetFor, roomDrive, roomReading, filmDrive, filmReading);
-
-        // GPU fields come back to the CPU once per frame for the readers below
-        for (const fluid of fluidsRef.current) fluid.syncFromGpu();
-
-        // The housekeeping and the plates' turning: in src/engine/frame/house.ts since PLAN 50c-7d-7, as
-        // they were. What the frame is reads the one name it hands back.
-        const isDarkBlend = houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time);
-
-        // The macro camera and its film exposure: in src/engine/frame/macro.ts since PLAN 50c-7d-8, as they
-        // were. What the frame is and the draw read the three names it hands back.
-        const { macroOn, macroAmount, shot } = macroFrame(currentSettings, currentAudioData, realDt);
-
-        // What the frame is and the frame handed to whatever draws it: in src/engine/frame/present.ts since
-        // PLAN 50c-7d-8, as they were.
-        presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend,
-          macroOn, macroAmount, shot);
-      }
-
-      // Governor: judge this frame. A rung change takes effect through the
-      // engine block on the next frame, which reallocates the solver and
-      // resizes the canvas as needed.
-      //
-      // `frameS` is the interval since the last frame this loop *drew*, and
-      // only frames the draw gate let through get here (PLAN.md §14b). Before
-      // the gate, with the wall up, the show's frames and the projector's asks
-      // interleaved, so the governor was fed two half-intervals for every
-      // refresh: two clocks each managing thirty read as one holding sixty,
-      // and it never stepped down while the wall was up.
-      if (frameS > 0 && governorRef.current && !rendering) {
-        syncLook();
-        // No heavy post pass yet; the carries' reading (53-2).
-        governorRef.current.heavyPost = false;
-        governorRef.current.hearCarry(gpu.renderer?.carry?.());
-        // What this frame cost the GPU, where the engine can say. Without it
-        // the budget is JavaScript time: on WebGPU half a millisecond of
-        // encoding, nothing of the machine's load.
-        //
-        // And what one step costs, apart: at thirty half the frames take
-        // none, saying nothing of sixty (14aa-3). `late`: owed two steps,
-        // carried one (46e-5).
-        const gpuMs = gpu.renderer?.gpuFrameMs?.(stepsThisFrame) ?? 0;
-        const gpuStepMs = gpu.renderer?.gpuStepMs?.() ?? 0;
-        governorRef.current.sample(frameS, performance.now() - workStart, performance.now() * 0.001, isMouseDownRef.current, gpuMs, gpuStepMs, stepsThisFrame, stepClockRef.current?.late);
-      }
-
-      animationFrameId = requestAnimationFrame(render);
-    };
 
     // The render's stamps and the plate's clocks, moved to the engine as they were
     // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
@@ -2580,6 +2473,17 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       autoEventsRef, autoStrokeRef, onManualGestureRef, gestureFrameRef, beadFrameRef,
       dropClockRef, dropLaidRef, macroCamRef, simMsRef, magnetHandRef, remoteHoldsRef, layPhaseRef,
       handPoursFerro,
+    });
+
+    // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):
+    // the frame's head, every stage above in its order, and the governor's judgement at its foot. Made
+    // once per effect run after the stages it calls; the guarded draw and a render's `step` call it.
+    // It asks for the next frame through `rearm`, so the id the cleanup cancels stays the effect's.
+    const renderFrame = makeLoop({
+      framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
+      canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
+      roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
+      rearm: () => { animationFrameId = requestAnimationFrame(render); },
     });
 
     // ── The stage ─────────────────────────────────────────────────────
