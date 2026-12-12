@@ -993,7 +993,8 @@ if (!gc) {
         stepFramesRef: box([0, 0, 0, 0]), lateStepFramesRef: box(0), frameBubblesRef: box(0), paceTargetRef: box({ ...PACE_NEUTRAL }),
         simulationTimeRef: box(0), wanderClockRef: box(0), loudnessRef: box(0), kickCountRef: box(0),
         heardKicksRef: box({ n: 0, lastAt: null }), melodyWalkRef: box(new MelodyWalk()), songEventsRef: box([]), songSeqRef: box(0),
-        onSoundTriggerRef: box((b) => { fires.n++; if (b.source === 'kick') fires.kick++; else fires.beat++; }), phrasingRef: box(new Phrasing(rng(5))),
+        // A trigger comes back as the engine's `soundTrigger` event, by its binding's id (50d-5b), as the page's host reads it.
+        emit: (out) => { const b = out.type === 'event' && out.event.event === 'soundTrigger' ? bindings.find((x) => x.id === out.event.bindingId) : null; if (!b) return; fires.n++; if (b.source === 'kick') fires.kick++; else fires.beat++; }, phrasingRef: box(new Phrasing(rng(5))),
       };
       const tickFrame = makeTick(refs);
       const rendering = { fps: FPS, stepRate: FPS, frame: 0 };

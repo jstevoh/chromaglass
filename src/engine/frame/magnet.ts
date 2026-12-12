@@ -22,6 +22,7 @@
  */
 import type { StepRefs } from './stepRefs';
 import type { Box } from '../types';
+import type { Emit } from '../inbox';
 import { MAGNET_RADIUS } from '../../gpu/wgsl/magnetDisc';
 import { magnetRadiusAt } from '../../lib/magnetSize';
 import { showNow } from '../../lib/showClock';
@@ -35,7 +36,8 @@ export type MagnetRefs = Pick<StepRefs, 'fluidsRef' | 'settingsRef' | 'toolAmoun
   magnetWalkAtRef: Box<number>;
   magnetStepRef: Box<Record<string, unknown>>;
   lastMagnetRef: Box<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>;
-  onMagnetInHandRef: Box<((ferrofluid: boolean) => void) | undefined>;
+  /** The engine's voice back to its host (`inbox.ts`): asking for the magnet's settings is a `magnetInHand` event. */
+  emit: Emit;
   magnetToldRef: Box<number>;
 };
 
@@ -43,7 +45,7 @@ export type MagnetRefs = Pick<StepRefs, 'fluidsRef' | 'settingsRef' | 'toolAmoun
 export function makeMagnetFor(refs: MagnetRefs) {
   const {
     fluidsRef, settingsRef, toolAmountRef, isAutomatedRef, isActiveRef, extraHandsRef, magnetHandRef,
-    magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, onMagnetInHandRef, magnetToldRef,
+    magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, emit, magnetToldRef,
   } = refs;
   /*
     Where the magnet is this frame.
@@ -138,7 +140,7 @@ export function makeMagnetFor(refs: MagnetRefs) {
     const told = settingsRef.current;
     if (held && ((told.magnetStrength ?? 0) <= 0 || (ferroThere && (told.phaseAmount ?? 0) <= 0.002)) && now - magnetToldRef.current > 250) {
       magnetToldRef.current = now;
-      onMagnetInHandRef.current?.(ferroThere);
+      emit({ type: 'event', at: performance.now(), event: { event: 'magnetInHand', ferrofluid: ferroThere } });
     }
     if (!held && !placed && !walks) {
       // Said as it is, so the harness does not read the last held magnet

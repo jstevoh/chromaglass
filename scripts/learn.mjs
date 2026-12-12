@@ -372,7 +372,7 @@ function throughTheClocks(readings, bindings) {
     stepFramesRef: box([0, 0, 0, 0]), lateStepFramesRef: box(0), frameBubblesRef: box(0), paceTargetRef: box({ ...PACE_NEUTRAL }),
     simulationTimeRef: box(0), wanderClockRef: box(0), loudnessRef: box(0), kickCountRef: box(0),
     heardKicksRef: box({ n: 0, lastAt: null }), melodyWalkRef: box(new MelodyWalk()), songEventsRef: box([]), songSeqRef: box(0),
-    onSoundTriggerRef: box(null), phrasingRef: box(new Phrasing(rng(5))),
+    emit: () => {}, phrasingRef: box(new Phrasing(rng(5))),
   };
   // The step hands back its own list, refilled every frame: copy what fired as it fires.
   const step = refs.soundLearnRef.current.step;

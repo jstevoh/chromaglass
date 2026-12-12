@@ -46,9 +46,11 @@
  * one per press, and the frame acts on it as before; the page sends one
  * press for each step its prop rose past the last it sent, so a counter that
  * only rises (every one App keeps) reaches the same value it reached as a
- * prop, and the debug hook's `clears` and `handed` read as they did. Only a
- * counter that fell (none does) would differ: it is not sent, as a fall
- * never cleared anything.
+ * prop, and the debug hook's `clears` reads as it did. A counter that fell
+ * sends nothing (a fall never cleared anything), and the engine's count stays
+ * at the highest it reached. What the page handed (`handed` on the debug
+ * hook: every value, falls and the first included, for `npm run draftwall`)
+ * the page records as it hands it (`components/plateInbox.ts`).
  */
 import type { Box } from './types';
 import type { VisualizerSettings, LiquidType } from '../types';
@@ -67,11 +69,8 @@ export type Emit = (out: StatusMsg | EventMsg) => void;
 /** The counters as they stood when the engine opened: the props' first values. */
 export interface OpenCounts { seeds: number; clears: number; drains: number }
 
-/** What `take` reads and writes besides its own boxes: two of the engine's state's. */
-interface InboxState {
-  spinVelRef: Box<number[]>;
-  handedRef: Box<{ layers: number[]; clears: number[]; total: { layers: number; clears: number } }>;
-}
+/** What `take` reads and writes besides its own boxes: the plates' spin, from the engine's state. */
+interface InboxState { spinVelRef: Box<number[]> }
 
 /** A tool amount the hands can use: 1 is what each tool always did, held to 0.1..3 (lib/toolAmount.ts). */
 const amountOf = (v: number | undefined) => Math.max(0.1, Math.min(3, typeof v === 'number' && Number.isFinite(v) ? v : 1));
@@ -114,7 +113,7 @@ function patched(prev: VisualizerSettings, patch: Partial<VisualizerSettings>): 
  * component's old refs', so every stage's refs object reads as before.
  */
 export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState; counts: OpenCounts }, state: InboxState) {
-  const { spinVelRef, handedRef } = state;
+  const { spinVelRef } = state;
   const d = open.desk;
   /** What React last rendered, before a fader's ride is laid over it (`ride`). */
   const settingsPropRef: Box<VisualizerSettings> = { current: open.settings };
@@ -194,12 +193,7 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
         switch (c.op) {
           case 'seed': seedCountRef.current++; return true;
           case 'drain': drainTriggerRef.current++; return true;
-          case 'clear':
-            clearTriggerRef.current++;
-            // What it was handed, for `npm run draftwall` (`handed` on the debug hook).
-            handedRef.current.clears.push(clearTriggerRef.current);
-            handedRef.current.total.clears++;
-            return true;
+          case 'clear': clearTriggerRef.current++; return true;
           case 'spinFlick': flickSpin(c.layer); return true;
           default: return false;
         }
@@ -213,4 +207,3 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
     lastSeedCount, lastClearTrigger, lastDrainTrigger, flickSpin, take,
   };
 }
-export type EngineInbox = ReturnType<typeof makeInbox>;

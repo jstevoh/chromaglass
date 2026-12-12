@@ -48,7 +48,7 @@ export function makeStepHands(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, bubblesRef, selectedLiquidRef, activeLayerRef, activeToolRef,
     toolAmountRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-    blowStepsRef, remoteHandsRef, extraHandsRef, onManualGestureRef, gestureFrameRef, dropClockRef,
+    blowStepsRef, remoteHandsRef, extraHandsRef, emit, gestureFrameRef, dropClockRef,
     dropLaidRef, magnetHandRef, remoteHoldsRef, handPoursFerro
   } = refs;
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings): void => {
@@ -187,11 +187,12 @@ export function makeStepHands(refs: StepRefs) {
 
         // Feed the performance recorder (~15 Hz while painting)
         // Four sixtieths, at any step rate (everyDue; it was every fourth step, ~30 Hz at 120).
-        if (primary && onManualGestureRef.current && everyDue(gestureFrameRef.current++, 4 * SIM_STEP, simStepS)) {
+        // Sent whether or not the host records it: the engine cannot see a listener across a worker's port.
+        if (primary && everyDue(gestureFrameRef.current++, 4 * SIM_STEP, simStepS)) {
           const gmx = mousePosRef.current.x - (lastMousePosRef.current?.x ?? x);
           const gmy = mousePosRef.current.y - (lastMousePosRef.current?.y ?? y);
           const gLen = Math.sqrt(gmx * gmx + gmy * gmy) || 1;
-          onManualGestureRef.current({
+          emit({ type: 'event', at: performance.now(), event: { event: 'manualGesture', gesture: {
             tool,
             x: x / GRID_SIZE,
             y: y / GRID_SIZE,
@@ -199,7 +200,7 @@ export function makeStepHands(refs: StepRefs) {
             dy: gmy / gLen,
             // What was laid, not the bottle's dye (laidColour), so a take plays back as performed.
             ...(tool === 'blow' || tool === 'press' ? {} : laidColour(liq)),
-          });
+          } } });
         }
 
         if (tool === 'magnet') {

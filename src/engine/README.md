@@ -123,8 +123,7 @@ The rules it keeps, each written at length in `messages.ts`:
 The worker host (50d-5) lands in slices, each its own PR: **5a** the engine's own state made
 once outside React (`state.ts`, shipped); **5b** the boxes that mirror a prop (settings, the
 desk's layer, liquid, tool and amount, the triggers, the callbacks) become `settings`, `desk`
-and `command` messages applied at the top of the frame, and the callbacks `event`s, still on
-the page; **5c** the effect's body (the stages' makes, the device start, the run) becomes
+and `command` messages, and the callbacks `event`s, still on the page (`inbox.ts`, shipped); **5c** the effect's body (the stages' makes, the device start, the run) becomes
 one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
 the checks' hooks, the debug report) behind the host; **5d** the component's helpers the loop
 calls (palette walk, drops, gesture appliers, the handle's acts) move beside the stages;
@@ -149,6 +148,22 @@ same engine runs on the page and each message is a call (Safari's worker support
   it bundles with no React, `components/`, `hooks/` or `app/`, is made in plain Node, and
   that one re-render of the component makes a few KB (17 KB, against 801 KB when the same
   state was `useRef`s whose arguments every render built and dropped).
+- `inbox.ts` (50d-5b): `makeInbox({ settings, desk, counts }, state)`, the engine's inputs
+  that were the component's props: the boxes the frame reads them from (`settingsPropRef`,
+  `settingsRef`, `rideRef`, the desk's layer, liquid, tool and amount, running and driven,
+  the room's output, the sound bindings, the Seed/Clear/Drain counts and the last of each
+  acted on), made from what the engine opens with, `flickSpin`, and `take(msg)`, the only
+  writer: it applies one `settings` (a patch), `desk` or `command` (`seed`, `clear`, `drain`,
+  `spinFlick`; false for a command this slice does not take) when it arrives, between frames,
+  where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
+  of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
+  the engine opens with). `Emit`, the engine's voice back: the `status` and the `event`s
+  that were the component's callbacks, which every stage that called one now sends
+  (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
+  `frame/tick.ts`). The page's side, posting the props and turning events back into the
+  callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
+  function the frame calls until the worker's entry (50d-5e) sends it as `settings` with
+  `source: 'ride'`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
