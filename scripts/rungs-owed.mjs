@@ -33,6 +33,7 @@
 
 import { lines120 } from './rungs-120.mjs';
 import { linesMeasured } from './rungs-measured.mjs';
+import { linesImages } from './rungs-images.mjs';
 
 export const RUNGS_OWED = ['4k', 'governor', '120', 'readout', 'grid32', '120hz', '144hz'];
 
@@ -255,4 +256,7 @@ export async function owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW,
 
   // ── 47p-7c-2r: the owner's 120 Hz Mac replayed from what each grid measured (scripts/rungs-measured.mjs says why) ──
   linesMeasured({ check, ladderAt, QualityGovernor });
+
+  // ── 47p-7c-2w: each image drawn once on a 120 Hz screen, the second drawing's cost given to the picture (scripts/rungs-images.mjs says why) ──
+  linesImages({ check, ladderAt, QualityGovernor, DrawGate });
 }

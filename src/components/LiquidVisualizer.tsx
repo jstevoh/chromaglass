@@ -11,7 +11,10 @@ import { makeStep } from '../engine/frame/step';
 import { makeFold } from '../engine/frame/fold';
 import { makeMagnetFor } from '../engine/frame/magnet';
 import { makeDrain } from '../engine/frame/drain';
+import { makeChem } from '../engine/frame/chem';
 import { makeGrid } from '../engine/frame/grid';
+import { makeHouse } from '../engine/frame/house';
+import { makeRoom } from '../engine/frame/room';
 import { makeTick } from '../engine/frame/tick';
 import { BLOW_LEASH, type BlowDir } from '../lib/blowAim';
 import { createRemoteHands, holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
@@ -19,14 +22,14 @@ import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
 import { createNoise2D } from 'simplex-noise';
 import { AudioData } from '../hooks/useAudioAnalyzer';
 import { wallAsked, plateFrame } from '../lib/earClock';
-import { DrawGate, refreshStamp } from '../lib/drawGate';
+import { imageGate, refreshStamp } from '../lib/drawGate';
 import type { StepClock } from '../lib/stepClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
 import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
-import { PALETTE, PALETTE_RGB, hexToRgb, getAudioValue, type AudioFeatureKey, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
+import { PALETTE_RGB, hexToRgb, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
 import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
 import { magnetsOnPlate } from '../gpu/plateUniforms';
 import { type PostTest } from '../gpu/post';
@@ -36,7 +39,7 @@ import { FlashGuard } from '../lib/flashGuard';
 import { tapFrameCopies } from '../lib/frameTaps';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import { BeatClock } from '../lib/beatClock';
-import { AutoSpin, GRIP_SECONDS, SpinHand, dishFollow, dishFrame, lookMotor, lookMotorRate, type SpinDrag } from '../lib/turntable';
+import { AutoSpin, SpinHand, type SpinDrag } from '../lib/turntable';
 import { rackDeck, rackStage, stageClocks, turnClocks } from '../lib/stageClocks';
 import { MacroCamera, type MacroShot } from '../lib/macroCamera';
 import { CELL_TRAVEL } from '../lib/detailFlow';
@@ -46,7 +49,7 @@ import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/p
 import { QualityGovernor } from '../lib/governor';
 import { BubbleField, MAX_BUBBLES } from '../lib/bubbles';
 import { BeadField } from '../lib/beads';
-import { ChemistryField, TURING_PRODUCT, turingInk } from '../lib/chemistry';
+import { ChemistryField } from '../lib/chemistry';
 import { SCENE_LATTICE, type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
 import { AreaHands, musicDyeIn, type AreaSink, type LayOptions, type MasterGains } from '../lib/areaCords';
@@ -59,7 +62,7 @@ import { HitSource } from '../lib/hitSource';
 import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
 import { makeNoteVoices, type VoiceDrop, type VoiceTool } from '../lib/noteVoices';
 import { BarGrid, Accent } from '../lib/barGrid';
-import { ROOM_STALE_MS, RoomStir } from '../lib/roomStir';
+import { RoomStir } from '../lib/roomStir';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
 import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
@@ -68,16 +71,16 @@ import * as crashLog from '../lib/crashLog';
 import { makeRng, restartStreams, showSeed, streamDraws, type Rng } from '../lib/rng';
 import { clockIsFixed, showEpochS, showNow } from '../lib/showClock';
 import { adoptIntro, introOut, introPlateFrame } from '../lib/intro';
-import { pourVideoFrame, type VideoPourState } from '../lib/videoFlow';
+import { type VideoPourState } from '../lib/videoFlow';
 import { newInkTitleRun, queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, TURING_DRIFT_PER_SECOND, TURING_ITERATIONS_PER_SECOND, GRID_AREA, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
+import { macroZoomOf, macroAmountOf, GRID_SIZE, GRID_SCALE, FILM_BINS, FILM_BIN_SCALE } from '../sim/constants';
 import { dropBottle } from '../sim/dropSplash';
 import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
 import { keepFullState } from '../sim/keepFull';
-import { HAND_SETTLE, HAND_STILL_HOLD, HAND_MOVING, type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
+import { type DropLaid, freshLaid, LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, type RemoteHoldMap, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE, chemDtOf } from '../sim/stepping';
+import { SELF_HEAL_FRAMES, resolveSimResolution, PINNED_STEP_RATE } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
 import { type LookPhase, type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
@@ -2035,7 +2038,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       coming while visible: a running wall clock paces the draws, and with no
       wall up this window draws at its own rate.
     */
-    const drawGate = new DrawGate('wall');
+    const drawGate = imageGate(governorRef);
     /*
       The loop, guarded.
 
@@ -2057,8 +2060,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       projector is asking too, a frame that lands just after one the
       projector's ask drew is turned down, and the next is asked for at once,
       so this window's clock keeps ticking (and keeps being measured) whether
-      or not it draws. With no projector asking, every frame is drawn, as it
-      always was.
+      or not it draws. With no projector asking, every image is drawn once.
 
       Offered at `ts`, the time its refresh began, not the time this callback
       got to run (lib/drawGate.ts says why at length: a callback that waited
@@ -2154,158 +2156,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // since PLAN 50c-7d-6, as they were. The lead plate's solver comes back for the chemistry.
         const leadGpu = gridFrame(rendering, currentSettings, stepRate, now);
 
-        // ── Chemistry ─────────────────────────────────────────
-        // Boyle's bench: a reaction-diffusion field grows coral and cells in
-        // place and deposits dye where it is active; the flow then carries the
-        // dye off while the pattern keeps growing underneath.
-        {
-          /*
-            Two ways in. A look with Chemistry on stands its whole plate in
-            the reagent (the bath, grayScott) and seeds it at random; a pour
-            of Turing Reagent feeds the reaction where it landed, on any
-            look, and seeds itself (addReagent). Before, only the first ran
-            the reaction, so the bottle did nothing on a look without
-            Chemistry, and the first fed nothing, so neither grew.
-          */
-          const chemAmt = c01(currentSettings.chemistry ?? 0);
-          const lead = fluidsRef.current[0];
-          const poured = !!leadGpu?.reagentLive;
-          // No reaction on the plate: nothing is printed, and the plate shows the dye itself.
-          if (!(chemAmt > 0 || poured)) { leadGpu?.endPrint?.(); turingDriftRef.current = 0; }
-          if ((chemAmt > 0 || poured) && lead && isActiveRef.current && drainFrameRef.current === 0) {
-            const g = leadGpu;
-            if (g && g.stepChemistry) {
-              if (chemAmt > 0 && !g.chemLive) {
-                g.seedChemistry?.(0.15 + DICE.chem.float() * 0.7, 0.15 + DICE.chem.float() * 0.7, 0.01 + DICE.chem.float() * 0.016);
-              }
-              // The dividing regime grows at a pace a show can watch; coral is slower than a set.
-              const p = currentSettings.chemistryPattern ?? 0;
-              const feed = 0.03 + p * 0.01;
-              const kill = 0.055 + p * 0.005;
-              const w = Math.pow(2, ((currentSettings.chemistryWidth ?? 0.5) - 0.5) * 4);
-              const print0 = c01(currentSettings.turingPrint ?? 0);
-              /*
-                The map drifts (PLAN 26d-6): the clock is plain seconds of the plate's own
-                time, advanced by the frame's share of a second and by nothing the sound
-                does, so a quiet room and a loud one wander the same way and no hit moves
-                the whole frame. Only the print has a drift (turingDrift), and 0 is the
-                constant map every other look and today's print run on.
-              */
-              turingClockRef.current += sixtieths / 60;
-              const driftWanted = print0 > 0 ? Math.max(0, Math.min(1, currentSettings.turingDrift ?? 0)) : 0;
-              // Slewed, never stepped (TURING_DRIFT_PER_SECOND); a print that is off starts the next one from 0.
-              const chemIterations = Math.max(1, Math.min(10, Math.round(sixtieths * 2.5)));
-              const driftStep = TURING_DRIFT_PER_SECOND / TURING_ITERATIONS_PER_SECOND * chemIterations;
-              turingDriftRef.current = print0 > 0
-                ? turingDriftRef.current + Math.max(-driftStep, Math.min(driftStep, driftWanted - turingDriftRef.current))
-                : 0;
-              const drift = turingDriftRef.current;
-              g.stepChemistry?.(chemIterations, feed, kill, 0.16 * w, 0.08 * w, chemAmt > 0 ? 1 : 0, drift, turingClockRef.current);
-              // The look's palette where the look grows it; the reagent's own product where only a pour does.
-              // A print is that product too, starch's complex, whatever the palette (depositChem, 26d).
-              const print = print0;
-              // Its colour is the indicator's (Turing Ink: starch's indigo at 0), laid over the poured dye, not in place of it.
-              const c = chemAmt > 0 && print === 0 ? harmonyCycle(harmonyRef.current, time * 0.08) : print > 0 ? turingInk(currentSettings.turingInk ?? 0) : TURING_PRODUCT;
-              const seededReef = lead.seedMean !== null && lead.seedMean > 0 && print === 0;
-              const chemTarget = dyeLookTarget(seededReef ? lead.seedMean : null, currentSettings.dyeBudget ?? 0.85, lead.seedBudget);
-              const chemRoom = seededReef ? Math.max(0, Math.min(1, (1.0 - lead.meanDensity / Math.max(0.06, chemTarget)) * 2.5)) : 1;
-              const chemDt = chemDtOf(seededReef, lead, chemRoom);
-              const amount = (chemAmt > 0 ? chemAmt : 0.6) * 0.02 * sixtieths * chemDt;
-              g.depositChemistry?.(g.chem.read, amount, [c.r, c.g, c.b], 0.22, print, chemAmt > 0 ? 1 : 0, seededReef ? 1 : 0);
-            }
-          }
-        }
+        // The chemistry: in src/engine/frame/chem.ts since PLAN 50c-7d-6b, as it was.
+        chemFrame(leadGpu, currentSettings, sixtieths, time);
 
         // ── Fixed-timestep phase ───────────────────────────────
         // Injection and the solver share one loop so dye-per-second, air
         // bursts and beat rings stay constant whatever the frame rate is.
-        // ── The room ───────────────────────────────────────────
-        // One verdict per frame on whether the camera has anything to say, so
-        // every solver step this frame stirs from the same reading rather than
-        // re-deciding. A reading that has stopped arriving is not the room.
-        const roomDrive = c01(currentSettings.sceneDrive ?? 0);
-        const roomHands = c01(currentSettings.sceneHands ?? 0);
-        let roomFresh: SceneReading | null = null;
-        if ((roomDrive > 0 || roomHands > 0) && isActiveRef.current && drainFrameRef.current <= 0) {
-          const r = sceneRef?.current ?? null;
-          if (r && r.ready && !clockIsFixed() && performance.now() - r.at < ROOM_STALE_MS) roomFresh = r;
-        }
-        const roomReading = roomDrive > 0 ? roomFresh : null;
-
-        /*
-          The film, as a force.
-
-          Until now the projector was a slide: light through the dye and
-          nothing else. A film has motion in it — a pan, a crowd, a cut — and
-          the same analysis that reads a room reads a reel, so the same stir
-          puts it in the liquid.
-
-          Read once a frame, like the room's, and only when something is
-          asking for it: with Film Drive at zero the sensor is not even
-          running, so a film that is only a slide costs exactly what it
-          always did.
-        */
-        const filmDrive = c01(currentSettings.filmDrive ?? 0);
-        let filmReading: SceneReading | null = null;
-        if (filmDrive > 0 && isActiveRef.current && drainFrameRef.current <= 0) {
-          const r = filmSenseRef?.current ?? null;
-          if (r && r.ready && !clockIsFixed() && performance.now() - r.at < ROOM_STALE_MS) filmReading = r;
-        }
-
-        // ── The room's hands ───────────────────────────────────
-        // Everyone the sensor is holding is a projectionist. Standing still is
-        // a palm on the top glass, so the film thins exactly as the Press tool
-        // does, and lifts into spokes (with Fingering) when they move on; moving is a puff along
-        // the way they are going; arriving is a drop of their own dye.
-        //
-        // The dye is the point. A track's id picks from the working harmony,
-        // which is already the preset's palette contract narrowed by whatever
-        // the sequencer and the hue journey have done to it, so a person gets
-        // a colour that is stable across a set and never one the preset was
-        // not allowed. Lose the track and they come back as someone else,
-        // which reads as a new dancer rather than as a fault.
-        //
-        // Once per reading, not once per frame: the sensor runs at 20 Hz and a
-        // 120 Hz machine should not press six times as hard as a 20 Hz one.
-        if (roomFresh && roomHands > 0 && roomFresh.at !== lastHandsAtRef.current) {
-          lastHandsAtRef.current = roomFresh.at;
-          const harmony = harmonyRef.current;
-          for (const p of roomFresh.people) {
-            if (p.age < HAND_SETTLE && !p.fresh) continue;
-            const speed = Math.hypot(p.vx, p.vy);
-            const size = Math.min(1, p.area * 8);
-            const color = PALETTE[harmony[p.id % harmony.length]]?.hex; // a 43d picture dye: none
-
-            if (p.fresh) {
-              performGesture({ tool: 'drop', x: p.x, y: p.y, color, layer: 0, amount: roomHands * (0.35 + 0.4 * size) });
-              continue;
-            }
-            if (p.still > HAND_STILL_HOLD) {
-              performGesture({ tool: 'press', x: p.x, y: p.y, layer: 0, amount: roomHands * (0.3 + 0.7 * size) });
-            } else if (speed > HAND_MOVING) {
-              performGesture({
-                tool: 'blow', x: p.x, y: p.y,
-                dx: p.vx / speed, dy: p.vy / speed,
-                layer: 0, amount: roomHands * Math.min(1, 0.25 + speed * 2.5),
-              });
-            }
-          }
-        }
-
-
-        // ── Video Pour (Transparency & Optical Flow) ──
-        /*
-          The video's dye and its motion as flow (lib/videoFlow.ts). On the
-          WebGPU solver the frame goes to the GPU and is worked out there
-          (PLAN 14ab-2): this was a 192² getImageData, a 147 KB copy and
-          thirty-six thousand addDensity calls every frame, and every row of
-          the deltas sent across each step. Otherwise it runs here as it did.
-        */
-        if (videoPourRef.current && !videoPourRef.current.paused && videoPourRef.current.readyState >= 2) {
-          videoPourReadsRef.current++;
-          const fluid = fluidsRef.current[0];
-          if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame, realDt);
-        }
+        // The room's and the film's readings, the room's hands and the Video Pour: in src/engine/frame/room.ts
+        // since PLAN 50c-7d-6b, as they were. The steps read the four names it hands back.
+        const { roomDrive, roomReading, filmDrive, filmReading } = roomFrame(currentSettings, realDt);
 
         // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
         stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
@@ -2314,292 +2173,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         // GPU fields come back to the CPU once per frame for the readers below
         for (const fluid of fluidsRef.current) fluid.syncFromGpu();
 
-        // ── Housekeeping & rotation (once per rendered frame) ──
-        let hasContent = false;
-        const isDarkBlend = currentSettings.blendMode === 'multiply';
-
-        for (let l = 0; l < fluidsRef.current.length; l++) {
-          const fluid = fluidsRef.current[l];
-
-          // Check if there's content
-          for (let i = 0; i < GRID_AREA; i++) {
-            if (fluid.readDensity[i] > 0.001) { hasContent = true; break; }
-          }
-
-          // Emergency seeding
-          if (!hasContent && fluid.seedMean !== 0 && time % 5 < 0.02 && l === 0 && drainFrameRef.current === 0) {
-            const color = harmonyColor(harmonyRef.current);
-            fluid.addDensity(GRID_SIZE / 2, GRID_SIZE / 2, 5.0, color.r, color.g, color.b);
-          }
-
-          // Update rotation angles
-          if (isActiveRef.current) {
-            let rotationMod = 0;
-            let dirMod = l % 2 === 0 ? 1 : -1;
-            /*
-              The motor's own way round, which the music does not sway.
-
-              `dirMod` below becomes the music's sway on a look with a band
-              routed to rotation, and it crosses zero: with the band quiet
-              (every feature near 0) it is 0.4 − 1.2 = −0.8, the plate pushed
-              backwards. That is the music's push, and it used to carry the
-              motor with it, which cost nothing while the motor was a
-              thousandth of a radian a second. Since the motor's stir went
-              onto the dish (PLAN 22j) the motor is most of what turns
-              acid-trip (0.31 rad/s), and a quiet bar would have turned that
-              whole dish backwards at a quarter of a radian a second. A motor
-              holds its way round whatever the band does; the band's share
-              keeps its sway exactly as it had it.
-            */
-            let motorWay = dirMod;
-
-            if (currentAudioData && currentSettings.audioMappings) {
-              const mappedFeature = currentSettings.audioMappings.rotation;
-              if (mappedFeature !== 'none') {
-                const mappedSpeed = getAudioValue(currentAudioData, mappedFeature as AudioFeatureKey);
-                const layerFeatures = [
-                  getAudioValue(currentAudioData, 'timbre'),
-                  getAudioValue(currentAudioData, 'complexity'),
-                  getAudioValue(currentAudioData, 'energy'),
-                  getAudioValue(currentAudioData, 'treble'),
-                ];
-                const layerFeature = layerFeatures[l % layerFeatures.length];
-                rotationMod = mappedSpeed * 0.04 + layerFeature * 0.03;
-                const sway = (layerFeature - 0.4) * 3.0;
-                dirMod = (l % 2 === 0 ? 1 : -1) * 0.4 + sway;
-              }
-            }
-
-            /*
-              Which way round, chosen rather than assumed.
-
-              `dirMod` above is the plate's index: even plates one way, odd
-              plates the other, which is where the shear between two dishes
-              comes from and is why it stays the default. It was also the only
-              option — a show could not turn its plates the same way, which is
-              the projectionist's move, one motor under the whole wall.
-            */
-            const dirChoice = currentSettings.spinDirection ?? 0;
-            if (dirChoice > 0.5) { dirMod = Math.abs(dirMod); motorWay = 1; }
-            else if (dirChoice < -0.5) { dirMod = -Math.abs(dirMod); motorWay = -1; }
-
-            /*
-              A hand on a dish is never a motor.
-
-              Wander moves the *direction* rather than the speed, which is why
-              it can turn the plate back on itself: past about 0.45 the term
-              crosses zero and the dish slows, stops and comes back, the way a
-              plate being nudged by hand does. Under that it is a breath on a
-              held speed. It is noise rather than a random number per frame,
-              because the flywheel below integrates this and white noise would
-              average to nothing at all — measured as no visible change at any
-              setting before it was made coherent.
-            */
-            const wander = c01(currentSettings.spinWander ?? 0);
-            if (wander > 0.001) {
-              /*
-                A wall clock, not the simulation's.
-
-                This read `time`, which is `simulationTimeRef` — realDt times
-                the time multiplier, so it runs at the look's own speed and
-                all but stops on a slow one. The drift was then frozen at
-                whatever value it happened to hold: measured at full wander as
-                139 readings backwards out of 140 with *less* variation than a
-                steady motor, which is a stuck number rather than a drift, and
-                raising the multiplier only made the stuck value stronger.
-
-                A hand nudging a dish does not slow down because the look is
-                slow, so this runs on its own clock.
-              */
-              const w = noise2D(wanderClockRef.current * 0.12 + l * 37.1, 11.5);   // -1..1, drifting
-              /*
-                3.4, chosen from what the noise actually does.
-
-                The term flips the plate when `w < -1/(wander*k)`, and the
-                drift was measured over ten minutes rather than assumed: it
-                runs to about ±0.93 and sits below -0.29 for 30% of the time,
-                below -0.59 for 12%. At 3.4 that makes the top of the dial
-                turn back on itself regularly, half the dial an occasional
-                change of mind, and the bottom third a breath on a held speed
-                — which is the progression the label promises. At 2.2 the top
-                of the dial needed -0.455, a fifth of the time, and twenty
-                seconds of watching never caught one.
-              */
-              dirMod *= 1 + w * wander * 3.4;
-              motorWay *= 1 + w * wander * 3.4;
-            }
-
-            /*
-              The dial as a speed, rad/s (lookMotorRate, lib/turntable.ts,
-              which says why it bends at a tenth).
-            */
-            // This plate's own motor: `rotationSpeed` is a solver key, so a
-            // back plate with a look of its own (§16a), or a patch aimed at
-            // one plate, turns that dish at its own speed, not the front's.
-            const asked = Math.max(0, patch.layer(l).rotationSpeed ?? 0);
-            const motorRate = lookMotorRate(asked);
-
-            /*
-              How hard the music pushes, kept off by default.
-
-              Nine shipped looks route a band to rotation already and the
-              amount they get is part of how they read, so that arithmetic is
-              untouched. This adds to it and starts at zero, which is what
-              those looks have always had, and reaches a flick's worth at the
-              top for anyone who wants the bass actually turning the plate.
-            */
-            const audioDepth = c01(currentSettings.spinAudioDepth ?? 0);
-
-            // Use realDt only — never timeMultiplier, which spikes with audio energy
-            const musicSpeed = Math.abs(rotationMod) * (0.3 + audioDepth * 26);
-            /*
-              An angle that accumulates cannot be allowed to go non-finite.
-
-              Everything else recovers when the bad value goes away: a NaN
-              velocity is overwritten next step, a NaN colour is one frame.
-              This is a running total, so `angle += NaN` is NaN for the rest
-              of the session — and the angle turns the dish, so the plate is
-              sampled through a broken transform from then on and never comes
-              back. A plate that has gone strange and *stays* strange after
-              the setting is put back is this line.
-            */
-            /*
-              The plate as a flywheel.
-
-              `motor` is the motor: the speed the plate is *asked* to
-              hold (the dial's, its way round, and the music's push), and the flywheel relaxes toward it rather than being set
-              to it. With the motor at zero — which is most looks — a flick
-              spins the plate up and the bed it rests on brings it back to
-              rest, which is the whole point.
-
-              Drag comes from what it is resting on, as well as from the
-              slider. A syrupy dish squeezed flat against the glass takes the
-              spin out of a plate faster than a thin one barely touching, so
-              `viscosity` and `platePressure` are in it. Viscous relaxation
-              on its own only ever *approaches* rest, so there is a dry
-              friction term as well: without it a flicked plate creeps for
-              ever at a speed too small to see and too large to be stopped.
-            */
-            const motor = lookMotor(motorRate, motorWay, musicSpeed, dirMod);
-            const bed = (currentSettings.viscosity === 'thin' ? 0.8 : 1.7)
-              * (1 + (patch.layer(l).platePressure ?? 0) * 0.8);
-            /*
-              The range was measured and widened. At (0.15 + drag*3) a flicked
-              plate lost three-quarters of its speed in 2s at the slowest
-              setting and stopped dead at the fastest, so the slider had one
-              useful end. This gives a half-life of about eight seconds at 0 —
-              a plate that coasts lazily across a whole phrase — a second at
-              the default, and a quarter of a second at 1.
-            */
-            const dragRate = (0.04 + (currentSettings.spinDrag ?? 0.25) * 1.2) * bed;
-            const vel0 = spinVelRef.current[l] ?? 0;
-            // Dry friction, toward the motor's speed: with no motor that is rest (dishFollow).
-            const vel = dishFollow(vel0, motor, dragRate, realDt);
-            if (Number.isFinite(vel)) spinVelRef.current[l] = vel;
-            /*
-              The turntable (PLAN §22, lib/turntable.ts): Auto Spin's motor
-              and a hand on the Spin tool, with the same bed and drag as the
-              look's flywheel above. It is the same dish, not a second one
-              (22h): the two speeds add, and the liquid follows their sum
-              below. They are kept apart only because they are steered
-              apart: the look's motor by the look and the music, this by
-              Auto Spin, its tempo lock and the hand.
-
-              Auto Spin's direction is the plate's (which layer, Spin
-              Direction) and the Rate's sign, and nothing else: the music's
-              sway moves the look's motor, not this one, or a dish locked to
-              the tempo would be pushed off the beat by the music it is
-              locked to. Its lock reads this dish's angle alone for the same
-              reason.
-            */
-            const way = dirChoice > 0.5 ? 1 : dirChoice < -0.5 ? -1 : (l % 2 === 0 ? 1 : -1);
-            const auto = (autoSpinRef.current[l] ??= new AutoSpin());
-            const clock = beatClockRef.current;
-            const tempo = clock.period > 0 && clock.confidence >= 0.5 && clock.nextBeat > 0
-              ? { periodMs: clock.period, nextBeatMs: clock.nextBeat, nowMs: showNow() } : null;
-            const autoRate = way * auto.target(Math.round(currentSettings.spinAuto ?? 0), currentSettings.spinRpm ?? 6,
-              currentSettings.spinBeats ?? 16, tempo, way * (dishAngleRef.current[l] ?? 0));
-            const dish0 = dishSpinRef.current[l] ?? 0;
-            /*
-              A hand on the dish turns it: the dish takes the hand's speed
-              round its middle, times the tool's Amount, as fast as a hand
-              grips glass, and a hand held still stops it. What the hand
-              sets is the whole dish's speed, the look's turning included, so
-              the turntable takes up the difference; let go, it coasts back
-              to Auto Spin's speed on its drag. Tempo's lock lets go under a
-              hand, so it does not wind the dish back to the beat against it.
-            */
-            const hands = spinHandsRef.current[l];
-            hands?.forgetQuiet(showNow(), 250, 'gesture');
-            const held = hands?.rate(showNow()) ?? null;
-            let dishVel: number;
-            if (held !== null && Number.isFinite(held)) {
-              const want = held - (spinVelRef.current[l] ?? 0);
-              dishVel = dish0 + (want - dish0) * (1 - Math.exp(-realDt / GRIP_SECONDS));
-              auto.release();
-            } else {
-              dishVel = dishFollow(dish0, Number.isFinite(autoRate) ? autoRate : 0, dragRate, realDt);
-            }
-            if (Number.isFinite(dishVel)) dishSpinRef.current[l] = dishVel;
-            const dishNow = dishSpinRef.current[l] ?? 0;
-            if (Number.isFinite(dishNow * realDt)) dishAngleRef.current[l] = (dishAngleRef.current[l] ?? 0) + dishNow * realDt;
-            /*
-              And the liquid follows the whole dish with the drag time of its
-              gap: three seconds for water, a sixth of one for the thick
-              liquid. The picture turns with the liquid, because the liquid
-              is what the lamp shines through; the dish itself is never seen.
-
-              The whole dish, the look's turning included (PLAN 22h). Until
-              then the look's motor, its music and a flick turned the picture
-              rigidly, as if the liquid were bolted to the glass, and only
-              the turntable went through the gap. That made a flicked plate
-              of water go round at once and a turntable's the same speed
-              trail by three seconds, two dishes of one glass. One dish now:
-              a flick on a thin look leaves the water behind for a moment
-              and it catches up (`npm run turntable`: 63% in one drag time,
-              to 2%), and the solver's swirl, the dish's drag where the glass
-              is pressed close (Ω − ω_l), and its centrifuge (ω_l) see every
-              turn of the dish, not just the turntable's.
-
-              What it changes on the shipped looks, measured in `npm run
-              turntable` rather than guessed: a look with a steady motor ends
-              where it did, Ωτ behind (a few thousandths of a radian on any
-              of them); a thick look is unchanged to within its 0.15 s; the
-              nine thin looks with music routed to rotation have their sway
-              smoothed by the water's three seconds, as a dish of water
-              would, and the swirl runs while they play. Judged on the Mac,
-              `docs/judging.md` §28.
-
-              An angle that accumulates cannot be allowed to go non-finite
-              (the note above); dishFrame returns a finite turn or none.
-            */
-            const tau = fluidsRef.current[l]?.spinDrag(patch.layer(l), spinScratch).tau ?? 1;
-            const frame = dishFrame(spinVelRef.current[l] ?? 0, dishNow, liquidSpinRef.current[l] ?? 0, realDt, tau);
-            if (Number.isFinite(frame.liquid)) liquidSpinRef.current[l] = frame.liquid;
-            if (fluidsRef.current[l]) {
-              fluidsRef.current[l].dishSpin = frame.dish;
-              fluidsRef.current[l].liquidSpin = liquidSpinRef.current[l] ?? 0;
-            }
-            rotationAnglesRef.current[l] += frame.turn;
-            const fl = fluidsRef.current[l];
-            if (fl) {
-              fl.plateAngle = rotationAnglesRef.current[l] ?? 0;
-              /*
-                A render frames by its film, not by the window. The element's
-                CSS box is the window's (a render letterboxes the canvas in it,
-                `objectFit: contain`), so a 16:9 film rendered from a 16:10
-                window got gravity's reach worked out for a frame it does not
-                have, and the same seed rendered from two window sizes was two
-                films. The canvas's pixels are the film's while rendering;
-                live it reads the box, exactly as it always did.
-              */
-              const [vw, vh] = rendering ? [canvas.width, canvas.height] : [canvas.clientWidth, canvas.clientHeight];
-              const drawn = Math.max(1, 1.5 * Math.max(vw, vh));
-              fl.viewHalfW = 0.5 * vw / drawn;
-              fl.viewHalfH = 0.5 * vh / drawn;
-            }
-          }
-        }
+        // The housekeeping and the plates' turning: in src/engine/frame/house.ts since PLAN 50c-7d-7, as
+        // they were. What the frame is reads the one name it hands back.
+        const isDarkBlend = houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time);
 
         // ── Macro camera ──────────────────────────────────────
         // Locks the frame onto one bead of dye. Off, this stays at the plate-wide
@@ -3319,6 +2895,20 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       fluidsRef, settingsRef, selectedLiquidRef, layPhaseRef, governorRef, dprRef, gpuSupportedRef, gpu,
       publishStatus, phaseSolverRef, phasePendingRef, phaseByHandRef, phaseAmountRef, bzSeedAtRef, liesSeedAtRef,
       ferroPouredAtRef, ferroToldRef, onFerrofluidPouredRef,
+    });
+    // The frame's chemistry, and the room's and film's readings, moved to the engine as they were
+    // (src/engine/frame/chem.ts and room.ts, PLAN 50c-7d-6b), made once per effect run beside the grid.
+    const chemFrame = makeChem({ c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, turingClockRef, turingDriftRef });
+    const roomFrame = makeRoom({
+      c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, performGesture, sceneRef, filmSenseRef,
+      lastHandsAtRef, videoPourRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
+    });
+    // The frame's housekeeping and the plates' turning, moved to the engine as they were
+    // (src/engine/frame/house.ts, PLAN 50c-7d-7), made once per effect run beside the room.
+    const houseFrame = makeHouse({
+      c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, isActiveRef, rotationAnglesRef, beatClockRef,
+      wanderClockRef, spinVelRef, dishSpinRef, liquidSpinRef, spinHandsRef, canvas, dishAngleRef, autoSpinRef,
+      spinScratch,
     });
 
     // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,

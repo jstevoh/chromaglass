@@ -57,8 +57,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     frame: it closed over nothing of the frame's). 221 lines, verbatim; the component
     230,759 → 218,722 bytes; glassstill and bassboost read the loop through
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
-    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the room and film
-    readings, then after the steps the layers' look, the macro camera, the digest and the draw.
+    `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
+    readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), then the macro camera, the digest and the draw.
   - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
     Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
     verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
@@ -104,6 +104,37 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     896 lines. Every text check's patterns were counted against main and the branch, on the
     component and on the loop's source: no check reads the moved lines from the component
     alone, so none was repointed.
+  - ~~**50c-7d-6b. The chemistry and the room's and film's readings move to `src/engine/frame/chem.ts` and `room.ts`.**~~
+    Shipped 2026-12-12. The block under "Chemistry" (61 lines: the reaction seeded, stepped
+    and its product laid as dye, the print's drift slewed on the plate's own clock) and the
+    blocks under "The room", "The room's hands" and "Video Pour" (87 lines: one verdict a
+    frame on the room's and the film's sensor readings, the room's hands once per reading,
+    the Video Pour's frame), verbatim at four spaces less. `makeChem(refs)` and
+    `makeRoom(refs)` are made once per effect run beside the grid; the frame calls
+    `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back, and
+    `roomFrame(currentSettings, realDt)`, which hands `roomDrive`, `roomReading`, `filmDrive`
+    and `filmReading` back in one object it refills (no garbage added a frame). The
+    "Fixed-timestep phase" heading stays in the component above the room's call. The
+    component 198,977 → 190,526 bytes, `renderFrame` about 750 lines. The text checks'
+    patterns counted on main and the branch: `turing`'s two wiring checks (the print's ink,
+    its drift and map clock) read the component alone and now read `frameLoopSource()`, same
+    patterns. Next by stage: after the steps, the readbacks and the layers' look
+    ("Housekeeping & rotation"), the macro camera, what the frame is, and the draw.
+  - ~~**50c-7d-7. The housekeeping and the plates' turning move to `src/engine/frame/house.ts`.**~~
+    Shipped 2026-12-12. The block under "Housekeeping & rotation" (286 lines: whether each
+    plate has dye left and the lead plate's emergency drop, then each live plate's turning:
+    the look's motor on its flywheel, Spin Wander, the music's push, the turntable with Auto
+    Spin, its tempo lock and the Spin tool's hand, the liquid following the whole dish, and
+    the angle, spins and view half sizes handed to the solver), verbatim at four spaces less.
+    `makeHouse(refs)` is made once per effect run beside the room; the frame calls
+    `houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time)` right
+    after the fields' readback, and it hands back `isDarkBlend`, a boolean (no garbage added
+    a frame). The component 190,526 → 174,879 bytes, `renderFrame` about 470 lines. The text
+    checks' patterns counted on main and the branch: `turntable`'s two wiring lines (the
+    motor's way round, and the lag the frame hands dishFrame) read the component alone and
+    now read `frame/house.ts` alone, not `frameLoopSource()`, because the pointer's grab has
+    a `twist` of its own that the first line forbids in the turning; 45/45 as on main. Next by
+    stage: the macro camera and its film exposure, what the frame is, and the draw's hand-off.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in

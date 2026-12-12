@@ -73,7 +73,10 @@ Changing a piece is a later PR, never the same one.
 | The frame's clocks and step count | from `const now = showEpochS()` to the steps a second (233 lines): the frame's length, the beat clock's kick verdict, the song's shape, the bar, sound learn's triggers, the music's pace, the phrase and LFOs, the layers' per-frame values, the look's clock, the step count and its sixtieths | `frame/tick.ts` | moved (50c-7d-4): `makeTick(refs)`, made once per effect run; the frame calls `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`, `realDt`, `time`, `simSteps`, `sixtieths` back from one reused object; `frameS = realDt` and `stepsThisFrame = simSteps` stay in the component (two `renderFrame` lets the governor's sample reads), set right after the call |
 | The drain and the clear | the Drain press's run (palette, camera and bubbles reset, each layer's `drainStep(t)` over five sixths of a second, then every layer cleared) and the Clear press on the active layer (34 lines) | `frame/drain.ts` | moved (50c-7d-5): `makeDrain(refs)`, made once per effect run beside the clocks; the frame calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back |
 | The grid and the governor's rung | the rung's pixel ratio and grid, each layer's `attachSolver`, what a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's pour, the bottle's word) and the engine's status (118 lines) | `frame/grid.ts` | moved (50c-7d-6): `makeGrid(refs)`, made once per effect run beside the drain; the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back `leadGpu`, which the chemistry reads |
-| The rest of the frame, by stage | `renderFrame` (about 900 lines left): the room and film readings before the steps; the look and the readbacks the loop folds in after | `frame/*.ts` | 50c-7d onward, one stage a PR |
+| The chemistry | Boyle's bench on the lead plate: the reaction seeded, stepped and its product deposited as dye, the print's drift slewed on the plate's own clock (61 lines) | `frame/chem.ts` | moved (50c-7d-6b): `makeChem(refs)`, made once per effect run beside the grid; the frame calls `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back |
+| The room's and the film's readings | one verdict a frame on the room's and the film's sensor readings, the room's hands (drop, press, puff once per reading) and the Video Pour (87 lines) | `frame/room.ts` | moved (50c-7d-6b): `makeRoom(refs)`, made once per effect run beside the chemistry; the frame calls `roomFrame(currentSettings, realDt)` and takes `roomDrive`, `roomReading`, `filmDrive`, `filmReading` back from one reused object for the steps |
+| The housekeeping and the plates' turning | after the steps and the fields' readback: whether each plate has dye left and the lead plate's emergency drop, then each live plate's turning (the look's motor on its flywheel, Spin Wander, the music's push, the turntable, the liquid following the dish, the angle and view handed to the solver) (286 lines) | `frame/house.ts` | moved (50c-7d-7): `makeHouse(refs)`, made once per effect run beside the room; the frame calls `houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time)` and takes back `isDarkBlend`, which what the frame is reads |
+| The rest of the frame, by stage | `renderFrame` (about 470 lines left): the macro camera and its film exposure, what the frame is, and its hand-off to the draw | `frame/*.ts` | 50c-7d onward, one stage a PR |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -243,6 +246,30 @@ until it is measured) the same engine runs on the page and each message is a cal
   solver opened on nothing it could carry, the BZ and Liesegang seeds, the ferrofluid the
   slider asks for over a bare plate and the word that the bottle's pour landed. Last, the
   engine's status is published. 12 KB.
+- `frame/chem.ts`: `makeChem(refs)` (`ChemRefs`, the steps' ref shapes picked plus the
+  print's two clocks, `turingClockRef` and `turingDriftRef`) returns `(leadGpu,
+  currentSettings, sixtieths, time) => void`: after the grid and before the room. With
+  Chemistry on or Turing Reagent poured, and the plate live and not draining, the bath is
+  seeded once, the reaction stepped a share of the frame's sixtieths and its product laid
+  as dye (the look's palette, the print's ink or the reagent's own colour), metered so a
+  seeded reef does not overfill; with neither, the print ends and its drift rests. 8 KB.
+- `frame/room.ts`: `makeRoom(refs)` (`RoomRefs`, the steps' ref shapes picked, the
+  component's `performGesture`, the two sensor props and five of its own) returns
+  `(currentSettings, realDt) => RoomRead`: after the chemistry and before the steps. One
+  verdict a frame on whether the room's and the film's readings are fresh, the room's
+  hands laid once per reading (a drop on arriving, a press standing still, a puff on the
+  move), then a playing Video Pour's frame laid on the lead plate. Returns `roomDrive`,
+  `roomReading`, `filmDrive`, `filmReading` in one object it refills each frame. 9 KB.
+- `frame/house.ts`: `makeHouse(refs)` (`HouseRefs`, the steps', clocks', debug report's and
+  pointer's ref shapes picked, plus the canvas, the turntable's angles and Auto Spin motors
+  and the one spin scratch) returns `(rendering, currentSettings, patch, currentAudioData,
+  realDt, time) => boolean`: after the steps and the fields' readback, before the macro
+  camera. Whether each plate has dye left (the lead plate gets a drop of the harmony every
+  five seconds when empty outside a drain), then each live plate's turning: the look's
+  motor relaxed into on a flywheel dragged by its bed, Spin Wander on its own wall clock,
+  the music's push, the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
+  liquid following the whole dish, and the angle, spins and view half sizes handed to the
+  solver. Returns `isDarkBlend`. 20 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made

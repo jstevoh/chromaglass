@@ -97,6 +97,7 @@
 
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
+import { imageGate } from '../src/lib/drawGate';
 import { frameLoopSource } from './frameloop-source.mjs';
 
 /** One refresh's worth of milliseconds at a 60 Hz display, the zone a GPU's scatter misses a refresh in (see above). */
@@ -115,7 +116,7 @@ const HOLD_SLACK = 0.06;
  * another (`skipped`) and the images held off one step's time (`uneven`, of
  * `holds`).
  */
-export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0 }) {
+export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0, images = false }) {
   const R = 1000 / hz;
   let x = seed >>> 0;
   const next = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; };
@@ -128,7 +129,8 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     return stamps[i];
   };
   const g = new QualityGovernor(ladder, start, 0);
-  const gate = new DrawGate();
+  // `images`: the gate the app builds (imageGate, 47p-7c-2w), on the governor.
+  const gate = images ? imageGate({ current: g }, '') : new DrawGate();
   const clock = new StepClock();
   let k = 0, lastDrawn = -Infinity, lastImage = -Infinity, lastImageRate = 0;
   let skipped = 0, uneven = 0, holds = 0;
@@ -164,7 +166,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps, clock.late)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
     k += held;
   }
-  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried };
+  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame };
 }
 
 export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
