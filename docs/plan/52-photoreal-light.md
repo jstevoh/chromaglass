@@ -360,6 +360,28 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
   display's ninth storage buffer where the device gives one).
+  - **52-4d draft (2026-12-12, branch `antigravity/feed-52-4d-the-wall-light`):**
+    1. *Implemented (awaiting GPU verification):* added `causticRaysSurface` in
+       `src/gpu/wgsl/caustic.ts` (traces upward condenser rays by Snell through `surfBuf`'s
+       `oil`, `liquid`, `ior` plus water eikonal `water * grad(ior)`, `under` and `topN`
+       normals into `rays`, with `CAUSTIC_PLATE_WGSL` `tracedLight` reading word `4 + 8*n^2`
+       behind `SURFACE_TAG` and `causticBlurY` writing at `P.hdr`), sized `PlateSurface`'s
+       buffer (`src/gpu/surface.ts`) to hold both surface and wall-light tail via
+       `causticMeshSide(n)`, and updated `PlateCaustics.trace` (`src/gpu/caustic.ts`) and
+       `WebGPUPlate.draw` (`src/gpu/plate.ts`) so Physical traces through the surface into the
+       tail of `surfaceBuf` (clearing the tail header on `dz == 0` / fallback and tracking
+       `faraday?.eta` + `surfaceBuf` identity in `kept`).
+    2. *40-minute Mac deploy-queue cap:* `npm run wgsl && npm run caustics && npm run surface && node scratch/measure-52-4d.mjs`
+       waited 2,400 s behind consecutive deploy runs on `owner-mac` (`49034747282` `open`,
+       `49037180211` `tools`, `49037795096` `plate`/`tools`) and was stopped at the 40-minute
+       cap (`feed-COMMON.txt`). Next run on an idle `owner-mac` must run `npm run wgsl`,
+       `npm run caustics`, `npm run surface`, `npm run framereads`, and `npm run hdr`, plus
+       verify Physical oil/water/GRIN focal lengths and `noTrace` fallback.
+    3. *Check owed (Claude Code):* `scripts/caustics.mjs` tests `PlateCaustics` on `r32float`
+       paths and `lab.render` at `lightModel: 0`; a check proving Physical (`lightModel: 1`)
+       traces wall light through `PlateSurface` into `surfaceBuf`'s tail (`4 + 8*n^2`) for
+       curved top glass (`Rc / (nW - 1)`), oil underside (`Rc / 0.137`), and display fallback
+       (`noTrace`) is owed.
 - **52-4e. The Faraday lens law from the surface.** `faradayLight` (plateFaraday.ts) reads eta's
   Hessian itself; under Physical the surface already carries eta, so its gather and tilt could
   come from the surface's curvature and slope and the shaken dish refract its back plate too.
