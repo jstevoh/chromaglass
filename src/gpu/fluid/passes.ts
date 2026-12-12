@@ -174,7 +174,7 @@ export class FluidPasses extends FluidFields {
    */
   protected airArgs(room: number, disp: number): GPUBuffer[] {
     const v = this.argScratch;
-    for (let i = 0; i < this.airArgNames.length; i++) {
+    for (let i = 0; i < this.substepsNow; i++) {
       v[0] = i; v[1] = room; v[2] = 0; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
       this.airArgBufs[i] = this.argWrite(this.airArgNames[i]);
     }
@@ -279,7 +279,7 @@ export class FluidPasses extends FluidFields {
     const grid = this.pipeline('phaseGridPlan', this.phase.write.format);
     if (!plan || !adv || !grid) return;
     const w = Math.ceil(this.N / 8);
-    const planArgs = this.arg('phase plan', [least, this.substepCap, w, 0]);
+    const planArgs = this.arg('phase plan', [least, this.substepsNow, w, 0]);
     let group = this.groups.get(`phasePlan:${planArgs.label}`);
     if (!group) {
       group = bindGroup(this.device, plan, [this.sim, planArgs, this.carrySub!, this.phaseInd!, this.phaseSub!]);
@@ -293,7 +293,7 @@ export class FluidPasses extends FluidFields {
     const there = this.phase.read, back = this.phase.write, ride = this.phaseVel();
     this.hsRun(pass, 'phaseFaces', `phaseFaces:${this.squeeze.read.label}:${ride.label}`, this.arg('phase faces', [0, 0, 0, REST_GAP]),
       [ride, this.hsFlow!, this.squeeze.read, this.hsMob!, faces]);
-    for (let j = 0; j < this.substepCap; j++) {
+    for (let j = 0; j < this.substepsNow; j++) {
       const a = this.arg(this.nameOf('phase advect plan ', j), [1, j, 0, REST_GAP, 0, disp, 1, 0]);
       const ka = `phaseAdvectPlan:${there.label}:${this.squeeze.read.label}:${a.label}:${stand.label}:${ride.label}`;
       let ga = this.groups.get(ka);
@@ -881,7 +881,7 @@ export class FluidPasses extends FluidFields {
       vel,
       mix,
       gapThickness: p.gapThickness,
-      thin: thin ? { faces: this.carryFaces!, sub: this.carrySub!, ind: this.carryInd!, pairs: this.substepPairs } : null,
+      thin: thin ? { faces: this.carryFaces!, sub: this.carrySub!, ind: this.carryInd!, pairs: this.pairsNow } : null,
       advectSubsteps: maxCells,
     }, this.profiler.pass('surfaceHeight'));
   }
@@ -1109,7 +1109,7 @@ export class FluidPasses extends FluidFields {
     const ride = this.ride();
     this.hsRun(pass, 'carryCourant', `carryCourant:${ride.label}:${this.squeeze.read.label}`, this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
       [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
-    this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, this.substepCap, Math.ceil(this.N / 8), this.substepPairs, CARRY_CLAMP, 0, 0, 0]),
+    this.hsRun(pass, 'carryPlan', 'carryPlan', this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, 0]),
       [this.carryMost!, this.carryInd!, this.carrySub!], 1);
     this.clampCarried(pass, disp);
   }
@@ -1199,7 +1199,7 @@ export class FluidPasses extends FluidFields {
     also?.swap();
     const there = argsAt ? null : group(onPipe, args, on.read, on.write, also?.read, also?.write);
     const back = argsAt ? null : group(onPipe, args, on.write, on.read, also?.write, also?.read);
-    for (let k = 0; k < this.substepPairs; k++) {
+    for (let k = 0; k < this.pairsNow; k++) {
       for (let half = 1; half <= 2; half++) {
         const a = argsAt ? argsAt[half + 2 * k] : args;
         if (gives) this.airGive(pass, true, ga[half + 2 * k], 12 * k);

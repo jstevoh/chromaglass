@@ -446,14 +446,22 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       condition as it is: the most substeps grow with the grid above 384² (`carrySubstepsAt`, 45 on
       512², 67 on 768², 89 on 1024², odd; each solver's `substepCap`, `substepPairs`), so the cap is
       the same distance on the plate on every grid, and the governor's carry watch reads a grid's cap
-      the same way (`CarryWatch.capAt`, the reading's `capGrid`). A step that needs fewer runs no
-      more work than before (a pair not needed is an indirect dispatch of no workgroups); one that
-      needs more on a fine grid is real GPU time, which the governor prices as the step's measured
-      cost. Checks: `npm run carrycap` (8 new: Classic's press, 8 cells a step on 384², climbs to and
-      holds 768² where the flat cap held it at 512²; the table of caps; the wiring), `npm run
-      substeps` (the forced step's count is the grid's own cap). MBP numbers: MBP_2WD.
-      Open: **2w-d-2** the empty pairs grow with the cap (33 a carry on 768², 16 before): if the MBP's
-      work shows them, encode only the pairs the last steps asked for and twice that in reserve.
+      the same way (`CarryWatch.capAt`, the reading's `capGrid`). Every encoded pair is a dispatch
+      whether it runs or not (all 33 encoded on 512²'s 22: 217 dispatches a quiet thin step against
+      main's 193, `npm run encode`, and GitHub's Mac VM drew 3 to 6 frames a second against 14 to
+      59), so a step encodes main's 16 pairs until the last steps' fastest face asked for more than
+      12, then twice that, up to the grid's most (`carryPairsFor`, a fading peak in reads.ts): a quiet
+      step is main's step to the dispatch (193). A step that needs more on a fine grid is real GPU
+      time, which the governor prices as the step's measured cost. Checks: `npm run carrycap` (16:
+      Classic's press, 8 cells a step on 384², climbs to and holds 768² where the flat cap held it at
+      512²; the table of caps; what a step encodes; the wiring), `npm run substeps` (the forced step's
+      count is what it encoded, capped against the grid's own), `npm run carryheld`. MBP numbers:
+      MBP_2WD. Open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      late, so a press whose need jumps past the encoded reserve is carried in those substeps for
+      those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
+      counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
+      every pair encoded only where a dispatch of no workgroups costs nothing measurable (read
+      per GPU), or the carries' substeps looped inside one dispatch per tile.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

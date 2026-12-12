@@ -21,7 +21,7 @@ import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { RowUploads } from '../../lib/deltaRows';
-import { carrySubstepsAt, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
+import { carrySubstepsAt, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
 
 export class FluidCore {
   readonly N: number;
@@ -29,6 +29,10 @@ export class FluidCore {
   /** The most substeps the thin gap's carries take on this grid, and their pairs after the first (carrySubstepsAt, PLAN 47p-7c-2w-d). */
   readonly substepCap: number;
   readonly substepPairs: number;
+  /** The pairs this step encodes, of `substepPairs` (carryPairsFor; chosen at the head of each step from what the carries last asked, reads.ts). */
+  protected pairsNow = CARRY_PAIRS;
+  /** The substeps this step's carries can take at the most: the first, and the pairs encoded. */
+  get substepsNow(): number { return 1 + 2 * this.pairsNow; }
   protected readonly M: number;
   protected readonly disposer = new Disposer();
   protected readonly pipelines: PipelineCache;

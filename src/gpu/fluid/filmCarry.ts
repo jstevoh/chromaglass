@@ -63,7 +63,7 @@ export class FluidFilmCarry extends FluidWet {
     f.swap();
     const there = group(f.read, f.write), back = group(f.write, f.read);
     // The plan's pairs are sized for the solver's grid; the film's is never larger, and its kernel skips cells past its own.
-    for (let k = 0; k < this.substepPairs; k++) {
+    for (let k = 0; k < this.pairsNow; k++) {
       pass.setBindGroup(0, there);
       pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
       pass.setBindGroup(0, back);

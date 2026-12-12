@@ -66,7 +66,7 @@
 import { readFileSync } from 'node:fs';
 import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
 import { CarryWatch, CARRY_FIT, PEAK_HALF_S } from '../src/lib/carryWatch';
-import { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID, carrySubstepsAt } from '../src/gpu/fluid/constants';
+import { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, CARRY_GRID, carrySubstepsAt, carryPairsFor } from '../src/gpu/fluid/constants';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -263,7 +263,7 @@ function reader() {
   check('the visualizer hears the carries before it samples, the renderer hands every layer\'s, the step asks and hears the readback, and carryPlan counts both',
     hear > 0 && sample > hear && sample - hear < 1200 && /carry: \(\) => carryOf\(fluidsRef\.current\)/.test(start)
       && /this\.askCarry\(enc, p\.magnetSeconds\);[^]{0,200}this\.submit\(enc\);[^]{0,80}this\.hearCarry\(\);/.test(step)
-      && carryTs.includes('sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);') && carryTs.includes('sub[4] += select(0.0, 1.0, c > A.b.x * A.a.y);'),
+      && carryTs.includes('sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.b.y);') && carryTs.includes('sub[4] += select(0.0, 1.0, c > A.b.x * A.b.y);'),
     `hear at ${hear}, sample ${sample - hear} characters after`);
   /*
     And the grid's cap reaches the GPU and the governor (PLAN 47p-7c-2w-d):
@@ -274,7 +274,9 @@ function reader() {
   */
   check('the renderer\'s reading carries the grid the cap grows from, the carry plan takes this solver\'s substeps and pairs, and its buffer is sized for them',
     /cap: CARRY_COURANT \* CARRY_SUBSTEPS, capGrid: CARRY_GRID/.test(start)
-      && passes.includes("[CARRY_COURANT, this.substepCap, Math.ceil(this.N / 8), this.substepPairs, CARRY_CLAMP, 0, 0, 0]")
+      && passes.includes("[CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, 0]")
+      && carryTs.includes('let at = 3u * u32(A.b.z);') && carryTs.includes('sub[5] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);')
+      && /this\.choosePairs\(\);/.test(step)
       && fields.includes("label: 'carry pairs', size: 12 * (this.substepPairs + 1)")
       && !/CARRY_PAIRS|CARRY_SUBSTEPS/.test(passes + fields),
     'a solver that still plans 33 substeps on every grid, or a reading that hands no capGrid');
@@ -293,6 +295,17 @@ function reader() {
     if (n % 2 !== 1 || n < CARRY_SUBSTEPS || carried + 1e-9 < w.capAt(g) || carried - w.capAt(g) > 2 * CARRY_COURANT + 1e-9 || (g <= CARRY_GRID && n !== CARRY_SUBSTEPS)) ok = false;
     if ([256, 384, 512, 768, 1024].includes(g)) rows.push(`${g}² ${n} (${carried.toFixed(1)} cells, watch ${w.capAt(g).toFixed(1)})`);
   }
+  /*
+    And what a step encodes of them (carryPairsFor): main's 16 pairs while
+    the carries ask no more than three quarters of them, so a quiet step's
+    dispatches are main's (`npm run encode`); twice the need above that, up
+    to the grid's most; and never more than 16 on 384² and below.
+  */
+  const P = (pk, g) => carryPairsFor(pk, (carrySubstepsAt(g) - 1) / 2);
+  const enc = [[0, 768, CARRY_PAIRS], [12, 768, CARRY_PAIRS], [13, 768, 26], [20, 768, 33], [40, 768, 33], [13, 512, 22], [20, 384, CARRY_PAIRS], [40, 256, CARRY_PAIRS]];
+  const encBad = enc.filter(([pk, g, want]) => P(pk, g) !== want);
+  check('a step encodes main\'s 16 pairs until the carries ask over 12, then twice what they ask, up to the grid\'s most (16 on 384² and below)',
+    !encBad.length, encBad.length ? encBad.map(([pk, g, want]) => `peak ${pk} on ${g}²: ${P(pk, g)}, want ${want}`).join('; ') : enc.map(([pk, g]) => `${pk}@${g}²→${P(pk, g)}`).join(', '));
   check('the most substeps grow with the grid above 384², odd, and the watch\'s cap is at or under what they carry, within a pair',
     ok && carrySubstepsAt(768) === 67 && carrySubstepsAt(512) === 45, rows.join('; '));
 

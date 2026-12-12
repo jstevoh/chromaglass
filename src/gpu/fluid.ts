@@ -476,6 +476,8 @@ export class WebGPUFluid extends FluidFilmDrain {
   /** One solver step. Call applyDeltas first when there is anything to add. */
   step(p: GpuStepParams, deltasApplied: boolean): void {
     const N = this.N;
+    // The carries' pairs this step encodes, from what the last steps asked (carryPairsFor, PLAN 47p-7c-2w-d).
+    this.choosePairs();
     // Set by the thin gap's stage, when the glass drifts the film (driftCells).
     this.riding = false;
     this.lastShareCarry = null;
@@ -497,7 +499,7 @@ export class WebGPUFluid extends FluidFilmDrain {
       substep, as the colour's own plan (CARRY_COURANT), only for the steps
       a hand is down.
     */
-    const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(this.substepCap, Math.ceil(handCells / CARRY_COURANT)));
+    const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(this.substepsNow, Math.ceil(handCells / CARRY_COURANT)));
     // The ferrofluid maze: how strong the coil's field is, and its constants on this grid.
     const maze = this.phaseLive ? Math.max(0, Math.min(1, p.ferroLabyrinth ?? 0)) : 0;
     /*
