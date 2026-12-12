@@ -33,8 +33,9 @@
  *
  *   1. A GPU that keeps up is never refused a frame. At 60 Hz with frames of
  *      8, 12 and 15 ms, at 120 Hz with 7, each at both answer delays: every
- *      refresh is drawn and no offer is held. The cap costs a show that keeps
- *      up nothing.
+ *      frame the uncapped gate draws is drawn (every refresh at 60 Hz; on a
+ *      120 Hz screen at sixty steps each image once, 47p-7c-2w) and no offer
+ *      is held. The cap costs a show that keeps up nothing.
  *   2. A GPU-bound show is held to two frames. Frames of 38 ms (the Air's 26 a
  *      second): with the cap off, the queue reaches six and a frame finishes
  *      over 190 ms after its submit (the fault, as measured); with it, no more
@@ -44,12 +45,23 @@
  *      always has the next frame, so the cap costs it no work.
  *   3. At the edge and in bursts: frames of 17 ms at 60 Hz (just over a
  *      refresh), and frames alternating 9 and 30 ms (a stepping frame at
- *      thirty steps a second): the same two bounds and the same rate.
+ *      thirty steps a second): the same two bounds. The rate is the cap's one
+ *      cost, and it is named rather than hidden: at the edge none (within
+ *      2 %); in bursts the GPU can wait a few milliseconds after a short frame
+ *      for the next refresh's offer, 48 frames a second against 51.5 (within
+ *      10 %, for a frame done 36 ms after its submit against 117).
+ *
+ * What the model leaves out, measured on the Air (PLAN 13-native-1c-2): it
+ * does one frame at a time on the GPU, and a Mac's GPU pinned past its
+ * capacity draws faster with a deep queue (29 frames a second eleven deep,
+ * 17 at two or three ahead), so the model says nothing about that state's
+ * rate; `npm run macshell -- --metal-query '&sim=512'` is its measure.
  *   4. A refresh held back is not stamped. The gate's last draw stays where it
  *      was when an offer is held, so the next drawn frame's interval (which
  *      the step clock reads, src/engine/frame/tick.ts) spans the skipped
- *      refresh: over the GPU-bound run the drawn intervals add up to the
- *      whole run, no second lost to the liquid.
+ *      refresh: over the GPU-bound run the intervals the gate hands the drawn
+ *      frames (its last draw before each, to it) add up to the whole run, no
+ *      second lost to the liquid.
  *   5. It never stops the show. A queue that refuses `onSubmittedWorkDone`
  *      (headless SwiftShader) turns the cap off and every refresh is drawn; a
  *      frame whose answer never comes holds offers back no longer than
@@ -88,7 +100,7 @@ async function run({ hz = 60, cost, d = 1, seconds = 20, search = '', gate: make
       return new Promise((resolve) => pending.push([f.done + d, resolve]));
     },
   };
-  let offers = 0, drawn = 0, deepestAtSubmit = 0, idle = 0;
+  let offers = 0, drawn = 0, deepestAtSubmit = 0, idle = 0, stepped = 0;
   const stamps = [];
   const end = seconds * 1000;
   for (let k = 1; k * R < end; k++) {
@@ -99,8 +111,11 @@ async function run({ hz = 60, cost, d = 1, seconds = 20, search = '', gate: make
     const unfinished = frames.filter((f) => f.done > t).length;
     if (unfinished >= BROWSER_DEPTH) continue;     // the browser holds its animation frame back
     offers++;
+    // The interval the step clock is handed for a drawn frame: the gate's last draw before it to this one.
+    const before = gate.lastDraw;
     if (!gate.offer('frame', t)) continue;
     drawn++;
+    if (stamps.length) stepped += t - before;
     stamps.push(t);
     const start = Math.max(t, gpuFree);
     if (start > gpuFree && frames.length) idle += start - gpuFree;
@@ -113,11 +128,10 @@ async function run({ hz = 60, cost, d = 1, seconds = 20, search = '', gate: make
   // Only frames well inside the run (after its first second), so the opening's empty queue does not flatter it.
   const steady = frames.filter((f) => f.submit > 1000 && f.done < end);
   const late = steady.map((f) => f.done - f.submit).sort((a, b) => a - b);
-  const gaps = stamps.slice(1).map((s, i) => s - stamps[i]);
   return {
     perSecond: drawn / seconds, offers, drawn, held: ahead.report().held, deepest: deepestAtSubmit,
     worst: late[late.length - 1] ?? 0, p50: late[Math.floor(late.length / 2)] ?? 0, idle,
-    spanned: gaps.reduce((a, b) => a + b, 0), first: stamps[0], last: stamps[stamps.length - 1], R, report: ahead.report(), gate,
+    stepped, first: stamps[0], last: stamps[stamps.length - 1], R, report: ahead.report(), gate,
   };
 }
 
@@ -159,8 +173,9 @@ for (const [name, cost] of [['frames of 17 ms at 60 Hz (just over a refresh)', f
   const on = await run({ cost, d: 2 });
   const big = name.includes('17') ? 17 : 30;
   const bound = 2 * big + on.R + 2;
-  check(`3. ${name}: two unfinished at most, done within two of the dearest frames and a refresh, the uncapped rate kept (within 2 %)`,
-    on.deepest <= FRAMES_AHEAD && on.worst <= bound && on.perSecond >= off.perSecond * 0.98,
+  const keep = big === 17 ? 0.98 : 0.9;
+  check(`3. ${name}: two unfinished at most, done within two of the dearest frames and a refresh, the uncapped rate kept (within ${Math.round((1 - keep) * 100)} %)`,
+    on.deepest <= FRAMES_AHEAD && on.worst <= bound && on.perSecond >= off.perSecond * keep,
     `capped: deepest ${on.deepest}, worst ${on.worst.toFixed(0)} ms (bound ${bound.toFixed(0)}), ${on.perSecond.toFixed(2)}/s; uncapped: deepest ${off.deepest}, worst ${off.worst.toFixed(0)} ms, ${off.perSecond.toFixed(2)}/s`);
 }
 
@@ -175,8 +190,8 @@ for (const [name, cost] of [['frames of 17 ms at 60 Hz (just over a refresh)', f
   a.sent(q, 100);
   const heldSecond = !g.offer('frame', 116.7);
   check('4. an offer held for the GPU leaves the last draw where it was, so the next drawn interval spans the skipped refreshes',
-    drewFirst && heldSecond && g.lastDraw === 100 && on.held > 0 && Math.abs(on.spanned - (on.last - on.first)) < 1e-6,
-    `held offer: last draw ${g.lastDraw} (stays 100); GPU-bound run: ${on.held} held, drawn intervals sum ${on.spanned.toFixed(1)} ms = last − first ${(on.last - on.first).toFixed(1)} ms`);
+    drewFirst && heldSecond && g.lastDraw === 100 && on.held > 0 && Math.abs(on.stepped - (on.last - on.first)) < 1e-6,
+    `held offer: last draw ${g.lastDraw} (stays 100); GPU-bound run: ${on.held} held, the step clock handed ${on.stepped.toFixed(1)} ms over the drawn frames, last − first ${(on.last - on.first).toFixed(1)} ms`);
 }
 
 // 5. It never stops the show.

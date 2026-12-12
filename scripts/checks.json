@@ -1502,6 +1502,20 @@
       ]
     },
     {
+      "name": "The show runs at most two frames ahead of the GPU",
+      "shard": "logic",
+      "run": "npm run ahead",
+      "why": [
+        "PLAN 13-native-1c: the app's own draw gate and frame count against a",
+        "model of a GPU queue. A GPU that keeps up is never refused a frame; a",
+        "GPU-bound show (38 ms frames, the Air at 512²) is held to two unfinished",
+        "frames, each done within two frames and a refresh of its submit, at the",
+        "uncapped rate, against a control with the cap off that reproduces the",
+        "Air's 205 ms queue; a held refresh is not stamped, so the step clock",
+        "carries its steps; a queue that will not answer never stops the show."
+      ]
+    },
+    {
       "name": "The sound cords",
       "shard": "logic",
       "run": "npm run soundcords",

@@ -569,6 +569,8 @@ const METAL_QUESTION = `
   out.lagMs = (dbg() && dbg().status && dbg().status.gpuLagMs) || 0;
   out.grid = (dbg() && dbg().status && dbg().status.grid) || 0;
   out.pageDrawn = page1 && page0 ? page1.drawn - page0.drawn : 0;
+  // The copy's map time over these ten seconds alone, not since the wall opened (13-native-1c).
+  out.mapWindowMs = page1 && page0 && page1.mapped > page0.mapped ? (page1.mapSum - page0.mapSum) / (page1.mapped - page0.mapped) : 0;
   out.pageSent = page1 && page0 ? page1.sent - page0.sent : 0;
   out.app = await m.stats(false);
   await m.stats(false);
@@ -803,9 +805,13 @@ function judgeMetal(metal) {
   */
   const fps = a.showFpsDuring > 0 ? a.showFpsDuring : 60;
   const mapBar = 3 * Math.max(1000 / fps, 1000 / 60);
+  // The count must have counted (the engine's draw calls it, and the queue answered): an
+  // empty or refused count passes the depth on nothing, and a GPU that keeps up maps quickly
+  // with no cap at all.
   const ah = a.ahead;
-  check('the show runs at most two frames ahead of the GPU: the copy maps within three of its frames', !!ah && (ah.cap === 0 || ah.deepest <= ah.cap) && a.page?.mapMs > 0 && a.page.mapMs <= mapBar,
-    `map ${a.page?.mapMs} ms (bar ${mapBar.toFixed(0)} at ${fps.toFixed(1)}/s), grid ${a.grid}², GPU lag ${Number(a.lagMs).toFixed(1)} ms; frames ahead: ${ah ? `cap ${ah.cap}, deepest ${ah.deepest}, mean ${(ah.waiting / Math.max(1, ah.sent)).toFixed(2)} already waiting at a send, ${ah.held} offers held${ah.off ? ', the queue would not say (off)' : ''}` : 'not read'}${METAL_QUERY ? `; asked ${METAL_QUERY}` : ''}`);
+  const mapMs = a.mapWindowMs;
+  check('the show runs at most two frames ahead of the GPU: the copy maps within three of its frames', !!ah && ah.sent > 0 && !ah.off && (ah.cap === 0 || ah.deepest <= ah.cap) && mapMs > 0 && mapMs <= mapBar,
+    `map ${Number(mapMs).toFixed(1)} ms over the ten seconds (since the wall opened ${a.page?.mapMs}; bar ${mapBar.toFixed(0)} at ${fps.toFixed(1)}/s), grid ${a.grid}², GPU lag ${Number(a.lagMs).toFixed(1)} ms; frames ahead: ${ah ? `cap ${ah.cap}, counted ${ah.sent}, deepest ${ah.deepest}, mean ${(ah.waiting / Math.max(1, ah.sent)).toFixed(2)} already waiting at a send, ${ah.held} offers held${ah.off ? ', the queue would not say (off)' : ''}` : 'not read'}${METAL_QUERY ? `; asked ${METAL_QUERY}` : ''}`);
   check('the show keeps five sixths of its rate with the copy running', a.showFpsBefore > 0 && a.showFpsDuring >= a.showFpsBefore * 5 / 6, `${a.showFpsBefore?.toFixed?.(1)} frames/s before, ${a.showFpsDuring?.toFixed?.(1)} during`);
   check('closed from the page, the wall goes and the page stops copying', a.after?.open === false && a.hookAfter === 'undefined', `open ${a.after?.open}, hook ${a.hookAfter}`);
 }

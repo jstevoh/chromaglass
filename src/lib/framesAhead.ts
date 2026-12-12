@@ -53,6 +53,15 @@
  * `AHEAD_STALE_MS` no longer holds anything back: a promise that never
  * settles must not stop the show.
  *
+ * Measured with it (the Air, the app with the Metal wall, 2026-12-12): at the
+ * plate's own 384² the deepest queue went from 11 frames to 2 and the wall's
+ * copy mapped 22.6 ms after its submit against 37.2, at 58 to 59 frames a
+ * second both ways. Its cost is named in PLAN 13-native-1c-2: a plate pinned
+ * past the GPU (`?sim=512`) drew 17 frames a second two ahead against 29
+ * eleven ahead, because that GPU does queued frames side by side; the
+ * governor does not leave the show there, and the fix for that is inside
+ * the frame, not a deeper queue.
+ *
  * `?ahead=N` caps at N frames (1 to 8); `?ahead=0` counts without capping,
  * the old way, for the A/B on the Mac (`npm run macshell -- --metal-query`,
  * `npm run framecost`). `npm run ahead` holds it against a model of a GPU
