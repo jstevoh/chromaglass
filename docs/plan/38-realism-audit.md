@@ -729,8 +729,28 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     bloom replaces the `0.55` encoded (`0.268` linear) threshold and unnormalized additive
     sum with a four-ring concentric veiling-glare PSF on linear light (`mix(lin, psfLight,
     scatter)`, zero threshold, energy-conserving on uniform fields), while `'classic'` keeps
-    legacy pixels bit-for-bit. (Check owed: add a `38q-1` PSF linearity / zero-threshold /
-    energy-conservation check alongside `31f-3b`.)
+    legacy pixels bit-for-bit. Its check is `npm run lenstypes` line 6 (2026-12-12, the lab,
+    through the app's chain at 160 px): an even field keeps 1.0000 of its light through
+    Standard's bloom 1 where Classic's adds (1.3908), and a slide whose brightest pixel is
+    0.151 of the light (under Classic's knee) still has 0.48% of its light moved and kept
+    (1.0000) where Classic's moves none; red on a knee put back into the PSF and on the PSF
+    added on top instead of mixed.
+  - **38q-1b. The glare's own shape** (S–M, after 38q-1; a named shortcut). 38q-1's
+    point-spread function is four rings of eight taps out to 5.2% of the frame, with weights
+    0.44/0.28/0.18/0.10 that are a stand-in, not a measured lens: a real lens's veiling glare
+    (the glare spread function of ISO 9358) has a core and a tail that falls off as a power of
+    the distance across the whole frame, so a glint lights the far corner a little. And eight
+    taps a ring at 5.2% are about 0.04 of the frame apart, so a glint far brighter than its
+    surround draws a ring of separate dots. Fit the rings to a published glare spread
+    function (a power-law tail, its exponent from a measured lens), sample it so a point
+    draws a smooth halo (more taps on the outer rings, or the tail from a blurred mip of the
+    scene), and hold it with lenstypes: a single bright pixel's halo falls as the law says
+    and has no gaps between taps. Two holes the 38q-1 lines leave, for this item's check (a skeptic
+    pass, 2026-12-12): neither tells a PSF summed on display values from one on linear light
+    (the even field is the same either way and the dim slide's contrast is too low), which a
+    white square on black would; and `moved` reads how much light moved, not where, so a
+    one-sided kernel passes. The lab's film cannot draw black (its key passes nothing under
+    0.18), so that square needs a relief or a dye, not a slide.
   - **38q-2. Closeup depth of field as a disc kernel per layer on linear light** (M, with
     **47d**): `wgsl/plate/layer0.ts` still computes `dof` as a `0.30` screen-radius mask and
     `wgsl/plate/detail.ts` (`decodeFluidDof`), `view.ts` (`decodeFluidParts`),
