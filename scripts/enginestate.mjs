@@ -1,0 +1,215 @@
+/**
+ * Whether the plate's own state is made once and outside React (PLAN 50d-5a).
+ *
+ *   npm run enginestate
+ *
+ * The frame loop's state (the fields' hands, the clocks, the music's memories,
+ * the camera, the bubbles, the beads, the chemistry, the governor) was 165
+ * `useRef`s in `components/LiquidVisualizer.tsx`. Two things were wrong with
+ * that, and this check holds each:
+ *
+ *   1. A host without React could not make it. The page's worker (50d-5) and
+ *      the Mac app's Dawn helper (13-native-6b-5) run the loop with no
+ *      component to mount. Now `src/engine/state.ts` makes it with one call.
+ *      The check bundles that file alone and requires that nothing from
+ *      `react`, `src/components/`, `hooks/` or `app/` is in the bundle (the
+ *      engine's contract, src/engine/README.md), then makes the state in
+ *      plain Node (no `window`, no `document`, as in a worker) and requires
+ *      every field a box with its first value set.
+ *
+ *   2. A `useRef`'s argument is evaluated on every render and dropped after
+ *      the first, so each render of the component built some twenty fields
+ *      and objects (a 192² chemistry field, two room lattices, the bubbles,
+ *      the beads, the sound learner, …) only to throw them away. The
+ *      component renders whenever React hands it a setting: ten times a
+ *      second while a fader rides (App.tsx's `RIDE_VIEW_MS`), once per desk
+ *      knob change. That garbage lands on the thread that draws the plate.
+ *      The check renders the component the way React re-renders it and
+ *      measures the bytes one re-render makes, the component as it is against
+ *      the same component with the state put back as `useRef`s.
+ *
+ * How it renders without a browser. React's hooks call through one
+ * dispatcher object (`H` in React 19's client internals). The check sets its
+ * own, which keeps each hook's slot across renders the way React does on an
+ * update: `useRef` and `useState` keep the first value and ignore later
+ * arguments (but the caller has already evaluated them, which is the point),
+ * `useMemo` and `useCallback` recompute on changed dependencies, effects are
+ * counted and not run (there is no canvas). Then it calls the component's
+ * render function: once to mount, then over and over with the same props,
+ * which is the re-render a settings change causes before React diffs anything.
+ * If React renames that internal the check fails loudly rather than measuring
+ * nothing (the dispatcher must be called).
+ *
+ * The control ("the state as useRefs") is not an old file from git: it is
+ * built from the files as they are, by putting `makeEngineState`'s body back
+ * in the component in place of the line that takes it (`box(` back to
+ * `useRef(`), so it stays the before of whatever the state grows into. It
+ * must make many times the bytes the component makes, or the measurement
+ * cannot see a construction in the render at all.
+ *
+ * Run with `--expose-gc` (the npm script does); a window is collected before
+ * it starts and holds every render's result and every argument handed to a
+ * hook inside it (the dropped `useRef` arguments are what it hunts), so
+ * nothing it measures is freed inside it.
+ */
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The npm script runs this bundled from node_modules/.cache, so the repository is the working folder, not this file's.
+const ROOT = process.cwd();
+const COMPONENT = join(ROOT, 'src/components/LiquidVisualizer.tsx');
+const STATE = join(ROOT, 'src/engine/state.ts');
+const CACHE = join(ROOT, 'node_modules/.cache/enginestate');
+mkdirSync(CACHE, { recursive: true });
+
+/** One re-render of the component may make at most this many bytes: its effects' closures, its JSX and its memo checks, measured 17.2 KB on 2026-12-12 against 801 KB with the state as useRefs, every hook argument held. */
+const RENDER_BAR = 32 * 1024;
+/** The state put back as useRefs must make at least this many times what the component makes now. */
+const CONTROL_RATIO = 4;
+const RENDERS = 40;
+
+const checks = [];
+const check = (name, ok, detail) => { checks.push({ ok }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
+
+const esopts = {
+  bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'error', metafile: true,
+  loader: { '.wgsl': 'text', '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl' },
+  define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true', 'import.meta.env.MODE': '"production"', 'process.env.NODE_ENV': '"production"' },
+};
+
+// ── 1. The state alone: no React, no components/, made with no DOM ─────────
+{
+  const r = await build({ ...esopts, entryPoints: [STATE] });
+  const inputs = Object.keys(r.metafile.inputs);
+  const bad = inputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
+  check('src/engine/state.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', inputs.length > 1 && !bad.length,
+    bad.length ? bad.slice(0, 4).join(', ') : `${inputs.length} files`);
+  const file = join(CACHE, 'state.mjs');
+  writeFileSync(file, r.outputFiles[0].text);
+  const hadWindow = 'window' in globalThis || 'document' in globalThis;
+  const { makeEngineState } = await import(file);
+  const s = makeEngineState();
+  const fields = Object.entries(s);
+  const notBoxes = fields.filter(([, v]) => !v || typeof v !== 'object' || !('current' in v));
+  const s2 = makeEngineState();
+  // A field whose first value is a module's constant (a preset's dye table, the empty melody line) was shared by
+  // every component's useRef too and is only ever replaced, never written into; what a call constructs (a class
+  // instance, a typed array, a Map) must be its own.
+  // Those four are named: grep finds no write into them, only replacements. Any other shared object fails, so a
+  // mutable `box([])` that drifted to a module constant is caught even though it is a plain array.
+  const SHARED_CONSTANTS = ['harmonyRef', 'presetContractRef', 'plateLiquidsRef', 'melodyLineRef'];
+  const made = (v) => v !== null && typeof v === 'object' && (ArrayBuffer.isView(v) || ![Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)));
+  const sharedAll = fields.filter(([k, v]) => v.current !== null && typeof v.current === 'object' && v.current === s2[k].current);
+  const shared = sharedAll.filter(([k]) => !SHARED_CONSTANTS.includes(k));
+  const constructed = fields.filter(([, v]) => made(v.current)).length;
+  check('made in plain Node, as a worker or the Mac helper would (no window, no document)', !hadWindow && fields.length > 100 && !notBoxes.length,
+    `${fields.length} boxes${notBoxes.length ? `, not boxes: ${notBoxes.map(([k]) => k).join(', ')}` : ''}`);
+  // Two plates (the desk's and the wall's) must not share a field: each call makes its own.
+  check('two calls make two states: no object is shared but the four module constants named here', constructed > 20 && !shared.length,
+    `${constructed} constructed, ${shared.length ? 'shared: ' + shared.map(([k]) => k).join(', ') : 'none other shared'}; module constants shared as before: ${sharedAll.map(([k]) => k).join(', ') || 'none'}`);
+}
+
+// ── 2. Bytes one re-render makes ───────────────────────────────────────────
+const component = readFileSync(COMPONENT, 'utf8');
+const stateText = readFileSync(STATE, 'utf8');
+const take = component.match(/\n  const \{\n[\s\S]*?\n  \} = useState\(makeEngineState\)\[0\];\n/);
+const bodyStart = stateText.indexOf('export function makeEngineState() {\n');
+const bodyEnd = stateText.indexOf('\n  return {\n', bodyStart);
+check('the component takes its state from one makeEngineState() on its first render', !!take && bodyStart > 0 && bodyEnd > bodyStart,
+  take ? `${take[0].split(',').length - 1} names` : 'no `const { … } = useState(makeEngineState)[0]` in the component');
+if (!take || bodyStart < 0) { report(); }
+const body = stateText.slice(bodyStart + 'export function makeEngineState() {\n'.length, bodyEnd + 1).replace(/\bbox(?=[<(])/g, 'useRef');
+// The control's imports: every import line of state.ts but its own box/types, re-pointed from src/engine to src/components.
+// Both files sit one folder under src/, so the paths read the same; a name the component already imports is left out.
+const localsOf = (l) => [...l.replace(/^import\s+(type\s+)?/, '').replace(/\s+from\s+.*$/, '').replace(/[{}]/g, '').split(',')].map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()).filter(Boolean);
+const componentImports = new Set((component.match(/^import [^;]*;$/gms) || []).flatMap(localsOf));
+const stateImports = (stateText.match(/^import [^;]*;$/gm) || []).filter((l) => !/from '\.\/(types|state)'/.test(l)).flatMap((l) => {
+  const typeOnly = /^import type /.test(l);
+  const from = l.match(/from\s+('[^']+')/)[1];
+  const specs = l.replace(/^import\s+(type\s+)?\{?/, '').replace(/\}?\s+from\s+.*$/, '').split(',').map((x) => x.trim()).filter(Boolean)
+    .filter((x) => !componentImports.has(x.replace(/^type\s+/, '').split(/\s+as\s+/).pop()));
+  return specs.length ? [`import ${typeOnly ? 'type ' : ''}{ ${specs.join(', ')} } from ${from};`] : [];
+});
+const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body);
+
+async function bundle(contents, name) {
+  const entry = `export { LiquidVisualizer } from './__lv'; export * as React from 'react'; export { DEFAULT_SETTINGS } from '../types';`;
+  const r = await build({
+    ...esopts,
+    stdin: { contents: entry, resolveDir: join(ROOT, 'src/components'), loader: 'ts' },
+    plugins: [{ name: 'lv', setup(b) {
+      b.onResolve({ filter: /^\.\/__lv$/ }, () => ({ path: join(ROOT, 'src/components', `__lv_${name}.tsx`), namespace: 'lv' }));
+      b.onLoad({ filter: /.*/, namespace: 'lv' }, () => ({ contents, loader: 'tsx', resolveDir: join(ROOT, 'src/components') }));
+    } }],
+  });
+  const file = join(CACHE, `${name}.mjs`);
+  writeFileSync(file, r.outputFiles[0].text);
+  return import(file);
+}
+
+/** A hooks dispatcher that keeps slots across renders as React's update path does. */
+function dispatcher() {
+  // `held` keeps every argument a hook is handed while the window is open: a dropped `useRef(new X())` is garbage
+  // the moment the call returns, and a scavenge inside the window would free it before the window's end is read.
+  const slots = []; let i = 0; let calls = 0; let effects = 0; let held = null;
+  const hold = (...a) => { if (held) held.push(a); };
+  const same = (a, b) => a && b && a.length === b.length && a.every((x, k) => Object.is(x, b[k]));
+  const memo = (f, deps) => { const k = i++; const s = slots[k]; if (s && same(s.deps, deps)) return s.v; slots[k] = { v: f(), deps }; return slots[k].v; };
+  const H = {
+    useRef(v) { hold(v); calls++; const k = i++; if (!(k in slots)) slots[k] = { current: v }; return slots[k]; },
+    useState(init) { hold(init); calls++; const k = i++; if (!(k in slots)) slots[k] = [typeof init === 'function' ? init() : init, () => {}]; return slots[k]; },
+    useReducer(r, a, init) { calls++; const k = i++; if (!(k in slots)) slots[k] = [init ? init(a) : a, () => {}]; return slots[k]; },
+    useMemo(f, deps) { hold(f, deps); calls++; return memo(f, deps); },
+    useCallback(f, deps) { hold(f, deps); calls++; return memo(() => f, deps); },
+    useEffect(f, deps) { hold(f, deps); calls++; i++; effects++; }, useLayoutEffect(f, deps) { hold(f, deps); calls++; i++; effects++; }, useInsertionEffect() { calls++; i++; },
+    useImperativeHandle(r, f, deps) { hold(f, deps); calls++; i++; }, useDebugValue() {}, useId() { calls++; i++; return ':r0:'; },
+    useContext(c) { calls++; return c._currentValue; }, useSyncExternalStore(_s, get) { calls++; i++; return get(); },
+    useTransition() { calls++; i++; return [false, (f) => f()]; }, useDeferredValue(v) { calls++; i++; return v; },
+  };
+  return { H, start() { i = 0; effects = 0; }, hold(list) { held = list; }, get calls() { return calls; }, get effects() { return effects; } };
+}
+
+// The GPU modules read WebGPU's flag tables at load; Node has none and nothing here draws, so plain numbers stand in.
+for (const [k, n] of [['GPUTextureUsage', 5], ['GPUBufferUsage', 10], ['GPUShaderStage', 3], ['GPUMapMode', 2], ['GPUColorWrite', 5]]) {
+  if (!(k in globalThis)) globalThis[k] = new Proxy({}, { get: (_t, p) => (typeof p === 'string' ? 1 << (p.length % n) : undefined) });
+}
+async function measure(name, contents) {
+  const mod = await bundle(contents, name);
+  const internals = mod.React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const d = dispatcher();
+  internals.H = d.H;
+  const render = mod.LiquidVisualizer.render;
+  const props = { audioData: null, hear: () => null, heardNews: () => () => {}, settings: mod.DEFAULT_SETTINGS, ride: { lay: () => {}, observe: () => {} }, selectedLiquid: 'dye', onEngineStatus: () => {} };
+  d.start(); render(props, null); // mount
+  for (let k = 0; k < 3; k++) { d.start(); render(props, null); } // warm the update path
+  // Each render gets props as a settings change hands them: a new settings object (made before the window, so its
+  // own bytes are not counted), so a memo or callback keyed on settings recomputes as it would.
+  const each = Array.from({ length: RENDERS }, () => ({ ...props, settings: { ...mod.DEFAULT_SETTINGS } }));
+  const keep = []; const held = [];
+  const mem = () => { const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
+  globalThis.gc(); globalThis.gc();
+  d.hold(held);
+  const a = mem();
+  for (let k = 0; k < RENDERS; k++) { d.start(); keep.push(render(each[k], null)); }
+  const per = (mem() - a) / RENDERS;
+  d.hold(null);
+  internals.H = null;
+  return { per, calls: d.calls, effects: d.effects };
+}
+
+const now = await measure('now', component);
+const control = await measure('refs', asRefs);
+check('the hooks went through the check\'s dispatcher (React\'s internals as the check expects)', now.calls > 50 && control.calls > now.calls,
+  `${now.calls} calls now, ${control.calls} with the state as useRefs`);
+// The floor: the JSX each render returns is kept, so a reading under 1 KB means the window measured nothing.
+check(`one re-render of the plate's component makes at most ${RENDER_BAR / 1024} KB (and more than 1 KB, its JSX)`, now.per >= 1024 && now.per <= RENDER_BAR, `${(now.per / 1024).toFixed(1)} KB`);
+check(`control: the same component with its state as useRefs makes ${CONTROL_RATIO}× that or more`, control.per >= CONTROL_RATIO * Math.max(now.per, 1024),
+  `${(control.per / 1024).toFixed(1)} KB a render (${(control.per / Math.max(now.per, 1)).toFixed(1)}×); at ten renders a second while a fader rides, ${(control.per * 10 / 1048576).toFixed(1)} → ${(now.per * 10 / 1048576).toFixed(2)} MB a second`);
+report();
+
+function report() {
+  const failed = checks.filter((c) => !c.ok);
+  console.log(`\n${checks.length - failed.length}/${checks.length} enginestate checks pass`);
+  process.exit(failed.length ? 1 : 0);
+}

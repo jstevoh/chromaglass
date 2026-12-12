@@ -596,9 +596,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     to the write field and back, so the result lands in the same texture
     whatever n is and the encoder needs no count. Each pair is an indirect
     dispatch; a pair this step does not need is given no workgroups.
-    A.a.y is the most substeps (odd), A.a.z the workgroups across the grid,
-    A.a.w the pairs. `sub` is 1/n, n and the Courant number, for the
-    carries and for a check to read.
+    A.a.y is the most substeps this step encoded (odd), A.a.z the
+    workgroups across the grid, A.a.w the pairs encoded; A.b.y the most
+    substeps the solver's grid takes (carrySubstepsAt) and A.b.z its pairs,
+    after which carryClamped's slot sits (PLAN 47p-7c-2w-d: a step encodes
+    the pairs the last steps asked for, carryPairsFor). `sub` is 1/n, n and
+    the Courant number, for the carries and for a check to read.
 
     And two counts that only rise (PLAN 53-2), read back by the solver a
     frame late (`carryHeard` in src/gpu/fluid/reads.ts) for the governor
@@ -609,6 +612,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     behind its liquid, as it did before the substeps, measured 30 to 90% of
     the way at 768² under a press). They are counts, not flags, so a read
     that comes back a frame or two late still sees every step it missed.
+    And sub[5], short: the steps that asked more than the pairs encoded
+    for them, carried in those (PLAN 47p-7c-2w-d-2), which the governor
+    does not act on: the next steps encode more.
   */
   carryPlan: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
@@ -628,17 +634,19 @@ fn main() {
     ind[3u * k + 1u] = select(0u, w, on);
     ind[3u * k + 2u] = 1u;
   }
-  // And carryClamped's, after the pairs: a step whose largest face asks past the clamp a substep (wgsl/fluid/held.ts, PLAN 19ak-38d-2g).
+  // And carryClamped's, after all the solver's pairs: a step whose largest face asks past the clamp a substep (wgsl/fluid/held.ts, PLAN 19ak-38d-2g).
   let clamps = c / f32(n) > A.b.x;
-  let at = 3u * u32(A.a.w);
+  let at = 3u * u32(A.b.z);
   ind[at] = select(0u, w, clamps);
   ind[at + 1u] = select(0u, w, clamps);
   ind[at + 2u] = 1u;
   sub[0] = 1.0 / f32(n);
   sub[1] = f32(n);
   sub[2] = c;
-  sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);
-  sub[4] += select(0.0, 1.0, c > A.b.x * A.a.y);
+  // Capped and clamped against the solver's most (A.b.y), what the grid can carry; short against what this step encoded (PLAN 47p-7c-2w-d).
+  sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.b.y);
+  sub[4] += select(0.0, 1.0, c > A.b.x * A.b.y);
+  sub[5] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);
 }`,
 
   /*

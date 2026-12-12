@@ -43,6 +43,7 @@ import type { WebGPUPostChain } from '../gpu/post';
 import type { WebGPUPlate } from '../gpu/plate';
 import type { GpuFailure } from '../gpu/device';
 import type { PlateRenderer } from '../sim/frameTypes';
+import { FramesAhead } from '../lib/framesAhead';
 
 export interface GpuState {
   /** What a frame draws through, once the device's start has handed it to `startWith`. */
@@ -98,6 +99,8 @@ export interface GpuState {
   failure: GpuFailure | null;
   /** Bitmask of why an HDR-capable canvas was held SDR on the last frame (0 when HDR now or SDR screen). */
   screenMask: number;
+  /** The show's frames on the GPU unfinished, counted after each draw and read by the draw gate (PLAN 13-native-1c, lib/framesAhead.ts). */
+  ahead: FramesAhead;
 }
 
 /** A device's life of GPU state, empty: what the effect's `let`s started as. */
@@ -120,6 +123,7 @@ export function makeGpuState(): GpuState {
     preparing: null,
     failure: null,
     screenMask: 0,
+    ahead: new FramesAhead(),
   };
 }
 

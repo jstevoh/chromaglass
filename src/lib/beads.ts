@@ -291,11 +291,12 @@ export class BeadField {
    * A per-population offset for the patch field, so every plate clusters differently.
    *
    * The first one is drawn from a generator of its own, keyed on the show's
-   * seed, and not from `rng`. The visualizer builds this object as
-   * `useRef(new BeadField(…))`, which constructs one on every React render
-   * and throws all but the first away; a draw here from the shared stream
-   * would move the beads' sequence once per render, and how often React
-   * renders is nothing a replay can reproduce. `npm run seed` builds one and
+   * seed, and not from `rng`. The visualizer built this object as
+   * `useRef(new BeadField(…))`, which constructed one on every React render
+   * and threw all but the first away (`makeEngineState` makes it once since
+   * PLAN 50d-5a, but a host may still build one more than once); a draw here
+   * from the shared stream would move the beads' sequence once per build,
+   * which is nothing a replay can reproduce. `npm run seed` builds one and
    * checks the stream did not move.
    */
   private patchSeed = makeRng(showSeed(), 'plate.beads', 'opening').float() * 1000;

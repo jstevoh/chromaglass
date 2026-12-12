@@ -10,9 +10,12 @@ import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
-import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUBSTEPS, REST_GAP, RGBA32, type FieldStats } from './constants';
+import { CARRY_CLAMP, CARRY_COURANT, CARRY_PAIRS, carryPairsFor, REST_GAP, RGBA32, type FieldStats } from './constants';
 import type { SurfaceProps } from '../surfaceHeight';
 import { FluidInputs } from './inputs';
+
+/** What the carries' pairs peak keeps a landed copy (PLAN 47p-7c-2w-d): half in about thirty, half a second at sixty steps. */
+const PAIRS_FADE = 0.977;
 
 export class FluidReads extends FluidInputs {
 
@@ -343,7 +346,7 @@ export class FluidReads extends FluidInputs {
    * number that asked for them, and the whole cells of the glass's drift
    * taken out of them (driftCells): for a check. Null off a thin gap.
    */
-  async readCarry(): Promise<{ n: number; courant: number; capped: number; clamped: number; drift: [number, number]; glass: [number, number] } | null> {
+  async readCarry(): Promise<{ n: number; courant: number; capped: number; clamped: number; short: number; drift: [number, number]; glass: [number, number] } | null> {
     if (!this.carrySub) return null;
     const drift: [number, number] = this.riding ? [this.driftCells[0] + this.driftCells[2], this.driftCells[1] + this.driftCells[3]] : [0, 0];
     const buf = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -355,13 +358,14 @@ export class FluidReads extends FluidInputs {
     buf.unmap();
     buf.destroy();
     // capped and clamped: the steps since the plan's buffer was made (carryPlan, PLAN 53-2).
-    return { n: f[1], courant: f[2], capped: f[3], clamped: f[4], drift, glass: [this.glassCells[0], this.glassCells[1]] };
+    return { n: f[1], courant: f[2], capped: f[3], clamped: f[4], short: f[5], drift, glass: [this.glassCells[0], this.glassCells[1]] };
   }
 
   /*
     What the carries' plan said, heard every frame without waiting (PLAN 53-2).
 
-    At the substeps' cap (CARRY_SUBSTEPS of CARRY_COURANT, 13.2 cells a step)
+    At the substeps' cap (substepCap of CARRY_COURANT, 13.2 cells a step on
+    384² and in proportion to the grid above it, carrySubstepsAt)
     the colour stops keeping up with its liquid: each substep carries more
     than its share, and past CARRY_CLAMP of a cell the flux step holds it
     back. Under Lava Pop's press at 768² the plan sat at 33 and the colour
@@ -379,7 +383,7 @@ export class FluidReads extends FluidInputs {
     taken after, kept by the copy's number, not this step's: the first
     copies after a change of rate are of steps at the old rate.
   */
-  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, clamp: CARRY_CLAMP * CARRY_SUBSTEPS };
+  readonly carryHeard = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * this.substepCap, clamp: CARRY_CLAMP * this.substepCap };
   private carryRing: ReadbackRing | null = null;
   private carryAsked: GPUBuffer | null = null;
   private carryLanded = -1;
@@ -409,6 +413,22 @@ export class FluidReads extends FluidInputs {
     h.clamped += f[4] - c[1];
     c[0] = f[3]; c[1] = f[4];
     h.speed = f[2] / (this.N * Math.max(this.carrySeconds[ring.landed % 4], 1e-6));
+    // The pairs the landed step's fastest face needed, held as a peak that fades (PLAN 47p-7c-2w-d): what the next steps encode.
+    const need = Math.max(0, Math.ceil((Math.ceil(f[2] / CARRY_COURANT) - 1) / 2));
+    this.pairsPeak = Math.max(Number.isFinite(need) ? need : this.substepPairs, this.pairsPeak * PAIRS_FADE);
+  }
+
+  /*
+    The pairs a step encodes (carryPairsFor, PLAN 47p-7c-2w-d), from the
+    peak the readback keeps. The peak fades by PAIRS_FADE a landed copy,
+    about half a second to halve at sixty steps: a press lasts a few steps
+    a beat, and a reserve that fell away between two beats would be short
+    on the next. Off a thin gap nothing lands and the step encodes
+    CARRY_PAIRS, as it always did.
+  */
+  private pairsPeak = 0;
+  protected choosePairs(): void {
+    this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, this.substepPairs) : CARRY_PAIRS;
   }
 
   // ── What the CPU reads ────────────────────────────────────────────

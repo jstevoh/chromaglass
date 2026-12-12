@@ -122,33 +122,46 @@ const PITCH_GLIDE = 0.15;
  */
 const PITCH_LOW = 24;
 const PITCH_HIGH = 84;
-const DRUMS = [['kick', 'kickHit'], ['snare', 'snareHit'], ['hats', 'hatsHit']] as const;
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : Number.isFinite(x) ? x : 0);
 
+type DrumOnset = { at: number | null; last?: number; strength?: number } | undefined;
+
+const F_ANY = 0, F_KICK = 1, F_SNARE = 2, F_HATS = 3, F_PITCH = 4, F_NOTE = 5, F_TIMBRE = 6, F_HARMONY = 7, F_MAJOR_MINOR = 8;
+
 export class HitSource {
-  private v: Record<HitFeature, number> = {
-    anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0,
-    timbre: 0, harmony: 0, majorMinor: 0,
-  };
-  /** The note being listened to before it is taken (a class 0..11), and for how long, in seconds. */
-  private noteHeard: { k: number; held: number } | null = null;
-  private hitAt: Record<'kick' | 'snare' | 'hats', number | null> = { kick: null, snare: null, hats: null };
+  // Held in Float64Arrays so per-frame float64 updates do not box HeapNumbers under pointer compression.
+  private readonly v = new Float64Array(9);
+  /** The note being listened to before it is taken (a class 0..11; -1 when none), and for how long, in seconds. */
+  private noteK = -1;
+  private noteHeld = 0;
+  private readonly hitAt = new Float64Array([NaN, NaN, NaN]);
   private pitchHeard = false;
   private last: number | null = null;
   private readonly harmonyEar = new HarmonyEar();
 
   /** Forget: a stop, a render starting, a new stream. */
   reset(): void {
-    this.v = {
-      anyHit: 0, kickHit: 0, snareHit: 0, hatsHit: 0, pitch: 0, noteClass: 0,
-      timbre: 0, harmony: 0, majorMinor: 0,
-    };
-    this.noteHeard = null;
-    this.hitAt = { kick: null, snare: null, hats: null };
+    this.v.fill(0);
+    this.noteK = -1;
+    this.noteHeld = 0;
+    this.hitAt.fill(NaN);
     this.pitchHeard = false;
     this.last = null;
     this.harmonyEar.reset();
+  }
+
+  private applyDrumOnset(slot: number, featIdx: number, o: DrumOnset, time: number): void {
+    if (!o || o.at === null) return;
+    const prev = this.hitAt[slot];
+    if (o.at === prev) return;
+    // An onset from long before this source began listening is history, not a hit.
+    const stale = Number.isNaN(prev) && o.at < time - HIT_FALL * 4;
+    this.hitAt[slot] = o.at;
+    if (!stale) {
+      const s = clamp01(o.last ?? o.strength ?? 0);
+      if (s > this.v[featIdx]) this.v[featIdx] = s;
+    }
   }
 
   /** One frame: the analyser's reading (or null: nothing to hear), and its clock in seconds. */
@@ -159,53 +172,63 @@ export class HitSource {
     this.last = time;
     const v = this.v;
     const fall = Math.exp(-dt / HIT_FALL);
-    for (const [, key] of DRUMS) v[key] *= fall;
-    if (reading?.onsets) {
-      for (const [name, key] of DRUMS) {
-        // Kick hit is the beat, whatever plays it (`pulseEar.ts`): on a record
-        // with no kick drum the band's attack carries it, as the beat clock's.
-        const o = name === 'kick' ? reading.beat ?? reading.onsets.kick : reading.onsets[name]; // see beatAt
-        if (!o || o.at === null || o.at === this.hitAt[name]) continue;
-        // An onset from long before this source began listening is history, not a hit.
-        const stale = this.hitAt[name] === null && o.at < time - HIT_FALL * 4;
-        this.hitAt[name] = o.at;
-        if (!stale) v[key] = Math.max(v[key], clamp01(o.last ?? o.strength));
-      }
+    v[F_KICK] *= fall;
+    v[F_SNARE] *= fall;
+    v[F_HATS] *= fall;
+    const onsets = reading?.onsets;
+    if (onsets) {
+      // Kick hit is the beat, whatever plays it (`pulseEar.ts`): on a record
+      // with no kick drum the band's attack carries it, as the beat clock's.
+      this.applyDrumOnset(0, F_KICK, reading!.beat ?? onsets.kick, time);
+      this.applyDrumOnset(1, F_SNARE, onsets.snare, time);
+      this.applyDrumOnset(2, F_HATS, onsets.hats, time);
     }
-    v.anyHit = Math.max(v.kickHit, v.snareHit);
+    v[F_ANY] = Math.max(v[F_KICK], v[F_SNARE]);
 
     const midi = reading?.pitch ?? 0;
     if (reading && !reading.silent && midi > 0) {
       const to = clamp01((midi - PITCH_LOW) / (PITCH_HIGH - PITCH_LOW));
-      v.pitch = this.pitchHeard ? v.pitch + (to - v.pitch) * (1 - Math.exp(-dt / PITCH_GLIDE)) : to;
+      v[F_PITCH] = this.pitchHeard ? v[F_PITCH] + (to - v[F_PITCH]) * (1 - Math.exp(-dt / PITCH_GLIDE)) : to;
       this.pitchHeard = true;
     } else if (!reading || reading.silent) {
       // Nothing to hear: no note to hold, so a patch on it lets go rather
       // than pushing its control for as long as the show runs silent.
       this.pitchHeard = false;
-      v.pitch *= Math.exp(-dt / PITCH_GLIDE);
+      v[F_PITCH] *= Math.exp(-dt / PITCH_GLIDE);
     }
 
     const fine = reading?.pitchFine ?? 0;
     if (reading && fine > 0) {
       const k = ((Math.round(fine) % 12) + 12) % 12;
       const settle = Math.min(0.25, Math.max(0.03, reading.pitchSettleS ?? NOTE_SETTLE_S));
-      if (this.noteHeard?.k === k) this.noteHeard.held += dt;
-      else this.noteHeard = { k, held: 0 };
-      if (this.noteHeard.held >= settle - 1e-9) v.noteClass = (k + 0.5) / 12;
+      if (this.noteK === k) this.noteHeld += dt;
+      else { this.noteK = k; this.noteHeld = 0; }
+      if (this.noteHeld >= settle - 1e-9) v[F_NOTE] = (k + 0.5) / 12;
     } else {
       // A rest, or a reading with no lead in it: the last note stays taken, and the next starts afresh.
-      this.noteHeard = null;
+      this.noteK = -1;
+      this.noteHeld = 0;
     }
 
     this.harmonyEar.update(reading, time, dt);
-    v.timbre = this.harmonyEar.timbre;
-    v.harmony = this.harmonyEar.harmony;
-    v.majorMinor = this.harmonyEar.majorMinor;
+    v[F_TIMBRE] = this.harmonyEar.timbre;
+    v[F_HARMONY] = this.harmonyEar.harmony;
+    v[F_MAJOR_MINOR] = this.harmonyEar.majorMinor;
   }
 
   /** One feature's value now, 0..1; 0 for a name it does not have. */
   value(feature: string): number {
-    return (HIT_FEATURES as readonly string[]).includes(feature) ? this.v[feature as HitFeature] : 0;
+    switch (feature) {
+      case 'anyHit': return this.v[F_ANY];
+      case 'kickHit': return this.v[F_KICK];
+      case 'snareHit': return this.v[F_SNARE];
+      case 'hatsHit': return this.v[F_HATS];
+      case 'pitch': return this.v[F_PITCH];
+      case 'noteClass': return this.v[F_NOTE];
+      case 'timbre': return this.v[F_TIMBRE];
+      case 'harmony': return this.v[F_HARMONY];
+      case 'majorMinor': return this.v[F_MAJOR_MINOR];
+      default: return 0;
+    }
   }
 }

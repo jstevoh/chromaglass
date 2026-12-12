@@ -24,12 +24,13 @@ export class ChemistryField {
    * unless a check hands in its own.
    *
    * The seeds laid while constructing come from a generator of their own,
-   * keyed on the show's seed, not from `rng`. The visualizer builds this as
-   * `useRef(new ChemistryField(…))`, which constructs one on every React
-   * render and keeps only the first; four draws from the shared stream per
-   * render would move every later reaction by however many times React
-   * happened to render, which no replay can reproduce. `npm run seed` builds
-   * one and checks the stream did not move.
+   * keyed on the show's seed, not from `rng`. The visualizer built this as
+   * `useRef(new ChemistryField(…))`, which constructed one on every React
+   * render and kept only the first (`makeEngineState` makes it once since
+   * PLAN 50d-5a, but a host may still build one more than once); four draws
+   * from the shared stream per build would move every later reaction by
+   * however many times it was built, which no replay can reproduce.
+   * `npm run seed` builds one and checks the stream did not move.
    */
   constructor(readonly size: number, private readonly rng: Rng = stream('plate.chemistry')) {
     const n = size * size;

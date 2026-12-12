@@ -529,4 +529,7 @@ export interface EngineStatus {
   /** The governor's last moves and its GPU frame cost (ms), on the debug page only (`QualityGovernor.trail`). */
   moves?: string[];
   workMs?: number;
+  /** The carries' fading peak (grids a second) and capped steps heard, on the debug page only (`QualityGovernor.carries`, PLAN 47p-7c-2w-d): what `npm run toprung` reads beside the moves. */
+  carryPeak?: number;
+  carryCapped?: number;
 }

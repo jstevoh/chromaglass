@@ -6,6 +6,7 @@ import {
 } from '../lib/tierGates';
 import { clipContainer, coverCrop, isPortrait, type ClipShape } from '../lib/clipFrame';
 import { holdSdr } from '../lib/screenRange';
+import { holdEveryRefresh } from '../lib/drawGate';
 import { withTakeDuration } from '../lib/webmDuration';
 
 /**
@@ -184,6 +185,8 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
   // extended canvas is clamped flat on the way into: the wall is finished
   // in standard range while it runs, so the film keeps the shoulder (52-3).
   useEffect(() => { holdSdr('recording', recording); return () => holdSdr('recording', false); }, [recording]);
+  // A take paints every refresh on a 120 Hz screen (lib/drawGate.ts `everyRefresh`, PLAN 47p-7c-2w).
+  useEffect(() => { holdEveryRefresh('recording', recording); return () => holdEveryRefresh('recording', false); }, [recording]);
 
   // `defaults` is what this device starts with when it has never chosen: a
   // phone opens on the portrait clip its screen is nearly the shape of.

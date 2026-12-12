@@ -70,6 +70,7 @@ export function tempoMultiplier(look: number, pace: number, tempoSync: number, e
   const k = Math.max(Math.max(0, Math.min(1.6, tempoSync)), evolving ? 0.85 : 0);
   if (k <= 0) return 1;
   const want = Math.pow((TEMPO_REF * pace) / Math.max(1e-6, look), k);
-  const [lo, hi] = evolving ? [0.05, 6] : [0.1, 4];
+  const lo = evolving ? 0.05 : 0.1;
+  const hi = evolving ? 6 : 4;
   return Math.max(lo, Math.min(hi, want));
 }

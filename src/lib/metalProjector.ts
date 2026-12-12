@@ -376,6 +376,7 @@ if (typeof window !== 'undefined' && bridge()) {
   if ((window as unknown as { webkit?: { messageHandlers?: { chromaglass?: unknown } } }).webkit?.messageHandlers?.chromaglass) watchConfigure();
   window.__cgMetalProjector = () => {
     const { mapSum, sendSum, mapped, ...out } = tapStats;
-    return { ...out, mapMs: Math.round((mapSum / Math.max(1, mapped)) * 10) / 10, sendMs: Math.round((sendSum / Math.max(1, tapStats.sent)) * 10) / 10 };
+    // The sums ride along so a check can take the mean over its own window (macshell 3b, 13-native-1c).
+    return { ...out, mapSum, mapped, mapMs: Math.round((mapSum / Math.max(1, mapped)) * 10) / 10, sendMs: Math.round((sendSum / Math.max(1, tapStats.sent)) * 10) / 10 };
   };
 }

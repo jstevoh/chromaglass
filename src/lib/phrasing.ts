@@ -78,6 +78,8 @@ export class Phrasing {
   private gusts: number[] = [];
   private untilNext = GUST_EVERY * 0.5;
   private rand: () => number;
+  /** Reused output filled each `step()` so the frame loop allocates nothing. */
+  private readonly out: Phrase = { drive: 1, gust: 0, drift: 0.5 };
 
   /**
    * `random` is injectable so a check can drive this deterministically; left
@@ -99,7 +101,12 @@ export class Phrasing {
    */
   step(dt: number, amount: number, energy = 0): Phrase {
     const a = Math.max(0, Math.min(1, amount));
-    if (a <= 0.001) return { drive: 1, gust: 0, drift: 0.5 };
+    if (a <= 0.001) {
+      this.out.drive = 1;
+      this.out.gust = 0;
+      this.out.drift = 0.5;
+      return this.out;
+    }
     const step = Math.max(0, Math.min(0.25, dt));
 
     // The wander: pick somewhere to be, take five to twenty seconds getting
@@ -151,7 +158,10 @@ export class Phrasing {
       drift, slowly.
     */
     const shaped = 0.3 + this.drift * 0.55 + gust * 1.9;
-    return { drive: 1 + (shaped - 1) * a, gust: gust * a, drift: this.drift };
+    this.out.drive = 1 + (shaped - 1) * a;
+    this.out.gust = gust * a;
+    this.out.drift = this.drift;
+    return this.out;
   }
 
   reset(): void {

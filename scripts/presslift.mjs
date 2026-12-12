@@ -134,11 +134,10 @@ try {
       }
       return { t0, t1, lift, carries, expect: Math.sqrt(R0 * R0 + t1.V / (Math.PI * 0.03)) };
     };
-    return {
-      ceiling: lab.carrySubsteps,
-      now: await run({}),
-      clock: await run({ spring: 'look', liftSteps: 60, samples: [60] }),
-    };
+    const now = await run({});
+    const clock = await run({ spring: 'look', liftSteps: 60, samples: [60] });
+    // The solver's own most substeps, read after it was made (33 up to 384², more above: PLAN 47p-7c-2w-d).
+    return { ceiling: lab.solver()?.substepCap ?? lab.carrySubsteps, now, clock };
   });
 
   const { now, clock, ceiling } = r;

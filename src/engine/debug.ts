@@ -219,7 +219,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
        */
       frameAt: lastTimeRef.current * 1000,
       /** The draw gate (PLAN.md §14b): offers drawn and turned down by window, and the refresh it is working to. */
-      drawGate: { drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), twoClocks: drawGate.twoClocks(performance.now()), stampFallbacks, stampMisses: { ...stampMisses } },
+      drawGate: { drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), twoClocks: drawGate.twoClocks(performance.now()), ahead: drawGate.ahead?.report() ?? null, stampFallbacks, stampMisses: { ...stampMisses } },
       /** The beat clock's period (ms, 0 unknown) and how sure it is: a lock right after a render is one carried over from it. */
       beat: { period: beatClockRef.current.period, confidence: beatClockRef.current.confidence },
       /** The sound level the next frame will read (`npm run ears` asks whether it keeps moving while this window is hidden). */
@@ -533,7 +533,7 @@ export function makeStatusPublisher(refs: StatusRefs) {
         // What is not the solver (platform.ts says how).
         otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
       };
-      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; }
+      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; status.carryPeak = governor.carries.peak; status.carryCapped = governor.carries.capped; }
       engineStatusRef.current = status;
       engineStatusAtRef.current = now;
       onEngineStatusRef.current?.(status);

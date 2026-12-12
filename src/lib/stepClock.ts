@@ -130,12 +130,19 @@ export class Cadence {
     if (this.filled < BELIEVE_AFTER) { this.refresh = 0; return; }
     if (this.refresh > 0 && ++this.sinceJudged < 8) return;
     this.sinceJudged = 0;
-    const s = this.sorted.subarray(0, this.filled);
-    s.set(this.gaps.subarray(0, this.filled));
-    s.sort();
-    const median = s[this.filled >> 1];
+    // Insertion sort into `this.sorted` instead of `.subarray().set().sort()` so
+    // `Cadence.hear` allocates no TypedArray views on every eighth frame.
+    const n = this.filled;
+    const s = this.sorted;
+    for (let i = 0; i < n; i++) {
+      const v = this.gaps[i];
+      let j = i - 1;
+      while (j >= 0 && s[j] > v) { s[j + 1] = s[j]; j--; }
+      s[j + 1] = v;
+    }
+    const median = s[n >> 1];
     // Regular enough to be a display: the middle half of the intervals within 10 % of the median.
-    const q1 = s[this.filled >> 2], q3 = s[(3 * this.filled) >> 2];
+    const q1 = s[n >> 2], q3 = s[(3 * n) >> 2];
     this.refresh = q3 - q1 <= 0.1 * median ? median : 0;
   }
 }

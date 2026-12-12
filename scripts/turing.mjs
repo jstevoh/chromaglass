@@ -90,6 +90,7 @@
  *      and ships the setting off by default and on in the Turing Print preset
  */
 import { readFileSync } from 'node:fs';
+import { frameLoopSource } from './frameloop-source.mjs';
 import { openLab } from './lab.mjs';
 import { turingInk } from '../src/lib/turingInk.ts';
 
@@ -520,7 +521,8 @@ try {
     session.
   */
   {
-    const vis = source('components/LiquidVisualizer.tsx');
+    // The frame loop wherever it now lives: the chemistry moved to src/engine/frame/chem.ts (PLAN 50c-7d-6b).
+    const vis = frameLoopSource();
     const types = source('types.ts');
     const wired = /print > 0\s*\?\s*turingInk\(currentSettings\.turingInk \?\? 0\)/.test(vis);
     const defaults = (types.match(/^\s*turingInk: 0,/gm) || []).length;
@@ -830,7 +832,8 @@ try {
     ships off, and the preset that is the print ships it on (the number read, not just the line).
   */
   {
-    const vis = source('components/LiquidVisualizer.tsx');
+    // The frame loop wherever it now lives: the chemistry moved to src/engine/frame/chem.ts (PLAN 50c-7d-6b).
+    const vis = frameLoopSource();
     const clock = /turingClockRef\.current \+= sixtieths \/ 60;/.test(vis)
       && (vis.match(/turingClockRef\.current\s*[-+*/]?=/g) || []).length === 1;
     const gated = /print0 > 0\s*\?\s*Math\.max\(0,\s*Math\.min\(1,\s*currentSettings\.turingDrift \?\? 0\)\)\s*:\s*0/.test(vis);

@@ -35,10 +35,11 @@
  *      Twice is identical; the other seed is not. And the streams are
  *      independent: churning the bubbles first leaves the beads where they
  *      were.
- *   4. That building one of those objects draws nothing. The visualizer makes
- *      them as `useRef(new X())`, which constructs one on every render; a
- *      constructor that drew from its stream would move the show by however
- *      many times React rendered.
+ *   4. That building one of those objects draws nothing. The visualizer made
+ *      them as `useRef(new X())`, which constructed one on every render
+ *      (`makeEngineState` makes them once since PLAN 50d-5a, and a host may
+ *      still make the state more than once); a constructor that drew from its
+ *      stream would move the show by however many times it was built.
  *   5. With `--lab`: the lab's GPU solver fed seeded dye and seeded bubbles,
  *      stepped and drawn by the real plate shader, twice on one seed and once
  *      on another, compared byte for byte. What the node checks cannot say is

@@ -16,7 +16,7 @@ The WebGPU engine, TypeScript side: the solver's compute passes and the plate's 
 - Uniforms are declared once (`uniforms.ts`, `wgsl/*Fields.ts`).
 - Imports `src/lib` (turntable, slosh, dye, rimMask, outputConfig, mixer, platform, crashLog and other number-only modules) and `src/types`; never `components/`, `hooks/`, `app/` or `sim/`.
 - Imported from `components/LiquidVisualizer.tsx`, `main.tsx` (`requestGpuEarly`) and `sim/` (`fluidSimulation`, `stepping`, `frameTypes`); `lib/magnetSize.ts` reads `wgsl/magnetDisc`.
-- `fluid.ts` re-exports the constants it exported before it was split, so callers import them from there.
+- `fluid.ts` re-exports the constants it exported before it was split, so callers import them from there, and `CARRY_GRID`, the grid above which the thin gap's most substeps grow with the grid (PLAN 47p-7c-2w-d), which the engine's carry reading hands the governor.
 
 ## Files
 

@@ -55,7 +55,9 @@ import { plateSource } from './plateSource.mjs';
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const PLATE_WGSL = plateSource(source, fileURLToPath(new URL('..', import.meta.url)));
 const PACK_WGSL = source('src/gpu/wgsl/pack.ts');
-const SHOW = source('src/components/LiquidVisualizer.tsx');
+// What the frame is, where the frame hands the shader its cell clock and rate (src/engine/frame/present.ts
+// since PLAN 50c-7d-8; it was the component's own text before).
+const SHOW = source('src/engine/frame/present.ts');
 // The CPU solver's step, which hands the GPU solver its parameters (PLAN 19ai-3 moved it out of the component).
 const SOLVER = source('src/sim/fluidSimulation.ts');
 

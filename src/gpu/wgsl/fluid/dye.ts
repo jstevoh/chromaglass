@@ -352,14 +352,26 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Fused heat pack (A.a.y <= 0.5) and unpack (A.a.y > 0.5) around carrySubsteps:
     pack converts vel.z and gap into h·T and h; unpack recovers T = (c.x - c.y)/c.z
     rounded to nearest half-float (Metal's store rounds toward zero).
+
+    Below the least normal half float (6.103515625e-5 = 2^-14), WGSL lets
+    quantizeToF16 flush subnormals to zero, and SwiftShader does (PLAN
+    38w-19b). Without a separate subnormal branch, r fell to 0 and ulp
+    (from 6.1e-5 < 2^-14) fell to 2^-25, so any subnormal temperature was
+    overwritten with 0 instead of its nearest subnormal. Subnormals are exact
+    multiples of 2^-24, so rounding t * 2^24 directly keeps both Metal and
+    SwiftShader on the nearest half float.
   */
   heatPack: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var aux: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
 fn nearestHalf(t: f32) -> f32 {
+  if (abs(t) > 6e4) { return t; }
+  if (abs(t) < 6.103515625e-5) {
+    return round(t * 16777216.0) * (1.0 / 16777216.0);
+  }
   var r = quantizeToF16(t);
-  let ulp = exp2(floor(log2(max(abs(r), 6.1e-5))) - 10.0);
+  let ulp = exp2(floor(log2(max(abs(r), 6.103515625e-5))) - 10.0);
   let e = t - r;
   if (abs(e) > 0.5 * ulp) { r += sign(e) * ulp; }
   return r;

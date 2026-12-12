@@ -172,7 +172,8 @@ try {
       const ind = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
       const sub = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE });
       const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, W, PAIRS, 0.45, 0, 0, 0]));
+      // As the solver writes it (passes.ts planCarry): the encoded most and pairs, then the grid's most and pairs, here the same (PLAN 47p-7c-2w-d).
+      device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, W, PAIRS, 0.45, 3, PAIRS, 0]));
       const back = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();

@@ -450,7 +450,10 @@ const BED = (0.04 + 0.25 * 1.2) * 0.8;
   const low = [0, 0.003, 0.05, 0.1].every((v) => lookMotorRate(v) === v * 0.01);
   check('the dial is v × 0.01 in its bottom tenth and has no step at 0.1', low && near(lookMotorRate(0.1 + 1e-9), 0.001, 1e-6),
     `${lookMotorRate(0.1)} and ${lookMotorRate(0.1 + 1e-9)} rad/s either side of 0.1`);
-  const src = readFileSync(new URL('../src/components/LiquidVisualizer.tsx', import.meta.url), 'utf8');
+  // The plates' turning is src/engine/frame/house.ts since PLAN 50c-7d-7, read alone rather than with the
+  // whole frame loop: the pointer's two-finger grab (src/engine/pointer.ts) has a `twist` of its own,
+  // which is not the motor's and would read as the old twist put back.
+  const src = readFileSync(new URL('../src/engine/frame/house.ts', import.meta.url), 'utf8');
   /*
     And the frame wires it so. The call's shape alone would pass with the
     sway put back into the motor's way inside the band's block, so every
@@ -585,7 +588,8 @@ const BED = (0.04 + 0.25 * 1.2) * 0.8;
   }
   line('38v-4', 'each layer reads its own glass: spinDrag gives each layer the τ of its own cover gap',
     dragOk, has ? told.join('; ') : 'no spinDrag on the layer (the API this line names)', !has);
-  const viz = readFileSync(new URL('../src/components/LiquidVisualizer.tsx', import.meta.url), 'utf8')
+  // dishFrame's call is src/engine/frame/house.ts since PLAN 50c-7d-7 (with the turning above).
+  const viz = readFileSync(new URL('../src/engine/frame/house.ts', import.meta.url), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   // The statement the frame loop's dishFrame takes its lag from: from the last `const tau =` before it.
   const at = viz.indexOf('dishFrame(spinVelRef.current[l]');

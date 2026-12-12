@@ -263,12 +263,26 @@ phone. In this order, one PR each:
   wall's own picture back. Toggling the menu while a projector is up swaps it there and then
   (13.8g, for this app).
   Found on the way:
-  - **13-native-1c** *(M)*: the show's GPU queue when GPU-bound. At 512² on the Air (26
-    frames a second) a copy submitted after the frame's draw mapped ~205 ms later, that is,
-    the queue held five or more frames of the show's own work. That queue is the show's
-    lateness to its own controls too, not only the Metal wall's: measure it with the
-    solver-slowdown work (thread "Find why the solver step got ten times slower") and cap
-    what the show submits ahead of the GPU.
+  - **13-native-1c-3** *(S)*: the frames-in-flight cap in Chromium (the page and the Electron
+    app). Counted on `onSubmittedWorkDone`, it starved the show there: `npm run desktop`'s
+    ambient TV line on the Air (12-12, one run each) drew 9 frames a second capped against
+    34 on main, and GitHub's Mac VM 7, so Chromium reports a frame done well after the GPU
+    finished it. The cap is on by default only in the native app (`nativeShow`); elsewhere
+    the count runs without capping (`?ahead=2` caps by hand). Measure Chromium's answer
+    delay against the GPU's own timestamps, and find a reading it gives in time (the
+    canvas's `getCurrentTexture` back-pressure, a timestamp query's resolve) before turning
+    it on in the page.
+  - **13-native-1c-2** *(S)*: a show pinned past the GPU draws fewer frames held to two ahead.
+    Air, the app with the Metal wall at `?sim=512` (12-12, ~/cg-scratch/ahead-1c/ on the Air):
+    29.2 frames a second with the cap off (11 deep), 17.3 at two ahead and 17.5 at three, the
+    GPU 99 and 157 ms behind; without the wall 28.3 against 26.2. Chromium (`npm run framecost
+    -- --query '&sim=512'`): frame 116 → 158 ms, GPU lag 355-453 → 184-280 ms. The node model
+    (one frame at a time on the GPU) loses nothing at two, so the Mac's GPU must be doing
+    queued frames' work side by side: a deep queue fills the idle gaps between a step's many
+    small passes. Find which (Metal's GPU counters on one frame, capped and not) and fill the
+    gaps inside the frame (fewer passes, H2c, §53) rather than across frames, which is the
+    lateness. The governor steps the grid down from such a state within seconds, so the
+    show itself rarely sits there; a pinned grid (`?sim=`) does.
   - **13-native-1d** *(S)*: the web-view projector's frame clock ran at 70 a second while the
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the
@@ -447,6 +461,43 @@ built beside Gate A and never in its way.
   stay in the web view and send the same messages; what lives in the page today (the ear, the
   hands, MIDI) crosses as messages stamped where it started (54i-2). 50c and 50d are already
   the launch's V1 (frames on time), so this is the same work pointed at two hosts.
+  - **13-native-6b-1** *(the shape, 2026-12-12)*: 50d-3's `src/engine/messages.ts` is the
+    shape both hosts serve; the helper reads it as JSON lines (`readEngineIn` on its pipe),
+    the page's worker as `postMessage`. 6a's `open`/`draw`/`drawn` stay the Mac host's own
+    frame lane between the app and the helper (which surface a frame goes into), beside it.
+    The owner OK'd the shape as drafted (2026-12-12). *Shipped 2026-12-12*: the helper
+    (`scripts/dawnplate-host.mjs`, its lane `scripts/dawnplate-engine.ts`) takes `hello`
+    (another version refused with a `fault`), `open` (the page's settings and desk, the grid
+    from Simulation Resolution, 512² on auto, IOSurface ids or, with none, two textures of its
+    own), `settings` and `desk` patches between frames, `clock` (answered `clockReply`) and
+    `close`, and answers in the shape (`ready`, `fault`); a line with no `type` is still 6a's
+    frame lane. A message it does not serve yet is counted, not acted on. Each stamped patch's
+    lag is read on the helper's clock through `hello`'s origin. `npm run enginehelper`
+    (cloud, Mesa's software Vulkan, 256²): the control (Lamp Warmth set to its own value, a
+    desk patch, a clock ping) drew the bare run's frame, 0.00 levels apart; Lamp Warmth 0 to
+    3.75 moved the frame 36.0 levels, Turbulence 0 to 1 (stir 0 to 4) 4.7 levels after six
+    frames; lags 0.7 to 1.5 ms over the pipe. The app's Swift side still opens the helper
+    with 6a's `open`: the web view's messages reaching it is 13-native-6b-2.
+  - **13-native-6b-5** *(M, with 13-native-6b)*: the helper's step takes the look as the
+    app does. 6b-1's lane steps the lab's solver with the eleven liquid settings `classicdish`
+    steps a look with (`stepOver`); the app derives its step in `FluidSimulation.deriveStep`,
+    which reads more (the music's cords, the slosh, the magnet, the back layer). And the desk
+    the helper keeps (the layer in hand, whether the show runs) is read by nothing until the
+    engine's frame loop (`src/engine/frame/loop.ts`) runs in the helper in place of the lab:
+    then a setting the step reads only there, and the desk, reach the Metal plate too. Also
+    the look's own dish: `open` lays Classic's whatever the settings, until `command`'s
+    `applyPreset` is served.
+  - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
+    to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
+    lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
+    fixed delay must sit above that hop's worst.
+  - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
+    decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
+    with AVFoundation into IOSurfaces and sends their ids (`PictureRef.surface`), the road
+    6a built for the plate going the other way.
+  - **13-native-6b-4** *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
+    (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
+    the page only for the desks, instead of through the page and back.
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
 - **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
   Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.

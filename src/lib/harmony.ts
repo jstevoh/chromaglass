@@ -78,6 +78,17 @@ export function timbreFromHz(hz: number): number {
  * amplitude, and falls back down to 110 Hz when a pure-tone chord has fewer
  * than two resolved peaks above ~370 Hz.
  */
+function addChordBin(k: number, d: number, b: number, hzPerBin: number, peak: number, out: number[] | Float64Array): number {
+  const hz = (k + d) * hzPerBin;
+  if (!(hz > 0)) return 0;
+  const mag = Math.pow(10, (b - peak) / 20) / Math.sqrt(Math.max(1, hz / 350));
+  const m = 69 + 12 * Math.log2(hz / 440);
+  const lo = Math.floor(m), fr = m - lo;
+  out[((lo % 12) + 12) % 12] += mag * (1 - fr);
+  out[(((lo + 1) % 12) + 12) % 12] += mag * fr;
+  return mag;
+}
+
 export function chordChromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: number[] | Float64Array): void {
   for (let i = 0; i < 12; i++) out[i] = 0;
   if (!(hzPerBin > 0) || db.length < 4) return;
@@ -90,22 +101,12 @@ export function chordChromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: 
   const floor = peak - CHORD_RANGE_DB;
   let total = 0;
   let hiPeaks = 0;
-  const addBin = (k: number, d: number, b: number) => {
-    const hz = (k + d) * hzPerBin;
-    if (!(hz > 0)) return;
-    const mag = Math.pow(10, (b - peak) / 20) / Math.sqrt(Math.max(1, hz / 350));
-    const m = 69 + 12 * Math.log2(hz / 440);
-    const lo = Math.floor(m), fr = m - lo;
-    out[((lo % 12) + 12) % 12] += mag * (1 - fr);
-    out[(((lo + 1) % 12) + 12) % 12] += mag * fr;
-    total += mag;
-  };
   for (let k = hiFirst; k <= last; k++) {
     const a = db[k - 1], b = db[k], c = db[k + 1];
     if (!(b >= a && b >= c) || !(b > floor)) continue;
     const den = a - 2 * b + c;
     const d = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;
-    addBin(k, d, b);
+    total += addChordBin(k, d, b, hzPerBin, peak, out);
     hiPeaks++;
   }
   if (hiPeaks < 2) {
@@ -114,7 +115,7 @@ export function chordChromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: 
       const den = a - 2 * b + c;
       if (!(den < -0.5 && b > floor)) continue;
       const d = Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den));
-      addBin(k, d, b);
+      total += addChordBin(k, d, b, hzPerBin, peak, out);
     }
   }
   if (total > 0) for (let i = 0; i < 12; i++) out[i] /= total;
@@ -152,11 +153,14 @@ export function majorMinorOf(chroma: ArrayLike<number>): number | null {
 
 /** Stateful frame-by-frame tracker for `timbre`, `harmony` and `majorMinor`. */
 export class HarmonyEar {
-  timbre = 0;
-  harmony = 0;
-  majorMinor = 0;
+  // Held in a Float64Array so per-frame updates do not box HeapNumbers under pointer compression.
+  private readonly out = new Float64Array(3);
+  get timbre(): number { return this.out[0]; }
+  get harmony(): number { return this.out[1]; }
+  get majorMinor(): number { return this.out[2]; }
 
-  private specKey = '';
+  private specHz = 0;
+  private specCount = -1;
   private specRing: Float64Array[] = [];
   private specTimes: number[] = [];
   private specPos = 0;
@@ -177,10 +181,9 @@ export class HarmonyEar {
   private qualityHeard = false;
 
   reset(): void {
-    this.timbre = 0;
-    this.harmony = 0;
-    this.majorMinor = 0;
-    this.specKey = '';
+    this.out.fill(0);
+    this.specHz = 0;
+    this.specCount = -1;
     this.specRing = [];
     this.specTimes = [];
     this.specPos = 0;
@@ -194,11 +197,12 @@ export class HarmonyEar {
   }
 
   update(reading: AudioReading | null, time: number, dt: number): void {
+    const out = this.out;
     const fall = Math.exp(-dt / SILENCE_FALL_S);
     if (!reading || reading.silent) {
-      this.timbre *= fall;
-      this.harmony *= fall;
-      this.majorMinor *= fall;
+      out[0] *= fall;
+      out[1] *= fall;
+      out[2] *= fall;
       if (!reading) {
         this.chromaHeard = false;
         this.timbreHeard = false;
@@ -214,8 +218,8 @@ export class HarmonyEar {
     const rawTimbre = reading.brightness > 0
       ? timbreFromHz(reading.brightness)
       : clamp01(reading.timbre ?? 0);
-    this.timbre = this.timbreHeard
-      ? this.timbre + (rawTimbre - this.timbre) * (1 - Math.exp(-dt / TIMBRE_GLIDE_S))
+    out[0] = this.timbreHeard
+      ? out[0] + (rawTimbre - out[0]) * (1 - Math.exp(-dt / TIMBRE_GLIDE_S))
       : rawTimbre;
     this.timbreHeard = true;
 
@@ -271,33 +275,33 @@ export class HarmonyEar {
           target = clamp01((1 - dot - 0.065) / 0.935);
         }
       }
-      this.harmony += (target - this.harmony) * (1 - Math.exp(-dt / HARMONY_GLIDE_S));
+      out[1] += (target - out[1]) * (1 - Math.exp(-dt / HARMONY_GLIDE_S));
       const writeBase = this.histPos * 12;
       for (let i = 0; i < 12; i++) this.histChroma[writeBase + i] = this.centred[i];
       this.histTimes[this.histPos] = time;
       this.histPos = (this.histPos + 1) % cap;
       if (this.histCount < cap) this.histCount++;
     } else {
-      this.harmony *= fall;
+      out[1] *= fall;
     }
 
     // 4. Major vs minor triad quality.
     const quality = majorMinorOf(this.chroma);
     if (quality !== null) {
-      this.majorMinor = this.qualityHeard
-        ? this.majorMinor + (quality - this.majorMinor) * (1 - Math.exp(-dt / QUALITY_GLIDE_S))
+      out[2] = this.qualityHeard
+        ? out[2] + (quality - out[2]) * (1 - Math.exp(-dt / QUALITY_GLIDE_S))
         : quality;
       this.qualityHeard = true;
     } else {
-      this.majorMinor *= fall;
+      out[2] *= fall;
     }
   }
 
   private medianChroma(db: Float64Array, hzPerBin: number, time: number, out: Float64Array): void {
     const n = db.length;
-    const key = `${hzPerBin}/${n}`;
-    if (key !== this.specKey) {
-      this.specKey = key;
+    if (hzPerBin !== this.specHz || n !== this.specCount) {
+      this.specHz = hzPerBin;
+      this.specCount = n;
       this.specRing = Array.from({ length: 24 }, () => new Float64Array(n).fill(-Infinity));
       this.specTimes = new Array(24).fill(-Infinity);
       this.specPos = 0;

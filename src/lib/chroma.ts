@@ -50,18 +50,27 @@ export const CHROMA_SILENCE_DB = -90;
 
 /** The bins the profile reads, for bins `hzPerBin` wide, `count` of them (see the header). */
 export function chromaRange(hzPerBin: number, count: number): { first: number; last: number } {
+  // Scalar fast-path so per-frame callers do not allocate `${hzPerBin}/${count}`.
+  if (hzPerBin === lastRangeHz && count === lastRangeCount && lastRange !== null) return lastRange;
   const key = `${hzPerBin}/${count}`;
   const cached = ranges.get(key);
-  if (cached) return cached;
+  if (cached) {
+    lastRangeHz = hzPerBin; lastRangeCount = count; lastRange = cached;
+    return cached;
+  }
   // A bin k spans k ± 1/2; its width in semitones is 12·log2((k+½)/(k-½)).
   const width = (k: number) => 12 * Math.log2((k + 0.5) / (k - 0.5));
   let first = 2;
   while (first < count - 1 && width(first) > CHROMA_MAX_SEMITONES_PER_BIN) first++;
   const range = { first, last: Math.max(first, Math.min(count - 2, Math.floor(CHROMA_HIGH_HZ / hzPerBin))) };
   ranges.set(key, range);
+  lastRangeHz = hzPerBin; lastRangeCount = count; lastRange = range;
   return range;
 }
 const ranges = new Map<string, { first: number; last: number }>();
+let lastRangeHz = 0;
+let lastRangeCount = -1;
+let lastRange: { first: number; last: number } | null = null;
 
 /**
  * The profile of one spectrum in dBFS (`db`, bins `hzPerBin` wide), written
@@ -125,21 +134,22 @@ export class ChromaEar {
   private ring: Float64Array[] = [];
   private times: number[] = [];
   private pos = 0;
-  private key = '';
+  private lastHzPerBin = 0;
+  private lastCount = -1;
   private med = new Float64Array(0);
   private readonly col = new Float64Array(32);
   private readonly live = new Int32Array(32);
 
-  reset(): void { this.ring = []; this.times = []; this.pos = 0; this.key = ''; }
+  reset(): void { this.ring = []; this.times = []; this.pos = 0; this.lastHzPerBin = 0; this.lastCount = -1; }
 
   /** One frame of bins in dBFS, at `time` seconds; writes the profile into `out`. */
   push(db: ArrayLike<number>, hzPerBin: number, time: number, out: number[] | Float64Array): void {
     const n = db.length;
-    const key = `${hzPerBin}/${n}`;
     // Enough slots for a quarter second at 120 fps; frames older than the
     // window are skipped by their time, so 30 fps takes the median of 8.
-    if (key !== this.key) {
-      this.key = key;
+    if (hzPerBin !== this.lastHzPerBin || n !== this.lastCount) {
+      this.lastHzPerBin = hzPerBin;
+      this.lastCount = n;
       this.ring = Array.from({ length: 32 }, () => new Float64Array(n));
       this.times = new Array(32).fill(-Infinity);
       this.pos = 0;

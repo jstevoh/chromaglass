@@ -247,27 +247,28 @@ export function ndiWanted(): boolean { return port !== null; }
  * than two frames behind (a stall, a hidden window) starts again from now
  * rather than sending a burst to catch up.
  */
-function due(t: number): boolean {
+function isDue(t: number): boolean {
+  return t >= nextDue - 8;
+}
+function advanceDue(t: number): void {
   const period = 1000 / NDI_FPS;
-  if (t < nextDue - 8) return false;
   nextDue = t - nextDue > 2 * period ? t + period : nextDue + period;
-  return true;
 }
 
-/** A read of the frame on the GPU at `w` x `h`: RGBA rows from the top, packed; null when it cannot be had this frame. */
-export type NdiGrab = (w: number, h: number) => Promise<Uint8ClampedArray | null> | null;
+/** A read of the frame on the GPU at `w` x `h`: RGBA or `{ pixels, format }` rows from the top, packed; null when it cannot be had this frame. */
+export type NdiGrab = (w: number, h: number) => Promise<Uint8ClampedArray | { pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null> | null;
 
 /**
  * The most frames read on the GPU and not yet acknowledged by the helper.
  * The read lands when the GPU reaches it, behind whatever the plate has
- * queued: a frame or two on the owner's Mac, and on a starved GPU most of a
- * second (the pad's same read measured seven frames a trip on a Mac runner
- * at 14 frames a second, lib/padPicture.ts). Two in the post, as the canvas
- * read keeps, would hold NDI to two frames a trip there; four is 33 MB of
- * stages at 1080p at the very most, and a fast Mac never has more than one
- * or two out.
+ * queued: a frame or two on the owner's Mac, and on a starved GPU or 4K
+ * projector 107–135 ms+ (3.2–4 frames at 30 Hz before helper ack, matching
+ * the pad's eight slots in lib/padPicture.ts). At four, a 30 Hz plate skips
+ * every fifth frame (22/s on cg-lab); eight accommodates readback jitter
+ * without skipping, and GPU slots are only allocated on demand and freed
+ * when NDI stops.
  */
-export const NDI_GPU_IN_FLIGHT = 4;
+export const NDI_GPU_IN_FLIGHT = 8;
 
 /** When the engine last read the frame on the GPU: the frame task's canvas tap then leaves it alone. */
 let grabbedAt = -Infinity;
@@ -302,7 +303,7 @@ export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement, painted =
     // had (no pipeline, no slot, a throw): then the canvas's read takes over
     // a second later rather than NDI sending nothing.
     offered += 1;
-    if (!due(t)) { grabbedAt = t; return; }
+    if (!isDue(t)) { grabbedAt = t; return; }
     if (inFlight >= NDI_GPU_IN_FLIGHT) { grabbedAt = t; skipped += 1; return; }
     // The wall's own size, not the frame's (the governor's rung), as the
     // canvas's road below does (PLAN 13.3-8): the pass samples a lower rung
@@ -312,12 +313,14 @@ export function grabNdiFrame(grab: NdiGrab, canvas: HTMLCanvasElement, painted =
     const read = grab(width, height);
     held(t);
     if (!read) { skipped += 1; return; }
+    advanceDue(t);
     grabbedAt = t;
     inFlight += 1;
-    read.then((pixels) => {
-      if (port !== p || !pixels) { inFlight = Math.max(0, inFlight - 1); if (!pixels) skipped += 1; return; }
-      // The pass writes alpha 1 everywhere: RGBX, which NDI takes as opaque.
-      post(p, { width, height, stride: width * 4, format: 'RGBX', fps: NDI_FPS, data: pixels.buffer as ArrayBuffer });
+    read.then((res) => {
+      if (port !== p || !res) { inFlight = Math.max(0, inFlight - 1); if (!res) skipped += 1; return; }
+      const pixels = res instanceof Uint8ClampedArray ? res : res.pixels;
+      const format = res instanceof Uint8ClampedArray ? 'RGBX' : res.format;
+      post(p, { width, height, stride: width * 4, format, fps: NDI_FPS, data: pixels.buffer as ArrayBuffer });
       lastPath = 'gpu';
       timed(t);
     }, () => { inFlight = Math.max(0, inFlight - 1); skipped += 1; });
@@ -335,7 +338,7 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
   // WebGL engine's, and the one a check names.
   if (byGpu && t - grabbedAt < 1000) return;
   offered += 1;
-  if (!due(t)) return;
+  if (!isDue(t)) return;
   if (inFlight >= NDI_IN_FLIGHT) { skipped += 1; return; }
   try {
     // The wall's own size, not the canvas's. The canvas is the governor's: a
@@ -357,13 +360,14 @@ export function tapNdiFrame(canvas: HTMLCanvasElement): void {
     if (!stageCtx) return;
     if (stage.width !== width || stage.height !== height) { stage.width = width; stage.height = height; }
     stageCtx.drawImage(canvas, 0, 0, width, height);
-    if (byPixels) { sendPixels(p, width, height, t); held(t); return; }
+    if (byPixels) { advanceDue(t); sendPixels(p, width, height, t); held(t); return; }
     const frame = new VideoFrame(stage, { timestamp: Math.round(t * 1000) });
     const native = frame.format && RGB8.has(frame.format) ? frame.format as Rgb8 : null;
     const format: Rgb8 = native ?? 'BGRA';
     const opts = native ? undefined : { format: 'BGRA' as VideoPixelFormat };
     let buf: ArrayBuffer;
     try { buf = new ArrayBuffer(frame.allocationSize(opts)); } catch { frame.close(); throw new Error('no RGB layout'); }
+    advanceDue(t);
     inFlight += 1;
     void frame.copyTo(buf, opts).then((layout) => {
       frame.close();

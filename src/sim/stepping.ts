@@ -18,6 +18,7 @@ import { BOIL_BUOY_PER_KG_M3, T_AMBIENT, waterDensity } from '../gpu/lampBoil';
 import { DISH_GAP_METRES } from '../lib/turntable';
 import { RhythmSheet, stampedVolume, kickRoom } from '../lib/sheet';
 import { KICK_HOLD } from '../lib/squish';
+import { stepsAsked } from '../lib/pinnedSteps';
 
 /**
  * The largest grid a pinned `?sim=` may ask for.
@@ -399,11 +400,7 @@ export function perSecond(p: GpuStepParams, dtSeconds: number): GpuStepParams {
  * found again on a machine that is not this one. `SIM_STEP` stays the rate
  * the show was written against, and the stretch is measured from it.
  */
-export const PINNED_STEP_RATE = (() => {
-  if (typeof window === 'undefined') return null;
-  const n = Number(new URLSearchParams(window.location.search).get('steps'));
-  return Number.isFinite(n) && n >= 5 && n <= 240 ? n : null;
-})();
+export const PINNED_STEP_RATE = typeof window === 'undefined' ? null : stepsAsked(window.location.search);
 
 // `?warp=N` (diagnostic) lifts the catch-up cap so a slow renderer can still
 // take many solver steps per frame: the sim never runs ahead of wall-clock,

@@ -369,3 +369,43 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (`46m` startup check, `46h` `renders` bar/Go fade, `46p-2`, `53-13-1c`, `53-13-2b` `eargc`/
   `screenrange`) and separate follow-ups (`46p-3`, `50c-7c-9`, `50c-7d-1` `#1385`, `53-13-2b`
   CDP sites, `46h-2b` after launch) stay tracked under their own ids.
+- ~~**50c-7d-4a. Found along the way: sound learn's clock view is an object a frame.**~~
+  Shipped 2026-12-12 with 50c-7d-5. The item named two objects a frame (the view's
+  literal and a fresh `fired` list); the `eargc` line written for it measured main's step
+  at 1,098 B a frame with a kick and a beat trigger learned, because the step also
+  filtered the bindings, made a set of their sources and walked it with iterators, made a
+  closure and a `{ t, level }` pair a frame and shifted a list V8 kept copying. The view is
+  made once in `makeTick`, the list, the triggers and their sources are kept by the step
+  (worked out again when the bindings array changes, as `patchesOf` was), its loops are
+  indexed and the levels a ring: 163 to 173 B a frame, the same 33 fires on the same
+  frames; `npm run learn` 31/31 and `npm run shape` 92/92 unchanged. Barred at 256.
+- ~~**50c-7d-5. The drain and the clear move to `src/engine/frame/drain.ts`.**~~
+  Shipped 2026-12-12. From `// ── Drain animation` to the end of the clear trigger,
+  34 lines, verbatim at four spaces less: the Drain press's start (macro camera reset,
+  bubbles cleared, the next palette picked), each layer's `drainStep(t)` over five sixths
+  of a second by the frame's sixtieths and every layer cleared at its end, and the Clear
+  press on the active layer. `makeDrain(refs)` (`DrainRefs`: nine of the steps' ref shapes
+  picked and the four counters) is made once per effect run beside the clocks; the frame
+  calls `drainFrame(currentSettings, sixtieths)`, which hands nothing back. The component
+  206,050 → 204,898 bytes. Every text check's patterns were counted against main and the
+  branch, on the component and on the loop's source: the loop's counts are unchanged except
+  where the new module's own names add matches (`panel`'s two trigger lines read the loop
+  and still match once).
+- ~~**50c-7d-4b. Found along the way: the clocks make about 1.8 KB a frame on their own.**~~
+  **Shipped** 2026-12-12 (`eargc` check line owed as 50c-7d-4d). `makeTick` calls
+  `clockIsFixed()`, not `fixedClock()`, so no `fixedClock()` copy ran; the 1.8 KB/frame
+  came from `Modulators.step` (~950–1,019 B/frame: `for..of` iterators on `LFO_BARS`,
+  `ONSET_NAMES`, `LFO_IDS`, `ENVELOPE_IDS` and string-keyed `Record` reads),
+  `HitSource.update` + `HarmonyEar` + `chroma` (~708 B/frame: `DRUMS` iterators,
+  `noteHeard` object, `Float64` boxing in `v`/`HarmonyEar`, `${hzPerBin}/${n}` string
+  keys in `chromaRange`/`ChromaEar`/`HarmonyEar`, `addBin` closure in
+  `chordChromaFromDb`), `tempoMultiplier` (~128 B/frame: `[lo, hi]` destructuring),
+  `Phrasing.step` (~112 B/frame: fresh `Phrase`), `MelodyWalk.update` (~96 B/frame: fresh
+  `[]` and `armed` / `beside`), `approachPace` (~56 B/frame: fresh `PaceSample` when
+  unchanged), `Cadence.hear` (~26–56 B/frame: `subarray().set().sort()`), and `tick.ts`
+  `for..of` iterators. Fixed across all ten modules (`Modulators` flat `Float64Array`/`Uint8Array`
+  and indexed loops, `HitSource`/`HarmonyEar` `Float64Array` stores and scalar cache keys,
+  module-level `addChordBin`, `EMPTY_DROPS`, reused `Phrase`, `approachPace` returning
+  `prev` when steady, insertion sort in `Cadence.hear`). Steady-state `makeTick` dropped
+  1,803.2 → 487.3 B/frame (render) and 1,917.9 → 591.7 B/frame (live), with 0 parity
+  diffs against `origin/main` across 20,720 test steps/frames.

@@ -119,10 +119,38 @@ try {
     const velOff = await diff(s.rbVelView, 'vel');
     const repeats = taken.length - new Set(taken).size;
 
+    // 38w-26: `readField(which, 'gpu')` reads the solver's own N² grid whole, where the
+    // plain read is the L² mirror's. The dye is the dye's format and the flow is half
+    // floats, so both of readTextureRgba's roads are read; the two grids must agree on
+    // the plate's mean, as a box filter's average keeps it. An optional field not on
+    // the plate (the species, before any is laid) answers zeros at N².
+    const mean = (f, c, abs) => { let a = 0; for (let i = c; i < f.length; i += 4) a += abs ? Math.abs(f[i]) : f[i]; return a / (f.length / 4); };
+    const means = (f, abs) => [0, 1, 2, 3].map((c) => mean(f, c, abs));
+    // Where the dye sits (its alpha's centroid, x and y, in plate units): a read flipped, turned or
+    // with its rows out of order keeps every mean but moves this. The pours are off the middle.
+    const centroid = (f) => { const n = Math.round(Math.sqrt(f.length / 4)); let w = 0, x = 0, y = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = f[(i + j * n) * 4 + 3]; w += a; x += a * (i + 0.5) / n; y += a * (j + 0.5) / n; } return [x / w, y / w]; };
+    // A push and a step first, so the flow has both signs in x and y (at rest it is zero there).
+    lab.vel(0.45, 0.55, 0.2, [3, -2, 0, 0]);
+    lab.flush();
+    await lab.step(1, p);
+    const gDye = await s.readField('dye', 'gpu'), lDye = await s.readField('dye');
+    const gVel = await s.readField('vel', 'gpu'), lVel = await s.readField('vel');
+    const gBlank = await s.readField('species', 'gpu');
+    const gpu = {
+      N: s.N, L: s.L, dyeLen: gDye.length, velLen: gVel.length, blankLen: gBlank.length,
+      blankMost: gBlank.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+      gDye: means(gDye), lDye: means(lDye), gVel: means(gVel, true), lVel: means(lVel, true),
+      gSigned: means(gVel), lSigned: means(lVel), gAt: centroid(gDye), lAt: centroid(lDye),
+      finite: gDye.every(Number.isFinite) && gVel.every(Number.isFinite),
+    };
+
     // Thick liquid's share: the new read against the way it was read, on the same plate.
     lab.addSpecies(0.5, 0.5, 0.3, 50, 'glycerine', false);
     await lab.step(2, p);
     const sp = await s.readField('species');
+    // The same field once laid, read whole: the blank's zeros above are the CPU's, so this is the GPU's.
+    const spG = await s.readField('species', 'gpu');
+    gpu.liveSp = { len: spG.length, g: mean(spG, 0), l: mean(sp, 0) };
     const L = Math.round(Math.sqrt(sp.length / 4));
     let sum = 0, cells = 0;
     for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
@@ -139,7 +167,7 @@ try {
     try {
       for (let k = 0; k < 3; k++) { shares.push(await s.speciesShare()); if (k === 0) madeFirst = made; }
     } finally { s.device.createBuffer = make; }
-    return { first, still, pour, clear, afterClear, stepping, beforePour, afterPour, dyeOff, velOff, repeats, taken: taken.length, was, shares, madeFirst, madeAfter: made - madeFirst };
+    return { gpu, first, still, pour, clear, afterClear, stepping, beforePour, afterPour, dyeOff, velOff, repeats, taken: taken.length, was, shares, madeFirst, madeAfter: made - madeFirst };
   }, { n: N, frames: FRAMES });
 
   console.log(`  ${N}² grid, thin gap; one readbackAsync a frame`);
@@ -157,6 +185,18 @@ try {
   check('no readback is taken twice', r.repeats === 0 && r.taken > 0, `${r.repeats} repeats in ${r.taken} taken`);
   check('settled, the mirror is the field read straight out', r.dyeOff === 0 && r.velOff === 0, `dye off by ${r.dyeOff}, flow by ${r.velOff}`);
   check('thick liquid\'s share is the share it was, to the bit', r.shares[0] > 0 && r.shares.every((v) => v === r.was), `${r.shares.join(', ')} against ${r.was}`);
+  {
+    const g = r.gpu, cells = g.N * g.N * 4;
+    // A channel the plate holds nothing in agrees trivially; the line needs one that holds something.
+    const agree = (a, b, tol) => a.every((v, c) => Math.abs(v - b[c]) <= tol * Math.max(Math.abs(b[c]), 1e-9) || (Math.abs(v) < 1e-9 && Math.abs(b[c]) < 1e-9)) && b.some((v) => Math.abs(v) > 1e-6);
+    check('38w-26: readField(which, \'gpu\') reads the solver\'s own grid whole (the dye and the half-float flow), and it agrees with the mirror\'s mean',
+      g.N !== g.L && g.dyeLen === cells && g.velLen === cells && g.finite && agree(g.gDye, g.lDye, 0.01) && agree(g.gVel, g.lVel, 0.02) && agree(g.gSigned, g.lSigned, 0.02)
+        && Math.hypot(g.gAt[0] - g.lAt[0], g.gAt[1] - g.lAt[1]) < 0.5 / g.N && Math.abs(g.gAt[0] - g.gAt[1]) > 2 / g.N,
+      `N ${g.N} against the mirror's L ${g.L}; ${g.dyeLen / 4} and ${g.velLen / 4} cells read (want ${cells / 4}); dye mean ${g.gDye.map((v) => v.toFixed(4)).join('/')} against ${g.lDye.map((v) => v.toFixed(4)).join('/')}, |flow| ${g.gVel.map((v) => v.toExponential(2)).join('/')} against ${g.lVel.map((v) => v.toExponential(2)).join('/')}, signed ${g.gSigned.map((v) => v.toExponential(2)).join('/')} against ${g.lSigned.map((v) => v.toExponential(2)).join('/')}; the dye at (${g.gAt.map((v) => v.toFixed(4))}) against (${g.lAt.map((v) => v.toFixed(4))})`);
+    check('38w-26: an optional field not on the plate reads zeros at the solver\'s grid, and once laid reads the field from the GPU, as the mirror does',
+      g.blankLen === cells && g.blankMost === 0 && g.liveSp.len === cells && g.liveSp.l > 1e-4 && Math.abs(g.liveSp.g / g.liveSp.l - 1) < 0.02,
+      `${g.blankLen / 4} cells (want ${cells / 4}), largest ${g.blankMost}; laid, glycerine's mean ${g.liveSp.g.toFixed(5)} against the mirror's ${g.liveSp.l.toFixed(5)}`);
+  }
   check('a share read after the first makes no buffer', r.madeAfter === 0, `${r.madeAfter} made`);
 
   /*

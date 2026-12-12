@@ -420,6 +420,7 @@ export function approachPace(prev: PaceSample, target: PaceSample, dt: number): 
   const step = DIM_RATE * Math.max(0, dt);
   const dim = prev.dim + clamp(target.dim - prev.dim, -step, step);
   const activity = prev.activity + (target.activity - prev.activity) * (1 - Math.exp(-Math.max(0, dt) / ACTIVITY_TAU));
+  if (dim === prev.dim && activity === prev.activity) return prev;
   return { activity, dim };
 }
 
