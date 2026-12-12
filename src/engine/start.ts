@@ -41,7 +41,7 @@ import type { Guards } from './guards';
 import type { GovernorFeed } from './governor';
 import { makeDraw } from './frame/draw';
 import { WebGPUStage } from '../gpu/stage';
-import { WebGPUFluid } from '../gpu/fluid';
+import { WebGPUFluid, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID } from '../gpu/fluid';
 import { frameGpuMs, framePasses, solverStepMs } from '../gpu/gpuTimes';
 import { GpuLag } from '../gpu/gpuLag';
 import { TAKE_OVER_KEYS, moveWay } from '../gpu/fluid/move';
@@ -371,7 +371,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       fastest face of any, and the capped steps of all. One object for the
       life of the renderer, refilled each frame.
     */
-    const carryNow: CarryReading = { speed: 0, capped: 0, clamped: 0, cap: 0 };
+    const carryNow: CarryReading = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, capGrid: CARRY_GRID };
     const carryOf = (fluids: readonly FluidSimulation[]): CarryReading | null => {
       let any = false;
       carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0;
@@ -382,7 +382,6 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         carryNow.speed = Math.max(carryNow.speed, h.speed);
         carryNow.capped += h.capped;
         carryNow.clamped += h.clamped;
-        carryNow.cap = h.cap;
       }
       return any ? carryNow : null;
     };

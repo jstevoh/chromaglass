@@ -93,12 +93,12 @@ const check = (name, ok, detail = '') => {
 mkdirSync('node_modules/.cache', { recursive: true });
 const out = 'node_modules/.cache/substeps-kernels.mjs';
 await build({
-  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight'; export { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } from './src/gpu/fluid/constants';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { KERNELS } from './src/gpu/wgsl/fluid'; export { THIN_FACE, PREBUILT_FACE } from './src/gpu/wgsl/fluid/shared'; export { SURFACE_KERNELS } from './src/gpu/wgsl/surfaceHeight'; export { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP, carrySubstepsAt } from './src/gpu/fluid/constants';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'warning',
 });
-const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP } = await import(pathToFileURL(out).href);
-// The cap and the clamp in cells a step, from the solver's own constants (PLAN 53-2).
-const BARS_CAP = CARRY_SUBSTEPS, CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
+const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_CLAMP, carrySubstepsAt } = await import(pathToFileURL(out).href);
+// The cap and the clamp in cells a step on this grid, from the solver's own constants (PLAN 53-2): 33 substeps up to 384², in proportion above (PLAN 47p-7c-2w-d).
+const BARS_CAP = carrySubstepsAt(N), CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
 // And the maze's sixths and their air's give, which run after carryCourant and read its faces too (PLAN 19ak-38d-2f).
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
   'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub', 'bodyAdvectThin', 'bodyAdvectThinAir', 'airGiveThin'];
@@ -156,7 +156,7 @@ const unclamped = PLANNED.filter((k) => {
   const at = typeof KERNELS[k] === 'string' ? [...KERNELS[k].matchAll(FACE_CLAMP)] : [];
   return !at.length || at.some((m) => Number(m[1]) !== CARRY_CLAMP || Number(m[2]) !== CARRY_CLAMP);
 });
-check(`every planned carry clamps a substep's face at CARRY_CLAMP (${CARRY_CLAMP}), the number carryPlan counts against`, !unclamped.length && /sub\[4\] \+= select\(0\.0, 1\.0, c > A\.b\.x \* A\.a\.y\);/.test(KERNELS.carryPlan ?? ''),
+check(`every planned carry clamps a substep's face at CARRY_CLAMP (${CARRY_CLAMP}), the number carryPlan counts against`, !unclamped.length && /sub\[4\] \+= select\(0\.0, 1\.0, c > A\.b\.x \* A\.b\.y\);/.test(KERNELS.carryPlan ?? ''),
   unclamped.length ? `${unclamped.join(', ')} clamp at another number: move CARRY_CLAMP with it` : 'carryPlan counts c > CARRY_CLAMP x the cap');
 
 // 2. The lab's plate.
@@ -205,12 +205,14 @@ try {
     lab.sheetPress(0.5, 0.5, 0.6, 1e-6); lab.sheetStep(); lab.flush();
     await lab.step(1, { ...over, advection: 40 * (over.advection ?? 1) }, true);
     const hard = await s.readCarry();
+    // The most substeps that step encoded (carryPairsFor, PLAN 47p-7c-2w-d): what its plan could take, at or under the grid's own.
+    const hardMost = s.substepsNow;
     // One more step hears the forced step's copy (its own lands only on the step after it).
     await new Promise((r) => setTimeout(r, 200));
     await lab.step(1, over, true);
     const heard = { ...s.carryHeard };
     const failed = names.filter((k) => lab.failed(k));
-    return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed, ran, heardRun, hard, heard, seconds: lab.stepSeconds };
+    return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed, ran, heardRun, hard, hardMost, heard, seconds: lab.stepSeconds };
   }, { N, STEPS, names: [...PLANNED, 'carryCourant', 'carryPlan', 'splitJoin'] });
   const sorted = [...r.ns].sort((a, b) => a - b);
   const median = sorted[sorted.length >> 1], max = sorted[sorted.length - 1];
@@ -241,7 +243,7 @@ try {
   else console.log(`  the colour moved ${r.moved.toPrecision(5)} a cell (no known answer at ${N}²)`);
   /*
     The cap's counts (PLAN 53-2): carryPlan adds one to `capped` for each
-    step whose fastest face asks more substeps than CARRY_SUBSTEPS and one to
+    step whose fastest face asks more substeps than the grid's cap and one to
     `clamped` for each that asks more than the flux step's clamp can carry
     in them; the governor steps the grid down on the first and a check fails
     on the second. On the measured plate (largest face about 4 cells a step)
@@ -258,8 +260,9 @@ try {
     'a press at 256² asks a third of the cap; any count here is the colour left behind its liquid');
   const hardUp = r.hard && r.ran ? [r.hard.capped - r.ran.capped, r.hard.clamped - r.ran.clamped] : [NaN, NaN];
   check(`a step past the cap counts once as capped and once as clamped: +${hardUp[0]}, +${hardUp[1]} at Courant ${r.hard?.courant.toFixed(1)} (cap ${CAP.toFixed(1)}, clamp ${CLAMPED.toFixed(2)})`,
-    hardUp[0] === 1 && hardUp[1] === 1 && r.hard.courant > CLAMPED && r.hard.n === BARS_CAP,
-    `n ${r.hard?.n} (the cap is ${BARS_CAP})`);
+    hardUp[0] === 1 && hardUp[1] === 1 && r.hard.courant > CLAMPED && r.hard.n === r.hardMost && r.hardMost >= 33 && r.hardMost <= BARS_CAP
+      && r.hard.short - (r.ran?.short ?? 0) === (r.hardMost < Math.ceil(r.hard.courant / CARRY_COURANT) ? 1 : 0),
+    `n ${r.hard?.n} of the ${r.hardMost} the step encoded (the grid's cap is ${BARS_CAP}); short +${r.hard && r.ran ? r.hard.short - r.ran.short : NaN}`);
   const want = r.hard ? r.hard.courant / (N * r.seconds) : NaN;
   const speedOk = !!r.hard && r.heard.capped === r.hard.capped && r.heard.clamped === r.hard.clamped && Math.abs(r.heard.speed / want - 1) < 1e-5;
   check(`the governor's readback heard the forced step: capped ${r.heard.capped}, clamped ${r.heard.clamped}, speed ${r.heard.speed.toFixed(3)} grids a second`, speedOk,

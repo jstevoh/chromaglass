@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, CARRY_SUBSTEPS, CARRY_PAIRS, REST_GAP, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
+import { AIR_CAPACITY, REST_GAP, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -214,7 +214,7 @@ export class FluidFields extends FluidCore {
     at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryFaces!, this.carrySub!]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, at.group);
-    pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * CARRY_PAIRS);
+    pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * this.substepPairs);
   }
 
   /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryPlan and carryClamped by it. */
@@ -735,10 +735,10 @@ export class FluidFields extends FluidCore {
       this.hsMobC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap rim ${lv.n}`, size: Math.max(16, cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST })));
       this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
-      this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * (CARRY_PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
+      this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * (this.substepPairs + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
-      this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * CARRY_SUBSTEPS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
+      this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * this.substepCap, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
     return this.hsPrev;
