@@ -5,7 +5,8 @@
  *   npm run toprung -- --looks classic,lava-lamp --seconds 90
  *   npm run toprung -- --looks all                   every built-in look
  *   npm run toprung -- --ways once                   only this build's way (no `?draws=every` control)
- *   npm run toprung -- --display window              the old 1440×900 page at one pixel
+ *   npm run toprung -- --display harness             the old 1440×900 page at one pixel
+ *   npm run toprung -- --shots                       and a screenshot at the screen's pixels at each run's end
  *
  * What was reported (the owner, 2026-12-12, on the 120 Hz MacBook Pro): the
  * plate keeps "switching to lower performance", and it "looks pixelated and
@@ -108,6 +109,8 @@ try {
         });
         const first = await read();
         for (let t = 0; t < SECONDS * 1000; t += 500) { await page.waitForTimeout(500); run.samples.push(await read()); }
+        // The picture as the screen shows it, at its own pixels: what the owner's eye judges.
+        if (has('shots')) { run.shot = path.join(OUT, `${look}-${way}.png`); await page.screenshot({ path: run.shot }).catch(e => run.problems.push(`shot: ${e.message.slice(0, 80)}`)); }
         const last = run.samples.at(-1) ?? first;
         const spanS = (last.t - first.t) / 1000;
         run.drawsPerS = spanS > 0 ? (last.drawn - first.drawn) / spanS : NaN;
