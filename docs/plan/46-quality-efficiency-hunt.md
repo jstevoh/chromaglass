@@ -41,13 +41,23 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 
 ## Items
 
-- **46-0c · samelook's "flow a tenth slower" control passes on Classic** (S; found 2026-12-11
-  landing #1430 on SwiftShader): the control fails a bar on Roy but not on Classic (5 steps
-  `0.11 %` of pixels past 2 against the `0.5 %` bar, 20 steps `0.05 %`, sixty `colour 0.01`), so
-  a cloud run is red whatever the PR changes (#1430's CI Measure shard was green: find whether
-  CI ran it). Not #1430's: every look drew byte for byte as its base. Either Classic's opening thin gap barely moves in 5-20 steps (find a
-  slowdown its step reads, as the old diffusion and viscosity controls were found to read
-  nothing) or the control asks only the looks it can move; the bars stay the owner's.
+- ~~**46-0c · samelook's "flow a tenth slower" control passes on Classic**~~ **shipped**
+  (S; found 2026-12-11 landing #1430 on SwiftShader). Classic's soft dye moves a tenth less
+  than the bars can see in 5-20 steps (0.11 and 0.20 % of pixels past 2 at five, 0.05 and 0.21 %
+  at twenty; the bar is 0.5 and 2 %), the same whether the advection, the stir's speed or dt is
+  the tenth, so no honest bar fails it, and the thin gap's current damping (0.99 to 0.9) moved
+  not one pixel on either look. Roy's dots are a threshold and read it (0.83-2.49 %). Now the
+  tenth-slower control is laid on Roy only, and a new control, the flow half as fast, is laid on
+  both (Classic 2.03-2.58 % at five and 2.05-2.09 % at twenty, Roy 2.20-4.04 %), so Classic
+  still has a slowdown the guard must catch. The bars did not move. CI only runs samelook on a
+  `same-look` or hunt-titled PR (otherwise "not asked"), which is why #1430's Measure shard was
+  green: the red was a local run. Open: **46-0c-b** Classic's own bars at twenty steps are
+  nearly as high as half-flow's reading (2.05 % against 2 %), so that row is marginal; the
+  five-step rows hold the control with four times the bar.
+  A known blind spot: a speed change that slows only Classic's flow by about a tenth passes
+  samelook, because Classic's picture does not show it in 5-20 steps. And the controls now
+  count only rows that were measured as catches (a row with no twin in the other run no longer
+  does), and the same-tree and rounding controls need rows to pass.
 - **46-2 · A named shortcut in the guard:** samelook steps each look with the step
   parameters that share a name with its settings, because the app's own mapping from a
   look's settings to a step lives inside `LiquidVisualizer.tsx` and the lab cannot call it.
