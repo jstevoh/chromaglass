@@ -582,7 +582,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       -37.7 on an oil edge (0.45 | 0.16), the solve -23.4. Not the capillary spread's bound:
       capSpreadFor's S (MσΔt, cells³ a step) goes 1.35 → 2.7 → 10.8 → 21.6 (256² and 512², 60
       and 30) and its widest needed spread, 3.0 cells at 21.6, is under CAP_REACH's 6.4. Open:
-      **2w-d-3e** (`V1`, physics) find what in a step at 512² grows past the step's doubling at
+      **2w-d-3f** (`V1`, physics; named 2w-d-3e here first, renumbered since #1544 took that id;
+      **SHIPPED**, its account below after 2w-d-3e: the water films' capillary pull spread at a
+      thread's width) find what in a step at 512² grows past the step's doubling at
       thirty a second and alternates: the semi-implicit tension's history (K', P' laid at the old
       step's Δt and spread, capFace's P = P' + G(2K − K' − P') assumes equal steps), the warm
       start's two pressures from the old Δt, or the drag c = 1/(1 + kΔt); then catch a big spike
@@ -612,7 +614,31 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the area +67%. **2w-d-3e** (`V1`, physics) why the volume carry packs a trough column past
       full at all: a full column takes no more oil, so the water's flux there and the gap's change
       disagree (the press's solve not met cell for cell at the rim, or the trough's squeeze); find
-      which and make the carry meet it, then the guard is only a guard again. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      which and make the carry meet it, then the guard is only a guard again. **2w-d-3f** (`V1`,
+      physics) **SHIPPED**: Classic's spikes on the MacBook Pro (428 and 579 cells a step on 512²,
+      in open film at rest gap, flipping sign, a few steps after the governor halved the rate;
+      the thread "Find the fast oil face on the MacBook Pro", PR #1541, named this as its open
+      item) were the oil's surface tension in the water films between drops. A film's pull is
+      laid as a thread's and spread among the threads' cells (19ak-31), at the thread's width,
+      but capPull slows only a thread's pull: a film's is whole. The thread's width answers the
+      slowed pull, the same at every grid and rate (0.9 cells on Classic); a whole pull's waves
+      move eight times as far a step on 512² as on 256² and twice as far at thirty a second, so
+      past the explicit step's limit each step threw the film's short waves back larger. Now a
+      film with a whole pull is its own kind (KIND_FILM in wgsl/fluid/capFace.ts): it joins the
+      threads' cells as before and gathers at its own pull's width, the body's. On 256² at
+      sixty the two widths are one number, so Film Hold's measurements stand there; a dish with
+      no films lays what it did. Lab (Classic at 512², fifteen steps at sixty then nine at
+      thirty, a kick every half second): Oil Tension 0 from the drop on took the flow away;
+      Film Hold 0 read 1.9 times sixty's; main 5.7 → 15.3 cells a step (2.7 times, capped 4 of
+      9); this 4.9 → 10.0 (2.1, the step's own doubling, none capped). `npm run filmrate` (new,
+      open shard; 0.3 s at each rate, each opened by a kick): 3.90 → 8.24 (2.12), its control
+      lab on main's one line 3.86 → 14.84 (3.84, two steps capped). Classic's dish at 384²
+      (classicdish seed 1): 133 of 133 cells either way, water drops held in them 18 → 16 of 18
+      (bar 75%): **2w-d-3f-c** (`V1`, physics) find why the wider spread lets two drops go,
+      and whether a film's pull wants THREAD_PULL's slowing as a thread's does (its edges are
+      as few cells apart). Owed: **2w-d-3f-b** (`V1`,
+      Mac) a plugged-in MacBook Pro `npm run toprung -- --looks classic` read past a 60 → 30
+      drop on 512², the fastest face under the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
