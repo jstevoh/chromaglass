@@ -1,49 +1,38 @@
-import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, forwardRef, useImperativeHandle } from 'react';
 import { makeEngineState } from '../engine/state';
 import { usePlateInbox } from './plateInbox';
 import { pageHost } from './plateHost';
 import { mountEngine } from '../engine/mount';
-import { BLOW_LEASH } from '../lib/blowAim';
-import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
-import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
-import { createNoise2D } from 'simplex-noise';
+import { makePlate } from '../engine/plate';
+import { c01 } from '../engine/gesture';
 import { AudioData } from '../hooks/useAudioAnalyzer';
 import { VisualizerSettings, LiquidType } from '../types';
-import { dyeRoomOf, lookTarget as dyeLookTarget, sparseDark as isSparseDark } from '../lib/dyeTarget';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LIQUIDS_BY_ID, WORKING_DYES, dyesOnPlate, LAYS_BACK } from '../presetPlate';
-import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
-import { phasePour } from '../lib/phasePour';
-import { PALETTE_RGB, hexToRgb, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
+import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, LIQUIDS_BY_ID, WORKING_DYES, LAYS_BACK } from '../presetPlate';
+import { plateAreas, type PlateArea } from '../lib/plateAreas';
+import { PALETTE_RGB, pickHarmony, harmonyColor } from '../constants';
 import { type GpuFailure } from '../gpu/device';
 import type { TempoSource } from '../lib/tempo';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
-import { SpinHand } from '../lib/turntable';
-import { rackDeck, rackStage, stageClocks } from '../lib/stageClocks';
+import { rackDeck, rackStage } from '../lib/stageClocks';
 import { type EngineStatus } from '../lib/platform';
 import { type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
-import { AreaHands, musicDyeIn, type AreaSink, type LayOptions } from '../lib/areaCords';
 import { type SoundBinding } from '../lib/midi';
-import { melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
-import { type VoiceTool } from '../lib/noteVoices';
+import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
-import { makeRng, restartStreams, showSeed, type Rng } from '../lib/rng';
 import { clockIsFixed, showNow } from '../lib/showClock';
 import { adoptIntro, introOut } from '../lib/intro';
 import { queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
 import { macroAmountOf, GRID_SIZE, GRID_SCALE } from '../sim/constants';
-import { dropBottle } from '../sim/dropSplash';
-import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter';
-import { keepFullState } from '../sim/keepFull';
-import { LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, recordRemoteHold, type HandTool } from '../sim/tools';
-import { layRing } from '../sim/ringsLay';
+import { doseLiquid, type HandTool } from '../sim/tools';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
-import { type LookPhase, type VisualizerRender } from '../sim/frameTypes';
+import { type VisualizerRender } from '../sim/frameTypes';
 import { buildPlateSnapshot, applyPlateSnapshot, type PlateSnapshotData } from '../sim/plateSnapshot';
 import type { PlateSnapshot } from './visualizerHandle';
-import { recolourHandoff, type Handoff } from './paletteRecolour';
+import { recolourHandoff } from '../engine/paletteRecolour';
 
 interface LiquidVisualizerProps {
   /** The sound as a prop; the app's own plates are handed null (46f). */
@@ -219,12 +208,10 @@ interface LiquidVisualizerProps {
   output?: OutputConfig;
 }
 
-import type { LiquidVisualizerHandle, PlateGesture } from './visualizerHandle';
+import type { LiquidVisualizerHandle } from './visualizerHandle';
 import { rgbToHex } from './layerSwatch';
 import { NeedsWebGpu } from './NeedsWebGpu';
 
-/** Held to 0..1 (a score of the frame loop's dials). */
-const c01 = (v: number) => Math.max(0, Math.min(1, v));
 export type { LiquidVisualizerHandle };
 
 
@@ -277,7 +264,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef, drawnRectRef, plateAtRef,
     wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
     magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
-    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
+    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
   } = state;
   /*
     The engine's inputs that were props (PLAN 50d-5b): made by the engine from
@@ -296,186 +283,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     lastSeedCount, lastClearTrigger, lastDrainTrigger, flickSpin,
   } = inbox;
   /*
-    The noise a look is laid with and the CPU turbulence stirs by.
-
-    `createNoise2D()` with no argument builds its permutation table from
-    `Math.random`, so the "timbre-shifter" wash and every noise-driven stir
-    was a different field on every page load, and no seed could reach it.
-    Now the table is made from the show's seed — a generator of its own
-    (`makeRng`), not a stream, because the field is a function of the seed
-    alone and laying a look should not rebuild it — and made again when the
-    seed changes (`setShowSeed`), behind the same function, so everything
-    that was handed `noise2D` keeps the one it was handed.
+    The plate's own helpers (PLAN 50d-5d): the palette walk, the gestures, the
+    lays and the film's read-back, made once beside the stages that call them
+    (`engine/palette.ts`, `engine/gesture.ts`, `engine/lay.ts`, `engine/plate.ts`)
+    from the state and the inbox, as a worker or the Mac helper will make them.
+    They were closures this component made again on every render; what is
+    named here is what its handle and its effects still call.
   */
-  const noise2D = useMemo(() => {
-    let keyedOn = -1;
-    let field: (x: number, y: number) => number = () => 0;
-    return (x: number, y: number): number => {
-      if (keyedOn !== showSeed()) { keyedOn = showSeed(); field = createNoise2D(makeRng(keyedOn, 'plate.noise').float); }
-      return field(x, y);
-    };
-  }, []);
-  /** The palette plate `layer` pours from. A palette the user pinned wins on every plate. */
-  const harmonyOf = (layer: number): number[] => {
-    const own = layer >= 1 ? backDyesRef.current : null;
-    return own ? (harmonyLockRef.current ?? own.harmony) : harmonyRef.current;
-  };
-  const stylesOf = (layer: number): string[] => (layer >= 1 && backDyesRef.current ? backDyesRef.current.styles : injectStyleRef.current);
-  const liquidsOf = (layer: number): string[] => (layer >= 1 && backDyesRef.current ? backDyesRef.current.liquids : plateLiquidsRef.current);
-  /** A layer's areas of the dish: a back plate with a look of its own takes that look's. */
-  const areasOf = (layer: number): PlateArea[] | null => (layer >= 1 && backDyesRef.current ? plateAreas(backDyesRef.current.id) : areasRef.current);
-  /**
-   * An area's dye (areaDye): from a palette lock if there is one, else from the
-   * look's whole set, turned on by the journey's and the sequencer's steps.
-   * Not from the working harmony, which a hue journey narrows by one dye, so
-   * two of three areas would share a colour.
-   */
-  const areaDyeOf = (layer: number, a: PlateArea, shift = 0, k = 0): number => {
-    const own = layer >= 1 ? backDyesRef.current : null;
-    const lock = harmonyLockRef.current;
-    if (own) return areaDye(a, lock ?? own.contract ?? own.harmony, shift, k);
-    const lead = lock ? 0 : paletteWindowRef.current.lead + journeyRef.current.lead;
-    return areaDye(a, lock ?? presetContractRef.current ?? harmonyRef.current, lead + shift, k);
-  };
-  /*
-    The bottle an area's Bottle cord holds it to (PLAN 25h, AreaHands.picked),
-    on the plate the area cords work, or null: then the music's hands and the
-    automation's pours there draw on the family as they did. Read here so a
-    Bottle cord changes what is laid in its area whatever lays it, not only
-    its own area's pours (which have it from AreaHands.bottle).
-  */
-  const heldBottle = (layer: number, a: PlateArea): number | null => {
-    if (layer !== activeLayerRef.current) return null;
-    const i = areasOf(layer)?.indexOf(a) ?? -1;
-    return i < 0 ? null : areaHandsRef.current.picked(i, a);
-  };
-  const areaColor = (layer: number, a: PlateArea) => PALETTE_RGB[areaDyeOf(layer, a, 0, heldBottle(layer, a) ?? 0)];
-  /**
-   * The music's colour in an area: the Color route's cycle (colFor's), run
-   * between the area's own dye and the next one, as its laid pool has them.
-   * So the route still moves the colour on an area look, and a kick's ring
-   * still shows as a colour against its pool, without the area taking on the
-   * whole palette and becoming every other area.
-   */
-  /*
-    Within the area's own family (PLAN 25h). An area with none set has the
-    family its dye and the next, which is the pair this cycled before.
-  */
-  const areaCycle = (layer: number, a: PlateArea, t: number) => {
-    const held = heldBottle(layer, a);
-    if (held !== null) return PALETTE_RGB[areaDyeOf(layer, a, 0, held)];
-    return harmonyCycle(areaFamily(a).map((_, k) => areaDyeOf(layer, a, 0, k)), t);
-  };
-  /** An area look's liquids, poured into its areas: `per` doses each, where it lays its pools. */
-  const layAreaLiquids = (fluid: FluidSimulation, layer: number, areas: readonly PlateArea[], per: number) => {
-    for (const a of areas) for (let i = 0; i < per; i++) {
-      const p = pointInArea(a, GRID_SIZE, DICE.lay, 0.8);
-      doseArea(fluid, layer, a, p.x, p.y, 1.2);
-    }
-  };
-  /** One of a hand-off's palette pours on an area look: into an area, in its dye, with its liquid. */
-  const pourIntoArea = (fluid: FluidSimulation, layer: number, areas: readonly PlateArea[], styles: string[]) => {
-    const area = pickArea(areas, DICE.lay);
-    const at = pointInArea(area, GRID_SIZE, DICE.lay, 0.7);
-    const rx = Math.floor(at.x), ry = Math.floor(at.y);
-    const color = areaColor(layer, area);
-    fluid.autoInject(DICE.lay.pick(styles) ?? 'drop', rx, ry, 8.0, color.r, color.g, color.b, 0.5, false, musicDyeIn(area));
-    fluid.addTemp(rx, ry, 1.2);
-    doseArea(fluid, layer, area, rx, ry, 0.8);
-  };
-  /**
-   * One note of the melody, let go as a drop (lib/melodyWalk.ts, PLAN
-   * 24.3-place): a real dropper drop of the look's dye at the place its pitch
-   * names, with a dose of the look's liquid (or the line's own, Oil and Water's
-   * oil) where it lands, so neighbours merge or hold apart as the liquids do.
-   * `gain` is Melody Walk; a harder note is a bigger drop. The dye is held
-   * under the look's fill as every music pour is (`room`, the regulator of
-   * PLAN 28d-A); the liquid has its own headroom (pourLiquid).
-   */
-  const layMelodyDrop = (fluid: FluidSimulation, layer: number, d: MelodyDrop, line: MelodyLine, gain: number, room: number, liquid?: string, tool?: VoiceTool) => {
-    const x = Math.max(1, Math.min(GRID_SIZE - 2, Math.round(d.x * GRID_SIZE)));
-    const y = Math.max(1, Math.min(GRID_SIZE - 2, Math.round(d.y * GRID_SIZE)));
-    const vol = gain * (0.3 + 0.7 * d.strength * d.strength);
-    // The pitch walks the line's dyes, low to high; a line with none walks the look's working set.
-    const dyes = line.dyes && line.dyes.length > 0 ? line.dyes : harmonyOf(layer);
-    const c = harmonyCycle(dyes, d.along * (dyes.length - 1));
-    if (room > 0.001) {
-      if (!tool || tool === 'dropper') fluid.autoInject('drop', x, y, 4.5 * vol * room, c.r, c.g, c.b, 0.5);
-      else fluid.autoInject(tool, x, y, 4.5 * vol * room, c.r, c.g, c.b, 0.5);
-    }
-    fluid.addTemp(x, y, 0.5 * vol);
-    if (liquid) pourLiquid(fluid, liquid, x, y, vol);
-    else if (line.liquid) pourLiquid(fluid, line.liquid, x, y, vol);
-    else doseLiquid(fluid, liquidsOf(layer), x, y, vol);
-  };
-  /** Pour into an area: its own liquid while the bottles are the look's, else one of the bottles picked. */
-  const doseArea = (fluid: FluidSimulation, layer: number, a: PlateArea, x: number, y: number, strength: number) => {
-    if (areaBottlesRef.current || (layer >= 1 && backDyesRef.current)) pourLiquid(fluid, a.liquid, x, y, strength);
-    else doseLiquid(fluid, liquidsOf(layer), x, y, strength);
-  };
-  // Keep Full's hand (PLAN 18a-22, sim/keepFull.ts): built once, as everything it reads is a ref.
-  const keepFullRef = useRef(keepFullState({ areasOf, areaColor, harmonyOf, liquidsOf }));
-  /**
-   * The working harmony for the current contract: the sequencer's window if
-   * it set one, else the hue journey's window (one dye short of the contract,
-   * so the walk is visible, and at most WORKING_DYES), else the whole set.
-   */
-  const harmonyFromContract = (contract: number[], journeyOn: boolean): number[] => {
-    const pw = paletteWindowRef.current;
-    const lead = pw.lead + journeyRef.current.lead;
-    if (pw.size !== null) return windowOf(contract, pw.size, lead);
-    if (journeyOn && contract.length >= 3) return windowOf(contract, dyesOnPlate(contract.length, true), lead);
-    return contract.length <= WORKING_DYES ? windowOf(contract, null, lead) : harmonyWithin(contract);
-  };
-  /** A slug's scatter, drawn from the plate's music stream as the kick's bloom was. */
-  const musicDice = useCallback(() => DICE.music.float(), []);
-  /** The hands' lay options, refilled each step (no object a frame). */
-  const layOptsRef = useRef<LayOptions>({ dice: musicDice, plate: null });
-  /*
-    A plate's sink for the music's cords (PLAN 38v-1): the area cords' own
-    (sim/tools.ts areaSink) with a dropper and a dose. A dropper's drop is laid
-    as every colour drop is (FluidSimulation.autoInject), in the look's own
-    pour style while it pours and as a drop when a hit lets one go; on the
-    sparse dark looks a held pour lays drops, not a spray's mist (28d-A, as the
-    music's stream always did), and on a clear carrier's phase layer
-    (Ferro Maze) it lays no dye at all. A slug's dose pours the bottle's own
-    liquid: the area's, or one of the look's bench on the whole plate.
-  */
-  const musicSink = (af: FluidSimulation, base: AreaSink): AreaSink => ({
-    ...base,
-    drop: (x, y, amount, c, slug) => {
-      const st = settingsRef.current;
-      if (af.seedMean === 0 && (st.phaseAmount ?? 0) > 0.002) return;
-      const layer = activeLayerRef.current;
-      let style = slug ? 'drop' : (DICE.music.pick(stylesOf(layer)) ?? 'drop');
-      if (!slug && (style === 'spray' || style === 'splatter')
-        && isSparseDark(st.lampGround, dyeLookTarget(af.seedMean, st.dyeBudget ?? 0.85, af.seedBudget))) style = 'drop';
-      af.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5));
-      if (slug) musicDropsRef.current.push({ x, y });
-    },
-    dose: (x, y, strength, area) => {
-      const layer = activeLayerRef.current;
-      if (area) doseArea(af, layer, area, x, y, strength);
-      else doseLiquid(af, liquidsOf(layer), x, y, strength);
-    },
-  });
+  const plate = useState(() => makePlate(state, inbox))[0];
+  const { noise2D, harmonyOf, harmonyFromContract, floodPour, performGestureBanked, layPlateRef, clocks } = plate;
   if (!patchRef.current) patchRef.current = new PatchBay(settings);
-  const [clocks] = useState(stageClocks);
-
-  /** The frame drawn at the grid's size and read back, for a solver with no pass of its own; null when it cannot be read (another origin's video). */
-  const readVideoFrame = (v: CanvasImageSource, S: number): Uint8ClampedArray | null => {
-    if (!videoFlowCtxRef.current) {
-      const c = document.createElement('canvas');
-      c.width = S; c.height = S;
-      videoFlowCtxRef.current = c.getContext('2d', { willReadFrequently: true });
-    }
-    const ctx = videoFlowCtxRef.current;
-    if (!ctx) return null;
-    try {
-      ctx.drawImage(v, 0, 0, S, S);
-      return ctx.getImageData(0, 0, S, S).data;
-    } catch { return null; }
-  };
 
   const filmVideo = () => {
     const f = filmRef.current;
@@ -522,7 +339,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
       pour: videoPourRef.current, film: filmRef.current.video, filmKind: filmRef.current.kind, pourReads: videoPourReadsRef.current,
     });
   }, []);
-  const spinHandOf = (layer: number): SpinHand => (spinHandsRef.current[layer] ??= new SpinHand());
 
   /** Why there is no GPU to draw with, for the "needs WebGPU" screen. */
   const [gpuFailure, setGpuFailure] = useState<GpuFailure | null>(null);
@@ -533,8 +349,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   useEffect(() => { if (gpuFailure) introOut('failure'); }, [gpuFailure]);
   const [glLost, setGlLost] = useState(false);
   const [glEpoch, setGlEpoch] = useState(0);
-  /** A look handing over to the next, or a recolour (paletteRecolour.ts says why). */
-  const handoffRef = useRef<Handoff | null>(null);
 
   // Refs for reactive data (avoids useEffect thrashing).
   const audioDataRef = useRef(audioData);
@@ -550,13 +364,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   */
   const liveHeard = () => (hearRef.current ? hearRef.current() : audioDataPropRef.current);
   /**
-   * The live frames, and how many of them heard a reading the frame before
-   * had not, for `npm run renders`: with the ear reading once a frame, nearly
-   * every frame should. A plate stepping on ten readings a second (the ear's
-   * React state) would hear a new one on about one frame in six.
-   */
-  const hearingRef = useRef({ frames: 0, fresh: 0, ownFrame: 0, last: null as AudioData | null });
-  /**
    * For `npm run renders`: live frames, how many drew a fader's move React had
    * not rendered yet, and what the last one drew (PLAN.md §14f). `drawn` is
    * the object itself, not a copy, so keeping it costs nothing: the check
@@ -570,344 +377,11 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   onAimRef.current = onAim;
   const onPinchZoomRef = useRef(onPinchZoom);
   onPinchZoomRef.current = onPinchZoom;
-  /**
-   * A flood: a wide, soft pour across a good share of the lead plate in one of
-   * the working dyes, pushing the plate out of the way as it lands. `gust`
-   * (0..1) is its size and force.
-   *
-   * Written once for two callers. It was the peak of an evolve gust (off now,
-   * `EVOLVE_FLOODS`), and it is the moment a paced scene opens most swells
-   * with (`lib/scenePacing.ts`), which is where a pour this big belongs: once
-   * or twice a scene, with the light coming up on it, rather than whenever a
-   * gust peaked.
-   */
-  const floodPour = (gust: number, energy: number, bubbles: number, dice: Rng, colourDice?: Rng) => {
-    const af = fluidsRef.current[0];
-    if (!af) return;
-    // Evolve's flood leaves the colour to the palette's stream, as it always
-    // did; a paced pour hands its own, so it cannot move the draws the
-    // automation's palette picks read.
-    const color = harmonyColor(harmonyRef.current, colourDice);
-    const cx = GRID_SIZE * (0.25 + dice.float() * 0.5);
-    const cy = GRID_SIZE * (0.25 + dice.float() * 0.5);
-    // A third of the plate across, falling off to nothing, so it
-    // is a pour arriving rather than a rectangle being filled.
-    const R = GRID_SIZE * (0.18 + 0.16 * gust);
-    const strength = (28 + energy * 40) * (0.5 + gust);
-    for (let j = Math.max(1, Math.floor(cy - R)); j < Math.min(GRID_SIZE - 1, cy + R); j++) {
-      for (let i = Math.max(1, Math.floor(cx - R)); i < Math.min(GRID_SIZE - 1, cx + R); i++) {
-        const d = Math.hypot(i - cx, j - cy) / R;
-        if (d >= 1) continue;
-        const fall = (1 - d) * (1 - d);
-        af.addDensity(i, j, strength * fall * 0.06, color.r, color.g, color.b);
-      }
-    }
-    // And it lands: a pour pushes the plate out of the way.
-    af.blowAir(Math.floor(cx), Math.floor(cy), Math.floor(R * 0.45), 0.22 + energy * 0.25, true);
-    // A pocket the pour lands on is taken into it (PLAN 38b); the rest move
-    // only as far as the blow above moves the liquid round them.
-    if (bubbles > 0) bubblesRef.current.engulf(Math.floor(cx), Math.floor(cy), R * 0.6);
-  };
   /** The desk's preview hole, for the handlers that run outside the render. */
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const [staged, setStaged] = useState(false);
 
-  /**
-   * A gesture from any hand, applied to the plate.
-   *
-   * The mouse, the pen, the phone pad, the gamepad, OSC, a replayed
-   * performance and — since the room camera — a person standing in front of
-   * the lens all arrive here. Keeping it one function is what lets a new kind
-   * of hand be added without teaching it about bubbles, beads or the squeeze
-   * film all over again.
-   */
-  const performGesture = (g: PlateGesture) => {
-    // The magnet moves no fluid itself: it is held where the gesture is, and
-    // the next solver step pulls the ferrofluid toward it. Ahead of the drain
-    // gate, since holding it over an emptying plate is harmless.
-    switch (g.tool) {
-      case 'magnet':
-        magnetHandRef.current = { x: c01(g.x), y: c01(g.y), at: showNow() };
-        return;
-      /*
-        A hand on the dish from anywhere but this screen's pointer: the
-        remote's pad, a pen, OSC. Its point is the plate as the audience sees
-        it (normalised, y up), so its angle round the middle is the hand's
-        own. It moves no liquid: the dish turns under it (the frame's
-        flywheel reads the hand), and a hand not heard from for a quarter of
-        a second has let go (forgetQuiet there), since a pad's lift is not
-        sent. Ahead of the drain gate, as the magnet is: a dish can be
-        turned while it empties.
-      */
-      case 'spin': {
-        const layer = Math.max(0, Math.floor(g.layer ?? activeLayerRef.current));
-        // Each finger its own hand: two on one pad, or two remotes on one
-        // plate, sharing one would read the jump between them as a whirl.
-        const id = `gesture:${Number.isFinite(g.id) ? g.id : 0}`;
-        if (Number.isFinite(g.x) && Number.isFinite(g.y)) spinHandOf(layer).move(id, g.x - 0.5, g.y - 0.5, showNow());
-        return;
-      }
-    }
-    const layer = g.layer ?? activeLayerRef.current;
-    const af = fluidsRef.current[layer];
-    if (!af || drainFrameRef.current > 0) return;
-    recordRemoteHold(remoteHoldsRef.current, layer, g.id, g.x, g.y);
-    const S = GRID_SIZE;
-    const kToolRaw = toolAmountRef.current;
-    // A MIDI pad brings its own tool's size and its own liquid (PlateGesture).
-    const kTool = g.gain ?? kToolRaw * kToolRaw;
-    const liqH = g.liquid ?? selectedLiquidRef.current;
-    const kSoftTool = Math.sqrt(kTool);
-    // Liquid laid on a pocket takes it (PLAN 38b). Nothing else here touches
-    // the bubbles or the beads: they move because the hand moves the liquid
-    // they sit in (PLAN 15g-17), through the forcing each tool does below.
-    if (layer === 0 && (settingsRef.current.bubbles ?? 0) > 0 && LAYING_TOOLS.has(g.tool)) {
-      bubblesRef.current.engulf(g.x * GRID_SIZE, g.y * GRID_SIZE, 3 * kSoftTool * GRID_SCALE);
-    }
-    const x = Math.max(1, Math.min(S - 2, Math.round(g.x * S)));
-    const y = Math.max(1, Math.min(S - 2, Math.round(g.y * S)));
-    /*
-      A colour the gesture carries is the colour that was laid, the bottle's
-      own through its dye (laidColour, lib/liquidColour.ts: a take records
-      it, the phone's and the remote's Drop send it), so it lands as it
-      comes; `clear` is a clear liquid that laid none. With neither it is
-      the harmony's.
-    */
-    const poured = { dose: g.clear ? 0 : 1 };
-    const rgb = g.color ? hexToRgb(g.color) : harmonyColor(harmonyOf(layer));
-    const dyeOf = (liq: LiquidType | undefined) => bottleDye(liq) * poured.dose;
-    // 0.5 is the mouse; a pen pressed hard or a trigger pulled all the way is 1.
-    // And the amount set for this tool, on top of how hard this hand pressed.
-    const amt = Math.max(0.05, Math.min(1, g.amount ?? 0.5)) * 2 * kTool;
-    if (LAYING_TOOLS.has(g.tool) && (liqH?.behaviour?.magnetic ?? 0) > 0) handPoursFerro(af);
-
-    switch (g.tool) {
-      case 'rings': layRing(af, x, y, g.dx ?? 0, g.dy ?? 0, kTool, rgb, dyeOf(liqH)); break;
-      case 'blow':
-        // The wind is the mouse's: air on the film on a thin gap, held
-        // between this hand's messages (blowWind, PLAN.md 15g-5), and the
-        // carries off one. A puff with no direction keeps the carries (15g-2).
-        if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
-          clearRemoteBlow(remoteHandsRef.current, layer, g.id);
-          af.blowWind(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy, true);
-          af.blowPhase(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy);
-        } else {
-          holdRemoteBlow(remoteHandsRef.current, layer, g.id, x, y, amt, BLOW_LEASH * GRID_SCALE);
-          af.blowWind(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
-          af.blowPhase(x, y, remoteBlowRadius(amt, false), BLOW_STRENGTH * amt, 0, 0);
-        }
-        // It lays no bubbles, as the mouse's wind lays none (lib/breath.ts).
-        break;
-      case 'drop': {
-        const liq = liqH;
-        dropBottle(af, x, y, 5 * amt * bottleDye(liq), rgb.r, rgb.g, rgb.b, poured.dose, liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), amt);
-        af.addTemp(x, y, 0.6 * amt);
-        break;
-      }
-      case 'streak': {
-        const dx = g.dx ?? 1, dy = g.dy ?? 0;
-        const liq = liqH;
-        layStreak(af, x, y, dx, dy, 8 * GRID_SCALE, 0.6 * kTool, dyeOf(liq), rgb.r, rgb.g, rgb.b, true, liq?.behaviour, 2 * GRID_SCALE, kTool, kTool);
-        break;
-      }
-      case 'press': {
-        // Pressed harder, the film thins over a wider palm.
-        const a = 0.002 + 0.004 * amt;
-        const fg = settingsRef.current.fingering ?? 0;
-        af.applySquish(x, y, 20 + 12 * amt, a, fg, true);
-        af.applySquish(x, y, 12 + 6 * amt, a, fg);
-        af.applySquish(x, y, 6, a, fg);
-        af.squeezeOut(x, y, (20 + 12 * amt) * GRID_SCALE, a);
-        break;
-      }
-      case 'finger': {
-        // Remote finger at mouse strength, smoothed across steps between messages (lib/remoteHands.ts).
-        if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
-          holdRemoteFinger(remoteHandsRef.current, af, layer, g.id, x, y, S, g.dx, g.dy, amt, af.dtSeconds);
-        }
-        break;
-      }
-      /*
-        The laying tools from any other hand lay the bottle as the mouse's
-        do (layBottle): a replayed take records the tool the hand held
-        ('dropper', 'pour', ...), not 'drop', and every one of these fell
-        through to colour alone, so a take played back with Oil or
-        Ferrofluid in the bottle laid dye where the take had laid liquid.
-        The bottle is the one picked now, which is what 'drop' has always
-        read too: a take does not record which bottle it poured. So its dye
-        follows the bottle as well (bottleDye): a take recorded with Water
-        and played back with Ferrofluid picked lays the ferrofluid's whisper
-        of dye, not the take's colour at full.
-      */
-      case 'spray': {
-        const liq = liqH;
-        laySpray(af, x, y, 10 * GRID_SCALE, 5 * kTool * 0.2, dyeOf(liq), rgb.r, rgb.g, rgb.b, 12, () => DICE.hands.float(), true, liq?.behaviour, 6 * GRID_SCALE, kTool * 0.5, kTool);
-        break;
-      }
-      case 'splatter': {
-        const liq = liqH;
-        laySplatter(af, x, y, Math.max(2, Math.round(5 * kTool)), 2, 11, 4 * kTool * 0.25, dyeOf(liq), rgb.r, rgb.g, rgb.b, () => DICE.hands.float(), true, liq?.behaviour, 3 * GRID_SCALE, kTool, kTool);
-        break;
-      }
-      case 'pour': {
-        const liq = liqH;
-        layPour(af, x, y, liq?.injectRadius, liq?.injectAmount, dyeOf(liq) / 0.8, rgb.r, rgb.g, rgb.b, 0, liq?.behaviour, kTool, settingsRef.current.dropHeight ?? 0, g.dx ?? 0, g.dy ?? 0, undefined, false, true);
-        break;
-      }
-      default: { // dropper
-        const liq = liqH;
-        dropBottle(af, x, y, 4 * kTool * bottleDye(liq), rgb.r, rgb.g, rgb.b, poured.dose, liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), kTool, af.dtSeconds);
-      }
-    }
-  };
-  /**
-   * `performGesture` with the dye it laid banked for the regulator
-   * (`FluidSimulation.bankHand`): the remote's pad, OSC, a replayed
-   * performance and the room camera pour as a hand does. A separate function
-   * so `npm run panel` still reads `performGesture`'s own switch for the tools
-   * the engine acts on.
-   */
-  const performGestureBanked = (g: Parameters<typeof performGesture>[0]) => {
-    for (const f of fluidsRef.current) f?.markHand();
-    performGesture(g);
-    for (const f of fluidsRef.current) f?.bankHand();
-  };
-
-  const layPlate = (presetId: string, layBack = false, phase?: LookPhase) => {
-    /*
-      The plate's dice start again, from (seed, stream, this look), before
-      anything below draws, so the numbers this look is laid with do not
-      depend on how many were drawn before it. That is the dice, not the
-      whole glass: the bead carpet survives a look change (only the beads
-      dial at 0 clears it) and the phrasing, modulators and closeup camera
-      keep their state, as they did before seeding. What it does buy: a
-      render from a cue in the middle of a set, or the gallery shooting
-      presets in any order, draws the same numbers for the same look. Why
-      this and not one sequence running all night: lib/rng.ts, "Restarting,
-      rather than continuing". Only `plate.` streams: Lucky and
-      the wander are a person's and the set's, not the look's.
-    */
-    restartStreams(`look:${presetId}`, 'plate.');
-    laidPresetRef.current = presetId;
-    /*
-      A back plate with a look of its own (§16a) is not the front's to lay: a
-      cut on the front (the preset strip, a MIDI preset step, a user look)
-      leaves it, its angle and its spin exactly as they were, as a Go on the
-      front does. Only a plate that has to be laid again whatever it held
-      (the device lost with nothing carried across, `layBack`) lays it too,
-      from its own look.
-    */
-    const keepBack = !!backDyesRef.current && !layBack;
-    const laid = keepBack ? fluidsRef.current.slice(0, 1) : fluidsRef.current;
-    for (const fluid of laid) fluid.clearAll();
-    bubblesRef.current.clear();
-    fluidsRef.current[0]?.gpu?.clearChemistry?.();
-    rotationAnglesRef.current = rotationAnglesRef.current.map((a, i) => (i < laid.length ? layAngle(presetId, DICE.lay.angle()) : a));
-    spinVelRef.current = spinVelRef.current.map((v, i) => (i < laid.length ? 0 : v));
-    // The turntable likewise: a kept back plate keeps its dish turning.
-    dishSpinRef.current = dishSpinRef.current.map((v, i) => (i < laid.length ? 0 : v));
-    liquidSpinRef.current = liquidSpinRef.current.map((v, i) => (i < laid.length ? 0 : v));
-    autoSpinRef.current.forEach((a, i) => { if (i < laid.length) a?.release(); });
-    presetContractRef.current = PRESET_CONTRACTS[presetId] ?? null;
-    journeyRef.current = { lead: 0, lastAt: -1 };
-    const fluid = fluidsRef.current[0];
-    if (fluid) {
-      // In the pinned palette's dyes when there is one (43d-6, FluidSimulation.seedPreset).
-      const seeded = fluid.seedPreset(presetId, noise2D, harmonyLockRef.current);
-      const contract = presetContractRef.current;
-      harmonyRef.current = harmonyLockRef.current ?? (contract && paletteWindowRef.current.size !== null ? harmonyFromContract(contract, false) : seeded);
-    }
-    /*
-      The second phase, laid with the dye rather than waited for (H7).
-
-      A few domains rather than one: the shapes this is for — labyrinths,
-      chains, a lattice — need more than one body to be shapes at all, and a
-      single blob under a magnet is just a blob. How many, and how big, comes
-      from `phaseScale`: beads at one end, hands at the other.
-    */
-    {
-      /*
-        A look that says nothing about ferrofluid leaves it alone. This
-        cleared the field and then poured, so laying any look (every shipped
-        look asks for none) binned what was on the plate: wrong for an
-        instrument, where what a hand poured stays when the look changes, and
-        it made the field unmeasurable (a harness pouring by hand raced a seed
-        that wiped it, which read as a physics fault). So the phase is touched
-        only when a look asks for some.
-      */
-      // A look laid before the GPU solver exists (the opening look, laid on
-      // mount) owes its phase to the solver when it attaches: laid here it
-      // went nowhere, and Magnet Garden opened as a bare gold pool.
-      /*
-        By the amount this look asks for (`phase`, from the app), not the
-        settings': the app calls this before its settings reach the plate,
-        so they held the last look's amount (or the 0.6 the Ferrofluid
-        bottle set), and a look with no ferrofluid cleared the hand's pour
-        and laid its own ring: a big black chunk from pressing Go (the
-        owner's "deposits a huge chunk", 2026-10-04).
-      */
-      const asked = phase?.phaseAmount ?? settingsRef.current.phaseAmount ?? 0;
-      phasePendingRef.current = asked > 0.002 && !fluidsRef.current[0]?.gpu?.addPhase;
-      layPhaseRef.current(presetId, asked, phase?.phaseScale);
-    }
-    for (const later of laid.slice(1)) {
-      // Laid again with a look of its own: from that look, and its handover,
-      // if running, is over (the plate it rose into is gone).
-      const own = backDyesRef.current;
-      if (own) {
-        backHandoffRef.current = null;
-        const seeded = later.seedPreset(own.id, noise2D, harmonyLockRef.current);
-        if (!own.contract && !harmonyLockRef.current && seeded.length > 0) own.harmony = seeded;
-        const ownAreas = plateAreas(own.id);
-        if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
-        else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      } else if (LAYS_BACK.has(presetId)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
-    }
-    injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
-    plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
-    areasRef.current = plateAreas(presetId);
-    melodyLineRef.current = melodyLine(presetId);
-    areaBottlesRef.current = true;
-    areaKicksRef.current = 0;
-    // The plate is laid with its liquids as well as its dye, rather than
-    // waiting a minute for the automation to dose its way there. Because
-    // `doseLiquid` picks uniformly from the list, the inert entries thin
-    // this out on their own: a plate of `['water', 'water', 'soap']` gets
-    // about five spots of soap, one of `['soap', 'silicone']` gets fifteen.
-    // A look built on areas pours each area's liquid into it instead, six
-    // doses apiece, under the pool its seed laid there: the liquid is what
-    // makes that part of the plate behave unlike the rest.
-    const areas = areasRef.current;
-    if (fluid && areas) layAreaLiquids(fluid, 0, areas, 6);
-    else if (fluid) for (let i = 0; i < 15; i++) {
-      doseLiquid(fluid, plateLiquidsRef.current,
-        10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-    }
-    drainFrameRef.current = 0;
-    macroCamRef.current.reset();
-    livePresetRef.current = presetId;
-  };
-  /**
-   * The second phase for the look being laid, if it asks for some and the GPU
-   * solver is there to take it. Poured in the look's own shape (phasePour):
-   * the id is passed while a look is being laid, because livePresetRef only
-   * becomes that look at the end of layPlate.
-   */
-  const layPhase = (presetId: string = livePresetRef.current, amt: number = settingsRef.current.phaseAmount ?? 0, scale: number = settingsRef.current.phaseScale ?? 0.4) => {
-    const lead = fluidsRef.current[0]?.gpu;
-    if (amt > 0.002 && lead?.addPhase) {
-      phaseLaysRef.current++;
-      phaseByHandRef.current = false;
-      lead.clearPhase?.();
-      for (const d of phasePour(phasePourShape(presetId), scale)) lead.addPhase(d.x, d.y, d.r, d.amount);
-    }
-  };
-  const layPhaseRef = useRef(layPhase);
-  layPhaseRef.current = layPhase;
-  /** Through a ref, because the context-loss listener is installed once, above this. */
-  const layPlateRef = useRef(layPlate);
-  layPlateRef.current = layPlate;
 
   useImperativeHandle(ref, () => ({
     render: () => renderApiRef.current,
@@ -1320,24 +794,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     return heardNews?.(take);
   }, [audioData, heardNews]);
 
-  /*
-    A hand laying from the Ferrofluid bottle onto `af`, this step.
-
-    A pour that starts while the plate draws no ferrofluid (Ferrofluid at 0)
-    clears what is in the solver unseen first. A cut to a look with none
-    leaves the last look's ring there, hidden by the amount at 0 (a look that
-    asks for no ferrofluid leaves the field alone), and turning the amount up
-    for this pour would have brought the whole ring back with one drop.
-    Nothing visible goes: at 0 none of it is drawn. Only at the start of a
-    pour (nothing laid from the bottle for a second), so the pour's own first
-    drops are not cleared while the app's answer is a render away.
-  */
-  const handPoursFerro = (af: FluidSimulation) => {
-    const now = showNow();
-    if (now - ferroPouredAtRef.current > 1000 && (settingsRef.current.phaseAmount ?? 0) <= 0.002) af.gpu?.clearPhase?.();
-    ferroPouredAtRef.current = now;
-    if (af === fluidsRef.current[0]) phaseByHandRef.current = true;
-  };
 
   useEffect(() => {
     const onLicenseChanged = () => {
@@ -1415,12 +871,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // The engine on this canvas, mounted as the effect's body was (src/engine/mount.ts, PLAN 50d-5c): the GPU
     // state, every stage's make, the device's start and the run, with the page's own parts (the window's resize,
     // the frame ask, the pointer, the debug report) behind the page's host. Its unmount is this effect's cleanup.
-    return mountEngine(canvas, state, inbox, {
-      sceneRef, filmSenseRef, tempoRef, clocks, setGpuFailure, setGlLost, setGlEpoch, setStaged, handPoursFerro, c01,
-      isDraftRef, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
-      pourIntoArea, layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame,
-      spinHandOf, handoffRef, audioDataRef, liveHeard, hearingRef, ridingRef, onAimRef, onPinchZoomRef, floodPour,
-      frameRef, performGesture, performGestureBanked, layPhaseRef, layPlateRef,
+    return mountEngine(canvas, state, inbox, plate, {
+      sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, setStaged, isDraftRef, audioDataRef,
+      liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
     }, pageHost(emit));
     /*
       What legitimately rebuilds the GL context, and nothing else.

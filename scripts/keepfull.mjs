@@ -94,8 +94,9 @@ const gate = /if \(isActiveRef\.current && drainFrameRef\.current === 0\) \{[^}]
 check('the visualizer steps it only with Keep Full on, playing and not draining', gate.test(viz) && (viz.match(/stepKeepFull\(/g) ?? []).length === 1);
 const mod = readFileSync('src/sim/keepFull.ts', 'utf8');
 const hands = mod.slice(mod.indexOf('export function keepFullHands'), mod.indexOf('const tryAim'));
+// Keep Full's hand is made once with the palette (src/engine/palette.ts, PLAN 50d-5d): `box(` where the component had `useRef(`.
 check('its hand aims with its own dice (DICE.keep), never Evolve\'s', hands.length > 200 && /DICE\.keep/.test(hands) && !/DICE\.(evolve|hands|music|lay)/.test(hands)
-  && /keepFullRef = useRef\(keepFullState\(\{/.test(viz) && /hands: keepFullHands\(look\)/.test(mod));
+  && /keepFullRef = box\(keepFullState\(\{/.test(viz) && /hands: keepFullHands\(look\)/.test(mod));
 check('a top-up is the hand\'s own Drop (dropBottle), not a stamp or a fade', /dropBottle\(af, x, y, KEEP_FULL_DROP \* dose/.test(mod) && !/addDensity|autoInject/.test(mod.replace(/\/\*[\s\S]*?\*\//g, '')));
 check('it is the room\'s switch: off by default, kept over a Go (as Song titles and the logo melt are)', DEFAULT_SETTINGS.keepFull === false && RIG_KEYS.has('keepFull'));
 

@@ -40,6 +40,7 @@ import { pourVideoFrame, type VideoPourState } from '../../lib/videoFlow';
 import { HAND_MOVING, HAND_SETTLE, HAND_STILL_HOLD } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 import type { DebugRefs } from '../debug';
+import type { EngineState } from '../state';
 import type { Box } from '../types';
 import type { StepRefs } from './stepRefs';
 
@@ -180,4 +181,30 @@ export function makeRoom(refs: RoomRefs) {
     out.filmReading = filmReading;
     return out;
   };
+}
+
+/**
+ * The film's read-back for a solver with no pass of its own (PLAN 50d-5d):
+ * the frame drawn at the grid's size into a 2D canvas made on first use, and
+ * its pixels read. It was a closure in the component, lent to this stage
+ * (`readVideoFrame` in `RoomRefs`); it moved here word for word, made once
+ * per plate by `plate.ts`. A worker has `OffscreenCanvas` and no `document`:
+ * that change is 50d-5e's, not a move's.
+ */
+export function makeReadVideoFrame({ videoFlowCtxRef }: Pick<EngineState, 'videoFlowCtxRef'>) {
+  /** The frame drawn at the grid's size and read back, for a solver with no pass of its own; null when it cannot be read (another origin's video). */
+  const readVideoFrame = (v: CanvasImageSource, S: number): Uint8ClampedArray | null => {
+    if (!videoFlowCtxRef.current) {
+      const c = document.createElement('canvas');
+      c.width = S; c.height = S;
+      videoFlowCtxRef.current = c.getContext('2d', { willReadFrequently: true });
+    }
+    const ctx = videoFlowCtxRef.current;
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(v, 0, 0, S, S);
+      return ctx.getImageData(0, 0, S, S).data;
+    } catch { return null; }
+  };
+  return readVideoFrame;
 }

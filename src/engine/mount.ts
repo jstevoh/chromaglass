@@ -24,15 +24,19 @@
  *     the boxes its inputs arrive in (`makeInbox`, 50d-5b). The mount reads both
  *     under the names the effect read them by, destructured once at the top, so
  *     no line of the body changed.
- *   - `lends`: what is still the component's: the helpers above the effect that
- *     only the loop calls (the palette walk, the drops, the gesture appliers,
- *     50d-5d moves them beside their stages), three refs a prop fills (the room's
- *     and the film's readings, the tempo), the refs that hold a `components/` or
- *     `hooks/` type (the hand-off, the ear's reading) and React's four setters
- *     (the GPU's failure, the lost context, the rebuild's epoch, the staged flag),
- *     which a worker's host turns into `status` messages. Each is typed as the
- *     stage that takes it types it, so this file imports nothing from React,
- *     `components/` or `hooks/` (`npm run enginestate` holds that for the bundle).
+ *   - `plate`: the plate's own helpers (`makePlate(state, inbox)`, `plate.ts`,
+ *     50d-5d): the palette walk, the drops, the gestures, the lays, the film's
+ *     read-back and the stage clocks. The host makes them, not the mount,
+ *     because the component's handle calls the same ones, and Keep Full's hand
+ *     and the noise keep state that must be one per plate.
+ *   - `lends`: what is still the component's: the refs a prop fills (the room's
+ *     and the film's readings, the tempo, the draft flag, the sound handed over,
+ *     the ride's count, the aim and pinch callbacks, the preview hole), the ear's
+ *     `liveHeard`, and React's four setters (the GPU's failure, the lost context,
+ *     the rebuild's epoch, the staged flag), which a worker's host turns into
+ *     `status` messages. Each is typed as the stage that takes it types it, so
+ *     this file imports nothing from React, `components/` or `hooks/`
+ *     (`npm run enginestate` holds that for the bundle).
  *   - `host`: the page's own parts, which a worker does not have and the page
  *     cannot give it. The window's resize listener, the projector's and the checks'
  *     frame ask (`window.__chromaglassFrame`, never a draft's), the pointer and
@@ -54,22 +58,21 @@ import { clearDrops } from '../lib/dropImpact';
 import { detectTier, sizeCanvas } from '../lib/platform';
 import type { SpinDrag } from '../lib/turntable';
 import { resolveSimResolution } from '../sim/stepping';
-import { makeClocks, type ClockRefs } from './clocks';
+import { makeClocks } from './clocks';
 import { makeStatusPublisher, type DebugRefs, type attachDebug } from './debug';
 import { makeFaultState } from './faults';
 import { makeChem } from './frame/chem';
-import { makeDrain, type DrainRefs } from './frame/drain';
+import { makeDrain } from './frame/drain';
 import { makeFold, type FoldRefs } from './frame/fold';
-import { makeGrid, type GridRefs } from './frame/grid';
-import { makeHouse, type HouseRefs } from './frame/house';
+import { makeGrid } from './frame/grid';
+import { makeHouse } from './frame/house';
 import { makeLoop } from './frame/loop';
 import { makeMacro, type MacroRefs } from './frame/macro';
 import { makeMagnetFor } from './frame/magnet';
 import { makePresent } from './frame/present';
-import { makeRoom, type RoomRefs } from './frame/room';
+import { makeRoom } from './frame/room';
 import { makeRun } from './frame/run';
 import { makeStep } from './frame/step';
-import type { StepRefs } from './frame/stepRefs';
 import { makeTick, type TickRefs } from './frame/tick';
 import { makeGovernor } from './governor';
 import { makeGpuState, releaseGrabs } from './gpuState';
@@ -78,28 +81,24 @@ import type { makeInbox, Emit } from './inbox';
 import type { PointerRefs, attachPointer } from './pointer';
 import { startDevice, type StartRefs } from './start';
 import type { EngineState } from './state';
+import { c01 } from './gesture';
+import type { PlateHelpers } from './plate';
 
 /** The boxes the engine's inputs arrive in (`inbox.ts`, 50d-5b). */
 export type EngineInbox = ReturnType<typeof makeInbox>;
 
 /**
- * What the component still lends the mount until its helpers move beside their
- * stages (50d-5d): each typed as the stage it is handed to types it.
+ * What the component still lends the mount (14 since its helpers moved beside
+ * their stages, 50d-5d): each typed as the stage it is handed to types it.
  */
 export type MountLends =
-  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'liveHeard' | 'audioDataRef' | 'hearingRef' | 'ridingRef'> &
-  Pick<TickRefs, 'tempoRef' | 'c01'> &
-  Pick<ClockRefs, 'clocks'> &
+  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'liveHeard' | 'audioDataRef' | 'ridingRef'> &
+  Pick<TickRefs, 'tempoRef'> &
   Pick<GuardRefs, 'setGpuFailure'> &
-  Pick<StartRefs, 'setGlLost' | 'setGlEpoch' | 'layPlateRef'> &
-  Pick<StepRefs, 'handPoursFerro' | 'harmonyOf' | 'stylesOf' | 'liquidsOf' | 'areasOf' | 'areaDyeOf' | 'areaColor' | 'layAreaLiquids' | 'pourIntoArea' | 'layMelodyDrop' | 'doseArea' | 'keepFullRef' | 'layOptsRef' | 'musicSink' | 'floodPour' | 'handoffRef'> &
-  Pick<DebugRefs, 'isDraftRef' | 'performGesture' | 'performGestureBanked'> &
-  Pick<HouseRefs, 'noise2D'> &
-  Pick<DrainRefs, 'harmonyFromContract'> &
-  Pick<RoomRefs, 'readVideoFrame'> &
-  Pick<PointerRefs, 'spinHandOf' | 'onPinchZoomRef' | 'frameRef'> &
+  Pick<StartRefs, 'setGlLost' | 'setGlEpoch'> &
+  Pick<DebugRefs, 'isDraftRef'> &
+  Pick<PointerRefs, 'onPinchZoomRef' | 'frameRef'> &
   Pick<MacroRefs, 'onAimRef'> &
-  Pick<GridRefs, 'layPhaseRef'> &
   {
     /** Whether the plate's stage is up, for the page (a render's start and end set it). */
     setStaged: (staged: boolean) => void;
@@ -123,7 +122,7 @@ export interface EngineHost {
  * Mounts the plate's engine on `canvas` and gives back its unmount. What each
  * argument is, and why, is this file's header.
  */
-export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox: EngineInbox, lends: MountLends, host: EngineHost): () => void {
+export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox: EngineInbox, plate: PlateHelpers, lends: MountLends, host: EngineHost): () => void {
   const {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef, turingDriftRef, harmonyLockRef,
     presetContractRef, paletteWindowRef, journeyRef, backLookRef, backDyesRef, backHandoffRef, platesScratchRef,
@@ -145,7 +144,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     stageRef, resizeRef, reladderRef, renderingRef, renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef,
     drawnRectRef, plateAtRef, wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef,
     magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, phaseByHandRef,
-    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
+    phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
   } = state;
   const {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
@@ -153,11 +152,13 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     lastSeedCount, lastClearTrigger, lastDrainTrigger, flickSpin,
   } = inbox;
   const {
-    sceneRef, filmSenseRef, tempoRef, clocks, setGpuFailure, setGlLost, setGlEpoch, setStaged, handPoursFerro, c01,
-    isDraftRef, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
-    layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame, spinHandOf,
-    handoffRef, audioDataRef, liveHeard, hearingRef, ridingRef, onAimRef, onPinchZoomRef, floodPour, frameRef,
-    performGesture, performGestureBanked, layPhaseRef, layPlateRef,
+    clocks, handPoursFerro, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
+    pourIntoArea, layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame,
+    spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef,
+  } = plate;
+  const {
+    sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, setStaged, isDraftRef, audioDataRef,
+    liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
   } = lends;
   const { emit } = host;
 
