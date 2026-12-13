@@ -607,7 +607,19 @@ What keeps it there is 19ap-1.
   ~~**b**~~ shipped: lab12's `npm run thincurrent` and `scripts/argnames.mjs` threw
   "s.readHalf is not a function" since #1467 folded readHalf into readTextureRgba; both read the
   current through readTextureRgba now (thincurrent 10/10).
-- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v): eargc's 50c-7d-4d line read the render's
+- **19ak-55.** classicdish's web line (`WEB_DARK`, PLAN 38w-17) asked its control (wash dye
+  cleared) for `dark6 === 0` exactly, and read 0.1% on seed 1 (the same at a1503de, before
+  #1561/#1562) and a few hundredths of a percent on seed 2, so the line failed on its control
+  alone while the real web read 1.93–2.36 levels of spread and under its bar. The control is
+  an instrument check (a clean dish must read clean), not a picture bar, so it gets a floor,
+  `WEB_CLEAR_DARK` = 0.5%, still about 30 times under the web's 15.9% dark share when the line was written. It moved a
+  check's bar, so the owner chose it on a card (12-13: 0.2%, 0.5% or exactly 0; he took 0.5%). Open: where those few control pixels sit
+  (not traced).
+  **b** (12-13, one run each, cloud Node): `npm run eargc`'s 50c-7d-4d line "render branches"
+  read 1355–1358 B a frame (bar 800) in 3 of 14 runs on 7f15533 and 605–623 B in the other 11, the
+  same ~750 B jump each time, so it is intermittent, not a step: what allocates on some runs
+  is open (the window 821aa17..7f15533 holds only #1562, which does not touch makeTick).
+- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v; answers 19ak-55 b's open question): eargc's 50c-7d-4d line read the render's
   branches at 1,352 B a frame in about half the runs on 7f15533 (bar 800; 615 when green).
   Not #1562's: V8's --trace-deopt shows the frame's optimised code thrown away ("code
   dependencies") as the line moves from one path to the next, so the first window after a

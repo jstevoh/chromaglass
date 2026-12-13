@@ -151,6 +151,18 @@ const HALO = 0.92;
 const HALO_OLD = 0.6;   // the Edge Relief Classic had before 38w-23, whose halo the instrument must see
 const WEB_SPREAD = 10;  // display levels (p95 - p5) in water >= 4 solver cells from any rim (main read ~20.8 with classicWash pours; 38w-17)
 const WEB_DARK = 0.02;  // share of those water pixels more than 6 levels under the water's median (main read ~15.9%)
+/*
+  The control's own floor for the same share. With the wash dye cleared there is no
+  web, so the control should read none, and it was asked for exactly 0. After #1562 it
+  read 0.1% on seed 1 (a1503de, before that change, read the same) and a few hundredths
+  of a percent on seed 2: a handful of pixels 7 or more levels under the median in
+  water with no wash in it, which is not a web (where those pixels sit has not been
+  traced). The real web read about 15.9% dark on main when the line was written
+  (WEB_DARK's note above), so a floor of 0.5% (the owner's choice, 12-13) is still
+  about 30 times under it and the control still proves the line can read a clean
+  dish as clean (PLAN 19ak-55).
+*/
+const WEB_CLEAR_DARK = 0.005;
 const WEB_CLEAR_SPREAD = 2;  // control with the wash dye cleared: only the lamp hotspot's gentle falloff (~1.2 levels)
 /*
   The spread of the oil's cover over the frame's boxes (PLAN 38w-22). The bar
@@ -723,8 +735,8 @@ try {
     `${bare.cells} of ${bare.laidCells} cells apart, ${pc(bare.carried)} carried`);
   check(`the water away from the rims is flat dyed water, not a darker mottled web: luminance spread at most ${WEB_SPREAD} levels and at most ${pc(WEB_DARK)} over 6 levels under median (PLAN 38w-17)`,
     webs.every((w) => w && w.count >= 10000 && w.spread <= WEB_SPREAD && w.dark6 <= WEB_DARK)
-    && !!clearWeb && clearWeb.count >= 10000 && clearWeb.spread <= WEB_CLEAR_SPREAD && clearWeb.dark6 === 0,
-    `${webs.map((w, i) => w ? `seed ${SEEDS[i]}: spread ${w.spread.toFixed(2)} (p5 ${w.p5.toFixed(1)}, med ${w.med.toFixed(1)}, p95 ${w.p95.toFixed(1)}), ${pc(w.dark6)} < med-6 (${w.count} px)` : 'none').join('; ')}; control (wash cleared): spread ${clearWeb ? clearWeb.spread.toFixed(2) : 'none'}, ${clearWeb ? pc(clearWeb.dark6) : 'none'} < med-6`);
+    && !!clearWeb && clearWeb.count >= 10000 && clearWeb.spread <= WEB_CLEAR_SPREAD && clearWeb.dark6 <= WEB_CLEAR_DARK,
+    `${webs.map((w, i) => w ? `seed ${SEEDS[i]}: spread ${w.spread.toFixed(2)} (p5 ${w.p5.toFixed(1)}, med ${w.med.toFixed(1)}, p95 ${w.p95.toFixed(1)}), ${pc(w.dark6)} < med-6 (${w.count} px)` : 'none').join('; ')}; control (wash cleared, at most ${pc(WEB_CLEAR_DARK)}): spread ${clearWeb ? clearWeb.spread.toFixed(2) : 'none'}, ${clearWeb ? pc(clearWeb.dark6) : 'none'} < med-6`);
 } finally {
   await close();
 }
