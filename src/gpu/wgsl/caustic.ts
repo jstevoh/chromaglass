@@ -1,4 +1,5 @@
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../lib/turntable';
+import { SURFACE_TAG } from './plateSurface';
 
 /**
  * The lamp's light traced through the liquid to the wall (PLAN 31s-2).
@@ -131,7 +132,8 @@ struct CausticParams {
   sigma: f32,
   /* the dz the light was traced at (metres times Boundary Contrast's gain); kept in the header */
   dz: f32,
-  _pad: f32,
+  /* word offset of the caustic header in light: 0 alone, 4 + 8*n^2 behind Physical's surface */
+  hdr: u32,
 }
 @group(0) @binding(0) var<uniform> P: CausticParams;
 `;
@@ -209,6 +211,144 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 `,
 
   /*
+    Under Light = Physical (PLAN 52-4d), trace each ray through the layer's
+    real surface (wgsl/plateSurface.ts) instead of the derive pass's path:
+    refract by Snell at the oil's underside and the top interface using the
+    surface's normals, oil and liquid thicknesses, and water's index (plus
+    its horizontal index gradient across the water column for poured liquids
+    and dyes). Reads the surface buffer directly, writing into the same
+    shared buffer's caustic tail at P.hdr so binding 27 holds both on 8-buffer
+    devices.
+  */
+  causticRaysSurface: /* wgsl */ `
+${PARAMS}
+@group(0) @binding(1) var<storage, read> surfBuf: array<u32>;
+@group(0) @binding(2) var<storage, read_write> rays: array<vec4f>;
+
+fn refractRay(i: vec3f, n: vec3f, n1: f32, n2: f32) -> vec4f {
+  var m = n;
+  var c = -dot(i, n);
+  if (c < 0.0) { m = -n; c = -c; }
+  let eta = n1 / n2;
+  let k = 1.0 - eta * eta * (1.0 - c * c);
+  if (k < 0.0) { return vec4f(0.0); }
+  return vec4f(eta * i + (eta * c - sqrt(k)) * m, 1.0);
+}
+
+fn surfCell6(layer: i32, c: vec2i, n: i32) -> array<f32, 6> {
+  let k = clamp(c, vec2i(0), vec2i(n - 1));
+  let i = 4 * (1 + layer * n * n + k.y * n + k.x);
+  let a = unpack2x16float(surfBuf[i]);
+  let b = unpack2x16float(surfBuf[i + 1]);
+  let d = unpack2x16float(surfBuf[i + 2]);
+  let e = unpack2x16float(surfBuf[i + 3]);
+  return array<f32, 6>(a.x, a.y, b.x, b.y, d.y + 1.333, e.y);
+}
+
+fn surfRead(layer: i32, uv: vec2f, n: i32) -> array<f32, 6> {
+  let p = uv * f32(n) - 0.5;
+  let b = vec2i(floor(p));
+  let w = p - floor(p);
+  let s00 = surfCell6(layer, b, n);
+  let s10 = surfCell6(layer, b + vec2i(1, 0), n);
+  let s01 = surfCell6(layer, b + vec2i(0, 1), n);
+  let s11 = surfCell6(layer, b + vec2i(1, 1), n);
+  var out = array<f32, 6>();
+  for (var k = 0; k < 6; k++) {
+    out[k] = mix(mix(s00[k], s10[k], w.x), mix(s01[k], s11[k], w.x), w.y);
+  }
+  return out;
+}
+
+fn surfIorOilCell(layer: i32, c: vec2i, n: i32) -> vec2f {
+  let k = clamp(c, vec2i(0), vec2i(n - 1));
+  let i = 4 * (1 + layer * n * n + k.y * n + k.x);
+  return vec2f(unpack2x16float(surfBuf[i + 2]).y + 1.333, unpack2x16float(surfBuf[i + 3]).y);
+}
+
+fn surfIorOil(layer: i32, uv: vec2f, n: i32) -> vec2f {
+  let p = uv * f32(n) - 0.5;
+  let b = vec2i(floor(p));
+  let w = p - floor(p);
+  let a = surfIorOilCell(layer, b, n);
+  let c = surfIorOilCell(layer, b + vec2i(1, 0), n);
+  let d = surfIorOilCell(layer, b + vec2i(0, 1), n);
+  let e = surfIorOilCell(layer, b + vec2i(1, 1), n);
+  return mix(mix(a, c, w.x), mix(d, e, w.x), w.y);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let side = P.m + 2u * P.border + 1u;
+  if (id.x >= side || id.y >= side) { return; }
+  let cell = 1.0 / f32(P.m);
+  let at = (vec2f(id.xy) - f32(P.border)) * cell;
+  if (any(at < vec2f(-1e-5)) || any(at > vec2f(1.0 + 1e-5)) || arrayLength(&surfBuf) < 8u || surfBuf[0] != bitcast<u32>(${SURFACE_TAG.toExponential()})) {
+    rays[id.y * side + id.x] = vec4f(at, 1.0, 0.0);
+    return;
+  }
+  let n = i32(surfBuf[1]);
+  if (n < 2) {
+    rays[id.y * side + id.x] = vec4f(at, 1.0, 0.0);
+    return;
+  }
+  let layer = select(0, 1, P.offset > P.hdr + 4u);
+  let s = surfRead(layer, at, n);
+  let liquid = s[3];
+  if (liquid <= 1e-7) {
+    rays[id.y * side + id.x] = vec4f(at, 1.0, 0.0);
+    return;
+  }
+  let cellM = ${DISH_METRES.toPrecision(6)} * cell;
+  let rx1 = surfIorOil(layer, at + vec2f(0.5, 0.0) * cell, n);
+  let rx0 = surfIorOil(layer, at - vec2f(0.5, 0.0) * cell, n);
+  let ry1 = surfIorOil(layer, at + vec2f(0.0, 0.5) * cell, n);
+  let ry0 = surfIorOil(layer, at - vec2f(0.0, 0.5) * cell, n);
+  let gn = vec2f(rx1.x - rx0.x, ry1.x - ry0.x) / cellM;
+  let go = vec2f(rx1.y - rx0.y, ry1.y - ry0.y) / cellM;
+
+  let nW = s[4];
+  let nO = 1.47;
+  let oil = min(s[5], liquid);
+  let water = max(liquid - oil, 0.0);
+
+  // Condenser beam enters vertically through the flat floor; horizontal index
+  // gradient gn across the water layer bends the ray by Δ(n d_xy) = water * gn.
+  var d = normalize(vec3f(water * gn / nW, 1.0));
+  var shift = 0.5 * d.xy / max(d.z, 1e-3) * water;
+  var ok = true;
+  var into = nW;
+
+  // Oil floats against the top; its underside normal is -(top_slope - oil_slope, 1).
+  if (oil > 1e-7) {
+    let under = normalize(vec3f(-(vec2f(s[0], s[1]) - go), 1.0));
+    let u = refractRay(d, under, nW, nO);
+    if (u.w == 0.0) { ok = false; }
+    else {
+      d = u.xyz;
+      shift += d.xy * (oil / max(d.z, 1e-3));
+      into = nO;
+    }
+  }
+
+  let topN = normalize(vec3f(-s[0], -s[1], 1.0));
+  let t = refractRay(d, topN, into, 1.0);
+  if (t.w == 0.0) { ok = false; }
+
+  if (!ok) {
+    rays[id.y * side + id.x] = vec4f(at, 0.0, 0.0);
+    return;
+  }
+  let outDir = t.xyz;
+  let bend = atan2(length(outDir.xy), max(outDir.z, 1e-6));
+  let passed = clamp((${PROJECTOR_NA.toFixed(3)} + ${LAMP_HALF_ANGLE.toFixed(3)} - bend) / ${(2 * LAMP_HALF_ANGLE).toFixed(3)}, 0.0, 1.0);
+  let dzM = P.dz * ${PROJECTOR_DEFOCUS_METRES.toPrecision(6)};
+  let slope = outDir.xy / max(outDir.z, 1e-3);
+  rays[id.y * side + id.x] = vec4f(at + (shift + slope * dzM) / ${DISH_METRES.toPrecision(6)}, passed, 0.0);
+}
+`,
+
+  /*
     The lamp's disc, rows: the wall's point-lamp light (the mesh's target)
     into a row-blurred buffer. A Gaussian of sigma r/2 has a uniform disc of
     radius r's second moment, which is what a soft caustic's width is.
@@ -245,9 +385,9 @@ ${PARAMS}
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(P.m);
   if (i32(id.x) >= m || i32(id.y) >= m) { return; }
-  if (id.x == 0u && id.y == 0u && P.offset == 4u) {
-    light[0] = P.dz;
-    light[1] = f32(P.m);
+  if (id.x == 0u && id.y == 0u && P.offset == P.hdr + 4u) {
+    light[P.hdr] = P.dz;
+    light[P.hdr + 1u] = f32(P.m);
   }
   let r = i32(P.reach);
   var sum = 0.0;
@@ -478,9 +618,15 @@ fn tracedLight(layer: u32, uv: vec2f) -> f32 {
   let dz = (U.projectorFocus - 0.5) * 1.5;
   if (abs(dz) <= 0.001) { return 1.0; }
   if (arrayLength(&causticLight) < 8u) { return -1.0; }
-  if (abs(causticAt(0u) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
-  let m = i32(causticAt(1u));
-  let base = 4u + layer * u32(m * m);
+  var hdr = 0u;
+  if (causticLight[0] == bitcast<u32>(${SURFACE_TAG.toExponential()})) {
+    let sn = causticLight[1];
+    hdr = 4u + 8u * sn * sn;
+  }
+  if (arrayLength(&causticLight) < hdr + 8u) { return -1.0; }
+  if (abs(causticAt(hdr) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
+  let m = i32(causticAt(hdr + 1u));
+  let base = hdr + 4u + layer * u32(m * m);
   let p = clamp(uv, vec2f(0.0), vec2f(1.0)) * f32(m) - 0.5;
   let b = vec2i(floor(p));
   let f = p - floor(p);
