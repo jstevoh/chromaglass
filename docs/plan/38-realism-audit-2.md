@@ -169,9 +169,6 @@ is in the project's files).
   the width (9.0% on the round-two film, 5.1% on the stills). Render the lab plate
   (`lab.render`), crop it to the wall's frame, run watchdesign's `corrLen` on it and bound
   that against the stills' band, so the check and the references read the same quantity.
-- **38w-12. Splodascope and Clock Glass laid at the solver's grid too** (M; Medium). Both still
-  lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
-  under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.
 - **38w-18. The oil/water interface sharp in the solver** (L; Low). 38w-15 draws the rim sharp
   from the solver's tanh band; the solver still carries the band (Cahn–Hilliard's width is set
   by the grid). A conservative level set or a volume-of-fluid interface would carry the step

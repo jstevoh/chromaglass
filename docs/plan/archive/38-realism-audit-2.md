@@ -265,3 +265,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (`0/16384` nonzero) to `2.0131e-5` / `-2.0131e-5` / `9.9465e-6` / `4.9837e-5` (`ratio`
   `0.9947`–`1.0066`), matching Metal (`0.9898`–`1.0043`). Check owed (`Left:`): unit/lab check
   for `heatPack`/`nearestHalf` subnormal preservation on SwiftShader.
+- ~~**38w-12. Splodascope and Clock Glass laid at the solver's grid too**~~ **Shipped (#1378, 2026-12-09; its check `npm run solverlay`, 2026-12-13, PLAN 50r):** both looks go through `buildCrowdSolverLay`; `solverlay` 8/8 on main: each lays its dye whole at 768² (layDye took it, the CPU's 192² none), its oil's colour edge a 10-90 rise of 1 solver cell (Splodascope, 52 rims) and 2 (Clock Glass, anti-aliased, 20 rims) against 4.0 and 8.0 with the solver's lay refused, and laid before the solver it is laid on it at attach. (M; Medium). Both still
+  lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
+  under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.

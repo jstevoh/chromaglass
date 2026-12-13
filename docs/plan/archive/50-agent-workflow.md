@@ -523,3 +523,33 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   twenty more and dropped them: 801 KB a render, at ten renders a second while a fader
   rides (`RIDE_VIEW_MS`) 7.8 MB a second of garbage on the plate's thread, now 17 KB a
   render (`npm run enginestate`). Component 143,357 → 115,197 bytes.
+- ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
+  Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
+  verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
+  rides its clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
+  phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, the
+  step count with its catch-up cap and a render's integer count, the sixtieths and the
+  steps a second. `makeTick(refs)` (`TickRefs`: the steps' and the fold's ref shapes picked,
+  and 22 of its own) is made once per effect run beside the fold; the frame calls
+  `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`,
+  `realDt`, `time`, `simSteps`, `sixtieths` back from one object made once and refilled.
+  Two lines stayed in the component, `frameS = realDt` and `stepsThisFrame = simSteps`:
+  they write `renderFrame`'s own lets, read only by the governor's sample at the frame's
+  end, so the frame sets them right after the call rather than handing the module a setter.
+  The component 218,716 → 206,050 bytes, `renderFrame` 1,043 lines; `rungs-120`'s catch-up
+  cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
+  counted against main and the branch, on the component and on the loop's source: the
+  loop's counts are unchanged except where the new module's own names add matches.
+- ~~**50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**~~
+  **Shipped 2026-12-12: the 650 B was the check, not the clock.** `eargc` warmed each of
+  its three modes twenty passes just before measuring it, so whichever ran first was read
+  half-compiled: about 1,300 B a frame in any order (render first 1,291, last 624; live
+  first 1,307, last 625; Node 22, the CI's). Now every mode is warmed before any is read,
+  and the render's bar is the others' 800 (was 1,600): render 618, render branches 612,
+  live 646 B a frame on main's clock. Antigravity's cut in `showClock.ts` (#1518, the
+  frame's time cached in a `Float64Array(2)`, the timers an array walked by index with
+  swap-pop removal) re-carried with it: on Node 22 the clock alone goes 38 → 33 B a frame
+  and `eargc` cannot see it (render 628, within its noise); on Node 25 Antigravity read
+  `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
+  One change in kind: a live pump fires due timers in array order, which swap-pop
+  reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).

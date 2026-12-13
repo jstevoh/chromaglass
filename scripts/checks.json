@@ -24,6 +24,17 @@
       "always": true
     },
     {
+      "name": "Splodascope and Clock Glass lay their dye at the solver's grid",
+      "shard": "logic",
+      "run": "npm run solverlay",
+      "why": [
+        "PLAN 38w-12 (#1378): both looks laid by the app's own seedPreset on a stand-in",
+        "solver at 768²: the dye taken whole there (none on the CPU's 192²), the oil's",
+        "colour edge a solver cell or two (four with the lay refused, the check's own",
+        "control), and a look laid before the solver laid on it at attach. Seconds."
+      ]
+    },
+    {
       "name": "The bubble's meniscus law (Snell, Fresnel, trapped light)",
       "shard": "logic",
       "run": "node scripts/bubbleoptics.mjs --law",
@@ -2489,6 +2500,18 @@
       ]
     },
     {
+      "name": "Under Light Physical every camera's glare is the lens's own on linear light",
+      "shard": "lab16",
+      "run": "npm run glarelight -- --owed=classic",
+      "timeout": 10,
+      "why": [
+        "PLAN 52-2c (scripts/glarelight.mjs): the Classic camera's bloom under Physical",
+        "keeps an even field, has no threshold and reaches as Standard's power law does;",
+        "Standard's glare (the control) and Light Classic's old bloom held always. The",
+        "Classic lines owed until 52-2c is built. About a minute."
+      ]
+    },
+    {
       "name": "Faraday waves stand up from the liquid's physics (SwiftShader): riding the flow, and the plate draws it",
       "shard": "lab17",
       "run": "npm run faraday -- --part=ride,draw",
@@ -2897,6 +2920,18 @@
         "what was laid, no teeth, the dye kept, the soap still carries a dense stripe's",
         "colour onto the poorer band, and the old flux fails 1 and 2. In lab14 beside",
         "glow alone: lab15's timeouts already add to 28 of its 25 minutes."
+      ]
+    },
+    {
+      "name": "The mix's acidity and its oil's packing in real seconds and metres",
+      "shard": "lab14",
+      "run": "npm run mixpace -- --owed=acid,relax",
+      "timeout": 10,
+      "why": [
+        "PLAN 53-3c (scripts/mixpace.mjs): acidity diffuses by Fick at a real acid's D",
+        "and the same at 30 steps a second and at 384²; oil packed past full relaxes in",
+        "real seconds. Both owed: printed as owed while the per-step literals are in",
+        "stepMixStage; the build takes each id out of --owed. About four minutes."
       ]
     },
     {

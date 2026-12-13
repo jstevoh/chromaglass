@@ -59,36 +59,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
     `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
     readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot, so the whole frame is one engine function (50c-7d-9, moved 2026-12-12), then the loop's guard and draw gate (50c-7d-10).
-  - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
-    Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
-    verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
-    rides its clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
-    phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, the
-    step count with its catch-up cap and a render's integer count, the sixtieths and the
-    steps a second. `makeTick(refs)` (`TickRefs`: the steps' and the fold's ref shapes picked,
-    and 22 of its own) is made once per effect run beside the fold; the frame calls
-    `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`,
-    `realDt`, `time`, `simSteps`, `sixtieths` back from one object made once and refilled.
-    Two lines stayed in the component, `frameS = realDt` and `stepsThisFrame = simSteps`:
-    they write `renderFrame`'s own lets, read only by the governor's sample at the frame's
-    end, so the frame sets them right after the call rather than handing the module a setter.
-    The component 218,716 → 206,050 bytes, `renderFrame` 1,043 lines; `rungs-120`'s catch-up
-    cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
-    counted against main and the branch, on the component and on the loop's source: the
-    loop's counts are unchanged except where the new module's own names add matches.
-    - ~~**50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**~~
-      **Shipped 2026-12-12: the 650 B was the check, not the clock.** `eargc` warmed each of
-      its three modes twenty passes just before measuring it, so whichever ran first was read
-      half-compiled: about 1,300 B a frame in any order (render first 1,291, last 624; live
-      first 1,307, last 625; Node 22, the CI's). Now every mode is warmed before any is read,
-      and the render's bar is the others' 800 (was 1,600): render 618, render branches 612,
-      live 646 B a frame on main's clock. Antigravity's cut in `showClock.ts` (#1518, the
-      frame's time cached in a `Float64Array(2)`, the timers an array walked by index with
-      swap-pop removal) re-carried with it: on Node 22 the clock alone goes 38 → 33 B a frame
-      and `eargc` cannot see it (render 628, within its noise); on Node 25 Antigravity read
-      `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
-      One change in kind: a live pump fires due timers in array order, which swap-pop
-      reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).
   - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
     component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
     frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
@@ -706,3 +676,16 @@ more gates: a check that can no longer fail is worse than none, because it reads
   physics items skipped for want of one (37x-12b, 38w-12, 47z-3, 52-2c, 52-4a, 52-9, 52-10,
   52-13j, 52-13l-2, 52-13n, 53-3c) become Antigravity's once a Claude thread writes each a
   check that is red on main, which is the plan run's job now, not the feed's.
+  - **50r-1** *The first three of the eleven (2026-12-13, this PR).* 38w-12 was built already
+    (#1378) and never checked: `npm run solverlay` (8/8) ships it. Two have red checks in
+    `checks.json` as owed lines, ready to brief: 53-3c `npm run mixpace -- --owed=acid,relax`
+    and 52-2c `npm run glarelight -- --owed=classic`. **Open (50r-2):** 47z-3 (built by #1377,
+    unchecked; a draft `filmwait` in the project's handoff files: a pair laid three cells apart
+    with Film Hold has its film open and never merges in 8 s, even pressed by the Splodascope's
+    bowed glass, while Film Hold 0 merges it in 0.25 s; whether that is the build or the setup
+    is the next thread's first question), 52-10 (a draft `sensornoise`: the lab's chain reads
+    the picture after the finish's tone curve, so noise laid right in light comes back bent;
+    the check needs the camera's own target read as half floats before stock and finish), and
+    52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, each still with no check. 37x-12b was built by
+    Antigravity from a hand brief the same morning (#1558, merged as WIP): its check is what
+    is owed there, to say whether the build holds.

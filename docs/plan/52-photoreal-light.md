@@ -106,6 +106,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
   added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
   and one at the lamp almost none.
+  *Where it stands (2026-12-13, PLAN 50r):* 38q-1b (#1504) built the pyramid, fitted to the ISO
+  9358 power law, for the physical camera types; the Classic camera (Lens Type 0, every look's
+  default) still blooms by eight taps over a 0.268 knee under Light Physical too. *Check:
+  `npm run glarelight`, red on main, in `checks.json` as `--owed=classic`; the build takes the id
+  out.* Pass mark, under Physical with the Classic camera: an even field kept within 0.5%; a slide
+  all under the old knee spreads over 0.1% of its light and keeps it; the share of the moved
+  light past a tenth of the frame within 25% of Standard's. Held always: Standard's glare as the
+  control, and Light Classic's old bloom (the looks' default). Main (SwiftShader): Classic under
+  Physical keeps 1.3908 of the even field's light, moves 0.00% of the dim slide's, 0.00% past a
+  tenth (Standard 17.12%); Standard 1.0000 and 2.21%.
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
@@ -556,22 +566,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.
 - **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
-- ~~**52-11b**~~ **Shipped (order-free sum, this PR; subgroup fold split to `52-11b-2`).** **The projection's plate mean by subgroup, after an order-free sum.** Folding
-  `divTiles`/`divFold` by subgroup moved the lab's seeded plate by up to 3 levels in 63
-  channels after 24 steps; re-associating the same sum on the old tree moved 36 by up to 3.
-  The mean is a small difference of large sums and its last bits steer the closed plate's one
-  free mode, so the solve keeps the tree's order until the sum's answer does not depend on
-  the order (fixed point, or a compensated sum both paths share). `wgsl/fold.ts` says why.
-  *Shipped (this PR):* `divTiles` and `divFold` (`src/gpu/wgsl/fluid/pressure.ts`, `DIV_FIXED`)
-  now accumulate `divRaw` in 80-bit `vec4i` fixed point (four 20-bit signed limbs, LSB
-  `2^-48`, `divPartials` buffer `DIV_GROUPS * 16` in `src/gpu/fluid/core.ts`), normalising
-  carries into canonical form before converting once back to `f32` at the end of `divFold`.
-  Measured on Metal (M4): re-associating the tree (`i+s` vs `2i+(2i+1)`) on the seeded 24-step
-  plate moved `most 1, 44 of 262144 channels differ, stats worst 1.15e-3` on `origin/main` vs
-  `most 0, 0 of 262144 channels differ, stats worst 0.00e+0` after (and `0 of 262144` / `0.00e+0`
-  against `foldWgsl` `subgroupAdd` in a scratch harness); `npm run wgsl` (`285 shaders`),
-  `npm run gpufeat` (`0 of 262144 differ`), `npm run heldpress` (`12/12`, thick-gap `|Γ|/∮|u|`
-  `8.88e-6 -> 4.09e-6`), `npm run foldzero` (`43/43`).
+  *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
+  holds the noise in light to a photon transfer line, σ² = a·S + b, mostly shot noise where the
+  light is. Main (SwiftShader, greys 80 to 200, S 0.047 to 0.52): σ² grows as S^1.5 and the line
+  crosses below zero at black: the grain is a uniform hash on the display value (`camera.ts`,
+  `U.grain` 0.6 on every lens). Not landed: the lab reads the picture after the finish's curve,
+  which bends a noise laid right in light; it needs the camera's own target read first.
+  - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
+    temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
+    check before it goes to Antigravity (a stock's published characteristic curve read back
+    through the finish; accumulation's noise falling as 1/√N frames on a still plate).
 - **52-11b-2. Fold `divTiles`/`divFold` by subgroup and verify in `wgsl` and `gpufeat`** (owed
   from `52-11b`, Claude Code): update `scripts/wgsl-entry.ts` to compile `KERNELS` through
   `specialise(code, shaderCaps(device))` with `optionalFeatures(adapter)` (today it calls
