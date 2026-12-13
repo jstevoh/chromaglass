@@ -11,30 +11,6 @@ The one-line index at the end of part 2 maps every id of the Order of work that 
 Measure every item with `npm run stages` (the step's time by stage, alternate pairs, never one run each: its header says why) and `npm run encode` (dispatches, writes and bytes a step), at 512² on a thin gap, and quote the printed lines before and after in the commit. The home of H2c-1 to H2c-11 is `docs/webgpu-plan.md` "H2c", counted from the code on 2026-09-28; the list there is numbered 1 to 11 and these ids follow it: H2c-1 coarse levels in one workgroup, H2c-2 the warm start, H2c-3 `mgZero`, H2c-4 and H2c-11 shipped, H2c-5 first-order velocity, H2c-6 no aux target, H2c-7 the readback ring, H2c-8 air only where there are bubbles, H2c-9 pack after a step, H2c-10 grids a multiple of 32 (shipped), H2c-labels the timestamp labels (shipped).
 
 - **H2c-1c · Time the open plate's one-pass tail on the Air** (C, S, the Mac lane, after H2c-1b): `npm run stages` pairs on the open plate (thin gap off) at 256² and 512², main before H2c-1b against after, to say what the 244 dispatches a step it took off were worth in milliseconds (the thin tail's H2c-1 read 1.60 → 1.19 ms on the thin solve at 256², the whole step within noise). **Pass:** the numbers printed in this item; no bar, the change is bit for bit.
-- ~~**H2c-2 · A warm start and one V-cycle**~~ **Closed 2026-12-11, not built: the owner chose "Keep the full solve" on the H2c-2b card (2:02 PM PST). The projection keeps two V-cycles on both plates and the warm start is never rebuilt; no plan run picks this line again.** (Was C, M, after H2c-1 and H2c-3; tried 2026-12-08 and missed its own bar, below.) Start each projection's pressure from the last step's (the plate changes little in a sixtieth of a second) and run one V-cycle, not two (`MG_CYCLES`): about 218 fewer dispatches *(read)*. The warm start is `docs/evaluation-2026-09.md`'s. It is a physics change in the sense that the projection must stay as incompressible as before: **Pass:** `pressureSelfTest`'s residual no worse than 1.5 times main's after one cycle, *and* `npm run physics` and `npm run finite` unchanged, *and* the dispatches a step down by at least 150 against `encode` on main. Judge by the residual, not by eye. **Check:** `encode`, `physics`, `finite` exist; written 2026-11-01: one V-cycle a projection (2 on main, thin and open) and at most 119 dispatches a step, the residual bar 1.5 times main's once `h2c2` is out of `--owed` (the line switches by itself; nobody moves it). This is a Claude brief first (the residual bar is Claude's to pin, per the split).
-  - **Tried 2026-12-08, misses its own pass mark: not shipped.** One V-cycle a projection does
-    cut the dispatches (`encode` 512², the lab: thin 193 → 152 direct and indirect a step, open
-    221 → 139), but no warm start brings one cycle near two. `encode`'s residual medians: main
-    thin 1.655e-2, open 1.634e-3; one cycle warm, thin 2.652e-1 (16x), open 1.645e-1 (100x), so
-    the 1.5x bar fails on both plates. Per step (a stir every four steps; the probe is in the
-    PR body): the open plate after one cold cycle leaves 0.024 to 0.072 of ‖b‖ against 0.0006 to 0.0035 after two; warm from the shared `press` (the other projection's
-    answer) 0.16 to 0.70, worse than cold; warm from each projection's own last answer (a
-    swap kernel, two buffers) 0.07 → 0.16 → 0.71 → 2.5 over the four steps after a stir,
-    worse than a pressure of zero. Why: the right-hand side is not steady. On the open plate
-    ‖b‖ falls about 200x on the step after a stir (9.3e-4 → 4e-6) and the thin gap's swings
-    30x, so last step's pressure is a stale guess for a solve that has almost nothing left to
-    do. The thin gap already starts from its fitted warm start (38r-12) and still loses 16x
-    with one cycle. One V(3,3) cycle instead of two V(2,2): open 0.011 to 0.045, thin 0.07 to
-    0.39, still far over. The step's time hardly moves anyway: H2c-1's Air timing found the
-    dispatches cut but the step held elsewhere. `encode` keeps `h2c2` owed; its line switches
-    by itself if a later build passes it (none is planned: the owner closed it, above).
-  - ~~**H2c-2b**~~ **Closed 2026-12-11: the owner kept the bar as it is ("Keep the full solve"), so the projection keeps two cycles on every step, quiet or forced.** (Was S, owner's call before any build.) the bar reads the leftover divergence as a
-    share of a step's own ‖b‖, which is harsh on the quiet steps after a stir: one cold cycle
-    there leaves under 1e-7 of absolute divergence, against 3e-6 that main's two cycles leave
-    on the stirred step. A bar in absolute terms (the divergence left, against the flow's own
-    scale) would let one cycle pass on quiet steps and two run on forced ones, chosen by the
-    step's forcing, not read back. It changes what "as incompressible as before" means, so it
-    is the owner's word, not a thread's; until then the projection keeps two cycles.
 ## Governor, wall and projector (Wave 4 and lane A, S each)
 
 ## The desk and the phone (lane B, S each unless marked)

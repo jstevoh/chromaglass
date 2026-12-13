@@ -99,7 +99,7 @@ const COLOUR = 0.9;
 const SETTLE_SECS = 20;
 const SETTLE_WINDOW = 10;
 const SETTLE_DRIFT = 1;     // points of middle-third oil over the last 10 s (PLAN 38w-37)
-const TOTAL_DRIFT = 0.005;  // total oil kept within 0.5% over 20 s
+const TOTAL_DRIFT = 0.005;  // total oil (its volume, Σ c·h over the rest gap) kept within 0.5% over 20 s
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'classichand', 'app.mjs');
@@ -177,9 +177,11 @@ async function run(settings, press, render, label, secs = SECONDS) {
       const sv = lab.solver();
       for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
       lab.addDye(lay.water); lab.addOilDye(lay.oil); lab.flush();
-      const m = await lab.chemistry('mix');
+      // The oil's volume as laid (the glass at rest, so its area too: the reads below).
+      const m = await lab.chemistry('mix'); const M = m.n; const q = await lab.squeeze();
+      if (!q) throw new Error('classichand: no squeeze to read the oil\'s volume by');
       let all = 0;
-      for (let k = 0; k < m.data.length; k += 4) all += m.data[k];
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) all += m.data[(i + j * M) * 4] * q.gap[Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)) + Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M)) * q.n] / 0.03;
       return all;
     }, { N, P, lay });
     const phys = physicsAcc(), design = [], pacc = paletteAcc(), oil = [], totals = [], gaps = [];
@@ -212,12 +214,24 @@ async function run(settings, press, render, label, secs = SECONDS) {
         let inner = null, allOil = null, gap = null;
         if (read) {
           // The oil's share inside the middle third of the dish (r < 1/3 of the width), of all of it.
+          // By area: it is read once a second, just before a kick, with the glass back at rest (ask 4), where area and volume are one number.
           const m = await lab.chemistry('mix'); const M = m.n; let all = 0, mid = 0;
           for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const c = m.data[(i + j * M) * 4]; if (Math.hypot((i + 0.5) / M - 0.5, (j + 0.5) / M - 0.5) < 1 / 3) mid += c; all += c; }
           inner = 100 * mid / all;
-          allOil = all;
+          /*
+            The total as the oil's volume, Σ c·h over the rest gap (mix.r is
+            its share of the column, carried as a volume: mixVolumed in
+            wgsl/fluid.ts). Σ c is its area, which a press changes and should:
+            kicked every step, the sum grew +64% in 2 s while the volume held
+            to the guard's loss (PLAN 47p-7c-2w-d-3d, `npm run oilkept`). At
+            rest the two are the same number.
+          */
+          const q = await lab.squeeze();
+          if (!q) throw new Error('classichand: no squeeze to read the oil\'s volume by');
+          allOil = 0;
+          for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) allOil += m.data[(i + j * M) * 4] * q.gap[Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)) + Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M)) * q.n] / 0.03;
           // And the gap there, which a glass that came back up where it went down leaves at rest.
-          const q = await lab.squeeze(); let gm = 0, gn = 0;
+          let gm = 0, gn = 0;
           if (q) for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) { gm += q.gap[i + j * q.n]; gn++; }
           gap = gn ? gm / gn : null;
         }

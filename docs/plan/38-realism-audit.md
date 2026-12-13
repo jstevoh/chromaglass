@@ -393,16 +393,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     across the pixel give the rim its sub-pixel edge. The wetting film on the glass keeps
     Iridescence's colour above a quarter, as before. `npm run bubbleoptics` (laws 7/7; lab),
     `bubblelook`, `bubbleround`, `airlens` restated on the law (see the PR's Check changes).
-    - ~~**38h-18b. Oil's index at the bubble**~~ *shipped 2026-12-11* (S, Medium). `bubbleIndexRgb(oil)`
-      (`src/lib/bubbleOptics.ts`) and `bubbleIndex` (`src/gpu/wgsl/bubbleOptics.ts`) mix
-      `N_WATER_RGB` and `N_OIL_RGB` (`CAUCHY_WATER` / `CAUCHY_OIL`, 1.4670 / 1.4720 / 1.4763
-      at 656 / 546 / 486 nm, 1.4697 at 589 nm) by `viewAt(liqAt).oil` (`bubblesDrops.ts`).
-      `npm run bubbleoptics` (18/18 ok): wholly in water byte-identical (0 diff); wholly in
-      oil 10.34% wider dark ring (predicts 10.34%, water-only ctrl 0.00%) and 67.0% lower
-      s=0.25 pupil light (predicts 67.8%); CPU/WGSL within 0.09 levels (water) and 0.65 (oil,
-      ctrl 74.6). Remaining: miscible `species` pours (`38h-18g`); `bubbleround` line 5 reads
-      9.6 on both shader and control (bar ≤ 8) at f=0.93 where oil's `sinOut=1` step meets
-      its double-blurred `round` reference.
     - **38h-18g. Miscible poured species' index at the bubble** (S, Low). Found doing 38h-18b:
       `display` already binds WebGPU's 16-texture limit and does not bind `speciesSrc`, so
       miscible pours (glycerine, syrup) still refract as water while oil bodies (`view0.oil`)
@@ -724,29 +714,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   linear light), smoothstep vignette and opacity-driven CoC (`31f-1` #1427 adds linear-light
   `cos⁴θ × pupil` vignetting, real-height CoC and `DISC48` DoF for physical lens types
   `lensMode >= 0.5`). Remaining pieces:
-  - ~~**38q-1. Camera bloom as the lens's PSF on linear light with no threshold**~~
-    **shipped (this PR)**: for physical lens types (`lensMode >= 0.5` in `wgsl/camera.ts`),
-    bloom replaces the `0.55` encoded (`0.268` linear) threshold and unnormalized additive
-    sum with a four-ring concentric veiling-glare PSF on linear light (`mix(lin, psfLight,
-    scatter)`, zero threshold, energy-conserving on uniform fields), while `'classic'` keeps
-    legacy pixels bit-for-bit. Its check is `npm run lenstypes` line 6 (2026-12-12, the lab,
-    through the app's chain at 160 px): an even field keeps 1.0000 of its light through
-    Standard's bloom 1 where Classic's adds (1.3908), and a slide whose brightest pixel is
-    0.151 of the light (under Classic's knee) still has 0.48% of its light moved and kept
-    (1.0000) where Classic's moves none; red on a knee put back into the PSF and on the PSF
-    added on top instead of mixed.
-  - ~~**38q-1b. The glare's own shape**~~ **shipped (this PR)**: replaced the four-ring 8-tap
-    stand-in (`0.44/0.28/0.18/0.10` out to `5.2%`) for physical lens types (`lensMode >= 0.5`)
-    with a linear-light separable-Gaussian mip pyramid (`GLARE_BLUR_WGSL` in `wgsl/camera.ts`,
-    `WebGPUCamera` in `src/gpu/camera.ts`) decoded via `lightIn(textureLoad(scene, ...))` before
-    averaging and summed with Student-t scale-mixture weights (`computeGlareWeights`) fitted to
-    the ISO 9358 / measured-lens power-law glare spread function (`GLARE_CORE_R = 0.006`,
-    `GLARE_POWER = 2.25`, `core + sum(weights) === 1`). Measured on Mac Metal GPU (`512²`
-    single bright pixel `L=100`): halo matches `(1 + (r/0.006)^2)^(-2.25/2)` within `0.921–1.007`
-    across `r = 4–220 px` (`0.0078–0.4297`), circle `min/max = 0.874–0.953` (no tap gaps),
-    4-side symmetry `0.14–2.16%`; `160²` white square on black `lightModel 0` vs `1` agrees to
-    `0.952–1.011` at `16–40 px`; `lenstypes` `14/14` (Standard even field `0.9998`, dim slide
-    moved `2.24%`, kept `1.0023`).
   - **38q-1c, check owed. `lenstypes` check for `38q-1b` glare shape and the two `38q-1` skeptic
     holes.** Extend `scripts/lenstypes.mjs` (Claude Code check ownership) to hold: (1) a single
     bright pixel's halo follows the ISO 9358 power law (`GLARE_POWER = 2.25`, `GLARE_CORE_R =

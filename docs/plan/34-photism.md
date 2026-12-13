@@ -229,22 +229,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     standing stick, pull or heat lift, and does without the music's stir (presetsBeat.ts): its
     stir is its own on the kick. `npm run neonmix` (Mac, open shard); `npm run musicstir` knows a
     look that trades the music's stir for a hit's.
-  - **34a-9i-2. Five more looks mixed their colours to one, as Cyberpunk Neon did.** *Done
-    (2026-12-11):* every look read on the owner's Air with `npm run neonmix -- --survey all`
-    (silent, 384², seed 1, the circular spread of the dye's hue over the dish after a minute
-    against the start), then each motor pulled in turn, the pulls repeated (within 4 points).
-    Acid Trip kept 9% (the stirring stick at 0.8 most of it, Centre Gravity and the heat lift the
-    rest), Macro Bead 23% (the stick alone), Stardust Collapse 39% (the stick, the heat lift and
-    its pull to the middle, which mixes in the measure of its weight), Fractal Dream 44% and Aurora
-    Borealis 57%: on those two the plate was tipped 15°, and dyed water, denser than clear, runs
-    downhill as a gravity current and overturns the layer the whole time. Now: Acid Trip no stick,
-    pull or heat lift (83-87%); Macro Bead no stick (91%, twice); Stardust Collapse no stick or heat
-    lift and its pull 0.55 → 0.1, so the motes still spiral in (89%); Fractal Dream flat and no
-    stick (97%); Aurora Borealis flat (96%). The four that lost their stick trade the music's mids
-    stir for a stir on a hit (presetsBeat.ts, as Cyberpunk did), in place of one of their three answers
-    to the drums: Vorticity Confinement on Stardust Collapse's kick and Fractal Dream's snare, Oil
-    Tension on Macro Bead's tonal mids. `npm run neonmix` holds all
-    five at 80%, with Acid Trip's old recipe as a second control; floodprobe prints the hue spread.
   - **34a-9i-5. Open: Mushy Mushy and Ferro Paint still lose their colour spread.** The owner's
     Mushy Mushy (24° of spread) kept 44% and still 61-64% with the stick, pull, heat lift, motor,
     Evolve, Rain Drip, tilt and Vibration all off: something else mixes it (its Vorticity

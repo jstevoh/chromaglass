@@ -4578,6 +4578,20 @@
       ]
     },
     {
+      "name": "The glass pressed on the oil every step keeps every drop of it",
+      "shard": "open",
+      "run": "npm run oilkept",
+      "timeout": 6,
+      "why": [
+        "PLAN 47p-7c-2w-d-3d: Classic's glass kicked every step drives its oil over",
+        "the open rim, where it packs past a full column for a few steps; the open",
+        "dish's runaway guard cut it at 1.25 and lost 0.42% of the oil's volume in",
+        "one second (1.04% in two). Read as a volume (the sum of the share reads its",
+        "area, which a press spreads +66%), the oil must be kept within 0.05%.",
+        "About 1.5 minutes on SwiftShader."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",
