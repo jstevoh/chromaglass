@@ -589,4 +589,21 @@ What keeps it there is 19ap-1.
   lead, so both were refused though the scripts print them word for word, and an Antigravity
   plan-only PR went red on `Check changes named` for quoting them. Fix: match the whole span
   against the command's printed templates (a literal with its `${…}` holes as numbers) before
-  the verdict rule, with a self-test line for each. Until then, quote a check's `ok` line. (S)
+  the verdict rule, with a self-test line for each. Until then, quote a check's `ok` line. (S)- ~~**19ak-54.**~~ shipped (plan run 12-13 5:17 AM): lab7's `npm run substeps` red at 969df67
+  and 59c6779, green at 1087773: substeps median 3 → 7, largest 15 → 33, one carry capped.
+  Bisected in the lab: the lab's bundle changes in that window only at #1549 (2w-d-3f, a water
+  film's whole pull spread at the body's width), and main with that one change undone reads the
+  green numbers step for step. (A first bisect also found #1548 red: two lab runs from worktrees
+  sharing one `node_modules` write the same `.cache/lab-page.js`, so give each its own.) On the
+  lab's Classic at 256² and sixty the slow share is 0.36, not the 0.98 #1549 took it for, so a
+  film was spread at 1.51 cells beside the threads' 0.89, and from the third press the carry's
+  fastest face climbed between presses (0.8 → 13.9 cells a step): the films' hold let go, as
+  19ak-31 had found the body's width does. Each source at its own width, films apart from threads
+  and threads and films both at the body's width all ran away the same; a width anchored at the
+  thread's and grown with N³Δt passed substeps but read filmrate 2.52 (bar 2.4). Fix: the width
+  stays the thread's and a film's pull is slowed by THREAD_PULL as a thread's is (the question
+  #1549 left as 47p-7c-2w-d-3f-c): substeps median 3, largest 13, none capped; filmrate 2.11
+  (window's end 1.98), none capped, its control now a film's pull put back whole.
+  ~~**b**~~ shipped: lab12's `npm run thincurrent` and `scripts/argnames.mjs` threw
+  "s.readHalf is not a function" since #1467 folded readHalf into readTextureRgba; both read the
+  current through readTextureRgba now (thincurrent 10/10).

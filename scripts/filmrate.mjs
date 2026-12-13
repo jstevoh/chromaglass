@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * `npm run filmrate`: Classic's flow keeps its pace when the step rate
- * halves (PLAN 47p-7c-2w-d-3f; the films' kind in wgsl/fluid/capFace.ts).
+ * halves (PLAN 47p-7c-2w-d-3f, 19ak-54; the films' account in
+ * wgsl/fluid/capFace.ts).
  *
  * What was reported (thread "Find the fast oil face on the MacBook Pro",
  * PR #1541). On the MacBook Pro, Classic's fastest carried face reached 428
@@ -32,6 +33,12 @@
  *     to step, growing until the carry capped it. On 256² at sixty the two
  *     widths are one number (the slowed pull is the whole one there), which
  *     is where Film Hold was measured.
+ *   - #1549 spread a film at its whole pull's width (the body's), which
+ *     held this check but let go of drops, and on the lab's Classic at 256²
+ *     and sixty (a higher tension: the slow share 0.36, not 0.98) left the
+ *     plate climbing between presses (`npm run substeps` red, PLAN 19ak-54).
+ *     Since 19ak-54 the width stays the thread's and a film's pull is slowed
+ *     by THREAD_PULL as a thread's is: its edges are as few cells apart.
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -48,16 +55,15 @@
  *      until the carry capped it); no step at thirty asks past what the
  *      grid can carry (carryPlan's capped, sub[3]); and the flow at sixty
  *      is at least MOVING cells a step (a plate gone still reads any ratio).
- *   2. The control: the same run on a lab built with the films' kind put
- *      back to the thread's (lab.mjs's plugins, that one line; the run
- *      throws if the plugin did not take it) fails ask 1, so the ask can
- *      see the fault.
+ *   2. The control: the same run on a lab built with a film's pull put
+ *      back whole (lab.mjs's plugins, that one line; the run throws if the
+ *      plugin did not take it) fails ask 1, so the ask can see the fault.
  *
- * And printed, not asked (it is arithmetic on capSpreadFor, which this PR
- * did not change): on every grid from 256² to 1024² and every step rate
- * the governor takes, a film's whole pull at the body's width holds every
- * edge wave under CAP_LIMIT, and at the thread's width it overshoots on
- * 384² and up at thirty, which is why the lab sees it on 512².
+ * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
+ * from 256² to 1024² and every step rate the governor takes, a film's pull
+ * slowed as a thread's holds every edge wave under CAP_LIMIT at the
+ * thread's width, and whole at that width it overshoots on 384² and up at
+ * thirty, which is why the lab sees it on 512².
  *
  *   npm run filmrate                     (any adapter that computes: scripts/lab.mjs)
  *   N=384 node scripts/filmrate.mjs
@@ -75,7 +81,8 @@ const SETTLE = 15, WINDOW = 0.3, LAST = 4;
   (3.90 → 8.24 cells a step), its window's last four steps 2.26; main's
   (the control) 3.84 and 4.79, still climbing when the carry capped two
   steps. 2.4 leaves the doubling a fifth for which faces the kicks land
-  near.
+  near. 19ak-54's films, slowed as threads at the thread's width, read 2.11
+  (3.72 → 7.86), the window's end 1.98.
 */
 const PACE = 2.4;
 const MOVING = 2;        // cells a step at sixty: the run measured 4.9
@@ -116,16 +123,17 @@ function mostWave(S, w) {
   const slowS = app.THREAD_PULL * app.OIL_CELLS * pair;
   const thread = app.capSpreadFor(slowS);
   let worstNow = 0, worstOld = 0, oldBad = [];
+  const at = Math.max(thread, 0.05);
   for (const n of [256, 384, 512, 768, 1024]) for (const rate of app.STEP_RATES) {
     // Rounded to 1% as capSpreadFor rounds it (its last two answers are kept by that S).
     const S = Math.exp(Math.round(Math.log(S256 * (n / 256) ** 3 * (60 / rate)) * 100) / 100);
-    const whole = app.capSpreadFor(S);
-    const now = mostWave(S, whole), old = mostWave(S, Math.max(thread, 0.05));
+    // capPull's share (S·slow is slowS whatever the grid and rate), at the thread's width; and whole there.
+    const now = mostWave(S * Math.min(1, slowS / S), at), old = mostWave(S, at);
     worstNow = Math.max(worstNow, now); worstOld = Math.max(worstOld, old);
     if (old > 4 && rate === 30 && n >= 384) oldBad.push(`${n}²`);
   }
-  console.log(`note: a film's whole pull at its own width holds every edge wave: g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (bound ${app.CAP_LIMIT}; the step's own 4)`);
-  console.log(`note: at the thread's width (${thread.toFixed(2)} cells) it overshoots, up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
+  console.log(`note: a film's pull slowed as a thread's, at the thread's width (${thread.toFixed(2)} cells), holds every edge wave: g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (bound ${app.CAP_LIMIT}; the step's own 4)`);
+  console.log(`note: whole at that width it overshoots, up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
 }
 
 /** The look's step as FluidSimulation hands it to the solver at `rate` steps a second, and its lay (classichand's layLook). */
@@ -153,20 +161,21 @@ const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
 const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
 
 /*
-  The control's lab: capCurve's film kind put back to the thread's, the one
-  line this PR changed in the shader (and so the line the control proves the
-  check can see). Fails loudly if the line moved.
+  The control's lab: capCurve's film pull put back whole, the one line that
+  slows it (19ak-54; before it, and before #1549, the films were laid so),
+  and so the line the control proves the check can see. Fails loudly if the
+  line moved.
 */
-const FILM_LINE = 'select(${KIND_SLOW}, ${KIND_FILM}, whole)';
+const FILM_LINE = 'k *= select(1.0, ${SLOW_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));';
 let controlTook = false;
 const asThread = {
-  name: 'films-as-threads',
+  name: 'films-pull-whole',
   setup(b) {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
-      if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' kind line in capFace.ts moved; update the control');
+      if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' pull line in capFace.ts moved; update the control');
       controlTook = true;
-      return { contents: src.replace(FILM_LINE, '${KIND_SLOW}'), loader: 'ts' };
+      return { contents: src.replace(FILM_LINE, ''), loader: 'ts' };
     });
   },
 };
@@ -221,7 +230,7 @@ const say = (r) => `${r.m60.toFixed(2)} cells a step at sixty → ${r.m30.toFixe
 const now = await run([], '');
 line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty`);
 const ctl = await run([asThread], 'filmrate-control');
-if (!controlTook) throw new Error('filmrate: the control lab was not built on the films-as-threads line');
-line(!asked(ctl), `2. control, films spread at the thread's width: ${say(ctl)} (must fail ask 1)`);
+if (!controlTook) throw new Error('filmrate: the control lab was not built on the films\' pull line');
+line(!asked(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must fail ask 1)`);
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }
