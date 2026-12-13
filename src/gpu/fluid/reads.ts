@@ -36,6 +36,8 @@ export interface CarryPeak extends CarryFace {
    * in its two cells.
    */
   step: number; carried: number; solve: number; star: number; oil: [number, number];
+  /** The solve's P and the mobility in its two cells, and each cell's four faces outward (east, north, west, south; cells a step). */
+  p: [number, number]; mob: [number, number]; out: [number[], number[]];
 }
 
 /**
@@ -49,10 +51,10 @@ export function carryFace(face: number, n: number): CarryFace | null {
   return { x, y, axis: face % 2 ? 'north' : 'east', r: Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2) };
 }
 
-/** carryPlan's sub[7..11] and sub[13..18] as a CarryPeak, or null before any face moved. */
+/** carryPlan's sub[7..11] and sub[13..30] as a CarryPeak, or null before any face moved. */
 export function carryPeak(f: ArrayLike<number>, n: number): CarryPeak | null {
   const at = f[7] > 0 ? carryFace(f[8], n) : null;
-  return at ? { ...at, courant: f[7], gap: f[9], rate: f[10], edge: f[11], step: f[13], carried: f[14], solve: f[15], star: f[16], oil: [f[17], f[18]] } : null;
+  return at ? { ...at, courant: f[7], gap: f[9], rate: f[10], edge: f[11], step: f[13], carried: f[14], solve: f[15], star: f[16], oil: [f[17], f[18]], p: [f[19], f[20]], mob: [f[21], f[22]], out: [Array.from({ length: 4 }, (_, k) => f[23 + k]), Array.from({ length: 4 }, (_, k) => f[27 + k])] } : null;
 }
 
 export class FluidReads extends FluidInputs {

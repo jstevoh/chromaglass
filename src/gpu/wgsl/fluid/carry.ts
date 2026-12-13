@@ -680,6 +680,20 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     face is), and sub[17], sub[18] the oil's share in the face's two cells
     (the mix's c, 0 with no oil): a face on an oil edge, where the capillary
     force sits, has two different shares.
+
+    The MacBook Pro's third read (180 s a look) caught Classic's spike with
+    those parts: 578.7 cells a step on 512², the solve's own face 1015.9
+    from a u* of -14.7, in a closing film at 0.85 of rest with oil either
+    side, 0.07 of the radius out. No press, pour or bubble lays that much
+    liquid in a step (a kick's whole dent is a few hundred cells' worth over
+    its whole rim), so either the solve left that cell far from conserving
+    liquid or the flow runs round a loop the sources do not see. So the plan
+    also keeps, at the peak, the solve's P and the mobility in the face's two
+    cells (sub[19..22]) and each cell's four faces as the solve left them,
+    outward, in cells a step (sub[23..26] the west cell's east, north, west,
+    south; sub[27..30] the east or north cell's): a cell whose four sum to
+    far more than its own dent did not conserve, and a pair of big faces in
+    and out on the same line is a channel.
   */
   carryPlan: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
@@ -756,6 +770,20 @@ fn main() {
     let md = vec2i(textureDimensions(mixT)) - 1;
     sub[17] = textureLoad(mixT, min(p, md), 0).r;
     sub[18] = textureLoad(mixT, min(b, md), 0).r;
+    let j = b.x + b.y * g;
+    sub[19] = flow[i].z;
+    sub[20] = flow[j].z;
+    sub[21] = mob[i];
+    sub[22] = mob[j];
+    for (var e = 0u; e < 2u; e++) {
+      let q = select(p, b, e == 1u);
+      let at = q.x + q.y * g;
+      let o = 23u + 4u * e;
+      sub[o] = flow[at].x * per;
+      sub[o + 1u] = flow[at].y * per;
+      sub[o + 2u] = select(0.0, -flow[at - 1].x, q.x > 0) * per;
+      sub[o + 3u] = select(0.0, -flow[at - g].y, q.y > 0) * per;
+    }
   }
 }`,
 

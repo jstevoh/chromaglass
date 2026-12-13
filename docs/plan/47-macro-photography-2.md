@@ -560,8 +560,17 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       show's), the face as carried and the solve's own (the difference what the step lays on
       after the solve: slosh, drift, ferro ride), the forces' u* there (with the oil's capillary
       flux) and the oil's share in its two cells; `npm run carryheld` holds them on made numbers
-      (162/162), toprung prints "its parts:". Second MBP read with them next, then the fix it
-      names. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
+      (162/162), toprung prints "its parts:". Second read (60 s, on e726461): no spike, every look
+      under the cap (Classic 13.9 on 384², the solve's; Oil & Water and Clock Glass from the
+      oil's forces, u* -6.9 and 23.2, the solve taking half of Clock Glass's back). Third read
+      (180 s a look, with main merged, MBP on battery at 15%, so Chromium's battery saver at 30
+      draws a second): Classic's spike again, 578.7 cells a step on 512² (434 on 384²), east face
+      of 272,246, 0.07 of the radius out, gap 0.85 closing (-1.90), oil 0.45 | 0.53 either side,
+      solver step 332; the solve's own face 1015.9 from a u* of -14.7, the cell velocities
+      (clamped at VEL_BOUND) taking 437.2 back. No press, pour or bubble lays that much liquid in a
+      step, so the solve itself made it: carryPlan now also keeps the solve's P, the mobility and
+      each cell's four faces round the peak (sub[19..30], carryheld 163/163, toprung "round it:"),
+      to tell a cell that did not conserve from a channel. Fourth read (Classic, 5 min) next. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
       glass kicks summed their depths (lib/glassPress.ts, held only by the floor), so a second
       kick closed a film the first had thinned as easily as an open one. A push on a squeeze
       film raises 1/h² by its impulse (Stefan, F = 3πμR⁴(−dh/dt)/2h³), so kicks now meet there,
