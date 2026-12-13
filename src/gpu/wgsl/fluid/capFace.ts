@@ -67,7 +67,7 @@
 
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL, THREAD_PULL } from './capillary';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
@@ -217,22 +217,36 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   thread's width is set for the slowed pull, whose S·slow is THREAD_PULL ·
   OIL_CELLS · the pair's mobility at every grid and rate, a fixed 0.9 cells
   on Classic's dish; a whole pull's S goes as N³ and as the step's seconds.
-  On 256² at sixty the two are one number (the slow share is 0.98 there),
+  On 256² at sixty the two were taken for one number (the slow share 0.98),
   which is where Film Hold was set; on 512² at thirty a second the film's
   S is 16 times the slowed one, its shortest waves past λΔt = 2 at that
   width, and each step sent them back larger the other way (PLAN
   47p-7c-2w-d-3f, reported on the MacBook Pro as Classic's fastest face at
   579 cells a step, flipping sign, a few steps after the governor halved
-  the rate). So a film whose pull is whole is its own kind, KIND_FILM: it
-  joins the threads' cells as before (lawOf), and gathers at the width its
-  own pull needs, the body's (A.a.w, spreadOf(S)). A dish with no films,
-  and every film on 256² at sixty, lays what it did. `npm run filmrate`
-  (Classic at 512², 0.3 s at sixty and 0.3 s at thirty, each opened by a
-  kick): its fastest face 3.86 cells a step → 14.84 (3.84 times, the
-  window's end 4.79, two steps capped) before, 3.90 → 8.24 (2.12, the
-  step's own doubling) with it. Classic's dish at 384² (classicdish's seed
-  1) keeps 133 of 133 cells either way and holds 16 of 18 water drops in
-  them where it held 18 (the bar is 75%).
+  the rate). #1549 gave such a film its own kind, KIND_FILM, gathered at
+  the width its whole pull needs, the body's (spreadOf(S)): `npm run
+  filmrate` (Classic at 512², 0.3 s at sixty and 0.3 s at thirty, each
+  opened by a kick) read its fastest face 3.86 cells a step → 14.84 (3.84
+  times, two steps capped) before and 3.90 → 8.24 (2.12) with it, but
+  classicdish's seed 1 at 384² held 16 of 18 water drops where it had
+  held 18, and on the lab's own Classic at 256² and sixty, whose tension
+  is higher (S 3.77, the slow share 0.36, so 1.51 cells for the film
+  where the thread's is 0.89), the plate never came to rest: from the
+  third press on the carry's fastest face climbed between presses, 0.8
+  to 13.9 cells a step, the substeps' median 3 → 7 and largest 15 → 33,
+  one step capped (`npm run substeps`, PLAN 19ak-54). That is the body's
+  width again, which 19ak-31 had measured lets go of drops: a film is two
+  edges two or three cells apart, and a spread past one cell reads one
+  edge's pull into the other's. Three other ways of keeping the width
+  were tried there and each ran away the same: each source spread at its
+  own width, films kept apart from threads, threads and films both at
+  the body's width. So the width stays the thread's, and what is changed
+  is the pull: a film's is slowed by THREAD_PULL as a thread's is (its
+  edges are as few cells apart as a thread's, the question #1549 left
+  open as 2w-d-3f-c), so the thread's width is the width its own S
+  needs, on every grid and at every rate. substeps: median 3, largest
+  13, none capped (before #1549 3 and 15); filmrate: 3.72 → 7.86 (2.11,
+  the window's end 1.98), none capped.
 
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
@@ -310,19 +324,18 @@ const NO_EDGE = '1e30';
 const NO_EDGE_BELOW = '1e29';
 // How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
 export const CAP_LEAK = 0.1;
-// capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), a film's (whole,
-// spread among the threads' cells at the body's width: the films' account above CAP_REACH), no edge at all.
+// capCurve's kinds of cell on the faces: a wide body's, a thread's, its beads' or a film's (slowed), no edge at all.
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
-const KIND_FILM = '0.8';
 const KIND_NONE = '0.875';
+// The share of its pull a thread keeps (capPull's), which a film's whole pull takes too (the films' account above CAP_REACH).
+const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
 // Whether c's pull is spread into here's: the same law's (a wide body's, KIND_WIDE, or a thread's and its
-// beads', slowed, KIND_SLOW, with a film's, KIND_FILM), or anything into a cell with no edge of its own (KIND_NONE).
-fn lawOf(kind: f32) -> f32 { return select(kind, ${KIND_SLOW}, abs(kind - ${KIND_FILM}) < 0.01); }
-fn joins(here: f32, c: f32) -> bool { return onFaces(c) && (abs(lawOf(c) - lawOf(here)) < 0.01 || abs(here - ${KIND_NONE}) < 0.01); }
+// beads' and a film's, slowed, KIND_SLOW), or anything into a cell with no edge of its own (KIND_NONE).
+fn joins(here: f32, c: f32) -> bool { return onFaces(c) && (abs(c - here) < 0.01 || abs(here - ${KIND_NONE}) < 0.01); }
 `;
 
 // κ between the four cells round q (q in cells, as vec2f(p) is a cell).
@@ -344,7 +357,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     Each cell's σκ (capPull of the edge's curvature at its middle, a thread's
     and its beads' slowed) and its weight w = |∇c̃|², as (w·X, w·σκ, w, kind)
     with X = 2σκ − σκ' − P' (the step above), and σκ into its own field for
-    the next step. The kind: KIND_WIDE, KIND_SLOW, KIND_FILM or KIND_NONE; ½ for a pull
+    the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
     A.b = (1 with last step's history, the slowed pull's spread).
@@ -413,6 +426,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
+  // A film whose pull capPull left whole (no thread there) slowed as a thread's (the films' account above CAP_REACH).
+  k *= select(1.0, ${SLOW_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -422,9 +437,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  // A film whose pull capPull left whole (no thread there): its own width, the body's (the films' account above CAP_REACH).
-  let whole = film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5);
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_FILM}, whole), ${KIND_WIDE}, wide)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*

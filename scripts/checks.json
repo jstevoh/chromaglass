@@ -4637,8 +4637,9 @@
         "pull. On 512² at thirty steps a second its short waves overshot every step:",
         "Classic's fastest face went 2.75 times sixty's, capped, 579 cells a step on",
         "the MacBook Pro. A step twice as long must carry about twice as far (2.4 at",
-        "most, the window's end too), nothing capped, and a control lab with the films",
-        "at the thread's width must fail. About 15 minutes on SwiftShader at 512²."
+        "most, the window's end too), nothing capped, and a control lab with a film's",
+        "pull whole at the thread's width must fail (19ak-54: a film's pull is slowed",
+        "as a thread's is). About 15 minutes on SwiftShader at 512²."
       ]
     },
     {

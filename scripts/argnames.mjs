@@ -190,7 +190,7 @@ try {
     const current = async (over, kelvin = 30) => {
       const s = await lay(kelvin);
       await lab.step(1, { ...upright, ...over });
-      const f = await s.readHalf(s.cur);
+      const f = await s.readTextureRgba(s.cur.read, 'read current');
       let top = 0;
       for (let k = 0; k < f.data.length; k += 4) top = Math.max(top, Math.hypot(f.data[k], f.data[k + 1]));
       return { data: Array.from(f.data), top, thin: s.thinGapLive };

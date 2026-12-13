@@ -179,7 +179,7 @@ try {
       const plate = await lay(false, 'warm');
       await lab.step(40, { ...standing, currentBuoy: 0.3, ...plate });
       const s = lab.solver();
-      const c = await s.readHalf(s.cur);
+      const c = await s.readTextureRgba(s.cur.read, 'read current');
       return { thin: s.thinGapLive, m: c.n, bilinear: score(up(c.data, c.n, N, false), N), block: score(up(c.data, c.n, N, true), N) };
     };
 
