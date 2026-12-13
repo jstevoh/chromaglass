@@ -35,6 +35,18 @@
       ]
     },
     {
+      "name": "What the page hands the rays is the scene the physics has",
+      "shard": "logic",
+      "run": "npm run raycontract -- --owed=specks,oil,wall",
+      "why": [
+        "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
+        "live satellite specks as spheres of air at their own radius; an oil layer as",
+        "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
+        "layer as the liquid's top; the dish's round glass wall in every body. The bubble",
+        "list's spheres held always. Each id owed until its item is built. Seconds."
+      ]
+    },
+    {
       "name": "The bubble's meniscus law (Snell, Fresnel, trapped light)",
       "shard": "logic",
       "run": "node scripts/bubbleoptics.mjs --law",
@@ -2547,6 +2559,19 @@
         "at once (the control), the small pair waits, and both join within 22 s, the wait",
         "four times as long for twice the radius within 30%. Owed: the clock (#1377)",
         "runs out but the large pair never joins. About nine minutes; its own shard."
+      ]
+    },
+    {
+      "name": "Under Light Physical every camera's defocus is the thin lens's",
+      "shard": "lab16",
+      "run": "npm run thinlens -- --owed=classic",
+      "timeout": 10,
+      "why": [
+        "PLAN 52-9a (scripts/thinlens.mjs): a slide of dots on the floor, the Focus dial",
+        "the defocus; under Physical the Classic camera blurs 4 mm by the thin lens at",
+        "zoom 1, 2 and 4 and keeps the plane in focus sharp in the corner; the Standard",
+        "camera on the law (the control) and Light Classic's old blur held always. The",
+        "Classic lines owed until 52-9a is built. About a minute."
       ]
     },
     {

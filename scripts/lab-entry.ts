@@ -1032,6 +1032,8 @@ const api = {
         (src/engine/frame/draw.ts). Absent is Classic on both.
       */
       projectorLens?: LensTypeId; projectorDials?: ProjectorLensDials; cameraLens?: LensTypeId;
+      /** The shot's zoom handed to the camera's uniforms only, as the painter hands `view.shot.zoom` (draw.ts), the plate's framing untouched: what sets a lens's magnification (PLAN 52-9a, `npm run thinlens`). Absent is 1. */
+      cameraZoom?: number;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
       /*
@@ -1208,7 +1210,7 @@ const api = {
       plate.draw(enc, camera ? camera.sceneView(size, size, plateFormat) : picture, { width: size, height: size }, layers, undefined, true, plateFormat);
       if (camera && plate.auxTarget) {
         const st = view.settings;
-        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens }, size, size);
+        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens, zoom: cam.cameraZoom }, size, size);
         if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
         camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
         if (cam.readScene) {

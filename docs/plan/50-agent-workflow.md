@@ -695,5 +695,15 @@ more gates: a check that can no longer fail is worse than none, because it reads
     not join: the first draft's 8 s on the look's Thickness never saw a 135 s film end), 52-10
     `npm run sensornoise -- --owed=shot` (read in light from the camera's own target, a new
     lab option `readScene`, with a made Poisson sensor as its control) and 52-4a `npm run
-    domesurface -- --owed=bead,cap` (lab16). **Open (50r-2b):** 52-9, 52-13j, 52-13l-2,
-    52-13n (the other plan-run thread), and 37x-12b's check.
+    domesurface -- --owed=bead,cap` (lab16). 52-9, 52-13j, 52-13l-2 and
+    52-13n went in 50r-2b, beside it; 37x-12b's check is still open.
+  - **50r-2b** *The rays' scene and the camera's defocus (2026-12-13, this PR).* Four more red
+    on main, wired in `checks.json` as owed lines with pass marks in their items: 52-13j
+    (`npm run raycontract -- --owed=specks`), 52-13n (`oil`), 52-13l-2 (`wall`), all three one
+    node check of what `encodeRayFields` and the live `raysFrame` hand the Mac's tracer, read
+    back through a `decodeRayFields` the build exports (a throwaway build of all three passed
+    it 7 of 7 before it was taken out); and 52-9, split into 52-9a to 52-9d, whose first, the
+    Classic camera's defocus by the thin lens under Physical, is `npm run thinlens --
+    --owed=classic` (the lab, 40 s; the Standard camera on the law as its control). Writing
+    52-13n's found a bug and not only a gap: the live fields send the oil's layer as the
+    liquid's top. Still open in 50r-2: 52-9b to 52-9d (47z-3, 52-10 and 52-4a in 50r-2a).
