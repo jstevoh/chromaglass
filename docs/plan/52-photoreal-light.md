@@ -556,12 +556,31 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.
 - **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
-- **52-11b. The projection's plate mean by subgroup, after an order-free sum.** Folding
+- ~~**52-11b**~~ **Shipped (order-free sum, this PR; subgroup fold split to `52-11b-2`).** **The projection's plate mean by subgroup, after an order-free sum.** Folding
   `divTiles`/`divFold` by subgroup moved the lab's seeded plate by up to 3 levels in 63
   channels after 24 steps; re-associating the same sum on the old tree moved 36 by up to 3.
   The mean is a small difference of large sums and its last bits steer the closed plate's one
   free mode, so the solve keeps the tree's order until the sum's answer does not depend on
   the order (fixed point, or a compensated sum both paths share). `wgsl/fold.ts` says why.
+  *Shipped (this PR):* `divTiles` and `divFold` (`src/gpu/wgsl/fluid/pressure.ts`, `DIV_FIXED`)
+  now accumulate `divRaw` in 80-bit `vec4i` fixed point (four 20-bit signed limbs, LSB
+  `2^-48`, `divPartials` buffer `DIV_GROUPS * 16` in `src/gpu/fluid/core.ts`), normalising
+  carries into canonical form before converting once back to `f32` at the end of `divFold`.
+  Measured on Metal (M4): re-associating the tree (`i+s` vs `2i+(2i+1)`) on the seeded 24-step
+  plate moved `most 1, 44 of 262144 channels differ, stats worst 1.15e-3` on `origin/main` vs
+  `most 0, 0 of 262144 channels differ, stats worst 0.00e+0` after (and `0 of 262144` / `0.00e+0`
+  against `foldWgsl` `subgroupAdd` in a scratch harness); `npm run wgsl` (`285 shaders`),
+  `npm run gpufeat` (`0 of 262144 differ`), `npm run heldpress` (`12/12`, thick-gap `|Γ|/∮|u|`
+  `8.88e-6 -> 4.09e-6`), `npm run foldzero` (`43/43`).
+- **52-11b-2. Fold `divTiles`/`divFold` by subgroup and verify in `wgsl` and `gpufeat`** (owed
+  from `52-11b`, Claude Code): update `scripts/wgsl-entry.ts` to compile `KERNELS` through
+  `specialise(code, shaderCaps(device))` with `optionalFeatures(adapter)` (today it calls
+  `device.createShaderModule({ code })` directly without `specialise`, so any `/*#if subgroups*/`
+  mark inside `KERNELS` fails `npm run wgsl`); then switch `divTiles` and `divFold` in
+  `src/gpu/wgsl/fluid/pressure.ts` onto `wgsl/fold.ts`'s `FOLD_LANE_WGSL` + `foldWgsl('fold',
+  64, [{ name: 'sum', type: 'vec4i', op: 'add' }])`, and extend `scripts/gpufeat-entry.ts`
+  (`cut()`) and `scripts/gpufeat.mjs` to check `divTiles`/`divFold` compile with `subgroupAdd`
+  and hold tree re-association invariance.
 - **52-11c. Half maths where a pass is bound by its arithmetic.** The marks are ready and the
   Air grants `shader-f16`, but neither pass the brief named pays: the focus blur is up to 32
   bilinear taps through half-float textures, bound by its fetches, and its sums need f32 (32
