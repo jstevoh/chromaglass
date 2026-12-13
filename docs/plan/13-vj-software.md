@@ -453,12 +453,6 @@ built beside Gate A and never in its way.
   seconds a frame on its drawables and its row measured the occlusion.
 - **13-native-6a-1** *(S)*: the surfaces handed as mach ports, not `kIOSurfaceIsGlobal`
   (Apple calls the flag deprecated; it still works on macOS 27.2).
-- **13-native-6a-2c** *(S, on the MacBook Pro)*: something between 91c5bf5 and 71d7ad3a made
-  the 1024² grid's GPU work about 30% heavier on the Dawn plate (50–56 ms a frame before,
-  66–71 after, 17–18 frames a second down to 12–14, two passes each), while 512² got faster
-  (102 → 115 at one in flight). Bisect that range with the single 1024² row (`--in-flight 1`,
-  20 s, under the lock, screen awake), then find whether the commit is a solver change that
-  scales with the grid (a carry or projection pass) or the plate's draw.
 - **13-native-6a-2d** *(S)*: at 512² two frames in flight show more frames a second
   (115.3 → 118.9) but more missed refreshes (276 → 621 a minute) on the app's count. Either
   the count reads a repeat that is not one (two surfaces landing in one refresh) or the

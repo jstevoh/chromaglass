@@ -656,6 +656,27 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
       every pair encoded only where a dispatch of no workgroups costs nothing measurable (read
       per GPU), or the carries' substeps looped inside one dispatch per tile.
+      **2w-d-3g** (`V1`, physics; found by 13-native-6a-2c, 2026-12-13) the oil tension's step is
+      unstable once a wide body's S (MσΔt, cells³ a step, capFaces) passes about a hundred:
+      Classic at 1024² and sixty a second is S 241 (512² 30.2, 768² 102; S goes as N³). On
+      Dawn (software Vulkan, the helper's Classic, one step a frame) the fastest carry face reads
+      16 → 40 → 66 → 74 cells a step over the first four steps, flipping sign (u* −39, +63, −96,
+      +106), then sits at 50 to 70; 512² reads 1.5 then 3 to 6 and settles. In real speed that is
+      five to ten times 512²'s for the same dish, where the law gives the same speed on any grid,
+      so it is the step's, not the liquid's, and since 2w-d (#1509) the carry pays for it in full
+      (89 substeps a step, the Dawn plate's 1024² row 30% heavier). Measured, each 5 steps at
+      1024²: Oil Tension 0 → 0 cells a step (the tension is all of it); Oil Tension 0.45 (S 120)
+      still grows, 8 → 30; Oil Tension 0.112 (S 30, 512²'s) reads 2 to 5 like 512², so it is S,
+      not the grid as such. Ruled out, each at 1024² with Classic's own settings: CAP_REACH 16 → 24
+      (the spread's cap is 6.4 cells, S 241 asks 6.9; no change), Film Hold 0 (still 8 → 51),
+      FILM_REACH 6 → 12 (no change), the thin solve at 8 V-cycles, not 2 (no change). The first
+      step, with no history (P = G·K), is already 16 cells a step against 512²'s 1.5 (the law's
+      2×), so it is in what the pull is given at a high S, not only in Hysing's recurrence: Jury's
+      bound (capSpreadFor's g(3μ + 2) < 4 along the edge) holds at S 241 (3.6) and yet it grows, so
+      a mode the along-the-edge wave model does not see (across the band, or between two edges a
+      spread apart) is past its own limit. Fix the step so a high S is stable, the law kept whole
+      (no clip, no slowing of the wide pull), then `npm run dawnplate -- --app --in-flight 1 --grid
+      1024` on the laptop should read the 1024² row back at 17–18 a second or better.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

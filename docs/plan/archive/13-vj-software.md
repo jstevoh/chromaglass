@@ -329,3 +329,20 @@ Found on the way:
   slower on main than before) and 13-native-6a-2d (512²'s missed count rises with two in
   flight). The rows, commands and pictures are in `~/cg-scratch/inflight-6a2a/` on the
   MacBook Pro.
+- ~~**13-native-6a-2c**~~ **shipped 2026-12-13** *(S, on the MacBook Pro; the fix is 47p-7c-2w-d-3g)*:
+  something between 91c5bf5 and 71d7ad3a made the 1024² grid's GPU work about 30% heavier
+  on the Dawn plate (50–56 ms a frame before, 66–71 after, 17–18 frames a second down to
+  12–14), while 512² got faster. It is 06f664d (#1509, 47p-7c-2w-d), the thin gap's most
+  carry substeps grown with the grid: 33 on every grid before, 89 on 1024². Found on the
+  cloud, not by a bisect on the laptop: the helper's own Classic (dawnplate-entry's
+  openClassic, one step a frame) stepped on Dawn over Mesa's software Vulkan, its carry plan
+  read back every step (`readCarry`, a scratch probe). At f5ee65d, the commit before, every
+  1024² step's fastest face asked 17, 50, 64, 65, 61 cells a step and every step ran the
+  cap's 33 substeps (`capped` rising by one a step); at 06f664d the same faces (16, 40,
+  66, 74, 61) and from the third step every step ran 89, the step 14 s → 31–38 s on the
+  software GPU. 512² asks 3 to 6 cells a step (13 substeps at most, under either cap), which
+  is why it did not slow. So the change is right (the carry takes the substeps the
+  Courant–Friedrichs–Lewy condition asks for) and what it carries is not: those faces flip
+  sign step to step and grow, the oil tension's pull at 1024² (oilTension 0 reads 0 cells a
+  step). That is 47p-7c-2w-d-3g. The live app's governor does not open 1024² (its top rung
+  is 768²), so this is the Dawn plate's 1024² row and the rungs above 768² to come.
