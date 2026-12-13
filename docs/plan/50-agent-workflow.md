@@ -59,31 +59,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
     `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
     readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot, so the whole frame is one engine function (50c-7d-9, moved 2026-12-12), then the loop's guard and draw gate (50c-7d-10).
-  - ~~**50c-7d-4. The frame's clocks and its step count move to `src/engine/frame/tick.ts`.**~~
-    Shipped 2026-12-12. From `const now = showEpochS()` to the steps a second, 233 lines,
-    verbatim at four spaces less: the frame's length, the beat clock's kick verdict and what
-    rides its clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the
-    phrase and LFOs, each layer's per-frame values, the look's and the wander clocks, the
-    step count with its catch-up cap and a render's integer count, the sixtieths and the
-    steps a second. `makeTick(refs)` (`TickRefs`: the steps' and the fold's ref shapes picked,
-    and 22 of its own) is made once per effect run beside the fold; the frame calls
-    `tickFrame(rendering, simStepS, currentAudioData, currentSettings)` and takes `now`,
-    `realDt`, `time`, `simSteps`, `sixtieths` back from one object made once and refilled.
-    Two lines stayed in the component, `frameS = realDt` and `stepsThisFrame = simSteps`:
-    they write `renderFrame`'s own lets, read only by the governor's sample at the frame's
-    end, so the frame sets them right after the call rather than handing the module a setter.
-    The component 218,716 → 206,050 bytes, `renderFrame` 1,043 lines; `rungs-120`'s catch-up
-    cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
-    counted against main and the branch, on the component and on the loop's source: the
-    loop's counts are unchanged except where the new module's own names add matches.
-    - **50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**
-      The same clocks read 610 B a frame under the page's clock and 1,290 under
-      `beginFixedClock`: with the clock fixed every `showNow()` / `showEpochS()` in `makeTick`
-      and its collaborators returns a double worked out from the frame (`showClock.ts`), which
-      V8 boxes when the call is not inlined, and `tickFixedClock` itself reads 120 B (the
-      timers set walked with `for…of`). Cut it (cache the frame's time as a number written
-      once per `tickFixedClock`, indexed timer walk) and lower the render bar in
-      `scripts/eargc.mjs` (`RENDER_BAR`) to 800. (S)
   - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
     component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
     frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the

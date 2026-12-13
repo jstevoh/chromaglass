@@ -120,6 +120,15 @@ const KICK_IN = 0.15, KICK_OUT = 0.8;
 export const LOGO_REVEAL_TURNS = 3;
 export const LOGO_REVEAL_LOOP = 0.8, LOGO_REVEAL_ACROSS = 0.5, LOGO_REVEAL_ROD = 0.25;
 const ROD_MIX = 0.05;
+/**
+ * The wall shows about 0.15 to 0.85 of the plate (PLAN 37x-12b). Keep every
+ * rod's loop path strictly inside [VIEW_MIN, VIEW_MAX] (a tiny margin keeps
+ * IEEE-754 division/multiplication from stepping past 0.85 by an ULP) and
+ * bound the reach height against the laid logo's width (`SPAN_MAX` of bw)
+ * so the three rods laid across a square or tall logo stay clear of the rim
+ * and of each other.
+ */
+const VIEW_MIN = 0.15, VIEW_MAX = 0.85, VIEW_PAD = 1e-5, SPAN_MAX = 0.41;
 /** A colour is a hue when its saturation is over this; under it, or darker than LOGO_REVEAL_DARK, it is a neutral. */
 const SAT = 0.35, DARK = 0.15;
 /** A hue that covers less than this share of the logo is poured with the neutrals: a speck of colour is not worth an ink of its own. */
@@ -202,12 +211,25 @@ export interface RevealRod { x: number; y: number; r: number; mx: number; my: nu
 /**
  * The rods over a step of `seconds`, `since` seconds after the release
  * began: three, across the logo, each drawn round a circle of
- * LOGO_REVEAL_LOOP of the logo's height, the outer two centred above its
- * middle and the middle one below it and turning against them, so that between two neighbours the liquid is sheared in
- * one direction on both sides and a letter caught there is pulled out into
- * a filament. Their speed comes up hard on the kick and eases off at the
- * end (smoothsteps of the angle's rate), so there is no jolt but the first.
- * Empty once they have stopped.
+ * LOGO_REVEAL_LOOP of the logo's bounded reach, the outer two centred above
+ * its middle and the middle one below it and turning against them, so that
+ * between two neighbours the liquid is sheared in one direction on both
+ * sides and a letter caught there is pulled out into a filament. Their
+ * speed comes up hard on the kick and eases off at the end (smoothsteps of
+ * the angle's rate), so there is no jolt but the first.
+ *
+ * Why `reach` is bounded (PLAN 37x-12b): a square or tall logo is laid at
+ * the same width as a 2:1 one, so its height `bh` is much larger and
+ * un-clamped loops of 1.3 * bh reach past the wall's 0.15..0.85 view and
+ * off the plate (for 1:1 in the lab, [-0.03..1.03, -0.09..1.13], flushing
+ * 99.9% of the poured dye off the rim). Bounding `reach` against the wall's
+ * view alone still let the outer two rods (`k=0, 2`) on a 1:1 logo
+ * overlap within two cells (`minGap = -0.0905`) and spike the Courant
+ * number to 1e30, losing 99.8% of the dye. Bounding `reach` by the view in
+ * both axes and `SPAN_MAX` (0.41) of `bw` leaves the 2:1 test logo unchanged
+ * (0.41 * 0.496 = 0.203 > 0.195) and holds 1:1 inside [0.20..0.80,
+ * 0.28..0.76], reading 0.984 -> 0.952 -> 0.390 (control 0.928) with 0.954
+ * of the dye kept. Empty once they have stopped.
  */
 export function logoRevealRods(seconds: number, since: number, box: readonly number[], L: number): RevealRod[] {
   if (!(seconds > 0) || since >= LOGO_REVEAL_KICK_S || box.length < 4 || !(box[2] > box[0])) return [];
@@ -220,14 +242,18 @@ export function logoRevealRods(seconds: number, since: number, box: readonly num
   const a0 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, Math.max(0, since)) / whole;
   const a1 = 2 * Math.PI * LOGO_REVEAL_TURNS * integral(0, t1) / whole;
   const bw = (box[2] - box[0]) * L, bh = (box[3] - box[1]) * L;
-  const rho = LOGO_REVEAL_LOOP * bh, r = Math.max(2, LOGO_REVEAL_ROD * bh);
   const mx = (box[0] + box[2]) / 2 * L, my = (box[1] + box[3]) / 2 * L;
+  const lo = (VIEW_MIN + VIEW_PAD) * L, hi = (VIEW_MAX - VIEW_PAD) * L;
+  const maxReachY = Math.max(0, Math.min(my - lo, hi - my)) / (LOGO_REVEAL_ACROSS + LOGO_REVEAL_LOOP);
+  const maxReachX = Math.max(0, Math.min(mx - bw / 3 - lo, hi - (mx + bw / 3))) / LOGO_REVEAL_LOOP;
+  const reach = Math.min(bh, maxReachY, maxReachX, SPAN_MAX * bw);
+  const rho = LOGO_REVEAL_LOOP * reach, r = Math.max(2, LOGO_REVEAL_ROD * reach);
   const rods: RevealRod[] = [];
   for (let k = 0; k < 3; k++) {
     const f = (k + 0.5) / 3 - 0.5, sign = k % 2 ? -1 : 1;
     // Each starts at its own angle, a third of a turn round from the last, so they are not in step.
     const th0 = (2 * Math.PI * k) / 3;
-    const cx = mx + f * bw, cy = my + sign * LOGO_REVEAL_ACROSS * bh;
+    const cx = mx + f * bw, cy = my + sign * LOGO_REVEAL_ACROSS * reach;
     const p0 = [cx + rho * Math.cos(th0 + sign * a0), cy + rho * Math.sin(th0 + sign * a0)];
     const p1 = [cx + rho * Math.cos(th0 + sign * a1), cy + rho * Math.sin(th0 + sign * a1)];
     rods.push({ x: p1[0], y: p1[1], r, mx: p1[0] - p0[0], my: p1[1] - p0[1] });
