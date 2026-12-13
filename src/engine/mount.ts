@@ -30,11 +30,12 @@
  *     because the component's handle calls the same ones, and Keep Full's hand
  *     and the noise keep state that must be one per plate.
  *   - `lends`: what is still the component's: the refs a prop fills (the room's
- *     and the film's readings, the tempo, the draft flag, the sound handed over,
- *     the ride's count, the aim and pinch callbacks, the preview hole), the ear's
- *     `liveHeard`, and React's four setters (the GPU's failure, the lost context,
- *     the rebuild's epoch, the staged flag), which a worker's host turns into
- *     `status` messages. Each is typed as the stage that takes it types it, so
+ *     and the film's readings, the tempo, the draft flag, the ride's count, the
+ *     aim and pinch callbacks, the preview hole), the ear's `liveHeard`, and
+ *     React's three setters (the GPU's failure, the lost context, the rebuild's
+ *     epoch), which a worker's host turns into `status` messages. The sound
+ *     handed over between frames is the inbox's (an `ear` message) and the
+ *     staged flag an event (`staged`) since 50d-5d-2. Each is typed as the stage that takes it types it, so
  *     this file imports nothing from React, `components/` or `hooks/`
  *     (`npm run enginestate` holds that for the bundle).
  *   - `host`: the page's own parts, which a worker does not have and the page
@@ -89,20 +90,18 @@ export type EngineInbox = ReturnType<typeof makeInbox>;
 
 /**
  * What the component still lends the mount (14 since its helpers moved beside
- * their stages, 50d-5d): each typed as the stage it is handed to types it.
+ * their stages, 50d-5d; 12 since the sound handed over joined the inbox and the
+ * staged flag became an event, 50d-5d-2): each typed as the stage it is handed
+ * to types it.
  */
 export type MountLends =
-  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'liveHeard' | 'audioDataRef' | 'ridingRef'> &
+  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'liveHeard' | 'ridingRef'> &
   Pick<TickRefs, 'tempoRef'> &
   Pick<GuardRefs, 'setGpuFailure'> &
   Pick<StartRefs, 'setGlLost' | 'setGlEpoch'> &
   Pick<DebugRefs, 'isDraftRef'> &
   Pick<PointerRefs, 'onPinchZoomRef' | 'frameRef'> &
-  Pick<MacroRefs, 'onAimRef'> &
-  {
-    /** Whether the plate's stage is up, for the page (a render's start and end set it). */
-    setStaged: (staged: boolean) => void;
-  };
+  Pick<MacroRefs, 'onAimRef'>;
 
 /** The page's own parts, behind which the engine runs the same on the page, in a worker or in the Mac helper. */
 export interface EngineHost {
@@ -149,7 +148,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
     isAutomatedRef, isActiveRef, outputCfgRef, soundBindingsRef, seedCountRef, clearTriggerRef, drainTriggerRef,
-    lastSeedCount, lastClearTrigger, lastDrainTrigger, flickSpin,
+    lastSeedCount, lastClearTrigger, lastDrainTrigger, audioDataRef, flickSpin,
   } = inbox;
   const {
     clocks, handPoursFerro, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
@@ -157,10 +156,12 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef,
   } = plate;
   const {
-    sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, setStaged, isDraftRef, audioDataRef,
+    sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
     liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
   } = lends;
   const { emit } = host;
+  // Whether a stage holds the plate, told to the page as an event (PLAN 50d-5d-2): it was React's setter, lent.
+  const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
 
 
   // ── The show's own frame loop ────────────────────────────

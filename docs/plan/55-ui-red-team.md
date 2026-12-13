@@ -43,7 +43,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Show safety and what the performer sees (ranked)
 
-- **55-2** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
+- ~~**55-2**~~ **Shipped (PR #1543)** *(S, Antigravity; 32)* *An on-air light in the desk's header, and "Live" means
   one thing.* The header's dots show Rec but never the broadcast (`DeskHeader.tsx:196-256`); the
   broadcast's state is only inside the Live Show panel, which may be docked off screen (55-5).
   Meanwhile the plate bar's Live | Preview switch (`Desk.tsx:539`) uses "Live" for the plate's
@@ -51,7 +51,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   header in the live tone while any destination is sending, red when one is retrying or refused,
   pressing it opens the Live Show panel; rename the plate switch Wall | Preview on the desk,
   the phone and in the guide. Pass mark: `npm run liveshow`, `npm run layout`, `npm run phone`
-  and `npm run guidenames` green.
+  and `npm run guidenames` green. (`OnAirPill.tsx`, `DeskHeader.tsx`, `Desk.tsx`, `GuidePanel.tsx`,
+  `docs/guide.md`.)
 - **55-3** *(S, Antigravity; 27)* *The phone's Looks sheet opens on its looks.* It opens on
   Random look and Save, then Lamp Ground, two Moiré sheet pickers, Moiré Sheets, Turn, Spin,
   Two Projectors, the projectors' Focus, Dye Index Boost and Heat, and only then the 48 looks
@@ -112,7 +113,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   labelled "Send to wall ⌘⏎" beside it; in Live neither shows. The Wall dot goes back to status
   only. The phone's Preview, where it has one, gets the same button. Pass mark: `npm run desk`
   finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
-  sends.
+  sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
 - **55-11** *(M, Antigravity; 13.5)* *Cue chips say their names and are hard to fire by
   slip.* The Cues panel draws the set as 48 unlabelled 40 px circles; the name is a hover tip
   (`DeskPanels.tsx:255-300`), so a touch laptop or an iPad never shows it, and dark looks are
@@ -315,7 +316,7 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   same place on every tab); Save in the default style at the left, beside the look's name it
   saves; + Panel and the pencil together as the desk's edit group. Goes with 55-2's on-air light
   and with 55-10. Pass mark: `npm run desk` green and the three show actions
-  inside one 400 px span at 1280×800.
+  inside one 400 px span at 1280×800. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1710` asserting `header?.includes('blackout-button')` until Claude updates the check; baseline span measured at 528.6 × 86.5 px at 1280×800.)*
 - **55-41** *(S, Antigravity; 12)* *A panel's header shows its grip and fold until asked for
   more.* Every panel header carries six targets of about 20 px: grip, the … menu, open in a
   window, float, fold and close (`ui/index.tsx:925-980`). Perform's twelve panels make about 70

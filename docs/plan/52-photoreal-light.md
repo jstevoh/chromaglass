@@ -674,6 +674,34 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   far and meets a bubble at a crease. The real surface climbs the bubble over a capillary
   length (2.7 mm), finer than the solver's grid: a finer mesh near each bubble, from the
   Young–Laplace profile, not from the grid.
+  - **52-13f audit (2026-12-13 on `origin/main` `a2e3d1e3`, no source or check code changed —
+    blocked on `mac/` freeze, owner/architectural decisions, real-GPU judging, and Claude Code
+    check ownership):**
+    1. *Current state on `origin/main` (`a2e3d1e3`):* `mac/Sources/ChromaGlassRay/RayRenderer.swift`
+       (`:60-66, 172-210, 255-318`) builds only a uniform `G × G` surface triangle mesh (`grid: 256`
+       in `still`/`low`, `512` in `high`/`max`/`reference`, refitted in `load` via `rayMesh` in
+       `mac/Sources/ChromaGlassRay/Resources/trace.msl:46-55`). `RayFields.scene`
+       (`mac/Sources/ChromaGlassRay/RayFields.swift:199`) passes `heights` when present or flat
+       `[depth]` (`side: 1`), and `scripts/rayscene.mjs:56-57, 131` passes `flat: DEPTH`. In
+       `trace.msl:121, 131-140`, `rayTrace` skips triangle intersections when `inside >= 0` and
+       sets a sphere's waterline `z0` and film thickness `span` by sampling `h0` at `p.xy / plate + 0.5`.
+    2. *`mac/` frozen / out of scope (`THE SHOW`):* implementing a finer Young–Laplace meniscus
+       mesh near each bubble belongs in `mac/Sources/ChromaGlassRay/` (`RayRenderer.swift`,
+       `Resources/trace.msl`, `RayFields.swift`), while `mac/` and `desktop/` may not be touched
+       in this feed (`THE SHOW` rule).
+    3. *Owner decisions & real-GPU eyes (`docs/judging.md`):* requires deciding (a) geometry
+       representation (per-bubble refined annular/local triangle mesh vs. adaptive/analytic surface,
+       cap on meniscus count vs. `RayRenderer.maxSpheres = 16384`, and how overlapping menisci in
+       rafts/foam `52-13g` combine without mesh self-intersection or fighting `inside >= 0`);
+       (b) contact-angle and waterline coupling with `bubbleCentreZ(r, depth)` (`src/lib/rays.ts:91-94`,
+       `CAPILLARY_METRES = 0.0027`) and `trace.msl:131-140`'s `z0` / `outside` / `film` span;
+       (c) acceleration structure (`meshAS` / `ballDesc` / `pairDesc` / `scratch`) and frame-time
+       budget across `RayTier.all`; plus real-GPU eyes (`docs/judging.md`) and `npm run raytrace -- --bench`
+       on Metal (also paused behind active `deploy.yml` runs on `owner-mac`).
+    4. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check for
+       `52-13f` exists on `origin/main` (`scripts/raytrace.mjs` tests only flat water and a
+       submerged sphere at `CZ = 0.0015, R = 0.001, DEPTH = 0.003` with `beside` asserted within
+       `4e-3` of `flatWant[1]`, plus `fieldsBody`).
 - **52-13g. Foam cells as clipped spheres.** Bubbles pressed together are not spheres: each
   cell is its sphere cut by the planes it shares with its neighbours, with a film on each
   plane and a Plateau border of liquid where three meet (the double lines of the owner's

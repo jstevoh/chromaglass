@@ -154,10 +154,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   that were the component's props: the boxes the frame reads them from (`settingsPropRef`,
   `settingsRef`, `rideRef`, the desk's layer, liquid, tool and amount, running and driven,
   the room's output, the sound bindings, the Seed/Clear/Drain counts and the last of each
-  acted on), made from what the engine opens with, `flickSpin`, and `take(msg)`, the only
-  writer: it applies one `settings` (a patch), `desk` or `command` (`seed`, `clear`, `drain`,
-  `spinFlick`; false for a command this slice does not take) when it arrives, between frames,
-  where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
+  acted on, and, since 50d-5d-2, `audioDataRef`, the sound handed over between frames),
+  made from what the engine opens with, `flickSpin`, and `take(msg)`, the only
+  writer: it applies one `settings` (a patch), `desk`, `command` (`seed`, `clear`, `drain`,
+  `spinFlick`; false for a command this slice does not take) or `ear` (the engine's own
+  `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
+  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
   of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
   the engine opens with). `Emit`, the engine's voice back: the `status` and the `event`s
   that were the component's callbacks, which every stage that called one now sends
@@ -183,8 +185,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
   layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
-  the host and given as its handle. `ActsPage`: the page's four parts (`emit`, `setStaged`,
-  `audioDataRef`, `film`); the film's six acts make a `<video>` and open captures, so they are
+  the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
+  stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
@@ -197,8 +199,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   the component's one long effect moved as it was. `EngineHost`: `emit` and the page's own
   parts (window resize, the frame ask, never a draft's, the pointer, the `?debug` report); the
   page's is `components/plateHost.ts` `pageHost(emit)`. `plate`: the helpers (`plate.ts`, 5d).
-  `MountLends`: what the component still lends until 5e (14 since 5d: the props' boxes, the
-  ear's `liveHeard`, React's four setters), typed by the stages it is handed to, so the mount
+  `MountLends`: what the component still lends until 5e (12 since 5d-2: the props' boxes, the
+  ear's `liveHeard`, React's three setters; the staged flag is a `staged` event now), typed by the stages it is handed to, so the mount
   bundles with no React (`npm run enginestate`).
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,

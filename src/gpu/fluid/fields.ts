@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
+import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -221,14 +221,18 @@ export class FluidFields extends FluidCore {
    * carryPlan (wgsl/fluid/carry.ts): the step's substeps from carryCourant's
    * largest face, one thread. It reads the gap and the mobility at that face
    * for the fastest the solver has carried (PLAN 47p-7c-2w-d-3), so its bind
-   * group follows the squeeze's ping-pong, and A.b.w is the rest gap.
+   * group follows the squeeze's ping-pong, and A.b.w is the rest gap. And
+   * the parts of that face (PLAN 47p-7c-2w-d-3b): the solve's faces, the
+   * forces' u*, the faces as carried and the oil's share, so it follows the
+   * mix's ping-pong too (a 1×1 blank with no oil, read as none).
    */
   protected runCarryPlan(pass: GPUComputePassEncoder): void {
     const pipe = this.thinPipe('carryPlan');
     if (!pipe) return;
     const args = this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, REST_GAP]);
-    const at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry plan'), args), this.squeeze.read);
-    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!]);
+    const oil = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
+    const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry plan'), args), this.squeeze.read), oil);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, at.group);
     pass.dispatchWorkgroups(1);
@@ -753,7 +757,7 @@ export class FluidFields extends FluidCore {
       this.hsFaceC = this.mg.map((lv, l) => this.disposer.track(this.device.createBuffer({ label: `thin gap faces ${lv.n}`, size: Math.max(16, 2 * cellsOf(l) * 4), usage: GPUBufferUsage.STORAGE })));
       this.carryMost = this.disposer.track(this.device.createBuffer({ label: 'carry courant', size: 16, usage: GPUBufferUsage.STORAGE }));
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * (this.substepPairs + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
-      this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: CARRY_SUB_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * this.substepCap, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));

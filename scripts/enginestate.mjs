@@ -164,14 +164,16 @@ const esopts = {
     palette's lock, Undo's snapshot, a stage for a render) is one of them. A
     worker answers those asks with no page, so the same object must be made
     in plain Node from the state, the inbox and the plate, with only the
-    page's four parts lent (its voice, the stage's class, the sound, the
-    film), and each act must write the state it was made from. The film's six
-    acts are the page's: what is lent is what is given out, not a copy.
+    page's two parts lent (its voice and the film; the stage's class and the
+    sound were lent too until 50d-5d-2), and each act must write the state it
+    was made from. The film's six acts are the page's: what is lent is what
+    is given out, not a copy. The stage is told to the page as a `staged`
+    event through the voice.
   */
   const actsClean = plateInputs.filter((q) => q.endsWith('src/engine/acts.ts')).length === 1 && !plateBad.length;
-  const said = [], staged = [];
+  const said = [];
   const film = { loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {}, startFilmCamera: async () => {}, clearFilm: () => {}, filmVideoEl: () => null };
-  const acts = P.makeActs(ps, inbox, plate, { emit: (m) => said.push(m), setStaged: (v) => staged.push(v), audioDataRef: { current: null }, film });
+  const acts = P.makeActs(ps, inbox, plate, { emit: (m) => said.push(m), film });
   const names = Object.keys(acts);
   acts.adoptPreset('classic');
   const adopted = ps.livePresetRef.current === 'classic' && ps.presetContractRef.current !== null;
@@ -181,6 +183,7 @@ const esopts = {
   acts.stepDyes();
   const stepped = ps.paletteWindowRef.current.lead === lead + 1;
   acts.setStage({ width: 640.4, height: 360 });
+  const staged = said.filter((m) => m.type === 'event' && m.event?.event === 'staged').map((m) => m.event.staged);
   const stage = ps.stageRef.current?.width === 640 && staged.join() === 'true';
   acts.sendBack('classic', {}, 1);
   const refused = said.some((m) => m.type === 'event' && m.event?.event === 'backLookCleared');
@@ -188,6 +191,34 @@ const esopts = {
   check('the handle\'s acts are made in plain Node from the same state, inbox and plate, and write that state',
     actsClean && names.length >= 45 && adopted && locked && stepped && stage && refused && lent,
     `${names.length} acts; adoptPreset sets the live look: ${adopted}; setHarmonyLock locks the palette: ${locked}; stepDyes moves the window: ${stepped}; setStage holds the stage and tells the page: ${stage}; a back Go during a render is refused aloud: ${refused}; the film's acts are the page's own: ${lent}`);
+
+  /*
+    The sound handed over (PLAN 50d-5d-2): the box the page wrote the ear's
+    reading into between frames, and lent to the mount and the acts, is the
+    inbox's, and an `ear` message is the only way in. Three reads: an ear fills
+    it with that reading's numbers (copied, so the ear refilling its reading
+    afterwards does not reach the plate: the page sends the ear's own object),
+    no ear (`bands: null`) empties it, and while a render holds the plate an
+    ear is turned down, which was the page's own check. The control is the box
+    before the first ear: empty, so a reading found after it came from the
+    message.
+  */
+  const before = inbox.audioDataRef.current;
+  const reading = { onsets: {}, time: 1 };
+  const bands = { volume: 0.61, bass: 40, mid: 0.44, treble: 0.31, energy: 0.58, spectralCentroid: 2140, timbre: 0.36, complexity: 0.29, passage: 0.5 };
+  const tookEar = inbox.take({ type: 'ear', at: 1, bands, reading });
+  const got = inbox.audioDataRef.current;
+  bands.volume = 0.99;
+  const copied = got?.volume === 0.61 && got?.energy === 0.58 && got?.bass === 40 && got?.features === reading && got?.frequencyData?.length === 0;
+  ps.renderingRef.current = { fps: 30, stepRate: 60, frame: 0, width: 64, height: 64, grid: 128, digestOn: false, digest: null };
+  inbox.take({ type: 'ear', at: 2, bands: { ...bands, volume: 0.2 }, reading: null });
+  const heldInRender = inbox.audioDataRef.current === got;
+  ps.renderingRef.current = null;
+  inbox.take({ type: 'ear', at: 3, bands: null, reading: null });
+  const emptied = inbox.audioDataRef.current === null;
+  check('the sound handed over is the inbox\'s: an ear message fills it (copied), no ear empties it, a render turns it down',
+    before === null && tookEar === true && copied && heldInRender && emptied,
+    `empty before the first ear: ${before === null}; the ear's numbers, copied: ${copied}; held through a render: ${heldInRender}; no ear empties it: ${emptied}`);
 }
 
 // ── 2. Bytes one re-render makes ───────────────────────────────────────────

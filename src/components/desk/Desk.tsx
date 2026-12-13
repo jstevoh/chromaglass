@@ -59,7 +59,7 @@ const STRIP_H = 36;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
 const COLUMN_W = { left: LEFT_WIDTH, right: RIDES_WIDTH } as const;
-const PLATE_MODE_OPTIONS = [['live', 'Live'], ['preview', 'Preview']] as const;
+const PLATE_MODE_OPTIONS = [['live', 'Wall'], ['preview', 'Preview']] as const;
 const DEFAULT_RECORD_CHOICE = { video: true, take: false };
 const NOOP = () => {};
 
@@ -403,6 +403,20 @@ export function Desk(p: DeskProps) {
   const nPanels = openPanels(l).length;
 
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  const openLiveShow = useCallback(() => {
+    set((x) => {
+      const next = whereIs(x, 'live') ? x : openPanel(x, 'live', 'deck');
+      const uncollapsed = next.collapsed.includes('live')
+        ? { ...next, collapsed: next.collapsed.filter(id => id !== 'live') }
+        : next;
+      const inDeck = whereIs(uncollapsed, 'live') === 'deck';
+      const unfolded = inDeck && uncollapsed.deckCollapsed ? { ...uncollapsed, deckCollapsed: false } : uncollapsed;
+      return whereIs(unfolded, 'live') === 'float' ? raiseFloating(unfolded, 'live') : unfolded;
+    });
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-panel="live"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
+  }, [set]);
   const breadcrumb = useMemo(() => (
     <DocMenu
       crumb="Look"
@@ -489,6 +503,7 @@ export function Desk(p: DeskProps) {
         wallSends={!live && !!p.dots.wall}
         onMidi={p.onMidi}
         onRecord={p.onRecordOptions ?? p.onToggleRecord}
+        onLiveShow={openLiveShow}
         onSearch={p.onSearch}
         leading={headerLeading}
         trailing={(
@@ -529,7 +544,7 @@ export function Desk(p: DeskProps) {
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: live ? 'var(--color-live)' : 'var(--color-accent)' }} />
             <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
             <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
-              {live ? <>live · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
+              {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
             </span>
           </span>
           <RecordControls
