@@ -458,7 +458,25 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         - **50d-5d-2** *(S)*: `audioDataRef` and `setStaged` are still lent by the page to both
           the mount and the acts. The sound handed over joins the inbox (an `ear` message,
           as `messages.ts` has it) and the stage's class becomes an event, so a worker's
-          host lends only `emit` and the film.
+          host lends only `emit` and the film. **Shipped** (2026-12-13): `inbox.ts` owns
+          `audioDataRef` and `take` applies an `ear` (the engine's own `AudioData` made from the
+          bands and the reading, the numbers copied; `null` bands for no ear, which `EarMsg`
+          now allows as a render step's does; turned down while a render holds the plate,
+          which was the page's check). The stage's flag is a `staged` `EngineEvent` that
+          `usePlateInbox` keeps as `staged`; the ear's `liveHeard` and the between-frames
+          send moved there from the component too. `ActsPage` is `emit` and `film`; the
+          mount's lends 14 → 12. `npm run enginestate` gains a line (the ear fills the box
+          with copied numbers, no ear empties it, a render turns it down; 12/12) and its acts
+          line reads the stage from the `staged` event; `npm run enginewire` has the new event
+          and a no-ear example (46/46). Cloud `ears` 25/26, `renders` 25/36 and `render-app`
+          fail the same lines on `origin/main` (no wall asks, no plate for a render on
+          software WebGPU; `render-app`'s "no fade or glide" line flakes on both, 1 of 3 and
+          2 of 3 red).
+          - **50d-5d-3** *(S, found here)*: the ear the frame asks at its top (`liveHeard`,
+            `fold.ts`) is still a function the page lends: in a worker the frame reads the
+            last `ear` that arrived, and the page's ear posts at its own rate on its port.
+            Part of 50d-5e's entry; one reading per frame stays the bar (`npm run renders`'
+            own-frame count).
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken

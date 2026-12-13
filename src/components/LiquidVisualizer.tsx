@@ -259,8 +259,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     `usePlateInbox` posts each prop that changes as the message a worker will
     be sent, and turns the engine's status and events back into the callbacks.
   */
-  const { inbox, emit } = usePlateInbox({ spinVelRef, handedRef, lastFlickRef }, {
-    settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
+  const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
+    audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
     isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,
     onManualGesture, onSoundTrigger,
   });
@@ -319,19 +319,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const [glLost, setGlLost] = useState(false);
   const [glEpoch, setGlEpoch] = useState(0);
 
-  // Refs for reactive data (avoids useEffect thrashing).
-  const audioDataRef = useRef(audioData);
-  /** The sound the app is handing over, for a render to give back to when it ends. */
-  const audioDataPropRef = useRef(audioData);
-  audioDataPropRef.current = audioData;
-  const hearRef = useRef(hear);
-  hearRef.current = hear;
-  /*
-    The sound the live show hears now: the app's ear asked directly, else the
-    prop. Asked at the top of the frame it is this frame's reading; copied
-    from the prop by an effect it was a frame late.
-  */
-  const liveHeard = () => (hearRef.current ? hearRef.current() : audioDataPropRef.current);
+  // Refs for reactive data (avoids useEffect thrashing). The sound is the page inbox's (`plateInbox.ts`, PLAN 50d-5d-2).
   /**
    * For `npm run renders`: live frames, how many drew a fader's move React had
    * not rendered yet, and what the last one drew (PLAN.md §14f). `drawn` is
@@ -349,26 +337,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   /** The desk's preview hole, for the handlers that run outside the render. */
   const frameRef = useRef(frame);
   frameRef.current = frame;
-  const [staged, setStaged] = useState(false);
 
 
   /*
     The handle's acts (PLAN 50d-5d-1): made once beside the stages
     (`engine/acts.ts`) from the state, the inbox and the plate's helpers, with
-    the page's four parts (the engine's voice, the stage's class, the sound
-    handed over, the film). They were this handle's own closures, made again
-    on every render.
+    the page's two parts (the engine's voice, the film). They were this
+    handle's own closures, made again on every render.
   */
-  const acts = useState(() => makeActs(state, inbox, plate, { emit, setStaged, audioDataRef, film: film.acts }))[0];
+  const acts = useState(() => makeActs(state, inbox, plate, { emit, film: film.acts }))[0];
   useImperativeHandle(ref, () => acts, [acts]);
-
-  // Between frames too (the opening, a covered window, a harness's `pour`): at each reading
-  // the ear publishes, with no render (`npm run ears` reads this copy), and at each new prop.
-  useEffect(() => {
-    const take = () => { if (!renderingRef.current) audioDataRef.current = liveHeard(); };
-    take();
-    return heardNews?.(take);
-  }, [audioData, heardNews]);
 
 
   useEffect(() => {
@@ -448,7 +426,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     // state, every stage's make, the device's start and the run, with the page's own parts (the window's resize,
     // the frame ask, the pointer, the debug report) behind the page's host. Its unmount is this effect's cleanup.
     return mountEngine(canvas, state, inbox, plate, {
-      sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, setStaged, isDraftRef, audioDataRef,
+      sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
       liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
     }, pageHost(emit));
     /*

@@ -20,13 +20,26 @@
  * sound trigger comes back by its binding's id and is matched against the
  * bindings this hook last sent.
  *
+ * The sound (PLAN 50d-5d-2) goes the same way: at each reading the ear
+ * publishes, and at each new `audioData` prop, the page sends an `ear` (the
+ * bands and the onsets' reading), where it used to write the reading into a
+ * box it lent the engine. On the page the message never leaves the thread,
+ * so it carries the ear's own reading by reference and the engine copies the
+ * numbers it reads; a worker's host sends `wireReading`'s copy instead
+ * (`engine/messages.ts`). The engine, not the page, turns the reading down
+ * while a render holds the plate. The ear the frame asks at its top
+ * (`liveHeard`: the room's ear, else the prop) is made here too and handed to
+ * the mount. And the stage's flag, which the engine set through React's
+ * setter, comes back as a `staged` event this hook keeps as `staged`.
+ *
  * In `components/` because it is React's half; it holds no state of the
  * plate's, only what it sent.
  */
 import { useEffect, useRef, useState } from 'react';
 import { makeInbox, settingsPatch, type Emit, type OpenCounts } from '../engine/inbox';
 import type { Box } from '../engine/types';
-import type { DeskState } from '../engine/messages';
+import type { DeskState, EarMsg } from '../engine/messages';
+import type { AudioData } from '../lib/audioData';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { HandTool } from '../sim/tools';
 import type { SoundBinding } from '../lib/midi';
@@ -36,6 +49,9 @@ import type { EngineStatus } from '../lib/platform';
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean };
 
 interface PlateProps {
+  audioData: AudioData | null;
+  hear?: () => AudioData | null;
+  heardNews?: (fn: () => void) => () => void;
   settings: VisualizerSettings;
   seedCount: number; clearTrigger: number; drainTrigger: number;
   spinFlick?: { seq: number; layer: number };
@@ -53,6 +69,7 @@ interface PlateProps {
 /** The engine's state the inbox reads besides its own boxes, and the flick the page last sent. */
 interface HostState {
   spinVelRef: Box<number[]>;
+  renderingRef: Box<object | null>;
   handedRef: Box<{ layers: number[]; clears: number[]; total: { layers: number; clears: number } }>;
   lastFlickRef: Box<number>;
 }
@@ -137,6 +154,33 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
   useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { isAutomated } }); }, [isAutomated]);
   useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { isActive } }); }, [isActive]);
 
+  /*
+    The sound. `liveHeard` is what the frame asks at its top (the room's ear
+    asked directly, else the prop: asked there it is this frame's reading,
+    copied from the prop by an effect it was a frame late), lent to the mount.
+    Between frames (the opening, a covered window, a harness's `pour`) the
+    same reading goes as an `ear` at each one the ear publishes, with no
+    render (`npm run ears` reads the engine's copy), and at each new prop.
+  */
+  const audioDataPropRef = useRef(p.audioData);
+  audioDataPropRef.current = p.audioData;
+  const hearRef = useRef(p.hear);
+  hearRef.current = p.hear;
+  const liveHeard = useState(() => () => (hearRef.current ? hearRef.current() : audioDataPropRef.current))[0];
+  useEffect(() => {
+    const take = () => {
+      const heard = liveHeard();
+      // On the page the ear's own reading, by reference: the engine copies the numbers it reads (`inbox.ts`).
+      const ear: EarMsg = { type: 'ear', at: now(), bands: heard, reading: heard?.features ?? null };
+      inbox.take(ear);
+    };
+    take();
+    return p.heardNews?.(take);
+  }, [p.audioData, p.heardNews]);
+
+  /** Whether a stage holds the plate (a render's frame, the app's `setStage`): the canvas fits its box while it does. */
+  const [staged, setStaged] = useState(false);
+
   /** The engine's voice, back to the props it names. */
   const emit = useState(() => {
     const toPage: Emit = (out) => {
@@ -148,6 +192,7 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
         case 'magnetInHand': c.onMagnetInHand?.(e.ferrofluid); return;
         case 'ferrofluidPoured': c.onFerrofluidPoured?.(); return;
         case 'manualGesture': c.onManualGesture?.(e.gesture); return;
+        case 'staged': setStaged(e.staged); return;
         case 'soundTrigger': {
           const binding = sentRef.current?.soundBindings?.find((b) => b.id === e.bindingId);
           if (binding) c.onSoundTrigger?.(binding);
@@ -158,5 +203,5 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
     return toPage;
   })[0];
 
-  return { inbox, emit };
+  return { inbox, emit, liveHeard, staged };
 }
