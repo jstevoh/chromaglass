@@ -79,7 +79,11 @@ export interface CarryReading {
  * rate (the squeeze's, gap over the step's dt, below zero closing) and how many of the 25 cells round
  * it are past the rim or the air edge.
  */
-export interface CarryPlace { x: number; y: number; axis: 'east' | 'north'; r: number; courant: number; gap: number; rate: number; edge: number; grid: number }
+export interface CarryPlace {
+  x: number; y: number; axis: 'east' | 'north'; r: number; courant: number; gap: number; rate: number; edge: number; grid: number;
+  /** Its parts (PLAN 47p-7c-2w-d-3b, CarryPeak in src/gpu/fluid/reads.ts): the solver's step, the face as carried, the solve's, u*, the oil's share. */
+  step?: number; carried?: number; solve?: number; star?: number; oil?: [number, number];
+}
 
 /** The peak speed halves in this many seconds without a face as fast (see above). */
 export const PEAK_HALF_S = 30;

@@ -174,7 +174,7 @@ try {
       b.unmap();
       return f;
     };
-    const f = await read(s.carryFaces, N * N * 16), mob = await read(s.hsMob, N * N * 4), sub = await read(s.carrySub, 48);
+    const f = await read(s.carryFaces, N * N * 16), mob = await read(s.hsMob, N * N * 4), sub = await read(s.carrySub, 80);
     let best = 0, at = -1;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       for (const ax of [0, 1]) {
@@ -210,7 +210,7 @@ try {
       const most = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(most, 0, new Float32Array([c, 0, 0, 0]));
       const ind = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-      const sub = device.createBuffer({ size: 48, usage: GPUBufferUsage.STORAGE });
+      const sub = device.createBuffer({ size: 80, usage: GPUBufferUsage.STORAGE });
       const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // As the solver writes it (passes.ts planCarry): the encoded most and pairs, then the grid's most and pairs, here the same (PLAN 47p-7c-2w-d).
       device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, W, PAIRS, 0.45, 3, PAIRS, 0]));
@@ -218,7 +218,7 @@ try {
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, s.squeeze.read, s.hsMob].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, s.squeeze.read, s.hsMob, s.hsFlow, s.hsFlowStar, s.carryFaces, s.blank('rgba')].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
       pass.dispatchWorkgroups(1);
       pass.end();
       enc.copyBufferToBuffer(ind, 0, back, 0, 12 * (PAIRS + 1));
@@ -267,21 +267,37 @@ try {
     device.queue.writeBuffer(mob, 0, mobData);
     const most = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const ind = device.createBuffer({ size: 24, usage: GPUBufferUsage.STORAGE });
-    const sub = device.createBuffer({ size: 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const sub = device.createBuffer({ size: 80, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, 8, 1, 0.45, 3, 1, 0.03]));
-    const group = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, sq, mob].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) });
+    // The face's parts (PLAN 47p-7c-2w-d-3b): carried -2 (so 2.5 cells a step per unit at Courant 5), the solve's -1.2, u* 0.4, oil 0.9 | 0.1 across it.
+    const buf = (len, at, vals) => {
+      const d = new Float32Array(len);
+      d.set(vals, at);
+      const b = device.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, d);
+      return b;
+    };
+    const cellA = 10 + 20 * n;
+    const flow = buf(n * n * 4, cellA * 4, [0.3, -1.2, 0, 0]);
+    const flowStar = buf(n * n * 2, cellA * 2, [0.1, 0.4]);
+    const faces = buf(n * n * 4, cellA * 4, [0.3, -2, 0, 0]);
+    const mixData = new Float32Array(n * n * 4);
+    mixData[cellA * 4] = 0.9; mixData[(cellA + n) * 4] = 0.1;
+    const mixT = device.createTexture({ size: [n, n], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: mixT }, mixData, { bytesPerRow: n * 16 }, [n, n]);
+    const group = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, sq, mob, flow, flowStar, faces, mixT].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) });
     const after = async (c, x, y, ax) => {
       const m = new Uint32Array([new Uint32Array(new Float32Array([c]).buffer)[0], key(c, x, y, ax), 0, 0]);
       device.queue.writeBuffer(most, 0, m);
-      const back = device.createBuffer({ size: 48, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const back = device.createBuffer({ size: 80, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe);
       pass.setBindGroup(0, group);
       pass.dispatchWorkgroups(1);
       pass.end();
-      enc.copyBufferToBuffer(sub, 0, back, 0, 48);
+      enc.copyBufferToBuffer(sub, 0, back, 0, 80);
       device.queue.submit([enc.finish()]);
       await back.mapAsync(GPUMapMode.READ);
       const f = Array.from(new Float32Array(back.getMappedRange().slice(0)));
@@ -300,6 +316,11 @@ try {
       `face ${a[6]} (want ${faceA}), gap ${a[9]} (0.2), rate ${a[10]} (-1.5), edge ${a[11]} (2)`);
     check('a slower step names its own face and leaves the peak where it was', b[6] === faceB && b[7] === 5 && b[8] === faceA && near(b[9], 0.2),
       `face ${b[6]} (want ${faceB}), peak ${b[7]} at ${b[8]}`);
+    console.log(`carryPlan's parts: steps ${a[12]}, ${b[12]}; peak's step ${a[13]}, ${b[13]}; carried ${a[14]}, solve ${a[15]}, u* ${a[16]}, oil ${a[17]} | ${a[18]}`);
+    check('carryPlan keeps the peak\'s parts: its step, the face as carried and the solve\'s (signed, cells a step), u* and the oil across it', a[12] === 1 && a[13] === 1 && near(a[14], -5) && near(a[15], -3) && near(a[16], 1) && near(a[17], 0.9) && near(a[18], 0.1),
+      `step ${a[13]} (1), carried ${a[14]} (-5), solve ${a[15]} (-3), u* ${a[16]} (1), oil ${a[17]} | ${a[18]} (0.9 | 0.1)`);
+    check('a slower step counts itself and leaves the peak\'s parts where they were', b[12] === 2 && b[13] === 1 && near(b[14], -5),
+      `steps ${b[12]} (2), peak's step ${b[13]} (1), carried ${b[14]} (-5)`);
   }
 
   // pressedFaces: the old plate's faces, built as bodyAdvect builds them.

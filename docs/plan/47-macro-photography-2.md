@@ -548,7 +548,20 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       classic,oil-and-water,clock-glass --ways once` on the MBP and read the `fastest face` line:
       where, what gap, closing or not, rim or air; then fix the phenomenon it names (the
       suspects left: a bubble arriving whole in one step, the band's velocity pushes, a cover or
-      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3c** (`V1`, physics)
+      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3b, first read**
+      (2026-12-13, thread "Find the fast oil face on the MacBook Pro", MBP on 90634a1, 60 s once,
+      window not full screen, every look at 30 draws a second, grid p50 256²): Classic's fastest
+      face 428.2 cells a step on 512² (321 on 384²), the east face of cell 278,238, 0.11 of the
+      radius out, gap 0.99 of rest, squeeze rate +1.68 (opening), 0 of 25 cells past the rim or
+      the air edge, the same face in all 120 samples (one spike, held); Oil & Water 9.9 on 512²
+      and Clock Glass 6.1 on 256², both under the cap this run. So not a pinch, not the rim, not
+      the air edge: a face in open film at rest gap. Since this PR carryPlan also keeps that
+      face's parts (sub[12..18]): the solver's step it came on (a grid move's first steps or a
+      show's), the face as carried and the solve's own (the difference what the step lays on
+      after the solve: slosh, drift, ferro ride), the forces' u* there (with the oil's capillary
+      flux) and the oil's share in its two cells; `npm run carryheld` holds them on made numbers
+      (162/162), toprung prints "its parts:". Second MBP read with them next, then the fix it
+      names. **2w-d-3c** (`V1`, physics)
       overlapping glass kicks add their depths (lib/glassPress.ts sums depth × share × bowl,
       held only by the floor), each stamped by Stefan's law from the rest gap, so a second kick
       on a film the first has thinned closes it as fast as on an open one and pinches it to the

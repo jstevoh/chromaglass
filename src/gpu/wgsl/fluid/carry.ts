@@ -661,6 +661,25 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     readback lands one step in one to three, and the face that matters is
     the one that set the most substeps, which a sampled step would miss.
     The solver's own, so a new grid starts it again.
+
+    And what made it (PLAN 47p-7c-2w-d-3b). The owner's MacBook Pro read
+    Classic's fastest face at 428 cells a step on 512², a tenth of the
+    radius from the middle, the gap at rest (0.99) and opening, no rim or
+    air within two cells: none of the places the first read suspected (a
+    pinch, the rim, the air edge). A liquid between two glasses at rest gap
+    moves by the pressure's gradient, the forces laid on it before the
+    solve, or what the step lays on after it (the tilt's slosh, the glass's
+    drift, the ferrofluid's ride), and the face is the sum, so at the peak
+    the plan keeps the parts apart: sub[12] counts the solver's steps and
+    sub[13] is the step the peak came on (a grid move's first steps, or a
+    show's), sub[14] the face as carried, sub[15] the solve's own face
+    (hsGradient's, \`flow\`), both signed in cells a step, the difference
+    what was laid on after the solve; sub[16] what the step's forces asked
+    of the face before the solve took the divergence out (\`flowStar\`, u*
+    with the oil's capillary flux, M·u* so in the gap's units, scaled as the
+    face is), and sub[17], sub[18] the oil's share in the face's two cells
+    (the mix's c, 0 with no oil): a face on an oil edge, where the capillary
+    force sits, has two different shares.
   */
   carryPlan: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
@@ -668,6 +687,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
 @group(0) @binding(4) var<storage, read_write> sub: array<f32>;
 @group(0) @binding(5) var sq: texture_2d<f32>;
 @group(0) @binding(6) var<storage, read> mob: array<f32>;
+@group(0) @binding(7) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
+@group(0) @binding(9) var<storage, read> faces: array<vec4f>;
+@group(0) @binding(10) var mixT: texture_2d<f32>;
 ${COURANT_KEY}
 @compute @workgroup_size(1)
 fn main() {
@@ -707,6 +730,7 @@ fn main() {
   let p = vec2i((cell % (g >> s)) << s, (cell / (g >> s)) << s);
   let face = f32(p.x + p.y * g) * 2.0 + f32(ax);
   sub[6] = select(-1.0, face, key != 0u);
+  sub[12] += 1.0;
   if (key != 0u && c > sub[7]) {
     let b = min(p + select(vec2i(1, 0), vec2i(0, 1), ax == 1u), vec2i(g - 1));
     let ga = textureLoad(sq, p, 0);
@@ -721,6 +745,17 @@ fn main() {
     sub[9] = min(ga.r, gb.r) / A.b.w;
     sub[10] = 0.5 * (ga.g + gb.g);
     sub[11] = edge;
+    // The parts, in cells a step: the face's velocity times what turns it into c.
+    let i = p.x + p.y * g;
+    let v = select(faces[i].x, faces[i].y, ax == 1u);
+    let per = c / max(abs(v), 1e-30);
+    sub[13] = sub[12];
+    sub[14] = v * per;
+    sub[15] = select(flow[i].x, flow[i].y, ax == 1u) * per;
+    sub[16] = select(flowStar[i].x, flowStar[i].y, ax == 1u) * per;
+    let md = vec2i(textureDimensions(mixT)) - 1;
+    sub[17] = textureLoad(mixT, min(p, md), 0).r;
+    sub[18] = textureLoad(mixT, min(b, md), 0).r;
   }
 }`,
 
