@@ -1,0 +1,227 @@
+#!/usr/bin/env node
+/**
+ * `npm run filmrate`: Classic's flow keeps its pace when the step rate
+ * halves (PLAN 47p-7c-2w-d-3f; the films' kind in wgsl/fluid/capFace.ts).
+ *
+ * What was reported (thread "Find the fast oil face on the MacBook Pro",
+ * PR #1541). On the MacBook Pro, Classic's fastest carried face reached 428
+ * and 579 cells a step on 512², a few steps after the governor dropped the
+ * step rate from sixty a second to thirty, in open film at rest gap, with
+ * no press, pour or bubble near it, and flipping sign from step to step.
+ * The lab played it: at 256² the fastest face went 2.4 → 4.4 cells a step
+ * (a step twice as long carries twice as far), at 512² 3.5–7.7 → 9–23.
+ *
+ * What was measured (this check's own run, Classic's dish at 512², fifteen
+ * steps at sixty and then at thirty, the carry's fastest face each step):
+ *
+ *   - The oil's surface tension drives it: with Oil Tension 0 from the
+ *     drop on, the fastest face fell to 4 and died away; with Film Hold 0
+ *     (no films: every edge laid as a body's) it read 1.9 times sixty's,
+ *     the doubling; as shipped, 2.7 times and still growing, capped.
+ *   - The films (wgsl/fluid/capFace.ts's account of them, PLAN 19ak-31): a
+ *     film's pull is laid as a thread's, its kind the thread's, so it is
+ *     spread at the thread's width. But a thread's pull is slowed by
+ *     THREAD_PULL and a film's is not: the film pulls with the whole σκ.
+ *     The thread's width is set for the slowed pull, whose waves relax
+ *     about the same distance a step at any grid and rate (S·slow, a
+ *     constant), so it is a fixed 0.9 cells; a whole pull's waves relax
+ *     MσΔt·k³, eight times as far on 512² as on 256² and twice as far at
+ *     thirty a second as at sixty. Spread too narrow for its own pull, a
+ *     film's short waves overshoot every step and come back larger the
+ *     other way (the step's account, above CAP_REACH): the flip from step
+ *     to step, growing until the carry capped it. On 256² at sixty the two
+ *     widths are one number (the slowed pull is the whole one there), which
+ *     is where Film Hold was measured.
+ *
+ * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
+ * FluidSimulation hands the solver at each rate, as classichand lays it):
+ * SETTLE steps at sixty with a kick on the first (the lay's first motion
+ * and the kick's dying away), then WINDOW seconds at sixty and the same
+ * WINDOW seconds at thirty, each opened by Classic's own kick (kickDepth,
+ * kickPress's discs) at the same place in its window, so the two windows
+ * read the same motion at two step lengths:
+ *
+ *   1. The flow keeps its pace: the carry's mean fastest face over the
+ *      window at thirty is at most PACE times its mean over the window at
+ *      sixty (a step twice as long carries twice as far), and so is the
+ *      mean of the window's last LAST steps at thirty (main's grew there
+ *      until the carry capped it); no step at thirty asks past what the
+ *      grid can carry (carryPlan's capped, sub[3]); and the flow at sixty
+ *      is at least MOVING cells a step (a plate gone still reads any ratio).
+ *   2. The control: the same run on a lab built with the films' kind put
+ *      back to the thread's (lab.mjs's plugins, that one line; the run
+ *      throws if the plugin did not take it) fails ask 1, so the ask can
+ *      see the fault.
+ *
+ * And printed, not asked (it is arithmetic on capSpreadFor, which this PR
+ * did not change): on every grid from 256² to 1024² and every step rate
+ * the governor takes, a film's whole pull at the body's width holds every
+ * edge wave under CAP_LIMIT, and at the thread's width it overshoots on
+ * 384² and up at thirty, which is why the lab sees it on 512².
+ *
+ *   npm run filmrate                     (any adapter that computes: scripts/lab.mjs)
+ *   N=384 node scripts/filmrate.mjs
+ */
+import { build } from 'esbuild';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openLab } from './lab.mjs';
+
+const N = Number(process.env.N) || 512, GRID = 192;
+const SETTLE = 15, WINDOW = 0.3, LAST = 4;
+/*
+  A step twice as long carries twice as far: 2. This PR's films read 2.12
+  (3.90 → 8.24 cells a step), its window's last four steps 2.26; main's
+  (the control) 3.84 and 4.79, still climbing when the carry capped two
+  steps. 2.4 leaves the doubling a fifth for which faces the kicks land
+  near.
+*/
+const PACE = 2.4;
+const MOVING = 2;        // cells a step at sixty: the run measured 4.9
+
+let failed = 0;
+const line = (ok, text) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); };
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'node_modules', '.cache', 'filmrate', 'app.mjs');
+mkdirSync(dirname(out), { recursive: true });
+await build({
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
+  bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+});
+globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+const app = await import(pathToFileURL(out).href);
+const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings };
+
+/*
+  The note first (no GPU). The most of g·(3λΔt + 2) over the edge's waves, as
+  capSpreadFor reads it, for a pull of S cells³ a step gathered at a width w.
+  S at 256² and sixty is capFaces' own S on Classic's dish (1.35, read
+  off the lab in PLAN 47p-7c-2w-d-3b's thread), and goes as N³ and as the step's seconds; the slowed
+  pull's S·slow is THREAD_PULL·OIL_CELLS·pair whatever the grid and rate,
+  pair the clear liquid's reduced mobility (S·slow / S at 256², sixty).
+*/
+function mostWave(S, w) {
+  let m = 0;
+  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  return m;
+}
+{
+  const S256 = Number(process.env.S256) || 1.35;
+  const pair = S256 / 1.35 / 3;   // capFaces' pair on Classic's dish: about a third (its comment)
+  const slowS = app.THREAD_PULL * app.OIL_CELLS * pair;
+  const thread = app.capSpreadFor(slowS);
+  let worstNow = 0, worstOld = 0, oldBad = [];
+  for (const n of [256, 384, 512, 768, 1024]) for (const rate of app.STEP_RATES) {
+    // Rounded to 1% as capSpreadFor rounds it (its last two answers are kept by that S).
+    const S = Math.exp(Math.round(Math.log(S256 * (n / 256) ** 3 * (60 / rate)) * 100) / 100);
+    const whole = app.capSpreadFor(S);
+    const now = mostWave(S, whole), old = mostWave(S, Math.max(thread, 0.05));
+    worstNow = Math.max(worstNow, now); worstOld = Math.max(worstOld, old);
+    if (old > 4 && rate === 30 && n >= 384) oldBad.push(`${n}²`);
+  }
+  console.log(`note: a film's whole pull at its own width holds every edge wave: g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (bound ${app.CAP_LIMIT}; the step's own 4)`);
+  console.log(`note: at the thread's width (${thread.toFixed(2)} cells) it overshoots, up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
+}
+
+/** The look's step as FluidSimulation hands it to the solver at `rate` steps a second, and its lay (classichand's layLook). */
+function layLook(rate) {
+  app.setShowSeed(1);
+  const sim = new app.FluidSimulation(GRID, 0, 0, 0.1);
+  sim.dtSeconds = 1 / rate;
+  const lay = { mixes: [], water: null, oil: null };
+  sim.gpu = new Proxy({ N, addMix: (x, y, r, o) => { lay.mixes.push({ x, y, r, oil: o.oil }); },
+    layDye: (dye, o) => { if (dye.length !== N * N * 4) return false; lay.oil = Array.from(o); lay.water = Array.from(dye, (v, i) => v - lay.oil[i]); return true; },
+    layShare: () => {} }, { get: (t, k) => t[k] });
+  sim.addDensity = () => {}; sim.addOilDensity = () => {};
+  sim.seedPreset('classic', () => 0);
+  sim.gpu = null;
+  let t = 0;
+  for (let k = 0; k < 2 * rate; k++) { t += 1 / rate; sim.step(settings, t, () => 0); }
+  const P = {};
+  for (const [k, v] of Object.entries(sim.lastStep)) if (typeof v !== 'object' || Array.isArray(v)) P[k] = v;
+  return { P, lay };
+}
+const at60 = layLook(60), at30 = layLook(30);
+if (!(at30.P.magnetSeconds > 1.9 * at60.P.magnetSeconds)) throw new Error('filmrate: the step at thirty is not twice sixty\'s');
+const nu = app.thinGapViscosity(settings.gapThickness);
+const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
+const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
+
+/*
+  The control's lab: capCurve's film kind put back to the thread's, the one
+  line this PR changed in the shader (and so the line the control proves the
+  check can see). Fails loudly if the line moved.
+*/
+const FILM_LINE = 'select(${KIND_SLOW}, ${KIND_FILM}, whole)';
+let controlTook = false;
+const asThread = {
+  name: 'films-as-threads',
+  setup(b) {
+    b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8');
+      if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' kind line in capFace.ts moved; update the control');
+      controlTook = true;
+      return { contents: src.replace(FILM_LINE, '${KIND_SLOW}'), loader: 'ts' };
+    });
+  },
+};
+
+/** One run: SETTLE steps at sixty, then WINDOW seconds at sixty and WINDOW at thirty, each opened by a kick; the carry's fastest face each step. */
+async function run(plugins, tag) {
+  const { page, close } = await openLab({ plugins, tag });
+  try {
+    await page.evaluate(async ({ N, P, lay }) => {
+      await lab.create(N, N);
+      await lab.step(1, { ...P, dt: 1e-6 });
+      const sv = lab.solver();
+      for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
+      lab.addDye(lay.water); lab.addOilDye(lay.oil); lab.flush();
+    }, { N, P: at60.P, lay: at60.lay });
+    let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const w60 = Math.round(WINDOW * 60), w30 = Math.round(WINDOW * 30);
+    // [rate, kick on this step, read into]
+    const plan = [];
+    for (let k = 0; k < SETTLE; k++) plan.push([60, k === 0, null]);
+    for (let k = 0; k < w60; k++) plan.push([60, k === 0, 60]);
+    for (let k = 0; k < w30; k++) plan.push([30, k === 0, 30]);
+    let t = 0, capped0 = 0, capped = 0;
+    const fast = { 60: [], 30: [] };
+    for (const [rate, kicks, into] of plan) {
+      const P = rate === 60 ? at60.P : at30.P;
+      t += 1 / rate;
+      const kick = kicks ? { x: 0.5 + (rnd() - 0.5) * 30 / 128, y: 0.5 + (rnd() - 0.5) * 30 / 128 } : null;
+      const c = await page.evaluate(async ({ P, rate, kick, kickA, radii, t }) => {
+        if (kick) lab.glassPress(kick.x, kick.y, kickA, radii);
+        lab.glassStep(1 / rate, P.gapSpring, P.plateCurve ?? 0);
+        lab.flush();
+        lab.setTime(t);
+        await lab.step(1, P, true);
+        return lab.carry();
+      }, { P, rate, kick, kickA, radii: kp.radii, t });
+      if (!c) throw new Error('filmrate: no carry plan to read (the thin gap is off?)');
+      // carryPlan's capped counts every step since the grid was made: thirty's are what it adds after sixty's last.
+      if (rate === 60) capped0 = c.capped;
+      else capped = c.capped - capped0;
+      if (into) fast[into].push(c.courant);
+    }
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    return { m60: mean(fast[60]), m30: mean(fast[30]), late30: mean(fast[30].slice(-LAST)), capped };
+  } finally { await close(); }
+}
+
+console.log(`Classic at ${N}², ${SETTLE} steps at sixty to settle, then ${WINDOW} s at sixty and ${WINDOW} s at thirty, each opened by a kick`);
+const t0 = Date.now();
+const asked = (r) => r.m60 >= MOVING && r.m30 <= PACE * r.m60 && r.late30 <= PACE * r.m60 && r.capped === 0;
+const say = (r) => `${r.m60.toFixed(2)} cells a step at sixty → ${r.m30.toFixed(2)} at thirty (${(r.m30 / r.m60).toFixed(2)} times; its last ${LAST} steps ${(r.late30 / r.m60).toFixed(2)}), ${r.capped} steps capped`;
+const now = await run([], '');
+line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty`);
+const ctl = await run([asThread], 'filmrate-control');
+if (!controlTook) throw new Error('filmrate: the control lab was not built on the films-as-threads line');
+line(!asked(ctl), `2. control, films spread at the thread's width: ${say(ctl)} (must fail ask 1)`);
+console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
+if (failed) { console.log(`${failed} FAIL`); process.exit(1); }

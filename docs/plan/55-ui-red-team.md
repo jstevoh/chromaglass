@@ -362,6 +362,37 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   its short layout, so it needs only the same five Rides first. Pass mark: a fresh profile at
   1440×900 lands on Starter with at most 45 visible controls (55-4's count), and a profile with
   saved tabs lands where it left off.
+  *Audit on `origin/main` (`e5498ba4`, 2026-12-12; no code changed):* `DEFAULT_TABS` lives in
+  `src/lib/deskTabs.ts:67-71` (`perform`, `sequence`, `setup`; `tabForStored(defaultTabs(), null)`
+  returns `'perform'`). `DEFAULT_RIDES` in `src/lib/deskPins.ts:474-476` already puts the five
+  rides first (`dimmer`, `globalSpeed`, `turbulenceScale`, `beatSqueeze`, `plateRock`, followed by
+  `surfactantFlow`, `macroZoom`, `automateRate`), while the phone's short layout
+  (`src/components/phone/PhonePlay.tsx:560-571`) renders six sliders (`globalSpeed`,
+  `turbulenceScale`, `vorticityConfinement`, `surfactantFlow`, `macroZoom`, `automateRate`).
+  Measured on `origin/main` (`e5498ba4`) at `1440×900` via Playwright (`button, input, select,
+  [role="slider"]`, visible and enabled inside `[data-panel]`): a fresh profile lands on
+  `perform` (`12` panels, `288` total / `228` body / `166` in-viewport visible controls: `cues`
+  `62` (`57` body), `bottles` `23` (`18`), `rides` `18` (`13`), `dyes` `34` (`29` body / `32`
+  viewport), `tools` `18` (`13`), `recipe` `7` (`2`), `macro` `6` (`1`), `physics` `6` (`1`),
+  `squish` `6` (`1`), `camera` `7` (`2`), `film` `20` (`15`), `patches` `81` (`76`)), and a
+  returning profile with saved `chromaglass-desk-tabs` and `chromaglass-desk-mode: 'setup'` lands
+  on `setup` (`6` panels, `102` controls). Blocked on: (1) **Claude Code check ownership** —
+  `scripts/desklayout.mjs:83-84,98-105,119-120,144,152,162,172,179,190` (in `shards.pr` `logic`
+  and `npm run quick`) asserts `DEFAULT_TABS` is strictly `perform:Perform,sequence:Sequence,setup:Setup`
+  and `tabForStored(defaultTabs(), null) === 'perform'`; `scripts/layout.mjs:172-174`,
+  `scripts/readable.mjs:344`, `scripts/saves.mjs:103,106,180,246`, `scripts/deskreach.mjs:256,317,347`,
+  and `scripts/qa.mjs:1213` open a fresh profile and require `perform-desk` (plus `Recipe` in
+  `saves.mjs`, `>= 8` Rides and `Macro` in `deskreach.mjs`); and `scripts/phone.mjs:1223-1228,1332,1357`
+  requires `PhonePlay`'s sheet to hold `['speed', 'turbulence', 'swirl', 'soap', 'zoom', 'evolve']`
+  (`play-slider-soap` and `play-slider-swirl` by name) and fit on `390×844` without scrolling
+  (on `origin/main` `e5498ba4`, `npm run phone` also failed `Play: a drag streaks — press` and
+  threw at `scripts/phone.mjs:1548`); (2) **<= 45 control-count gap** — `CuesBody`
+  (`DeskPanels.tsx:294-330`) renders 48 `LookChip` buttons plus set/fade/Go controls (`62` total /
+  `57` body), `DyesBody` renders `34` (`29` body / `32` viewport), `ToolsBody` renders `18` (`13`
+  body), and a 5-ride `RidesBody` renders `15` (`10` body), so `Cues + Tools + Dyes + 5 Rides`
+  already totals `129` visible controls (`127` in viewport, `109` body) without collapsing or
+  capping look chips/swatches (owner/Claude design call needed on Starter's target count vs chip
+  folding).
 - **55-34** *(S, Claude guard)* *Play before the sign-in.* Landing's "Play free" leads to "Sign
   in to enter the studio" (`main.tsx:357-375`), which the README's "no permission to show you
   what it is" contradicts. Chosen by the owner on 2026-12-05, reversing 2026-10-11's free site

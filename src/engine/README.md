@@ -129,9 +129,12 @@ and `command` messages, and the callbacks `event`s, still on the page (`inbox.ts
 one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
 the checks' hooks, the debug report) behind the host (`mount.ts`, shipped); **5d** the component's helpers the loop
 calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`, shipped), and the handle's acts after them (`acts.ts`, 5d-1, shipped);
-**5e** the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`, `shot`, the
-handle's questions asked by id) behind `?engine=worker`, measured with `npm run offthread`'s
-lateness on the real app; **5f** on by default where 50d-4 says the worker has WebGPU.
+**5e** the worker entry behind `?engine=worker` (`worker.ts`, `workerHost.ts`, shipped as a
+first cut: the plate draws in the worker and the settings, the desk, the acts, the ear and the
+pointer reach it; the handle's questions are asked by id or pushed; the film, pictures, a song
+render, the projector's frame ask and the pad's wall point are items 50d-5e-1..6), measured by
+`npm run engineworker`, whose lateness line is the Mac's; **5f** on by default where 50d-4 says
+the worker has WebGPU.
 
 No shared memory (a shared array buffer) at first: it needs cross-origin isolation headers that the hosting,
 the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU the
@@ -166,8 +169,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
   `frame/tick.ts`). The page's side, posting the props and turning events back into the
   callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
-  function the frame calls until the worker's entry (50d-5e) sends it as `settings` with
-  `source: 'ride'`.
+  function the frame calls on the page; the worker's host lays what the page's ride changes,
+  sent as `settings` with `source: 'ride'` (50d-5e). `heard()` (50d-5d-3): the last `ear` that
+  arrived, render or not, which the frame reads at its top when its host has no ear to ask.
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
   handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
@@ -198,10 +202,30 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `mount.ts` (50d-5c): `mountEngine(canvas, state, inbox, plate, lends, host)` gives back the unmount:
   the component's one long effect moved as it was. `EngineHost`: `emit` and the page's own
   parts (window resize, the frame ask, never a draft's, the pointer, the `?debug` report); the
-  page's is `components/plateHost.ts` `pageHost(emit)`. `plate`: the helpers (`plate.ts`, 5d).
-  `MountLends`: what the component still lends until 5e (12 since 5d-2: the props' boxes, the
-  ear's `liveHeard`, React's three setters; the staged flag is a `staged` event now), typed by the stages it is handed to, so the mount
-  bundles with no React (`npm run enginestate`).
+  page's is `components/plateHost.ts` `pageHost(emit, hear)`. `EngineHost.hear` (50d-5d-3): the
+  ear asked at the frame's top, the page's; left out, the frame reads `inbox.heard()`.
+  `plate`: the helpers (`plate.ts`, 5d). `MountLends`: what the component lends (11 since
+  5d-3: the props' boxes and React's three setters; the staged flag is a `staged` event),
+  typed by the stages it is handed to, so the mount bundles with no React (`npm run
+  enginestate`); the worker's host makes its own of each.
+- `layers.ts` (50d-5e): `fitLayers(state, noise2D, settings)`, the plate's layers fitted to
+  the look's count (the component's effect on `layerCount`, word for word), and
+  `layersWanted(settings)`, the whole count a look asks for. The component calls it on the page,
+  the worker's host on `open` and on each `settings` that moves the count.
+- The web worker (50d-5e, behind `?engine=worker`; `npm run engineworker` on the real app):
+  `worker.ts`, the door, which loads nothing of the engine until the page's globals are in
+  place and then the host by a dynamic import (Vite's `worker.format: 'es'`);
+  `workerGlobals.ts`, `installPageGlobals(globals, store)` (the page's `location`, window size,
+  `localStorage` copy written back, `matchMedia` answers for `ENGINE_MEDIA`, a `document` that
+  makes `OffscreenCanvas`es, and the page's clock) with the page's half `pageGlobals()`,
+  `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals)`, which
+  makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
+  message as the component routes its props (commands to the acts, asks answered by id);
+  `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`, `ToWorker`,
+  `FromWorker`, `WorkerReads`, `PageRect`, `DomEvent`, `DomTouch`): the page's globals, its
+  storage, the canvas's box and events (a first cut until the pointer sends `hands`), the
+  setters the mount was lent, and the reads pushed ten times a second. The page's half is
+  `components/plateWorker.ts`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
