@@ -4592,6 +4592,21 @@
       ]
     },
     {
+      "name": "Classic's flow keeps its pace when the step rate halves",
+      "shard": "open",
+      "run": "npm run filmrate",
+      "timeout": 20,
+      "why": [
+        "PLAN 47p-7c-2w-d-3f: a water film between two oil drops pulls with its whole",
+        "surface tension but was spread at a thread's width, set for a thread's slowed",
+        "pull. On 512² at thirty steps a second its short waves overshot every step:",
+        "Classic's fastest face went 2.75 times sixty's, capped, 579 cells a step on",
+        "the MacBook Pro. A step twice as long must carry about twice as far (2.4 at",
+        "most, the window's end too), nothing capped, and a control lab with the films",
+        "at the thread's width must fail. About 15 minutes on SwiftShader at 512²."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",
