@@ -492,13 +492,20 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     once, each on its own GPU. Done when a deploy runs a shard on each Mac green and the
     probe (`scripts/macrunner.mjs`) lists two idle runners. Nothing in the hook changes: it
     still refuses everything but `main`'s `deploy.yml` while the repository is public.
-  - **50h-2** *A maclock lane per Mac.* `scripts/maclock.mjs` already locks per machine
+  - **50h-2** *A maclock lane per Mac.* (partly shipped) `scripts/maclock.mjs` already locks per machine
     (`~/cg-scratch/film.lock`), so each Mac runs one GPU job at a time on its own. The plan
     runs give every Mac-needing thread a Mac (the new Mac by default for picture and timing
     work, since it is the show rig; the Air for its own readings, the foreman and
-    Antigravity) and start at most one GPU thread per Mac. Open: a brief header (`mac:`)
-    the picker and the pump read, and maclock's `status --json` naming the machine so a
-    thread can tell which lane it waits in.
+    Antigravity) and start at most one GPU thread per Mac.
+    **`status --json` machine naming shipped:** `filmLockStatus()` and `status --json` now
+    include `mac` (`{ id, label, brand, model }` from `scripts/macbars.mjs`'s `whichMac()`,
+    with a standalone `sysctl`/`CG_MAC` fallback when copied alone to `~/cg-scratch/bin/maclock.mjs`),
+    and `status` prints `mac: <label> [<id>]`.
+    - **50h-2b** *(S, Claude; outside this repo in `workflow/feeder/planpick.mjs`, `~/cg-scratch/feeder/feedpump.mjs`, and `mac-lanes.json`)*
+      Open: add the `mac:` brief header that the picker and the pump read, start at most one
+      GPU thread per Mac from `mac-lanes.json`, copy `scripts/maclock.mjs` to `~/cg-scratch/bin/maclock.mjs`
+      (and `~/.chromaglass-runner/hold/` via `scripts/runnerhold.mjs --install`), and add a
+      `--selftest` check in `scripts/maclock.mjs` asserting `status --json` names the machine.
   - **50h-3** *One pause switch.* Today a pause is three steps by hand (stop the runner's
     service, a hold file, the plan runs' hold), and the only automatic pauses are maclock
     itself (a film holds its Mac) and `scripts/macbusy.sh` (a shard hands itself back when

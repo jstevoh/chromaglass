@@ -11,16 +11,16 @@
  * barriers for a group of 256. A barrier stalls the whole workgroup on the
  * slowest lane, and most lanes do nothing in the later rounds.
  *
- * Where it is not, on purpose: the projection's plate mean (`divTiles`,
- * `divFold` in `wgsl/fluid/pressure.ts`). Folded here, the lab's seeded plate
- * drew 63 channels up to 3 levels apart after 24 steps (`npm run gpufeat`
- * while it was in, 2026-11-29). That is not the fold's fault: the same sum
- * re-associated on the old tree (lanes paired 2i with 2i+1 instead of i with
- * i+32) moved 36 channels by up to 3 levels and the stats by 6e-4. The mean
- * is a small difference of large sums, its last bits steer the closed
- * plate's one free mode, and the flow carries that onward. So the solve keeps
- * the tree's order until it has a sum whose answer does not depend on the
- * order it is added in (PLAN 52-11b).
+ * Where it is not yet: the projection's plate mean (`divTiles`, `divFold` in
+ * `wgsl/fluid/pressure.ts`). Folded in `f32`, the lab's seeded plate drew 63
+ * channels up to 3 levels apart after 24 steps (`npm run gpufeat` while it
+ * was in, 2026-11-29), and re-associating the `f32` tree (lanes paired 2i
+ * with 2i+1 instead of i with i+32) moved 36–44 channels and the stats by
+ * ~1e-3. The mean is a small difference of large sums, its last bits steer
+ * the closed plate's one free mode, and the flow carries that onward.
+ * `divTiles` and `divFold` now sum in 80-bit `vec4i` fixed point so the
+ * answer does not depend on the addition order, while keeping the tree until
+ * `wgsl-entry.ts` specialises `KERNELS` for subgroups (PLAN 52-11b-2).
  *
  * With subgroups the lanes of one SIMD group (32 on Apple's GPUs, 4 on
  * SwiftShader) add their values in registers in one instruction

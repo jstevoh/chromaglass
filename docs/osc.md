@@ -100,8 +100,8 @@ plays them one to one:
 
 Three that do not run 0 to 1: `globalSpeed` (Speed, 0 to 0.3), `macroZoom` (Macro
 Zoom, 1 to 16) and `hueJourney` (Hue Journey, 0 to 10 minutes a step). Scale them in
-the sending program, or put them on MIDI learn, which maps a fader to the travel
-(scaling another program's ranges in the server is PLAN 34a-7i).
+the sending program, put them on MIDI learn, or scale them in the show server with
+`OSC_IN` below.
 
 ### Try it
 
@@ -170,6 +170,28 @@ A Resolume slider sends 0 to 1 whatever the setting's travel, so leave Speed,
 Macro Zoom and Hue Journey off this map. Nobody has tried this map in Resolume
 itself yet: that is the owner's sitting in `docs/judging.md` §93.
 
+## Another program's addresses and ranges
+
+Like `ARTNET_IN` for lighting channels, `OSC_IN` maps another program's OSC addresses
+onto ChromaGlass targets and scales a 0 to 1 slider onto a setting's own travel when
+running the show server (`npm run remote` or `npm run show`):
+
+```
+OSC_IN=/composition/layers/1/video/opacity:audioImpact,/composition/layers/2/video/opacity:globalSpeed:0:0.3,/chromaglass/setting/macroZoom:1:16 npm run remote
+```
+
+Each comma-separated entry takes one of two forms:
+
+- `<from>:<to>` or `<from>:<to>:<outLo>:<outHi>[:<inLo>:<inHi>]` — maps `<from>`
+  onto `<to>` (a setting key like `audioImpact` or a `/chromaglass/...` address) and
+  optionally scales `inLo..inHi` (0 to 1 by default) onto `outLo..outHi`.
+- `/chromaglass/setting/<key>:<outLo>:<outHi>[:<inLo>:<inHi>]` — scales a 0 to 1
+  (or `inLo..inHi`) value sent to ChromaGlass's own setting address onto `outLo..outHi`.
+
+Resolume's own `/composition/…` addresses (or custom `/chromaglass/setting/<key>`
+addresses sent from a 0 to 1 slider) reach settings like Speed (`0:0.3`) and Macro
+Zoom (`1:16`) at their full travel without a bridge.
+
 ## A starter for TouchDesigner
 
 [`osc/chromaglass_touchdesigner.py`](osc/chromaglass_touchdesigner.py) is a Text DAT
@@ -215,7 +237,3 @@ TouchDesigner an *OSC In CHOP* on port 7000 makes a channel of each address. Not
 `/chromaglass/out/` is an address the show acts on, so an app that echoes what it hears
 back to port 9000 does not drive the show with its own feed. `npm run oscout` checks the
 bytes, the numbers and the switch.
-
-## What OSC does not do yet
-
-- Scale a 0 to 1 slider to a setting with another travel (PLAN 34a-7i).

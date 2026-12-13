@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
-import { encodeBundle, encodeOsc, feedMessages, oscOutTarget, oscToMessage, readOsc } from './osc.js';
+import { encodeBundle, encodeOsc, feedMessages, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -135,6 +135,7 @@ const WS_PATH = '/remote-ws';
  */
 const OSC_PORT = Number(process.env.OSC_PORT ?? 9000);
 const OSC_BIND = process.env.OSC_BIND ?? '0.0.0.0';
+const OSC_IN = parseOscInMap(process.env.OSC_IN);
 const DAW_BRIDGE_PORT = Number(process.env.DAW_BRIDGE_PORT ?? 9024);
 const INFO_PATH = '/remote-info.json';
 
@@ -1098,7 +1099,7 @@ export function setOsc(port, host = '127.0.0.1') {
     let msgs;
     try { msgs = readOsc(buf); } catch { return; }
     for (const m of msgs) {
-      const out = oscToMessage(m);
+      const out = oscToMessage(m, OSC_IN);
       if (out) { guard.onPerformer(out); broadcastTo('display', JSON.stringify(out)); }
     }
   });
@@ -1423,6 +1424,7 @@ server.listen(PORT, '0.0.0.0', () => {
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
   if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /tilt /dye; every address: docs/osc.md)`);
+  if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {
     const bridgeSays = dawBridge.status();
     if (bridgeSays.startsWith('udp ')) console.log(`  DAW bridge:         ${bridgeSays}  (/chromaglass/bridge/hello, /slot, /transport, /pcm, /bye; docs/dawbridge.md)`);

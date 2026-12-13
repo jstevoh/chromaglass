@@ -105,8 +105,8 @@ nothing (the build step fails first).
   launching Chromium or Electron, after waiting on any deploy mark (`macdeploy.mjs`), and
   release on exit. For an ad-hoc Playwright script outside the repo, wrap it with
   `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` alone to
-  `~/cg-scratch/bin`); check who holds or waits for the Mac with `npm run maclock -- status`
-  (`--json` for scripts). Stale recovery: a lock whose `pid:` has exited is freed at once,
+  `~/cg-scratch/bin`); check which Mac and who holds or waits for it with `npm run maclock -- status`
+  (`--json` includes `mac: { id, label, brand, model }` for scripts). Stale recovery: a lock whose `pid:` has exited is freed at once,
   and any lock older than its `timeout:` plus 60 s (or mtime for a hand-written one-line lock)
   is freed and logged to `~/cg-scratch/film-lock.log`, using an atomic rename-and-compare so
   two waiters never delete a fresh third-party lock. Inside CI (`GITHUB_ACTIONS`) and off
