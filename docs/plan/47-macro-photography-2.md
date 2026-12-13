@@ -570,7 +570,24 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (clamped at VEL_BOUND) taking 437.2 back. No press, pour or bubble lays that much liquid in a
       step, so the solve itself made it: carryPlan now also keeps the solve's P, the mobility and
       each cell's four faces round the peak (sub[19..30], carryheld 163/163, toprung "round it:"),
-      to tell a cell that did not conserve from a channel. Fourth read (Classic, 5 min) next. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
+      to tell a cell that did not conserve from a channel. Fourth read (Classic, 300 s): no big
+      spike; the held 512² peak (18.4) came at solver step 347, after the step rate's 60 → 30
+      drop at 4.9 s (512² cannot have run 347 steps at sixty by then), and the third read's step
+      332 likewise just after its drop at 5.4 s: **the spikes follow the rate halving on 512²**.
+      An ordinary closing face read round it balanced (each cell's four faces sum 0.3). Lab
+      (scratch probe, Classic's dish and kicks, `lastStep` taken at 60 and at 30 a second, the
+      solver's dt, damping, gapSpring and magnetSeconds with it): 256² reads 2.4 cells a step
+      at sixty and 4.4 at thirty, the doubling a longer step should give; 512² reads 3.5 to 7.7
+      at sixty and 9 to 23 at thirty (3 to 4 times), alternating step to step, the peak's u*
+      -37.7 on an oil edge (0.45 | 0.16), the solve -23.4. Not the capillary spread's bound:
+      capSpreadFor's S (MσΔt, cells³ a step) goes 1.35 → 2.7 → 10.8 → 21.6 (256² and 512², 60
+      and 30) and its widest needed spread, 3.0 cells at 21.6, is under CAP_REACH's 6.4. Open:
+      **2w-d-3e** (`V1`, physics) find what in a step at 512² grows past the step's doubling at
+      thirty a second and alternates: the semi-implicit tension's history (K', P' laid at the old
+      step's Δt and spread, capFace's P = P' + G(2K − K' − P') assumes equal steps), the warm
+      start's two pressures from the old Δt, or the drag c = 1/(1 + kΔt); then catch a big spike
+      on the MBP plugged in (its four reads ran on battery under 20%, Chromium's battery saver at
+      30 draws a second) with `round it:` to say whether the solve conserved there. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
       glass kicks summed their depths (lib/glassPress.ts, held only by the floor), so a second
       kick closed a film the first had thinned as easily as an open one. A push on a squeeze
       film raises 1/h² by its impulse (Stefan, F = 3πμR⁴(−dh/dt)/2h³), so kicks now meet there,
