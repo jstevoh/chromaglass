@@ -33,11 +33,16 @@
  *      drift falls on both: at most 0.8 of it (measured 0.45-0.6 in the cloud,
  *      1.8 ms down to 0.85 a step).
  *
+ * Where kicks overlap, both steps combine them by the same rule, the film's
+ * 1/h² (filmPress, filmDepth: PLAN 47p-7c-2w-d-3c), so what is asked here is
+ * still only that the kept share and bowl lay what working them at every cell
+ * lays; that rule itself is `npm run glassfilm`'s.
+ *
  * The physics is not asked again here: the glass's own checks (`npm run
  * clockglass`, `npm run sheet`) hold what the glass does, and since what it
  * lays is the same to the bit, they hold for this as they held before.
  */
-import { GlassPress, glassDepth, glassDepthShare } from '../src/lib/glassPress.ts';
+import { GlassPress, filmDepth, filmPress, glassDepth, glassDepthShare } from '../src/lib/glassPress.ts';
 import { GAP_FLOOR, STEFAN_FILM, expNear0, plateRest } from '../src/lib/sheet.ts';
 import { KICK_HOLD, KICK_RELEASE } from '../src/lib/squish.ts';
 
@@ -76,15 +81,21 @@ class Reference {
     let cells = 0, laid = 0, closed = 0, opened = 0, n0 = L, n1 = -1, m0 = L, m1 = -1;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const idx = i + j * L;
-      let t = 0;
+      let t = 0, pressing = 0, film = 0;
       for (const k of this.kicks) {
         const share = glassDepthShare(k.age, k.down);
         if (share <= 0) continue;
         const dx = i - k.x, dy = j - k.y, d2 = dx * dx + dy * dy;
         let s = 0;
         for (const r of k.radii) { const q = 1 - d2 / (r * r); if (q > 0) s += q * q; }
-        t += k.depth * share * s / k.radii.length;
+        const tk = k.depth * share * s / k.radii.length;
+        if (!(tk > 0)) continue;
+        // Overlapping kicks meet in the film's 1/h² (PLAN 47p-7c-2w-d-3c), the rule both steps share.
+        if (pressing === 0) t = tk;
+        else { if (pressing === 1) film = filmPress(rest[idx], t); film += filmPress(rest[idx], tk); }
+        pressing++;
       }
+      if (pressing > 1) t = filmDepth(rest[idx], film);
       const room = rest[idx] - GAP_FLOOR;
       if (t > room) t = room;
       const change = t - held[idx];

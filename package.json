@@ -340,6 +340,7 @@
     "lift": "node scripts/lift.mjs",
     "heldpress": "node scripts/heldpress.mjs",
     "glassfast": "node scripts/glassfast.mjs",
+    "glassfilm": "node scripts/glassfilm.mjs",
     "pressoil": "node scripts/pressoil.mjs",
     "wind": "node scripts/wind.mjs",
     "thingap": "node scripts/thingap.mjs",
