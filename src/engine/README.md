@@ -82,7 +82,8 @@ Changing a piece is a later PR, never the same one.
 | The loop's run | the draw gate's make, the guard's two counters, this window's animation frame (`render`: the gate's offer, the ear's plate frame), the guarded draw (`draw`: a throwing frame logged, counted and healed past `SELF_HEAL_FRAMES`), the projector's ask (`askFrame`) and the animation frame's id the effect's cleanup cancelled | `frame/run.ts` | moved (50c-7d-10): `makeRun(refs)`, made once per effect run before the debug report and the clocks that read its gate; the frame and the self-heal reach it through arrows; hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`, `stopLoop` and `startLoop`, so a host starts and stops one loop. The clock is the host's (50c-7d-11): `RunRefs.scheduler` asks for the next frame and cancels one, the page's `requestAnimationFrame` (`animationFrames`) when left out; the Mac's Dawn helper passes its display link's (`npm run enginerun`) |
 | The plate's own state | the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its helpers | `state.ts` | moved (50d-5a): `makeEngineState()`, taken once with `useState(makeEngineState)` and destructured under the same names, so no use changed; the prop mirrors (50d-5b) and the canvas and intro slot stay; the six that waited for a helper or a type left with 50d-5d (`handoffRef` and `hearingRef` are state now, 167 boxes) |
 | The effect's body | everything between the canvas and the cleanup's end (445 lines) | `mount.ts` | moved (50d-5c): see Files |
-| The component's helpers the loop and the handle call | the palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and the lay options (`palette.ts`); the gestures, the flood, the turntable hand and the Ferrofluid bottle's first pour (`gesture.ts`); the lays (`lay.ts`); the film's read-back (`frame/room.ts`); the stage clocks | `plate.ts` and the files it names | moved (50d-5d): `makePlate(state, inbox)`, made once by the host and handed to the mount and the handle; the handle's acts are 50d-5d-1 |
+| The component's helpers the loop and the handle call | the palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and the lay options (`palette.ts`); the gestures, the flood, the turntable hand and the Ferrofluid bottle's first pour (`gesture.ts`); the lays (`lay.ts`); the film's read-back (`frame/room.ts`); the stage clocks | `plate.ts` and the files it names | moved (50d-5d): `makePlate(state, inbox)`, made once by the host and handed to the mount and the handle |
+| The handle's acts | `useImperativeHandle`: Go, the palette and its lock, the layers, Undo's snapshot, themes, the back plate, the stage, the film | `acts.ts` (the film's page parts in `components/plateFilm.ts`) | moved (50d-5d-1): `makeActs(state, inbox, plate, page)`, made once by the host and given as its handle |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
 
@@ -127,7 +128,7 @@ desk's layer, liquid, tool and amount, the triggers, the callbacks) become `sett
 and `command` messages, and the callbacks `event`s, still on the page (`inbox.ts`, shipped); **5c** the effect's body (the stages' makes, the device start, the run) becomes
 one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
 the checks' hooks, the debug report) behind the host (`mount.ts`, shipped); **5d** the component's helpers the loop
-calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`, shipped), and the handle's acts after them (5d-1);
+calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`, shipped), and the handle's acts after them (`acts.ts`, 5d-1, shipped);
 **5e** the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`, `shot`, the
 handle's questions asked by id) behind `?engine=worker`, measured with `npm run offthread`'s
 lateness on the real app; **5f** on by default where 50d-4 says the worker has WebGPU.
@@ -173,12 +174,22 @@ same engine runs on the page and each message is a call (Safari's worker support
   `layAreaLiquids`, `pourIntoArea`, `layMelodyDrop`, `doseArea`, `keepFullRef`,
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
-  `performGesture`, `performGestureBanked`), with `PlateGesture` (re-exported by
-  `components/visualizerHandle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
+  `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
+  `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `frame/room.ts`
   `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
   the component word for word; `npm run enginestate` holds that they bundle with no React and
   are made in plain Node, wired to the state they were handed.
+- `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
+  `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
+  layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  the host and given as its handle. `ActsPage`: the page's four parts (`emit`, `setStaged`,
+  `audioDataRef`, `film`); the film's six acts make a `<video>` and open captures, so they are
+  the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
+  makes them in plain Node and holds that each writes the state it was made from.
+- `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
+  app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
+  `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
 - `paletteRecolour.ts` (50d-5d, was `components/`'s): `Handoff`, `recolourHandoff`: a look
   handing over to the next, and a recolour. Here so `handoffRef` could join the state.
 - `state.ts` exports `box(current)` (since 50d-5d): `useRef`'s overloads without React.

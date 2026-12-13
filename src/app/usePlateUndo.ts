@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { VisualizerSettings } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
-import type { PlateSnapshot } from '../components/visualizerHandle';
+import type { PlateSnapshot } from '../components/LiquidVisualizer';
 import type { ShowToastOptions } from './useToast';
 import type { ArmedLook } from './shared';
 import type { RemoteState } from '../lib/remoteProtocol';
