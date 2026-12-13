@@ -1,0 +1,16 @@
+name: Hold probe A
+# Temporary (PLAN 19am-6): read-only job on the same event as hold.yml, to see whether
+# a `pull_request_target` run starts at all. Removed in the PR that fixes hold.yml.
+on:
+  pull_request_target:
+    types: [labeled]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event.label.name == 'hold-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo bare
