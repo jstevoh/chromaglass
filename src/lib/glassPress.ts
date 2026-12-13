@@ -79,6 +79,51 @@ export function glassDepth(amount: number, discs: number): number {
 }
 
 /*
+  Kicks that overlap meet in the film, not in the depth (PLAN 47p-7c-2w-d-3c).
+
+  What was wrong. Where two kicks' bowls bore on the same cell at once (a
+  kick landing before the last one had come back up, or the band kicking
+  faster than KICK_HOLD + KICK_RELEASE), the glass laid the sum of their
+  depths, held only by the floor. Each depth is what one kick closes the
+  rest gap to by Stefan's law (glassDepth, stampedDepth), so the sum said
+  the second kick closed a film the first had already thinned as easily as
+  an open one. It does not: in the lab, Classic kicked every step pinched
+  its film to 0.14 of rest (the floor's neighbourhood), and the carry's
+  fastest face sat there (PLAN 47p-7c-2w-d-3, Courant 36.8 at a gap 0.133
+  of rest).
+
+  The phenomenon. A glass pressed onto a liquid film by a force F has to
+  push the liquid out sideways through the gap, and the thinner the gap the
+  harder that is: Stefan's squeeze-film law for a disc of radius R through
+  a liquid of viscosity μ is F = 3πμR⁴ (−dh/dt) / 2h³, the resistance going
+  as one over the gap cubed. Rearranged, d(1/h²)/dt = 4F / 3πμR⁴: what a
+  hand's push does, over any time and from any gap, is raise 1/h² by its
+  impulse (force × time), not lower h by a fixed amount. So pushes add in
+  1/h². A kick's depth was stamped from rest that way (1/h_k² = 1/rest² +
+  the kick's share), so its push is 1/h_k² − 1/rest², and two kicks bearing
+  at once leave 1/h² = 1/rest² + Σ (1/h_k² − 1/rest²). One kick is exactly
+  what it was (the sum is that kick's own term, and the loop takes the
+  depth itself where only one bears, so a lone kick lays bit for bit what
+  it did). Two equal kicks that each close 0.030 to 0.018 summed to 0.006,
+  a fifth of rest; in the film they leave 0.0141, under half: the second
+  press meets a film (0.030/0.018)³, nearly five times, stiffer than the
+  first did and closes it 0.004 more, not 0.012. The spring, the floor and the release stay as they
+  were: they act on the depth this lays, as on one kick's.
+*/
+
+/** One kick's push on the film where the rest gap is `rest` and the kick alone would close it `depth`: 1/h² − 1/rest², h no thinner than the floor. */
+export function filmPress(rest: number, depth: number): number {
+  const h = Math.max(GAP_FLOOR, rest - depth);
+  return 1 / (h * h) - 1 / (rest * rest);
+}
+
+/** The depth the film closes to under pushes summing `film` (filmPress's units) on a rest gap `rest`: Stefan's 1/h² = 1/rest² + Σ. */
+export function filmDepth(rest: number, film: number): number {
+  if (!(film > 0)) return 0;
+  return rest - Math.max(GAP_FLOOR, 1 / Math.sqrt(1 / (rest * rest) + film));
+}
+
+/*
   Each kick's bowl, kept (PLAN 47p-7c-2). What was seen: on the Air at a
   pinned 384² grid, Classic with Beat Squeeze missed 625 and 710 refreshes a
   minute in two runs and the CPU's step went from 1.0 to 4.4 ms, so the
@@ -220,15 +265,25 @@ export class GlassPress {
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const idx = i + j * L;
-        let t = 0;
+        // Each kick bearing here closes the film to its own depth; where more than one bears, they meet in 1/h² (filmDepths, above).
+        let t = 0, pressing = 0, film = 0;
+        const r0 = rest[idx];
         for (let n = 0; n < live.length; n++) {
-          // Outside a kick's reach its bowl is nothing, and adding nothing to a sum of non-negative terms leaves it as it was.
+          // Outside a kick's reach its bowl is nothing, and a kick that closes nothing here adds nothing.
           const k = live[n], R = k.reach, dx = i - k.x, dy = j - k.y;
           if (dx < -R || dx > R || dy < -R || dy > R) continue;
-          t += k.depth * k.share * k.bowl.s[dx + R + (dy + R) * k.bowl.side] / k.radii.length;
+          const tk = k.depth * k.share * k.bowl.s[dx + R + (dy + R) * k.bowl.side] / k.radii.length;
+          if (!(tk > 0)) continue;
+          if (pressing === 0) t = tk;
+          else {
+            if (pressing === 1) film = filmPress(r0, t);
+            film += filmPress(r0, tk);
+          }
+          pressing++;
         }
+        if (pressing > 1) t = filmDepth(r0, film);
         // No deeper than the floor allows, so nothing is refused and owed (gap.ts's sheet channel).
-        const room = rest[idx] - GAP_FLOOR;
+        const room = r0 - GAP_FLOOR;
         if (t > room) t = room;
         const change = t - held[idx];
         if (change !== 0) {

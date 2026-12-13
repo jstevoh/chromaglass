@@ -398,13 +398,55 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
         `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
         host (50d-5c).
-    - **50d-5c** *(M)*: the effect's body becomes one engine mount (canvas, state, host): the
-      stages' makes, the device start and the run; the page's own parts (window listeners,
-      the pointer, the checks' `window` hooks, the debug report) behind the host.
-    - **50d-5d** *(L)*: the component's helpers the loop calls (palette walk, drops, gesture
-      appliers, `keepFullRef`'s and `layOptsRef`'s, `layPhase`, `layPlate`) and the handle's
-      acts move beside the stages; `Handoff` and `AudioData`'s read part move to `src/lib` so
-      `handoffRef` and `hearingRef` join the state.
+    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12): the
+      plate component's one long effect (the GPU state and fault doors, every stage's make, the
+      render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
+      verbatim to `src/engine/mount.ts` `mountEngine(canvas, state, inbox, lends, host)`, which
+      gives back the unmount; the effect calls it and returns that, on the same two deps. The
+      page's own parts are the host's (`EngineHost`; the page's is `components/plateHost.ts`
+      `pageHost(emit)`): the window's resize listener, the projector's and checks' frame ask
+      (`window.__chromaglassFrame`, never a draft's), the pointer and the `?debug` report, called
+      at the same lines and let go in the same order, and `emit`. What the component still
+      lends (41 helpers and refs, React's four setters) is `MountLends`, each typed as the stage
+      it is handed to types it, so the mount bundles with nothing from React, `components/` or
+      `hooks/` (`npm run enginestate`, a new line). The component takes the state whole
+      (`const state = useState(makeEngineState)[0]`, then destructures it). Component
+      110,284 → 83,110 bytes, under 100 KB, so its `sizes.json` ceiling is gone; mount.ts 36 KB.
+      Left for later, as items:
+      - **50d-5c-1** *(S, with 5d)*: the lends shrink as 5d moves each helper beside its stage
+        (**41 → 14 with 5d, 2026-12-13**; what is left is the props' boxes and the setters);
+        `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged` become `status` messages the
+        page's host turns back into React state (5e), so a worker needs no setter.
+      - **50d-5c-2** *(S, with 5e)*: the render API (`renderApiRef`, begin/step/end of a song
+        render) is still written into a box the handle reads; in a worker its calls are `render`
+        messages and its answers come back by id.
+    - **50d-5d. The component's helpers move beside the stages.** **Shipped** (2026-12-13): the
+      closures the plate component made on every render and lent to the mount one by one (the
+      palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and
+      the lay options; the gestures, the flood, the turntable hand, the Ferrofluid bottle's
+      first pour; the lays; the film's read-back; the stage clocks) moved word for word to
+      `src/engine/palette.ts`, `gesture.ts`, `lay.ts` and `frame/room.ts`, made once per plate
+      by `src/engine/plate.ts` `makePlate(state, inbox)`. The host makes it (the component:
+      `useState(() => makePlate(state, inbox))`) and hands the same one to the mount and the
+      handle, since Keep Full's hand and the noise keep state. Text changes, all in what made
+      them: `useMemo`/`useCallback` with no deps became the arrow, `useRef(x)` became `box(x)`,
+      and the two lay refs lost their per-render rewrite (made once, the closure never
+      changes). `Handoff` moved to `src/engine/paletteRecolour.ts` (lib/ may not import sim/)
+      and `AudioData` to `src/lib/audioData.ts` (the hook re-exports it), so `handoffRef` and
+      `hearingRef` joined the state (167 boxes). `PlateGesture` moved to `engine/gesture.ts`
+      (`components/visualizerHandle.ts` re-exports it), the first half of 50d-6. The mount's
+      lends: 41 → 14 (50d-5c-1's shrink). Component 83,110 → 51,867 bytes; one re-render
+      15.2 → 10.7 KB (`npm run enginestate`, 10/10, two new lines: `plate.ts` bundles with no
+      React and is made in plain Node wired to its state). Text checks repointed: keepfull
+      (`box(` for `useRef(`), melody and backplate (slice ends at the next declaration, both
+      markers required in order: the engine's comments are stripped from the loop's source,
+      and backplate's old end marker would have sliced to the end of the whole loop), areacords
+      (reads `palette.ts`, `lay.ts`).
+      - **50d-5d-1** *(M)*: the handle's acts (`useImperativeHandle`'s ~400 lines: Go,
+        palette, layers, film, snapshot, theme, …) move beside the stages as one
+        `makeActs(state, inbox, plate, …)` the handle returns. Needs `rgbToHex`
+        (`components/layerSwatch.ts`) and `PlateSnapshot` out of `components/` first, and its
+        page parts (the film's `<video>`, the camera and window captures) behind the host.
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken
@@ -412,7 +454,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU
       (Chrome, Electron; Safari after its Mac run), the page path kept as the fallback.
   - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into
-    `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand.
+    `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand. (The move is
+    done, 50d-5d: `engine/gesture.ts`; left is `messages.ts`'s `WireGesture` becoming it.)
   - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
     times written to seventeen digits. If the lane grows, the onsets go as a fixed array of
     numbers (strength, at, last) in source order, about a third the size. Not needed at 370 KB.

@@ -2,7 +2,7 @@
 // (PLAN 19ai, the size ratchet) so the file need not be read to learn what the app may
 // ask of it. LiquidVisualizer.tsx re-exports it, so no importer changed.
 import type { QualityGovernor } from '../lib/governor';
-import type { LiquidType, VisualizerSettings } from '../types';
+import type { VisualizerSettings } from '../types';
 import type { PaceSample } from '../lib/scenePacing';
 import type { LogoArt } from '../lib/logoMelt';
 import type { SongEvent, SongShapeState } from '../lib/songShape';
@@ -16,22 +16,9 @@ export interface PlateSnapshot {
   destroy: () => void;
 }
 
-/**
- * A gesture from any hand: `amount` (0..1, default 0.5) how hard this hand
- * pressed; `dx`/`dy` a direction (a blow's, a finger's drag); `color` the
- * colour laid and `clear` a clear liquid that laid none.
- *
- * `liquid` and `gain` are a MIDI pad's (PLAN 30c): a pad lays its own
- * liquid, not the bottle in hand, so the grid can pour oil on one row and
- * syrup on the next; and its own tool's size and physics (lib/padHits.ts:
- * a Tate drop, a spout's flow, times that tool's Amount squared, the
- * square the mouse's Amount is used at), not the mouse tool's Amount.
- * Absent, both are the hand's, as they always were.
- */
-export interface PlateGesture {
-  tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean; layer?: number; amount?: number; id?: number;
-  liquid?: LiquidType; gain?: number;
-}
+// The gesture's shape is the engine's since PLAN 50d-5d (`engine/gesture.ts`), where `performGesture` now lives.
+export type { PlateGesture } from '../engine/gesture';
+import type { PlateGesture } from '../engine/gesture';
 
 export interface LiquidVisualizerHandle {
   /** A song render's hold on the plate; see `VisualizerRender`. Null until the stage is up. */

@@ -561,13 +561,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       after the solve: slosh, drift, ferro ride), the forces' u* there (with the oil's capillary
       flux) and the oil's share in its two cells; `npm run carryheld` holds them on made numbers
       (162/162), toprung prints "its parts:". Second MBP read with them next, then the fix it
-      names. **2w-d-3c** (`V1`, physics)
-      overlapping glass kicks add their depths (lib/glassPress.ts sums depth × share × bowl,
-      held only by the floor), each stamped by Stefan's law from the rest gap, so a second kick
-      on a film the first has thinned closes it as fast as on an open one and pinches it to the
-      floor (the lab's every-step run above): Stefan's law says the hand's work adds to 1/h², not
-      to the depth, so the kicks should combine as 1/h² = 1/rest² + Σ(1/h_k² − 1/rest²), which
-      keeps one kick exactly as it is. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      names. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
+      glass kicks summed their depths (lib/glassPress.ts, held only by the floor), so a second
+      kick closed a film the first had thinned as easily as an open one. A push on a squeeze
+      film raises 1/h² by its impulse (Stefan, F = 3πμR⁴(−dh/dt)/2h³), so kicks now meet there,
+      1/h² = 1/rest² + Σ(1/h_k² − 1/rest²) (`filmPress`, `filmDepth`); a lone kick lays bit for
+      bit what it did. `npm run glassfilm` (new, 5 FAIL before): the glass matches the squeeze
+      film integrated by RK4 within 3e-10, together or one after the other (two kicks of 0.012
+      leave 0.0159, the old sum 0.024); Classic's own kick every step for 2 s thins the film to
+      0.249 of rest, where the sum sat on the floor (0.133). The lab (classichand's hand kicked
+      every step, 2 s at 256², oil on): middle third's gap 0.00406 → 0.0121, the carry's peak
+      Courant 24.6 at the floor (gap 0.133) → 5.0 at 0.81 of rest, off the pinch. `npm run
+      glassfast`'s reference takes the same rule (still bit for bit, 0.50 of its cost). Found on
+      the way: **2w-d-3d** (`V1`, physics) in that lab run the oil's total (classichand's `mix`
+      sum) grew +102% in 2 s before and +64% after: find whether a pressed film mints oil (beside
+      19ak-38d-2e's floor mint) or the sum reads concentration, not volume. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:

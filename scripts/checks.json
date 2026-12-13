@@ -4564,6 +4564,20 @@
       ]
     },
     {
+      "name": "Overlapping glass kicks meet in the film as Stefan's law says",
+      "shard": "open",
+      "run": "npm run glassfilm",
+      "timeout": 2,
+      "why": [
+        "PLAN 47p-7c-2w-d-3c: where kicks overlapped, the clock glass summed their depths,",
+        "so Classic kicked every step pinched its film to the floor (0.133 of rest) and",
+        "the carry's fastest face sat there. A press raises 1/h² by its push (Stefan's",
+        "squeeze film), so pushes add there: the glass must match the film integrated in",
+        "time (RK4) for kicks together and one after the other, a lone kick lay bit for",
+        "bit what it did, and Classic's every-step kicks stay clear of the floor."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",

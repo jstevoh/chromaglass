@@ -360,9 +360,76 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
   display's ninth storage buffer where the device gives one).
+  - **52-4d draft (2026-12-12, branch `antigravity/feed-52-4d-the-wall-light`):**
+    1. *Implemented (awaiting GPU verification):* added `causticRaysSurface` in
+       `src/gpu/wgsl/caustic.ts` (traces upward condenser rays by Snell through `surfBuf`'s
+       `oil`, `liquid`, `ior` plus water eikonal `water * grad(ior)`, `under` and `topN`
+       normals into `rays`, with `CAUSTIC_PLATE_WGSL` `tracedLight` reading word `4 + 8*n^2`
+       behind `SURFACE_TAG` and `causticBlurY` writing at `P.hdr`), sized `PlateSurface`'s
+       buffer (`src/gpu/surface.ts`) to hold both surface and wall-light tail via
+       `causticMeshSide(n)`, and updated `PlateCaustics.trace` (`src/gpu/caustic.ts`) and
+       `WebGPUPlate.draw` (`src/gpu/plate.ts`) so Physical traces through the surface into the
+       tail of `surfaceBuf` (clearing the tail header on `dz == 0` / fallback and tracking
+       `faraday?.eta` + `surfaceBuf` identity in `kept`).
+    2. *40-minute Mac deploy-queue cap:* `npm run wgsl && npm run caustics && npm run surface && node scratch/measure-52-4d.mjs`
+       waited 2,400 s behind consecutive deploy runs on `owner-mac` (`49034747282` `open`,
+       `49037180211` `tools`, `49037795096` `plate`/`tools`) and was stopped at the 40-minute
+       cap (`feed-COMMON.txt`). Next run on an idle `owner-mac` must run `npm run wgsl`,
+       `npm run caustics`, `npm run surface`, `npm run framereads`, and `npm run hdr`, plus
+       verify Physical oil/water/GRIN focal lengths and `noTrace` fallback.
+    3. *Check owed (Claude Code):* `scripts/caustics.mjs` tests `PlateCaustics` on `r32float`
+       paths and `lab.render` at `lightModel: 0`; a check proving Physical (`lightModel: 1`)
+       traces wall light through `PlateSurface` into `surfaceBuf`'s tail (`4 + 8*n^2`) for
+       curved top glass (`Rc / (nW - 1)`), oil underside (`Rc / 0.137`), and display fallback
+       (`noTrace`) is owed.
 - **52-4e. The Faraday lens law from the surface.** `faradayLight` (plateFaraday.ts) reads eta's
   Hessian itself; under Physical the surface already carries eta, so its gather and tilt could
   come from the surface's curvature and slope and the shaken dish refract its back plate too.
+  - **52-4e audit (2026-12-12 on `origin/main` `2cb9ce1c`, no source or check code changed —
+    blocked at 40m Mac deploy-queue cap before baseline/branch GPU checks could run):**
+    1. *Current state on `origin/main` (`2cb9ce1c`):* `SURFACE_KERNEL`
+       (`src/gpu/wgsl/plateSurface.ts:174`) already adds `etaAt(uv)` (`fields[0].faraday?.eta`,
+       `src/gpu/plate.ts:907`) to Layer 0's `heightAt(c)` and computes `(sx, sy)` and mean
+       curvature `kappa = -∇·(∇h / √(1 + |∇h|²))` in `1/m`, so `surfaceRays(fuvSurf)` →
+       `backRay(fuv1)` → `backFluid(...)` (`src/gpu/wgsl/plate/layer0.ts:89`, `layer1.ts:17,23`)
+       already refracts the back plate through `eta` under `surfOn()`. However, `SurfHere`
+       (`src/gpu/wgsl/plateSurface.ts:299,311-327`) interpolates `s[6]` (`kappa`) without
+       exposing it on the returned struct, and `faradayLight(fuv)`
+       (`src/gpu/wgsl/plateFaraday.ts:77-98`) always reads `faradayH` (`@binding(25)`) via
+       `faradayDerivs` regardless of `surfOn()`. In addition, when the solver/surface grid
+       `A.n` differs from `FARADAY_N` (256, e.g. `A.n = 768` on M4), `etaAt(uv)`
+       (`plateSurface.ts:143-155`) uses bilinear interpolation, whose discrete Laplacian vanishes
+       inside 256-cells and spikes 3× on cell edges (measured in Node on a 30-wave cosine
+       lattice: `N=256` bilinear `4.4%` RMS/max error vs `N=768` bilinear `95.2%` RMS / `186.6%`
+       max error; `N=768` Catmull-Rom `13.0%` RMS / `16.2%` max error with `N=256` unchanged at
+       `4.4%`).
+    2. *Next implementation step (once `owner-mac` is idle from deploys):* run baseline
+       `npm run wgsl`, `npm run surface`, and `npm run faraday -- --part=draw` on `main`, then
+       expose `kappa: f32` on `SurfHere` and use Catmull-Rom in `etaAt(uv)` when fractional
+       offset `f != (0, 0)` (`src/gpu/wgsl/plateSurface.ts`), and in `faradayLight(fuv)`
+       (`src/gpu/wgsl/plateFaraday.ts`) keep `if (n < 4) { return 1.0; }` and under `surfOn()`
+       read `s = surfaceHere(0, fuv)` to compute `lens = FARADAY_DEPTH * (1.0 - 1.0 / s.top.ior)
+       * max(U.faraday, 1.0)`, `gather = clamp(1.0 - lens * s.kappa, 0.0, 4.0)`, `slope =
+       length(s.top.normal.xy) / max(s.top.normal.z, 1e-4)`, `tilt = (s.top.ior - 1.0) * slope`,
+       and `kept = 1.0 - smoothstep(0.6 * DROP_NA, DROP_NA, tilt)` (keeping `faradayOver` in
+       `coversOver` before `twoProjectors` and keeping `faradayDerivs` for Classic / camera /
+       held-surface fallback), then verify with `npm run wgsl`, `npm run surface`,
+       `npm run faraday -- --part=draw`, `npm run leandisplay`, and `npm run hdr` plus a
+       Physical + Faraday 1-layer and 2-layer measurement script under `scratch/`.
+    3. *Check owed (Claude Code):* `scripts/faraday.mjs` `--part=draw` runs at `lightModel: 0`
+       and `scripts/surface.mjs` runs at `faradayHz: 0`; a check proving Physical (`lightModel: 1`)
+       `faradayLight` reads `surfaceHere` (`s.kappa` and `s.top.normal`/`ior`), conserves mean
+       brightness at Strength 1 and 4, holds smooth curvature when `A.n != FARADAY_N` (e.g. 512),
+       and refracts a back-plate disc (`layerCount: 2, backDepth: 1`) through the shaken dish
+       (`eta`) is owed.
+    4. *40-minute Mac deploy-queue cap:* `node ~/cg-scratch/bin/maclock.mjs run --label
+       "52-4e-base" -- bash -c "npm run wgsl && npm run surface && npm run faraday -- --part=draw
+       && node scratch/measure-52-4e.mjs"` on `origin/main` `71d7ad3a` waited `2420.5 s`
+       (~40.3 min) behind consecutive `deploy.yml` runs on `owner-mac` (`49037795096`,
+       `49041166259`, `49043258239`, `49043852384`) and was stopped at the 40-minute cap
+       (`feed-COMMON.txt`). Because `CLAUDE.md` requires running the lab/harness locally before
+       pushing any change the plate draws (`shards.pr` runs only `logic`/`sound`/`sound2`), no
+       uncompiled/unmeasured WGSL edits were pushed.
 - **52-5. Lights as objects, reflection everywhere**: the projector's lamp and condenser; for
   macro a ring light, a softbox and a small HDR room; Fresnel reflection on every surface,
   retiring the fixed-corner glint, the two-colour room and the box highlight. After 52-2.

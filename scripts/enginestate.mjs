@@ -15,7 +15,9 @@
  *      `react`, `src/components/`, `hooks/` or `app/` is in the bundle (the
  *      engine's contract, src/engine/README.md), then makes the state in
  *      plain Node (no `window`, no `document`, as in a worker) and requires
- *      every field a box with its first value set.
+ *      every field a box with its first value set. The engine's mount
+ *      (`src/engine/mount.ts`, 50d-5c), which such a host calls with that
+ *      state, is bundled alone and held to the same: none of React's.
  *
  *   2. A `useRef`'s argument is evaluated on every render and dropped after
  *      the first, so each render of the component built some twenty fields
@@ -60,6 +62,7 @@ import { join } from 'node:path';
 const ROOT = process.cwd();
 const COMPONENT = join(ROOT, 'src/components/LiquidVisualizer.tsx');
 const STATE = join(ROOT, 'src/engine/state.ts');
+const MOUNT = join(ROOT, 'src/engine/mount.ts');
 const CACHE = join(ROOT, 'node_modules/.cache/enginestate');
 mkdirSync(CACHE, { recursive: true });
 
@@ -85,6 +88,13 @@ const esopts = {
   const bad = inputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
   check('src/engine/state.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', inputs.length > 1 && !bad.length,
     bad.length ? bad.slice(0, 4).join(', ') : `${inputs.length} files`);
+  // The engine's mount (src/engine/mount.ts, PLAN 50d-5c) is what a worker or the Mac helper will call with that
+  // state: it takes the component's helpers as lends typed by the stages, so it too bundles with none of React's.
+  const m = await build({ ...esopts, entryPoints: [MOUNT] });
+  const mountInputs = Object.keys(m.metafile.inputs);
+  const mountBad = mountInputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
+  check('src/engine/mount.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', mountInputs.length > 20 && !mountBad.length,
+    mountBad.length ? mountBad.slice(0, 4).join(', ') : `${mountInputs.length} files`);
   const file = join(CACHE, 'state.mjs');
   writeFileSync(file, r.outputFiles[0].text);
   const hadWindow = 'window' in globalThis || 'document' in globalThis;
@@ -108,18 +118,59 @@ const esopts = {
   // Two plates (the desk's and the wall's) must not share a field: each call makes its own.
   check('two calls make two states: no object is shared but the four module constants named here', constructed > 20 && !shared.length,
     `${constructed} constructed, ${shared.length ? 'shared: ' + shared.map(([k]) => k).join(', ') : 'none other shared'}; module constants shared as before: ${sharedAll.map(([k]) => k).join(', ') || 'none'}`);
+
+  // The plate's own helpers (src/engine/plate.ts, PLAN 50d-5d): the palette walk, the gestures, the lays, made
+  // once by the host beside the state and the inbox and handed to the mount. The mount takes them by type only,
+  // so its bundle above does not hold them: they are bundled here, with the state, the inbox and the default
+  // settings they are made from, held to the same contract, and made in this same plain Node. Then three reads
+  // that they are wired to the state they were handed and not to some other: the palette a layer pours from is
+  // that state's, a lay writes that state's live look, and the lay boxes hold the lays themselves.
+  const PLATE_ENTRY = [
+    "export { makeEngineState } from './src/engine/state.ts';",
+    "export { makeInbox } from './src/engine/inbox.ts';",
+    "export { makePlate } from './src/engine/plate.ts';",
+    "export { DEFAULT_SETTINGS } from './src/types.ts';",
+  ].join('\n');
+  const p = await build({ ...esopts, stdin: { contents: PLATE_ENTRY, resolveDir: ROOT, loader: 'ts' } });
+  const plateInputs = Object.keys(p.metafile.inputs);
+  const plateBad = plateInputs.filter((q) => /(^|\/)node_modules\/react(-dom)?\//.test(q) || /(^|\/)src\/(components|hooks|app)\//.test(q));
+  const hasHelpers = ['palette', 'gesture', 'lay', 'plate'].every((n) => plateInputs.some((q) => q.endsWith(`src/engine/${n}.ts`)));
+  check('src/engine/plate.ts (the palette, gestures and lays) bundles with nothing from react, src/components/, src/hooks/ or src/app/',
+    hasHelpers && !plateBad.length, plateBad.length ? plateBad.slice(0, 4).join(', ') : `${plateInputs.length} files`);
+  const plateFile = join(CACHE, 'plate.mjs');
+  writeFileSync(plateFile, p.outputFiles[0].text);
+  const P = await import(plateFile);
+  const ps = P.makeEngineState();
+  const inbox = P.makeInbox({
+    settings: P.DEFAULT_SETTINGS, counts: { seeds: 0, clears: 0, drains: 0 },
+    desk: { activeLayer: 0, selectedLiquid: 'water', activeTool: 'dropper', toolAmount: 1, isActive: true, isAutomated: false, output: null, soundBindings: [] },
+  }, ps);
+  const plate = P.makePlate(ps, inbox);
+  const helpers = Object.keys(plate);
+  const own = [7, 3, 5];
+  ps.harmonyRef.current = own;
+  const readsState = plate.harmonyOf(0) === own;
+  plate.layPlate('classic');
+  const laysState = ps.livePresetRef.current === 'classic' && ps.laidPresetRef.current === 'classic';
+  const boxed = plate.layPlateRef.current === plate.layPlate && plate.layPhaseRef.current === plate.layPhase;
+  check('the plate\'s helpers are made in plain Node from a state and an inbox, and read and write that state',
+    !hadWindow && !('window' in globalThis) && helpers.length >= 25 && readsState && laysState && boxed,
+    `${helpers.length} helpers; harmonyOf(0) is the state's palette: ${readsState}; layPlate('classic') sets its live look: ${laysState}; the lay boxes hold the lays: ${boxed}`);
 }
 
 // ── 2. Bytes one re-render makes ───────────────────────────────────────────
 const component = readFileSync(COMPONENT, 'utf8');
 const stateText = readFileSync(STATE, 'utf8');
-const take = component.match(/\n  const \{\n[\s\S]*?\n  \} = useState\(makeEngineState\)\[0\];\n/);
+// The component takes the state whole (`state`, which the engine's mount is handed, 50d-5c) and then destructures it.
+const take = component.match(/\n  const state = useState\(makeEngineState\)\[0\];\n  const \{\n[\s\S]*?\n  \} = state;\n/);
 const bodyStart = stateText.indexOf('export function makeEngineState() {\n');
 const bodyEnd = stateText.indexOf('\n  return {\n', bodyStart);
 check('the component takes its state from one makeEngineState() on its first render', !!take && bodyStart > 0 && bodyEnd > bodyStart,
-  take ? `${take[0].split(',').length - 1} names` : 'no `const { … } = useState(makeEngineState)[0]` in the component');
+  take ? `${take[0].split(',').length - 1} names` : 'no `const state = useState(makeEngineState)[0]; const { … } = state;` in the component');
 if (!take || bodyStart < 0) { report(); }
 const body = stateText.slice(bodyStart + 'export function makeEngineState() {\n'.length, bodyEnd + 1).replace(/\bbox(?=[<(])/g, 'useRef');
+// And the object it returns, as the control's `state` (the mount takes the state whole): the same names, now the useRefs above.
+const returned = stateText.slice(bodyEnd + '\n  return '.length, stateText.indexOf('\n  };\n', bodyEnd) + '\n  };'.length);
 // The control's imports: every import line of state.ts but its own box/types, re-pointed from src/engine to src/components.
 // Both files sit one folder under src/, so the paths read the same; a name the component already imports is left out.
 const localsOf = (l) => [...l.replace(/^import\s+(type\s+)?/, '').replace(/\s+from\s+.*$/, '').replace(/[{}]/g, '').split(',')].map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()).filter(Boolean);
@@ -131,7 +182,7 @@ const stateImports = (stateText.match(/^import [^;]*;$/gm) || []).filter((l) => 
     .filter((x) => !componentImports.has(x.replace(/^type\s+/, '').split(/\s+as\s+/).pop()));
   return specs.length ? [`import ${typeOnly ? 'type ' : ''}{ ${specs.join(', ')} } from ${from};`] : [];
 });
-const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body);
+const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body + '  const state = ' + returned + '\n');
 
 async function bundle(contents, name) {
   const entry = `export { LiquidVisualizer } from './__lv'; export * as React from 'react'; export { DEFAULT_SETTINGS } from '../types';`;

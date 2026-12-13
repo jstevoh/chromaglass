@@ -24,6 +24,7 @@ import { DISH_GAP_METRES, DISH_METRES } from '../lib/turntable';
 import {
   CAUSTIC_BORDER, CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL, LAMP_HALF_ANGLE, PROJECTOR_DEFOCUS_METRES, type CausticKernel,
 } from './wgsl/caustic';
+import { SURFACE_WORDS } from './wgsl/plateSurface';
 
 /** The mesh's cells across, at most: 2 x 512^2 triangles, past which a frame pays more than the light shows. */
 const MESH_MOST = 512;
@@ -65,6 +66,11 @@ export interface CausticAsk {
   derived: boolean;
 }
 
+/** The mesh's cells across for a surface/path of side `n`. */
+export function causticMeshSide(n: number): number {
+  return Math.max(32, Math.min(MESH_MOST, Math.round(n / 2)));
+}
+
 /** The dz the display compares against, Focus's throw times Boundary Contrast's gain (0: nothing to trace). */
 export function causticDz(ask: CausticAsk): number {
   if (ask.camera || !ask.derived) return 0;
@@ -95,24 +101,30 @@ export class PlateCaustics {
     ];
   }
 
-  private size(m: number): void {
-    if (this.m === m && this.light) return;
-    for (const b of [this.rays, this.rows, this.light]) if (b) this.disposer.release(b);
-    if (this.lit) this.disposer.release(this.lit);
-    const side = m + 2 * CAUSTIC_BORDER + 1;
-    const buf = (label: string, bytes: number, usage = GPUBufferUsage.STORAGE) => this.disposer.track(this.device.createBuffer({ label, size: bytes, usage }));
-    this.rays = buf('caustic rays', side * side * 16);
-    this.rows = buf('caustic rows', m * m * 4);
-    // COPY_SRC so npm run caustics can read the light the display reads.
-    this.light = buf('caustic light', (4 + 2 * m * m) * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
-    this.lit = this.disposer.track(this.device.createTexture({
-      label: 'caustic wall', size: [m, m], format: 'r16float',
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    }));
-    this.m = m;
+  private size(m: number, needLight = true): void {
+    if (this.m !== m || !this.rays) {
+      for (const b of [this.rays, this.rows, this.light]) if (b) this.disposer.release(b);
+      this.light = null;
+      if (this.lit) this.disposer.release(this.lit);
+      const side = m + 2 * CAUSTIC_BORDER + 1;
+      const buf = (label: string, bytes: number, usage = GPUBufferUsage.STORAGE) => this.disposer.track(this.device.createBuffer({ label, size: bytes, usage }));
+      this.rays = buf('caustic rays', side * side * 16);
+      this.rows = buf('caustic rows', m * m * 4);
+      this.lit = this.disposer.track(this.device.createTexture({
+        label: 'caustic wall', size: [m, m], format: 'r16float',
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+      this.m = m;
+    }
+    if (needLight && !this.light) {
+      // COPY_SRC so npm run caustics can read the light the display reads.
+      this.light = this.disposer.track(this.device.createBuffer({
+        label: 'caustic light', size: (4 + 2 * m * m) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      }));
+    }
   }
 
-  private paramsFor(layer: number, m: number, dz: number): GPUBuffer {
+  private paramsFor(layer: number, m: number, dz: number, hdr = 0): GPUBuffer {
     while (this.params.length <= layer) {
       this.params.push(this.disposer.track(this.device.createBuffer({
         label: `caustic params ${this.params.length}`, size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -132,39 +144,43 @@ export class PlateCaustics {
     const reach = Math.min(REACH_MOST, Math.ceil(2.5 * sigma));
     this.paramU32[0] = m;
     this.paramU32[1] = CAUSTIC_BORDER;
-    this.paramU32[2] = 4 + layer * m * m;
+    this.paramU32[2] = hdr + 4 + layer * m * m;
     this.paramU32[3] = reach;
     this.paramF32[4] = metres * DISH_GAP_METRES / (DISH_METRES * DISH_METRES);
     this.paramF32[5] = Math.max(sigma, 1e-3);
     this.paramF32[6] = dz;
-    this.paramF32[7] = 0;
+    this.paramU32[7] = hdr;
     this.device.queue.writeBuffer(this.params[layer], 0, this.paramBytes);
     return this.params[layer];
   }
 
   /**
    * Trace each layer's light (`paths`, the derive pass's r32float path
-   * targets, PLAN 31s-2g, written earlier in `encoder`) at `dz` (causticDz).
-   * Returns the light buffer, or null when there is nothing to trace or a
-   * pipeline is not built yet.
+   * targets, PLAN 31s-2g, or `surface`, Physical's surface buffer, PLAN 52-4d)
+   * at `dz` (causticDz). Under Physical, writes the wall's light into the
+   * surface buffer's tail so binding 27 holds both. Returns the buffer the
+   * display reads, or null when nothing is traced or a pipeline is not built yet.
    */
-  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number): GPUBuffer | null {
-    if (dz === 0 || !paths.length) return null;
+  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number, surface?: { buf: GPUBuffer; n: number; count: number }): GPUBuffer | null {
+    if (dz === 0 || (!surface && !paths.length) || (surface && surface.count < 1)) return null;
     const pipe = (name: CausticKernel) => this.pipelines.computePipeline(name, CAUSTIC_KERNELS[name]);
-    const rays = pipe('causticRays'), blurX = pipe('causticBlurX'), blurY = pipe('causticBlurY');
+    const rays = pipe(surface ? 'causticRaysSurface' : 'causticRays'), blurX = pipe('causticBlurX'), blurY = pipe('causticBlurY');
     const mesh = this.pipelines.renderPipeline('causticMesh', meshRecipe(this.device));
     const splats = this.pipelines.renderPipeline('causticSplats', meshRecipe(this.device, true));
     if (!rays || !blurX || !blurY || !mesh || !splats) return null;
-    const m = Math.max(32, Math.min(MESH_MOST, Math.round(paths[0].width / 2)));
-    this.size(m);
+    const m = causticMeshSide(surface ? surface.n : paths[0].width);
+    this.size(m, !surface);
+    const hdr = surface ? (1 + 2 * surface.n * surface.n) * SURFACE_WORDS : 0;
+    const out = surface ? surface.buf : this.light!;
+    const count = Math.min(2, surface ? surface.count : paths.length);
     const side = m + 2 * CAUSTIC_BORDER + 1;
     const cells = m + 2 * CAUSTIC_BORDER;
     const groups = Math.ceil(m / 8);
-    for (let i = 0; i < Math.min(2, paths.length); i++) {
-      const u = this.paramsFor(i, m, dz);
+    for (let i = 0; i < count; i++) {
+      const u = this.paramsFor(i, m, dz, hdr);
       const c = encoder.beginComputePass({ label: `caustic rays ${i}` });
       c.setPipeline(rays);
-      c.setBindGroup(0, groupOf(this.device, rays, [u, paths[i], this.rays!]));
+      c.setBindGroup(0, groupOf(this.device, rays, [u, surface ? surface.buf : paths[i], this.rays!]));
       c.dispatchWorkgroups(Math.ceil(side / 8), Math.ceil(side / 8));
       c.end();
       const r = encoder.beginRenderPass({
@@ -186,10 +202,10 @@ export class PlateCaustics {
       b.setBindGroup(0, groupOf(this.device, blurX, [u, this.lit!, this.rows!]));
       b.dispatchWorkgroups(groups, groups);
       b.setPipeline(blurY);
-      b.setBindGroup(0, groupOf(this.device, blurY, [u, this.rows!, this.light!]));
+      b.setBindGroup(0, groupOf(this.device, blurY, [u, this.rows!, out]));
       b.dispatchWorkgroups(groups, groups);
       b.end();
     }
-    return this.light;
+    return out;
   }
 }
