@@ -179,7 +179,7 @@ const FILM_LINE = 'let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), $
 const FILM_AS_THREAD = 'let kind = select(${KIND_SLOW}, ${KIND_WIDE}, wide);';
 let controlTook = false;
 const asThread = {
-  name: 'films-pull-whole',
+  name: 'films-as-threads',
   setup(b) {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');

@@ -373,7 +373,7 @@ const NO_EDGE = '1e30';
 const NO_EDGE_BELOW = '1e29';
 // How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
 export const CAP_LEAK = 0.1;
-// capCurve's kinds of cell on the faces: a wide body's, a thread's, its beads' or a film's (slowed), no edge at all.
+// capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), no edge at all; a film's is KIND_FILM.
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
@@ -454,7 +454,8 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     Each cell's σκ (capPull of the edge's curvature at its middle, a thread's
     and its beads' slowed) and its weight w = |∇c̃|², as (w·X, w·σκ, w, kind)
     with X = 2σκ − σκ' − P' (the step above), and σκ into its own field for
-    the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
+    the next step. The kind: KIND_WIDE, KIND_SLOW, KIND_NONE, or KIND_FILM plus
+    its edge's angle for a film whose pull is whole; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
     A.b = (1 with last step's history, the slowed pull's spread).
@@ -542,7 +543,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     The spread along x, then along y (capFace): a Gaussian of A.a.w cells
     (capSpreadFor; A.b.y for a thread's slowed pull), out to CAP_REACH, of
-    w·X, w·σκ and w, among cells on the same law only (joins).
+    w·X, w·σκ and w, among cells on the same law only (joins). A film's is
+    spread here whole, along its edge (FILM_WALK), and capFace takes it as is.
   */
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
