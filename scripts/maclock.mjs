@@ -63,7 +63,7 @@
  *   node scripts/maclock.mjs --selftest
  */
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync,
   openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync,
@@ -91,6 +91,9 @@ try {
 } catch {
   // Standalone copy: no floor check.
 }
+
+let macbars = null;
+try { macbars = await import('./macbars.mjs'); } catch { /* standalone copy */ }
 
 const DEFAULT_TIMEOUT_SEC = 5400;
 const STALE_GRACE_SEC = 60;
@@ -296,6 +299,26 @@ function scanQueue(qDir, { pruneDead = true } = {}) {
   return live;
 }
 
+let cachedMac = null;
+function currentMachine() {
+  if (macbars?.whichMac) return macbars.whichMac();
+  if (cachedMac) return cachedMac;
+  let brand = '', model = '';
+  if (process.platform === 'darwin') {
+    const ask = (k) => { try { return execFileSync('sysctl', ['-n', k], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+    brand = ask('machdep.cpu.brand_string');
+    model = ask('hw.model');
+  }
+  const env = process.env.CG_MAC;
+  const labels = { air: "the owner's Air (M4, 60 Hz screen)", mbp: "the owner's MacBook Pro (M5 Max, 120 Hz screen)", github: "GitHub's Mac (a virtual machine)" };
+  if (env && !labels[env]) throw new Error(`CG_MAC is one of air, mbp, github, not ${env}`);
+  const id = env || (process.platform !== 'darwin' ? 'other'
+    : (/^VirtualMac/.test(model) || /virtual/i.test(brand)) ? 'github'
+    : /^Apple M4$/.test(brand) ? 'air'
+    : /^Apple M5 Max$/.test(brand) ? 'mbp' : 'other');
+  return (cachedMac = { id, label: labels[id] ?? `not a Mac the bars know (${brand || process.platform})`, brand, model });
+}
+
 function currentDeployHolder() {
   if (!macdeploy?.holder) return null;
   const m = macdeploy.holder();
@@ -311,6 +334,7 @@ export function filmLockStatus() {
     ({ pid, label, cwd, cmd, enqueuedAt, waitedSec }) => ({ pid, label, cwd, cmd, enqueuedAt, waitedSec }),
   );
   return {
+    mac: currentMachine(),
     lock: cur ? {
       path: cur.path,
       label: cur.label,
@@ -727,6 +751,7 @@ function statusCli(argv) {
     console.log(JSON.stringify(st, null, 2));
     return;
   }
+  console.log(`mac: ${st.mac.label} [${st.mac.id}]`);
   if (!st.lock) {
     console.log(`lock: free (${lockPath()})`);
   } else {
