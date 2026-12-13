@@ -246,7 +246,7 @@ const DT = 1 / 60;
     and heldBottle through AreaHands.picked, or the hands above lay from the
     whole family whatever the Bottle cord says.
   */
-  const viz = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+  const viz = readFileSync('src/engine/palette.ts', 'utf8');
   const body = (name) => viz.slice(viz.indexOf(`const ${name} = `), viz.indexOf(`const ${name} = `) + 600).split(/\n  const /)[0];
   const wired = ['areaCycle', 'areaColor'].every(n => viz.includes(`const ${n} = `) && body(n).includes('heldBottle(')) && body('heldBottle').includes('.picked(');
   if (!wired) deaf.push('the visualizer\'s areaCycle or areaColor does not read heldBottle, or heldBottle not AreaHands.picked');
@@ -576,7 +576,7 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
   {
     const crooked = Object.keys(PRESET_AREAS).filter(id => layAngle(id, 1.234) !== 0);
     const freeLook = PRESETS.find(p => !PRESET_AREAS[p.id]);
-    const vizSrc = readFileSync('src/components/LiquidVisualizer.tsx', 'utf8');
+    const vizSrc = readFileSync('src/engine/lay.ts', 'utf8');
     const laysSquare = crooked.length === 0 && layAngle(freeLook.id, 1.234) === 1.234 && /layAngle\(presetId, DICE\.lay\.angle\(\)\)/.test(vizSrc);
     check('every look with areas is set down square, a look without keeps its drawn angle, and the visualizer lays through it',
       laysSquare, crooked.join(', ') || `${Object.keys(PRESET_AREAS).length} area looks at 0; ${freeLook.id} at its own`);

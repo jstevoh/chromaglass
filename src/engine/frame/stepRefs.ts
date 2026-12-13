@@ -9,7 +9,8 @@
  * the module that imports them, so it is here, as it was written there:
  * every ref and helper under the component's own name, typed by the part
  * used where the engine may not import the owner's type (a look's handover
- * is `StepHandoff`, because `Handoff` is `components/paletteRecolour.ts`'s).
+ * is `StepHandoff`, because `Handoff` was `components/`'s; it is
+ * `engine/paletteRecolour.ts`'s since 50d-5d, and this narrower shape stays until a change, not a move, joins them).
  * One shape for all of them and not a narrower one per part: a part that
  * comes to read another ref adds it to its own destructuring and nothing
  * else changes, and the component keeps handing over one object, once per
@@ -42,7 +43,7 @@ import type { KeepFullState } from '../../sim/keepFull';
 import type { DropLaid, RemoteHoldMap } from '../../sim/tools';
 import type { VisualizerSettings, LiquidType, CordMaster } from '../../types';
 
-/** What the steps read of a look's handover (`components/paletteRecolour.ts`'s `Handoff`, by the part used: the engine may not import from components/). */
+/** What the steps read of a look's handover (`engine/paletteRecolour.ts`'s `Handoff`, by the part used: it was components/', which the engine may not import from). */
 interface StepHandoff {
   start: number; dur: number; last: number; poured: number; dosed: number;
   seeds: (Float32Array[] | null)[] | null; plates?: number; phase?: LookPhase; dyeOnly?: boolean;

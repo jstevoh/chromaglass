@@ -255,7 +255,9 @@ console.log('\nThe plate');
 */
 // The loop wherever it lives, the component and src/engine/ (scripts/frameloop-source.mjs, PLAN 50c).
 const vis = frameLoopSource();
-const layAt = vis.indexOf('const layMelodyDrop'), layEnd = vis.indexOf('/** Pour into an area', layAt);
+// The drop's code ends where the next helper, doseArea, begins: since PLAN 50d-5d both are in src/engine/palette.ts,
+// whose comments the loop's source leaves out, so the end is the next declaration, not the comment above it.
+const layAt = vis.indexOf('const layMelodyDrop'), layEnd = vis.indexOf('const doseArea', layAt);
 // Both markers, in order, or the slice is not the drop's code: an end not found
 // would slice to the end of the whole loop and let its patterns match anywhere.
 if (layAt < 0 || layEnd <= layAt) throw new Error(`melody: layMelodyDrop's markers not found in order (${layAt}, ${layEnd})`);

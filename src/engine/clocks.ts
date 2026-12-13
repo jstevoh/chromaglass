@@ -20,8 +20,8 @@
  * the part the block touches, because their full types live where the engine
  * may not import from: `audioDataRef` (its `AudioData` is the audio hook's;
  * the block reads only `features`, as `beatAt` takes it) and `handoffRef`
- * (its `Handoff` is `components/paletteRecolour.ts`'s; the block only lets
- * go of it, `= null`). The component passes its own refs, of the wider types.
+ * (its `Handoff` was `components/`'s, `engine/paletteRecolour.ts`'s since
+ * 50d-5d; the block only lets go of it, `= null`). The component passes its own refs, of the wider types.
  *
  * Frame-path cost: none. Both run when a render begins and ends, never in a
  * frame; the refs object is built once per effect run.
