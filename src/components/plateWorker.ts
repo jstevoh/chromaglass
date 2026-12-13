@@ -244,7 +244,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
       live.closing = 0;
       return live.release;
     }
-    const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'chromaglass-engine' });
+    const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
     worker = w;
     w.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
     w.onerror = (e) => console.error('[engine worker]', e.message);
