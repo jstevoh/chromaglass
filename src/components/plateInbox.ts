@@ -24,8 +24,8 @@
  * publishes, and at each new `audioData` prop, the page sends an `ear` (the
  * bands and the onsets' reading), where it used to write the reading into a
  * box it lent the engine. On the page the message never leaves the thread,
- * so it carries the ear's own reading by reference and the engine copies the
- * numbers it reads; a worker's host sends `wireReading`'s copy instead
+ * so it carries the ear's own reading by reference: the engine copies the
+ * bands and keeps the onsets' reading as sent, as the box did; a worker's host sends `wireReading`'s copy instead
  * (`engine/messages.ts`). The engine, not the page, turns the reading down
  * while a render holds the plate. The ear the frame asks at its top
  * (`liveHeard`: the room's ear, else the prop) is made here too and handed to
@@ -170,7 +170,7 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
   useEffect(() => {
     const take = () => {
       const heard = liveHeard();
-      // On the page the ear's own reading, by reference: the engine copies the numbers it reads (`inbox.ts`).
+      // On the page the ear's own reading, by reference: the engine copies the bands (`inbox.ts`).
       const ear: EarMsg = { type: 'ear', at: now(), bands: heard, reading: heard?.features ?? null };
       inbox.take(ear);
     };

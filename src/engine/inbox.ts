@@ -98,7 +98,8 @@ const NO_BYTES = new Uint8Array(0);
 /**
  * The reading the plate reads, from an `ear` message: `null` for no ear. The
  * bands are copied, not kept: on the page they are the ear's own reading,
- * which it may refill.
+ * which it may refill. The onsets' reading is kept as sent, as the page's box
+ * kept it (a worker's arrives as its own copy).
  */
 function heardOf(m: EarMsg): AudioData | null {
   const b = m.bands;
