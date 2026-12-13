@@ -1170,7 +1170,7 @@ if (!gc) {
     for (const [, mode] of MODES) for (let k = 0; k < 20; k++) { const e = build2(); mode.begin(); try { mode.play(e, 0, N); } finally { mode.end(); } }
     for (const [name, mode] of MODES) {
       /*
-        And each path warmed again right before its own window (19ak-55,
+        And each path warmed again right before its own window (19ak-56,
         2026-12-13). Going from one path to the next throws away optimised
         code the frame leans on (V8's --trace-deopt between the windows:
         "code dependencies" on the play functions and the frame), so the
