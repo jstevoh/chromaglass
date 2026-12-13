@@ -10,19 +10,29 @@
  * or because they are a first cut standing in for a message the set already
  * names, kept here, apart, until each is replaced:
  *
- *   - `dom`: the canvas's mouse and touch events, copied field by field and
- *     replayed on the worker's canvas, so the pointer (`pointer.ts`) runs in
- *     the worker unchanged. The set's shape is the pointer on the page,
- *     sending `hands` (PLAN 50d-5e-1); until it moves, the aim and the pinch
- *     the pointer calls come back as `aim` and `pinch`.
- *   - `rect`: the canvas's box on the page, which the pointer measures every
- *     event against (`getBoundingClientRect`) and the frame reads as the
+ *   - `cover`: the cover glass pressed by a hand (`FluidSimulation.coverHand`),
+ *     which the page's pointer works out from the fingers' span in pixels
+ *     (`coverPinch.ts`) and the hands' samples cannot carry (PLAN 50d-5e-1).
+ *     A stand-in until the message set has a word for it (50d-5e-1b): adding
+ *     one changes the set the owner OK'd.
+ *   - `tilt`: a five-finger grab's tip of the flat dish with its stamp on the
+ *     show clock (`externalTiltRef`), as the page's own plate writes it. The
+ *     set's `tilt` command is the phone's tip, stamped when it arrives; the
+ *     grab's let-go is stamped long past, so the dish is set down at once,
+ *     which a fresh stamp would not do (it would hold it level for the
+ *     tip's hold, against a phone tipping it meanwhile).
+ *   - `drawn`: the drawing buffer's size and whether the picture is
+ *     letterboxed in the element (a stage, the desk's preview hole), sent
+ *     when either changes: what the page's pointer needs besides the `shot`
+ *     to place a hand (`drawnRect`) and a wall point (`wallToPlate`).
+ *   - `rect`: the canvas's box on the page, which the frame reads as the
  *     element's size (`clientWidth`); and `frame`, the desk's preview hole.
  *   - `failure`, `lost`, `retry`: React's setters the mount was lent (the
  *     "needs WebGPU" screen, the "rebuilding" caption) and the screen's retry.
  *     The set's `fault` carries a loss, not the screen's reason.
  *   - `reads`: the handle's questions a page asks every frame or on every
- *     move (the kick count, the closeup's centre, where the picture sits),
+ *     move (the kick count, the closeup's centre; where the picture sits is
+ *     the page's own pointer's since 50d-5e-1),
  *     pushed ten times a second so the page's handle answers at once with
  *     the last; the rest are `ask`s, answered by id (the `?debug` report
  *     too: `window.chromaglassDebug` on the page answers with the last one
@@ -44,26 +54,20 @@ export interface WorkerOpen extends OpenMsg {
   globals: PageGlobals;
   rect: PageRect;
   frame: { top: number; left: number; width: number; height: number } | null;
-  /** Whether the page takes the closeup's aim and pinch (`onAim`, `onPinchZoom`): the pointer reads a pinch as the camera's only then. */
+  /**
+   * Whether the page takes the closeup's aim and pinch (`onAim`, `onPinchZoom`). The worker
+   * reads only `aim`: the camera's landing calls it (`frame/macro.ts`). The pointer that reads
+   * both is on the page since 50d-5e-1 and asks the page's callbacks itself.
+   */
   calls: { aim: boolean; pinch: boolean };
-}
-
-/** One of the canvas's events, as the pointer reads it (`pointer.ts`: positions, the Alt key, the touches). */
-export interface DomTouch { identifier: number; clientX: number; clientY: number; force?: number }
-export interface DomEvent {
-  type: string;
-  /** Sent to the window rather than the canvas (`mouseup`: a drag let go off the plate). */
-  window?: boolean;
-  clientX?: number; clientY?: number; button?: number; buttons?: number;
-  altKey?: boolean; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean;
-  touches?: DomTouch[]; targetTouches?: DomTouch[]; changedTouches?: DomTouch[];
 }
 
 /** What the page sends the worker. */
 export type ToWorker =
   | WorkerOpen
   | Exclude<EngineIn, OpenMsg>
-  | { type: 'dom'; event: DomEvent }
+  | { type: 'cover'; layer: number | null; hand: number }
+  | { type: 'tilt'; x: number; y: number; at: number }
   | { type: 'rect'; rect: PageRect }
   | { type: 'frame'; frame: WorkerOpen['frame'] }
   | { type: 'calls'; calls: WorkerOpen['calls'] }
@@ -75,7 +79,6 @@ export type ToWorker =
 export interface WorkerReads {
   kicks: number;
   macroCentre: { x: number; y: number } | null;
-  drawnRect: PageRect | null;
 }
 
 /** What the worker sends the page. */
@@ -85,5 +88,5 @@ export type FromWorker =
   | { type: 'failure'; failure: GpuFailure | null }
   | { type: 'lost'; lost: boolean }
   | { type: 'aim'; x: number; y: number }
-  | { type: 'pinch'; zoom: number }
+  | { type: 'drawn'; width: number; height: number; boxed: boolean }
   | { type: 'reads'; reads: WorkerReads };

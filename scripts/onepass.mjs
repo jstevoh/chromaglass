@@ -82,7 +82,8 @@ try {
       const made = {};
       const count = (k) => { made[k] = (made[k] ?? 0) + 1; };
       const hsRun = s.hsRun.bind(s);
-      s.hsRun = (pass, name, key, ...rest) => { count(/^hs(Smooth|Restrict|Prolong|Coarsen)$/.test(name) ? `${name}@${key}` : name); return hsRun(pass, name, key, ...rest); };
+      // By its args' label, which names the level (`mg smooth 3 1`, `mg level 3`, `thin coarsen 3`): hsRun has no key string since PLAN 46v.
+      s.hsRun = (pass, name, args, ...rest) => { count(/^hs(Smooth|Restrict|Prolong|Coarsen)$/.test(name) ? `${name}@${args.label}` : name); return hsRun(pass, name, args, ...rest); };
       const dispatchBuf = s.dispatchBuf.bind(s);
       s.dispatchBuf = (pass, name, key, ...rest) => { count(`${name}@${key}`); return dispatchBuf(pass, name, key, ...rest); };
       const write = s.argWrite.bind(s);
@@ -141,9 +142,10 @@ try {
     console.log(`${r.n}²: the thin solve's tail ${r.tail.join(', ')}; the levelling's ${r.shTail.join(', ') || 'none'}`);
     // hsCycle's level l is mg[l - 1]: the tail's own sweeps, restrictions and prolongations are those keyed from tailLevel + 1 down.
     const firstTail = r.tailLevel + 1;
-    const onTail = (made) => Object.entries(made).reduce((a, [k, v]) => {
-      const m = /^(hsSmooth|hsRestrict|hsProlong|hsCoarsen|mgZero)@\w+:(\d+)/.exec(k);
-      return a + (m && Number(m[2]) >= firstTail ? v : 0);
+    // `kind` counts one kernel alone: the level comes from a label spelled in passes.ts, so each of the three must be seen on its own (a renamed label would drop out unseen).
+    const onTail = (made, kind = '') => Object.entries(made).reduce((a, [k, v]) => {
+      const m = /^(?:(?:hsSmooth|hsRestrict|hsProlong|hsCoarsen)@args (?:mg smooth0? |mg level |thin coarsen )|mgZero@\w+:)(\d+)/.exec(k);
+      return a + (m && Number(m[1]) >= firstTail && k.startsWith(kind) ? v : 0);
     }, 0);
     const steps = STEPS;
     const oneTail = sum(r.one, /^hsTail$/) / steps, levelTail = sum(r.level, /^hsTail$/) / steps;
@@ -158,8 +160,8 @@ try {
     }, 0);
     console.log(`  a step: one pass ${oneTail} hsTail and ${onTail(r.one) / steps} per-level dispatches on the tail's levels, ${oneSurf} surfaceTail; level by level ${levelTail} hsTail and ${onTail(r.level) / steps}, ${levelSurf} surfaceTail`);
     check(`${r.n}²: the plate ran the thin gap, with a tail to run`, r.thin && r.tail.length >= 2, `tail of ${r.tail.length} levels`);
-    check(`${r.n}²: the one pass ran it, and the level by level run did not`, oneTail >= 3 && onTail(r.one) === 0 && levelTail === 0 && onTail(r.level) > 0,
-      `one pass ${oneTail} hsTail a step and ${onTail(r.one) / steps} per-level; level by level ${levelTail} and ${onTail(r.level) / steps}`);
+    check(`${r.n}²: the one pass ran it, and the level by level run did not`, oneTail >= 3 && onTail(r.one) === 0 && levelTail === 0 && ['hsSmooth@', 'hsRestrict@', 'hsProlong@'].every((kind) => onTail(r.level, kind) > 0),
+      `one pass ${oneTail} hsTail a step and ${onTail(r.one) / steps} per-level; level by level ${levelTail} and ${onTail(r.level) / steps} (smooth ${onTail(r.level, 'hsSmooth@') / steps}, restrict ${onTail(r.level, 'hsRestrict@') / steps}, prolong ${onTail(r.level, 'hsProlong@') / steps})`);
     // 128 and 256 halve down to a tail; 130 halves to 65, odd, where the levelling's levels stop (surfaceHeight.ts), so it has none, by name.
     if (r.n !== 130) {
       check(`${r.n}²: the levelling has a tail, its one pass ran it, and the level by level run did not`,

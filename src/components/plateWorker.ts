@@ -15,8 +15,7 @@
  *     globals (`workerGlobals.ts`) and the canvas's box, and from then on
  *     keeps the worker told what only the page sees: the window's size
  *     (`resize`), the canvas's box (`rect`), the tab shown or covered, the
- *     licence changing, the canvas's mouse and touch events (`dom`, the first
- *     cut `engine/workerLane.ts` names), and the readings the component's
+ *     licence changing, and the readings the component's
  *     props hold in refs (the room's and the film's `scene`, the `tempo`),
  *     read twenty times a second and sent when they change. A fader's ride is
  *     the page's function: it is laid here on every page frame and what it
@@ -28,18 +27,29 @@
  *     rack clock, which follows the same acts, so `rack` answers at once and
  *     exactly. What a worker cannot do yet answers as the page's plate does
  *     before its canvas is up (no render, no governor, no film), one PLAN item
- *     each (50d-5e-1..5).
+ *     each (50d-5e-2..5).
+ *   - the pointer: the page's half of `engine/pointer.ts` on the canvas,
+ *     the same code the page's own plate runs, placing each hand on the
+ *     plate with the last `shot` the worker sent and sending the samples as
+ *     `hands` (PLAN 50d-5e-1). The closeup's Alt-drag and two-finger camera
+ *     call the component's `onAim` and `onPinchZoom` here, with no round
+ *     trip; a chord's lent tool goes as a `desk` change, the cover glass's
+ *     press on the host's lane (`cover`). The pad's wall point
+ *     (`wallToPlate`) and where the picture sits (`drawnRect`) are the
+ *     pointer's maps, answered at once (50d-5e-4).
  *
  * The engine's voice back (`status`, `event`) goes to the component's own
  * `emit`, so the callbacks are called as they are on the page; the setters
- * the mount was lent (`failure`, `lost`) and the closeup's aim and pinch to
+ * the mount was lent (`failure`, `lost`) and the camera's landing (`aim`) to
  * the component's callbacks.
  */
 import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot } from '../engine/handle';
 import { pageGlobals } from '../engine/workerGlobals';
-import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, DomEvent, DomTouch, PageRect } from '../engine/workerLane';
+import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
+import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
+import type { HandSample, ShotMsg } from '../engine/messages';
 import type { DeskState } from '../engine/messages';
 import { settingsPatch } from '../engine/inbox';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
@@ -76,7 +86,6 @@ interface WorkerCalls {
 
 const now = () => performance.now();
 const rectOf = (el: Element): PageRect => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
-const touches = (l: TouchList): DomTouch[] => Array.from(l, (t) => ({ identifier: t.identifier, clientX: t.clientX, clientY: t.clientY, force: t.force }));
 
 /** The page's side of one worker plate (see the header). */
 export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
@@ -99,12 +108,59 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
       post(ear);
       return true;
     }
+    if (m.type === 'desk') {
+      if (m.patch.activeLayer !== undefined) layerNow = m.patch.activeLayer;
+      if (m.patch.activeTool !== undefined) toolNow = m.patch.activeTool;
+    }
     post(m as ToWorker);
     return true;
   };
 
+  // ── The pointer's view of the plate (PLAN 50d-5e-1): the last shot, the buffer, the desk's layer and tool ──
+  let shot: Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'turns' | 'layer1View'> = { cx: 0.5, cy: 0.5, zoom: 1, turns: [], layer1View: { zoom: 1, dx: 0, dy: 0 } };
+  let drawn = { width: 0, height: 0, boxed: false };
+  let layerNow = 0;
+  let toolNow = 'dropper';
+  /** Whether `layerNow` and `toolNow` follow the desk yet: from the first open on, `send` keeps them current. */
+  let deskKnown = false;
+  /** The fader's ride as last sent (see `open`), laid over the props' settings for the pointer. */
+  let ridden: Partial<VisualizerSettings> = {};
+  let pointer: PagePointer | null = null;
+  const view: PointerView = {
+    shot: () => shot,
+    turn: (layer) => shot.turns[layer] || 0,
+    layer1View: () => shot.layer1View,
+    settings: () => { const base = props.settings(); for (const _ in ridden) return { ...base, ...ridden }; return base; },
+    layer: () => layerNow,
+    tool: () => toolNow,
+    size: () => drawn,
+    boxed: () => drawn.boxed,
+    aim: () => calls.aim(),
+    pinchZoom: () => calls.pinch(),
+  };
+  /*
+    The samples an event made, sent as one `hands` once the event's handler
+    is done (a touch with three changed fingers is one message). Anything
+    else the pointer says sends what is waiting first, so the worker hears
+    the hands and the tool's lend in the order the pointer said them.
+  */
+  let samples: HandSample[] = [];
+  const flush = () => { if (samples.length) { const batch = samples; samples = []; post({ type: 'hands', samples: batch }); } };
+  const sink: PointerSink = {
+    hand: (s) => { if (samples.length === 0) queueMicrotask(flush); samples.push(s); },
+    lend: (tool) => { flush(); toolNow = tool; post({ type: 'desk', at: now(), patch: { activeTool: tool as DeskState['activeTool'] } }); },
+    cover: (layer, hand) => { flush(); post({ type: 'cover', layer, hand }); },
+    // The grab's tip with its own stamp (the let-go's is long past, so the dish is set down at once): the `tilt` command stamps it now.
+    tilt: (x, y, at) => { flush(); post({ type: 'tilt', x, y, at }); },
+  };
+  const boxes: PointerBoxes = {
+    pinchRef: { current: null },
+    aimDragRef: { current: null },
+    aimProbeRef: { current: { downs: 0, altDowns: 0, aims: 0, zoom: 0, hasAim: false } },
+  };
+
   // ── The handle's questions: the last answers, and the asks in flight ──
-  let reads: WorkerReads = { kicks: 0, macroCentre: null, drawnRect: null };
+  let reads: WorkerReads = { kicks: 0, macroCentre: null };
   const answers = new Map<string, AnswerValue>();
   const waiting = new Map<number, string>();
   let nextId = 1;
@@ -176,9 +232,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     evolvePalette: () => command({ op: 'evolvePalette' }),
     triggerTheme: (theme, energy) => command({ op: 'theme', theme, energy }),
     applyGesture: (g) => post({ type: 'gesture', at: now(), source: 'desk', gesture: g }),
-    wallToPlate: (u, v) => { notHere('the wall\'s point on the plate'); return { x: u, y: v }; },
+    // The pointer's map, from the last shot (PLAN 50d-5e-4); the point itself before the canvas is up, as on the page.
+    wallToPlate: (u, v, layer, turned = true, reach) => pointer?.wallPoint(u, v, layer ?? layerNow, turned, reach) ?? { x: u, y: v },
     setExternalTilt: (x, y) => command({ op: 'tilt', x, y }),
-    drawnRect: () => { const r = reads.drawnRect; return r ? new DOMRect(r.left, r.top, r.width, r.height) : null; },
+    drawnRect: () => pointer?.drawnRect() ?? null,
     plateReading: (voices) => asked({ what: 'plateReading', voices }, `plateReading:${voices}`, (v) => (v as Extract<AnswerValue, { what: 'plateReading' }>).reading, null),
     loadFilmFile: async () => notHere('the film'),
     loadFilmUrl: async () => notHere('the film'),
@@ -217,7 +274,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
       case 'failure': calls.failure(m.failure); return;
       case 'lost': calls.lost(m.lost); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
-      case 'pinch': calls.pinch()?.(m.zoom); return;
+      case 'shot': shot = m; return;
+      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; return;
       case 'store':
         try {
           if (m.write.value === null) localStorage.removeItem(m.write.key);
@@ -225,7 +283,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
         } catch { /* private browsing: the worker keeps its own copy */ }
         return;
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
-      case 'ready': case 'shot': case 'phase': case 'clockReply': return;
+      case 'ready': case 'phase': case 'clockReply': return;
     }
   };
 
@@ -250,10 +308,18 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     w.onerror = (e) => console.error('[engine worker]', e.message);
     const offscreen = canvas.transferControlToOffscreen();
     const globals = pageGlobals();
+    /*
+      The desk as the page last told it. The component hands `open` its desk
+      boxes, which in a worker no `take` updates after the first render, so a
+      reopen (a rebuild) would put the worker and the pointer back on the
+      first render's layer and tool; `send` has kept the current ones.
+    */
+    if (!deskKnown) { layerNow = at.desk.activeLayer; toolNow = at.desk.activeTool; deskKnown = true; }
+    const desk: DeskState = { ...at.desk, activeLayer: layerNow, activeTool: toolNow as DeskState['activeTool'] };
     const msg: WorkerOpen = {
       type: 'open', width: canvas.clientWidth, height: canvas.clientHeight, dpr: devicePixelRatio,
       target: { kind: 'canvas', canvas: offscreen }, role: 'show',
-      settings: at.settings, desk: at.desk, counts: at.counts, globals, rect: rectOf(canvas), frame: at.frame,
+      settings: at.settings, desk, counts: at.counts, globals, rect: rectOf(canvas), frame: at.frame,
       calls: { aim: at.aim, pinch: at.pinch },
     };
     w.postMessage(msg, [offscreen]);
@@ -264,14 +330,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
     const on = (t: EventTarget, type: string, fn: EventListener) => { t.addEventListener(type, fn); listeners.push([t, type, fn]); };
-    const dom = (onWindow: boolean) => (e: Event) => {
-      const ev: DomEvent = { type: e.type, window: onWindow || undefined };
-      if (e instanceof MouseEvent) Object.assign(ev, { clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons, altKey: e.altKey, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
-      else if (typeof TouchEvent !== 'undefined' && e instanceof TouchEvent) Object.assign(ev, { altKey: e.altKey, touches: touches(e.touches), targetTouches: touches(e.targetTouches), changedTouches: touches(e.changedTouches) });
-      post({ type: 'dom', event: ev });
-    };
-    for (const t of ['mousemove', 'mousedown', 'touchstart', 'touchend', 'touchcancel', 'touchmove']) on(canvas, t, dom(false));
-    on(window, 'mouseup', dom(true));
+    // The pointer, the page's half (see the header).
+    const mine = attachPagePointer(canvas, view, sink, boxes);
+    pointer = mine;
     let lastRect = rectOf(canvas);
     const rect = () => {
       const r = rectOf(canvas);
@@ -301,7 +362,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     }, 50);
 
     // The fader's ride, laid on every page frame; what it changes goes as `source: 'ride'`.
-    let ridden: Partial<VisualizerSettings> = {};
+    ridden = {};
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
@@ -316,12 +377,27 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
 
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
     if (new URLSearchParams(location.search).has('debug')) {
-      (window as unknown as { chromaglassDebug?: () => unknown }).chromaglassDebug = () =>
-        asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
+      /*
+        The worker's report, with the pointer's parts that are the page's now
+        (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
+        `wallToPlate`) and the Alt-drag's probe, which the worker never sees.
+      */
+      (window as unknown as { chromaglassDebug?: () => unknown }).chromaglassDebug = () => {
+        const d = asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
+        if (!d || typeof d !== 'object' || !pointer) return d;
+        const p = pointer;
+        return {
+          ...(d as Record<string, unknown>), plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
+          wallToPlate: (u: number, v: number, layer = layerNow, turned = true, reach = false) => p.wallPoint(u, v, layer, turned, reach),
+        };
+      };
     }
 
     const stop = () => {
       live = null;
+      flush();
+      mine.detach();
+      if (pointer === mine) pointer = null;
       cancelAnimationFrame(frame);
       clearInterval(readings);
       sized.disconnect();

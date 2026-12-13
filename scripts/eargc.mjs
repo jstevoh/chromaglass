@@ -1169,6 +1169,21 @@ if (!gc) {
     */
     for (const [, mode] of MODES) for (let k = 0; k < 20; k++) { const e = build2(); mode.begin(); try { mode.play(e, 0, N); } finally { mode.end(); } }
     for (const [name, mode] of MODES) {
+      /*
+        And each path warmed again right before its own window (19ak-56,
+        2026-12-13). Going from one path to the next throws away optimised
+        code the frame leans on (V8's --trace-deopt between the windows:
+        "code dependencies" on the play functions and the frame), so the
+        first window after a switch read the frame cold, its doubles boxed:
+        render's branches 1,546 to 1,563 B a frame on its first try in every
+        run, and in about half the runs on 7f15533 all three tries (1,352 B,
+        the 50c-7d-4d line red where it reads about 615 warm); live read
+        1,441 on its first try and was warm by its third. Eight passes of
+        the path first read every try warm in 12 runs of 12 (render 594 to
+        681, branches 600 to 668, live 624 to 699). A show runs one path for
+        its whole length, so warm on its own path is what it costs.
+      */
+      for (let k = 0; k < 8; k++) { const e = build2(); mode.begin(); try { mode.play(e, 0, N); } finally { mode.end(); } }
       const win = await leastOf3(async () => {
         const e = build2();
         mode.begin();

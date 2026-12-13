@@ -658,7 +658,14 @@ const wetOf = (s) => (airEdge ? `wet ${(s.wet / A).toFixed(4)} A` : 'no wet in t
     const calls = files.map((p) => [p, code(readFileSync(p, 'utf8'))]).filter(([, t]) => /pinchHand\(/.test(t));
     const wheel = calls.some(([, t]) => /['"]wheel['"]/.test(t) && /ctrlKey/.test(t));
     const touch = calls.some(([, t]) => /['"]touch(start|move)['"]|onTouch(Start|Move)/.test(t) && /playHand\(/.test(t));
-    const release = calls.some(([, t]) => /coverHand\s*=\s*0\b/.test(t));
+    /*
+      The release: put back to 0 where the pinch is read, or (since PLAN 50d-5e-1, where the page's
+      pointer and a worker's engine are two halves) asked of the engine there (`cover(null, 0)`) and
+      written as 0 by the sink that takes it (`pointer.ts` on the page, `workerHost.ts` in a worker).
+    */
+    const writesZero = (t) => /coverHand\s*=\s*0\b/.test(t);
+    const sinks = files.map((p) => code(readFileSync(p, 'utf8'))).filter((t) => /\bcover\s*[:(]/.test(t) && writesZero(t));
+    const release = calls.some(([, t]) => writesZero(t) || (/\bcover\(null,\s*0\)/.test(t) && sinks.length > 0));
     const wired = wheel && touch && release;
     ok = mono && odd && ends && gentle && reads.every(Boolean) && wired;
     detail = `hands ${hands.map((v) => v.toFixed(3)).join(' ')} over spans ${spans.map((x) => x.toFixed(2)).join(' ')}; monotone ${mono}, odd ${odd}, ends ${ends}, at PINCH_SPAN ${PG.PINCH_SPAN} ${g.toFixed(3)}; reads ${reads.map((b) => (b ? 1 : 0)).join('')}; pinchHand called in ${calls.map(([p]) => p).join(', ') || 'no file'}: wheel ${wheel}, touch ${touch}, back to 0 ${release}`;
