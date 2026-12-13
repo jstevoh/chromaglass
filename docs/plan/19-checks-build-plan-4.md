@@ -75,6 +75,7 @@ landed on a red main.
   `labeled` only) isolate which part of the file the event refuses; they come out in the PR
   that fixes it. A `pull_request_target` run reads the workflow from main, so the fix is
   proved by labelling an open PR after the merge, not on the fix's own PR.
+  Probes merged 2026-12-13 (#1559); a `hold-probe` label on the next PR reads them.
 ## 19an. Conflict markers reached main and nothing stopped them (2026-11-11)
 
 A squash merge on 2026-11-10 (25i-10) landed `<<<<<<< HEAD` / `=======` / `>>>>>>>` blocks
