@@ -131,8 +131,10 @@ the checks' hooks, the debug report) behind the host (`mount.ts`, shipped); **5d
 calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`, shipped), and the handle's acts after them (`acts.ts`, 5d-1, shipped);
 **5e** the worker entry behind `?engine=worker` (`worker.ts`, `workerHost.ts`, shipped as a
 first cut: the plate draws in the worker and the settings, the desk, the acts, the ear and the
-pointer reach it; the handle's questions are asked by id or pushed; the film, pictures, a song
-render, the projector's frame ask and the pad's wall point are items 50d-5e-1..6), measured by
+pointer reach it; the handle's questions are asked by id or pushed; since 5e-1 and 5e-4 the
+pointer is on the page and sends `hands` mapped with the `shot` the worker pushes each frame,
+and the pad's wall point is the page's pointer's map; the film, pictures, a song render and the
+projector's frame ask are items 50d-5e-2..6), measured by
 `npm run engineworker`, whose lateness line is the Mac's; **5f** on by default where 50d-4 says
 the worker has WebGPU.
 
@@ -220,12 +222,14 @@ same engine runs on the page and each message is a call (Safari's worker support
   makes `OffscreenCanvas`es, and the page's clock) with the page's half `pageGlobals()`,
   `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals)`, which
   makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
-  message as the component routes its props (commands to the acts, asks answered by id);
-  `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`, `ToWorker`,
-  `FromWorker`, `WorkerReads`, `PageRect`, `DomEvent`, `DomTouch`): the page's globals, its
-  storage, the canvas's box and events (a first cut until the pointer sends `hands`), the
-  setters the mount was lent, and the reads pushed ten times a second. The page's half is
-  `components/plateWorker.ts`.
+  message as the component routes its props (commands to the acts, asks answered by id, the
+  pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
+  it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
+  `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
+  canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
+  50d-5e-1b), the drawing buffer's size and letterbox (`drawn`), the setters the mount was
+  lent, and the reads pushed ten times a second. The page's half is
+  `components/plateWorker.ts`, which runs the page's half of the pointer.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
@@ -237,11 +241,21 @@ same engine runs on the page and each message is a call (Safari's worker support
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
   tool's hands, the closeup's Alt-drag and two-finger camera; publishes `drawnRectRef`,
-  `plateAtRef`, `wallPointRef`. Returns `detach`. Takes an optional `externalTiltRef` (the
+  `plateAtRef`, `wallPointRef`. Returns `detach`. Since 50d-5e-1 it is two halves joined by a
+  call: `attachPagePointer(canvas, view, sink, boxes)` (the events, the chords, the camera, the
+  cover pinch, the grab; places each hand through a `PointerView` and tells the engine through
+  a `PointerSink`; returns `PagePointer`: `detach`, `drawnRect`, `plateAt`, `wallPoint`) and
+  `hands.ts`; a worker's plate joins the same two by its port. Exports the types
+  `PointerView`, `PointerSink`, `PointerBoxes`, `PagePointer`. Takes an optional `externalTiltRef` (the
   flat dish's tip, `lib/handTilt.ts`'s phone path) for the five-finger grab, turned into the
   dish by its angle as the Tilt knobs' is. Exports `GRAB_TILT_DEAD`, `GRAB_TILT_FULL`: the
   share of the plate's short side a grabbing hand slides before the dish tips, and to tip it
   fully (13-native-touch).
+- `hands.ts`: `makeHands(refs: HandRefs)` returns `Hands` (`take(sample)`, `release()`): the
+  engine's half of the pointer (50d-5e-1), the hands' state (the pointer's place, its drop
+  clock and drops laid, every other finger, the Spin tool's hands) written from `HandSample`s
+  as the pointer's handlers wrote it. `MOUSE_HAND`, `GRAB_HAND` (a five-finger grab's turn) and
+  `ALL_HANDS` (cancelled: every hand let go) are the reserved ids.
 - `nativeFingers.ts`: `attachNativeFingers(canvas, hooks)`, `takeFingers(batch, on?)`, `takeTouch`,
   `fingersBusy`, `chordOf`, `fingerStats`: fingers counted into chords, the Mac touch screen's
   and, since 13-native-touch-d, a phone's or an iPad's own touch events (stopped at the
@@ -255,7 +269,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   browser's own touches are heard. Check: `npm run nativefingers` (13-native-touch, its
   `phone` lines for -d), and `npm run phone` with `PW_WEBGPU=1` for the running plate.
 - `coverPinch.ts`: `attachCoverPinch`, `pinchSpan`, `applyZoomPinch`: the cover glass's
-  pinch outside the closeup and the camera's pinch on it (moved from `components/`).
+  pinch outside the closeup and the camera's pinch on it (moved from `components/`). Writes
+  the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers.
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the

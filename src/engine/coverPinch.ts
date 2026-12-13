@@ -59,7 +59,12 @@ export interface CoverPinchOpts {
   canvas: HTMLCanvasElement;
   isCloseup: () => boolean;
   getTool: () => string;
-  getFluids: () => readonly ({ coverHand: number } | null | undefined)[];
+  /**
+   * The cover glass pressed by the hand on the active layer (`FluidSimulation.coverHand`),
+   * and let go on every layer (`null`, to 0). The engine's: written straight into the
+   * solvers on the page, sent across in a worker (PLAN 50d-5e-1, `pointer.ts`'s sink).
+   */
+  cover: (layer: number | null, v: number) => void;
   getLayer: () => number;
   onPinchEnter: () => void;
 }
@@ -70,13 +75,8 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
   let wheelScale = 1;
   let wheelTimer = 0;
 
-  const setHand = (v: number) => {
-    const f = opts.getFluids()[opts.getLayer()];
-    if (f) f.coverHand = v;
-  };
-  const clearHand = () => {
-    for (const f of opts.getFluids()) if (f) f.coverHand = 0;
-  };
+  const setHand = (v: number) => opts.cover(opts.getLayer(), v);
+  const clearHand = () => opts.cover(null, 0);
 
   const onWheel = (e: WheelEvent) => {
     if (!e.ctrlKey || opts.isCloseup()) return;
