@@ -133,6 +133,20 @@ What keeps it there is 19ap-1.
   returned no lines, so every prune skipped (the safe way). If that becomes common, a
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
+- **19ap-6. Open: the lock does not check that the screen is awake and unlocked.** Found
+  2026-12-12 on the MacBook Pro (13-native-6a-2a): its display slept and locked mid-afternoon,
+  and nine timed `dawnplate --app` rows ran behind the lock screen with 0 frames each, which
+  look like a normal finished run. Before a timed run that draws to a window, read the
+  session's lock state (`CGSSessionScreenIsLocked` from `ioreg`/Quartz) and the display's sleep,
+  wait (or refuse) while locked, and hold the display awake (`caffeinate -d`) through the run.
+  Check: a run started on a locked session waits and says why.
+- **19ap-7. Open: a deploy shard's mark is dropped after the Mac sleeps.** Same run,
+  2026-12-13: a deploy shard (`show`) from the day before resumed when the MacBook Pro woke,
+  and `macdeploy.mjs` ignored its mark because it was older than `LONGEST_S`, so four timed
+  rows ran beside it and were thrown away. A shard's mark should hold while its runner worker
+  is alive, as a reelreader mark already does (`REELREADER_LONGEST_S`, 47p-7c-2h-2), with the
+  same long cap against a wedged worker. Check: a mark older than `LONGEST_S` with a live
+  worker pid still holds.
 
 - **19ak-38. Main's remaining Mac reds** (plan run 12-06 5:17 AM; Air reads and probes in
   /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
