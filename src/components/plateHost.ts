@@ -19,9 +19,11 @@ import { attachPointer } from '../engine/pointer';
 
 type FrameWindow = { __chromaglassFrame?: (ts?: number) => void };
 
-export function pageHost(emit: Emit): EngineHost {
+export function pageHost(emit: Emit, hear: EngineHost['hear']): EngineHost {
   return {
     emit,
+    // The ear asked at the frame's top, this frame's reading (PLAN 50d-5d-3); a worker's host leaves it out.
+    hear,
     onResize: (resize) => {
       window.addEventListener('resize', resize);
       return () => window.removeEventListener('resize', resize);

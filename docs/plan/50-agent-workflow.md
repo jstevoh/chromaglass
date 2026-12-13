@@ -362,11 +362,62 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
             `fold.ts`) is still a function the page lends: in a worker the frame reads the
             last `ear` that arrived, and the page's ear posts at its own rate on its port.
             Part of 50d-5e's entry; one reading per frame stays the bar (`npm run renders`'
-            own-frame count).
+            own-frame count). **Shipped** (2026-12-13, with 5e): the ear asked at the top is
+            the host's (`EngineHost.hear`): the page's host lends `liveHeard` as before, so
+            the page's frame is unchanged; a host without one (the worker) leaves it out and
+            the frame reads `inbox.heard()`, the last `ear` that arrived, kept apart from the
+            frame's own box so a render's song does not hide it. The mount's lends 12 → 11.
+            `npm run enginestate` gains the line (the newest ear while a render holds the
+            frame's box, none after no ear).
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken
-      on the real app, page against worker, and the governor's rung held over a show.
+      on the real app, page against worker, and the governor's rung held over a show. **Shipped as a first cut** (2026-12-13): behind `?engine=worker` (the wall's plate only,
+      where `transferControlToOffscreen` exists) the component hands its canvas to a module
+      worker and the whole engine runs there. `src/engine/worker.ts` is the door: it imports
+      nothing of the engine until the page's globals are in place (`workerGlobals.ts`: about
+      forty of the 372 modules read `window.location`, the window's size, `localStorage`,
+      `matchMedia` or `document`, some as they load), then loads `workerHost.ts` by a dynamic
+      import (`worker.format: 'es'` in vite.config.ts). The worker runs on the page's clock
+      (its `performance.now()` and animation-frame stamps moved by the two origins'
+      difference), so no time in a message is converted. `workerHost.ts` `runEngine` makes the
+      state, inbox, plate and acts as the component does, fits the layers (the component's
+      `layerCount` effect, now `engine/layers.ts` `fitLayers`, which the page calls too) and
+      mounts on the transferred canvas; `settings`, `desk`, `ear` and the presses go to the
+      inbox, the handle's acts as `command`s (every op of `messages.ts`'s `Command`), its
+      questions as `ask`s by id, the fader's ride as `settings` with `source: 'ride'`, the
+      room's and film's readings and the tempo as `scene` and `tempo`, the setters the mount
+      was lent and the closeup's aim and pinch back on the host's own lane
+      (`workerLane.ts`). The page's half, `components/plateWorker.ts`, posts
+      `usePlateInbox`'s messages (the ear as the wire's copy), answers the handle at once from
+      the last reads (kick count, closeup centre, drawn box pushed ten times a second; a
+      dissolve's plan from a copy of the rack clock), and keeps the worker told of the
+      window's size, the canvas's box, the tab's visibility and the licence. Found on the
+      way: pushing the `?debug` report through JSON four times a second (it holds the
+      solvers' typed arrays) kept the worker busy from push to push, and a worker never idle
+      is never given an animation frame, so the plate drew once and stopped; the report is
+      now asked for when the page's `chromaglassDebug()` is called and copied as the
+      structured clone takes it. `npm run engineworker` (the Mac's `show` shard): control on
+      the page, then the worker, read in the worker's own global: it starts and takes the
+      canvas, draws, the page's report is the worker's, a setting, a desk change, an act and
+      a press reach it (the press at the control's cell), no error; 9/9 on software WebGPU,
+      where a frame takes half a minute. Left, each its own item:
+      - **50d-5e-1** *(M)*: the pointer on the page sending `hands` (`HandSample`s mapped with
+        the last `shot`), in place of the canvas's events replayed in the worker (`dom`).
+      - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
+        transferred bitmaps (`picture` messages); today the worker's handle warns once and
+        does nothing (no `<video>` in a worker).
+      - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
+        (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
+        as `render` messages; `governor()` and `render()` answer null in a worker.
+      - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
+        point itself, as before the canvas is up.
+      - **50d-5e-5** *(S)*: `pinBack`'s answer (the worker's own, by id; the page says yes at
+        once) and `matchMedia`'s changes (the screen's range answered once, at open).
+      - **50d-5e-6** *(S)*: the ear on its own port (a `MessageChannel` from the ear's own
+        thread), so its readings skip the page's queue.
+      - **50d-5e-7** *(S, the Mac)*: `npm run engineworker`'s lateness line on Metal, and the
+        governor's rung held over a show in the worker.
     - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU
       (Chrome, Electron; Safari after its Mac run), the page path kept as the fallback.
   - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into

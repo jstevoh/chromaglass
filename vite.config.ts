@@ -125,4 +125,8 @@ export default defineConfig(({ mode }) => ({
       '@': path.resolve(__dirname, '.'),
     },
   },
+  // Workers as ES modules: the engine's worker loads its host with a dynamic import, once the page's globals
+  // are in place (src/engine/worker.ts, PLAN 50d-5e), which the default (one classic script) cannot split.
+  // Every worker the app makes from a module is made `{ type: 'module' }` already.
+  worker: { format: 'es' },
 }));
