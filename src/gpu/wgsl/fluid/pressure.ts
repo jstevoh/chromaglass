@@ -10,6 +10,49 @@
 
 import { HEAD, PACKED, W } from './shared';
 
+/*
+  Order-free fixed-point accumulator for the projection's plate mean
+  (PLAN 52-11b): 80-bit signed integer in four 20-bit limbs (vec4i), LSB 2^-48.
+  Each limb is carried/borrowed in fpNorm via arithmetic right shift (>> 20u)
+  and bitmask (& 0xfffff) so x, y, z stay in [0, 2^20 - 1] and w carries the
+  signed top bits (weight 2^12). Integer addition is associative and
+  commutative, so any fold order (tree, re-associated tree, or subgroups)
+  normalises to the exact same canonical vec4i before fpToF32 turns the sum
+  back into a single float32 once at the end.
+*/
+const DIV_FIXED = /* wgsl */ `
+fn fpNorm(v: vec4i) -> vec4i {
+  let x = v.x & 0xfffff;
+  let y0 = v.y + (v.x >> 20u);
+  let y = y0 & 0xfffff;
+  let z0 = v.z + (y0 >> 20u);
+  let z = z0 & 0xfffff;
+  let w = v.w + (z0 >> 20u);
+  return vec4i(x, y, z, w);
+}
+fn fpFromF32(rawVal: f32) -> vec4i {
+  if (!finite1(rawVal)) { return vec4i(0); }
+  let x = clamp(rawVal, -1e6, 1e6);
+  let ax = abs(x);
+  let r3 = trunc(ax * 0.000244140625);
+  let rem3 = ax - r3 * 4096.0;
+  let r2 = trunc(rem3 * 256.0);
+  let rem2 = rem3 - r2 * 0.00390625;
+  let r1 = trunc(rem2 * 268435456.0);
+  let rem1 = rem2 - r1 * (1.0 / 268435456.0);
+  let r0 = round(rem1 * 281474976710656.0);
+  let mag = vec4i(i32(r0), i32(r1), i32(r2), i32(r3));
+  return select(mag, -mag, x < 0.0);
+}
+fn fpToF32(v: vec4i) -> f32 {
+  let neg = v.w < 0;
+  let u = select(v, fpNorm(-v), neg);
+  let mag = ((f32(u.x) * (1.0 / 281474976710656.0) + f32(u.y) * (1.0 / 268435456.0))
+           + f32(u.z) * 0.00390625) + f32(u.w) * 4096.0;
+  return select(mag, -mag, neg);
+}
+`;
+
 export const PRESSURE_KERNELS: Record<string, string> = {
   /*
     x = (x0 + a Σ neighbours) / (1 + 4a), per channel. A.a is a, A.b is 1/(1+4a).
@@ -210,30 +253,39 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     Two passes to find the mean, the same shape as the plate's stats
     (`wgsl/stats.ts`): a fixed number of workgroups each sum their stride of
-    the plate, then one sums those. The partial sums stay small, which keeps
-    a 512² plate accurate in 32-bit floats. A third pass writes the centred
-    field where the solve reads it, so neither the smoother nor the
-    multigrid's restriction has to know.
+    the plate, then one sums those. The sum runs in 80-bit fixed point
+    (`DIV_FIXED`, PLAN 52-11b) rather than `f32`, because `divRaw` is a small
+    cancellation residual of large velocity differences whose last bits steer
+    the closed plate's free mode; fixed-point addition is exact and
+    order-free. A third pass writes the centred field where the solve reads
+    it, so neither the smoother nor the multigrid's restriction has to know.
   */
   divTiles: `${HEAD}
+${DIV_FIXED}
 @group(0) @binding(2) var raw: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read_write> partials: array<f32>;
+@group(0) @binding(3) var<storage, read_write> partials: array<vec4i>;
 const TILE = 64u;
-var<workgroup> tile: array<f32, 64>;
+var<workgroup> tile: array<vec4i, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u,
         @builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) groups: vec3u) {
   let n = u32(S.n);
   let total = n * n;
   let stride = TILE * groups.x;
-  var sum = 0.0;
+  var sum = vec4i(0);
+  var count = 0u;
   var i = gid.x;
   loop {
     if (i >= total) { break; }
-    sum += textureLoad(raw, vec2i(i32(i % n), i32(i / n)), 0).r;
+    sum += fpFromF32(textureLoad(raw, vec2i(i32(i % n), i32(i / n)), 0).r);
+    count += 1u;
+    if (count == 512u) {
+      sum = fpNorm(sum);
+      count = 0u;
+    }
     i += stride;
   }
-  tile[lid.x] = sum;
+  tile[lid.x] = fpNorm(sum);
   workgroupBarrier();
   var s = TILE / 2u;
   loop {
@@ -242,26 +294,33 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
     workgroupBarrier();
     s = s / 2u;
   }
-  if (lid.x == 0u) { partials[wid.x] = tile[0]; }
+  if (lid.x == 0u) { partials[wid.x] = fpNorm(tile[0]); }
 }`,
 
   // The partials into the plate's mean, in mean[0]. A.a.x = how many partials.
   divFold: `${HEAD}
-@group(0) @binding(2) var<storage, read> partials: array<f32>;
+${DIV_FIXED}
+@group(0) @binding(2) var<storage, read> partials: array<vec4i>;
 @group(0) @binding(3) var<storage, read_write> mean: array<f32>;
 const TILE = 64u;
-var<workgroup> tile: array<f32, 64>;
+var<workgroup> tile: array<vec4i, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_id) lid: vec3u) {
   let count = u32(A.a.x);
-  var sum = 0.0;
+  var sum = vec4i(0);
+  var countAcc = 0u;
   var i = lid.x;
   loop {
     if (i >= count) { break; }
     sum += partials[i];
+    countAcc += 1u;
+    if (countAcc == 512u) {
+      sum = fpNorm(sum);
+      countAcc = 0u;
+    }
     i += TILE;
   }
-  tile[lid.x] = sum;
+  tile[lid.x] = fpNorm(sum);
   workgroupBarrier();
   var s = TILE / 2u;
   loop {
@@ -270,7 +329,7 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
     workgroupBarrier();
     s = s / 2u;
   }
-  if (lid.x == 0u) { mean[0] = tile[0] / (S.n * S.n); }
+  if (lid.x == 0u) { mean[0] = fpToF32(fpNorm(tile[0])) / (S.n * S.n); }
 }`,
 
   // The raw right-hand side less its mean, into the texture the solve reads.
