@@ -81,6 +81,7 @@ Changing a piece is a later PR, never the same one.
 | The frame loop itself | `renderFrame` whole (105 lines): its head (the frame counted, the lost context, the fault doors, the heartbeat, the step rate, the fold), every stage above in its order, and its foot (the governor's judgement of the frame: the look synced, the carries heard, the frame's and one step's GPU cost sampled with the step clock's lateness), then the next frame asked for | `frame/loop.ts` | moved (50c-7d-9): `makeLoop(refs)`, made once per effect run after the stages it calls, which come in as refs; the guarded draw and a render's `step` call `renderFrame()`; it asks for the next frame through `rearm`, the run's since 50c-7d-10 |
 | The loop's run | the draw gate's make, the guard's two counters, this window's animation frame (`render`: the gate's offer, the ear's plate frame), the guarded draw (`draw`: a throwing frame logged, counted and healed past `SELF_HEAL_FRAMES`), the projector's ask (`askFrame`) and the animation frame's id the effect's cleanup cancelled | `frame/run.ts` | moved (50c-7d-10): `makeRun(refs)`, made once per effect run before the debug report and the clocks that read its gate; the frame and the self-heal reach it through arrows; hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`, `stopLoop` and `startLoop`, so a host starts and stops one loop. The clock is the host's (50c-7d-11): `RunRefs.scheduler` asks for the next frame and cancels one, the page's `requestAnimationFrame` (`animationFrames`) when left out; the Mac's Dawn helper passes its display link's (`npm run enginerun`) |
 | The plate's own state | the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its helpers | `state.ts` | moved (50d-5a): `makeEngineState()`, taken once with `useState(makeEngineState)` and destructured under the same names, so no use changed; the prop mirrors (50d-5b), the canvas and intro slot, and six that need a component helper or a type from `components/` or `hooks/` stay |
+| The effect's body | everything between the canvas and the cleanup's end (445 lines) | `mount.ts` | moved (50d-5c): see Files |
 | The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
@@ -125,7 +126,7 @@ once outside React (`state.ts`, shipped); **5b** the boxes that mirror a prop (s
 desk's layer, liquid, tool and amount, the triggers, the callbacks) become `settings`, `desk`
 and `command` messages, and the callbacks `event`s, still on the page (`inbox.ts`, shipped); **5c** the effect's body (the stages' makes, the device start, the run) becomes
 one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
-the checks' hooks, the debug report) behind the host; **5d** the component's helpers the loop
+the checks' hooks, the debug report) behind the host (`mount.ts`, shipped); **5d** the component's helpers the loop
 calls (palette walk, drops, gesture appliers, the handle's acts) move beside the stages;
 **5e** the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`, `shot`, the
 handle's questions asked by id) behind `?engine=worker`, measured with `npm run offthread`'s
@@ -164,6 +165,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
   function the frame calls until the worker's entry (50d-5e) sends it as `settings` with
   `source: 'ride'`.
+- `mount.ts` (50d-5c): `mountEngine(canvas, state, inbox, lends, host)` gives back the unmount:
+  the component's one long effect moved as it was. `EngineHost`: `emit` and the page's own
+  parts (window resize, the frame ask, never a draft's, the pointer, the `?debug` report); the
+  page's is `components/plateHost.ts` `pageHost(emit)`. `MountLends`: what the component still
+  lends until 5d and 5e, typed by the stages it is handed to, so the mount bundles with no
+  React (`npm run enginestate`).
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,

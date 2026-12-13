@@ -1,27 +1,8 @@
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { makeEngineState } from '../engine/state';
 import { usePlateInbox } from './plateInbox';
-import { attachPointer } from '../engine/pointer';
-import { attachDebug, makeStatusPublisher } from '../engine/debug';
-import { makeFaultState } from '../engine/faults';
-import { makeGuards } from '../engine/guards';
-import { makeGovernor } from '../engine/governor';
-import { makeClocks } from '../engine/clocks';
-import { makeGpuState, releaseGrabs } from '../engine/gpuState';
-import { startDevice } from '../engine/start';
-import { makeStep } from '../engine/frame/step';
-import { makeFold } from '../engine/frame/fold';
-import { makeMagnetFor } from '../engine/frame/magnet';
-import { makeDrain } from '../engine/frame/drain';
-import { makeChem } from '../engine/frame/chem';
-import { makeGrid } from '../engine/frame/grid';
-import { makeHouse } from '../engine/frame/house';
-import { makeLoop } from '../engine/frame/loop';
-import { makeRun } from '../engine/frame/run';
-import { makeMacro } from '../engine/frame/macro';
-import { makePresent } from '../engine/frame/present';
-import { makeRoom } from '../engine/frame/room';
-import { makeTick } from '../engine/frame/tick';
+import { pageHost } from './plateHost';
+import { mountEngine } from '../engine/mount';
 import { BLOW_LEASH } from '../lib/blowAim';
 import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
 import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
@@ -33,17 +14,15 @@ import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape,
 import { plateAreas, areaDye, areaFamily, layAngle, pointInArea, pickArea, type PlateArea } from '../lib/plateAreas';
 import { phasePour } from '../lib/phasePour';
 import { PALETTE_RGB, hexToRgb, pickHarmony, harmonyColor, harmonyCycle } from '../constants';
-import { forgetReadbacks, readbacksLanded, trackReadbacks } from '../gpu/kit';
 import { type GpuFailure } from '../gpu/device';
 import type { TempoSource } from '../lib/tempo';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
-import { SpinHand, type SpinDrag } from '../lib/turntable';
+import { SpinHand } from '../lib/turntable';
 import { rackDeck, rackStage, stageClocks } from '../lib/stageClocks';
-import { sizeCanvas, detectTier, renderScale, type EngineStatus } from '../lib/platform';
+import { type EngineStatus } from '../lib/platform';
 import { type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
 import { AreaHands, musicDyeIn, type AreaSink, type LayOptions } from '../lib/areaCords';
-import { clearDrops } from '../lib/dropImpact';
 import { type SoundBinding } from '../lib/midi';
 import { melodyLine, type MelodyDrop, type MelodyLine } from '../lib/melodyWalk';
 import { type VoiceTool } from '../lib/noteVoices';
@@ -59,7 +38,6 @@ import { laySpray, laySplatter, layStreak, layPour } from '../sim/spraySplatter'
 import { keepFullState } from '../sim/keepFull';
 import { LAYING_TOOLS, bottleDye, doseLiquid, pourLiquid, recordRemoteHold, type HandTool } from '../sim/tools';
 import { layRing } from '../sim/ringsLay';
-import { resolveSimResolution } from '../sim/stepping';
 import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
 import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
 import { type LookPhase, type VisualizerRender } from '../sim/frameTypes';
@@ -272,6 +250,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     0.8 MB a render (50d-5a); a host without React (the worker, the Mac
     helper) makes the same state with the same call.
   */
+  const state = useState(makeEngineState)[0];
   const {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef,
     turingDriftRef, harmonyLockRef, presetContractRef, paletteWindowRef, journeyRef, backLookRef,
@@ -299,7 +278,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
     magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
     phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
-  } = useState(makeEngineState)[0];
+  } = state;
   /*
     The engine's inputs that were props (PLAN 50d-5b): made by the engine from
     what it opens with and written only by `inbox.take` (`engine/inbox.ts`);
@@ -1433,451 +1412,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-
-    // ── The show's own frame loop ────────────────────────────
-    // Engine-free: it decides what a frame is and hands it to whichever
-    // renderer started (docs/webgpu-plan.md, P3). Both branches below build
-    // one and call `startWith`.
-    const tier = detectTier();
-    // The GPU state the loop and the device's start share, the engine's from here on
-    // (src/engine/gpuState.ts, PLAN 50c-6): the renderer, the stage and its passes, the timers.
-    const gpu = makeGpuState();
-    // The fault-injection state the debug report writes and the frame counts down
-    // (src/engine/faults.ts, PLAN 50c-2a).
-    const faults = makeFaultState();
-
-    // The loop's run, moved to the engine as it was (src/engine/frame/run.ts, PLAN 50c-7d-10): the draw
-    // gate, the guarded draw, this window's animation frame and the projector's ask, and the frame id the
-    // cleanup cancels. Made here, before the debug report and the clocks that read its gate; the frame
-    // itself and the self-heal are declared below, so it reaches them through arrows, as the report does.
-    const { drawGate, render, askFrame, rearm, stopLoop, startLoop } = makeRun({
-      governorRef, renderingRef, plateTsRef, gpu,
-      healStage: (why) => healStage(why),
-      renderFrame: () => renderFrame(),
-    });
-
-    // The render's stamps and the plate's clocks, moved to the engine as they were
-    // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
-    // is a function of its seed, look, settings and song, and not of the evening before it.
-    const { resetStamps, resetPlateClocks } = makeClocks({
-      lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
-      magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
-      backHandoffRef, emit, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
-      fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
-      melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
-      simulationTimeRef, stepClockRef, wanderClockRef, loudnessRef, evolveLoudRef, tempoMulRef, kickRef,
-      kickCountRef, magnetWalkRef, phrasingRef, phraseRef, modRef, beadsRef, fxFrameRef, dropClockRef,
-      dropLaidRef, beadFrameRef, gestureFrameRef, areaHandsRef, rockRef, coverRef, lampRef, kaleidoPhaseRef,
-      filmLevelRef, filmGainRef, macroShotRef, macroCamRef, lastMacroOnRef, camBassRef, autoStrokeRef,
-      magnetLookRef, lastMagnetRef, phaseAmountRef, settingsRef, clocks,
-    });
-    renderApiRef.current = {
-      begin: async (o) => {
-        if (gpu.cancelled) throw new Error('the plate was rebuilt (the GPU was lost): start the render again');
-        if (!gpu.renderer || !gpu.stage || glLostRef.current) throw new Error('the plate is not up yet');
-        const governor = governorRef.current;
-        /*
-          The grid: what the settings pin, or for 'auto' the rung this
-          machine opens on, never the governor's rung of the moment. That one
-          climbs and falls with the live show's frame times, so two renders
-          of the same seed a few seconds apart could be laid on two grids,
-          which are two films (and the render reports its grid, so the check
-          can see which it got).
-        */
-        /*
-          And never above the out-of-memory cap (`gridCapRef`, every shortage
-          this session): the opening rung within it for 'auto', and a pinned
-          grid larger than it brought down to that rung too, since a render
-          is exactly the moment the plate is rebuilt from scratch at its
-          grid, and a grid the GPU has refused once it refuses again.
-          (`o.grid` is the caller's own, for the checks, and left alone.)
-        */
-        const cap = gridCapRef.current;
-        const within = governor?.openingRungWithin(cap).grid;
-        const asked = governor && within !== undefined ? resolveSimResolution(settingsRef.current.simResolution, governor, gpu.renderer.maxTexture, within) : 256;
-        const grid = o.grid ?? (asked > cap && within !== undefined ? within : asked);
-        const stepRate = o.stepRate ?? 60;
-        stopLoop();
-        renderingRef.current = { fps: o.fps, stepRate, frame: 0, width: o.width, height: o.height, grid, digestOn: !!o.digest, digest: null };
-        trackReadbacks(true);
-        gpu.renderer.resize();
-        resize();
-        setStaged(true);
-        for (const f of fluidsRef.current) {
-          /*
-            Nothing handed over: the render lays its own look on its own
-            grid from the seed, and the live show's ferrofluid or oil in
-            its solver would make two renders of one seed differ by what
-            the show held when each began (PLAN 9w's carry is for the
-            governor's moves, not this).
-          */
-          if (f.gpu) f.detachGpu(false);
-          f.forgetCarry();
-          gpu.renderer.attachSolver(f, grid);
-        }
-        /*
-          The passes that remember a frame, rebuilt. The flash probe keeps
-          its last reading outside its ring (`luminance` answers from it until
-          a new one lands), so the render's first frame folded the live show's
-          brightness into the flash guard; and the post chain keeps a ring of
-          past frames that a delay effect reads. Both are built again on the
-          first frame that wants them, knowing nothing of the evening.
-        */
-        gpu.probe?.dispose();
-        gpu.probe = null;
-        gpu.chain?.dispose();
-        gpu.chain = null;
-        resetPlateClocks();
-        forgetReadbacks();
-        const lookId = o.lookId ?? livePresetRef.current;
-        layPlateRef.current(lookId);
-        {
-          // Each plate's own history, after the look has laid its angles.
-          const drawn = Math.max(1, 1.5 * Math.max(o.width, o.height));
-          fluidsRef.current.forEach((f, l) => f.forgetHistory(rotationAnglesRef.current[l] ?? 0, 0.5 * o.width / drawn, 0.5 * o.height / drawn));
-          /*
-            And the dropper's tip with the drops still falling (lib/dropImpact.ts
-            clearDrops, which nothing called). A pour under half a drop on the
-            thin gap is held at the tip until it makes one, so a render began
-            with whatever the last had left there and the same seed fell a drop
-            on another step: since the music's hands pour through drops (38v-1),
-            two Evolve renders of one seed parted 4.5 s in (`npm run render-app`).
-          */
-          for (const f of fluidsRef.current) clearDrops(f.drops);
-        }
-        // The laid plate, read back twice, so the first frame's readers (the
-        // dye regulator, the beads) see this plate and not nothing.
-        for (let k = 0; k < 2; k++) {
-          for (const f of fluidsRef.current) f.syncFromGpu();
-          await gpu.stage.device.queue.onSubmittedWorkDone();
-          await readbacksLanded();
-        }
-        return { grid, lookId, stepRate };
-      },
-      step: (audio, timestampUs, durationUs) => {
-        /*
-          The loss first, then whether a render is running.
-
-          The other way round, a GPU lost mid-render was reported as "step
-          with no render running", which is true and says nothing: the loss
-          rebuilds the stage through this effect's cleanup, the cleanup ends
-          the render from outside (it clears `renderingRef`, so the new loop
-          can draw), and by the time the render loop asks this hold for its
-          next frame the ref it checked first was already empty. What
-          happened was the GPU going away, and that is what the render has
-          to say (`npm run render-app`, render L, measured it on the Mac:
-          "The render failed: step with no render running."). So everything
-          that means "this hold's stage is gone" is asked before anything
-          else: the cleanup has run (`cancelled`), the loss handler has run
-          and the rebuild has not (`glLostRef`), or there is no stage.
-        */
-        if (gpu.cancelled || glLostRef.current || !gpu.stage) throw new Error('the GPU was lost during the render');
-        const r = renderingRef.current;
-        if (!r) throw new Error('step with no render running');
-        audioDataRef.current = audio;
-        stopLoop();
-        renderFrame();
-        r.frame++;
-        return new VideoFrame(canvas, { timestamp: timestampUs, duration: durationUs });
-      },
-      digest: () => renderingRef.current?.digest ?? null,
-      settle: async () => {
-        /*
-          The same order as `step`, on both sides of the wait. Before it: a
-          hold whose stage has gone has no queue to wait on, and it used to
-          skip the wait and report the frame settled, so the loss surfaced one
-          frame later as whatever `step` said. After it: the loss can land
-          while this waits (a lost device settles its pending work), and the
-          frame just waited for was drawn on a device that no longer exists.
-          Either way the render stops here and says why.
-        */
-        const lost = () => gpu.cancelled || glLostRef.current || !gpu.stage;
-        const gone = () => new Error('the GPU was lost during the render');
-        if (lost()) throw gone();
-        try {
-          await gpu.stage!.device.queue.onSubmittedWorkDone();
-          await readbacksLanded();
-        } catch (e) {
-          // A wait that failed because the device went is the loss, not
-          // whatever the promise was rejected with.
-          throw lost() ? gone() : e;
-        }
-        if (lost()) throw gone();
-      },
-      end: () => {
-        // The loss first here too: a hold whose stage has gone was already
-        // ended by the cleanup that retired it, and has nothing to hand back.
-        if (gpu.cancelled || !renderingRef.current) return;
-        renderingRef.current = null;
-        /*
-          The solvers' view half-extent back to the window's framing. During
-          the render it was the film's (see the frame's rotation block), and
-          live it is recomputed each frame, but only while the show is
-          active: handed back to a paused show, the plate kept the film's
-          framing, so gravity's reach was worked out for a 16:9 film on a
-          16:10 window until someone pressed play. Worked out here the way
-          the live frame does it, from the element's box.
-        */
-        {
-          const vw = canvas.clientWidth, vh = canvas.clientHeight;
-          const drawn = Math.max(1, 1.5 * Math.max(vw, vh));
-          for (const f of fluidsRef.current) { f.viewHalfW = 0.5 * vw / drawn; f.viewHalfH = 0.5 * vh / drawn; }
-        }
-        trackReadbacks(false);
-        resetStamps();
-        // The flash probe's last reading is the film's last frame, not the
-        // room's: built again, as at the start (see `begin`).
-        gpu.probe?.dispose();
-        gpu.probe = null;
-        audioDataRef.current = liveHeard();
-        setStaged(stageRef.current !== null);
-        // The loop first, so that a resize which throws on a half-dead
-        // device still leaves the show drawing (its guard handles the rest).
-        startLoop();
-        try { gpu.renderer?.resize(); resize(); } catch (e) { console.error('ChromaGlass: resizing after a render', e); }
-      },
-    };
-
-    // A draft's frames are the desk's (PLAN.md 8b): the projector asks the wall's engine.
-    if (!isDraftRef.current) (window as unknown as { __chromaglassFrame?: (ts?: number) => void }).__chromaglassFrame = askFrame;
-
-    // The `?debug` report and the crash log's provider, moved to the engine as they were
-    // (src/engine/debug.ts, PLAN 50c). It reads `renderer` through a getter and writes
-    // the four fault hooks directly on `faults` (PLAN 50c-2a).
-    const { unprovide } = attachDebug({
-      faults,
-      isDraftRef, engineStatusRef, engineStatusAtRef, emit, governorRef, gridCapRef, glLostRef,
-      activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
-      beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
-      stepFramesRef, lateStepFramesRef, externalTiltRef, blowStepsRef, bubblesRef, bubbleDebugRef, phraseRef,
-      isActiveRef, mousePosRef, isMouseDownRef, dropLaidRef, extraHandsRef, pinchRef,
-      lastClearTrigger, lastDrainTrigger, kickCountRef, heardKicksRef, musicBubblesRef, beadsRef, chemRef,
-      filmRef, rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, outputCfgRef, markRef, macroShotRef,
-      aimProbeRef, harmonyRef, presetContractRef, paletteWindowRef, journeyRef, lampRef, settingsRef,
-      livePresetRef, autoEventsRef, flashRef,
-      tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin,
-      // Declared below this line in the effect, so it is reached when a hook calls it, as the report's closure reached it.
-      outOfMemory: (grid, detail) => outOfMemory(grid, detail),
-    }, {
-      getRenderer: () => gpu.renderer,
-      getGpuFailure: () => gpu.failure,
-    });
-    const spinScratch: SpinDrag = { nu: 0, gap: 0, tau: 1 };
-    const publishStatus = makeStatusPublisher({
-      faults, fluidsRef, governorRef, dprRef, stageRef, gpuSupportedRef,
-      engineStatusRef, engineStatusAtRef, emit, simMsRef, stepsPerSecRef, tier,
-      getRenderer: () => gpu.renderer,
-    });
-
-    // The GPU's self-heal, out-of-memory, error-scope and upload guards, moved to the engine as
-    // they were (src/engine/guards.ts, PLAN 50c). They read `gpu` directly and write `gpu.failure`
-    // on an unhealable OOM; `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
-    const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
-      selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
-      // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
-      govern: (r, fresh) => govern(r, fresh),
-    }, gpu);
-
-    // The governor's feed and per-look step memory (src/engine/governor.ts, PLAN 50c, 47p-7c-2s).
-    const { govern, syncLook } = makeGovernor({ governorRef, stageRef, gridCapRef, tier, livePresetRef, handoffRef });
-    reladderRef.current = () => { if (gpu.renderer && !gpu.cancelled) govern(gpu.renderer, false); };
-
-    // The frame's fold before the steps and the magnet the steps hand each look, moved to the
-    // engine as they were (src/engine/frame/fold.ts and magnet.ts, PLAN 50c-7d). The component's
-    // own refs as they are, made once per effect run; the fold's frame value its argument.
-    const foldFrame = makeFold({
-      sceneRef, filmSenseRef, backLookRef, platesScratchRef, modRef, patchRef, cordMastersRef, audioDataRef,
-      liveHeard, hearingRef, ridingRef, plateTsRef, settingsPropRef, settingsRef, rideRef, tempoMulRef,
-      soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef,
-    });
-    const magnetFor = makeMagnetFor({
-      fluidsRef, settingsRef, toolAmountRef, isAutomatedRef, isActiveRef, extraHandsRef, magnetHandRef,
-      magnetLookRef, magnetWalkRef, magnetWalkAtRef, magnetStepRef, lastMagnetRef, emit, magnetToldRef,
-    });
-    // The frame's clocks and step count, moved to the engine as they were (src/engine/frame/tick.ts,
-    // PLAN 50c-7d-4), made once per effect run beside the fold; the frame's values its arguments.
-    const tickFrame = makeTick({
-      c01, fluidsRef, isAutomatedRef, isActiveRef, evolveLoudRef, kickRef, beatClockRef, songShapeRef, melodyQueueRef,
-      melodyLineRef, songClockRef, barGridRef, phraseRef, paceNowRef, simMsRef, modRef, soundLearnRef, hitSourceRef,
-      soundBindingsRef, tempoMulRef, tempoRef, drawGate, governorRef, stepClockRef, lastStampRef, lastTimeRef,
-      stepsPerSecRef, catchUpRef, stepFramesRef, lateStepFramesRef, frameBubblesRef, paceTargetRef, simulationTimeRef,
-      wanderClockRef, loudnessRef, kickCountRef, heardKicksRef, melodyWalkRef, songEventsRef, songSeqRef,
-      emit, phrasingRef,
-    });
-    // The frame's drain and clear, moved to the engine as they were (src/engine/frame/drain.ts,
-    // PLAN 50c-7d-5), made once per effect run beside the clocks; the frame's values its arguments.
-    const drainFrame = makeDrain({
-      fluidsRef, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, harmonyFromContract, bubblesRef,
-      macroCamRef, activeLayerRef, drainTriggerRef, lastDrainTrigger, clearTriggerRef, lastClearTrigger,
-    });
-    // The frame's grid and governor's rung, moved to the engine as they were (src/engine/frame/grid.ts,
-    // PLAN 50c-7d-6), made once per effect run beside the drain; the frame's values its arguments.
-    const gridFrame = makeGrid({
-      fluidsRef, settingsRef, selectedLiquidRef, layPhaseRef, governorRef, dprRef, gpuSupportedRef, gpu,
-      publishStatus, phaseSolverRef, phasePendingRef, phaseByHandRef, phaseAmountRef, bzSeedAtRef, liesSeedAtRef,
-      ferroPouredAtRef, ferroToldRef, emit,
-    });
-    // The frame's chemistry, and the room's and film's readings, moved to the engine as they were
-    // (src/engine/frame/chem.ts and room.ts, PLAN 50c-7d-6b), made once per effect run beside the grid.
-    const chemFrame = makeChem({ c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, turingClockRef, turingDriftRef });
-    const roomFrame = makeRoom({
-      c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, performGesture, sceneRef, filmSenseRef,
-      lastHandsAtRef, videoPourRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
-    });
-    // The frame's housekeeping and the plates' turning, moved to the engine as they were
-    // (src/engine/frame/house.ts, PLAN 50c-7d-7), made once per effect run beside the room.
-    const houseFrame = makeHouse({
-      c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, isActiveRef, rotationAnglesRef, beatClockRef,
-      wanderClockRef, spinVelRef, dishSpinRef, liquidSpinRef, spinHandsRef, canvas, dishAngleRef, autoSpinRef,
-      spinScratch,
-    });
-    // The macro camera and its film exposure, moved to the engine as they were
-    // (src/engine/frame/macro.ts, PLAN 50c-7d-8), made once per effect run beside the housekeeping.
-    const macroFrame = makeMacro({
-      fluidsRef, drainFrameRef, activeLayerRef, isActiveRef, kickRef, macroCamRef, camBassRef, macroShotRef,
-      lastMacroOnRef, filmLevelRef, filmGainRef, onAimRef, canvas, filmHistRef,
-    });
-    // What the frame is and its hand-off to the draw, moved to the engine as they were
-    // (src/engine/frame/present.ts, PLAN 50c-7d-8), made once per effect run beside the macro camera.
-    const presentFrame = makePresent({
-      c01, fluidsRef, noise2D, harmonyRef, bubblesRef, beadsRef, rockRef, coverRef, paceNowRef, magnetHandRef, markRef,
-      rotationAnglesRef, isAutomatedRef, isActiveRef, beatClockRef, kickRef, phraseRef, macroCamRef, kaleidoPhaseRef,
-      lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
-      filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
-      postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, canvas, gpu,
-    });
-
-    // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
-    // PLAN 50c-7b): every input, tool, sound and look hand on each layer, then each layer's step.
-    // The component's own refs and helpers as they are; the frame's values its arguments.
-    const stepPlate = makeStep({
-      c01, fluidsRef, noise2D, lastSeedCount, seedCountRef, drainFrameRef, harmonyRef,
-      harmonyLockRef, presetContractRef, journeyRef, backDyesRef, backHandoffRef, harmonyOf,
-      stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids, pourIntoArea,
-      layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, bubblesRef, beadsRef, rockRef,
-      coverRef, externalTiltRef, handTiltRef, roomStirRef, filmStirRef, areaHandsRef, areaSinksRef,
-      platesAreaRef, cordMastersRef, layOptsRef, musicSink, inkTitleRef, markRef, injectStyleRef,
-      plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
-      settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
-      isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-      blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef,
-      songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
-      barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
-      autoEventsRef, autoStrokeRef, emit, gestureFrameRef, beadFrameRef,
-      dropClockRef, dropLaidRef, macroCamRef, simMsRef, magnetHandRef, remoteHoldsRef, layPhaseRef,
-      handPoursFerro,
-    });
-
-    // The frame loop itself, moved to the engine as it was (src/engine/frame/loop.ts, PLAN 50c-7d-9):
-    // the frame's head, every stage above in its order, and the governor's judgement at its foot. Made
-    // once per effect run after the stages it calls; the guarded draw and a render's `step` call it.
-    // It asks for the next frame through `rearm`, the run's (src/engine/frame/run.ts), which keeps the id `stopLoop` cancels.
-    const renderFrame = makeLoop({
-      framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
-      canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
-      roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
-      rearm,
-    });
-
-    // ── The stage ─────────────────────────────────────────────────────
-    // Before anything else: a canvas holds one kind of context for life, so
-    // the stage takes it here and everything else draws through what it
-    // returns.
-    const size = () => {
-      scopeNext(2);   // the canvas's own targets are about to be reallocated
-      const dpr = dprRef.current;
-      sizeCanvas(canvas, dpr, stageRef.current, gpu.stage?.device.limits.maxTextureDimension2D ?? 8192, renderingRef.current);
-      return dpr;
-    };
-    // The device's start, moved to the engine as it was (src/engine/start.ts, PLAN 50c-6):
-    // the device, the pipelines built ahead, the stage, its loss and its renderer, then `startWith`.
-    startDevice(canvas, gpu, {
-      fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
-      glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
-      flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
-      plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
-      healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
-    });
-
-    /*
-      The canvas's own pixels (docs/webgpu-plan.md, P7).
-
-      One path now, so this is where the size is decided for everything: the
-      governor's rung as a device-pixel ratio, and a projector's own pixels
-      when one is attached, with the renderer's texture limit as the ceiling.
-
-      Both of those were lost on the WebGPU path while there were two. It
-      sized the canvas from the raw device ratio — so the ladder's dpr rungs
-      did nothing — and it returned before this listener was registered, so a
-      window that changed size kept the pixels it started with.
-    */
-    const resize = () => sizeCanvas(canvas, dprRef.current, stageRef.current, gpu.renderer?.maxTexture ?? 8192, renderingRef.current);
-    resizeRef.current = resize;
-    window.addEventListener('resize', resize);
-    resize();
-
-    // The pointer and the fingers (src/engine/pointer.ts, PLAN 50c).
-    const pointer = attachPointer(canvas, {
-      stageRef, frameRef, macroShotRef, settingsRef, rotationAnglesRef, layer1ViewRef, activeLayerRef,
-      activeToolRef, toolAmountRef, fluidsRef, spinHandsRef, onAimRef, onPinchZoomRef, externalTiltRef,
-      isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, dropClockRef, dropLaidRef,
-      primaryTouchRef, extraHandsRef, pinchRef, aimDragRef, aimProbeRef,
-      drawnRectRef, plateAtRef, wallPointRef, spinHandOf,
-    });
-
-    /**
-     * One frame (docs/webgpu-plan.md, P3).
-     *
-     * Everything here is the renderer's: the programs, the textures, the
-     * uniforms, the passes. What the show decided this frame arrives in
-     * `view`, and nothing else crosses — which is what lets a WebGPU
-     * renderer take the same call when its compositor lands.
-     */
-    return () => {
-      gpu.cancelled = true;
-      /*
-        A render in progress does not survive its stage. A GPU lost halfway
-        rebuilds everything through this cleanup, and the new loop's first
-        frame returns at once while `renderingRef` is set: with it left set,
-        the render's own hold (this closure's) was the only thing that could
-        clear it, and the live show came back with no frame loop at all. So
-        the render is ended here, from outside: the new loop draws, the next
-        `step` on the old hold throws (`cancelled`), and the render's
-        cleanup asks for whatever hold exists now, which has nothing to end.
-      */
-      if (renderingRef.current) {
-        renderingRef.current = null;
-        trackReadbacks(false);
-        audioDataRef.current = liveHeard();
-        setStaged(stageRef.current !== null);
-      }
-      renderApiRef.current = null;
-      // Not the film: it is a <video>, not a GPU object, and outlives a rebuild (stopped on unmount, by the effect above `__cgVideo`).
-      window.removeEventListener('resize', resize);
-      // Its listeners off and the fingers let go of, where they always were (src/engine/pointer.ts).
-      pointer.detach();
-      stopLoop();
-      // And the frame the projector could ask for goes with it (only ever the wall engine's).
-      if (!isDraftRef.current) delete (window as unknown as { __chromaglassFrame?: () => void }).__chromaglassFrame;
-      unprovide();
-      if (gpu.retryTimer) clearTimeout(gpu.retryTimer);
-      if (gpu.healthyTimer) clearTimeout(gpu.healthyTimer);
-      gpu.preparing?.destroy();
-
-      gpu.camera?.dispose();
-      gpu.camera = null;
-      gpu.projector?.dispose();
-      gpu.projector = null;
-      gpu.probe?.dispose();
-      gpu.probe = null;
-      releaseGrabs(gpu);
-      gpu.chain?.dispose();
-      gpu.chain = null;
-      gpu.platePass?.dispose();
-      gpu.platePass = null;
-      gpu.stage?.dispose();
-      gpu.stage = null;
-    };
+    // The engine on this canvas, mounted as the effect's body was (src/engine/mount.ts, PLAN 50d-5c): the GPU
+    // state, every stage's make, the device's start and the run, with the page's own parts (the window's resize,
+    // the frame ask, the pointer, the debug report) behind the page's host. Its unmount is this effect's cleanup.
+    return mountEngine(canvas, state, inbox, {
+      sceneRef, filmSenseRef, tempoRef, clocks, setGpuFailure, setGlLost, setGlEpoch, setStaged, handPoursFerro, c01,
+      isDraftRef, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
+      pourIntoArea, layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame,
+      spinHandOf, handoffRef, audioDataRef, liveHeard, hearingRef, ridingRef, onAimRef, onPinchZoomRef, floodPour,
+      frameRef, performGesture, performGestureBanked, layPhaseRef, layPlateRef,
+    }, pageHost(emit));
     /*
       What legitimately rebuilds the GL context, and nothing else.
 
