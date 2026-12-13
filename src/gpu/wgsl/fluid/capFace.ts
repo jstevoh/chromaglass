@@ -67,7 +67,7 @@
 
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL, THREAD_PULL } from './capillary';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
@@ -274,9 +274,28 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   3.84 and capped as before. With 16: classicdish seed 1 holds 18 of 18
   drops, the web 2.36 levels, the ring 97.3%, 13 of 13 lines; substeps
   median 3, largest 15 (the bar 7 and 20). Past FILM_S_MOST (512² at
-  sixty and up, a raised Oil Tension) a film's pull is still a shortcut
-  for the step, not the liquid: PLAN 47p-7c-2w-d-3f-d is the step that
-  takes a film's whole pull at any S (a film's own implicit relaxation).
+  sixty and up, a raised Oil Tension) a film's pull was still a shortcut
+  for the step, not the liquid (PLAN 47p-7c-2w-d-3f-d).
+
+  So a film is spread along its edge only (47p-7c-2w-d-3f-d), and keeps its
+  whole pull at every S. Everything above about the width comes down to
+  this: the spread is the implicit step's answer for waves along an edge
+  (capSpreadFor's k runs along it), and the x-then-y Gaussian also reads
+  across the edge, which on a wide body is the one σκ across its band it
+  should be, and on a film is the film's other edge two or three cells
+  away: its pull, its curvature the other way, read into this one's. So
+  the film's kind (KIND_FILM) carries the angle of its edge's normal, and
+  capSpread walks from each film cell a cell at a time each way along the
+  tangent, turning at every cell to that cell's own (FILM_WALK), as far as
+  the edge is a film's, gathering by the Gaussian of the distance walked
+  at the width the whole pull needs, the body's (A.a.w): along the edge as
+  wide as a body's, across it nothing. No ceiling and no slowing: the pull
+  is σκ whatever the grid and rate, and the step holds its waves because
+  the spread is wide enough along the only direction they run. filmrate
+  (512², sixty then thirty): 4.06 → 9.50 (2.34, the window's end 2.23),
+  none capped; its control, a film laid as a thread at the thread's width,
+  3.86 → 14.84 (3.84, two capped) as it read on #1549's main. substeps
+  median 3, largest 13; filmhold 35 → 33 bodies; pinch 6/6.
 
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
@@ -358,21 +377,62 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
-// The share of its pull a thread keeps (capPull's), the least a film's keeps (the films' account above CAP_REACH).
-const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
-/**
- * The stiffest a water film's pull is laid whole, as capFaces' S (cells³ a step, A.b.z): past it the film keeps
- * FILM_S_MOST / S of its pull, and never less than a thread's share (the films' account above CAP_REACH). 16 holds
- * Classic's whole at 384² and sixty (12.7) and its pace at 512² when the rate halves (filmrate 2.10; 32 read 2.77).
- */
-export const FILM_S_MOST = 16;
-const FILM_SHARE = `clamp(${FILM_S_MOST.toFixed(1)} / max(A.b.z, 1e-20), ${SLOW_SHARE}, 1.0)`;
+/*
+  A water film's kind (the films' account above CAP_REACH, 47p-7c-2w-d-3f-d): KIND_FILM plus the angle, 0 to π, of
+  its edge's normal, so the spread can walk along the edge from any film cell (filmWalk) without reading c̃ again.
+*/
+const KIND_FILM = '2.0';
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
-// Whether c's pull is spread into here's: the same law's (a wide body's, KIND_WIDE, or a thread's and its
-// beads' and a film's, slowed, KIND_SLOW), or anything into a cell with no edge of its own (KIND_NONE).
-fn joins(here: f32, c: f32) -> bool { return onFaces(c) && (abs(c - here) < 0.01 || abs(here - ${KIND_NONE}) < 0.01); }
+fn isFilm(kind: f32) -> bool { return kind >= ${KIND_FILM} - 0.5; }
+// Whether c's pull is spread into here's: the same law's (a wide body's, KIND_WIDE, a thread's and its beads',
+// slowed, KIND_SLOW, or a film's, whole, at any angle), or anything into a cell with no edge of its own (KIND_NONE).
+fn joins(here: f32, c: f32) -> bool {
+  return onFaces(c) && (abs(c - here) < 0.01 || (isFilm(here) && isFilm(c)) || abs(here - ${KIND_NONE}) < 0.01);
+}
+// The film's edge's tangent at a film cell, from the angle its kind carries.
+fn filmTangent(kind: f32) -> vec2f { let a = kind - ${KIND_FILM}; return vec2f(-sin(a), cos(a)); }
+`;
+
+/*
+  A film's spread, along its edge only (filmWalk; the films' account above CAP_REACH, 47p-7c-2w-d-3f-d): from p
+  a cell at a time each way along the tangent, turned at every cell to that cell's own tangent (so the walk
+  bends with a drop's edge), as far as the edge stays a film's, out to 2.5 widths. Each place is read between
+  its four cells, film cells only, by the Gaussian of the distance walked: the edge's waves are what the
+  spread is for (capSpreadFor's k is along the edge), and the film's other edge, two or three cells across,
+  is never read.
+*/
+const FILM_WALK = /* wgsl */ `
+fn filmRead(q: vec2f, n: f32) -> vec3f {
+  let c0 = vec2i(floor(q));
+  let f = q - floor(q);
+  var t = vec3f(0.0);
+  for (var j = 0; j < 4; j++) {
+    let o = vec2i(j & 1, j >> 1);
+    let c = textureLoad(curve, clampP(c0 + o, n), 0);
+    let b = select(1.0 - f, f, vec2<bool>(o.x == 1, o.y == 1));
+    if (isFilm(c.w)) { t += b.x * b.y * c.xyz; }
+  }
+  return t;
+}
+fn filmWalk(p: vec2i, here: vec4f, s: f32, n: f32) -> vec3f {
+  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  var t = here.xyz;
+  for (var side = -1.0; side <= 1.0; side += 2.0) {
+    var q = vec2f(p);
+    var dir = side * filmTangent(here.w);
+    for (var i = 1; i <= reach; i++) {
+      q += dir;
+      let c = textureLoad(curve, clampP(vec2i(round(q)), n), 0);
+      if (!isFilm(c.w)) { break; }
+      t += exp(-0.5 * f32(i * i) / (s * s)) * filmRead(q, n);
+      let tn = filmTangent(c.w);
+      dir = select(-tn, tn, dot(tn, dir) >= 0.0);
+    }
+  }
+  return t;
+}
 `;
 
 // κ between the four cells round q (q in cells, as vec2f(p) is a cell).
@@ -397,7 +457,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
-    A.b = (1 with last step's history, the slowed pull's spread, S).
+    A.b = (1 with last step's history, the slowed pull's spread).
 
     The waist's pull taken back (PLAN 38e-2), here since the pull is: the
     blur reads two drops a film apart as one body with a waist, whose
@@ -463,8 +523,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
-  // A film whose pull capPull left whole (no thread there): whole up to FILM_S_MOST (the films' account above CAP_REACH).
-  k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
+  // A film whose pull capPull left whole (no thread there) keeps it, spread along its edge (the films' account above CAP_REACH).
+  let whole = film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5);
+  let edgeAngle = atan2(g.y, g.x) + select(0.0, 3.14159265, g.y < 0.0);
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -474,7 +535,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
+  let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, whole);
+  textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
@@ -485,10 +547,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${FILM_WALK}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let here = textureLoad(curve, p, 0);
+  // A film's whole spread, along its edge (FILM_WALK), here: capFace takes it as it is.
+  if (isFilm(here.w)) { textureStore(dst, p, vec4f(filmWalk(p, here, max(A.a.w, 0.05), S.n), here.w)); return; }
   let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
   let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
   var t = vec3f(0.0);
@@ -514,8 +579,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
   if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
   let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
-  var t = vec3f(0.0);
+  let reach = select(min(i32(ceil(2.5 * s)), ${CAP_REACH}), -1, isFilm(here.w));
+  // A film's was spread whole along its edge by capSpread.
+  var t = select(vec3f(0.0), here.xyz, isFilm(here.w));
   for (var j = -reach; j <= reach; j++) {
     let c = textureLoad(curve, clampP(p + vec2i(0, j), n), 0);
     if (joins(here.w, c.w)) { t += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz; }
