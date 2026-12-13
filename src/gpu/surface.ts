@@ -51,9 +51,15 @@ export class PlateSurface {
     if (this.buf) this.disposer.release(this.buf);
     const m = causticMeshSide(n);
     // Surface header + 2 layers, then caustic header + 2 wall layers (52-4d); COPY_SRC for npm run surface.
+    // COPY_DST because the plate clears the caustic header at the tail with clearBuffer on a
+    // Physical frame that traces no light (Focus on the liquid, a camera up, or the trace's
+    // pipelines still building; WebGPUPlate.draw). Without it that one clear is a validation
+    // error, and WebGPU drops the whole frame's command buffer, not just the clear: every
+    // Physical frame that traced nothing drew black (PLAN 19ak-53, from #1533; `npm run
+    // lampzero` read cyberpunk, crowd-plate, milk-marble and soapy-mess at a mean level of 0).
     const words = (1 + 2 * n * n) * SURFACE_WORDS + 4 + 2 * m * m;
     this.buf = this.disposer.track(this.device.createBuffer({
-      label: 'plate surface', size: words * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      label: 'plate surface', size: words * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     }));
     this.n = n;
     return this.buf;
