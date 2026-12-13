@@ -581,6 +581,15 @@ What keeps it there is 19ap-1.
   **i** (not code) soapheap's 8-minute timeout on lab14: 12-10's 615c5f5 and 5cefa65 side by side
   in one lab take 1013 s and 1007 s; the same shard's bioluminescence went 10 to 15 min in the
   same runs, so that runner was slow.
+- **19ak-52. The Measured guard refuses real summary lines** (found 2026-12-12 landing
+  #1520 and #1522). `scripts/measured.mjs`'s `looksPrinted` takes the words before the first
+  number as the lead and calls any span with "green" or "passed" in it a verdict unless that
+  lead is in the command's source. `npm run quick`'s own last line, `4 of 4 green in 45 s`,
+  has no lead (it begins with the number) and `npm run pace`'s `all 17 passed` has a one-word
+  lead, so both were refused though the scripts print them word for word, and an Antigravity
+  plan-only PR went red on `Check changes named` for quoting them. Fix: match the whole span
+  against the command's printed templates (a literal with its `${…}` holes as numbers) before
+  the verdict rule, with a self-test line for each. Until then, quote a check's `ok` line. (S)
 - ~~**19ak-53.**~~ shipped (plan run 12-12 10:17 PM; briefed as 19ak-52, renumbered: the Measured
   guard's PR #1526 holds that id). **Physical looks drew black after #1533** (52-4d). lab2's
   `npm run lampzero` went red on 1087773 and efd0c24 (green at 02a202c): "black: cyberpunk,

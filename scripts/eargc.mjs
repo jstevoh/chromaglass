@@ -1091,12 +1091,11 @@ if (!gc) {
       path. "Render" is the render as `npm run render` runs it, the fixed
       clock begun and ticked each frame (`showClock.ts`): there every
       `showNow()` and `showEpochS()` in the clocks and their collaborators
-      returns a number worked out from the frame, and the same code reads
-      about 650 B a frame more than under the page's (1,290 against 610, the
-      ticking of the clock itself 120 of it), which 50c-7d-4b did not touch
-      and which is its own plan item (50c-7d-4e). So the render's bar is
-      between its 1,290 and the 2,553 before 50c-7d-4b, and the two paths
-      without the fixed clock hold the 800 B the item asked for.
+      returns the frame's time, cached once a tick. It was once read as about
+      650 B a frame more than under the page's (1,290 against 610) and given
+      its own bar of 1,600, but that was this harness reading its first mode
+      cold, not the clock (50c-7d-4e): warmed with the others it reads about
+      620, so all three paths hold the 800 B the item asked for.
 
       The bar is 800 B a frame: the measured 487 (render) and 592 (live) of
       the scratch harness, 610 and 640 here, plus what V8's inlining adds
@@ -1110,7 +1109,7 @@ if (!gc) {
       measured): the hit source's features moved, the LFO and the melody walk
       moved, the clocks fired the rig, and the beat clock locked.
     */
-    const TICK_BAR = 800, RENDER_BAR = 1600;
+    const TICK_BAR = 800, RENDER_BAR = 800;
     // `performance.now` is put back by deleting what the window set, so the object is the one it was (not holding a bound copy on itself).
     const realDate = Date.now;
     // `play(engine, from, to)` runs frames from..to of a stream already begun by `begin`.
@@ -1159,8 +1158,17 @@ if (!gc) {
       },
       end: () => {},
     };
-    for (const [name, mode] of [['render', render], ['render branches', renderBranches], ['live', live]]) {
-      for (let k = 0; k < 20; k++) { const e = build2(); mode.begin(); try { mode.play(e, 0, N); } finally { mode.end(); } }
+    const MODES = [['render', render], ['render branches', renderBranches], ['live', live]];
+    /*
+      Every mode is warmed before any is measured (50c-7d-4e). The three share
+      `makeTick` and every collaborator, so twenty passes of one mode alone left
+      whichever was measured first half-compiled: it read about 1,300 B a frame
+      in whatever order the three ran (render 1,291 first, 624 last; live 1,307
+      first, 625 last), and the render's "own fixed clock" bar was set at 1,600
+      over that cold read, not over the clock.
+    */
+    for (const [, mode] of MODES) for (let k = 0; k < 20; k++) { const e = build2(); mode.begin(); try { mode.play(e, 0, N); } finally { mode.end(); } }
+    for (const [name, mode] of MODES) {
       const win = await leastOf3(async () => {
         const e = build2();
         mode.begin();
@@ -1200,7 +1208,7 @@ if (!gc) {
     }
     const tp = (n) => { const x = tickPath[n]; return `${n} ${x.B.toFixed(0)} B a frame, ${x.during} collections, ${x.fires.kick} kick and ${x.fires.beat} beat fires, ${x.kicks} kicks, ${x.hit} hit-source values, ${x.lfo} LFO values, ${x.melody} melody notes, ${x.locked} frames locked; the second half's frames only`; };
     const TICK_BARS = { live: TICK_BAR, 'render branches': TICK_BAR, render: RENDER_BAR };
-    check(`50c-7d-4d: the frame's clocks (makeTick, every collaborator real) make under ${TICK_BAR} B a frame live (1,846 before 50c-7d-4b, about 640 after) and on a render's branches under the page's clock (1,789 before, about 610 after), and under ${RENDER_BAR} B on a render's own fixed clock (2,553 before, about 1,290 after), the sound moving the hit source, the LFO and the melody walk, the beat clock locked and the rig firing from it`,
+    check(`50c-7d-4d: the frame's clocks (makeTick, every collaborator real) make under ${TICK_BAR} B a frame live (1,846 before 50c-7d-4b, about 640 after) and on a render's branches under the page's clock (1,789 before, about 610 after), and under ${RENDER_BAR} B on a render's own fixed clock (2,553 before, about 620 after, read warm: 50c-7d-4e), the sound moving the hit source, the LFO and the melody walk, the beat clock locked and the rig firing from it`,
       Object.keys(TICK_BARS).every((n) => {
         const x = tickPath[n];
         return x.during === 0 && x.B < TICK_BARS[n] && x.B > 0 && x.kicks > 3 && x.fires.kick > 0 && x.fires.beat > 0 && x.hit > 4 && x.lfo > N / 4 && x.melody > 0 && x.locked > (N - FROM) / 2;

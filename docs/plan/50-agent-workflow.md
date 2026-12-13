@@ -76,14 +76,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
     counted against main and the branch, on the component and on the loop's source: the
     loop's counts are unchanged except where the new module's own names add matches.
-    - **50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**
-      The same clocks read 610 B a frame under the page's clock and 1,290 under
-      `beginFixedClock`: with the clock fixed every `showNow()` / `showEpochS()` in `makeTick`
-      and its collaborators returns a double worked out from the frame (`showClock.ts`), which
-      V8 boxes when the call is not inlined, and `tickFixedClock` itself reads 120 B (the
-      timers set walked with `for…of`). Cut it (cache the frame's time as a number written
-      once per `tickFixedClock`, indexed timer walk) and lower the render bar in
-      `scripts/eargc.mjs` (`RENDER_BAR`) to 800. (S)
+    - ~~**50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**~~
+      **Shipped 2026-12-12: the 650 B was the check, not the clock.** `eargc` warmed each of
+      its three modes twenty passes just before measuring it, so whichever ran first was read
+      half-compiled: about 1,300 B a frame in any order (render first 1,291, last 624; live
+      first 1,307, last 625; Node 22, the CI's). Now every mode is warmed before any is read,
+      and the render's bar is the others' 800 (was 1,600): render 618, render branches 612,
+      live 646 B a frame on main's clock. Antigravity's cut in `showClock.ts` (#1518, the
+      frame's time cached in a `Float64Array(2)`, the timers an array walked by index with
+      swap-pop removal) re-carried with it: on Node 22 the clock alone goes 38 → 33 B a frame
+      and `eargc` cannot see it (render 628, within its noise); on Node 25 Antigravity read
+      `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
+      One change in kind: a live pump fires due timers in array order, which swap-pop
+      reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).
   - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
     component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
     frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
