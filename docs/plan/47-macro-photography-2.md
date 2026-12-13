@@ -468,6 +468,28 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       2w-d); **2w-e-3** keep `drawAt` across sessions with `stepAt` (engine/governor.ts `readStepMemo`), so a look tries
       its pixels once per machine and not once per visit; **2w-e-4** Classic's 2x row: 88 refreshes
       missed pinned at 512²@2 with a 10.1 ms step, which is the solver (2w-d), not its drawing (2.6).
+      **2w-e-5** (2026-12-12, from 2w-e's MBP run: Galaxy recording a take at two pixels missed 92.6
+      refreshes a minute, 13.8 at one pixel, 0 in the quiet window) **Built (this PR).** Cause: a take
+      held the gate to every refresh (`holdEveryRefresh`), because `captureStream(60)` keeps every
+      second image of a plate drawn once an image on a 120.5 Hz screen, so the 4.98 ms two-pixel drawing
+      was paid twice a step. Of the two fixes the brief named, the cheaper by the Mac's own measures:
+      the take asks its track for a frame per drawn image (`captureStream(0)` + `requestFrame` from the
+      frame task, lib/takeFrame.ts `TakeFrames`, kept no closer than 0.8 of the take's frame interval),
+      so the gate draws once an image through a take: sixty drawings of 4.98 ms a second (about 300 ms
+      of GPU), against 600 held every refresh and 330 dropped to one pixel, and the film keeps two
+      pixels. Chromium only (the page, Electron, Android); WebKit records as before. `npm run rungs`
+      lines 47p-7c-2w-e-5 (scripts/rungs-take.mjs, each red with the keep rule broken); a 2D take in
+      cloud Chromium kept 181 of 181 and 91 of 91 asked frames, none between; macshell's encoder line
+      holds the asked take to `fps`. Open: **2w-e-5a** the MBP Record-button row at two pixels (Galaxy,
+      jitter's take through the Record button, `--display native`): refreshes missed a minute while
+      it records, against 92.6 before; **2w-e-5b** the asked capture in WebKit (Safari, the iPhone,
+      the native app's take, macshell's take lines), read on a Mac and an iPhone before it is turned
+      on there; **2w-e-5c** `npm run jitter`'s controls record at `captureStream(60)` while the looks
+      now record asked: record the controls as the app does, so the floor is the same capture's (until
+      then `--capture submit` is like for like); **2w-e-5d** the free site's watermarked and portrait
+      takes paint their own canvas only when the plate draws, so a plate that never draws (no WebGPU,
+      as in a cloud box's headless Chromium) writes a take of a few frames where it wrote black ones:
+      say so on the Record panel rather than save a near-empty file.
     - **47p-7c-2u** (`V1`, 2026-12-08, found by 2r's fourth MBP run) Chemical Clock, about three
       minutes in on the new Mac, stepped 768²→512²→384² on capped carries (`carry`, 185 and 194 s;
       its 768² work had risen to 7.0-7.8 ms, lag 13.6), and ended the quiet window at 384². Is the
@@ -505,7 +527,92 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       velocity the liquid does not have (a pinch where the gap is near zero, the air edge, the rim),
       and that one face sets every carry's substeps and the governor's grid. Read `readCarry`'s
       Courant with the face's place (carryCourant could keep its cell) under each look's kick and
-      press, and fix the physics there, not the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      press, and fix the physics there, not the cap. **2w-d-3, first half shipped** (2026-12-12,
+      the PR of the thread "Find the oil face moving too fast to carry"): the GPU keeps the place.
+      carryCourant keys each workgroup's fastest face with its cell and axis (the Courant number
+      on a log scale, half a percent a step), carryPlan reads it back as the step's face (sub[6])
+      and keeps the fastest the solver has carried with the narrower of its gaps over rest, that
+      gap's squeeze rate and the cells round it past the rim or the air edge (sub[7..11]);
+      `readCarry().at`/`.peak`, `carryHeard.peak`, `CarryWatch.where`, the debug status's
+      `carryPeakAt`, and `npm run toprung` prints it. `npm run carryheld` holds it (the step's
+      face is the CPU's fastest, 1.0000 of it; the kernel on made numbers keeps the face, 0.2 of
+      rest, rate -1.5, two cells past the rim, and a slower step leaves the peak). What the cloud
+      found: the app on software WebGPU (`?lockstep=1`, the band in real time) read Classic at 60.8
+      cells a step on 384² (192² run), the face on the rim of a film pinched to the floor (0.14 of
+      rest, 0.41 of the radius) beside a flank still closing; but there the band lands a kick on
+      every step, and the lab's Classic plate kicked every step reads the same (36.8 on 256²,
+      gap 0.133, the floor), while kicked at the band's 122 bpm (every 30 steps) it reads 3.5,
+      and every 12 steps (overlapping kicks) 3.5 too. So the MacBook Pro's 64.5, 153.9 and 20.7
+      are something the cloud does not play at the Mac's pace; Oil & Water and Clock Glass have
+      no Beat Squeeze at all. Open: **2w-d-3b** (`V1`, Mac) run `npm run toprung -- --looks
+      classic,oil-and-water,clock-glass --ways once` on the MBP and read the `fastest face` line:
+      where, what gap, closing or not, rim or air; then fix the phenomenon it names (the
+      suspects left: a bubble arriving whole in one step, the band's velocity pushes, a cover or
+      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3b, first read**
+      (2026-12-13, thread "Find the fast oil face on the MacBook Pro", MBP on 90634a1, 60 s once,
+      window not full screen, every look at 30 draws a second, grid p50 256²): Classic's fastest
+      face 428.2 cells a step on 512² (321 on 384²), the east face of cell 278,238, 0.11 of the
+      radius out, gap 0.99 of rest, squeeze rate +1.68 (opening), 0 of 25 cells past the rim or
+      the air edge, the same face in all 120 samples (one spike, held); Oil & Water 9.9 on 512²
+      and Clock Glass 6.1 on 256², both under the cap this run. So not a pinch, not the rim, not
+      the air edge: a face in open film at rest gap. Since this PR carryPlan also keeps that
+      face's parts (sub[12..18]): the solver's step it came on (a grid move's first steps or a
+      show's), the face as carried and the solve's own (the difference what the step lays on
+      after the solve: slosh, drift, ferro ride), the forces' u* there (with the oil's capillary
+      flux) and the oil's share in its two cells; `npm run carryheld` holds them on made numbers
+      (162/162), toprung prints "its parts:". Second read (60 s, on e726461): no spike, every look
+      under the cap (Classic 13.9 on 384², the solve's; Oil & Water and Clock Glass from the
+      oil's forces, u* -6.9 and 23.2, the solve taking half of Clock Glass's back). Third read
+      (180 s a look, with main merged, MBP on battery at 15%, so Chromium's battery saver at 30
+      draws a second): Classic's spike again, 578.7 cells a step on 512² (434 on 384²), east face
+      of 272,246, 0.07 of the radius out, gap 0.85 closing (-1.90), oil 0.45 | 0.53 either side,
+      solver step 332; the solve's own face 1015.9 from a u* of -14.7, the cell velocities
+      (clamped at VEL_BOUND) taking 437.2 back. No press, pour or bubble lays that much liquid in a
+      step, so the solve itself made it: carryPlan now also keeps the solve's P, the mobility and
+      each cell's four faces round the peak (sub[19..30], carryheld 163/163, toprung "round it:"),
+      to tell a cell that did not conserve from a channel. Fourth read (Classic, 300 s): no big
+      spike; the held 512² peak (18.4) came at solver step 347, after the step rate's 60 → 30
+      drop at 4.9 s (512² cannot have run 347 steps at sixty by then), and the third read's step
+      332 likewise just after its drop at 5.4 s: **the spikes follow the rate halving on 512²**.
+      An ordinary closing face read round it balanced (each cell's four faces sum 0.3). Lab
+      (scratch probe, Classic's dish and kicks, `lastStep` taken at 60 and at 30 a second, the
+      solver's dt, damping, gapSpring and magnetSeconds with it): 256² reads 2.4 cells a step
+      at sixty and 4.4 at thirty, the doubling a longer step should give; 512² reads 3.5 to 7.7
+      at sixty and 9 to 23 at thirty (3 to 4 times), alternating step to step, the peak's u*
+      -37.7 on an oil edge (0.45 | 0.16), the solve -23.4. Not the capillary spread's bound:
+      capSpreadFor's S (MσΔt, cells³ a step) goes 1.35 → 2.7 → 10.8 → 21.6 (256² and 512², 60
+      and 30) and its widest needed spread, 3.0 cells at 21.6, is under CAP_REACH's 6.4. Open:
+      **2w-d-3e** (`V1`, physics) find what in a step at 512² grows past the step's doubling at
+      thirty a second and alternates: the semi-implicit tension's history (K', P' laid at the old
+      step's Δt and spread, capFace's P = P' + G(2K − K' − P') assumes equal steps), the warm
+      start's two pressures from the old Δt, or the drag c = 1/(1 + kΔt); then catch a big spike
+      on the MBP plugged in (its four reads ran on battery under 20%, Chromium's battery saver at
+      30 draws a second) with `round it:` to say whether the solve conserved there. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
+      glass kicks summed their depths (lib/glassPress.ts, held only by the floor), so a second
+      kick closed a film the first had thinned as easily as an open one. A push on a squeeze
+      film raises 1/h² by its impulse (Stefan, F = 3πμR⁴(−dh/dt)/2h³), so kicks now meet there,
+      1/h² = 1/rest² + Σ(1/h_k² − 1/rest²) (`filmPress`, `filmDepth`); a lone kick lays bit for
+      bit what it did. `npm run glassfilm` (new, 5 FAIL before): the glass matches the squeeze
+      film integrated by RK4 within 3e-10, together or one after the other (two kicks of 0.012
+      leave 0.0159, the old sum 0.024); Classic's own kick every step for 2 s thins the film to
+      0.249 of rest, where the sum sat on the floor (0.133). The lab (classichand's hand kicked
+      every step, 2 s at 256², oil on): middle third's gap 0.00406 → 0.0121, the carry's peak
+      Courant 24.6 at the floor (gap 0.133) → 5.0 at 0.81 of rest, off the pinch. `npm run
+      glassfast`'s reference takes the same rule (still bit for bit, 0.50 of its cost). Found on
+      the way: **2w-d-3d** (`V1`, physics) **SHIPPED**: in that lab run the oil's total (classichand's
+      `mix` sum) grew +102% in 2 s before and +64% after. Both: the sum read area (mix.r is the
+      oil's share of the column, carried as a volume since 38w-37, so a press that thins each body
+      to 0.4 of rest spreads it +66% wider, as a drop squeezed between glasses does, while Σ c·h
+      held to the cell), and the oil's volume then fell 0.42% in 1 s and 1.04% in 2, all of it on
+      the steps where the share reached 1.25: the press drives oil over the open rim, it packs in
+      the trough's first ring past it to c ≈ 4 for a few steps, and mixUpdate's runaway guard cut
+      an open dish at 1.25 (the sealed bottle's was widened to ±8 for this in 27f-9q). Both now ±8;
+      classichand's total is read as a volume (the same number at rest). `npm run oilkept` (new,
+      open shard): volume −0.415% → −0.003% in 1 s kicked every step, the packing past 1.25 seen,
+      the area +67%. **2w-d-3e** (`V1`, physics) why the volume carry packs a trough column past
+      full at all: a full column takes no more oil, so the water's flux there and the gap's change
+      disagree (the press's solve not met cell for cell at the rim, or the trough's squeeze); find
+      which and make the carry meet it, then the guard is only a guard again. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:

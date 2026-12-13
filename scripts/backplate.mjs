@@ -299,7 +299,12 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
   // is `layPlate`: it must leave a back plate with its own look, its angle
   // and its spin as they were. Only a device lost with nothing carried
   // across lays it again, from its own look.
-  const lay = lv.slice(lv.indexOf('const layPlate = (presetId: string, layBack = false'), lv.indexOf('const layPlateRef = useRef(layPlate);'));
+  // Since PLAN 50d-5d the lays are src/engine/lay.ts, where `layPhase` follows `layPlate` (the ref, now a box, comes
+  // after both): the slice ends at the next declaration, and both markers must be found in order, or the slice is
+  // not layPlate's code and its patterns would match anywhere in the loop.
+  const layAt = lv.indexOf('const layPlate = (presetId: string, layBack = false'), layEnd = lv.indexOf('const layPhase = (presetId', layAt);
+  if (layAt < 0 || layEnd <= layAt) throw new Error(`backplate: layPlate's markers not found in order (${layAt}, ${layEnd})`);
+  const lay = lv.slice(layAt, layEnd);
   check('a cut on the front leaves a back plate with its own look as it was; a lost device lays it again from its look',
     /const keepBack = !!backDyesRef\.current && !layBack;\s*const laid = keepBack \? fluidsRef\.current\.slice\(0, 1\) : fluidsRef\.current;\s*for \(const fluid of laid\) fluid\.clearAll\(\);/.test(lay)
     && /rotationAnglesRef\.current\.map\(\(a, i\) => \(i < laid\.length/.test(lay) && /spinVelRef\.current\.map\(\(v, i\) => \(i < laid\.length/.test(lay)
@@ -318,8 +323,11 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
   const at = loop.indexOf('const resetStamps = () => {');
   const reset = at >= 0 ? loop.slice(at, at + 2000) : '';
   check('a render lets the back look go as it begins and ends, and tells App; a back Go during one is refused',
-    /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*onBackLookClearedRef\.current\?\.\(\);/.test(reset)
-    && /if \(stageRef\.current\) \{ onBackLookClearedRef\.current\?\.\(\); return; \}/.test(lv) && /onBackLookCleared=\{backLookCleared\}/.test(app));
+    /backLookRef\.current\.clear\(\);\s*backDyesRef\.current = null;\s*backHandoffRef\.current = null;\s*emit\(\{ type: 'event', at: performance\.now\(\), event: \{ event: 'backLookCleared' \} \}\);/.test(reset)
+    && /if \(stageRef\.current\) \{ emit\(\{ type: 'event', at: performance\.now\(\), event: \{ event: 'backLookCleared' \} \}\); return; \}/.test(lv)
+    // The engine says it as an event since 50d-5b; the page's host turns it back into App's callback.
+    && /case 'backLookCleared': c\.onBackLookCleared\?\.\(\); return;/.test(src('src/components/plateInbox.ts'))
+    && /onBackLookCleared=\{backLookCleared\}/.test(app));
 }
 check('each dish turns and drags at its own plate\'s settings',
   /const asked = Math\.max\(0, patch\.layer\(l\)\.rotationSpeed/.test(lv) && /\(1 \+ \(patch\.layer\(l\)\.platePressure \?\? 0\) \* 0\.8\)/.test(lv));

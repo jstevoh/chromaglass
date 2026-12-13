@@ -10,6 +10,7 @@
  */
 
 import type { GpuPassTime } from './gpuPasses';
+import type { CarryPlace } from './carryWatch';
 import { isPhoneApp } from './appLink';
 import { canUseProFeature } from './tierGates';
 
@@ -532,4 +533,6 @@ export interface EngineStatus {
   /** The carries' fading peak (grids a second) and capped steps heard, on the debug page only (`QualityGovernor.carries`, PLAN 47p-7c-2w-d): what `npm run toprung` reads beside the moves. */
   carryPeak?: number;
   carryCapped?: number;
+  /** The fastest face carried since the page opened and what lay there (`CarryWatch.where`, PLAN 47p-7c-2w-d-3). */
+  carryPeakAt?: CarryPlace | null;
 }

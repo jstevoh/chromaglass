@@ -41,6 +41,7 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { frameLoopSource } from './frameloop-source.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -87,7 +88,8 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   if (!/takeLogoReveal\(\)/.test(step) || !/queueLogoReveal\(inkTitleRef\.current\.reveal \?\?= newLogoRevealRun\(\), markRef\.current/.test(step)) bad.push('the frame loop does not take the ask and queue the loaded logo');
   if (!/kick: kickNow && simStep === 0/.test(step)) bad.push('the frame loop does not hand the kick to the reveal');
   if (!/if \(run\.reveal\) stepLogoReveal\(/.test(src('src/lib/inkTitleRun.ts'))) bad.push('stepInkTitle does not step the reveal');
-  if (!/inkTitleRef, markRef,/.test(src('src/components/LiquidVisualizer.tsx'))) bad.push('the visualizer does not give the frame its mark');
+  // The steps' make moved with the effect's body into the engine's mount (src/engine/mount.ts, PLAN 50d-5c): read the loop wherever it lives.
+  if (!/inkTitleRef, markRef,/.test(frameLoopSource())) bad.push('the visualizer does not give the frame its mark');
   if (!/onClick=\{\(\) => askLogoReveal\(\)\}/.test(src('src/components/settings/StageSections.tsx'))) bad.push('no desk Reveal logo');
   if (!/onUpdate\(\{ logoRevealBeats: v \}\)/.test(src('src/components/settings/StageSections.tsx'))) bad.push('no desk Logo hold');
   if (!/onSetting\(\{ logoRevealBeats: x \}\)/.test(src('src/components/phone/PhoneInkTitle.tsx'))) bad.push('no phone Logo hold');

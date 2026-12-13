@@ -328,6 +328,31 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
   shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
   fringe reads 30 to 40% of Cauchy's; on the lamp's white ground 98%.
+  - **52-4b audit (2026-12-12 on `origin/main` `59fbe1bc`, no source or check code changed —
+    blocked at 40m Mac deploy-queue cap before baseline/branch GPU checks could run):**
+    1. *Current state on `origin/main` (`59fbe1bc`):* `src/gpu/wgsl/plate/layer1.ts:17,23`
+       calls `backRay(fuv1)` and `backFluid(fuv1, ...)` (`src/gpu/wgsl/plateSurface.ts:390-428`),
+       which decodes `layer1` per band (`fuv1 + surfRay.xy * k[i]` when `spread >= 0.1 * px`),
+       while `layer1.ts` still evaluates `granulation` (`:46`), `near1 = bicubicSigned(derived1, fuv1)`
+       (`:54`), `surfaceNormal(1, fuv1, normal1)` (`:63`), `wallLight1(fuv1)` (`:69` ->
+       `defocusShadow(derived1, uv)` in `src/gpu/wgsl/caustic.ts:504-508`), `boundaryContrast`
+       `edge1` (`:73-76`), `meniscus` (`:88`), and `backRingLight(near1, normal1)` (`:149`,
+       `src/gpu/wgsl/plateDarkField.ts:149-152`) only at the green ray `fuv1`; `useBlur`
+       (`:38-41`) shapes `max(a)` rather than each band's coverage, and `reliefOf(fluid1.rgb,
+       tint1, alpha1)` (`:143`) collapses any per-band edge/shadowgraph ratio to one scalar on
+       `lampGround`.
+    2. *Check constraints & coverage:* `scripts/surface.mjs:172,282-307` (`(f)`) tests dispersion
+       only with `lampGround: 1`, `projectorFocus: 0.5`, and `darkField: 0` (no check covers the
+       black-ground fringe, per-band `wallLight1`, or per-band `backRingLight`; check owed to
+       Claude Code). Any `layer1.ts` refactor must also keep `scripts/backfoam.mjs:102`'s
+       exact `backRingLight(near1, normal1) * filt1` block and `scripts/lampcontrol.mjs:102-106`'s
+       `U.lampGround` structure intact.
+    3. *40-minute Mac deploy-queue cap:* `npm run surface` under `maclock` waited 2,415.4 s
+       (~40.25 min) behind consecutive deploy shards on `owner-mac` (`49029470811` `show`,
+       `49032504974` `fifth`, `49034747282` `open`) and was stopped at the 40-minute mark
+       (`feed-COMMON.txt`). Because `CLAUDE.md` requires running the lab/harness locally before
+       pushing any change the plate draws (`shards.pr` runs only `logic`/`sound`/`sound2`), no
+       untested WGSL change was pushed.
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
@@ -335,9 +360,76 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
   display's ninth storage buffer where the device gives one).
+  - **52-4d draft (2026-12-12, branch `antigravity/feed-52-4d-the-wall-light`):**
+    1. *Implemented (awaiting GPU verification):* added `causticRaysSurface` in
+       `src/gpu/wgsl/caustic.ts` (traces upward condenser rays by Snell through `surfBuf`'s
+       `oil`, `liquid`, `ior` plus water eikonal `water * grad(ior)`, `under` and `topN`
+       normals into `rays`, with `CAUSTIC_PLATE_WGSL` `tracedLight` reading word `4 + 8*n^2`
+       behind `SURFACE_TAG` and `causticBlurY` writing at `P.hdr`), sized `PlateSurface`'s
+       buffer (`src/gpu/surface.ts`) to hold both surface and wall-light tail via
+       `causticMeshSide(n)`, and updated `PlateCaustics.trace` (`src/gpu/caustic.ts`) and
+       `WebGPUPlate.draw` (`src/gpu/plate.ts`) so Physical traces through the surface into the
+       tail of `surfaceBuf` (clearing the tail header on `dz == 0` / fallback and tracking
+       `faraday?.eta` + `surfaceBuf` identity in `kept`).
+    2. *40-minute Mac deploy-queue cap:* `npm run wgsl && npm run caustics && npm run surface && node scratch/measure-52-4d.mjs`
+       waited 2,400 s behind consecutive deploy runs on `owner-mac` (`49034747282` `open`,
+       `49037180211` `tools`, `49037795096` `plate`/`tools`) and was stopped at the 40-minute
+       cap (`feed-COMMON.txt`). Next run on an idle `owner-mac` must run `npm run wgsl`,
+       `npm run caustics`, `npm run surface`, `npm run framereads`, and `npm run hdr`, plus
+       verify Physical oil/water/GRIN focal lengths and `noTrace` fallback.
+    3. *Check owed (Claude Code):* `scripts/caustics.mjs` tests `PlateCaustics` on `r32float`
+       paths and `lab.render` at `lightModel: 0`; a check proving Physical (`lightModel: 1`)
+       traces wall light through `PlateSurface` into `surfaceBuf`'s tail (`4 + 8*n^2`) for
+       curved top glass (`Rc / (nW - 1)`), oil underside (`Rc / 0.137`), and display fallback
+       (`noTrace`) is owed.
 - **52-4e. The Faraday lens law from the surface.** `faradayLight` (plateFaraday.ts) reads eta's
   Hessian itself; under Physical the surface already carries eta, so its gather and tilt could
   come from the surface's curvature and slope and the shaken dish refract its back plate too.
+  - **52-4e audit (2026-12-12 on `origin/main` `2cb9ce1c`, no source or check code changed —
+    blocked at 40m Mac deploy-queue cap before baseline/branch GPU checks could run):**
+    1. *Current state on `origin/main` (`2cb9ce1c`):* `SURFACE_KERNEL`
+       (`src/gpu/wgsl/plateSurface.ts:174`) already adds `etaAt(uv)` (`fields[0].faraday?.eta`,
+       `src/gpu/plate.ts:907`) to Layer 0's `heightAt(c)` and computes `(sx, sy)` and mean
+       curvature `kappa = -∇·(∇h / √(1 + |∇h|²))` in `1/m`, so `surfaceRays(fuvSurf)` →
+       `backRay(fuv1)` → `backFluid(...)` (`src/gpu/wgsl/plate/layer0.ts:89`, `layer1.ts:17,23`)
+       already refracts the back plate through `eta` under `surfOn()`. However, `SurfHere`
+       (`src/gpu/wgsl/plateSurface.ts:299,311-327`) interpolates `s[6]` (`kappa`) without
+       exposing it on the returned struct, and `faradayLight(fuv)`
+       (`src/gpu/wgsl/plateFaraday.ts:77-98`) always reads `faradayH` (`@binding(25)`) via
+       `faradayDerivs` regardless of `surfOn()`. In addition, when the solver/surface grid
+       `A.n` differs from `FARADAY_N` (256, e.g. `A.n = 768` on M4), `etaAt(uv)`
+       (`plateSurface.ts:143-155`) uses bilinear interpolation, whose discrete Laplacian vanishes
+       inside 256-cells and spikes 3× on cell edges (measured in Node on a 30-wave cosine
+       lattice: `N=256` bilinear `4.4%` RMS/max error vs `N=768` bilinear `95.2%` RMS / `186.6%`
+       max error; `N=768` Catmull-Rom `13.0%` RMS / `16.2%` max error with `N=256` unchanged at
+       `4.4%`).
+    2. *Next implementation step (once `owner-mac` is idle from deploys):* run baseline
+       `npm run wgsl`, `npm run surface`, and `npm run faraday -- --part=draw` on `main`, then
+       expose `kappa: f32` on `SurfHere` and use Catmull-Rom in `etaAt(uv)` when fractional
+       offset `f != (0, 0)` (`src/gpu/wgsl/plateSurface.ts`), and in `faradayLight(fuv)`
+       (`src/gpu/wgsl/plateFaraday.ts`) keep `if (n < 4) { return 1.0; }` and under `surfOn()`
+       read `s = surfaceHere(0, fuv)` to compute `lens = FARADAY_DEPTH * (1.0 - 1.0 / s.top.ior)
+       * max(U.faraday, 1.0)`, `gather = clamp(1.0 - lens * s.kappa, 0.0, 4.0)`, `slope =
+       length(s.top.normal.xy) / max(s.top.normal.z, 1e-4)`, `tilt = (s.top.ior - 1.0) * slope`,
+       and `kept = 1.0 - smoothstep(0.6 * DROP_NA, DROP_NA, tilt)` (keeping `faradayOver` in
+       `coversOver` before `twoProjectors` and keeping `faradayDerivs` for Classic / camera /
+       held-surface fallback), then verify with `npm run wgsl`, `npm run surface`,
+       `npm run faraday -- --part=draw`, `npm run leandisplay`, and `npm run hdr` plus a
+       Physical + Faraday 1-layer and 2-layer measurement script under `scratch/`.
+    3. *Check owed (Claude Code):* `scripts/faraday.mjs` `--part=draw` runs at `lightModel: 0`
+       and `scripts/surface.mjs` runs at `faradayHz: 0`; a check proving Physical (`lightModel: 1`)
+       `faradayLight` reads `surfaceHere` (`s.kappa` and `s.top.normal`/`ior`), conserves mean
+       brightness at Strength 1 and 4, holds smooth curvature when `A.n != FARADAY_N` (e.g. 512),
+       and refracts a back-plate disc (`layerCount: 2, backDepth: 1`) through the shaken dish
+       (`eta`) is owed.
+    4. *40-minute Mac deploy-queue cap:* `node ~/cg-scratch/bin/maclock.mjs run --label
+       "52-4e-base" -- bash -c "npm run wgsl && npm run surface && npm run faraday -- --part=draw
+       && node scratch/measure-52-4e.mjs"` on `origin/main` `71d7ad3a` waited `2420.5 s`
+       (~40.3 min) behind consecutive `deploy.yml` runs on `owner-mac` (`49037795096`,
+       `49041166259`, `49043258239`, `49043852384`) and was stopped at the 40-minute cap
+       (`feed-COMMON.txt`). Because `CLAUDE.md` requires running the lab/harness locally before
+       pushing any change the plate draws (`shards.pr` runs only `logic`/`sound`/`sound2`), no
+       uncompiled/unmeasured WGSL edits were pushed.
 - **52-5. Lights as objects, reflection everywhere**: the projector's lamp and condenser; for
   macro a ring light, a softbox and a small HDR room; Fresnel reflection on every surface,
   retiring the fixed-corner glint, the two-colour room and the box highlight. After 52-2.
@@ -345,6 +437,62 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   film by default; Lamp Ground's paint retired. After 52-2.
 - **52-8. Caustics wherever they would be seen**, at the lamp's real throw, a finer mesh on
   the strongest tier. After 52-2.
+  - **52-8 audit (2026-12-13 on `origin/main` `de6266c1`, no source or check code changed —
+    blocked on owner decisions, real-GPU judging, cross-domain exports, and Claude Code check
+    ownership):**
+    1. *Owner decisions & real-GPU eyes (`docs/judging.md`, `31s-4`, `51b-2`, `53-speed-then-visuals-2.md`
+       step 24):*
+       - *Shipped presets:* `DEFAULT_SETTINGS.projectorFocus` is `0.5` (`src/types.ts:1436`),
+         no preset in `src/presets*.ts` overrides it, and `causticDz` returns `0` when
+         `|dz| <= 0.001` (`src/gpu/caustic.ts:75-79`, `src/gpu/wgsl/caustic.ts:619`). Turning
+         caustics on across looks moves brightness, contrast, and rim weight (`31s-4`) and
+         needs owner decisions and real-GPU eyes on which looks enable them and whether only
+         under Physical (`lightModel > 0`) or both.
+       - *Where caustics are currently skipped or clamped:* `phaseChem.ts:317` and
+         `layer1.ts:67` gate `wallLight0`/`wallLight1` on `!isCamera`, and `causticDz`
+         returns `0` when `ask.camera` (`photo > 0.5 || macroOn > 0.001`); closeup instead
+         uses `camShadow(camLap(...), U.macroRelief)` (`src/gpu/wgsl/plate/detail.ts:441`,
+         `src/gpu/wgsl/plateTransmit.ts:135-158`, `CAMERA_DISC = 2.0`, `CAMERA_DEFOCUS = 0.75`)
+         on dye `.w` only while `surfOn()` is also off for `isCamera` (`52-4c`,
+         `plateSurface.ts:290`). On Layer 1 (`src/gpu/wgsl/plate/layer1.ts:66-70, 142-155`),
+         `wallLight1(fuv1)` runs only inside `if (sharp1 && fluid1.a > 0.03)` before
+         `reliefOf(fluid1.rgb, tint1, alpha1)` (`src/gpu/wgsl/plate/shared.ts:260-263`,
+         clamped `[0.0, 2.0]` and faded by `smoothstep(0.02, 0.2, aDecoded)`), so clear
+         oil/pours (`fluid1.a <= 0.03`) and Projector B (`wallB`) omit Layer 1 caustics;
+         `causticDz` (`src/gpu/plate.ts:923-947`) also reads only `projectorFocus` rather than
+         per-projector `projFocusA`/`projFocusB` (`51b-2`, `31s-2c`, `src/lib/projectorFocus.ts:48-53`,
+         `src/lib/backDepth.ts:72`).
+       - *Lamp's real throw:* `PROJECTOR_DEFOCUS_METRES = 0.183` (`src/gpu/wgsl/caustic.ts:63`)
+         places `projectorFocus` ends at `±0.75 * 0.183 = ±137.25 mm` (`±274.5 mm` with
+         `boundaryContrast = 1`), whereas `src/lib/projectorFocus.ts:66` uses `RACK_M = 0.075` m
+         (`75 mm`, `MELT_M = 0.32` m) for `projFocusA`/`B`. Choosing the throw (e.g. `0.183`
+         vs `0.061`–`0.10` m, and how `projFocusA`/`B` couple into `causticDz` without
+         binding `defocusShadow`'s `[0.2, 2.5]` clamp, `51b-2`) requires an owner decision,
+         real-GPU judging, and Stage F step 24's Mitsuba reference comparison.
+       - *Finer mesh on the strongest tier:* `MESH_MOST = 512` and
+         `causticMeshSide(n) = Math.max(32, Math.min(MESH_MOST, Math.round(n / 2)))`
+         (`src/gpu/caustic.ts:30, 70-72`, shared by `PlateSurface.size(n)` in
+         `src/gpu/surface.ts:52-58`) trace `256²`, `384²`, and `512²` at grids `512`, `768`,
+         and `1024` regardless of GPU tier. Meanwhile `classifyAdapter` (`src/gpu/device.ts:53`)
+         classifies both M4 Air and M5 Max (`/^apple\b/`) as `'strong'`, while `31s-2d`
+         (`docs/plan/31-optics-and-wall.md:236`) already recorded M4 Air dropping from `52` to
+         `45 fps` at `Focus 0.8` (`m = 512`); deciding what defines "the strongest tier" (e.g.
+         tier 4 / M5 Max / `n >= 768` vs `'strong'`) and the mesh resolution (`m = n` vs `n/2`,
+         ~`40.0 MiB` `surfaceBuf` at `n = m = 1024`) requires real-GPU timing and owner call.
+    2. *Cross-domain exports:* passing GPU tier/class into `WebGPUPlate` (`src/gpu/plate.ts`,
+       constructed in `src/engine/start.ts:367` and `scripts/lab-*.ts`), coupling
+       `projFocusA`/`projFocusB` (`src/lib/projectorFocus.ts`, `src/lib/backDepth.ts`,
+       `src/lib/settingGate.ts:107-114`) with `PlateCaustics` (`src/gpu/caustic.ts`,
+       `31s-2c`), and unifying closeup caustics (`src/gpu/wgsl/plate/detail.ts`,
+       `plateTransmit.ts`, `52-4c`) cross `src/engine/`, `src/lib/`, and `src/gpu/`.
+    3. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check
+       for `52-8` exists on `origin/main`. `scripts/caustics.mjs:67, 72, 94` hardcodes
+       `DEFOCUS = 0.183`, `SIZE = 512`, and `if (r.m !== SIZE / 2)` (throwing on `m !== 256`
+       even on `owner-mac` `'strong'`); `scripts/nolight.mjs:283-296, 346, 581` pins
+       `NEAR = 0.56` and `camLap`; `scripts/camrelief.mjs` pins `camLap`;
+       `scripts/checkguard.mjs` watches `PROJECTOR_DEFOCUS_METRES` and `MESH_MOST`; and
+       `scripts/lampcontrol.mjs:103` / `scripts/backfoam.mjs:102` regex-pin `layer1.ts`'s
+       `U.lampGround` and `backRingLight` blocks.
 - **52-9. A physical lens**: thin-lens depth of field from real depth with iris-shaped bokeh
   in HDR (47d), lateral and axial colour fringe from the glass, glare from the aperture's
   point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.
@@ -526,6 +674,34 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   far and meets a bubble at a crease. The real surface climbs the bubble over a capillary
   length (2.7 mm), finer than the solver's grid: a finer mesh near each bubble, from the
   Young–Laplace profile, not from the grid.
+  - **52-13f audit (2026-12-13 on `origin/main` `a2e3d1e3`, no source or check code changed —
+    blocked on `mac/` freeze, owner/architectural decisions, real-GPU judging, and Claude Code
+    check ownership):**
+    1. *Current state on `origin/main` (`a2e3d1e3`):* `mac/Sources/ChromaGlassRay/RayRenderer.swift`
+       (`:60-66, 172-210, 255-318`) builds only a uniform `G × G` surface triangle mesh (`grid: 256`
+       in `still`/`low`, `512` in `high`/`max`/`reference`, refitted in `load` via `rayMesh` in
+       `mac/Sources/ChromaGlassRay/Resources/trace.msl:46-55`). `RayFields.scene`
+       (`mac/Sources/ChromaGlassRay/RayFields.swift:199`) passes `heights` when present or flat
+       `[depth]` (`side: 1`), and `scripts/rayscene.mjs:56-57, 131` passes `flat: DEPTH`. In
+       `trace.msl:121, 131-140`, `rayTrace` skips triangle intersections when `inside >= 0` and
+       sets a sphere's waterline `z0` and film thickness `span` by sampling `h0` at `p.xy / plate + 0.5`.
+    2. *`mac/` frozen / out of scope (`THE SHOW`):* implementing a finer Young–Laplace meniscus
+       mesh near each bubble belongs in `mac/Sources/ChromaGlassRay/` (`RayRenderer.swift`,
+       `Resources/trace.msl`, `RayFields.swift`), while `mac/` and `desktop/` may not be touched
+       in this feed (`THE SHOW` rule).
+    3. *Owner decisions & real-GPU eyes (`docs/judging.md`):* requires deciding (a) geometry
+       representation (per-bubble refined annular/local triangle mesh vs. adaptive/analytic surface,
+       cap on meniscus count vs. `RayRenderer.maxSpheres = 16384`, and how overlapping menisci in
+       rafts/foam `52-13g` combine without mesh self-intersection or fighting `inside >= 0`);
+       (b) contact-angle and waterline coupling with `bubbleCentreZ(r, depth)` (`src/lib/rays.ts:91-94`,
+       `CAPILLARY_METRES = 0.0027`) and `trace.msl:131-140`'s `z0` / `outside` / `film` span;
+       (c) acceleration structure (`meshAS` / `ballDesc` / `pairDesc` / `scratch`) and frame-time
+       budget across `RayTier.all`; plus real-GPU eyes (`docs/judging.md`) and `npm run raytrace -- --bench`
+       on Metal (also paused behind active `deploy.yml` runs on `owner-mac`).
+    4. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check for
+       `52-13f` exists on `origin/main` (`scripts/raytrace.mjs` tests only flat water and a
+       submerged sphere at `CZ = 0.0015, R = 0.001, DEPTH = 0.003` with `beside` asserted within
+       `4e-3` of `flatWant[1]`, plus `fieldsBody`).
 - **52-13g. Foam cells as clipped spheres.** Bubbles pressed together are not spheres: each
   cell is its sphere cut by the planes it shares with its neighbours, with a film on each
   plane and a Plateau border of liquid where three meet (the double lines of the owner's

@@ -374,11 +374,13 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     const carryNow: CarryReading = { speed: 0, capped: 0, clamped: 0, cap: CARRY_COURANT * CARRY_SUBSTEPS, capGrid: CARRY_GRID };
     const carryOf = (fluids: readonly FluidSimulation[]): CarryReading | null => {
       let any = false;
-      carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0;
+      carryNow.speed = 0; carryNow.capped = 0; carryNow.clamped = 0; carryNow.where = null;
       for (const f of fluids) {
         if (!(f.gpu instanceof WebGPUFluid) || !f.gpu.thinGapLive) continue;
-        const h = f.gpu.carryHeard;
+        const h = f.gpu.carryHeard, n = f.gpu.N;
         any = true;
+        // The fastest face yet and where, by the share of the plate it crossed (PLAN 47p-7c-2w-d-3).
+        if (h.peak && (!carryNow.where || h.peak.courant / n > carryNow.where.courant / carryNow.where.grid)) carryNow.where = { ...h.peak, grid: n };
         carryNow.speed = Math.max(carryNow.speed, h.speed);
         carryNow.capped += h.capped;
         carryNow.clamped += h.clamped;

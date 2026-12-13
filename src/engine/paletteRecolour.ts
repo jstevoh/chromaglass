@@ -1,8 +1,9 @@
 import type { LookPhase } from '../sim/frameTypes';
 
 /*
-  A look handing over to the next (a pressed Go or Back): LiquidVisualizer's
-  handoffRef.
+  A look handing over to the next (a pressed Go or Back): the engine state's
+  handoffRef. Here since PLAN 50d-5d (it was components/'s), so the box that
+  holds one could join the engine's state, which may not import components/.
 
   `adoptPreset` changes the palette at once but leaves the plate alone, and
   at the default evaporation the old dye's half-life is minutes — so after

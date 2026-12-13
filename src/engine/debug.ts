@@ -44,6 +44,8 @@
  * calls it, so nothing here is on the frame's path.
  */
 import type { Box } from './types';
+import type { Emit } from './inbox';
+import type { StatusMsg } from './messages';
 import type { FaultState } from './faults';
 import type { FingerHand, CameraPinch } from './pointer';
 import type { FluidSimulation } from '../sim/fluidSimulation';
@@ -85,7 +87,8 @@ export interface DebugRefs {
   isDraftRef: Box<boolean>;
   engineStatusRef: Box<EngineStatus | null>;
   engineStatusAtRef: Box<number>;
-  onEngineStatusRef: Box<((status: EngineStatus) => void) | undefined>;
+  /** The engine's voice back to its host: the status goes out as a `status` message (50d-5b). */
+  emit: Emit;
   governorRef: Box<QualityGovernor | null>;
   gridCapRef: Box<number>;
   glLostRef: Box<boolean>;
@@ -176,7 +179,7 @@ export interface DebugLets {
 export function attachDebug(refs: DebugRefs, lets: DebugLets) {
   const {
     faults,
-    isDraftRef, engineStatusRef, engineStatusAtRef, onEngineStatusRef, governorRef, gridCapRef, glLostRef,
+    isDraftRef, engineStatusRef, engineStatusAtRef, emit, governorRef, gridCapRef, glLostRef,
     activeLayerRef, activeToolRef, wallPointRef, framesDrawnRef, clearTriggerRef, handedRef, lastTimeRef,
     beatClockRef, audioDataRef, hearingRef, ridingRef, simMsRef, stepsPerSecRef, catchUpRef, fluidsRef,
     stepFramesRef, lateStepFramesRef, externalTiltRef, blowStepsRef, bubblesRef, bubbleDebugRef, phraseRef,
@@ -426,7 +429,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
         };
         engineStatusRef.current = next;
         engineStatusAtRef.current = performance.now() * 0.001;
-        onEngineStatusRef.current?.(next);
+        emit({ type: 'status', status: next });
       },
       errorStorm: (n: number) => { faults.stormFrames = Math.max(0, n | 0); },
       gridCap: () => gridCapRef.current,
@@ -473,7 +476,8 @@ export interface StatusRefs {
   gpuSupportedRef: Box<boolean | null>;
   engineStatusRef: Box<EngineStatus | null>;
   engineStatusAtRef: Box<number>;
-  onEngineStatusRef: Box<((status: EngineStatus) => void) | undefined>;
+  /** The engine's voice back to its host: the status goes out as a `status` message (50d-5b). */
+  emit: Emit;
   simMsRef: Box<number>;
   stepsPerSecRef: Box<number>;
   tier: EngineStatus['tier'];
@@ -487,10 +491,11 @@ export interface StatusRefs {
 export function makeStatusPublisher(refs: StatusRefs) {
   const {
     faults, fluidsRef, governorRef, dprRef, stageRef, gpuSupportedRef,
-    engineStatusRef, engineStatusAtRef, onEngineStatusRef, simMsRef, stepsPerSecRef, tier, getRenderer,
+    engineStatusRef, engineStatusAtRef, emit, simMsRef, stepsPerSecRef, tier, getRenderer,
   } = refs;
   let lastHasGpu = false, lastGrid = -1, lastDpr = -1, lastPostLevel = -1, lastStageOn = false, lastGpuUnavailable = false;
   let lastLabel = '';
+  const statusMsg: StatusMsg = { type: 'status', status: null as unknown as EngineStatus };
   return (wantRes: number, governed: boolean, stepRate: number, now: number): void => {
     const governor = governorRef.current;
     if (!governor) return;
@@ -533,10 +538,12 @@ export function makeStatusPublisher(refs: StatusRefs) {
         // What is not the solver (platform.ts says how).
         otherMs: Math.max(0, governor.frameMs - simMsRef.current * stepsPerSecRef.current * (governor.frameMs / 1000)),
       };
-      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; status.carryPeak = governor.carries.peak; status.carryCapped = governor.carries.capped; }
+      if (DEBUG_PAGE) { status.gpuPasses = renderer?.gpuPasses?.(stepsPerSecRef.current, governor.frameMs); status.moves = governor.trail; status.workMs = governor.workMs; status.carryPeak = governor.carries.peak; status.carryCapped = governor.carries.capped; status.carryPeakAt = governor.carries.where; }
       engineStatusRef.current = status;
       engineStatusAtRef.current = now;
-      onEngineStatusRef.current?.(status);
+      // One message kept and refilled: ten a second, read by the host at once (a worker's post clones it).
+      statusMsg.status = status;
+      emit(statusMsg);
     }
   };
 }

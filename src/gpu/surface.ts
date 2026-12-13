@@ -3,14 +3,16 @@
  * (PLAN 52-4; the shader and the reasons are wgsl/plateSurface.ts).
  *
  * One compute pass a layer after the derive pass (whose path it reads for
- * the column's index), into one buffer that holds both layers cell after
- * cell behind a one-cell header, which the display reads at binding 27 in
- * the traced light's place (Physical does not trace it). Classic encodes nothing and
- * returns null, so the display binds its 16-byte stand-in and draws today's
- * picture to the byte.
+ * the column's index), into one buffer that holds:
+ *   [0 .. 4 + 8*n^2 - 1]  the surface header and both layers (4 u32 a cell)
+ *   [4 + 8*n^2 .. end]    the caustic trace's light under Physical (PLAN 52-4d)
+ *
+ * Classic encodes nothing and returns null, so the display binds its 16-byte
+ * stand-in (or Classic's own caustic buffer) and draws today's picture to the byte.
  */
 import { Disposer, PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
+import { causticMeshSide } from './caustic';
 import { SURFACE_GROUP, SURFACE_KERNEL, SURFACE_WORDS } from './wgsl/plateSurface';
 
 /** What one layer's surface is written from: each a 1x1 or 16-byte stand-in where the look has none. */
@@ -47,9 +49,11 @@ export class PlateSurface {
   private size(n: number): GPUBuffer {
     if (this.buf && this.n === n) return this.buf;
     if (this.buf) this.disposer.release(this.buf);
-    // The header and both layers always; COPY_SRC for npm run surface.
+    const m = causticMeshSide(n);
+    // Surface header + 2 layers, then caustic header + 2 wall layers (52-4d); COPY_SRC for npm run surface.
+    const words = (1 + 2 * n * n) * SURFACE_WORDS + 4 + 2 * m * m;
     this.buf = this.disposer.track(this.device.createBuffer({
-      label: 'plate surface', size: (1 + 2 * n * n) * SURFACE_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      label: 'plate surface', size: words * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     }));
     this.n = n;
     return this.buf;

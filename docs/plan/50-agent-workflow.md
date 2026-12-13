@@ -76,17 +76,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     cap line reads the loop through `frameLoopSource()`. Every text check's patterns were
     counted against main and the branch, on the component and on the loop's source: the
     loop's counts are unchanged except where the new module's own names add matches.
-    - ~~**50c-7d-4d. Found along the way: add the permanent `eargc` line for `makeTick`'s clocks.**~~
-      Shipped 2026-12-12 (`scripts/eargc.mjs`, the line after 50c-7d-4a's). The whole
-      `makeTick` bundled as the app builds it, every collaborator real, over the second half
-      of ten seconds of a 120 bpm kick with hats (after the beat clock locks, 20 unmeasured
-      passes, least of three fresh engines). Three paths, each barred: live under 800 B/frame
-      (642 here; 1,846 before 50c-7d-4b), a render's branches under the page's clock under 800
-      (610; 1,789 before), a render on its own fixed clock under 1,600 (1,290; 2,553 before);
-      each with 0 collections and controls that the hit source, the LFO and the melody walk
-      moved, the beat clock locked and the rig fired. A cost 50c-7d-4b did not touch came with
-      it, and is the next item. Planted: 40 numbers made a frame at the top of `tickFrame`
-      reads 1,634 / 975 / 1,007 B and fails the line.
     - ~~**50c-7d-4e. Found along the way: a render's fixed clock makes about 650 B a frame.**~~
       **Shipped 2026-12-12: the 650 B was the check, not the clock.** `eargc` warmed each of
       its three modes twenty passes just before measuring it, so whichever ran first was read
@@ -100,100 +89,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
       One change in kind: a live pump fires due timers in array order, which swap-pop
       reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).
-    - ~~**50c-7d-4c. Found along the way: in a render, sound learn hears no onset.**~~
-      Shipped 2026-12-12 (Antigravity's #1503, re-carried onto main after 50c-7d-4b). Under
-      `clockIsFixed()` the clocks (`src/engine/frame/tick.ts`) hand `SoundLearn.step` the
-      reading's own song time, `songClockRef.current * 1000` (the clock the song's shape, bar
-      grid and hits already run on), and carry the clock's next beat across by its distance
-      ahead; live, both stay on `showNow()`. The hand-over between the two clocks already
-      resets sound learn (`src/engine/clocks.ts`), so the song clock starting again at zero
-      is never read as time going back. Found while landing it: on the old clocks a render
-      fired no drum trigger at all, heard or predicted, because a drum's prediction is
-      learned from its heard hits; only beat and bar triggers fired. `npm run learn`'s two new
-      lines drive the real `makeTick` on a fixed clock over its 16 s song with a kick and a
-      snare trigger: main's clocks 0 of 30 kicks, 0 of 15 snares, 0 fires; now 30 of 30 and
-      15 of 15, none stray or twice, 11 heard and 36 predicted, the same 30 kicks as the bare
-      engine. `npm run eargc` 26/26 (50c-7d-4a's line unchanged at 173 B a frame).
-  - ~~**50c-7d-6. The grid and the governor's rung move to `src/engine/frame/grid.ts`.**~~
-    Shipped 2026-12-12. The block under "Solver engine", 118 lines, verbatim at four spaces
-    less: the rung's pixel ratio (the renderer resized when it moved), the grid (a render's,
-    else the setting, else the rung on Auto) handed to each layer's `attachSolver`, then what
-    a new solver is owed (the look's ferrofluid, the BZ and Liesegang seeds, the slider's
-    pour, the bottle's word to the app) and the engine's status published. `makeGrid(refs)`
-    (`GridRefs`: the steps' and the status publisher's ref shapes picked, the effect's `gpu`,
-    `publishStatus` and ten boxes of its own) is made once per effect run beside the drain;
-    the frame calls `gridFrame(rendering, currentSettings, stepRate, now)` and takes back
-    `leadGpu`, the one name the chemistry after it reads. A move, not a change of what the
-    governor picks: the rung's rules stay in `engine/governor.ts`, where 47p-7c-2w (the
-    120 Hz double draw) changes them. The component 204,898 → 198,977 bytes, `renderFrame`
-    896 lines. Every text check's patterns were counted against main and the branch, on the
-    component and on the loop's source: no check reads the moved lines from the component
-    alone, so none was repointed.
-  - ~~**50c-7d-6b. The chemistry and the room's and film's readings move to `src/engine/frame/chem.ts` and `room.ts`.**~~
-    Shipped 2026-12-12. The block under "Chemistry" (61 lines: the reaction seeded, stepped
-    and its product laid as dye, the print's drift slewed on the plate's own clock) and the
-    blocks under "The room", "The room's hands" and "Video Pour" (87 lines: one verdict a
-    frame on the room's and the film's sensor readings, the room's hands once per reading,
-    the Video Pour's frame), verbatim at four spaces less. `makeChem(refs)` and
-    `makeRoom(refs)` are made once per effect run beside the grid; the frame calls
-    `chemFrame(leadGpu, currentSettings, sixtieths, time)`, which hands nothing back, and
-    `roomFrame(currentSettings, realDt)`, which hands `roomDrive`, `roomReading`, `filmDrive`
-    and `filmReading` back in one object it refills (no garbage added a frame). The
-    "Fixed-timestep phase" heading stays in the component above the room's call. The
-    component 198,977 → 190,526 bytes, `renderFrame` about 750 lines. The text checks'
-    patterns counted on main and the branch: `turing`'s two wiring checks (the print's ink,
-    its drift and map clock) read the component alone and now read `frameLoopSource()`, same
-    patterns. Next by stage: after the steps, the readbacks and the layers' look
-    ("Housekeeping & rotation"), the macro camera, what the frame is, and the draw.
-  - ~~**50c-7d-7. The housekeeping and the plates' turning move to `src/engine/frame/house.ts`.**~~
-    Shipped 2026-12-12. The block under "Housekeeping & rotation" (286 lines: whether each
-    plate has dye left and the lead plate's emergency drop, then each live plate's turning:
-    the look's motor on its flywheel, Spin Wander, the music's push, the turntable with Auto
-    Spin, its tempo lock and the Spin tool's hand, the liquid following the whole dish, and
-    the angle, spins and view half sizes handed to the solver), verbatim at four spaces less.
-    `makeHouse(refs)` is made once per effect run beside the room; the frame calls
-    `houseFrame(rendering, currentSettings, patch, currentAudioData, realDt, time)` right
-    after the fields' readback, and it hands back `isDarkBlend`, a boolean (no garbage added
-    a frame). The component 190,526 → 174,879 bytes, `renderFrame` about 470 lines. The text
-    checks' patterns counted on main and the branch: `turntable`'s two wiring lines (the
-    motor's way round, and the lag the frame hands dishFrame) read the component alone and
-    now read `frame/house.ts` alone, not `frameLoopSource()`, because the pointer's grab has
-    a `twist` of its own that the first line forbids in the turning; 45/45 as on main. Next by
-    stage: the macro camera and its film exposure, what the frame is, and the draw's hand-off.
-  - ~~**50c-7d-8. The macro camera and the draw's hand-off move to `src/engine/frame/macro.ts` and `present.ts`.**~~
-    Shipped 2026-12-12, part of the Metal road the owner asked to speed up (one engine for the
-    page's worker and the Mac app's Dawn helper). "Macro camera" and "Macro film exposure"
-    (137 lines) to `frame/macro.ts`, `makeMacro(refs)` made once per effect run beside the
-    housekeeping; the frame calls `macroFrame(currentSettings, currentAudioData, realDt)` and
-    takes `macroOn`, `macroAmount` and `shot` back from one object made once and refilled (no
-    garbage added a frame). "What the frame is, before anything is drawn" and "The frame,
-    handed to whatever draws it" (234 lines: the values that advance once per drawn frame, the
-    checks' digest, the renderer's `drawFrame`, the intro, the projector window and frame taps,
-    the flash guard) to `frame/present.ts`, `makePresent(refs)` beside it; the frame calls
-    `presentFrame(...)` with its ten values, which hands nothing back. Both verbatim at four
-    spaces less (371 of 371 lines checked by script, nothing else in the component changed but
-    the calls, the makes and eleven imports the move left unused). The component 174,879 →
-    155,966 bytes, `renderFrame` 470 → 107 lines. The text checks' patterns counted on main and
-    the branch: `cellride` (the cell clock and rate the frame hands the shader) now reads
-    `frame/present.ts`, and `steadycam` (the camera handed Frame Sway) reads `frame/macro.ts`;
-    every other hit reads `frameLoopSource()` or walks `src/`. `closeupland`'s browser half
-    5/5 on software WebGPU.
-  - ~~**50c-7d-9. The rest of `renderFrame`.**~~ Its head (the lost context, the fault hooks, the
-    heartbeat, the step rate and the fold) and its foot (the governor's judgement of the frame
-    on `frameS` and `stepsThisFrame`) around the engine calls, then `renderFrame` itself as an
-    engine function the component only starts and stops. A move. (S)
-    Shipped 2026-12-12, the next step of the Metal road the owner asked to speed up (the
-    governor's sample, which keeps the plate on its top grid on the MacBook Pro, now travels
-    with the frame to whichever host runs it). `renderFrame` whole (105 lines) to
-    `src/engine/frame/loop.ts`, `makeLoop(refs)` made once per effect run after the stages it
-    calls, which it takes as refs with the boxes, `gpu`, the fault doors and the governor's
-    `syncLook`. Verbatim at two spaces less, 103 of 105 lines checked by script; the other two
-    are the two `animationFrameId = requestAnimationFrame(render)` statements, which read
-    `rearm()`, the effect's own arrow that keeps the id its cleanup cancels. Nothing else in
-    the component changed but the make and two imports the move left unused. The component
-    155,966 → 149,988 bytes. The text checks' patterns counted on main and the branch:
-    `carrycap` (the carries heard before the sample) reads `frame/loop.ts`; `rungs-120`
-    already read `frameLoopSource()`, its wording follows. Next: 50c-7d-10.
   - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
     component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
     frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
@@ -218,6 +113,27 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
     passes its own; the gate's stamps already take the refresh time a host hands in. Not a
     move: a change of who owns the clock, so its own PR with the wall and cadence runs. (S)
+    Shipped 2026-12-12. `RunRefs.scheduler` (`FrameScheduler`: `ask(frame)` returns an id,
+    `frame(ts)` called once at the host's next refresh with the time it began on the engine's
+    `performance.now()` clock; `cancel(id)` a no-op for an id answered or 0), defaulting to
+    `animationFrames`, the global `requestAnimationFrame` looked up when asked, so the engine
+    loads in a host with none. The seven calls in `run.ts` name the scheduler; the component
+    passes nothing and the page runs as before. Why the scheduler and not a `tick()` the host
+    pushes: the loop asks for its own next frame from three places (the frame's `rearm`, a
+    turned-down offer, a thrown frame's re-arm) and cancels from two, and the guard's re-arm
+    is what keeps a show going through a bad frame; handed the ask and the cancel, the loop is
+    the same code on every host. New check `npm run enginerun` (logic shard): the run in plain
+    Node with no animation frame, driven by a scheduler of the check's own: 600 frames on 600
+    ticks at 60 Hz, never more than one waiting; 600/600 frames handed the host's stamp with
+    callbacks up to 3 ms late; 120 Hz at sixty steps draws 604 of 1,200 (each image once),
+    at 120 steps all 1,200; stop draws 0 on 60 ticks, start 60 on 60; 600 throwing frames
+    re-asked through the host, 6 heals; the projector's ask cancels the host's frame; with no
+    scheduler 120 frames on 120 animation frames. Control (the window's calls put back in
+    today's file): 0 frames in Node. Four planted faults (stop that cancels nothing, no heal,
+    the stamp taken from the callback's time, an ask that cancels nothing) each turn a line
+    red. The app booted on software WebGPU: a test throw logged and the loop carried on,
+    projector asks drew 5 → 10. Next: 13-native-6b drives the helper's loop from its display
+    link through this.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
@@ -320,44 +236,227 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     2026-12-12 (WebKit's "hook WebGPU up to WorkerNavigator" bug read as open; Safari 26 ships
     WebGPU on the page). `npm run offthread` in Safari on the Air: the same probe as 50d-0.
     Until then the page path stays Safari's.
+    - **50d-4 audit (2026-12-12, `origin/main` `a3b91b60`, no source or check code changed):**
+      still open; no source, Mac-app, or check code changed here because `50d-4` hits three
+      boundaries / blockers:
+      1. *Check ownership (`scripts/offthread.mjs`):* `scripts/offthread.mjs:60,273` imports
+         `{ chromium } from 'playwright'` and calls `launchChromium(...)` with no Safari,
+         Playwright WebKit (`webkit-2359` installed locally), or `WKWebView` runner/flag;
+         adding or modifying check harnesses under `scripts/` is Claude Code's alone
+         (`AGENTS.md`, `docs/handoff.md`).
+      2. *Protected native app boundary (`mac/`):* `mac/Sources/ChromaGlassNative/ShowWindow.swift:69-128`
+         configures the native app's `WKWebView` (`KeepDrawing.preferences`,
+         `FollowDisplay.preferences`), and `mac/` is frozen / out of scope (`feed-COMMON.txt`).
+      3. *Mac deploy queue & 40-minute wait cap (`Apple M4`, `macOS 27.2.1`, `Safari 27.2`):*
+         `npm run offthread` (started on `origin/main` `85a12420`) waited 40 minutes in
+         `untilMacDeployDone()` behind four consecutive deploy shards on `owner-mac`
+         (`48987081976` tools, `48988795169` show, `48990171727` tools, `48991279264` plate)
+         with two queued jobs ahead (`hdrscreen.mjs`, `ahead-1c`), and was stopped at the
+         40-minute cap (`feed-COMMON.txt`); no Safari or `WKWebView` GPU probe ran while
+         deploys held the Mac. Check owed: a Safari / WebKit / `WKWebView` mode in
+         `scripts/offthread.mjs` (or a companion probe run once `owner-mac` is idle) to
+         record whether `WorkerNavigator.gpu`, `OffscreenCanvas.getContext('webgpu')`, and
+         worker `requestAnimationFrame` work in `Safari 27.2` and `WKWebView`.
   - **50d-5** *(L, after the owner's OK and 50c-7d's last stage)*: the worker host. The
     engine takes `EngineIn` at the top of its frame and posts `EngineOut`; the component
     becomes a client that sends patches and reads `shot`. The handle's questions turn
     asynchronous: every caller of `kicks()`, `layerReport()`, `plateReading()` and the rest
     awaits an answer (grep `vizRef.current?.` in `src/app/`). Cut into slices on 2026-12-12
     (`src/engine/README.md`, "In a worker"), each its own PR:
-    - **50d-5a. The engine's own state made once, outside React.** **Shipped** (2026-12-12):
-      the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its
-      helpers moved verbatim to `src/engine/state.ts` `makeEngineState()` (`useRef(` → `box(`),
-      taken once with `useState(makeEngineState)` under the same names. Found on the way: a
-      `useRef`'s argument runs every render, so each render of the plate's component built a
-      192² chemistry field, two room lattices, the bubbles, beads, sound learner and some
-      twenty more and dropped them: 801 KB a render, at ten renders a second while a fader
-      rides (`RIDE_VIEW_MS`) 7.8 MB a second of garbage on the plate's thread, now 17 KB a
-      render (`npm run enginestate`). Component 143,357 → 115,197 bytes.
-    - **50d-5b** *(M)*: the boxes that mirror a prop (settings, ride, the desk's layer, liquid,
-      tool and amount, the seed, clear and drain triggers, the output, the frame) become
-      `settings`, `desk` and `command` messages applied at the top of the frame, and the
-      callbacks (`onEngineStatus`, `onManualGesture`, `onMagnetInHand`, …) `event`s; still on
-      the page, every message a call.
-    - **50d-5c** *(M)*: the effect's body becomes one engine mount (canvas, state, host): the
-      stages' makes, the device start and the run; the page's own parts (window listeners,
-      the pointer, the checks' `window` hooks, the debug report) behind the host.
-    - **50d-5d** *(L)*: the component's helpers the loop calls (palette walk, drops, gesture
-      appliers, `keepFullRef`'s and `layOptsRef`'s, `layPhase`, `layPlate`) and the handle's
-      acts move beside the stages; `Handoff` and `AudioData`'s read part move to `src/lib` so
-      `handoffRef` and `hearingRef` join the state.
+    - **50d-5b. The props become the engine's messages.** **Shipped** (2026-12-12): the
+      boxes the frame read the component's props from (the settings and their ride, the
+      desk's layer, liquid, tool and amount, running and driven, the room's output, the sound
+      bindings, the Seed/Clear/Drain counters) are made by the engine (`src/engine/inbox.ts`
+      `makeInbox`) from what it opens with and written only by `take`, which applies one
+      `settings` patch, `desk` patch or `command` (`seed`, `clear`, `drain`, `spinFlick`) when
+      it arrives, between frames, where the component's copies were made (not queued for the
+      next frame: the pointer and the handle's acts read the tool and the settings between
+      frames). The six callbacks the stages called are `status` and `event` messages the
+      engine `emit`s; the page's side, posting each changed prop and turning events back into
+      the callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. Counters go as presses,
+      one per step a prop rose, so the debug hook's `clears` and `handed` read as before.
+      Component 115,197 → 110,284 bytes. Left for later, as items:
+      - **50d-5b-1** *(S, with 5e)*: the fader's ride is still a function the frame calls
+        (`rideRef`); in the worker App's MIDI handler sends it as `settings` with
+        `source: 'ride'`, stamped where the fader moved.
+      - **50d-5b-2** *(S, with 5e)*: a setting taken away goes in the patch as `undefined`,
+        which JSON drops; the worker's codec needs a way to say it (a list of keys gone, or
+        the whole object on such a change).
+      - **50d-5b-3** *(S, with 5e)*: `open` carries no counters, so a worker would count
+        Seed/Clear/Drain from 0 where the page counts from the props' first values; the
+        wall's and the draft's `clears` (`npm run draftwall`) compare the two. Add them to
+        `open` or compare counts since open.
+      - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
+        `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
+        host (50d-5c).
+    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12): the
+      plate component's one long effect (the GPU state and fault doors, every stage's make, the
+      render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
+      verbatim to `src/engine/mount.ts` `mountEngine(canvas, state, inbox, lends, host)`, which
+      gives back the unmount; the effect calls it and returns that, on the same two deps. The
+      page's own parts are the host's (`EngineHost`; the page's is `components/plateHost.ts`
+      `pageHost(emit)`): the window's resize listener, the projector's and checks' frame ask
+      (`window.__chromaglassFrame`, never a draft's), the pointer and the `?debug` report, called
+      at the same lines and let go in the same order, and `emit`. What the component still
+      lends (41 helpers and refs, React's four setters) is `MountLends`, each typed as the stage
+      it is handed to types it, so the mount bundles with nothing from React, `components/` or
+      `hooks/` (`npm run enginestate`, a new line). The component takes the state whole
+      (`const state = useState(makeEngineState)[0]`, then destructures it). Component
+      110,284 → 83,110 bytes, under 100 KB, so its `sizes.json` ceiling is gone; mount.ts 36 KB.
+      Left for later, as items:
+      - **50d-5c-1** *(S, with 5d)*: the lends shrink as 5d moves each helper beside its stage
+        (**41 → 14 with 5d, 2026-12-13**; what is left is the props' boxes and the setters);
+        `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged` become `status` messages the
+        page's host turns back into React state (5e), so a worker needs no setter.
+      - **50d-5c-2** *(S, with 5e)*: the render API (`renderApiRef`, begin/step/end of a song
+        render) is still written into a box the handle reads; in a worker its calls are `render`
+        messages and its answers come back by id.
+    - **50d-5d. The component's helpers move beside the stages.** **Shipped** (2026-12-13): the
+      closures the plate component made on every render and lent to the mount one by one (the
+      palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and
+      the lay options; the gestures, the flood, the turntable hand, the Ferrofluid bottle's
+      first pour; the lays; the film's read-back; the stage clocks) moved word for word to
+      `src/engine/palette.ts`, `gesture.ts`, `lay.ts` and `frame/room.ts`, made once per plate
+      by `src/engine/plate.ts` `makePlate(state, inbox)`. The host makes it (the component:
+      `useState(() => makePlate(state, inbox))`) and hands the same one to the mount and the
+      handle, since Keep Full's hand and the noise keep state. Text changes, all in what made
+      them: `useMemo`/`useCallback` with no deps became the arrow, `useRef(x)` became `box(x)`,
+      and the two lay refs lost their per-render rewrite (made once, the closure never
+      changes). `Handoff` moved to `src/engine/paletteRecolour.ts` (lib/ may not import sim/)
+      and `AudioData` to `src/lib/audioData.ts` (the hook re-exports it), so `handoffRef` and
+      `hearingRef` joined the state (167 boxes). `PlateGesture` moved to `engine/gesture.ts`
+      (`components/visualizerHandle.ts` re-exports it), the first half of 50d-6. The mount's
+      lends: 41 → 14 (50d-5c-1's shrink). Component 83,110 → 51,867 bytes; one re-render
+      15.2 → 10.7 KB (`npm run enginestate`, 10/10, two new lines: `plate.ts` bundles with no
+      React and is made in plain Node wired to its state). Text checks repointed: keepfull
+      (`box(` for `useRef(`), melody and backplate (slice ends at the next declaration, both
+      markers required in order: the engine's comments are stripped from the loop's source,
+      and backplate's old end marker would have sliced to the end of the whole loop), areacords
+      (reads `palette.ts`, `lay.ts`).
+      - **50d-5d-1** *(M)*: the handle's acts move beside the stages. **Shipped** (2026-12-13):
+        `useImperativeHandle`'s 400 lines (Go, the palette and its lock, the layers' report,
+        Undo's snapshot and restore, themes, the back plate, the stage) moved word for word to
+        `src/engine/acts.ts` `makeActs(state, inbox, plate, page)`, made once by the component
+        (`useState`) and given as its handle, so it is no longer remade on every render. The
+        handle's type went with it (`components/visualizerHandle.ts` → `engine/handle.ts`, with
+        `FilmActs`), `rgbToHex` to `lib/layerSwatch.ts`. The page lends four parts (`ActsPage`:
+        `emit`, `setStaged`, `audioDataRef`, `film`); the film's six acts make a `<video>` and
+        open captures, so they stay the page's (`components/plateFilm.ts` `pageFilm(state)`) and
+        pass through. Component 51,867 → 28,835 B; a render 10.7 → 10.4 KB. `npm run
+        enginestate` gains a line: the acts made in plain Node from a state, an inbox and a
+        plate, each act tried writing that state (11/11). `logomelt`'s pourText line reads
+        `acts.ts`.
+        - **50d-5d-2** *(S)*: `audioDataRef` and `setStaged` are still lent by the page to both
+          the mount and the acts. The sound handed over joins the inbox (an `ear` message,
+          as `messages.ts` has it) and the stage's class becomes an event, so a worker's
+          host lends only `emit` and the film. **Shipped** (2026-12-13): `inbox.ts` owns
+          `audioDataRef` and `take` applies an `ear` (the engine's own `AudioData` made from the
+          bands and the reading, the numbers copied; `null` bands for no ear, which `EarMsg`
+          now allows as a render step's does; turned down while a render holds the plate,
+          which was the page's check). The stage's flag is a `staged` `EngineEvent` that
+          `usePlateInbox` keeps as `staged`; the ear's `liveHeard` and the between-frames
+          send moved there from the component too. `ActsPage` is `emit` and `film`; the
+          mount's lends 14 → 12. `npm run enginestate` gains a line (the ear fills the box
+          with copied numbers, no ear empties it, a render turns it down; 12/12) and its acts
+          line reads the stage from the `staged` event; `npm run enginewire` has the new event
+          and a no-ear example (46/46). Cloud `ears` 25/26, `renders` 25/36 and `render-app`
+          fail the same lines on `origin/main` (no wall asks, no plate for a render on
+          software WebGPU; `render-app`'s "no fade or glide" line flakes on both, 1 of 3 and
+          2 of 3 red).
+          - **50d-5d-3** *(S, found here)*: the ear the frame asks at its top (`liveHeard`,
+            `fold.ts`) is still a function the page lends: in a worker the frame reads the
+            last `ear` that arrived, and the page's ear posts at its own rate on its port.
+            Part of 50d-5e's entry; one reading per frame stays the bar (`npm run renders`'
+            own-frame count). **Shipped** (2026-12-13, with 5e): the ear asked at the top is
+            the host's (`EngineHost.hear`): the page's host lends `liveHeard` as before, so
+            the page's frame is unchanged; a host without one (the worker) leaves it out and
+            the frame reads `inbox.heard()`, the last `ear` that arrived, kept apart from the
+            frame's own box so a render's song does not hide it. The mount's lends 12 → 11.
+            `npm run enginestate` gains the line (the newest ear while a render holds the
+            frame's box, none after no ear).
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken
-      on the real app, page against worker, and the governor's rung held over a show.
+      on the real app, page against worker, and the governor's rung held over a show. **Shipped as a first cut** (2026-12-13): behind `?engine=worker` (the wall's plate only,
+      where `transferControlToOffscreen` exists) the component hands its canvas to a module
+      worker and the whole engine runs there. `src/engine/worker.ts` is the door: it imports
+      nothing of the engine until the page's globals are in place (`workerGlobals.ts`: about
+      forty of the 372 modules read `window.location`, the window's size, `localStorage`,
+      `matchMedia` or `document`, some as they load), then loads `workerHost.ts` by a dynamic
+      import (`worker.format: 'es'` in vite.config.ts). The worker runs on the page's clock
+      (its `performance.now()` and animation-frame stamps moved by the two origins'
+      difference), so no time in a message is converted. `workerHost.ts` `runEngine` makes the
+      state, inbox, plate and acts as the component does, fits the layers (the component's
+      `layerCount` effect, now `engine/layers.ts` `fitLayers`, which the page calls too) and
+      mounts on the transferred canvas; `settings`, `desk`, `ear` and the presses go to the
+      inbox, the handle's acts as `command`s (every op of `messages.ts`'s `Command`), its
+      questions as `ask`s by id, the fader's ride as `settings` with `source: 'ride'`, the
+      room's and film's readings and the tempo as `scene` and `tempo`, the setters the mount
+      was lent and the closeup's aim and pinch back on the host's own lane
+      (`workerLane.ts`). The page's half, `components/plateWorker.ts`, posts
+      `usePlateInbox`'s messages (the ear as the wire's copy), answers the handle at once from
+      the last reads (kick count, closeup centre, drawn box pushed ten times a second; a
+      dissolve's plan from a copy of the rack clock), and keeps the worker told of the
+      window's size, the canvas's box, the tab's visibility and the licence. Found on the
+      way: pushing the `?debug` report through JSON four times a second (it holds the
+      solvers' typed arrays) kept the worker busy from push to push, and a worker never idle
+      is never given an animation frame, so the plate drew once and stopped; the report is
+      now asked for when the page's `chromaglassDebug()` is called and copied as the
+      structured clone takes it. `npm run engineworker` (the Mac's `show` shard): control on
+      the page, then the worker, read in the worker's own global: it starts and takes the
+      canvas, draws, the page's report is the worker's, a setting, a desk change, an act and
+      a press reach it (the press at the control's cell), no error; 9/9 on software WebGPU,
+      where a frame takes half a minute. Left, each its own item:
+      - **50d-5e-1** *(M)*: the pointer on the page sending `hands` (`HandSample`s mapped with
+        the last `shot`), in place of the canvas's events replayed in the worker (`dom`).
+      - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
+        transferred bitmaps (`picture` messages); today the worker's handle warns once and
+        does nothing (no `<video>` in a worker).
+      - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
+        (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
+        as `render` messages; `governor()` and `render()` answer null in a worker.
+      - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
+        point itself, as before the canvas is up.
+      - **50d-5e-5** *(S)*: `pinBack`'s answer (the worker's own, by id; the page says yes at
+        once) and `matchMedia`'s changes (the screen's range answered once, at open).
+      - **50d-5e-6** *(S)*: the ear on its own port (a `MessageChannel` from the ear's own
+        thread), so its readings skip the page's queue.
+      - **50d-5e-7** *(S, the Mac)*: `npm run engineworker`'s lateness line on Metal, and the
+        governor's rung held over a show in the worker.
     - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU
       (Chrome, Electron; Safari after its Mac run), the page path kept as the fallback.
   - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into
-    `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand.
+    `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand. (The move is
+    done, 50d-5d: `engine/gesture.ts`; left is `messages.ts`'s `WireGesture` becoming it.)
   - **50d-7** *(S)*: the ear's reading is 2.7 KB, two thirds of it the seventeen onsets'
     times written to seventeen digits. If the lane grows, the onsets go as a fixed array of
     numbers (strength, at, last) in source order, about a third the size. Not needed at 370 KB.
+    - *Audit on `origin/main` (`a3b91b60`, 2026-12-12; no source or check code changed — blocked
+      on cross-domain export, owner decision on deferred trigger/shape, and Claude Code check
+      ownership):*
+      1. **Not shipped and trigger not met:** `WireReading` (`src/engine/messages.ts:234`) is
+         still `Omit<AudioReading, 'spectrum'>` and `wireReading` (`:423-432`) copies
+         `onsets` via `structuredClone(v)` (`:429`) as `Record<SourceName, OnsetState>` (`17`
+         entries in `SOURCE_NAMES`, `src/lib/audioFeatures.ts:59,75,79,206`). On `origin/main`
+         (`a3b91b60`), `npm run enginewire` reports `46/46 enginewire checks pass`, with `ear`
+         at `2741 B` (`60/s`, `164460 B/s` / `161 KB/s` against `STREAM_BAR` `256 KB/s`),
+         `host -> engine` total `369.7 KB a second` (against `LANE_BAR` `512 KB/s`), and
+         `0.90 ms` to parse one second of the lane — the lane has not grown past `370 KB/s`.
+      2. **Cross-domain export (`src/engine/messages.ts`):** `messages.ts` (`:3-5`,
+         `docs/plan/50-agent-workflow.md:293-294`) is the typed boundary between the app/ear
+         domain and the engine domain, OK'd by the owner on 2026-12-12 (`50d-3`, `#1486`).
+         Packing `onsets` into a fixed number array changes exported `WireReading`, `EarMsg`,
+         `RenderAct` (`step`), and `wireReading` (plus adds a decoder for engine consumers)
+         across two domains, which requires the owner's OK first (`CLAUDE.md:30`).
+      3. **Owner decision on shape & check ownership:** `OnsetState`
+         (`src/lib/audioFeatures.ts:148-165`) has four fields (`hit`, `strength`, `at`, `last`),
+         whereas `50d-7` lists three (`strength, at, last`) — `earHopReader.ts:68` reads
+         `onsets[k].hit` in the ear before the wire while engine-side readers (`hitSource.ts:178-184`,
+         `soundLearn.ts:250`, `melodyWalk.ts:228-235`, `songShape.ts:426`) read `at` and
+         `last`/`strength` — so deciding whether `hit` is omitted/derived (`strength > 0`) and
+         whether the lane should pack before `370 KB/s` is exceeded needs the owner's decision.
+         No Claude Code brief or red check for `50d-7` exists on `main`, and
+         `scripts/enginewire.mjs:155-158` pins `READ_FIELDS` and `wr.onsets.kick.strength`.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-2:** each look builds only the variants it draws, behind the show like glint's. A faster opening and fewer compile stops when a look turns something on. (In progress on `antigravity/feed-50e-the-display-shader`: stock and camera openings build lean ahead instead of whole; `open.lens` includes `satellites` (`foam-light`) and queues lean lens + `PlateGlint` first in `later`; `open.focus` gates `focusName(open.display)` so non-focus looks skip that unused compile in `later`; `PlateGlint.ready`, `PlateSatellites.ready`, `PlateFocus.ready`, and `PlateFocus.lowPipes` wait via `hasRender`/`hasCompute` while `later` is pending/building instead of compiling synchronously on the frame. Awaits Mac GPU `openingtime`, `leandisplay`, `startup`, and `wgsl` confirmation.)

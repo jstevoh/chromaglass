@@ -15,7 +15,9 @@
  *      `react`, `src/components/`, `hooks/` or `app/` is in the bundle (the
  *      engine's contract, src/engine/README.md), then makes the state in
  *      plain Node (no `window`, no `document`, as in a worker) and requires
- *      every field a box with its first value set.
+ *      every field a box with its first value set. The engine's mount
+ *      (`src/engine/mount.ts`, 50d-5c), which such a host calls with that
+ *      state, is bundled alone and held to the same: none of React's.
  *
  *   2. A `useRef`'s argument is evaluated on every render and dropped after
  *      the first, so each render of the component built some twenty fields
@@ -60,6 +62,7 @@ import { join } from 'node:path';
 const ROOT = process.cwd();
 const COMPONENT = join(ROOT, 'src/components/LiquidVisualizer.tsx');
 const STATE = join(ROOT, 'src/engine/state.ts');
+const MOUNT = join(ROOT, 'src/engine/mount.ts');
 const CACHE = join(ROOT, 'node_modules/.cache/enginestate');
 mkdirSync(CACHE, { recursive: true });
 
@@ -85,6 +88,35 @@ const esopts = {
   const bad = inputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
   check('src/engine/state.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', inputs.length > 1 && !bad.length,
     bad.length ? bad.slice(0, 4).join(', ') : `${inputs.length} files`);
+  // The engine's mount (src/engine/mount.ts, PLAN 50d-5c) is what a worker or the Mac helper will call with that
+  // state: it takes the component's helpers as lends typed by the stages, so it too bundles with none of React's.
+  const m = await build({ ...esopts, entryPoints: [MOUNT] });
+  const mountInputs = Object.keys(m.metafile.inputs);
+  const mountBad = mountInputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
+  check('src/engine/mount.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', mountInputs.length > 20 && !mountBad.length,
+    mountBad.length ? mountBad.slice(0, 4).join(', ') : `${mountInputs.length} files`);
+  /*
+    The engine's web worker (PLAN 50d-5e). Its host (\`workerHost.ts\`) makes the
+    state, the inbox, the plate, the acts and the mount as the component does,
+    so it too bundles with none of React's. And its door (\`worker.ts\`) must
+    load nothing of the engine before the page's globals are in place
+    (\`workerGlobals.ts\` says why: modules read \`window\` as they load), so its
+    only module imported as it loads is the globals; the host comes by a
+    dynamic import. The control is the host's own bundle, which is the engine.
+  */
+  const h = await build({ ...esopts, entryPoints: [join(ROOT, 'src/engine/workerHost.ts')] });
+  const hostInputs = Object.keys(h.metafile.inputs);
+  const hostBad = hostInputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
+  check('src/engine/workerHost.ts (the worker\'s engine) bundles with nothing from react, src/components/, src/hooks/ or src/app/',
+    hostInputs.length > 20 && hostInputs.some((p) => p.endsWith('src/engine/mount.ts')) && !hostBad.length,
+    hostBad.length ? hostBad.slice(0, 4).join(', ') : `${hostInputs.length} files`);
+  const door = readFileSync(join(ROOT, 'src/engine/worker.ts'), 'utf8');
+  const loaded = [...door.matchAll(/^import\s+(?!type\b)[^;]*?from\s+'([^']+)'/gm)].map((x) => x[1]);
+  const dynamic = [...door.matchAll(/import\('([^']+)'\)/g)].map((x) => x[1]);
+  const globalsAlone = readFileSync(join(ROOT, 'src/engine/workerGlobals.ts'), 'utf8').match(/^import\s+(?!type\b)/m) === null;
+  check('the worker\'s door loads only the page\'s globals as it loads, and the engine after them (worker.ts)',
+    loaded.join(',') === './workerGlobals' && globalsAlone && dynamic.includes('./workerHost'),
+    `loaded at once: ${loaded.join(', ') || 'nothing'}; the globals import nothing: ${globalsAlone}; loaded after: ${dynamic.join(', ') || 'nothing'}`);
   const file = join(CACHE, 'state.mjs');
   writeFileSync(file, r.outputFiles[0].text);
   const hadWindow = 'window' in globalThis || 'document' in globalThis;
@@ -108,18 +140,162 @@ const esopts = {
   // Two plates (the desk's and the wall's) must not share a field: each call makes its own.
   check('two calls make two states: no object is shared but the four module constants named here', constructed > 20 && !shared.length,
     `${constructed} constructed, ${shared.length ? 'shared: ' + shared.map(([k]) => k).join(', ') : 'none other shared'}; module constants shared as before: ${sharedAll.map(([k]) => k).join(', ') || 'none'}`);
+
+  // The plate's own helpers (src/engine/plate.ts, PLAN 50d-5d): the palette walk, the gestures, the lays, made
+  // once by the host beside the state and the inbox and handed to the mount. The mount takes them by type only,
+  // so its bundle above does not hold them: they are bundled here, with the state, the inbox and the default
+  // settings they are made from, held to the same contract, and made in this same plain Node. Then three reads
+  // that they are wired to the state they were handed and not to some other: the palette a layer pours from is
+  // that state's, a lay writes that state's live look, and the lay boxes hold the lays themselves.
+  const PLATE_ENTRY = [
+    "export { makeEngineState } from './src/engine/state.ts';",
+    "export { makeInbox } from './src/engine/inbox.ts';",
+    "export { makePlate } from './src/engine/plate.ts';",
+    "export { makeActs } from './src/engine/acts.ts';",
+    "export { fitLayers } from './src/engine/layers.ts';",
+    "export { DEFAULT_SETTINGS } from './src/types.ts';",
+  ].join('\n');
+  const p = await build({ ...esopts, stdin: { contents: PLATE_ENTRY, resolveDir: ROOT, loader: 'ts' } });
+  const plateInputs = Object.keys(p.metafile.inputs);
+  const plateBad = plateInputs.filter((q) => /(^|\/)node_modules\/react(-dom)?\//.test(q) || /(^|\/)src\/(components|hooks|app)\//.test(q));
+  const hasHelpers = ['palette', 'gesture', 'lay', 'plate'].every((n) => plateInputs.some((q) => q.endsWith(`src/engine/${n}.ts`)));
+  check('src/engine/plate.ts (the palette, gestures and lays) bundles with nothing from react, src/components/, src/hooks/ or src/app/',
+    hasHelpers && !plateBad.length, plateBad.length ? plateBad.slice(0, 4).join(', ') : `${plateInputs.length} files`);
+  const plateFile = join(CACHE, 'plate.mjs');
+  writeFileSync(plateFile, p.outputFiles[0].text);
+  /*
+    The solvers' modules name WebGPU's flag tables as they load, which Node
+    does not have: \`layers.ts\` builds plates (50d-5e), so the bundle carries
+    them. The flags as the spec numbers them; no GPU is asked for here.
+  */
+  globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+  globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+  globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+  const P = await import(plateFile);
+  const ps = P.makeEngineState();
+  const inbox = P.makeInbox({
+    settings: P.DEFAULT_SETTINGS, counts: { seeds: 0, clears: 0, drains: 0 },
+    desk: { activeLayer: 0, selectedLiquid: 'water', activeTool: 'dropper', toolAmount: 1, isActive: true, isAutomated: false, output: null, soundBindings: [] },
+  }, ps);
+  const plate = P.makePlate(ps, inbox);
+  const helpers = Object.keys(plate);
+  const own = [7, 3, 5];
+  ps.harmonyRef.current = own;
+  const readsState = plate.harmonyOf(0) === own;
+  plate.layPlate('classic');
+  const laysState = ps.livePresetRef.current === 'classic' && ps.laidPresetRef.current === 'classic';
+  const boxed = plate.layPlateRef.current === plate.layPlate && plate.layPhaseRef.current === plate.layPhase;
+  check('the plate\'s helpers are made in plain Node from a state and an inbox, and read and write that state',
+    !hadWindow && !('window' in globalThis) && helpers.length >= 25 && readsState && laysState && boxed,
+    `${helpers.length} helpers; harmonyOf(0) is the state's palette: ${readsState}; layPlate('classic') sets its live look: ${laysState}; the lay boxes hold the lays: ${boxed}`);
+
+  /*
+    The handle's acts (PLAN 50d-5d-1): `engine/acts.ts` was the component's
+    `useImperativeHandle`, and the app's every ask of the plate (a Go, the
+    palette's lock, Undo's snapshot, a stage for a render) is one of them. A
+    worker answers those asks with no page, so the same object must be made
+    in plain Node from the state, the inbox and the plate, with only the
+    page's two parts lent (its voice and the film; the stage's class and the
+    sound were lent too until 50d-5d-2), and each act must write the state it
+    was made from. The film's six acts are the page's: what is lent is what
+    is given out, not a copy. The stage is told to the page as a `staged`
+    event through the voice.
+  */
+  const actsClean = plateInputs.filter((q) => q.endsWith('src/engine/acts.ts')).length === 1 && !plateBad.length;
+  const said = [];
+  const film = { loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {}, startFilmCamera: async () => {}, clearFilm: () => {}, filmVideoEl: () => null };
+  const acts = P.makeActs(ps, inbox, plate, { emit: (m) => said.push(m), film });
+  const names = Object.keys(acts);
+  acts.adoptPreset('classic');
+  const adopted = ps.livePresetRef.current === 'classic' && ps.presetContractRef.current !== null;
+  acts.setHarmonyLock([1, 2], 0);
+  const locked = ps.harmonyLockRef.current?.join() === '1,2' && ps.harmonyRef.current?.join() === '1,2';
+  const lead = ps.paletteWindowRef.current.lead;
+  acts.stepDyes();
+  const stepped = ps.paletteWindowRef.current.lead === lead + 1;
+  acts.setStage({ width: 640.4, height: 360 });
+  const staged = said.filter((m) => m.type === 'event' && m.event?.event === 'staged').map((m) => m.event.staged);
+  const stage = ps.stageRef.current?.width === 640 && staged.join() === 'true';
+  acts.sendBack('classic', {}, 1);
+  const refused = said.some((m) => m.type === 'event' && m.event?.event === 'backLookCleared');
+  const lent = acts.loadFilmFile === film.loadFilmFile && acts.filmVideoEl === film.filmVideoEl;
+  check('the handle\'s acts are made in plain Node from the same state, inbox and plate, and write that state',
+    actsClean && names.length >= 45 && adopted && locked && stepped && stage && refused && lent,
+    `${names.length} acts; adoptPreset sets the live look: ${adopted}; setHarmonyLock locks the palette: ${locked}; stepDyes moves the window: ${stepped}; setStage holds the stage and tells the page: ${stage}; a back Go during a render is refused aloud: ${refused}; the film's acts are the page's own: ${lent}`);
+
+  /*
+    The sound handed over (PLAN 50d-5d-2): the box the page wrote the ear's
+    reading into between frames, and lent to the mount and the acts, is the
+    inbox's, and an `ear` message is the only way in. Three reads: an ear fills
+    it with that reading's numbers (copied, so the ear refilling its reading
+    afterwards does not reach the plate: the page sends the ear's own object),
+    no ear (`bands: null`) empties it, and while a render holds the plate an
+    ear is turned down, which was the page's own check. The control is the box
+    before the first ear: empty, so a reading found after it came from the
+    message.
+  */
+  const before = inbox.audioDataRef.current;
+  const reading = { onsets: {}, time: 1 };
+  const bands = { volume: 0.61, bass: 40, mid: 0.44, treble: 0.31, energy: 0.58, spectralCentroid: 2140, timbre: 0.36, complexity: 0.29, passage: 0.5 };
+  const tookEar = inbox.take({ type: 'ear', at: 1, bands, reading });
+  const got = inbox.audioDataRef.current;
+  bands.volume = 0.99;
+  const copied = got?.volume === 0.61 && got?.energy === 0.58 && got?.bass === 40 && got?.features === reading && got?.frequencyData?.length === 0;
+  ps.renderingRef.current = { fps: 30, stepRate: 60, frame: 0, width: 64, height: 64, grid: 128, digestOn: false, digest: null };
+  inbox.take({ type: 'ear', at: 2, bands: { ...bands, volume: 0.2 }, reading: null });
+  const heldInRender = inbox.audioDataRef.current === got;
+  /*
+    The ear a worker's frame reads at its top (PLAN 50d-5d-3): with no ear of
+    its own to ask, the frame reads \`inbox.heard()\`, the last \`ear\` that
+    arrived. It is the newest even while a render holds the plate (the frame
+    box keeps the render's own song, above), so the moment the render lets go
+    the frame hears the room again, not the reading from before the render.
+    The control is the frame's box itself, which a render holds back.
+  */
+  const lastHeard = inbox.heard();
+  const newestInRender = lastHeard !== got && lastHeard?.volume === 0.2 && inbox.audioDataRef.current === got;
+  ps.renderingRef.current = null;
+  inbox.take({ type: 'ear', at: 3, bands: null, reading: null });
+  const emptied = inbox.audioDataRef.current === null;
+  const heardEmptied = inbox.heard() === null;
+  check('the sound handed over is the inbox\'s: an ear message fills it (copied), no ear empties it, a render turns it down',
+    before === null && tookEar === true && copied && heldInRender && emptied,
+    `empty before the first ear: ${before === null}; the ear's numbers, copied: ${copied}; held through a render: ${heldInRender}; no ear empties it: ${emptied}`);
+  check('a worker\'s frame hears the last ear that arrived (50d-5d-3): the newest, render or not, and none after no ear',
+    newestInRender && heardEmptied,
+    `the newest while a render held the frame's box: ${newestInRender}; emptied by no ear: ${heardEmptied}`);
+
+  /*
+    The plate's layers fitted to the look (\`engine/layers.ts\`, PLAN 50d-5e),
+    which the component's effect did and a worker does from a \`settings\`
+    message: a look of two builds the back plate, a look of one lets it go,
+    and a fractional count from a fade is a whole one. Made here in plain Node
+    on the state above, as the worker makes it with no React.
+  */
+  const lay = (n) => { P.fitLayers(ps, plate.noise2D, { ...P.DEFAULT_SETTINGS, layerCount: n }); return ps.fluidsRef.current.length; };
+  // The first plate's seeding doses through \`doseLiquid\`, which reads a checks' flag on \`window\` (sim/tools.ts); the worker's globals give it one, so a bare one stands in here for this line only.
+  const hadWin = 'window' in globalThis;
+  if (!hadWin) globalThis.window = {};
+  const seq = [lay(1), lay(2), lay(1.4), lay(1.6), lay(1)];
+  if (!hadWin) delete globalThis.window;
+  check('the layers fit the look outside React (layers.ts): one, two, a fade\'s 1.4 and 1.6 as whole plates, one again',
+    seq.join(',') === '1,2,1,2,1', seq.join(' → '));
 }
 
 // ── 2. Bytes one re-render makes ───────────────────────────────────────────
 const component = readFileSync(COMPONENT, 'utf8');
 const stateText = readFileSync(STATE, 'utf8');
-const take = component.match(/\n  const \{\n[\s\S]*?\n  \} = useState\(makeEngineState\)\[0\];\n/);
+// The component takes the state whole (`state`, which the engine's mount is handed, 50d-5c) and then destructures it.
+const take = component.match(/\n  const state = useState\(makeEngineState\)\[0\];\n  const \{\n[\s\S]*?\n  \} = state;\n/);
 const bodyStart = stateText.indexOf('export function makeEngineState() {\n');
 const bodyEnd = stateText.indexOf('\n  return {\n', bodyStart);
 check('the component takes its state from one makeEngineState() on its first render', !!take && bodyStart > 0 && bodyEnd > bodyStart,
-  take ? `${take[0].split(',').length - 1} names` : 'no `const { … } = useState(makeEngineState)[0]` in the component');
+  take ? `${take[0].split(',').length - 1} names` : 'no `const state = useState(makeEngineState)[0]; const { … } = state;` in the component');
 if (!take || bodyStart < 0) { report(); }
 const body = stateText.slice(bodyStart + 'export function makeEngineState() {\n'.length, bodyEnd + 1).replace(/\bbox(?=[<(])/g, 'useRef');
+// And the object it returns, as the control's `state` (the mount takes the state whole): the same names, now the useRefs above.
+const returned = stateText.slice(bodyEnd + '\n  return '.length, stateText.indexOf('\n  };\n', bodyEnd) + '\n  };'.length);
 // The control's imports: every import line of state.ts but its own box/types, re-pointed from src/engine to src/components.
 // Both files sit one folder under src/, so the paths read the same; a name the component already imports is left out.
 const localsOf = (l) => [...l.replace(/^import\s+(type\s+)?/, '').replace(/\s+from\s+.*$/, '').replace(/[{}]/g, '').split(',')].map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()).filter(Boolean);
@@ -131,7 +307,7 @@ const stateImports = (stateText.match(/^import [^;]*;$/gm) || []).filter((l) => 
     .filter((x) => !componentImports.has(x.replace(/^type\s+/, '').split(/\s+as\s+/).pop()));
   return specs.length ? [`import ${typeOnly ? 'type ' : ''}{ ${specs.join(', ')} } from ${from};`] : [];
 });
-const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body);
+const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body + '  const state = ' + returned + '\n');
 
 async function bundle(contents, name) {
   const entry = `export { LiquidVisualizer } from './__lv'; export * as React from 'react'; export { DEFAULT_SETTINGS } from '../types';`;

@@ -79,9 +79,11 @@ Changing a piece is a later PR, never the same one.
 | The macro camera and its film exposure | after the housekeeping: how far in the zoom is, the camera's move on the active layer with the music's say and the hand's aim, the shot pulled to the middle over the travel in, then the plate's density histogram exposing the film, its level held under the patch in view (137 lines) | `frame/macro.ts` | moved (50c-7d-8): `makeMacro(refs)`, made once per effect run beside the housekeeping; the frame calls `macroFrame(currentSettings, currentAudioData, realDt)` and takes `macroOn`, `macroAmount`, `shot` back from one reused object |
 | What the frame is and its hand-off to the draw | the values that advance once per drawn frame (the closeup detail's slide, the kaleidoscope's phase, the lamp's wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects' frame, the beads' mask), the checks' digest, `gpu.renderer.drawFrame`, the intro's first plate frame, the projector window and the frame taps, the flash guard's tiles (234 lines) | `frame/present.ts` | moved (50c-7d-8): `makePresent(refs)`, made once per effect run beside the macro camera; the frame calls `presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend, macroOn, macroAmount, shot)`, which hands nothing back |
 | The frame loop itself | `renderFrame` whole (105 lines): its head (the frame counted, the lost context, the fault doors, the heartbeat, the step rate, the fold), every stage above in its order, and its foot (the governor's judgement of the frame: the look synced, the carries heard, the frame's and one step's GPU cost sampled with the step clock's lateness), then the next frame asked for | `frame/loop.ts` | moved (50c-7d-9): `makeLoop(refs)`, made once per effect run after the stages it calls, which come in as refs; the guarded draw and a render's `step` call `renderFrame()`; it asks for the next frame through `rearm`, the run's since 50c-7d-10 |
-| The loop's run | the draw gate's make, the guard's two counters, this window's animation frame (`render`: the gate's offer, the ear's plate frame), the guarded draw (`draw`: a throwing frame logged, counted and healed past `SELF_HEAL_FRAMES`), the projector's ask (`askFrame`) and the animation frame's id the effect's cleanup cancelled | `frame/run.ts` | moved (50c-7d-10): `makeRun(refs)`, made once per effect run before the debug report and the clocks that read its gate; the frame and the self-heal reach it through arrows; hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`, `stopLoop` and `startLoop`, so a host starts and stops one loop. Still on the window's `requestAnimationFrame`: a host without one is 50c-7d-11 |
-| The plate's own state | the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its helpers | `state.ts` | moved (50d-5a): `makeEngineState()`, taken once with `useState(makeEngineState)` and destructured under the same names, so no use changed; the prop mirrors (50d-5b), the canvas and intro slot, and six that need a component helper or a type from `components/` or `hooks/` stay |
-| The component's helpers above the effect that only the loop calls | the gesture appliers, the palette walk, the drops | beside the stage that calls them | with that stage |
+| The loop's run | the draw gate's make, the guard's two counters, this window's animation frame (`render`: the gate's offer, the ear's plate frame), the guarded draw (`draw`: a throwing frame logged, counted and healed past `SELF_HEAL_FRAMES`), the projector's ask (`askFrame`) and the animation frame's id the effect's cleanup cancelled | `frame/run.ts` | moved (50c-7d-10): `makeRun(refs)`, made once per effect run before the debug report and the clocks that read its gate; the frame and the self-heal reach it through arrows; hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`, `stopLoop` and `startLoop`, so a host starts and stops one loop. The clock is the host's (50c-7d-11): `RunRefs.scheduler` asks for the next frame and cancels one, the page's `requestAnimationFrame` (`animationFrames`) when left out; the Mac's Dawn helper passes its display link's (`npm run enginerun`) |
+| The plate's own state | the component's 165 `useRef`s that mirror no prop, hold no DOM and need none of its helpers | `state.ts` | moved (50d-5a): `makeEngineState()`, taken once with `useState(makeEngineState)` and destructured under the same names, so no use changed; the prop mirrors (50d-5b) and the canvas and intro slot stay; the six that waited for a helper or a type left with 50d-5d (`handoffRef` and `hearingRef` are state now, 167 boxes) |
+| The effect's body | everything between the canvas and the cleanup's end (445 lines) | `mount.ts` | moved (50d-5c): see Files |
+| The component's helpers the loop and the handle call | the palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and the lay options (`palette.ts`); the gestures, the flood, the turntable hand and the Ferrofluid bottle's first pour (`gesture.ts`); the lays (`lay.ts`); the film's read-back (`frame/room.ts`); the stage clocks | `plate.ts` and the files it names | moved (50d-5d): `makePlate(state, inbox)`, made once by the host and handed to the mount and the handle |
+| The handle's acts | `useImperativeHandle`: Go, the palette and its lock, the layers, Undo's snapshot, themes, the back plate, the stage, the film | `acts.ts` (the film's page parts in `components/plateFilm.ts`) | moved (50d-5d-1): `makeActs(state, inbox, plate, page)`, made once by the host and given as its handle |
 
 Done when `LiquidVisualizer.tsx` is under 40 KB and mounts the engine.
 
@@ -123,14 +125,16 @@ The rules it keeps, each written at length in `messages.ts`:
 The worker host (50d-5) lands in slices, each its own PR: **5a** the engine's own state made
 once outside React (`state.ts`, shipped); **5b** the boxes that mirror a prop (settings, the
 desk's layer, liquid, tool and amount, the triggers, the callbacks) become `settings`, `desk`
-and `command` messages applied at the top of the frame, and the callbacks `event`s, still on
-the page; **5c** the effect's body (the stages' makes, the device start, the run) becomes
+and `command` messages, and the callbacks `event`s, still on the page (`inbox.ts`, shipped); **5c** the effect's body (the stages' makes, the device start, the run) becomes
 one engine function, a mount taking the canvas, the state and a host, with the page's own parts (window listeners, the pointer,
-the checks' hooks, the debug report) behind the host; **5d** the component's helpers the loop
-calls (palette walk, drops, gesture appliers, the handle's acts) move beside the stages;
-**5e** the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`, `shot`, the
-handle's questions asked by id) behind `?engine=worker`, measured with `npm run offthread`'s
-lateness on the real app; **5f** on by default where 50d-4 says the worker has WebGPU.
+the checks' hooks, the debug report) behind the host (`mount.ts`, shipped); **5d** the component's helpers the loop
+calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`, shipped), and the handle's acts after them (`acts.ts`, 5d-1, shipped);
+**5e** the worker entry behind `?engine=worker` (`worker.ts`, `workerHost.ts`, shipped as a
+first cut: the plate draws in the worker and the settings, the desk, the acts, the ear and the
+pointer reach it; the handle's questions are asked by id or pushed; the film, pictures, a song
+render, the projector's frame ask and the pad's wall point are items 50d-5e-1..6), measured by
+`npm run engineworker`, whose lateness line is the Mac's; **5f** on by default where 50d-4 says
+the worker has WebGPU.
 
 No shared memory (a shared array buffer) at first: it needs cross-origin isolation headers that the hosting,
 the Mac app and the phone's relay would all have to carry. Where a worker has no WebGPU the
@@ -140,7 +144,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
-- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 165 boxes the frame
+- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes the frame
   loop reads and writes that no prop or component helper fills (the hands, the clocks, the
   music's memories, the camera, the bubbles, beads and chemistry, the governor), moved from
   the component's `useRef`s verbatim but `useRef(` → `box(` (`useRef`'s overloads without
@@ -149,6 +153,79 @@ same engine runs on the page and each message is a call (Safari's worker support
   it bundles with no React, `components/`, `hooks/` or `app/`, is made in plain Node, and
   that one re-render of the component makes a few KB (17 KB, against 801 KB when the same
   state was `useRef`s whose arguments every render built and dropped).
+- `inbox.ts` (50d-5b): `makeInbox({ settings, desk, counts }, state)`, the engine's inputs
+  that were the component's props: the boxes the frame reads them from (`settingsPropRef`,
+  `settingsRef`, `rideRef`, the desk's layer, liquid, tool and amount, running and driven,
+  the room's output, the sound bindings, the Seed/Clear/Drain counts and the last of each
+  acted on, and, since 50d-5d-2, `audioDataRef`, the sound handed over between frames),
+  made from what the engine opens with, `flickSpin`, and `take(msg)`, the only
+  writer: it applies one `settings` (a patch), `desk`, `command` (`seed`, `clear`, `drain`,
+  `spinFlick`; false for a command this slice does not take) or `ear` (the engine's own
+  `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
+  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
+  of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
+  the engine opens with). `Emit`, the engine's voice back: the `status` and the `event`s
+  that were the component's callbacks, which every stage that called one now sends
+  (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
+  `frame/tick.ts`). The page's side, posting the props and turning events back into the
+  callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
+  function the frame calls on the page; the worker's host lays what the page's ride changes,
+  sent as `settings` with `source: 'ride'` (50d-5e). `heard()` (50d-5d-3): the last `ear` that
+  arrived, render or not, which the frame reads at its top when its host has no ear to ask.
+- `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
+  (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
+  handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
+  It makes, in order: `palette.ts` `makePalette(state, inbox)` (`Palette`: `noise2D`,
+  `harmonyOf`, `stylesOf`, `liquidsOf`, `areasOf`, `areaDyeOf`, `heldBottle`, `areaColor`,
+  `layAreaLiquids`, `pourIntoArea`, `layMelodyDrop`, `doseArea`, `keepFullRef`,
+  `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
+  `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
+  `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
+  `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
+  (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `frame/room.ts`
+  `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
+  the component word for word; `npm run enginestate` holds that they bundle with no React and
+  are made in plain Node, wired to the state they were handed.
+- `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
+  `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
+  layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
+  stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
+  the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
+  makes them in plain Node and holds that each writes the state it was made from.
+- `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
+  app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
+  `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
+- `paletteRecolour.ts` (50d-5d, was `components/`'s): `Handoff`, `recolourHandoff`: a look
+  handing over to the next, and a recolour. Here so `handoffRef` could join the state.
+- `state.ts` exports `box(current)` (since 50d-5d): `useRef`'s overloads without React.
+- `mount.ts` (50d-5c): `mountEngine(canvas, state, inbox, plate, lends, host)` gives back the unmount:
+  the component's one long effect moved as it was. `EngineHost`: `emit` and the page's own
+  parts (window resize, the frame ask, never a draft's, the pointer, the `?debug` report); the
+  page's is `components/plateHost.ts` `pageHost(emit, hear)`. `EngineHost.hear` (50d-5d-3): the
+  ear asked at the frame's top, the page's; left out, the frame reads `inbox.heard()`.
+  `plate`: the helpers (`plate.ts`, 5d). `MountLends`: what the component lends (11 since
+  5d-3: the props' boxes and React's three setters; the staged flag is a `staged` event),
+  typed by the stages it is handed to, so the mount bundles with no React (`npm run
+  enginestate`); the worker's host makes its own of each.
+- `layers.ts` (50d-5e): `fitLayers(state, noise2D, settings)`, the plate's layers fitted to
+  the look's count (the component's effect on `layerCount`, word for word), and
+  `layersWanted(settings)`, the whole count a look asks for. The component calls it on the page,
+  the worker's host on `open` and on each `settings` that moves the count.
+- The web worker (50d-5e, behind `?engine=worker`; `npm run engineworker` on the real app):
+  `worker.ts`, the door, which loads nothing of the engine until the page's globals are in
+  place and then the host by a dynamic import (Vite's `worker.format: 'es'`);
+  `workerGlobals.ts`, `installPageGlobals(globals, store)` (the page's `location`, window size,
+  `localStorage` copy written back, `matchMedia` answers for `ENGINE_MEDIA`, a `document` that
+  makes `OffscreenCanvas`es, and the page's clock) with the page's half `pageGlobals()`,
+  `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals)`, which
+  makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
+  message as the component routes its props (commands to the acts, asks answered by id);
+  `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`, `ToWorker`,
+  `FromWorker`, `WorkerReads`, `PageRect`, `DomEvent`, `DomTouch`): the page's globals, its
+  storage, the canvas's box and events (a first cut until the pointer sends `hands`), the
+  setters the mount was lent, and the reads pushed ten times a second. The page's half is
+  `components/plateWorker.ts`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
@@ -341,11 +418,15 @@ same engine runs on the page and each message is a call (Safari's worker support
   whole frame as one call, head, stages and the governor's sample, ending in `rearm()`.
   `LoopRendering` is what the stages read of a render. 12 KB.
 - `frame/run.ts`: `makeRun(refs)` (`RunRefs`: the governor, the render in progress, `gpu`,
-  the plate's refresh stamp, the guards' `healStage` and `renderFrame`) returns the draw
+  the plate's refresh stamp, the guards' `healStage`, `renderFrame` and, if the host has
+  its own clock, `scheduler`: a `FrameScheduler` whose `ask(frame)` calls `frame(ts)` once
+  at the next refresh with the time it began on `performance.now()`'s clock and returns an
+  id, and whose `cancel(id)` drops it; `animationFrames`, the global
+  `requestAnimationFrame`, when left out) returns the draw
   gate it makes (`drawGate`, which the debug report and the clocks read), the frame's three
   ways in (`render` for this window's animation frame, `askFrame` for the projector's,
   `draw` the guarded call both make) and the loop's `rearm`, `stopLoop` and `startLoop`. It
-  keeps the animation frame's id. 11 KB.
+  keeps the waiting frame's id. Exports `FrameScheduler` and `animationFrames` too. 14 KB.
 - `frame/magnet.ts`: `makeMagnetFor(refs)` (`MagnetRefs`) returns `magnetFor(look)`, which
   the steps call on the lead plate's look: the hand's magnet held, set down where it was
   let go, or the look's own walking, with its size and the other fingers' magnets. Made

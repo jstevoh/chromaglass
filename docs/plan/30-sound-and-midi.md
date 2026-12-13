@@ -141,10 +141,6 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   mask on the square loses the edge's short waves; the wall needs the disc's own modes (a Bessel–Fourier
   step) or a boundary-fitted grid, or the real bowl's beach (depth to nought at the rim, its damping
   growing as 1/h), which is smooth and absorbs as a shoaling beach does.*
-- **48f-3e. Night Sea's Strength back to real water's** (shipped 2026-12-10, PR #1433). The reel's
-  Strength 6 (57-1) bent six times real water's light through the wrapped square's lattice, which the
-  owner saw as a cross-hatch laid over the picture; at 1 it is as it was before 57-1, and its beat lock
-  measured 0.22 against 0.24 (57-15). Back up once 48f-3 has a wall.
 - ~~**48f-4**~~ **Shipped (#1145); its owed check is 48f-13.** **The drive follows the music's pitch** (S–M). *Built 2026-11-28 (`antigravity/pq-cords`):
   sub-bin harmonic-peak fundamental pitch in `lib/audioFeatures.ts` from 40 Hz up, plus
   `pitchShakeCord` / `withMusicPitch` in `lib/shakeCord.ts` and **Music Pitch** in

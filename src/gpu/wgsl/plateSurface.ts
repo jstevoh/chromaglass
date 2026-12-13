@@ -48,13 +48,13 @@
  * and two layers' surfaces as textures would be four more. It binds eight
  * storage buffers too (18, 20, 21, 23 to 27), the default limit again: a
  * ninth, tried first, failed the display's pipeline on SwiftShader. So the
- * surface shares binding 27 with the caustic trace's light (wgsl/caustic.ts),
- * which Physical does not encode: the trace's 2D small-angle ray map is the
- * very shortcut the surface replaces, and tracing the wall's light through
- * the real surface is PLAN 52-4d. A header of one cell's width opens the
- * buffer, its first word SURFACE_TAG, which no Focus's dz equals, so the
- * caustic reader declines it and draws its first-order shadowgraph; then
- * both layers cell after cell. Four u32 a cell, each two half floats: 16 bytes, 2 MB
+ * surface shares binding 27 with the caustic trace's light (wgsl/caustic.ts).
+ * Under Physical (PLAN 52-4d), the buffer holds both: a header of one cell's
+ * width opens the buffer (first word SURFACE_TAG, which no Focus's dz equals),
+ * followed by both layers cell after cell, and then the caustic header and wall
+ * light at 4 + 8*n^2. Classic's reader checks word 0 and Physical's checks
+ * 4 + 8*n^2; when no trace is valid at the tail it draws its first-order shadowgraph.
+ * Four u32 a cell, each two half floats: 16 bytes, 2 MB
  * for both layers at 256, 32 MB at the finest 1024 grid. The index is stored
  * less clear water's 1.333 (as derived .w is, PLAN 38u-20): a half float near
  * 1.333 steps by 1e-3, ten times a dye's rise; near 0 it holds 1e-7.
@@ -289,7 +289,7 @@ var<private> surfRay: vec4f = vec4f(0.0);
 // Physical, the projector's view, and a surface written this frame: with none (its pipeline not built, or held by a check) Physical draws Classic's geometry.
 fn surfOn() -> bool { return U.lightModel > 0.001 && U.photo <= 0.5 && U.macroOn <= 0.001 && surfSide() > 0; }
 
-// The surface shares binding 27 with the traced light (wgsl/caustic.ts), which Physical does not trace: its header says which it holds.
+// The surface shares binding 27 with the traced light (wgsl/caustic.ts), whose header sits at word 0 (Classic) or 4 + 8*n^2 (Physical, 52-4d): word 0's tag distinguishes them.
 fn surfSide() -> i32 {
   if (arrayLength(&causticLight) < 8u || causticLight[0] != bitcast<u32>(${SURFACE_TAG.toExponential()})) { return 0; }
   return i32(causticLight[1]);

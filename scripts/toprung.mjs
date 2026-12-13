@@ -104,7 +104,7 @@ try {
             t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, label: s.label,
             frameMs: s.frameMs, workMs: s.workMs, lagMs: s.gpuLagMs,
             drawn: (gate.drawn?.frame ?? 0) + (gate.drawn?.ask ?? 0), skipped: (gate.skipped?.frame ?? 0) + (gate.skipped?.ask ?? 0),
-            refreshMs: gate.refreshMs, moves: s.moves ?? [], ladder: s.ladder ?? null, carryPeak: s.carryPeak ?? null, carryCapped: s.carryCapped ?? null,
+            refreshMs: gate.refreshMs, moves: s.moves ?? [], ladder: s.ladder ?? null, carryPeak: s.carryPeak ?? null, carryCapped: s.carryCapped ?? null, carryAt: s.carryPeakAt ?? null,
           };
         });
         const first = await read();
@@ -135,6 +135,15 @@ try {
         */
         const peaks = run.samples.map((s) => s.carryPeak).filter(Number.isFinite);
         run.carryPeak384 = peaks.length ? Math.max(...peaks) * 384 / 60 : NaN;
+        /*
+          And where the fastest face the solvers carried was, with what lay
+          there (PLAN 47p-7c-2w-d-3, CarryWatch.where): its place on the
+          plate, its Courant number in cells a step on its own grid, the
+          narrower of its gaps over the rest gap, that gap's rate and the
+          cells round it past the rim or the air edge. The face itself, not
+          a sampled step: carryPlan keeps it on the GPU.
+        */
+        run.carryAt = run.samples.map((s) => s.carryAt).filter(Boolean).at(-1) ?? null;
         run.carryCapped = last.carryCapped ?? NaN;
       } catch (e) {
         run.problems.push(`run failed: ${e.message.slice(0, 200)}`);
@@ -143,6 +152,7 @@ try {
       }
       console.log(`${look.padEnd(18)} ${way.padEnd(5)} 768²: ${pc(run.at768).padStart(4)}  2px: ${pc(run.atTwoPx).padStart(4)}  768²@2: ${pc(run.at768TwoPx).padStart(4)}  grid p50 ${run.medianGrid ?? '–'}  ends ${run.end}  draws/s ${n1(run.drawsPerS)}  work p50 ${n1(run.medianWork)} ms  frame p50 ${n1(run.medianFrame)} ms${run.problems.length ? `  !! ${run.problems.join('; ')}` : ''}`);
       if (Number.isFinite(run.carryPeak384)) console.log(`    carries: fastest face ${n1(run.carryPeak384)} cells a step on 384² at sixty (cap 13.2 there, in proportion above), ${run.carryCapped} capped steps heard`);
+      if (run.carryAt) { const a = run.carryAt; console.log(`    fastest face: ${n1(a.courant)} cells a step on ${a.grid}² (${n1(a.courant * 384 / a.grid)} on 384²), ${a.axis} face of cell ${a.x},${a.y}, ${a.r.toFixed(2)} of the radius out, gap ${a.gap.toFixed(2)} of rest, its squeeze rate ${a.rate.toFixed(2)} (below zero closing), ${a.edge} of 25 cells round it past the rim or the air edge`); if (Number.isFinite(a.step)) console.log(`      its parts: solver step ${a.step}, carried ${n1(a.carried)}, the solve's ${n1(a.solve)}, laid on after the solve ${n1(a.carried - a.solve)}, the forces' u* ${n1(a.star)} (cells a step, signed), oil ${a.oil.map(o => o.toFixed(2)).join(' | ')}`); if (a.out) console.log(`      round it: P ${a.p.map(x => x.toPrecision(4)).join(' | ')}, mobility ${a.mob.map(x => x.toPrecision(4)).join(' | ')}, faces out (E N W S) ${a.out.map(c => c.map(n1).join(' ')).join(' | ')}, each cell's sum ${a.out.map(c => n1(c.reduce((x, y) => x + y, 0))).join(' | ')}`); }
       if (run.moves?.length) console.log(`    moves: ${run.moves.join(' | ')}`);
       fs.writeFileSync(path.join(OUT, 'toprung.json'), JSON.stringify(report, null, 1));
     }

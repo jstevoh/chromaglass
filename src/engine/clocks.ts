@@ -20,13 +20,14 @@
  * the part the block touches, because their full types live where the engine
  * may not import from: `audioDataRef` (its `AudioData` is the audio hook's;
  * the block reads only `features`, as `beatAt` takes it) and `handoffRef`
- * (its `Handoff` is `components/paletteRecolour.ts`'s; the block only lets
- * go of it, `= null`). The component passes its own refs, of the wider types.
+ * (its `Handoff` was `components/`'s, `engine/paletteRecolour.ts`'s since
+ * 50d-5d; the block only lets go of it, `= null`). The component passes its own refs, of the wider types.
  *
  * Frame-path cost: none. Both run when a render begins and ends, never in a
  * frame; the refs object is built once per effect run.
  */
 import type { Box } from './types';
+import type { Emit } from './inbox';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 import { type DropLaid, type RemoteHoldMap, freshLaid } from '../sim/tools';
 import type { VisualizerSettings } from '../types';
@@ -67,7 +68,8 @@ export interface ClockRefs {
   backLookRef: Box<BackLook>;
   backDyesRef: Box<{ id: string; contract: number[] | null; harmony: number[]; styles: string[]; liquids: string[] } | null>;
   backHandoffRef: Box<{ start: number; dur: number; last: number; poured: number; seed: Float32Array[] | null } | null>;
-  onBackLookClearedRef: Box<(() => void) | undefined>;
+  /** The engine's voice back to its host (`inbox.ts`): the back look let go is a `backLookCleared` event. */
+  emit: Emit;
   externalTiltRef: Box<{ x: number; y: number; at: number }>;
   handTiltRef: Box<Float64Array>;
   journeyRef: Box<{ lead: number; lastAt: number }>;
@@ -136,7 +138,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
   const {
     lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
     magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
-    backDyesRef, backHandoffRef, onBackLookClearedRef, externalTiltRef, handTiltRef, journeyRef,
+    backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
     songShapeRef, hitSourceRef, melodyWalkRef, melodyQueueRef, barGridRef, accentRef,
     noteVoicesRef, voiceDropsRef, songEventsRef, simulationTimeRef, stepClockRef, wanderClockRef,
@@ -216,7 +218,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
       backLookRef.current.clear();
       backDyesRef.current = null;
       backHandoffRef.current = null;
-      onBackLookClearedRef.current?.();
+      emit({ type: 'event', at: performance.now(), event: { event: 'backLookCleared' } });
     }
     externalTiltRef.current = { x: 0, y: 0, at: -1e9 };
     levelHandTilt(handTiltRef.current);

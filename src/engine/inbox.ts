@@ -1,0 +1,269 @@
+/**
+ * The props the plate's component mirrored, as the engine's own messages
+ * (PLAN 50d-5b).
+ *
+ * Until this move the component kept a box for each prop the frame loop
+ * reads (`settingsRef`, `activeToolRef`, `selectedLiquidRef`, the three
+ * trigger counters, the room's `output`, the sound bindings and the rest)
+ * and copied the prop into it, some in its render body and some in an
+ * effect. Those boxes were the engine's inputs, written by React. Now the
+ * engine makes them here, from the first `settings` and `desk` it is given,
+ * and nothing writes them but `take`, which applies one `settings`, `desk`
+ * or `command` message (`messages.ts`, the shape the owner OK'd on
+ * 2026-12-12). The component's copies became posts: a changed prop is a
+ * message, sent where the copy was made, so the plate sees every input at
+ * the moment it saw it before. A worker (50d-5e) will call the same `take`
+ * from its `onmessage`, and the Mac app's helper from its JSON lines.
+ *
+ * Applied when they arrive, not queued for the top of the next frame. On
+ * the page "arrive" is the call; in a worker it is the message's turn of the
+ * worker's event loop; both fall between frames, where the effects that
+ * copied these props ran. A queue drained at the top of the frame would hand
+ * the frame the same values, but leave the pointer and the handle's acts,
+ * which also run between frames and read the tool, the layer and the
+ * settings, a frame behind what the desk shows: a tap that picked the
+ * Magnet and a finger already on the plate would lay one drop of dye. Where
+ * a queue earns its place is the fixed delay behind each input's own stamp
+ * (54i-2, the `at` every message carries); that is the frame's job once
+ * stamps are read, and it is not this slice.
+ *
+ * What stays out, and why.
+ * - The fader's ride (`rideRef`) is still a function the page hands over and
+ *   the frame calls at its top (`fold.ts`): it lays App's riding faders over
+ *   the settings without a copy when nothing rides, and turning it into
+ *   `settings` messages with `source: 'ride'` needs App's MIDI handler to
+ *   send to the engine directly, which is the worker's entry (50d-5e).
+ * - The desk's preview hole (`frame`) and the closeup's hands (`onAim`,
+ *   `onPinchZoom`) are the page's: only the pointer reads them, and the
+ *   pointer stays on the page in a worker (it sends `hands`).
+ * - The ear asked at the top of each frame (`liveHeard`, `fold.ts`) is the
+ *   host's (`EngineHost.hear`, 50d-5d-3): the page asks the ear directly; a
+ *   host with no ear of its own (the worker, 50d-5e) leaves it out and the
+ *   frame reads the last `ear` that arrived (`heard`, below).
+ * - The pointer's lent tool (Spin under a held key, `pointer.ts`) still
+ *   writes `activeToolRef` itself; it moves behind the host with the pointer
+ *   (50d-5c).
+ *
+ * The trigger counters. Seed, Clear and Drain were counters the frame
+ * compared with the last it acted on; on the wire they are presses (`seed`,
+ * `clear`, `drain` commands, no count). The engine keeps its counter, counts
+ * one per press, and the frame acts on it as before; the page sends one
+ * press for each step its prop rose past the last it sent, so a counter that
+ * only rises (every one App keeps) reaches the same value it reached as a
+ * prop, and the debug hook's `clears` reads as it did. A counter that fell
+ * sends nothing (a fall never cleared anything), and the engine's count stays
+ * at the highest it reached. What the page handed (`handed` on the debug
+ * hook: every value, falls and the first included, for `npm run draftwall`)
+ * the page records as it hands it (`components/plateInbox.ts`).
+ *
+ * The sound handed over (PLAN 50d-5d-2). Between frames (the opening, a
+ * covered window, a harness's `pour`) the page used to write the ear's
+ * reading into a box it lent the engine, `audioDataRef`, at every reading
+ * the ear published, unless a render held the plate. The box is the
+ * inbox's now and an `ear` message fills it: the bands, and the onsets'
+ * reading. The engine makes its own `AudioData` from them, so a worker's
+ * reading (which carries no spectrum or wave, `messages.ts` says why) and the
+ * page's are read the same way; nothing the engine reads from this box
+ * reads the spectrum, the wave or the calibration (checked 2026-12-13: the
+ * pour's energy, the debug hook's volume and energy, the beat clock's
+ * `features`, the frame's bands, which the frame's own `liveHeard` replaces at
+ * its top anyway). And the render's guard is the engine's: an `ear` that
+ * arrives while a render holds the plate is taken and dropped, since the
+ * render hands each frame its own song's reading, as the page's check was.
+ */
+import type { Box } from './types';
+import type { VisualizerSettings, LiquidType } from '../types';
+import type { HandTool } from '../sim/tools';
+import type { SoundBinding } from '../lib/midi';
+import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
+import type { AudioData } from '../lib/audioData';
+import type { SettingsMsg, DeskMsg, CommandMsg, DeskState, StatusMsg, EventMsg, EarMsg } from './messages';
+
+/**
+ * What the engine says back on the page: the status ten times a second, and
+ * the events that were the component's callbacks (`EngineEvent`). The host
+ * turns each into whatever it calls; a worker posts them.
+ */
+export type Emit = (out: StatusMsg | EventMsg) => void;
+
+/** The counters as they stood when the engine opened: the props' first values. */
+export interface OpenCounts { seeds: number; clears: number; drains: number }
+
+/** What `take` reads and writes besides its own boxes: the plates' spin, and whether a render holds the plate, from the engine's state. */
+interface InboxState { spinVelRef: Box<number[]>; renderingRef: Box<object | null> }
+
+/** The spectrum and wave an `ear` does not carry: nothing the engine reads reads them (the header says so). */
+const NO_BYTES = new Uint8Array(0);
+
+/**
+ * The reading the plate reads, from an `ear` message: `null` for no ear. The
+ * bands are copied, not kept: on the page they are the ear's own reading,
+ * which it may refill. The onsets' reading is kept as sent, as the page's box
+ * kept it (a worker's arrives as its own copy).
+ */
+function heardOf(m: EarMsg): AudioData | null {
+  const b = m.bands;
+  if (!b) return null;
+  return {
+    frequencyData: NO_BYTES, timeDomainData: NO_BYTES, volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble,
+    energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage,
+    calibration: null, features: m.reading,
+  };
+}
+
+/** A tool amount the hands can use: 1 is what each tool always did, held to 0.1..3 (lib/toolAmount.ts). */
+const amountOf = (v: number | undefined) => Math.max(0.1, Math.min(3, typeof v === 'number' && Number.isFinite(v) ? v : 1));
+
+/**
+ * The patch that turns `prev` into `next`: the keys whose values differ,
+ * and, as `undefined`, a key `next` no longer has (a look laid without one of
+ * the optional settings). The page's half of a `settings` message.
+ */
+export function settingsPatch(prev: VisualizerSettings, next: VisualizerSettings): Partial<VisualizerSettings> {
+  const patch: Record<string, unknown> = {};
+  if (prev === next) return patch as Partial<VisualizerSettings>;
+  const p = prev as unknown as Record<string, unknown>, n = next as unknown as Record<string, unknown>;
+  for (const k in n) if (n[k] !== p[k]) patch[k] = n[k];
+  for (const k in p) if (!(k in n)) patch[k] = undefined;
+  return patch as Partial<VisualizerSettings>;
+}
+
+/**
+ * The engine's settings after a patch: a new object, so the fader's ride
+ * (`lib/ride.ts`, which keeps what it laid for the base it was handed) sees
+ * a new base, and the old one is left as whoever holds it saw it. No `delete`
+ * on the common path: a key taken away (rare, see `settingsPatch`) makes the
+ * object again without it, rather than turning the one the frame reads
+ * several hundred times a frame into a slow dictionary.
+ */
+function patched(prev: VisualizerSettings, patch: Partial<VisualizerSettings>): VisualizerSettings {
+  let gone = false;
+  for (const k in patch) if ((patch as Record<string, unknown>)[k] === undefined) { gone = true; break; }
+  const next = { ...prev, ...patch } as Record<string, unknown>;
+  if (!gone) return next as unknown as VisualizerSettings;
+  const kept: Record<string, unknown> = {};
+  for (const k in next) if (next[k] !== undefined) kept[k] = next[k];
+  return kept as unknown as VisualizerSettings;
+}
+
+/**
+ * The inbox: the boxes the frame reads its inputs from, made from what the
+ * engine opened with, and `take`, the one way in. Field names are the
+ * component's old refs', so every stage's refs object reads as before.
+ */
+export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState; counts: OpenCounts }, state: InboxState) {
+  const { spinVelRef, renderingRef } = state;
+  const d = open.desk;
+  /** What React last rendered, before a fader's ride is laid over it (`ride`). */
+  const settingsPropRef: Box<VisualizerSettings> = { current: open.settings };
+  /** What the plate draws: `settingsPropRef` as of this frame's ride. Every reader in the loop reads this one. */
+  const settingsRef: Box<VisualizerSettings> = { current: open.settings };
+  /** The page's fader ride, laid at the top of the frame (`fold.ts`); see the top of this file for why it is still a function. */
+  const rideRef: Box<((base: VisualizerSettings) => VisualizerSettings) | undefined> = { current: undefined };
+  const selectedLiquidRef: Box<LiquidType | undefined> = { current: d.selectedLiquid };
+  const activeLayerRef: Box<number> = { current: d.activeLayer };
+  const activeToolRef: Box<HandTool> = { current: d.activeTool };
+  const toolAmountRef: Box<number> = { current: amountOf(d.toolAmount) };
+  const isAutomatedRef: Box<boolean> = { current: d.isAutomated };
+  const isActiveRef: Box<boolean> = { current: d.isActive };
+  const outputCfgRef: Box<OutputConfig> = { current: d.output ?? DEFAULT_OUTPUT };
+  const soundBindingsRef: Box<readonly SoundBinding[] | undefined> = { current: d.soundBindings };
+  /** Presses of Seed, Clear and Drain counted, and the last of each the frame acted on (`stepHandover.ts`, `drain.ts`). */
+  const seedCountRef: Box<number> = { current: open.counts.seeds };
+  const clearTriggerRef: Box<number> = { current: open.counts.clears };
+  const drainTriggerRef: Box<number> = { current: open.counts.drains };
+  const lastSeedCount: Box<number> = { current: open.counts.seeds };
+  const lastClearTrigger: Box<number> = { current: open.counts.clears };
+  const lastDrainTrigger: Box<number> = { current: open.counts.drains };
+  /** The sound the app last handed over, as an `ear` (the header says why it is here); `null` until the first. */
+  const audioDataRef: Box<AudioData | null> = { current: null };
+  /*
+    The last `ear` that arrived, render or not (PLAN 50d-5d-3): what the frame
+    asks at its top when its host has no ear of its own to ask (a worker, the
+    Mac helper). On the page the host asks the ear directly (`EngineHost.hear`),
+    which is this frame's reading; in a worker the ear's readings arrive as
+    messages at the ear's own rate, and the newest one is the same reading the
+    page would have asked for, one message's trip later. Kept apart from
+    `audioDataRef` because that box is the frame's (a render writes its own
+    song's reading into it), and the ear's newest reading is wanted again the
+    moment the render lets the plate go.
+  */
+  const heardRef: Box<AudioData | null> = { current: null };
+  const heard = (): AudioData | null => heardRef.current;
+
+  /**
+   * Spin a plate up, in radians a second added to whatever it is already doing.
+   *
+   * The `spinFlick` command's act, and on the debug hook as well, so a
+   * harness can flick a plate without a pad or a pointer. A second flick adds
+   * to the first, which is what a hand does to a turntable.
+   */
+  const flickSpin = (layer: number, strength = 1): void => {
+    const l = Math.max(0, Math.min(spinVelRef.current.length - 1, Math.floor(layer)));
+    if (!(l >= 0) || spinVelRef.current.length === 0) return;
+    // Layers alternate direction, as they do for the motor, so a flick on the
+    // back plate turns the other way and the two shear against each other.
+    const dir = l % 2 === 0 ? 1 : -1;
+    // Up to about six-tenths of a turn a second at full strength, about the
+    // speed the rotationSpeed slider asks for at its top (lookMotorRate) and
+    // twelve times the fastest look's motor: a flick is meant to be seen.
+    const top = 2 * Math.PI * 0.6;
+    const add = dir * Math.max(0, Math.min(2, strength)) * (settingsRef.current.spinImpulse ?? 0.5) * top;
+    if (Number.isFinite(add)) spinVelRef.current[l] = (spinVelRef.current[l] ?? 0) + add;
+  };
+
+  /**
+   * Apply one message. Returns false for a command this slice does not take
+   * yet (the handle's acts move in 50d-5d), so a host can tell it went
+   * nowhere rather than lose it.
+   */
+  const take = (msg: SettingsMsg | DeskMsg | CommandMsg | EarMsg): boolean => {
+    switch (msg.type) {
+      case 'settings': {
+        const p = msg.patch;
+        let any = false;
+        for (const _ in p) { any = true; break; }
+        if (any) settingsPropRef.current = patched(settingsPropRef.current, p);
+        // Laid at once as well as at the top of the frame, as the copy was:
+        // the handle's acts and the pointer read `settingsRef` between frames.
+        const lay = rideRef.current;
+        settingsRef.current = lay ? lay(settingsPropRef.current) : settingsPropRef.current;
+        return true;
+      }
+      case 'desk': {
+        const p = msg.patch;
+        if ('selectedLiquid' in p) selectedLiquidRef.current = p.selectedLiquid;
+        if ('activeLayer' in p) activeLayerRef.current = p.activeLayer as number;
+        if ('activeTool' in p) activeToolRef.current = p.activeTool as HandTool;
+        if ('toolAmount' in p) toolAmountRef.current = amountOf(p.toolAmount);
+        if ('isAutomated' in p) isAutomatedRef.current = p.isAutomated as boolean;
+        if ('isActive' in p) isActiveRef.current = p.isActive as boolean;
+        if ('output' in p) outputCfgRef.current = p.output ?? DEFAULT_OUTPUT;
+        if ('soundBindings' in p) soundBindingsRef.current = p.soundBindings;
+        return true;
+      }
+      case 'command': {
+        const c = msg.command;
+        switch (c.op) {
+          case 'seed': seedCountRef.current++; return true;
+          case 'drain': drainTriggerRef.current++; return true;
+          case 'clear': clearTriggerRef.current++; return true;
+          case 'spinFlick': flickSpin(c.layer); return true;
+          default: return false;
+        }
+      }
+      case 'ear': {
+        const h = heardOf(msg);
+        heardRef.current = h;
+        if (!renderingRef.current) audioDataRef.current = h;
+        return true;
+      }
+    }
+  };
+
+  return {
+    settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
+    isAutomatedRef, isActiveRef, outputCfgRef, soundBindingsRef, seedCountRef, clearTriggerRef, drainTriggerRef,
+    lastSeedCount, lastClearTrigger, lastDrainTrigger, audioDataRef, heard, flickSpin, take,
+  };
+}

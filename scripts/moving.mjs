@@ -156,7 +156,7 @@ console.log(`  ${LOOK}, recorded ${SECONDS} s with a band in a box (running ${(9
   line: "freeze pressed 12.9 s, last step 16.8 s; thaw pressed 16.8 s,
   stepping 17.0 s". The palette's row read "Thaw the liquid" before that
   Enter, so the app had frozen, and the loop's flag follows the app's in the
-  same commit (LiquidVisualizer's isActiveRef effect); the stop the key made
+  same commit (the isActive effect in components/plateInbox.ts); the stop the key made
   at 12.9 s was most likely there, and the check lost it. That was inferred
   from the one line, since the run kept no samples, so the flag is now read
   beside the count: a freeze that never reaches the loop, a stray step taken
@@ -172,7 +172,7 @@ const stopped = off?.t;
 const resumed = on ? steps.find(x => x.t >= on.t && x.n > held)?.t : undefined;
 const stood = reported && off != null && on != null && strays === 0 && resumed != null;
 // Both ends bounded, and tightly, and on both sides: the key reaches the
-// loop through one React effect (isActiveRef), a frame or two, and the thaw
+// loop through one React effect (plateInbox.ts's `isActive` post), a frame or two, and the thaw
 // has landed within a tenth of a second on every run. Both sides, because
 // the thaw is now read from the flag: a freeze that thawed itself at 14.5 s
 // would otherwise pass, as early is never late (the check-skeptic's

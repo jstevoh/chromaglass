@@ -213,6 +213,14 @@ export function carryPairsFor(peak: number, most: number): number {
 */
 export const CARRY_CLAMP = 0.45;
 /*
+  carryPlan's buffer (wgsl/fluid/carry.ts), in bytes: twelve floats to PLAN
+  47p-7c-2w-d-3 (the substeps, the counts, the fastest face and what lay
+  there), thirty-one since 47p-7c-2w-d-3b (the solver's steps, the peak's
+  step and its parts, the solve's P, mobility and faces round it), rounded
+  up to thirty-two. The step's readback copies all of it.
+*/
+export const CARRY_SUB_BYTES = 128;
+/*
   The most whole cells a step the glass's drift is taken out of the carries
   by (driftCells): driftShift gathers that many cells into the one against
   the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8

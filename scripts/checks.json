@@ -1570,6 +1570,21 @@
       ]
     },
     {
+      "name": "The engine's loop on its host's clock",
+      "shard": "logic",
+      "run": "npm run enginerun",
+      "why": [
+        "The loop's run (src/engine/frame/run.ts, PLAN 50c-7d-11) takes the next frame from its",
+        "host's scheduler, the page's requestAnimationFrame by default, so the Mac app's Dawn",
+        "helper can drive it from its display link. Made in plain Node with no animation frame",
+        "and driven by a scheduler of the check's own: one frame per 60 Hz tick, the host's",
+        "refresh stamp reaching the frame, each image drawn once on a 120 Hz host at sixty steps,",
+        "stop and start, a thrown frame re-asked and healed, the projector's ask cancelling the",
+        "host's frame, the page's default. Control: the run with the window's calls put back",
+        "draws nothing there. Node only."
+      ]
+    },
+    {
       "name": "The engine's state, made once",
       "shard": "logic",
       "run": "npm run enginestate",
@@ -4549,6 +4564,34 @@
       ]
     },
     {
+      "name": "Overlapping glass kicks meet in the film as Stefan's law says",
+      "shard": "open",
+      "run": "npm run glassfilm",
+      "timeout": 2,
+      "why": [
+        "PLAN 47p-7c-2w-d-3c: where kicks overlapped, the clock glass summed their depths,",
+        "so Classic kicked every step pinched its film to the floor (0.133 of rest) and",
+        "the carry's fastest face sat there. A press raises 1/h² by its push (Stefan's",
+        "squeeze film), so pushes add there: the glass must match the film integrated in",
+        "time (RK4) for kicks together and one after the other, a lone kick lay bit for",
+        "bit what it did, and Classic's every-step kicks stay clear of the floor."
+      ]
+    },
+    {
+      "name": "The glass pressed on the oil every step keeps every drop of it",
+      "shard": "open",
+      "run": "npm run oilkept",
+      "timeout": 6,
+      "why": [
+        "PLAN 47p-7c-2w-d-3d: Classic's glass kicked every step drives its oil over",
+        "the open rim, where it packs past a full column for a few steps; the open",
+        "dish's runaway guard cut it at 1.25 and lost 0.42% of the oil's volume in",
+        "one second (1.04% in two). Read as a volume (the sum of the share reads its",
+        "area, which a press spreads +66%), the oil must be kept within 0.05%.",
+        "About 1.5 minutes on SwiftShader."
+      ]
+    },
+    {
       "name": "The rhythm sheet is solved",
       "shard": "open",
       "run": "npm run sheet",
@@ -5983,6 +6026,23 @@
         "ten times a second, 636 KB of garbage a frame). About 20 s, on Metal;",
         "a cloud session runs it with PW_WEBGPU=1. Linux CI has no display",
         "for a worker's canvas to present into, so it is the Mac's."
+      ]
+    },
+    {
+      "name": "The plate's engine in its web worker",
+      "shard": "show",
+      "run": "npm run engineworker",
+      "timeout": 12,
+      "why": [
+        "The app with ?engine=worker (PLAN 50d-5e, scripts/engineworker.mjs):",
+        "the engine's worker starts, takes the canvas and draws, read in the",
+        "worker itself; a setting, a desk change, an act and a press on the",
+        "canvas reach it as they reach the page's plate; the page's",
+        "chromaglassDebug answers with the worker's report; and under the",
+        "page load offthread uses, the worker's frames start a quarter as",
+        "late. The lateness needs a real GPU (a cloud session draws a frame",
+        "every half minute on software WebGPU and prints it owed), and a",
+        "worker's canvas needs a display, so it is the Mac's."
       ]
     },
     {

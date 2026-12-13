@@ -528,9 +528,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // every one of those cells to 1.25 each step, destroying the wax (PLAN
   // 27f-9q: with the rim's leak closed, Lava Lamp at four times the tension
   // still lost 0.8% of its oil in 120 seconds; at ±8 it keeps Σc to the cell
-  // over 180 seconds). Only a sealed bottle's (A.b.y) is widened: an open
-  // dish's oil packs against its lip too, unmeasured, so its guard is kept.
-  let g = select(vec2f(-0.25, 1.25), vec2f(-8.0, 8.0), A.b.y > 0.5);
+  // over 180 seconds). An open dish's oil packs against its lip too, and its
+  // guard was kept at 1.25 until that was measured (PLAN 47p-7c-2w-d-3d,
+  // npm run oilkept): Classic's glass kicked every step drives the oil out
+  // over its open rim, and it packs in the trough's first ring just past it
+  // (r 0.5001, against the grid's edge) to c ≈ 4 for a few steps before the
+  // packing relaxation above shares it back along the ring. Cut at 1.25, the
+  // oil's volume (Σ c·h) fell 0.42% in one second and 1.04% in two, every
+  // drop on the steps the guard bit; with the sealed bottle's band it holds
+  // within 0.003%. So both take ±8. Why the carry packs a column past full
+  // there at all is PLAN 47p-7c-2w-d-3e.
+  let g = vec2f(-8.0, 8.0);
   let c = clamp(m.r + A.a.x * lap.a, g.x, g.y);
   let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
   let s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);

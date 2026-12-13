@@ -31,12 +31,13 @@
  *
  * What stays in the component, for later slices: the boxes that mirror a
  * prop (settings, the desk's tool and liquid, the callbacks: 50d-5b turns
- * them into `EngineIn` messages), the two bound to its DOM (the canvas and
- * the intro's slot), and six whose first value is one of its own helpers or
- * whose type lives where the engine may not import from (`keepFullRef`,
- * `layOptsRef`, `layPhaseRef`, `layPlateRef`; `handoffRef`, typed in
- * `components/`; `hearingRef`, which holds the audio hook's `AudioData`),
- * which come with those helpers and types.
+ * them into `EngineIn` messages) and the two bound to its DOM (the canvas and
+ * the intro's slot). Six more waited here for their helpers and types and
+ * have left (50d-5d): `keepFullRef`, `layOptsRef`, `layPhaseRef` and
+ * `layPlateRef` are made with the helpers they hold (`engine/palette.ts`,
+ * `engine/lay.ts`), and `handoffRef` and `hearingRef` are the last two boxes
+ * below, now that `Handoff` is the engine's (`paletteRecolour.ts`) and
+ * `AudioData` is `lib/`'s.
  *
  * Nothing here imports React, `components/`, `hooks/` or `app/` (the
  * engine's contract, README); `npm run enginestate` bundles this file alone
@@ -73,6 +74,8 @@ import { MelodyWalk, melodyLine, type MelodyDrop, type MelodyLine } from '../lib
 import { makeNoteVoices, type VoiceDrop } from '../lib/noteVoices';
 import { BarGrid, Accent } from '../lib/barGrid';
 import { RoomStir } from '../lib/roomStir';
+import type { Handoff } from './paletteRecolour';
+import type { AudioData } from '../lib/audioData';
 import { Phrasing, type Phrase } from '../lib/phrasing';
 import { PACE_NEUTRAL, type PaceSample } from '../lib/scenePacing';
 import { Modulators } from '../lib/modulators';
@@ -89,11 +92,13 @@ import { type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
  * A box with its first value: `useRef` without React, with its overloads, so
  * a `box<T>(null)` is a `Box<T | null>` as `useRef<T>(null)` was a ref to
  * `T | null`, and the stages that took the component's refs take these.
+ * Exported since 50d-5d: the helpers' own boxes (`palette.ts`, `lay.ts`) are
+ * made with it too.
  */
-function box<T>(current: T): Box<T>;
-function box<T>(current: T | null): Box<T | null>;
-function box<T>(current: T | undefined): Box<T | undefined>;
-function box<T>(current: T): Box<T> { return { current }; }
+export function box<T>(current: T): Box<T>;
+export function box<T>(current: T | null): Box<T | null>;
+export function box<T>(current: T | undefined): Box<T | undefined>;
+export function box<T>(current: T): Box<T> { return { current }; }
 
 export function makeEngineState() {
   const fluidsRef = box<FluidSimulation[]>([]);
@@ -606,6 +611,15 @@ export function makeEngineState() {
   /** When a hand last laid from a magnetic bottle, and when the app was last asked to draw it, on the show's clock. */
   const ferroPouredAtRef = box(-Infinity);
   const ferroToldRef = box(-Infinity);
+  /** A look handing over to the next, or a recolour (`paletteRecolour.ts` says why). */
+  const handoffRef = box<Handoff | null>(null);
+  /**
+   * The live frames, and how many of them heard a reading the frame before
+   * had not, for `npm run renders`: with the ear reading once a frame, nearly
+   * every frame should. A plate stepping on ten readings a second (the ear's
+   * React state) would hear a new one on about one frame in six.
+   */
+  const hearingRef = box({ frames: 0, fresh: 0, ownFrame: 0, last: null as AudioData | null });
 
   return {
     fluidsRef, handedRef, drainFrameRef, kaleidoPhaseRef, harmonyRef, turingClockRef,
@@ -633,7 +647,7 @@ export function makeEngineState() {
     renderApiRef, lastMacroOnRef, filmLevelRef, filmGainRef, drawnRectRef, plateAtRef,
     wallPointRef, phasePendingRef, magnetHandRef, remoteHoldsRef, magnetLookRef, magnetWalkRef,
     magnetWalkAtRef, magnetStepRef, lastMagnetRef, phaseSolverRef, phaseAmountRef, laidPresetRef,
-    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef,
+    phaseByHandRef, phaseLaysRef, magnetToldRef, ferroPouredAtRef, ferroToldRef, handoffRef, hearingRef,
   };
 }
 

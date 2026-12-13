@@ -80,6 +80,24 @@ fn across(d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
 }
 `;
 
+/*
+  The fastest face's key (carryCourant) and its face again (carryPlan), PLAN
+  47p-7c-2w-d-3. The Courant number goes on a log scale because what the
+  key is for is telling 0.5 of a cell from 150, not 150 from 150.4: 128
+  steps an octave from 2^-8 to 2^8 is 11 bits, and a number past either end
+  is held at it (0 is no face at all). A face is its cell's index times two
+  plus its axis (0 east, 1 north), on a grid halved by courantShift until
+  its cells fit the 20 bits left, so to 1024² every cell is its own.
+*/
+const COURANT_KEY = /* wgsl */ `
+fn courantShift(n: i32) -> u32 { var s = 0u; while ((n >> s) > 1024) { s++; } return s; }
+fn courantKey(c: f32, p: vec2i, ax: u32, n: i32) -> u32 {
+  let q = u32(clamp(round((log2(max(c, 1e-30)) + 8.0) * 128.0), 1.0, 2047.0));
+  let s = courantShift(n);
+  let m = n >> s;
+  return (q << 21u) | ((u32((p.x >> s) + (p.y >> s) * m) << 1u) | ax);
+}`;
+
 export const CARRY_KERNELS: Record<string, string> = {
   // Semi-Lagrangian advection. A.a.x is the displacement's sign and scale.
   advect: `${HEAD}
@@ -530,6 +548,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Past the rim the carries still carry, each substep held to its 0.45 of
     a cell, so what lies there keeps every amount and goes no faster than
     that (PLAN 27a-6).
+
+    And where the fastest face is (PLAN 47p-7c-2w-d-3). The number alone
+    said Classic, Oil & Water and Clock Glass asked 20 to 154 cells a step
+    on 384² under the band on the owner's MacBook Pro, up to 40% of the
+    plate in a sixtieth of a second, which no liquid between two glasses
+    does, and could not say which face read it. So beside the maximum each
+    workgroup hands one atomicMax of a key: the Courant number on a log
+    scale in the top 11 bits (128 to an octave, from 1/256 of a cell to
+    256 cells, a step of half a percent) and the face below them, its cell
+    and its axis (21 bits, a cell of every grid to 1024²; past that a cell
+    of the grid halved until it fits). The largest key is the fastest face
+    to within that half percent, and carryPlan reads what lies there.
   */
   carryCourant: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
@@ -540,24 +570,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(7) var<storage, read_write> faces: array<vec4f>;
 ${THIN_FACE}
 var<workgroup> wgMost: atomic<u32>;
+var<workgroup> wgWhere: atomic<u32>;
 fn faceCourant(a: vec2i, e: vec2i, v: f32, n: i32) -> f32 {
   let b = a + e;
   if (mob[a.x + a.y * n] < 0.0 || mob[b.x + b.y * n] < 0.0) { return 0.0; }
   return abs(v * A.b.y * f32(n));
 }
+${COURANT_KEY}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
   // No early return: the barriers below have to be reached by the whole workgroup.
-  if (li == 0u) { atomicStore(&wgMost, 0u); }
+  if (li == 0u) { atomicStore(&wgMost, 0u); atomicStore(&wgWhere, 0u); }
   workgroupBarrier();
   if (inGrid(id)) {
     let p = vec2i(id.xy);
     let n = i32(S.n);
     var c = 0.0;
+    var ax = 0u;
     // The faces themselves, kept for the step's carries (PREBUILT_FACE in shared.ts); nothing through the grid's wall.
     var east = 0.0;
     var north = 0.0;
     if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); c = max(c, faceCourant(p, vec2i(1, 0), east, n)); }
-    if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); c = max(c, faceCourant(p, vec2i(0, 1), north, n)); }
+    if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); let cn = faceCourant(p, vec2i(0, 1), north, n); if (cn > c) { c = cn; ax = 1u; } }
     // And what all four of its faces carry out, summed, for the carries' held outflow (wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
     var west = 0.0;
     var south = 0.0;
@@ -566,10 +599,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);
     faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, out);
     // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
-    if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); }
+    if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); atomicMax(&wgWhere, courantKey(c, p, ax, n)); }
   }
   workgroupBarrier();
-  if (li == 0u) { atomicMax(&most[0], atomicLoad(&wgMost)); }
+  if (li == 0u) { atomicMax(&most[0], atomicLoad(&wgMost)); atomicMax(&most[1], atomicLoad(&wgWhere)); }
 }`,
 
   /*
@@ -615,16 +648,71 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     And sub[5], short: the steps that asked more than the pairs encoded
     for them, carried in those (PLAN 47p-7c-2w-d-2), which the governor
     does not act on: the next steps encode more.
+
+    And where (PLAN 47p-7c-2w-d-3): sub[6] this step's fastest face (its
+    cell's index times two plus its axis, -1 for none), and the fastest
+    the solver has carried, with what lay there on that step: sub[7] its
+    Courant number, sub[8] its face, sub[9] the narrower of the face's two
+    gaps over the rest gap (A.b.w), sub[10] how fast that gap was moving
+    (the squeeze's rate, the two cells' mean, gap over the step's dt,
+    below zero closing) and sub[11] how
+    many cells within two of it are not the dish's liquid (past the rim or
+    the air edge, the mobility below zero). A peak, not a step's: the
+    readback lands one step in one to three, and the face that matters is
+    the one that set the most substeps, which a sampled step would miss.
+    The solver's own, so a new grid starts it again.
+
+    And what made it (PLAN 47p-7c-2w-d-3b). The owner's MacBook Pro read
+    Classic's fastest face at 428 cells a step on 512², a tenth of the
+    radius from the middle, the gap at rest (0.99) and opening, no rim or
+    air within two cells: none of the places the first read suspected (a
+    pinch, the rim, the air edge). A liquid between two glasses at rest gap
+    moves by the pressure's gradient, the forces laid on it before the
+    solve, or what the step lays on after it (the tilt's slosh, the glass's
+    drift, the ferrofluid's ride), and the face is the sum, so at the peak
+    the plan keeps the parts apart: sub[12] counts the solver's steps and
+    sub[13] is the step the peak came on (a grid move's first steps, or a
+    show's), sub[14] the face as carried, sub[15] the solve's own face
+    (hsGradient's, \`flow\`), both signed in cells a step, the difference
+    what was laid on after the solve; sub[16] what the step's forces asked
+    of the face before the solve took the divergence out (\`flowStar\`, u*
+    with the oil's capillary flux, M·u* so in the gap's units, scaled as the
+    face is), and sub[17], sub[18] the oil's share in the face's two cells
+    (the mix's c, 0 with no oil): a face on an oil edge, where the capillary
+    force sits, has two different shares.
+
+    The MacBook Pro's third read (180 s a look) caught Classic's spike with
+    those parts: 578.7 cells a step on 512², the solve's own face 1015.9
+    from a u* of -14.7, in a closing film at 0.85 of rest with oil either
+    side, 0.07 of the radius out. No press, pour or bubble lays that much
+    liquid in a step (a kick's whole dent is a few hundred cells' worth over
+    its whole rim), so either the solve left that cell far from conserving
+    liquid or the flow runs round a loop the sources do not see. So the plan
+    also keeps, at the peak, the solve's P and the mobility in the face's two
+    cells (sub[19..22]) and each cell's four faces as the solve left them,
+    outward, in cells a step (sub[23..26] the west cell's east, north, west,
+    south; sub[27..30] the east or north cell's): a cell whose four sum to
+    far more than its own dent did not conserve, and a pair of big faces in
+    and out on the same line is a channel.
   */
   carryPlan: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
 @group(0) @binding(3) var<storage, read_write> ind: array<u32>;
 @group(0) @binding(4) var<storage, read_write> sub: array<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var<storage, read> mob: array<f32>;
+@group(0) @binding(7) var<storage, read> flow: array<vec4f>;
+@group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
+@group(0) @binding(9) var<storage, read> faces: array<vec4f>;
+@group(0) @binding(10) var mixT: texture_2d<f32>;
+${COURANT_KEY}
 @compute @workgroup_size(1)
 fn main() {
   let c = bitcast<f32>(atomicLoad(&most[0]));
+  let key = atomicLoad(&most[1]);
   // Ready for the next step's maximum.
   atomicStore(&most[0], 0u);
+  atomicStore(&most[1], 0u);
   // Clamped as a float first: a float past u32's range has no defined conversion.
   let n = u32(clamp(ceil(c / A.a.x), 1.0, A.a.y)) | 1u;
   let w = u32(A.a.z);
@@ -647,6 +735,56 @@ fn main() {
   sub[3] += select(0.0, 1.0, ceil(c / A.a.x) > A.b.y);
   sub[4] += select(0.0, 1.0, c > A.b.x * A.b.y);
   sub[5] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);
+  // Where the fastest face was, and the fastest yet with what lay there (PLAN 47p-7c-2w-d-3).
+  let g = i32(S.n);
+  let s = courantShift(g);
+  let k = key & 0x1FFFFFu;
+  let cell = i32(k >> 1u);
+  let ax = k & 1u;
+  let p = vec2i((cell % (g >> s)) << s, (cell / (g >> s)) << s);
+  let face = f32(p.x + p.y * g) * 2.0 + f32(ax);
+  sub[6] = select(-1.0, face, key != 0u);
+  sub[12] += 1.0;
+  if (key != 0u && c > sub[7]) {
+    let b = min(p + select(vec2i(1, 0), vec2i(0, 1), ax == 1u), vec2i(g - 1));
+    let ga = textureLoad(sq, p, 0);
+    let gb = textureLoad(sq, b, 0);
+    var edge = 0.0;
+    for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
+      let q = clamp(p + vec2i(i, j), vec2i(0), vec2i(g - 1));
+      edge += select(0.0, 1.0, mob[q.x + q.y * g] < 0.0);
+    } }
+    sub[7] = c;
+    sub[8] = face;
+    sub[9] = min(ga.r, gb.r) / A.b.w;
+    sub[10] = 0.5 * (ga.g + gb.g);
+    sub[11] = edge;
+    // The parts, in cells a step: the face's velocity times what turns it into c.
+    let i = p.x + p.y * g;
+    let v = select(faces[i].x, faces[i].y, ax == 1u);
+    let per = c / max(abs(v), 1e-30);
+    sub[13] = sub[12];
+    sub[14] = v * per;
+    sub[15] = select(flow[i].x, flow[i].y, ax == 1u) * per;
+    sub[16] = select(flowStar[i].x, flowStar[i].y, ax == 1u) * per;
+    let md = vec2i(textureDimensions(mixT)) - 1;
+    sub[17] = textureLoad(mixT, min(p, md), 0).r;
+    sub[18] = textureLoad(mixT, min(b, md), 0).r;
+    let j = b.x + b.y * g;
+    sub[19] = flow[i].z;
+    sub[20] = flow[j].z;
+    sub[21] = mob[i];
+    sub[22] = mob[j];
+    for (var e = 0u; e < 2u; e++) {
+      let q = select(p, b, e == 1u);
+      let at = q.x + q.y * g;
+      let o = 23u + 4u * e;
+      sub[o] = flow[at].x * per;
+      sub[o + 1u] = flow[at].y * per;
+      sub[o + 2u] = select(0.0, -flow[at - 1].x, q.x > 0) * per;
+      sub[o + 3u] = select(0.0, -flow[at - g].y, q.y > 0) * per;
+    }
+  }
 }`,
 
   /*

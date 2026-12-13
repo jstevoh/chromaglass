@@ -51,17 +51,23 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
   from RS-51.)
 - **18l-8b. Drop remaining `transmission < 1` pins** (split from `18l-8`, 2026-12-10; needs Mac
   look checks and owner's eyes on a real GPU). `18l-5` (#1419) and `18l-6`/`18l-7` (#1379)
-  dropped `magnet-garden`, `mixer.mjs`, and `poster-1969`; eight active looks still pin
+  dropped `magnet-garden`, `mixer.mjs`, and `poster-1969`; `13` active looks still pin or inherit
   `transmission < 1` (`classic` 0.4, `jellyfish-bloom` 0.3, `velvet-underground` 0.55,
-  `clock-glass` 0.35, `splodascope` 0.4, `roy` 0.5, `saffron-lace` 0.5, `foam-cells`/`foam-light`
-  0.4, `night-sea` 0.4, plus `vortex-rings` 0.4 on hold). Drop each pin and retune against
-  `looks`, `royopen`, `benday`, `dropcolour`, `lace`, `foamlight`, `foamoptics`, `glow`, and
-  `grainedge`.
+  `clock-glass` 0.35, `splodascope` 0.4, `roy` 0.5 — documented for `npm run benday` where `1`
+  held `88%` vs `90%` — `saffron-lace` 0.5, `foam-cells`/`foam-light` 0.4, `night-sea` 0.4,
+  plus `moire-star`/`moire-waves` 0.4 from `classic` and `moire-ripple` 0.35 from `clock-glass`,
+  and `vortex-rings` 0.4 on hold). Drop each pin and retune against `looks`, `royopen`, `benday`,
+  `dropcolour`, `lace`, `foamlight`, `foamoptics`, `glow`, and `grainedge` (no source code changed on
+  `53-18` audit, `10877735`: awaits owner's eyes on a real GPU, owner decisions on `roy`/`benday`,
+  and a Claude Code red check).
 - **18l-8c. Retune `saturationBoost` away across looks** (split from `18l-8`, 2026-12-10;
   links to `53-18` and `38v-9`; needs the owner's eyes on a real GPU). `saturationBoost` still
-  lifts 31+ looks by `1.3–1.6` (`DEFAULT_SETTINGS.saturationBoost = 1.45`, including
-  `presetsOwner.ts` and `magnet-garden` where `npm run spikes` relies on `1.4`). Retune the
-  boosts down to `1.0` with real `dyeBudget` / `exposure` / `dimmer` adjustments per look.
+  lifts `44` of `48` active looks (`1.05–1.639`, `DEFAULT_SETTINGS.saturationBoost = 1.45`; only
+  `classic`, `moire-star`, `moire-waves`, and `foam-light` sit at `1.0`, including
+  `presetsOwner.ts` at `1.382`/`1.567`/`1.639` and `magnet-garden` at `1.4` where `npm run spikes`
+  relies on `1.4`). Retune the boosts down to `1.0` with real `dyeBudget` / `exposure` / `dimmer`
+  adjustments per look (no source code changed on `53-18` audit, `10877735`: awaits owner's eyes
+  on a real GPU and a Claude Code red check).
 
 ## 18m. A drop slumps under its own weight (replaces a drop that sits or blurs)
 **Shipped** (#364): a pool of dye on a level plate runs out along the lower glass as a

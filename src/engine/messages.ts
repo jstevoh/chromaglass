@@ -233,7 +233,14 @@ export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource
  */
 export type WireReading = Omit<AudioReading, 'spectrum'>;
 export interface EarBands { volume: number; bass: number; mid: number; treble: number; energy: number; spectralCentroid: number; timbre: number; complexity: number; passage?: number }
-export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands; reading: WireReading | null }
+/**
+ * `bands` is `null` when there is no ear to read (none started, the
+ * microphone off, a cast receiver's plate before its first reading), as a
+ * render step's is: the plate reads "no sound" differently from a silent one
+ * (no music air, no bass on the dish, the debug hook's `heard: null`), so a
+ * reading of zeros would not say the same thing (PLAN 50d-5d-2).
+ */
+export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands | null; reading: WireReading | null }
 
 /** The tempo when it is not the microphone's (MIDI clock, tap, Link, the DAW): sent when its beat or period changes, `beatAt` on the sender's clock. */
 export interface TempoMsg { type: 'tempo'; at: SenderMs; reading: TempoReading | null }
@@ -341,7 +348,13 @@ export type EngineEvent =
   | { event: 'soundTrigger'; bindingId: string }
   | { event: 'magnetInHand'; ferrofluid: boolean }
   | { event: 'ferrofluidPoured' }
-  | { event: 'manualGesture'; gesture: { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean } };
+  | { event: 'manualGesture'; gesture: { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean } }
+  /**
+   * Whether the plate is held to a stage (a render's frame, or the app's
+   * `setStage`): the page fits its canvas inside its box while it is (PLAN
+   * 50d-5d-2; it was a state setter the page lent the engine).
+   */
+  | { event: 'staged'; staged: boolean };
 export interface EventMsg { type: 'event'; at: SenderMs; event: EngineEvent }
 
 /** The answer to an `ask`, a `command` with an id, or a `render` act; `error` in place of `value` when it failed. */

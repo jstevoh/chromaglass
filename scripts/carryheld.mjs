@@ -153,6 +153,46 @@ try {
   check('carryCourant keeps each cell\'s summed outflow beside its faces', kept.moving > N * N / 4 && kept.largest > 0 && kept.worst <= 1e-5 * kept.largest, `${kept.worst.toExponential(2)} of ${kept.largest.toExponential(2)}`);
 
   /*
+    Where the fastest face was (PLAN 47p-7c-2w-d-3): carryCourant keys every
+    workgroup's fastest face with its place and carryPlan reads it back as
+    the step's face (sub[6]). The same stirred step's faces, read back and
+    searched on the CPU with carryCourant's own mask (both cells inside the
+    rim, the mobility not below zero): the face carryPlan names must be the
+    fastest, or within the key's half-percent step of it (the key ranks the
+    Courant number on a log scale, 128 to an octave).
+  */
+  const where = await page.evaluate(async (N) => {
+    const s = lab.solver();
+    const device = s.device;
+    const read = async (buf, size) => {
+      const b = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyBufferToBuffer(buf, 0, b, 0, size);
+      device.queue.submit([enc.finish()]);
+      await b.mapAsync(GPUMapMode.READ);
+      const f = new Float32Array(b.getMappedRange().slice(0));
+      b.unmap();
+      return f;
+    };
+    const f = await read(s.carryFaces, N * N * 16), mob = await read(s.hsMob, N * N * 4), sub = await read(s.carrySub, 128);
+    let best = 0, at = -1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      for (const ax of [0, 1]) {
+        const bi = i + (ax ? 0 : 1), bj = j + (ax ? 1 : 0);
+        if (bi >= N || bj >= N || mob[i + j * N] < 0 || mob[bi + bj * N] < 0) continue;
+        const v = Math.abs(f[(i + j * N) * 4 + ax]);
+        if (v > best) { best = v; at = (i + j * N) * 2 + ax; }
+      }
+    }
+    const named = sub[6], k = named >> 1, ax = named % 2;
+    const v = named >= 0 ? Math.abs(f[k * 4 + ax]) : NaN;
+    return { best, at, named, v, peak: sub[7], courant: sub[2] };
+  }, N);
+  console.log(`the step's fastest face: carryPlan names ${where.named} (|v| ${where.v.toExponential(4)}), the CPU's search ${where.at} (|v| ${where.best.toExponential(4)}); peak so far ${where.peak.toFixed(4)} cells, this step ${where.courant.toFixed(4)}`);
+  check('carryPlan names the step\'s fastest face (PLAN 47p-7c-2w-d-3)', where.best > 0 && where.v >= where.best * 0.994 && where.peak >= where.courant,
+    `${where.named} against ${where.at}, ${(where.v / where.best).toFixed(4)} of the fastest`);
+
+  /*
     carryPlan sizes carryClamped's dispatch (the indirect slot after the
     pairs'): workgroups on a step whose largest face asks past the clamp a
     substep, none on any other. Its own kernel, made largest faces: 0.3 of
@@ -170,7 +210,7 @@ try {
       const most = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(most, 0, new Float32Array([c, 0, 0, 0]));
       const ind = device.createBuffer({ size: 12 * (PAIRS + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-      const sub = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE });
+      const sub = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE });
       const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // As the solver writes it (passes.ts planCarry): the encoded most and pairs, then the grid's most and pairs, here the same (PLAN 47p-7c-2w-d).
       device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, W, PAIRS, 0.45, 3, PAIRS, 0]));
@@ -178,7 +218,7 @@ try {
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub].map((r, binding) => ({ binding, resource: { buffer: r } })) }));
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, s.squeeze.read, s.hsMob, s.hsFlow, s.hsFlowStar, s.carryFaces, s.blank('rgba')].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
       pass.dispatchWorkgroups(1);
       pass.end();
       enc.copyBufferToBuffer(ind, 0, back, 0, 12 * (PAIRS + 1));
@@ -196,6 +236,103 @@ try {
     console.log(`carryPlan's slot for carryClamped: ${plan.out.map((o) => `${o.c} -> ${o.slot.join(',')}`).join('; ')}`);
     check('carryPlan gives carryClamped no workgroups on a step under the clamp', a.slot[0] === 0 && b.slot[0] === 0 && a.slot[1] === 0 && b.slot[1] === 0, `${a.slot} ${b.slot}`);
     check('carryPlan gives carryClamped the grid on a step past it', c.slot[0] === 8 && c.slot[1] === 8 && c.slot[2] === 1, `${c.slot}`);
+  }
+
+  /*
+    And what carryPlan keeps of the fastest face (PLAN 47p-7c-2w-d-3), its
+    own kernel on made numbers: a step whose fastest face is the north face
+    of cell (10, 20) at 5 cells, keyed as carryCourant keys it, over a made
+    gap of 0.006 there and 0.009 above it (0.2 and 0.3 of the 0.03 rest),
+    closing at -2 and -1, with two cells two to the west past the rim. Then
+    a slower step (3 cells) at the east face of (30, 5). Known answers: the
+    first step's face, 5, 0.2 of rest, -1.5 and 2 cells past the rim; after
+    the second, the step's face is the second's and the peak still the
+    first's, with its gap and its rate.
+  */
+  const placed = await page.evaluate(async () => {
+    const s = lab.solver();
+    const device = s.device, n = s.N;
+    const pipe = s.thinPipe('carryPlan');
+    if (!pipe) return { error: 'carryPlan is not built' };
+    const key = (c, x, y, ax) => ((Math.min(2047, Math.max(1, Math.round((Math.log2(c) + 8) * 128))) << 21) | (((x + y * n) << 1) | ax)) >>> 0;
+    const sqData = new Float32Array(n * n * 4);
+    for (let i = 0; i < n * n; i++) sqData[i * 4] = 0.03;
+    const put = (x, y, g, r) => { sqData[(x + y * n) * 4] = g; sqData[(x + y * n) * 4 + 1] = r; };
+    put(10, 20, 0.006, -2); put(10, 21, 0.009, -1); put(30, 5, 0.02, 0.5); put(31, 5, 0.03, 0.5);
+    const sq = device.createTexture({ size: [n, n], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: sq }, sqData, { bytesPerRow: n * 16 }, [n, n]);
+    const mobData = new Float32Array(n * n).fill(1);
+    mobData[8 + 20 * n] = -1; mobData[9 + 20 * n] = -55; mobData[10 + 21 * n] = 0.25;
+    const mob = device.createBuffer({ size: n * n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(mob, 0, mobData);
+    const most = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const ind = device.createBuffer({ size: 24, usage: GPUBufferUsage.STORAGE });
+    const sub = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const args = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(args, 0, new Float32Array([0.4, 3, 8, 1, 0.45, 3, 1, 0.03]));
+    // The face's parts (PLAN 47p-7c-2w-d-3b): carried -2 (so 2.5 cells a step per unit at Courant 5), the solve's -1.2, u* 0.4, oil 0.9 | 0.1 across it.
+    const buf = (len, at, vals) => {
+      const d = new Float32Array(len);
+      d.set(vals, at);
+      const b = device.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, d);
+      return b;
+    };
+    const cellA = 10 + 20 * n;
+    // And round it (the solve's P, the mobility, each cell's four faces): P 0.7 | -0.4, mobility 1 | 0.25, the faces below.
+    const flow = buf(n * n * 4, cellA * 4, [0.3, -1.2, 0.7, 0]);
+    {
+      const d = new Float32Array(n * n * 4);
+      d.set([0.3, -1.2, 0.7, 0], cellA * 4);
+      d.set([0.5, 0.2, -0.4, 0], (cellA + n) * 4);
+      d[(cellA - 1) * 4] = 0.6; d[(cellA - n) * 4 + 1] = 0.1; d[(cellA + n - 1) * 4] = 0.9;
+      device.queue.writeBuffer(flow, 0, d);
+    }
+    const flowStar = buf(n * n * 2, cellA * 2, [0.1, 0.4]);
+    const faces = buf(n * n * 4, cellA * 4, [0.3, -2, 0, 0]);
+    const mixData = new Float32Array(n * n * 4);
+    mixData[cellA * 4] = 0.9; mixData[(cellA + n) * 4] = 0.1;
+    const mixT = device.createTexture({ size: [n, n], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: mixT }, mixData, { bytesPerRow: n * 16 }, [n, n]);
+    const group = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, sq, mob, flow, flowStar, faces, mixT].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) });
+    const after = async (c, x, y, ax) => {
+      const m = new Uint32Array([new Uint32Array(new Float32Array([c]).buffer)[0], key(c, x, y, ax), 0, 0]);
+      device.queue.writeBuffer(most, 0, m);
+      const back = device.createBuffer({ size: 128, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(1);
+      pass.end();
+      enc.copyBufferToBuffer(sub, 0, back, 0, 128);
+      device.queue.submit([enc.finish()]);
+      await back.mapAsync(GPUMapMode.READ);
+      const f = Array.from(new Float32Array(back.getMappedRange().slice(0)));
+      back.unmap();
+      return f;
+    };
+    const first = await after(5, 10, 20, 1), second = await after(3, 30, 5, 0);
+    return { n, first, second, faceA: (10 + 20 * n) * 2 + 1, faceB: (30 + 5 * n) * 2 };
+  });
+  if (placed.error) check('carryPlan keeps the fastest face', false, placed.error);
+  else {
+    const { first: a, second: b, faceA, faceB } = placed;
+    const near = (x, y) => Math.abs(x - y) <= 1e-5 * Math.max(1, Math.abs(y));
+    console.log(`carryPlan's place: first step face ${a[6]} peak ${a[7]} at ${a[8]} gap ${a[9].toFixed(4)} rate ${a[10]} edge ${a[11]}; second step face ${b[6]}, peak ${b[7]} at ${b[8]}`);
+    check('carryPlan keeps the fastest face and what lay there (cell, axis, gap over rest, rate, rim and air)', a[6] === faceA && a[7] === 5 && a[8] === faceA && near(a[9], 0.2) && near(a[10], -1.5) && a[11] === 2,
+      `face ${a[6]} (want ${faceA}), gap ${a[9]} (0.2), rate ${a[10]} (-1.5), edge ${a[11]} (2)`);
+    check('a slower step names its own face and leaves the peak where it was', b[6] === faceB && b[7] === 5 && b[8] === faceA && near(b[9], 0.2),
+      `face ${b[6]} (want ${faceB}), peak ${b[7]} at ${b[8]}`);
+    console.log(`carryPlan's parts: steps ${a[12]}, ${b[12]}; peak's step ${a[13]}, ${b[13]}; carried ${a[14]}, solve ${a[15]}, u* ${a[16]}, oil ${a[17]} | ${a[18]}`);
+    check('carryPlan keeps the peak\'s parts: its step, the face as carried and the solve\'s (signed, cells a step), u* and the oil across it', a[12] === 1 && a[13] === 1 && near(a[14], -5) && near(a[15], -3) && near(a[16], 1) && near(a[17], 0.9) && near(a[18], 0.1),
+      `step ${a[13]} (1), carried ${a[14]} (-5), solve ${a[15]} (-3), u* ${a[16]} (1), oil ${a[17]} | ${a[18]} (0.9 | 0.1)`);
+    const round = [0.7, -0.4, 1, 0.25, 0.75, -3, -1.5, -0.25, 1.25, 0.5, -2.25, 3];
+    console.log(`carryPlan round the peak: ${a.slice(19, 31).join(' ')} (want ${round.join(' ')})`);
+    check('carryPlan keeps the solve\'s P, the mobility and each cell\'s four faces outward round the peak (cells a step)', round.every((v, k) => near(a[19 + k], v)),
+      `${a.slice(19, 31).map(x => +x.toFixed(4)).join(' ')} against ${round.join(' ')}`);
+    check('a slower step counts itself and leaves the peak\'s parts where they were', b[12] === 2 && b[13] === 1 && near(b[14], -5),
+      `steps ${b[12]} (2), peak's step ${b[13]} (1), carried ${b[14]} (-5)`);
   }
 
   // pressedFaces: the old plate's faces, built as bodyAdvect builds them.

@@ -46,6 +46,7 @@ import type { VisualizerSettings } from '../../types';
 import type { StatusRefs } from '../debug';
 import type { GpuState } from '../gpuState';
 import type { Box } from '../types';
+import type { Emit } from '../inbox';
 import type { StepRefs } from './stepRefs';
 
 /** The render in progress, by the part read here: the grid it was asked at. */
@@ -79,7 +80,8 @@ export type GridRefs = Pick<StepRefs, 'fluidsRef' | 'settingsRef' | 'selectedLiq
   /** When the app was last told the bottle's pour landed (show clock, ms). */
   ferroToldRef: Box<number>;
   /** The `onFerrofluidPoured` prop as it is now. */
-  onFerrofluidPouredRef: Box<(() => void) | undefined>;
+  /** The engine's voice back to its host (`inbox.ts`): a pour the look draws none of is a `ferrofluidPoured` event. */
+  emit: Emit;
 };
 
 /**
@@ -92,7 +94,7 @@ export function makeGrid(refs: GridRefs) {
   const {
     fluidsRef, settingsRef, selectedLiquidRef, layPhaseRef, governorRef, dprRef, gpuSupportedRef, gpu,
     publishStatus, phaseSolverRef, phasePendingRef, phaseByHandRef, phaseAmountRef, bzSeedAtRef, liesSeedAtRef,
-    ferroPouredAtRef, ferroToldRef, onFerrofluidPouredRef,
+    ferroPouredAtRef, ferroToldRef, emit,
   } = refs;
   return (rendering: GridRendering | null, currentSettings: VisualizerSettings, stepRate: number,
     now: number): FluidSimulation['gpu'] | null => {
@@ -210,7 +212,7 @@ export function makeGrid(refs: GridRefs) {
       if (amt <= 0.002 && nowMs - ferroPouredAtRef.current < 1000 && nowMs - ferroToldRef.current > 250
           && fluidsRef.current.some((f) => (f?.gpu as { phaseIsLive?: boolean } | undefined)?.phaseIsLive)) {
         ferroToldRef.current = nowMs;
-        onFerrofluidPouredRef.current?.();
+        emit({ type: 'event', at: performance.now(), event: { event: 'ferrofluidPoured' } });
       }
     }
     publishStatus(wantRes, governed, stepRate, now);
