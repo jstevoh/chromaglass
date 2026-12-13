@@ -676,6 +676,22 @@ The physics, in the order to build (each its own thread and PR):
   This is **28k-2** (Reynolds' drainage, μR²/(gap·σ)-scaled, and a rupture drawn from it).
   *Measure:* after a stir, the count halves over a time that scales with R² within 30% across
   two drop sizes, not at once and not never.
+  *Where it stands (2026-12-13, PLAN 50r-2):* #1377 built the drainage clock (`filmDrain.ts`,
+  t = 7200·hold·μR²/(gap·σ)) and it runs as the law says: a drop 0.03 of the plate under the
+  Splodascope's Film Hold drains in about 135 s on the look's Thickness, 6 s on a water-thin
+  gap. But when the clock runs out the pair does not join: at the look's Film Hold the small
+  pair's neck stays shut from 6 s to 15.25 s, and the pair twice the size (clock out near 24 s)
+  has not joined at 30 s, where Film Hold 0 joins either in under half a second; at lower holds
+  the barrier gives way before or after its clock (0.25: the large pair at 2.75 s, its clock
+  at 6). The join the clock should let go is what is owed, in the capillary chain (the mix's
+  μ term, `mixFilm`, `capFaces`, each reading `filmDrainFactor`). *Check: `npm run filmwait`,
+  red on main, in `checks.json` (shard lab28, about nine minutes) as `--owed=join`; the
+  build takes the id out.* Pass mark, on a water-thin gap at the Splodascope's oil and its Film
+  Hold 1 (pinned), pairs of drops 0.025 and 0.05 of the plate three cells apart: Film Hold 0
+  joins both within 0.6 s (control, held); with Film Hold the small pair has not joined by
+  1.2 s (held); both pairs join inside 22 s; the large pair's wait over the small's, each less
+  its control, is 4 within 30%. Main (SwiftShader, 192²): control 0.53 and 0.27 s; with Film
+  Hold 12.0 s and not by 22 s.
 - **47z-4. Each drop a lens.** A drop's curved meniscus bends the light: the projected drop
   has a bright core and a thin dark rim where light is turned out of the lens's aperture.
   That is **47y**'s rims, **18c-4** (lens or film by the spreading coefficient), **47j**
