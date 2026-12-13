@@ -514,7 +514,8 @@
     "enginewire": "esbuild scripts/enginewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/enginewire.mjs && node node_modules/.cache/enginewire.mjs",
     "enginerun": "esbuild scripts/enginerun.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/enginerun.mjs && node node_modules/.cache/enginerun.mjs",
     "enginestate": "esbuild scripts/enginestate.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/enginestate.mjs && node --expose-gc node_modules/.cache/enginestate.mjs",
-    "toprung": "node scripts/toprung.mjs"
+    "toprung": "node scripts/toprung.mjs",
+    "oilkept": "node scripts/oilkept.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

@@ -252,3 +252,16 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and `readField` answer 192², the CPU mirror's. A check or probe reading them thinks the plate
   is coarser than it is (this thread lost an hour to it). Report the GPU grid, or name the field
   `cpuN`, and say in `src/lib/checkHooks.ts` which grid each hook reads.
+- ~~**38w-19b. Found along the way (38w-19a): `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`
+  has the same subnormal `quantizeToF16` assumption.** `nearestHalf` (`heatPack`) calls
+  `quantizeToF16(t)` and `max(abs(r), 6.1e-5)` without a `|t| < 6.103515625e-5` branch,
+  so SwiftShader flushing subnormals to `0` turns any subnormal temperature into
+  `±2^-24` (`5.96e-8`). Give it the same `round(t * 16777216.0) * (1.0 / 16777216.0)`
+  subnormal path as `storeRound_rgba16float`. (S)~~ **shipped** (this PR):
+  Added `|t| > 6e4` pass-through and `|t| < 6.103515625e-5` subnormal rounding
+  `round(t * 16777216.0) * (1.0 / 16777216.0)` (plus exact `6.103515625e-5` normal floor)
+  to `nearestHalf` in `src/gpu/wgsl/fluid/dye.ts`. On SwiftShader (`lab.step` 2), uniform
+  subnormal temperatures (`±2.0e-5`, `1.0e-5`, `5.0e-5` K) moved from `0.0000e+0`
+  (`0/16384` nonzero) to `2.0131e-5` / `-2.0131e-5` / `9.9465e-6` / `4.9837e-5` (`ratio`
+  `0.9947`–`1.0066`), matching Metal (`0.9898`–`1.0043`). Check owed (`Left:`): unit/lab check
+  for `heatPack`/`nearestHalf` subnormal preservation on SwiftShader.

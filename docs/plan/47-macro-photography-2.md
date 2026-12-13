@@ -560,9 +560,20 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       every step, 2 s at 256², oil on): middle third's gap 0.00406 → 0.0121, the carry's peak
       Courant 24.6 at the floor (gap 0.133) → 5.0 at 0.81 of rest, off the pinch. `npm run
       glassfast`'s reference takes the same rule (still bit for bit, 0.50 of its cost). Found on
-      the way: **2w-d-3d** (`V1`, physics) in that lab run the oil's total (classichand's `mix`
-      sum) grew +102% in 2 s before and +64% after: find whether a pressed film mints oil (beside
-      19ak-38d-2e's floor mint) or the sum reads concentration, not volume. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
+      the way: **2w-d-3d** (`V1`, physics) **SHIPPED**: in that lab run the oil's total (classichand's
+      `mix` sum) grew +102% in 2 s before and +64% after. Both: the sum read area (mix.r is the
+      oil's share of the column, carried as a volume since 38w-37, so a press that thins each body
+      to 0.4 of rest spreads it +66% wider, as a drop squeezed between glasses does, while Σ c·h
+      held to the cell), and the oil's volume then fell 0.42% in 1 s and 1.04% in 2, all of it on
+      the steps where the share reached 1.25: the press drives oil over the open rim, it packs in
+      the trough's first ring past it to c ≈ 4 for a few steps, and mixUpdate's runaway guard cut
+      an open dish at 1.25 (the sealed bottle's was widened to ±8 for this in 27f-9q). Both now ±8;
+      classichand's total is read as a volume (the same number at rest). `npm run oilkept` (new,
+      open shard): volume −0.415% → −0.003% in 1 s kicked every step, the packing past 1.25 seen,
+      the area +67%. **2w-d-3e** (`V1`, physics) why the volume carry packs a trough column past
+      full at all: a full column takes no more oil, so the water's flux there and the gap's change
+      disagree (the press's solve not met cell for cell at the rim, or the trough's squeeze); find
+      which and make the carry meet it, then the guard is only a guard again. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
       those steps (the clamp and held outflow keep every amount; the colour runs a little behind),
       counted as `short` (carryPlan's sub[5]). Replace it with a plan the GPU sizes without the CPU:
