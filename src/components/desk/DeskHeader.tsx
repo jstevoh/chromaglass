@@ -1,6 +1,7 @@
 import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
+import { OnAirPill } from './OnAirPill';
 import { TabStrip } from './TabStrip';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import { LOCKUP_URL, MARK_URL } from '../../brand';
@@ -64,6 +65,8 @@ type DeskHeaderProps = {
   onPhone?: () => void;
   /** Open the Record panel (what Record makes, and what it made). */
   onRecord?: () => void;
+  /** Open the Live Show panel when the "On air" pill is clicked. */
+  onLiveShow?: () => void;
   onSearch: () => void;
   /** Before the dots: the desk's + Panel. */
   leading?: ReactNode;
@@ -87,7 +90,7 @@ function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
   return ap.pressed === bp.pressed && ap.onClick === bp.onClick;
 }
 
-export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onSearch, leading, trailing }: DeskHeaderProps) {
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading, trailing }: DeskHeaderProps) {
   /*
     Whether the status dots' words fit, measured rather than guessed.
 
@@ -381,6 +384,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
             )}
           </div>
         ) : dotsAt(tight)}
+        <OnAirPill onOpen={onLiveShow} />
         <button
           onClick={onSearch}
           title="Search every setting, look and action (⌘K)"
