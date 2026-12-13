@@ -582,7 +582,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       -37.7 on an oil edge (0.45 | 0.16), the solve -23.4. Not the capillary spread's bound:
       capSpreadFor's S (MσΔt, cells³ a step) goes 1.35 → 2.7 → 10.8 → 21.6 (256² and 512², 60
       and 30) and its widest needed spread, 3.0 cells at 21.6, is under CAP_REACH's 6.4. Open:
-      **2w-d-3e** (`V1`, physics) find what in a step at 512² grows past the step's doubling at
+      **2w-d-3f** (`V1`, physics; named 2w-d-3e here first, renumbered since #1544 took that id;
+      **SHIPPED**, its account below after 2w-d-3e: the water films' capillary pull spread at a
+      thread's width) find what in a step at 512² grows past the step's doubling at
       thirty a second and alternates: the semi-implicit tension's history (K', P' laid at the old
       step's Δt and spread, capFace's P = P' + G(2K − K' − P') assumes equal steps), the warm
       start's two pressures from the old Δt, or the drag c = 1/(1 + kΔt); then catch a big spike
