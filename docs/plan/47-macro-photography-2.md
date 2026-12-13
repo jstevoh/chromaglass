@@ -548,7 +548,46 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       classic,oil-and-water,clock-glass --ways once` on the MBP and read the `fastest face` line:
       where, what gap, closing or not, rim or air; then fix the phenomenon it names (the
       suspects left: a bubble arriving whole in one step, the band's velocity pushes, a cover or
-      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
+      Plate Shape change laid in one step, Random Evolve's hands). **2w-d-3b, first read**
+      (2026-12-13, thread "Find the fast oil face on the MacBook Pro", MBP on 90634a1, 60 s once,
+      window not full screen, every look at 30 draws a second, grid p50 256²): Classic's fastest
+      face 428.2 cells a step on 512² (321 on 384²), the east face of cell 278,238, 0.11 of the
+      radius out, gap 0.99 of rest, squeeze rate +1.68 (opening), 0 of 25 cells past the rim or
+      the air edge, the same face in all 120 samples (one spike, held); Oil & Water 9.9 on 512²
+      and Clock Glass 6.1 on 256², both under the cap this run. So not a pinch, not the rim, not
+      the air edge: a face in open film at rest gap. Since this PR carryPlan also keeps that
+      face's parts (sub[12..18]): the solver's step it came on (a grid move's first steps or a
+      show's), the face as carried and the solve's own (the difference what the step lays on
+      after the solve: slosh, drift, ferro ride), the forces' u* there (with the oil's capillary
+      flux) and the oil's share in its two cells; `npm run carryheld` holds them on made numbers
+      (162/162), toprung prints "its parts:". Second read (60 s, on e726461): no spike, every look
+      under the cap (Classic 13.9 on 384², the solve's; Oil & Water and Clock Glass from the
+      oil's forces, u* -6.9 and 23.2, the solve taking half of Clock Glass's back). Third read
+      (180 s a look, with main merged, MBP on battery at 15%, so Chromium's battery saver at 30
+      draws a second): Classic's spike again, 578.7 cells a step on 512² (434 on 384²), east face
+      of 272,246, 0.07 of the radius out, gap 0.85 closing (-1.90), oil 0.45 | 0.53 either side,
+      solver step 332; the solve's own face 1015.9 from a u* of -14.7, the cell velocities
+      (clamped at VEL_BOUND) taking 437.2 back. No press, pour or bubble lays that much liquid in a
+      step, so the solve itself made it: carryPlan now also keeps the solve's P, the mobility and
+      each cell's four faces round the peak (sub[19..30], carryheld 163/163, toprung "round it:"),
+      to tell a cell that did not conserve from a channel. Fourth read (Classic, 300 s): no big
+      spike; the held 512² peak (18.4) came at solver step 347, after the step rate's 60 → 30
+      drop at 4.9 s (512² cannot have run 347 steps at sixty by then), and the third read's step
+      332 likewise just after its drop at 5.4 s: **the spikes follow the rate halving on 512²**.
+      An ordinary closing face read round it balanced (each cell's four faces sum 0.3). Lab
+      (scratch probe, Classic's dish and kicks, `lastStep` taken at 60 and at 30 a second, the
+      solver's dt, damping, gapSpring and magnetSeconds with it): 256² reads 2.4 cells a step
+      at sixty and 4.4 at thirty, the doubling a longer step should give; 512² reads 3.5 to 7.7
+      at sixty and 9 to 23 at thirty (3 to 4 times), alternating step to step, the peak's u*
+      -37.7 on an oil edge (0.45 | 0.16), the solve -23.4. Not the capillary spread's bound:
+      capSpreadFor's S (MσΔt, cells³ a step) goes 1.35 → 2.7 → 10.8 → 21.6 (256² and 512², 60
+      and 30) and its widest needed spread, 3.0 cells at 21.6, is under CAP_REACH's 6.4. Open:
+      **2w-d-3e** (`V1`, physics) find what in a step at 512² grows past the step's doubling at
+      thirty a second and alternates: the semi-implicit tension's history (K', P' laid at the old
+      step's Δt and spread, capFace's P = P' + G(2K − K' − P') assumes equal steps), the warm
+      start's two pressures from the old Δt, or the drag c = 1/(1 + kΔt); then catch a big spike
+      on the MBP plugged in (its four reads ran on battery under 20%, Chromium's battery saver at
+      30 draws a second) with `round it:` to say whether the solve conserved there. **2w-d-3c** (`V1`, physics) **SHIPPED**: overlapping
       glass kicks summed their depths (lib/glassPress.ts, held only by the floor), so a second
       kick closed a film the first had thinned as easily as an open one. A push on a squeeze
       film raises 1/h² by its impulse (Stefan, F = 3πμR⁴(−dh/dt)/2h³), so kicks now meet there,
