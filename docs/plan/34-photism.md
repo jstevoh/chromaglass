@@ -295,12 +295,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
     to send clock and CC over the IAC bus and let the app hear system audio; nobody has run that
     whole route (§13 step 7's note). Build a small Live set that does it, film a minute, and put
     the set beside the page as a download.
-  - **34a-7i. Let the server take another program's addresses and ranges.** The server hands a
-    `/chromaglass/setting/<key>` number to the setting as it is, so a setting that does not run 0 to 1
-    gets the wrong value from a Resolume slider. A small map in the server, as `ARTNET_IN` is for channels:
-    another program's address onto ours, and its range (0 to 1 from Resolume) onto the setting's own, so
-    Resolume's own addresses, or a scaled one, reach the plate without a bridge. *Measure:* `npm run rig`
-    sends the mapped address and reads the setting at the scaled value. Server change, so its own PR.
+  - ~~**34a-7i**~~ **Shipped (pending review, 2026-12-12).** **Let the server take another program's addresses and ranges.** `parseOscInMap(spec)` and optional `inMap` in `oscToMessage` (`server/osc.js`), wired to `process.env.OSC_IN` in `server/remote-server.js` (mirroring `ARTNET_IN`). Maps `<from>:<to>` and `<from>:<to>:<outLo>:<outHi>[:<inLo>:<inHi>]` (or `/chromaglass/setting/<key>:<outLo>:<outHi>[:<inLo>:<inHi>]`) so Resolume's own addresses or 0..1 sliders scale onto non-unit settings like `globalSpeed` (0..0.3) and `macroZoom` (1..16) without a bridge. *Check owed:* `npm run rig` sending a mapped address and scaled setting (Claude writes checks).
+    - **34a-7i-2** *(open)*: `OSC_IN` has no panel or menu in the Mac app yet (env-var only, like `ARTNET_IN` under `34a-7c`). Add beside `34a-7c` if an in-app address/range map is wanted.
 - **34a-9. The site as a coming-soon teaser (the owner, 2026-12-09).** "Let's not make Chromaglass
   for sale yet - lets say coming soon. The prices can stay, but don't let people actually order.
   Let's make it more of a teaser website." *Shipped (2026-12-09):* one switch, `SALES_OPEN` in
