@@ -437,6 +437,62 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   film by default; Lamp Ground's paint retired. After 52-2.
 - **52-8. Caustics wherever they would be seen**, at the lamp's real throw, a finer mesh on
   the strongest tier. After 52-2.
+  - **52-8 audit (2026-12-13 on `origin/main` `de6266c1`, no source or check code changed —
+    blocked on owner decisions, real-GPU judging, cross-domain exports, and Claude Code check
+    ownership):**
+    1. *Owner decisions & real-GPU eyes (`docs/judging.md`, `31s-4`, `51b-2`, `53-speed-then-visuals-2.md`
+       step 24):*
+       - *Shipped presets:* `DEFAULT_SETTINGS.projectorFocus` is `0.5` (`src/types.ts:1436`),
+         no preset in `src/presets*.ts` overrides it, and `causticDz` returns `0` when
+         `|dz| <= 0.001` (`src/gpu/caustic.ts:75-79`, `src/gpu/wgsl/caustic.ts:619`). Turning
+         caustics on across looks moves brightness, contrast, and rim weight (`31s-4`) and
+         needs owner decisions and real-GPU eyes on which looks enable them and whether only
+         under Physical (`lightModel > 0`) or both.
+       - *Where caustics are currently skipped or clamped:* `phaseChem.ts:317` and
+         `layer1.ts:67` gate `wallLight0`/`wallLight1` on `!isCamera`, and `causticDz`
+         returns `0` when `ask.camera` (`photo > 0.5 || macroOn > 0.001`); closeup instead
+         uses `camShadow(camLap(...), U.macroRelief)` (`src/gpu/wgsl/plate/detail.ts:441`,
+         `src/gpu/wgsl/plateTransmit.ts:135-158`, `CAMERA_DISC = 2.0`, `CAMERA_DEFOCUS = 0.75`)
+         on dye `.w` only while `surfOn()` is also off for `isCamera` (`52-4c`,
+         `plateSurface.ts:290`). On Layer 1 (`src/gpu/wgsl/plate/layer1.ts:66-70, 142-155`),
+         `wallLight1(fuv1)` runs only inside `if (sharp1 && fluid1.a > 0.03)` before
+         `reliefOf(fluid1.rgb, tint1, alpha1)` (`src/gpu/wgsl/plate/shared.ts:260-263`,
+         clamped `[0.0, 2.0]` and faded by `smoothstep(0.02, 0.2, aDecoded)`), so clear
+         oil/pours (`fluid1.a <= 0.03`) and Projector B (`wallB`) omit Layer 1 caustics;
+         `causticDz` (`src/gpu/plate.ts:923-947`) also reads only `projectorFocus` rather than
+         per-projector `projFocusA`/`projFocusB` (`51b-2`, `31s-2c`, `src/lib/projectorFocus.ts:48-53`,
+         `src/lib/backDepth.ts:72`).
+       - *Lamp's real throw:* `PROJECTOR_DEFOCUS_METRES = 0.183` (`src/gpu/wgsl/caustic.ts:63`)
+         places `projectorFocus` ends at `±0.75 * 0.183 = ±137.25 mm` (`±274.5 mm` with
+         `boundaryContrast = 1`), whereas `src/lib/projectorFocus.ts:66` uses `RACK_M = 0.075` m
+         (`75 mm`, `MELT_M = 0.32` m) for `projFocusA`/`B`. Choosing the throw (e.g. `0.183`
+         vs `0.061`–`0.10` m, and how `projFocusA`/`B` couple into `causticDz` without
+         binding `defocusShadow`'s `[0.2, 2.5]` clamp, `51b-2`) requires an owner decision,
+         real-GPU judging, and Stage F step 24's Mitsuba reference comparison.
+       - *Finer mesh on the strongest tier:* `MESH_MOST = 512` and
+         `causticMeshSide(n) = Math.max(32, Math.min(MESH_MOST, Math.round(n / 2)))`
+         (`src/gpu/caustic.ts:30, 70-72`, shared by `PlateSurface.size(n)` in
+         `src/gpu/surface.ts:52-58`) trace `256²`, `384²`, and `512²` at grids `512`, `768`,
+         and `1024` regardless of GPU tier. Meanwhile `classifyAdapter` (`src/gpu/device.ts:53`)
+         classifies both M4 Air and M5 Max (`/^apple\b/`) as `'strong'`, while `31s-2d`
+         (`docs/plan/31-optics-and-wall.md:236`) already recorded M4 Air dropping from `52` to
+         `45 fps` at `Focus 0.8` (`m = 512`); deciding what defines "the strongest tier" (e.g.
+         tier 4 / M5 Max / `n >= 768` vs `'strong'`) and the mesh resolution (`m = n` vs `n/2`,
+         ~`40.0 MiB` `surfaceBuf` at `n = m = 1024`) requires real-GPU timing and owner call.
+    2. *Cross-domain exports:* passing GPU tier/class into `WebGPUPlate` (`src/gpu/plate.ts`,
+       constructed in `src/engine/start.ts:367` and `scripts/lab-*.ts`), coupling
+       `projFocusA`/`projFocusB` (`src/lib/projectorFocus.ts`, `src/lib/backDepth.ts`,
+       `src/lib/settingGate.ts:107-114`) with `PlateCaustics` (`src/gpu/caustic.ts`,
+       `31s-2c`), and unifying closeup caustics (`src/gpu/wgsl/plate/detail.ts`,
+       `plateTransmit.ts`, `52-4c`) cross `src/engine/`, `src/lib/`, and `src/gpu/`.
+    3. *Check ownership & no brief/red check on `main`:* no Claude Code brief or red check
+       for `52-8` exists on `origin/main`. `scripts/caustics.mjs:67, 72, 94` hardcodes
+       `DEFOCUS = 0.183`, `SIZE = 512`, and `if (r.m !== SIZE / 2)` (throwing on `m !== 256`
+       even on `owner-mac` `'strong'`); `scripts/nolight.mjs:283-296, 346, 581` pins
+       `NEAR = 0.56` and `camLap`; `scripts/camrelief.mjs` pins `camLap`;
+       `scripts/checkguard.mjs` watches `PROJECTOR_DEFOCUS_METRES` and `MESH_MOST`; and
+       `scripts/lampcontrol.mjs:103` / `scripts/backfoam.mjs:102` regex-pin `layer1.ts`'s
+       `U.lampGround` and `backRingLight` blocks.
 - **52-9. A physical lens**: thin-lens depth of field from real depth with iris-shaped bokeh
   in HDR (47d), lateral and axial colour fringe from the glass, glare from the aperture's
   point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.

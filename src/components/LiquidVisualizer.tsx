@@ -4,35 +4,23 @@ import { usePlateInbox } from './plateInbox';
 import { pageHost } from './plateHost';
 import { mountEngine } from '../engine/mount';
 import { makePlate } from '../engine/plate';
-import { c01 } from '../engine/gesture';
+import { makeActs } from '../engine/acts';
+import { pageFilm } from './plateFilm';
 import { AudioData } from '../hooks/useAudioAnalyzer';
 import { VisualizerSettings, LiquidType } from '../types';
-import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, LIQUIDS_BY_ID, WORKING_DYES, LAYS_BACK } from '../presetPlate';
-import { plateAreas, type PlateArea } from '../lib/plateAreas';
-import { PALETTE_RGB, pickHarmony, harmonyColor } from '../constants';
+import { PRESET_CONTRACTS, LAYS_BACK } from '../presetPlate';
 import { type GpuFailure } from '../gpu/device';
 import type { TempoSource } from '../lib/tempo';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
-import { rackDeck, rackStage } from '../lib/stageClocks';
 import { type EngineStatus } from '../lib/platform';
 import { type SceneReading } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
 import { type SoundBinding } from '../lib/midi';
-import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
-import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
-import { clockIsFixed, showNow } from '../lib/showClock';
 import { adoptIntro, introOut } from '../lib/intro';
-import { queueInkTitle } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { macroAmountOf, GRID_SIZE, GRID_SCALE } from '../sim/constants';
+import { GRID_SIZE } from '../sim/constants';
 import { doseLiquid, type HandTool } from '../sim/tools';
-import { PALETTE_COUNT, DICE, harmonyWithin, windowOf } from '../sim/dice';
-import { handleNoteVoiceEvent } from '../sim/noteVoicesStep';
-import { type VisualizerRender } from '../sim/frameTypes';
-import { buildPlateSnapshot, applyPlateSnapshot, type PlateSnapshotData } from '../sim/plateSnapshot';
-import type { PlateSnapshot } from './visualizerHandle';
-import { recolourHandoff } from '../engine/paletteRecolour';
+import { DICE } from '../sim/dice';
 
 interface LiquidVisualizerProps {
   /** The sound as a prop; the app's own plates are handed null (46f). */
@@ -208,11 +196,10 @@ interface LiquidVisualizerProps {
   output?: OutputConfig;
 }
 
-import type { LiquidVisualizerHandle } from './visualizerHandle';
-import { rgbToHex } from './layerSwatch';
+import type { LiquidVisualizerHandle, PlateSnapshot } from '../engine/handle';
 import { NeedsWebGpu } from './NeedsWebGpu';
 
-export type { LiquidVisualizerHandle };
+export type { LiquidVisualizerHandle, PlateSnapshot };
 
 
 // ─── React Component ────────────────────────────────────────
@@ -288,34 +275,16 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     (`engine/palette.ts`, `engine/gesture.ts`, `engine/lay.ts`, `engine/plate.ts`)
     from the state and the inbox, as a worker or the Mac helper will make them.
     They were closures this component made again on every render; what is
-    named here is what its handle and its effects still call.
+    named here is what its effects still call (its handle's acts take the
+    whole plate, `engine/acts.ts`).
   */
   const plate = useState(() => makePlate(state, inbox))[0];
-  const { noise2D, harmonyOf, harmonyFromContract, floodPour, performGestureBanked, layPlateRef, clocks } = plate;
+  const { noise2D } = plate;
   if (!patchRef.current) patchRef.current = new PatchBay(settings);
 
-  const filmVideo = () => {
-    const f = filmRef.current;
-    if (!f.video) {
-      const v = document.createElement('video');
-      v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
-      f.video = v;
-    }
-    return f.video;
-  };
-  const stopFilm = () => {
-    const f = filmRef.current;
-    // Drop the listener before stopping the tracks. `stop()` does not fire
-    // `ended` by specification, but a stream taken away underneath us and one
-    // we put down deliberately must not run the same callback: the second
-    // would tell the panel a source had failed when it had merely been
-    // switched off.
-    filmEndedRef.current = null;
-    if (f.stream) { f.stream.getTracks().forEach(t => t.stop()); f.stream = null; }
-    if (f.url) { URL.revokeObjectURL(f.url); f.url = null; }
-    if (f.video) { f.video.pause(); f.video.removeAttribute('src'); f.video.srcObject = null; }
-    f.kind = 'none';
-  };
+  // The film's page parts: its `<video>`, the captures and the stop (components/plateFilm.ts, PLAN 50d-5d-1).
+  const film = useState(() => pageFilm(state))[0];
+  const stopFilm = film.stop;
   /*
     What the plate holds as its pour and its film, under `?debug`, so
     `npm run myvideo` can ask whether the video it watched play is the one the
@@ -383,408 +352,15 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const [staged, setStaged] = useState(false);
 
 
-  useImperativeHandle(ref, () => ({
-    render: () => renderApiRef.current,
-    governor: () => governorRef.current,
-    drawnRect: () => drawnRectRef.current?.() ?? null,
-    /*
-      Numbers, not a photograph.
-
-      `npm run shelf`'s sibling instrument reads this several times a second,
-      and a readback of the plate at that rate would cost more than the show
-      it is supposed to accompany. The solver already keeps a mean and a mean
-      colour; the only new work is sampling the density it has already read
-      back at a few fixed places, so four voices can be lit by four different
-      parts of the glass instead of all by the same average.
-    */
-    plateReading: (voices: number) => {
-      const fluid = fluidsRef.current[0];
-      if (!fluid) return null;
-      const d = fluid.readDensity;
-      if (!d || !d.length) return null;
-      const cells: number[] = [];
-      const n = Math.max(1, voices);
-      for (let i = 0; i < n; i++) {
-        // A ring inside the dish, turning slowly, so the voices are lit by
-        // different weather rather than by one spot that may never get wet.
-        const a = (i / n) * Math.PI * 2 + showNow() * 0.00002;
-        const rr = 0.28 * GRID_SIZE;
-        const x = Math.round(GRID_SIZE / 2 + Math.cos(a) * rr);
-        const y = Math.round(GRID_SIZE / 2 + Math.sin(a) * rr);
-        const idx = Math.max(0, Math.min(d.length - 1, x + y * GRID_SIZE));
-        cells.push(Number.isFinite(d[idx]) ? d[idx] : 0);
-      }
-      /*
-        And how the plate is moving: its mean speed and its mean turn, from
-        the flow already read back, every eighth cell each way. The
-        instrument's pulse and its air follow these, so a stirred plate
-        sounds busier than a still one.
-      */
-      const vx = fluid.readVx, vy = fluid.readVy;
-      let speed = 0, curl = 0, m = 0;
-      if (vx?.length && vy?.length) {
-        for (let j = 8; j < GRID_SIZE - 8; j += 8) {
-          for (let i = 8; i < GRID_SIZE - 8; i += 8) {
-            const k = i + j * GRID_SIZE;
-            const u = vx[k], v = vy[k];
-            if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
-            speed += Math.hypot(u, v);
-            // Turn about the middle: r × v, normalised by r.
-            const rx = i - GRID_SIZE / 2, ry = j - GRID_SIZE / 2;
-            curl += (rx * v - ry * u) / Math.max(1, Math.hypot(rx, ry));
-            m++;
-          }
-        }
-      }
-      const c = fluid.meanColor;
-      return {
-        wetness: Number.isFinite(fluid.meanDensity) ? fluid.meanDensity : 0,
-        colour: [c?.[0] ?? 0, c?.[1] ?? 0, c?.[2] ?? 0] as [number, number, number],
-        cells,
-        flow: m ? speed / m : 0,
-        swirl: m ? curl / m : 0,
-      };
-    },
-    injectImage: (imageData: ImageData) => {
-      const fluid = fluidsRef.current[activeLayerRef.current];
-      if (fluid) fluid.injectImage(imageData);
-    },
-    /*
-      PLAN 14ab-1: the pour paused and played its video on every frame. The
-      app called this once a frame with the same element, and this paused
-      whatever was pouring before taking the new one, so the one video was
-      paused and played sixty times a second: a stutter on Chrome, and on
-      Safari a play() promise refused every frame. The frame loop reads the
-      video itself (below, "Video Pour"), so this is now a hand-over, called
-      once: the same element again only makes sure it is playing.
-    */
-    pourVideo: (video: HTMLVideoElement) => {
-      if (videoPourRef.current === video) {
-        if (video.paused) video.play().catch(() => { /* plays on the next gesture */ });
-        return;
-      }
-      videoPourRef.current?.pause();
-      videoPourRef.current = video;
-      videoFlowRef.current.source = null;   // the last video's frame is no reference for this one's motion
-      video.play().catch(() => { /* plays on the next gesture */ });
-    },
-    stopPourVideo: () => {
-      if (videoPourRef.current) {
-        videoPourRef.current.pause();
-        videoPourRef.current = null;
-      }
-    },
-    // A title as ink at the solver's grid, swept away by the wash (PLAN 37x-10, lib/inkTitleRun.ts).
-    pourText: (rows, opts) => queueInkTitle(inkTitleRef.current, rows, opts),
-    kicks: () => kickCountRef.current,
-    songShape: () => ({ now: { ...songShapeRef.current.now }, bar: { ...barGridRef.current.now }, events: songEventsRef.current.slice() }),
-    // Off the closeup the camera is not running, and the centre it last had is
-    // from some earlier closeup: an aim written from it would move the aim the
-    // owner set to a place nobody is looking at.
-    macroCentre: () => (lastMacroOnRef.current ? macroCamRef.current.centre : null),
-    pace: (sample) => { paceTargetRef.current = { activity: sample.activity, dim: sample.dim }; },
-    pour: (gust = 0.8) => {
-      const energy = Math.min(1, audioDataRef.current?.energy ?? 0);
-      floodPour(c01(gust), energy, frameBubblesRef.current, DICE.pour, DICE.pour);
-    },
-    stepDyes: () => {
-      const w = paletteWindowRef.current;
-      const n = presetContractRef.current?.length ?? 0;
-      paletteWindowRef.current = { size: w.size ?? Math.max(1, Math.min(3, n > 1 ? n - 1 : 1)), lead: w.lead + 1 };
-      if (harmonyLockRef.current) return;
-      const contract = presetContractRef.current;
-      if (contract) harmonyRef.current = harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0);
-    },
-    applyPreset: (presetId: string, extras, phase) => {
-      // A user's preset carries its own dyes and injection styles; register
-      // them under its id so seeding and adoption find them like a built-in.
-      if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
-      else if (extras && !extras.contract) delete PRESET_CONTRACTS[presetId];
-      if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
-      if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
-      layPlateRef.current(presetId, false, phase);
-    },
-    /*
-      What is on each layer.
-
-      A layer was "Layer 1" and "Layer 2" and nothing else: no way to tell an
-      empty one from a full one, which dyes were on it, or whether it was
-      contributing anything to what you can see. So switching between them was
-      blind, and anything that happened to change at the same time looked like
-      the switch having done it — which is exactly the confusion this is here
-      to remove.
-
-      Both numbers come from sums the solver already keeps, so this costs a
-      read of two fields per layer and nothing per frame.
-    */
-    layerReport: () => fluidsRef.current.slice(0, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1))).map((f, i) => ({
-      index: i,
-      // How full it is. The scale is generous: a plate reads as busy long
-      // before its mean density approaches one.
-      fill: Math.max(0, Math.min(1, (f?.meanDensity ?? 0) / 0.35)),
-      colour: f ? rgbToHex(f.meanColor[0], f.meanColor[1], f.meanColor[2]) : '#000000',
-    })),
-    /*
-      The same target the regulator holds the plate to (`stepDecay`), without
-      the hand bank, read against the plate's mean density: a few reads a
-      second from the picked bottle, nothing per frame.
-    */
-    dyeRoom: () => {
-      const f = fluidsRef.current[activeLayerRef.current];
-      if (!f) return 1;
-      const st = settingsRef.current;
-      const budget = dyeLookTarget(f.seedMean, st.dyeBudget ?? 0.85, f.seedBudget);
-      return dyeRoomOf(f.meanDensity, budget + (0.28 - budget) * macroAmountOf(st));
-    },
-    describePlate: () => ({
-      contract: presetContractRef.current ? [...presetContractRef.current] : null,
-      injectStyles: [...injectStyleRef.current],
-      liquids: [...plateLiquidsRef.current],
-    }),
-    adoptPreset: (presetId: string, extras) => {
-      // The sequencer changing stage: the plate keeps what is on it, and the
-      // new dyes and injection style take over from here. It is still the look
-      // that is live, so a rebuild after a lost context puts this one back and
-      // not the one that was clear-seeded three songs ago.
-      livePresetRef.current = presetId;
-      if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
-      if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
-      if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
-      presetContractRef.current = PRESET_CONTRACTS[presetId] ?? null;
-      journeyRef.current = { lead: 0, lastAt: -1 };
-      injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
-      // The plate keeps what is already dissolved in it; from here the new
-      // preset's liquids are what gets poured, and into its areas if it has any.
-      plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
-      areasRef.current = plateAreas(presetId);
-      melodyLineRef.current = melodyLine(presetId);
-      areaBottlesRef.current = true;
-      if (!harmonyLockRef.current) {
-        const contract = presetContractRef.current;
-        harmonyRef.current = contract ? harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0) : pickHarmony();
-      }
-    },
-    handoff: (seconds: number, phase) => {
-      if (!(seconds > 0)) { handoffRef.current = null; return; }
-      const now = showNow();
-      handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
-    },
-    rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
-    deck: (seconds, to) => rackDeck(clocks, seconds, to),
-    pinBack: (id, name) => {
-      if (stageRef.current || backLookRef.current.active) return false;
-      backDyesRef.current = { id, contract: presetContractRef.current, harmony: harmonyRef.current.slice(), styles: injectStyleRef.current, liquids: plateLiquidsRef.current };
-      backLookRef.current.send({ ...settingsRef.current }, settingsRef.current, showNow(), 0, id, name);
-      return true;
-    },
-    sendBack: (presetId, look, seconds, name = null, extras) => {
-      // Not while a render owns both plates (see `resetStamps`).
-      if (stageRef.current) { emit({ type: 'event', at: performance.now(), event: { event: 'backLookCleared' } }); return; }
-      const now = showNow();
-      if (presetId === null || !look) {
-        // Following the front again: its settings fade back to the front's and
-        // it pours the front's dyes; what is on it stays, taken over, not wiped.
-        backLookRef.current.send(null, settingsRef.current, now, seconds);
-        backDyesRef.current = null;
-        backHandoffRef.current = null;
-        return;
-      }
-      // A user preset's dyes, registered as `adoptPreset` does, without
-      // touching the front's refs.
-      if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
-      if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
-      if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
-      const contract = PRESET_CONTRACTS[presetId] ?? null;
-      backDyesRef.current = {
-        id: presetId,
-        contract,
-        // The front's sequencer windows and hue journey are the front's; the
-        // back plate takes its look's dyes whole, as a look laid fresh does.
-        // A look with no dyes of its own takes what its seed lays (below).
-        harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : harmonyRef.current,
-        styles: PRESET_INJECT_STYLES[presetId] || ['drop'],
-        liquids: PRESET_LIQUIDS[presetId] ?? [],
-      };
-      backLookRef.current.send(look, settingsRef.current, now, seconds, presetId, name);
-      // A Go's handover, at least a second: a cut onto a full plate reads as a glitch.
-      backHandoffRef.current = { start: now, dur: Math.max(1, seconds) * 1000, last: now, poured: 0, seed: null };
-    },
-    setPaletteWindow: (size: number | null, lead: number) => {
-      paletteWindowRef.current = { size: size === null ? null : Math.max(1, Math.round(size)), lead: Math.round(lead) };
-      if (harmonyLockRef.current) return;
-      const contract = presetContractRef.current;
-      if (contract) harmonyRef.current = harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0);
-    },
-    setInjectStyle: (styles: string[]) => {
-      injectStyleRef.current = styles;
-    },
-    setPlateLiquids: (ids: string[]) => {
-      plateLiquidsRef.current = ids.filter(id => LIQUIDS_BY_ID.has(id));
-      areaBottlesRef.current = false;
-    },
-    setHarmony: (indices: number[]) => {
-      // Music-driven harmony never overrides an explicit user palette lock
-      if (harmonyLockRef.current) return;
-      if (indices.length > 0 && indices.every(i => i >= 0 && i < PALETTE_COUNT)) {
-        // A song's identity colours the show, but inside the preset's dyes.
-        const contract = presetContractRef.current;
-        if (!contract) { harmonyRef.current = indices; return; }
-        const inside = indices.filter(i => contract.includes(i));
-        harmonyRef.current = inside.length >= 2 ? inside : harmonyWithin(contract);
-      }
-    },
-    setExternalTilt: (x: number, y: number) => {
-      // A phone's tilt is the room's hand, not the song's: a render hears
-      // only its song (see `VisualizerRender`), so it is not taken while the
-      // show clock is the film's.
-      if (clockIsFixed()) return;
-      const t = externalTiltRef.current;
-      t.x = Math.max(-1, Math.min(1, x));
-      t.y = Math.max(-1, Math.min(1, y));
-      t.at = showNow() * 0.001;
-    },
-    setStage: (size) => {
-      stageRef.current = size && size.width > 0 && size.height > 0 ? { width: Math.round(size.width), height: Math.round(size.height) } : null;
-      setStaged(stageRef.current !== null);
-      reladderRef.current();
-      resizeRef.current();
-    },
-    loadFilmFile: async (file: File) => {
-      stopFilm();
-      const f = filmRef.current;
-      const v = filmVideo();
-      f.url = URL.createObjectURL(file);
-      v.src = f.url;
-      f.kind = 'file';
-      try { await v.play(); } catch { /* autoplay policy: plays on the next gesture */ }
-    },
-    loadFilmUrl: async (url: string) => {
-      stopFilm();
-      const v = filmVideo();
-      // Not kept in `f.url`: that is for an object URL `stopFilm` revokes.
-      v.src = url;
-      filmRef.current.kind = 'file';
-      try { await v.play(); } catch { /* autoplay policy: plays on the next gesture */ }
-    },
-    /*
-      Film from a window.
-
-      The same projector, fed by whatever else is on this machine: a browser
-      tab playing a film off the Internet Archive, a media player, a slide
-      deck, another copy of this app. The frames arrive through the browser's
-      own capture, which is why this reaches things a URL cannot — a
-      cross-origin video can be played in a page but not read back into a
-      texture on the GPU, and almost nothing on the web sends the header that would
-      allow it. A window has no origin.
-
-      Nothing is requested until the button is pressed, and the browser's
-      picker, not this app, decides what is shared.
-    */
-    startFilmWindow: (onEnded?: () => void, onBlank?: () => void) =>
-      captureFilmWindow({ film: filmRef.current, video: filmVideo, stop: stopFilm, setEnded: cb => { filmEndedRef.current = cb; }, getEnded: () => filmEndedRef.current }, onEnded, onBlank),
-    startFilmCamera: (deviceId = '', onEnded) =>
-      captureFilmCamera({ film: filmRef.current, video: filmVideo, stop: stopFilm, setEnded: cb => { filmEndedRef.current = cb; }, getEnded: () => filmEndedRef.current }, deviceId, onEnded),
-    clearFilm: () => stopFilm(),
-    loadMark: (source, width, height) => {
-      markRef.current = { source, aspect: width > 0 && height > 0 ? width / height : 1, dirty: true };
-    },
-    clearMark: () => { markRef.current = null; },
-    fireEnvelopes: (velocity = 1, source) => modRef.current.strike(velocity, source),
-    noteVoice: (e, target) => handleNoteVoiceEvent(noteVoicesRef.current, voiceDropsRef.current, e, target, melodyLineRef.current, showNow() * 0.001),
-    filmVideoEl: () => (filmRef.current.kind === 'none' ? null : filmRef.current.video),
-    setHarmonyLock: (indices: number[] | null, recolourSeconds = 0) => {
-      harmonyLockRef.current = indices;
-      if (indices) harmonyRef.current = indices;
-      handoffRef.current = recolourHandoff(handoffRef.current, showNow(), recolourSeconds);
-    },
-    evolvePalette: () => {
-      if (harmonyLockRef.current || (settingsRef.current.hueJourney ?? 0) > 0) return;
-      harmonyRef.current = presetContractRef.current ? harmonyFromContract(presetContractRef.current, false) : pickHarmony();
-      autoEventsRef.current.palettes = (autoEventsRef.current.palettes ?? 0) + 1;
-    },
-    triggerTheme: (theme: string, energy = 0.6) => {
-      const af = fluidsRef.current[activeLayerRef.current];
-      if (!af || drainFrameRef.current > 0) return;
-      const S = GRID_SIZE;
-      const rx = () => Math.floor(S * 0.2 + DICE.hands.float() * S * 0.6);
-      const pick = (idxs: number[]) => PALETTE_RGB[DICE.hands.pick(idxs)];
-      const amt = 4 + energy * 8;
-
-      switch (theme) {
-        case 'fire': { // warm palette, low placement, heat drives it upward
-          const c = pick([0, 1, 3]);
-          const x = rx(), y = Math.floor(S * 0.75);
-          af.autoInject('splatter', x, y, amt, c.r, c.g, c.b, energy);
-          af.addTemp(x, y, 3 + energy * 4);
-          break;
-        }
-        case 'water': { // cool palette pours downward from the top
-          const c = pick([7, 8, 9]);
-          const x = rx(), y = Math.floor(S * 0.2);
-          af.autoInject('pour', x, y, amt, c.r, c.g, c.b, energy);
-          for (let d = 0; d < 10; d++) af.addVelocity(x, Math.min(S - 2, y + d), 0, 0.08);
-          break;
-        }
-        case 'sky': { // icy blue + white mist high in the frame
-          const c = pick([7, 15]);
-          af.autoInject('spray', rx(), Math.floor(S * 0.25), amt, c.r, c.g, c.b, energy);
-          break;
-        }
-        case 'earth': { // heavy warm browns settle low
-          const c = pick([12, 13, 1]);
-          af.autoInject('pour', rx(), Math.floor(S * 0.8), amt, c.r, c.g, c.b, energy * 0.6);
-          break;
-        }
-        case 'love': { // pink bloom from the center
-          const c = pick([2, 11]);
-          af.autoInject('drop', Math.floor(S / 2), Math.floor(S / 2), amt * 1.2, c.r, c.g, c.b, energy);
-          af.addTemp(Math.floor(S / 2), Math.floor(S / 2), 1.5);
-          break;
-        }
-        case 'dark': { // ink splatter
-          const c = pick([14, 4]);
-          af.autoInject('splatter', rx(), rx(), amt, c.r * 0.4, c.g * 0.4, c.b * 0.4, energy);
-          break;
-        }
-        case 'light': { // white-gold radial burst
-          const c = pick([15, 0]);
-          const x = Math.floor(S / 2), y = Math.floor(S / 2);
-          af.autoInject('drop', x, y, amt, c.r, c.g, c.b, energy);
-          af.applySquish(x, y, 22 * GRID_SCALE, 0.002 * (0.5 + energy), af.dropFingering, !af.thinGap, af.thinGap ? 'press' : 'splash');
-          af.addTemp(x, y, 2 + energy * 2);
-          break;
-        }
-        case 'motion': { // fast streaks in the current harmony
-          const c = harmonyColor(harmonyOf(activeLayerRef.current));
-          af.autoInject('streak', rx(), rx(), amt, c.r, c.g, c.b, Math.min(1, energy + 0.3));
-          break;
-        }
-        default: {
-          const c = harmonyColor(harmonyOf(activeLayerRef.current));
-          af.autoInject('drop', rx(), rx(), amt, c.r, c.g, c.b, energy);
-        }
-      }
-    },
-    applyGesture: (g) => performGestureBanked(g),
-    wallToPlate: (u, v, layer, turned = true, reach) => wallPointRef.current?.(u, v, layer ?? activeLayerRef.current, turned, reach) ?? { x: u, y: v },
-    takeSnapshot: () => buildPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, {
-      livePreset: livePresetRef.current, laidPreset: laidPresetRef.current, harmony: harmonyRef.current,
-      harmonyLock: harmonyLockRef.current, contract: presetContractRef.current, paletteWindow: paletteWindowRef.current,
-      journey: journeyRef.current, injectStyle: injectStyleRef.current, plateLiquids: plateLiquidsRef.current,
-      areas: areasRef.current, melodyLine: melodyLineRef.current, rotationAngles: rotationAnglesRef.current,
-      spinVel: spinVelRef.current, dishSpin: dishSpinRef.current, liquidSpin: liquidSpinRef.current, backDyes: backDyesRef.current,
-    }) as PlateSnapshot,
-    restoreSnapshot: (raw) => {
-      const r = applyPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, raw as PlateSnapshotData);
-      livePresetRef.current = r.livePreset; laidPresetRef.current = r.laidPreset; harmonyRef.current = r.harmony;
-      harmonyLockRef.current = r.harmonyLock; presetContractRef.current = r.contract; paletteWindowRef.current = r.paletteWindow;
-      journeyRef.current = r.journey; injectStyleRef.current = r.injectStyle; plateLiquidsRef.current = r.plateLiquids;
-      areasRef.current = r.areas as PlateArea[] | null; melodyLineRef.current = r.melodyLine as MelodyLine;
-      rotationAnglesRef.current = r.rotationAngles; spinVelRef.current = r.spinVel; dishSpinRef.current = r.dishSpin;
-      liquidSpinRef.current = r.liquidSpin; backDyesRef.current = r.backDyes; drainFrameRef.current = 0; handoffRef.current = null;
-      lastClearTrigger.current = clearTriggerRef.current; lastDrainTrigger.current = drainTriggerRef.current; lastSeedCount.current = seedCountRef.current;
-    },
-  }));
+  /*
+    The handle's acts (PLAN 50d-5d-1): made once beside the stages
+    (`engine/acts.ts`) from the state, the inbox and the plate's helpers, with
+    the page's four parts (the engine's voice, the stage's class, the sound
+    handed over, the film). They were this handle's own closures, made again
+    on every render.
+  */
+  const acts = useState(() => makeActs(state, inbox, plate, { emit, setStaged, audioDataRef, film: film.acts }))[0];
+  useImperativeHandle(ref, () => acts, [acts]);
 
   // Between frames too (the opening, a covered window, a harness's `pour`): at each reading
   // the ear publishes, with no render (`npm run ears` reads this copy), and at each new prop.

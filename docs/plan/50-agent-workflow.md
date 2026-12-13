@@ -442,11 +442,23 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       markers required in order: the engine's comments are stripped from the loop's source,
       and backplate's old end marker would have sliced to the end of the whole loop), areacords
       (reads `palette.ts`, `lay.ts`).
-      - **50d-5d-1** *(M)*: the handle's acts (`useImperativeHandle`'s ~400 lines: Go,
-        palette, layers, film, snapshot, theme, …) move beside the stages as one
-        `makeActs(state, inbox, plate, …)` the handle returns. Needs `rgbToHex`
-        (`components/layerSwatch.ts`) and `PlateSnapshot` out of `components/` first, and its
-        page parts (the film's `<video>`, the camera and window captures) behind the host.
+      - **50d-5d-1** *(M)*: the handle's acts move beside the stages. **Shipped** (2026-12-13):
+        `useImperativeHandle`'s 400 lines (Go, the palette and its lock, the layers' report,
+        Undo's snapshot and restore, themes, the back plate, the stage) moved word for word to
+        `src/engine/acts.ts` `makeActs(state, inbox, plate, page)`, made once by the component
+        (`useState`) and given as its handle, so it is no longer remade on every render. The
+        handle's type went with it (`components/visualizerHandle.ts` → `engine/handle.ts`, with
+        `FilmActs`), `rgbToHex` to `lib/layerSwatch.ts`. The page lends four parts (`ActsPage`:
+        `emit`, `setStaged`, `audioDataRef`, `film`); the film's six acts make a `<video>` and
+        open captures, so they stay the page's (`components/plateFilm.ts` `pageFilm(state)`) and
+        pass through. Component 51,867 → 28,835 B; a render 10.7 → 10.4 KB. `npm run
+        enginestate` gains a line: the acts made in plain Node from a state, an inbox and a
+        plate, each act tried writing that state (11/11). `logomelt`'s pourText line reads
+        `acts.ts`.
+        - **50d-5d-2** *(S)*: `audioDataRef` and `setStaged` are still lent by the page to both
+          the mount and the acts. The sound handed over joins the inbox (an `ear` message,
+          as `messages.ts` has it) and the stage's class becomes an event, so a worker's
+          host lends only `emit` and the film.
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken

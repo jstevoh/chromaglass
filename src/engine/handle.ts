@@ -1,6 +1,7 @@
 // The handle the visualizer gives the app: types only, moved out of LiquidVisualizer.tsx
 // (PLAN 19ai, the size ratchet) so the file need not be read to learn what the app may
-// ask of it. LiquidVisualizer.tsx re-exports it, so no importer changed.
+// ask of it, and from components/ into the engine with the acts that answer it (PLAN
+// 50d-5d-1, `acts.ts`). LiquidVisualizer.tsx re-exports it, so no importer changed.
 import type { QualityGovernor } from '../lib/governor';
 import type { VisualizerSettings } from '../types';
 import type { PaceSample } from '../lib/scenePacing';
@@ -17,8 +18,8 @@ export interface PlateSnapshot {
 }
 
 // The gesture's shape is the engine's since PLAN 50d-5d (`engine/gesture.ts`), where `performGesture` now lives.
-export type { PlateGesture } from '../engine/gesture';
-import type { PlateGesture } from '../engine/gesture';
+export type { PlateGesture } from './gesture';
+import type { PlateGesture } from './gesture';
 
 export interface LiquidVisualizerHandle {
   /** A song render's hold on the plate; see `VisualizerRender`. Null until the stage is up. */
@@ -225,3 +226,11 @@ export interface LiquidVisualizerHandle {
   /** Restore a snapshot taken by `takeSnapshot`, cancelling any drain or handoff. */
   restoreSnapshot?: (snap: PlateSnapshot) => void;
 }
+
+/**
+ * The film's six acts: the page's, not the engine's (`components/plateFilm.ts`).
+ * They make a `<video>` on the document and open captures, which a worker
+ * cannot; `acts.ts` takes them from the page and gives them out with the rest.
+ */
+export type FilmActs = Pick<LiquidVisualizerHandle,
+  'loadFilmFile' | 'loadFilmUrl' | 'startFilmWindow' | 'startFilmCamera' | 'clearFilm' | 'filmVideoEl'>;

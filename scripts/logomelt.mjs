@@ -85,7 +85,7 @@ check('`logoMelt` is off by default and is the show\'s, not a look\'s', DEFAULT_
   const remote = src('src/app/useRemote.ts');
   if (!/useLogoMelt\(wallRef, \{ live: liveShow\.phase === 'live', recording: recorder\.recording \}, !!settings\.logoMelt\)/.test(remote)) bad.push('useRemote does not feed useLogoMelt the Live Show\'s phase, the recorder and the switch');
   if (!/pourText\(\[\], \{ logo \}\)/.test(src('src/app/useLogoMelt.ts'))) bad.push('useLogoMelt does not pour through the wall\'s pourText');
-  if (!/queueInkTitle\(inkTitleRef\.current, rows, opts\)/.test(src('src/components/LiquidVisualizer.tsx'))) bad.push('the visualizer\'s pourText does not hand its options (the logo) to queueInkTitle');
+  if (!/queueInkTitle\(inkTitleRef\.current, rows, opts\)/.test(src('src/engine/acts.ts'))) bad.push('the visualizer\'s pourText does not hand its options (the logo) to queueInkTitle');
   if (!/onUpdate\(\{ logoMelt: v \}\)/.test(src('src/components/settings/StageSections.tsx'))) bad.push('no desk switch binds logoMelt');
   if (!/onSetting\(\{ logoMelt: !melt \}\)/.test(src('src/components/phone/PhoneInkTitle.tsx'))) bad.push('no phone switch binds logoMelt');
   const wgsl = [];
