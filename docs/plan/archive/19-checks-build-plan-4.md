@@ -98,3 +98,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (scratch probe, the four looks at Lamp Ground 0 on lampzero's pools plate, mean level of 765):
   0.00, 0.00, 0.00, 0.00 before; 319, 199, 196, 252 after (Classic 194 and Lava Lamp 427 the same
   on both). Not the engine moves or the oil carries in the window.
+
+## 19am. A check red on two deploys running holds every merge but the fix (2026-11-09)
+
+- **19am-6. Fixed: the hold never started on a PR event (2026-12-13).** Every
+  `pull_request_target` run of `hold.yml` ended `startup_failure` with no job and no log
+  (all 1,000 the API lists, back to 2026-12-04; the last successes are 2026-12-01 17:15Z,
+  with the file unchanged since #772), while `workflow_run` and `workflow_dispatch` runs of
+  the same file succeeded, so a `fixes-main` label never cleared a red hold without a run by
+  hand. Four probe workflows (#1559: bare, permissions, concurrency, the two actions) all
+  ended `startup_failure` on a label, so the event is refused for the repository whatever
+  the file holds: a setting a cloud session cannot read. `hold.yml` now runs on
+  `pull_request`, which every PR here (a branch of this repository) can use and which
+  `ready.yml` and `closed.yml` already do. **Open (the owner, only if wanted back):** what
+  changed in the repository's Actions settings between 2026-12-01 and 2026-12-04 for
+  `pull_request_target`; nothing else in the repository uses it.

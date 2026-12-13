@@ -39,6 +39,10 @@
  *     plate climbing between presses (`npm run substeps` red, PLAN 19ak-54).
  *     Since 19ak-54 the width stays the thread's and a film's pull is slowed
  *     by THREAD_PULL as a thread's is: its edges are as few cells apart.
+ *     That let go of Classic's held drops (classicdish 13 of 18 at 384²), so
+ *     since 47p-7c-2w-d-3f-c a film keeps its whole pull up to FILM_S_MOST
+ *     cells³ a step (12.7 at 384² and sixty) and only past it is slowed to
+ *     that S: 3.77 → 7.90 here (2.10); at 32 it read 2.77.
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -60,10 +64,11 @@
  *      plugin did not take it) fails ask 1, so the ask can see the fault.
  *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
- * from 256² to 1024² and every step rate the governor takes, a film's pull
- * slowed as a thread's holds every edge wave under CAP_LIMIT at the
- * thread's width, and whole at that width it overshoots on 384² and up at
- * thirty, which is why the lab sees it on 512².
+ * from 256² to 1024² and every step rate the governor takes, the linear
+ * wave's most for a film's pull as laid (whole up to FILM_S_MOST) and whole
+ * at every S, at the thread's width. That arithmetic's bound is passed at
+ * S 1.35 already, where the blurred κ holds the waves to S 16 at least (the
+ * runs below, classicdish): it says where to look, the runs say what holds.
  *
  *   npm run filmrate                     (any adapter that computes: scripts/lab.mjs)
  *   N=384 node scripts/filmrate.mjs
@@ -82,7 +87,8 @@ const SETTLE = 15, WINDOW = 0.3, LAST = 4;
   (the control) 3.84 and 4.79, still climbing when the carry capped two
   steps. 2.4 leaves the doubling a fifth for which faces the kicks land
   near. 19ak-54's films, slowed as threads at the thread's width, read 2.11
-  (3.72 → 7.86), the window's end 1.98.
+  (3.72 → 7.86), the window's end 1.98; 3f-c's, whole up to FILM_S_MOST 16,
+  2.10 (3.77 → 7.90), the window's end 2.16.
 */
 const PACE = 2.4;
 const MOVING = 2;        // cells a step at sixty: the run measured 4.9
@@ -94,7 +100,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'filmrate', 'app.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT, FILM_S_MOST } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -107,10 +113,11 @@ const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 
 /*
   The note first (no GPU). The most of g·(3λΔt + 2) over the edge's waves, as
   capSpreadFor reads it, for a pull of S cells³ a step gathered at a width w.
-  S at 256² and sixty is capFaces' own S on Classic's dish (1.35, read
-  off the lab in PLAN 47p-7c-2w-d-3b's thread), and goes as N³ and as the step's seconds; the slowed
-  pull's S·slow is THREAD_PULL·OIL_CELLS·pair whatever the grid and rate,
-  pair the clear liquid's reduced mobility (S·slow / S at 256², sixty).
+  S at 256² and sixty is capFaces' own S on the lab's Classic (3.77, read
+  off the lab in 47p-7c-2w-d-3f-c's thread; 12.7 at 384², 30.2 at 512²), and
+  goes as N³ and as the step's seconds; the slowed pull's S·slow is
+  THREAD_PULL·OIL_CELLS·pair whatever the grid and rate (1.35 there: the
+  note before 3f-c took that for the whole S).
 */
 function mostWave(S, w) {
   let m = 0;
@@ -118,22 +125,21 @@ function mostWave(S, w) {
   return m;
 }
 {
-  const S256 = Number(process.env.S256) || 1.35;
-  const pair = S256 / 1.35 / 3;   // capFaces' pair on Classic's dish: about a third (its comment)
-  const slowS = app.THREAD_PULL * app.OIL_CELLS * pair;
+  const S256 = Number(process.env.S256) || 3.77;
+  const slowS = Number(process.env.SLOW_S) || 1.35;   // THREAD_PULL·OIL_CELLS·pair, the pair about a third (capFaces' comment)
   const thread = app.capSpreadFor(slowS);
   let worstNow = 0, worstOld = 0, oldBad = [];
   const at = Math.max(thread, 0.05);
   for (const n of [256, 384, 512, 768, 1024]) for (const rate of app.STEP_RATES) {
     // Rounded to 1% as capSpreadFor rounds it (its last two answers are kept by that S).
     const S = Math.exp(Math.round(Math.log(S256 * (n / 256) ** 3 * (60 / rate)) * 100) / 100);
-    // capPull's share (S·slow is slowS whatever the grid and rate), at the thread's width; and whole there.
-    const now = mostWave(S * Math.min(1, slowS / S), at), old = mostWave(S, at);
+    // A film's share (whole up to FILM_S_MOST, never under a thread's: slowS), at the thread's width; and whole there.
+    const now = mostWave(S * Math.min(1, Math.max(slowS, app.FILM_S_MOST) / S), at), old = mostWave(S, at);
     worstNow = Math.max(worstNow, now); worstOld = Math.max(worstOld, old);
     if (old > 4 && rate === 30 && n >= 384) oldBad.push(`${n}²`);
   }
-  console.log(`note: a film's pull slowed as a thread's, at the thread's width (${thread.toFixed(2)} cells), holds every edge wave: g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (bound ${app.CAP_LIMIT}; the step's own 4)`);
-  console.log(`note: whole at that width it overshoots, up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
+  console.log(`note: a film's pull whole up to S ${app.FILM_S_MOST} and slowed past it, at the thread's width (${thread.toFixed(2)} cells): the linear wave's g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (its bound ${app.CAP_LIMIT}, which the blurred κ beats: the runs below and classicdish are what ask)`);
+  console.log(`note: whole at every S it reads up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
 }
 
 /** The look's step as FluidSimulation hands it to the solver at `rate` steps a second, and its lay (classichand's layLook). */
@@ -166,7 +172,7 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   and so the line the control proves the check can see. Fails loudly if the
   line moved.
 */
-const FILM_LINE = 'k *= select(1.0, ${SLOW_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));';
+const FILM_LINE = 'k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));';
 let controlTook = false;
 const asThread = {
   name: 'films-pull-whole',

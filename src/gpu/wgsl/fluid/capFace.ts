@@ -248,6 +248,36 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   13, none capped (before #1549 3 and 15); filmrate: 3.72 → 7.86 (2.11,
   the window's end 1.98), none capped.
 
+  But slowed so, the films let go of the water (47p-7c-2w-d-3f-c). On
+  Classic's dish at 384² (classicdish seed 1) the slow share is 0.106, a
+  tenth of the pull, and a drop of water held inside a cell is a film to
+  filmSqueeze (oil on both sides within FILM_REACH), so its own rounding
+  pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
+  the cells a mottled web (spread 5.0 → 25.7 levels, bar 10), a dark ring
+  round the cells (97.5 → 89.4%, bar 92). Main before 19ak-54 read 16, 5.0
+  and 97.5 on the same run, so all three were that one slowing. Taking
+  Film Hold's take-back out of the slowing (the slowed curvature, the
+  take-back whole) held 2 of 18: a held drop's edge is concave all round,
+  and a take-back of 0.8 of the whole pull against a tenth of it turns
+  the drop's own tension the other way.
+  The real film keeps its whole σκ; what cannot is the step. Measured,
+  capFaces' S on the lab's Classic is 3.77 at 256² and sixty, 12.7 at 384²
+  and sixty, 30.2 at 512² and sixty and 60.3 at 512² and thirty, where the
+  fault was. The linear wave's arithmetic (mostWave) says the thread's
+  0.89 cells holds a pull to S 1.35 only, yet a whole film ran at 12.7 on
+  the dish and 3.77 in substeps for weeks without a wave growing: κ is read
+  off the blurred c̃, which damps the cell-to-cell waves that arithmetic
+  counts. So a film keeps its whole pull up to FILM_S_MOST cells³ a step,
+  and past it is slowed to that S (never below a thread's share): at 32
+  filmrate read 3.86 → 10.70 (2.77, not climbing but past 2.4), at 16
+  3.77 → 7.90 (2.10, the window's end 2.16), none capped, its control
+  3.84 and capped as before. With 16: classicdish seed 1 holds 18 of 18
+  drops, the web 2.36 levels, the ring 97.3%, 13 of 13 lines; substeps
+  median 3, largest 15 (the bar 7 and 20). Past FILM_S_MOST (512² at
+  sixty and up, a raised Oil Tension) a film's pull is still a shortcut
+  for the step, not the liquid: PLAN 47p-7c-2w-d-3f-d is the step that
+  takes a film's whole pull at any S (a film's own implicit relaxation).
+
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
   step: the current round three still drops crept up from step 20 to
@@ -328,8 +358,15 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
-// The share of its pull a thread keeps (capPull's), which a film's whole pull takes too (the films' account above CAP_REACH).
+// The share of its pull a thread keeps (capPull's), the least a film's keeps (the films' account above CAP_REACH).
 const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
+/**
+ * The stiffest a water film's pull is laid whole, as capFaces' S (cells³ a step, A.b.z): past it the film keeps
+ * FILM_S_MOST / S of its pull, and never less than a thread's share (the films' account above CAP_REACH). 16 holds
+ * Classic's whole at 384² and sixty (12.7) and its pace at 512² when the rate halves (filmrate 2.10; 32 read 2.77).
+ */
+export const FILM_S_MOST = 16;
+const FILM_SHARE = `clamp(${FILM_S_MOST.toFixed(1)} / max(A.b.z, 1e-20), ${SLOW_SHARE}, 1.0)`;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -360,7 +397,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
-    A.b = (1 with last step's history, the slowed pull's spread).
+    A.b = (1 with last step's history, the slowed pull's spread, S).
 
     The waist's pull taken back (PLAN 38e-2), here since the pull is: the
     blur reads two drops a film apart as one body with a waist, whose
@@ -426,8 +463,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
-  // A film whose pull capPull left whole (no thread there) slowed as a thread's (the films' account above CAP_REACH).
-  k *= select(1.0, ${SLOW_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
+  // A film whose pull capPull left whole (no thread there): whole up to FILM_S_MOST (the films' account above CAP_REACH).
+  k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
