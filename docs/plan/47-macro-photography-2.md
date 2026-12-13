@@ -634,9 +634,21 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       open shard; 0.3 s at each rate, each opened by a kick): 3.90 → 8.24 (2.12), its control
       lab on main's one line 3.86 → 14.84 (3.84, two steps capped). Classic's dish at 384²
       (classicdish seed 1): 133 of 133 cells either way, water drops held in them 18 → 16 of 18
-      (bar 75%): **2w-d-3f-c** (`V1`, physics) find why the wider spread lets two drops go,
-      and whether a film's pull wants THREAD_PULL's slowing as a thread's does (its edges are
-      as few cells apart). Owed: **2w-d-3f-b** (`V1`,
+      (bar 75%): ~~**2w-d-3f-c**~~ shipped (12-13): 19ak-54 then slowed a film's pull as a
+      thread's, which at 384² (slow share 0.106) let go of the held drops 18 → 13 of 18 and
+      turned classicdish's water web (5.0 → 25.7 levels, bar 10) and ring (97.5 → 89.4%, bar
+      92) red, all three at that one change (main before it read 16, 5.0, 97.5). A held drop of
+      water is a film to filmSqueeze, so its own rounding went with the slowing; slowing the
+      curvature but not Film Hold's take-back held 2 of 18 (the take-back then outpulls the
+      drop's tension). Fix: a film keeps its whole pull up to `FILM_S_MOST` 16 cells³ a step
+      (capFaces' S, measured 3.77 at 256², 12.7 at 384², 30.2 at 512² at sixty, 60.3 at 512² at
+      thirty) and is slowed to that S past it, never below a thread's share. classicdish seed 1
+      18 of 18 drops, web 2.36, ring 97.3%, 13/13; filmrate 3.77 → 7.90 (2.10; at 32 it read
+      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. **2w-d-3f-d**
+      (`V1`, physics, a shortcut said so): past S 16 (512² at sixty and up, Oil Tension raised)
+      a film's pull is still slowed for the step, not the liquid; give a film its whole pull at
+      any S (its own implicit relaxation along the edge, so the two edges two cells apart are
+      not spread into each other). Owed: **2w-d-3f-b** (`V1`,
       Mac) a plugged-in MacBook Pro `npm run toprung -- --looks classic` read past a 60 → 30
       drop on 512², the fastest face under the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for

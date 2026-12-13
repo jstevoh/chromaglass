@@ -66,18 +66,6 @@ landed on a red main.
   and the early stop on saved runs, but not the HTTP reading itself (paging, the re-run
   attempt lookup, the GraphQL read of each PR's status). A recorded set of responses
   played through a stub `fetch` would cover it.
-- **19am-6. Fixed: the hold never started on a PR event (2026-12-13).** Every
-  `pull_request_target` run of `hold.yml` ended `startup_failure` with no job and no log
-  (all 1,000 the API lists, back to 2026-12-04; the last successes are 2026-12-01 17:15Z,
-  with the file unchanged since #772), while `workflow_run` and `workflow_dispatch` runs of
-  the same file succeeded, so a `fixes-main` label never cleared a red hold without a run by
-  hand. Four probe workflows (#1559: bare, permissions, concurrency, the two actions) all
-  ended `startup_failure` on a label, so the event is refused for the repository whatever
-  the file holds: a setting a cloud session cannot read. `hold.yml` now runs on
-  `pull_request`, which every PR here (a branch of this repository) can use and which
-  `ready.yml` and `closed.yml` already do. **Open (the owner, only if wanted back):** what
-  changed in the repository's Actions settings between 2026-12-01 and 2026-12-04 for
-  `pull_request_target`; nothing else in the repository uses it.
 ## 19an. Conflict markers reached main and nothing stopped them (2026-11-11)
 
 A squash merge on 2026-11-10 (25i-10) landed `<<<<<<< HEAD` / `=======` / `>>>>>>>` blocks
