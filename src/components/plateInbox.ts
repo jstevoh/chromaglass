@@ -25,8 +25,8 @@
  * bands and the onsets' reading), where it used to write the reading into a
  * box it lent the engine. On the page the message never leaves the thread,
  * so it carries the ear's own reading by reference: the engine copies the
- * bands and keeps the onsets' reading as sent, as the box did; a worker's host sends `wireReading`'s copy instead
- * (`engine/messages.ts`). The engine, not the page, turns the reading down
+ * bands and keeps the onsets' reading as sent, as the box did; a worker's
+ * host sends `wireReading`'s copy instead (`engine/messages.ts`). The engine, not the page, turns the reading down
  * while a render holds the plate. The ear the frame asks at its top
  * (`liveHeard`: the room's ear, else the prop) is made here too and handed to
  * the mount. And the stage's flag, which the engine set through React's
