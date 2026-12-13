@@ -95,6 +95,28 @@ const esopts = {
   const mountBad = mountInputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
   check('src/engine/mount.ts bundles with nothing from react, src/components/, src/hooks/ or src/app/', mountInputs.length > 20 && !mountBad.length,
     mountBad.length ? mountBad.slice(0, 4).join(', ') : `${mountInputs.length} files`);
+  /*
+    The engine's web worker (PLAN 50d-5e). Its host (\`workerHost.ts\`) makes the
+    state, the inbox, the plate, the acts and the mount as the component does,
+    so it too bundles with none of React's. And its door (\`worker.ts\`) must
+    load nothing of the engine before the page's globals are in place
+    (\`workerGlobals.ts\` says why: modules read \`window\` as they load), so its
+    only module imported as it loads is the globals; the host comes by a
+    dynamic import. The control is the host's own bundle, which is the engine.
+  */
+  const h = await build({ ...esopts, entryPoints: [join(ROOT, 'src/engine/workerHost.ts')] });
+  const hostInputs = Object.keys(h.metafile.inputs);
+  const hostBad = hostInputs.filter((p) => /(^|\/)node_modules\/react(-dom)?\//.test(p) || /(^|\/)src\/(components|hooks|app)\//.test(p));
+  check('src/engine/workerHost.ts (the worker\'s engine) bundles with nothing from react, src/components/, src/hooks/ or src/app/',
+    hostInputs.length > 20 && hostInputs.some((p) => p.endsWith('src/engine/mount.ts')) && !hostBad.length,
+    hostBad.length ? hostBad.slice(0, 4).join(', ') : `${hostInputs.length} files`);
+  const door = readFileSync(join(ROOT, 'src/engine/worker.ts'), 'utf8');
+  const loaded = [...door.matchAll(/^import\s+(?!type\b)[^;]*?from\s+'([^']+)'/gm)].map((x) => x[1]);
+  const dynamic = [...door.matchAll(/import\('([^']+)'\)/g)].map((x) => x[1]);
+  const globalsAlone = readFileSync(join(ROOT, 'src/engine/workerGlobals.ts'), 'utf8').match(/^import\s+(?!type\b)/m) === null;
+  check('the worker\'s door loads only the page\'s globals as it loads, and the engine after them (worker.ts)',
+    loaded.join(',') === './workerGlobals' && globalsAlone && dynamic.includes('./workerHost'),
+    `loaded at once: ${loaded.join(', ') || 'nothing'}; the globals import nothing: ${globalsAlone}; loaded after: ${dynamic.join(', ') || 'nothing'}`);
   const file = join(CACHE, 'state.mjs');
   writeFileSync(file, r.outputFiles[0].text);
   const hadWindow = 'window' in globalThis || 'document' in globalThis;
@@ -130,6 +152,7 @@ const esopts = {
     "export { makeInbox } from './src/engine/inbox.ts';",
     "export { makePlate } from './src/engine/plate.ts';",
     "export { makeActs } from './src/engine/acts.ts';",
+    "export { fitLayers } from './src/engine/layers.ts';",
     "export { DEFAULT_SETTINGS } from './src/types.ts';",
   ].join('\n');
   const p = await build({ ...esopts, stdin: { contents: PLATE_ENTRY, resolveDir: ROOT, loader: 'ts' } });
@@ -140,6 +163,15 @@ const esopts = {
     hasHelpers && !plateBad.length, plateBad.length ? plateBad.slice(0, 4).join(', ') : `${plateInputs.length} files`);
   const plateFile = join(CACHE, 'plate.mjs');
   writeFileSync(plateFile, p.outputFiles[0].text);
+  /*
+    The solvers' modules name WebGPU's flag tables as they load, which Node
+    does not have: \`layers.ts\` builds plates (50d-5e), so the bundle carries
+    them. The flags as the spec numbers them; no GPU is asked for here.
+  */
+  globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+  globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+  globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+  globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
   const P = await import(plateFile);
   const ps = P.makeEngineState();
   const inbox = P.makeInbox({
@@ -213,12 +245,42 @@ const esopts = {
   ps.renderingRef.current = { fps: 30, stepRate: 60, frame: 0, width: 64, height: 64, grid: 128, digestOn: false, digest: null };
   inbox.take({ type: 'ear', at: 2, bands: { ...bands, volume: 0.2 }, reading: null });
   const heldInRender = inbox.audioDataRef.current === got;
+  /*
+    The ear a worker's frame reads at its top (PLAN 50d-5d-3): with no ear of
+    its own to ask, the frame reads \`inbox.heard()\`, the last \`ear\` that
+    arrived. It is the newest even while a render holds the plate (the frame
+    box keeps the render's own song, above), so the moment the render lets go
+    the frame hears the room again, not the reading from before the render.
+    The control is the frame's box itself, which a render holds back.
+  */
+  const lastHeard = inbox.heard();
+  const newestInRender = lastHeard !== got && lastHeard?.volume === 0.2 && inbox.audioDataRef.current === got;
   ps.renderingRef.current = null;
   inbox.take({ type: 'ear', at: 3, bands: null, reading: null });
   const emptied = inbox.audioDataRef.current === null;
+  const heardEmptied = inbox.heard() === null;
   check('the sound handed over is the inbox\'s: an ear message fills it (copied), no ear empties it, a render turns it down',
     before === null && tookEar === true && copied && heldInRender && emptied,
     `empty before the first ear: ${before === null}; the ear's numbers, copied: ${copied}; held through a render: ${heldInRender}; no ear empties it: ${emptied}`);
+  check('a worker\'s frame hears the last ear that arrived (50d-5d-3): the newest, render or not, and none after no ear',
+    newestInRender && heardEmptied,
+    `the newest while a render held the frame's box: ${newestInRender}; emptied by no ear: ${heardEmptied}`);
+
+  /*
+    The plate's layers fitted to the look (\`engine/layers.ts\`, PLAN 50d-5e),
+    which the component's effect did and a worker does from a \`settings\`
+    message: a look of two builds the back plate, a look of one lets it go,
+    and a fractional count from a fade is a whole one. Made here in plain Node
+    on the state above, as the worker makes it with no React.
+  */
+  const lay = (n) => { P.fitLayers(ps, plate.noise2D, { ...P.DEFAULT_SETTINGS, layerCount: n }); return ps.fluidsRef.current.length; };
+  // The first plate's seeding doses through \`doseLiquid\`, which reads a checks' flag on \`window\` (sim/tools.ts); the worker's globals give it one, so a bare one stands in here for this line only.
+  const hadWin = 'window' in globalThis;
+  if (!hadWin) globalThis.window = {};
+  const seq = [lay(1), lay(2), lay(1.4), lay(1.6), lay(1)];
+  if (!hadWin) delete globalThis.window;
+  check('the layers fit the look outside React (layers.ts): one, two, a fade\'s 1.4 and 1.6 as whole plates, one again',
+    seq.join(',') === '1,2,1,2,1', seq.join(' → '));
 }
 
 // ── 2. Bytes one re-render makes ───────────────────────────────────────────

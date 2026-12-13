@@ -38,7 +38,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeInbox, settingsPatch, type Emit, type OpenCounts } from '../engine/inbox';
 import type { Box } from '../engine/types';
-import type { DeskState, EarMsg } from '../engine/messages';
+import type { DeskState, EarMsg, SettingsMsg, DeskMsg, CommandMsg } from '../engine/messages';
 import type { AudioData } from '../lib/audioData';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { HandTool } from '../sim/tools';
@@ -76,7 +76,7 @@ interface HostState {
 
 const now = () => performance.now();
 
-export function usePlateInbox(state: HostState, p: PlateProps) {
+export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: SettingsMsg | DeskMsg | CommandMsg | EarMsg) => boolean) {
   const { settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount, isActive, isAutomated, output, soundBindings } = p;
   /*
     The props as the engine opens with them. `soundBindings` may be left out
@@ -88,6 +88,12 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
     desk: { activeLayer, selectedLiquid: selectedLiquid as LiquidType, activeTool, toolAmount, isActive, isAutomated, output, soundBindings: soundBindings as SoundBinding[] },
     counts: { seeds: seedCount, clears: clearTrigger, drains: drainTrigger },
   }, state))[0];
+  /*
+    Where the messages go: the engine's inbox on this page, or, with the
+    engine in a worker (PLAN 50d-5e), the worker's port (`plateWorker.ts`
+    turns each into what the wire carries).
+  */
+  const take = send ?? inbox.take;
 
   /** The callbacks now: read by `emit` when the engine speaks, never copied into the engine. */
   const callsRef = useRef(p);
@@ -105,7 +111,7 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
     if (sent.soundBindings !== soundBindings) patch.soundBindings = soundBindings as SoundBinding[];
     if (sent.output !== output) patch.output = output;
     sent.toolAmount = toolAmount; sent.soundBindings = soundBindings; sent.output = output;
-    inbox.take({ type: 'desk', at: now(), patch });
+    take({ type: 'desk', at: now(), patch });
   }
 
   /*
@@ -118,7 +124,7 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
   const countsRef = useRef<OpenCounts | null>(null);
   const counts = countsRef.current ??= { seeds: seedCount, clears: clearTrigger, drains: drainTrigger };
   const press = (op: 'seed' | 'clear' | 'drain', key: keyof OpenCounts, to: number) => {
-    for (; counts[key] < to; counts[key]++) inbox.take({ type: 'command', at: now(), source: 'desk', command: { op } });
+    for (; counts[key] < to; counts[key]++) take({ type: 'command', at: now(), source: 'desk', command: { op } });
   };
   useEffect(() => { press('drain', 'drains', drainTrigger); }, [drainTrigger]);
   useEffect(() => {
@@ -137,22 +143,22 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
   useEffect(() => {
     const patch = settingsPatch(sentSettingsRef.current, settings);
     sentSettingsRef.current = settings;
-    inbox.take({ type: 'settings', at: now(), source: 'desk', patch });
+    take({ type: 'settings', at: now(), source: 'desk', patch });
   }, [settings]);
 
   // A flick, once per `seq` (a counter, so two flicks in a row both land).
   useEffect(() => {
     if (!spinFlick || spinFlick.seq === state.lastFlickRef.current) return;
     state.lastFlickRef.current = spinFlick.seq;
-    inbox.take({ type: 'command', at: now(), source: 'desk', command: { op: 'spinFlick', layer: spinFlick.layer } });
+    take({ type: 'command', at: now(), source: 'desk', command: { op: 'spinFlick', layer: spinFlick.layer } });
   }, [spinFlick]);
 
   // The desk's five that the component copied in effects (the mount's run sends what the engine opened with: harmless).
-  useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { selectedLiquid: selectedLiquid as LiquidType } }); }, [selectedLiquid]);
-  useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { activeLayer } }); }, [activeLayer]);
-  useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { activeTool } }); }, [activeTool]);
-  useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { isAutomated } }); }, [isAutomated]);
-  useEffect(() => { inbox.take({ type: 'desk', at: now(), patch: { isActive } }); }, [isActive]);
+  useEffect(() => { take({ type: 'desk', at: now(), patch: { selectedLiquid: selectedLiquid as LiquidType } }); }, [selectedLiquid]);
+  useEffect(() => { take({ type: 'desk', at: now(), patch: { activeLayer } }); }, [activeLayer]);
+  useEffect(() => { take({ type: 'desk', at: now(), patch: { activeTool } }); }, [activeTool]);
+  useEffect(() => { take({ type: 'desk', at: now(), patch: { isAutomated } }); }, [isAutomated]);
+  useEffect(() => { take({ type: 'desk', at: now(), patch: { isActive } }); }, [isActive]);
 
   /*
     The sound. `liveHeard` is what the frame asks at its top (the room's ear
@@ -168,14 +174,14 @@ export function usePlateInbox(state: HostState, p: PlateProps) {
   hearRef.current = p.hear;
   const liveHeard = useState(() => () => (hearRef.current ? hearRef.current() : audioDataPropRef.current))[0];
   useEffect(() => {
-    const take = () => {
+    const hearNow = () => {
       const heard = liveHeard();
-      // On the page the ear's own reading, by reference: the engine copies the bands (`inbox.ts`).
+      // On the page the ear's own reading, by reference: the engine copies the bands (`inbox.ts`); a worker's copy is `plateWorker.ts`'s.
       const ear: EarMsg = { type: 'ear', at: now(), bands: heard, reading: heard?.features ?? null };
-      inbox.take(ear);
+      take(ear);
     };
-    take();
-    return p.heardNews?.(take);
+    hearNow();
+    return p.heardNews?.(hearNow);
   }, [p.audioData, p.heardNews]);
 
   /** Whether a stage holds the plate (a render's frame, the app's `setStage`): the canvas fits its box while it does. */

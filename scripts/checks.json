@@ -6029,6 +6029,23 @@
       ]
     },
     {
+      "name": "The plate's engine in its web worker",
+      "shard": "show",
+      "run": "npm run engineworker",
+      "timeout": 12,
+      "why": [
+        "The app with ?engine=worker (PLAN 50d-5e, scripts/engineworker.mjs):",
+        "the engine's worker starts, takes the canvas and draws, read in the",
+        "worker itself; a setting, a desk change, an act and a press on the",
+        "canvas reach it as they reach the page's plate; the page's",
+        "chromaglassDebug answers with the worker's report; and under the",
+        "page load offthread uses, the worker's frames start a quarter as",
+        "late. The lateness needs a real GPU (a cloud session draws a frame",
+        "every half minute on software WebGPU and prints it owed), and a",
+        "worker's canvas needs a display, so it is the Mac's."
+      ]
+    },
+    {
       "name": "The phone's fingers",
       "shard": "show",
       "run": "PHONE_GPU=1 node --experimental-strip-types scripts/phone.mjs",

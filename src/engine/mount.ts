@@ -31,7 +31,7 @@
  *     and the noise keep state that must be one per plate.
  *   - `lends`: what is still the component's: the refs a prop fills (the room's
  *     and the film's readings, the tempo, the draft flag, the ride's count, the
- *     aim and pinch callbacks, the preview hole), the ear's `liveHeard`, and
+ *     aim and pinch callbacks, the preview hole), and
  *     React's three setters (the GPU's failure, the lost context, the rebuild's
  *     epoch), which a worker's host turns into `status` messages. The sound
  *     handed over between frames is the inbox's (an `ear` message) and the
@@ -84,6 +84,7 @@ import { startDevice, type StartRefs } from './start';
 import type { EngineState } from './state';
 import { c01 } from './gesture';
 import type { PlateHelpers } from './plate';
+import type { AudioData } from '../lib/audioData';
 
 /** The boxes the engine's inputs arrive in (`inbox.ts`, 50d-5b). */
 export type EngineInbox = ReturnType<typeof makeInbox>;
@@ -91,11 +92,12 @@ export type EngineInbox = ReturnType<typeof makeInbox>;
 /**
  * What the component still lends the mount (14 since its helpers moved beside
  * their stages, 50d-5d; 12 since the sound handed over joined the inbox and the
- * staged flag became an event, 50d-5d-2): each typed as the stage it is handed
- * to types it.
+ * staged flag became an event, 50d-5d-2; 11 since the ear asked at the frame's
+ * top became the host's, 50d-5d-3): each typed as the stage it is handed to
+ * types it. A worker's host (`worker.ts`, 50d-5e) makes its own of each.
  */
 export type MountLends =
-  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'liveHeard' | 'ridingRef'> &
+  Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'ridingRef'> &
   Pick<TickRefs, 'tempoRef'> &
   Pick<GuardRefs, 'setGpuFailure'> &
   Pick<StartRefs, 'setGlLost' | 'setGlEpoch'> &
@@ -107,6 +109,14 @@ export type MountLends =
 export interface EngineHost {
   /** Where the engine's status and events go (`inbox.ts`'s `Emit`): the page's callbacks, or a worker's `postMessage`. */
   emit: Emit;
+  /**
+   * The ear, asked at the top of each frame for this frame's reading (PLAN
+   * 50d-5d-3): the page's (the room's ear, else the `audioData` prop). Left
+   * out by a host whose ear is on the other side of a port (the worker,
+   * 50d-5e): the frame then reads the last `ear` message that arrived, which
+   * the page sends at each reading its ear publishes.
+   */
+  hear?: () => AudioData | null;
   /** Calls `resize` each time the drawing surface's window changes size, and gives back what stops it. */
   onResize: (resize: () => void) => () => void;
   /** Offers the projector's and the checks' frame ask, and gives back what takes it away. Never asked of a draft. */
@@ -157,9 +167,11 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   } = plate;
   const {
     sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
-    liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
+    ridingRef, onAimRef, onPinchZoomRef, frameRef,
   } = lends;
   const { emit } = host;
+  // The ear the frame asks at its top (PLAN 50d-5d-3): the host's own ear, else the last `ear` that arrived.
+  const liveHeard = host.hear ?? inbox.heard;
   // Whether a stage holds the plate, told to the page as an event (PLAN 50d-5d-2): it was React's setter, lent.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
 
