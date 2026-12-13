@@ -47,21 +47,6 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   kick shake (0.6 g gate) together with the level press, and the pulse moved to the snare.
   Film those two, one at a time, on the MacBook Pro.
 
-- **57-16** *(shipped 2026-12-11)* The press comes down with the kick. Asked 2026-12-11 (the owner:
-  respond to the beat better, visually, and lock on the beat, the hits and the kicks). The 57-12
-  films folded on the song's kicks at 30 fps (`fold.mjs`, in the PR body) put every look's answer
-  one film frame after the kick, the soonest a film can show, but weak: the frame after a kick
-  moved 1.4x the plate's median motion on Classic and Splodascope, 2.0 on Night Sea, 3.4 on
-  Galaxy. The press follows the bass level, and that level rose through the one-pole smoothing it
-  fell through, so a kick brought the glass down over about five frames and the squeeze film's
-  push (r/2h times dh/dt) with it. The level now takes a rise whole and falls at the old pace
-  (lib/soundLevels.ts smoothLevels): `npm run beatstroke`, 0.51 -> 0.99 of the down-stroke in
-  the readings that first hold the kick at 60 fps, its fastest frame 2.9x. MacBook Pro films
-  (Raving Energy, 45 s, 768², seed 1; main bdb6069 against the branch), the frame after a kick
-  over the median motion and the reel's beat lock: Galaxy 3.40x -> 4.04x, lock 0.37 -> 0.42;
-  Night Sea 2.03x -> 2.34x, 0.24 -> 0.24; Splodascope 1.44x -> 1.54x, 0.19 -> 0.20; Classic and
-  Foam Light, whose hand is the kick squeeze and not the level, as they were (1.50x/1.41x and
-  3.31x/3.19x, within a take's spread).
 - **57-17** The kick squeeze is longer than a beat: the gate holds while Kick hit decays over
   its 0.3 line (0.35 s on a full kick) and lets up over 0.25 s, so at 122 bpm (0.49 s) the glass
   is still about half down when the next kick comes, and each stroke is half a stroke. Filmed

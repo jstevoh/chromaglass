@@ -135,3 +135,10 @@ named in the code and each is an item:
   Main still lays kicks on the first step only. *Re-carry:* its two checks first
   (`npm run platekick`, `npm run stripdraw`, both on the branch), red on main, then
   `plateKick.ts` as it stands and its `LiquidVisualizer.tsx` hunks ported to `step.ts`.
+
+## 48f. Faraday waves: the music's shake stands up as a pattern (shipped 2026-11-21)
+
+- **48f-3e. Night Sea's Strength back to real water's** (shipped 2026-12-10, PR #1433). The reel's
+  Strength 6 (57-1) bent six times real water's light through the wrapped square's lattice, which the
+  owner saw as a cross-hatch laid over the picture; at 1 it is as it was before 57-1, and its beat lock
+  measured 0.22 against 0.24 (57-15). Back up once 48f-3 has a wall.

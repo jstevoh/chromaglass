@@ -282,3 +282,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   came from `holdSoftStep` (`73eea682`, `git log -S holdSoftStep`), real surface-tension physics for
   `holdApart: 0.5`; neither liquids (`8`) nor slump (`0`) grew. Then `e348a4c2` (`H2c-1b`, `git log -S mgTail`)
   cut `274` dispatches, bringing the poured open-plate step to `229` (`<= 500`).
+
+## Items
+
+- ~~**46-4 · samelook's bundle control is red on a src/ change the lab never bundles** (S;
+  found by 38u-16, 2026-11-14):~~ **shipped** (`scripts/lab.mjs` writes esbuild's metafile and returns `metafile`; `scripts/samelook-scenes.mjs` hashes the on-disk bytes of every input contributing `bytesInOutput > 0` to the lab bundle's output; `scripts/samelook.mjs` compares the two trees' bundle hashes against whether those metafile inputs differ and requires non-empty input maps in both trees). Previously, the control "the two trees' bundles differ exactly when src/ does" read `git diff --name-only -- src`, so any PR touching a non-lab `src/` file such as `src/lib/userPresets.ts` left both bundles identical and failed the control. Note: modules whose exports are partially bundled (such as `src/lib/stir.ts` via `presetsLay.ts`) remain listed in `outputs[].inputs`, so file-byte comparison still tracks them (by design, avoiding a tautological output-vs-output comparison); completely tree-shaken modules (such as `src/gpu/probe.ts`, `src/lib/barGrid.ts`, `src/lib/bubbleDye.ts`, `src/lib/audioCalibration.ts`, `src/lib/soundLevels.ts`) have no entry in `outputs[].inputs` and are excluded.
+
+## The audit of 2026-11-13: where a frame's CPU and GPU go, measured and read
+
+- ~~**46w-2 · `encode`'s H2c-3 line is red on main (`194` vs `193`)**~~ (S; found 2026-12-10 on `8c55b676` — **shipped (this PR)**):
+  `npm run encode -- --owed=h2c2` reported `194` dispatches a thin step (`129` direct + `65` indirect, `21/22` passed) because `#1372` (`7f7d7df2`, `38w-37`) cleared `mixGapPrimed = false` whenever `!this.mixLive` (`src/gpu/fluid.ts:540`) yet dispatched `runMixGapSeen(pass)` (`phaseGapSeen:r32float: 1`) in `stage('squeeze')` (`src/gpu/fluid.ts:596`) and `foldDeltas` (`src/gpu/fluid/inputs.ts:663`) without checking `this.mixLive`. Added `primeMixGap(pass, thin)` in `src/gpu/fluid/fields.ts` gating `runMixGapSeen(pass)` on `thin && this.mixLive && !this.mixGapPrimed` (keeping `fluid.ts` under its size bar; shrunk 26 B). `npm run encode -- --owed=h2c2` now passes `22/22` (`193` dispatches a thin step: `128` direct + `65` indirect, `H2c-3` ok); `npm run classichand` passes `all 7 ok` (check 7 oil drift `65.8 → 65.5 %`, `|Δ| 0.22 < 1`, total `+0.025%`).

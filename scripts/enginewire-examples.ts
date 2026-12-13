@@ -104,6 +104,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     magnetInHand: { event: 'magnetInHand', ferrofluid: true },
     ferrofluidPoured: { event: 'ferrofluidPoured' },
     manualGesture: { event: 'manualGesture', gesture: { tool: 'blow', x: 0.3, y: 0.6, dx: 0.02, dy: -0.01, color: '#44ccff', clear: false } },
+    staged: { event: 'staged', staged: true },
   };
   const renderActs: ByKey<RenderAct, 'act'> = {
     begin: { act: 'begin', fps: 30, width: 1920, height: 1080, stepRate: 60, grid: null, lookId: 'classic', digest: true },
@@ -152,6 +153,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     { type: 'picture', at, use: 'mark', picture: pixels },
     { type: 'picture', at, use: 'image', picture: surface },
     { type: 'ear', at, bands, reading: null },
+    { type: 'ear', at, bands: null, reading: null },
     { type: 'scene', at, which: 'film', reading: null },
     { type: 'tempo', at, reading: { period: 500, beatAt: null, source: 'manual', seq: 1 } },
     { type: 'desk', at, patch: { output: null, soundBindings: [] } },

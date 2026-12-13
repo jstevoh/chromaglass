@@ -12,10 +12,11 @@
  * the component makes them with `useState` and gives them as its handle, and
  * a worker (50d-5e) or the Mac helper answers its asks from the same object.
  *
- * Four things are the page's and come in `page`: `emit` (the engine's voice,
- * which the back plate's refusal speaks through), `setStaged` (the canvas's
- * class while a render holds the stage), the sound the app last handed over
- * (`audioDataRef`, which a pour's strength reads), and the film. The film's
+ * Two things are the page's and come in `page`: `emit` (the engine's voice,
+ * which the back plate's refusal and the stage's `staged` event speak
+ * through), and the film. (The stage's flag was React's setter and the sound
+ * a box the page filled, both lent, until 50d-5d-2 made the one an event and
+ * the other the inbox's `ear`, which a pour's strength reads.) The film's
  * six acts make a `<video>` on the document, open the camera and ask the
  * browser's picker for a window (`components/plateFilm.ts`): a worker has no
  * document, so they stay on the page, and the frame reads only what they leave
@@ -38,7 +39,7 @@ import { applyPlateSnapshot, buildPlateSnapshot, type PlateSnapshotData } from '
 import { c01 } from './gesture';
 import type { FilmActs, LiquidVisualizerHandle, PlateSnapshot } from './handle';
 import type { Emit } from './inbox';
-import type { EngineInbox, MountLends } from './mount';
+import type { EngineInbox } from './mount';
 import { recolourHandoff } from './paletteRecolour';
 import type { PlateHelpers } from './plate';
 import type { EngineState } from './state';
@@ -46,8 +47,6 @@ import type { EngineState } from './state';
 /** What the acts take from the page that holds the plate (this file's header says why each). */
 export interface ActsPage {
   emit: Emit;
-  setStaged: (staged: boolean) => void;
-  audioDataRef: MountLends['audioDataRef'];
   film: FilmActs;
 }
 
@@ -64,10 +63,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   } = state;
   const {
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
-    lastDrainTrigger, lastSeedCount,
+    lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
   const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, performGestureBanked } = plate;
-  const { emit, setStaged, audioDataRef, film } = page;
+  const { emit, film } = page;
+  // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
+  const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
   return {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
