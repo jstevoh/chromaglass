@@ -435,6 +435,64 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   retiring the fixed-corner glint, the two-colour room and the box highlight. After 52-2.
 - **52-7. Spectral colour**: the dye through 8 or 16 bands with the lamp's spectrum; the Airy
   film by default; Lamp Ground's paint retired. After 52-2.
+  - **52-7 audit (2026-12-12 on `origin/main` `e5498ba4`, no source or check code changed —
+    blocked on owner decisions, cross-domain exports, real-GPU judging, Claude Code check
+    ownership, and Mac deploy-queue wait):**
+    1. *Part A — Dye through 8 or 16 bands with the lamp's spectrum (`18l-1` / `53-19`):*
+       `PLAN.md:888` and `docs/plan/53-speed-then-visuals-2.md:15,113` already track the dye
+       spectra half under `18l-1` / `53-19`, and `docs/plan/18-physics-3.md:5-21` records the
+       basis study and blockers: (a) owner/Claude decision on `K=3` vs `K=6` dye channels
+       (after `18l-2b` Mac `framecost`: `K=3` gives `rms=0.0058`, `worst=0.0328` with no
+       dichromatic shift or 5 independent inks; `K=6` gives `rms=0.0017`, `worst=0.0106` and
+       dichromatism within `2°` at `1.5×` dye texture memory); (b) cross-domain export/format
+       changes (`src/lib/dye.ts:45-68` -> `src/sim/fluidSimulation.ts` -> `src/gpu/solverTypes.ts`,
+       `src/gpu/fluid/`, `src/gpu/wgsl/pack.ts`, `src/gpu/wgsl/plate/shared.ts`); (c)
+       `src/lib/optics.ts:116,131` (`LAMP_KELVIN = 5500`) and `src/lib/lampKelvin.ts:114-129`
+       (`lampTint`, RGB post-multiplier) do not yet fold variable `lampWarmth` spectra into
+       per-band Beer–Lambert, `src/gpu/wgsl/plateSurface.ts:272-278` defers 8/16-band
+       dispersion past `SURF_BANDS = vec3f(610.0, 550.0, 465.0)`, and `opticsWgsl(8)` is
+       already included once in `SURFACE_READ_WGSL`; and (d) `scripts/linearlight.mjs:51-58,112-127`
+       pins `spectralThrough` (`src/gpu/wgsl/plateLight.ts:111-125`) to its 6-band `BANDS`/`R`
+       matrices (`spectralOptics: 0` in `src/types.ts:1343`, `0.6` only in `oil-and-water`
+       `src/presets.ts:1492`).
+    2. *Part B — Airy film by default (`filmPhysics` `0 -> 1`):* `DEFAULT_SETTINGS.filmPhysics`
+       is `0` (`src/types.ts:1488`), and no preset sets `filmPhysics`. Switching the default to
+       `1` changes `filmColourAt` (`src/gpu/wgsl/plate/lighting.ts:61-65`) and `projectorFilm`
+       (`src/gpu/wgsl/bubbleFilm.ts:47-49`, while `camFilm` in `src/gpu/wgsl/closeupDepth.ts:242`
+       already reads `filmTableAt(filmP, true)`), and is blocked on: (a) owner decision &
+       real-GPU eyes (`docs/judging.md:237-256` `§11`, explicitly asking whether projected
+       bubbles' `iridescence` should keep a rainbow anyway because `filmTableAt(filmP, true)`
+       transmits `minT >= 0.956` and drops bubble chroma >4×, plus judging `soapy-mess`
+       `thinFilm: 0.8895` / `iridescence: 0.4724` in `src/presetsOwner.ts:414,422` and
+       `soap-film` `iridescence: 0.6` in `src/presets.ts:1462`); and (b) Claude Code check
+       ownership (`scripts/airlens.mjs:295,416-419` renders `{ iridescence: 1 }` at default
+       `filmPhysics` and asserts `filmShift > 8 && m.film.chroma > m.big.chroma + 8`;
+       `scripts/stillcloseup.mjs:94,213-218` keeps `{ thinFilm: 1 }` in `OWED` for time drift
+       that `filmPhysics: 1` removes; `scripts/hdr.mjs:301-302,402-409` and
+       `scripts/filmrings.mjs:128` also render `thinFilm: 1` at default `filmPhysics`).
+    3. *Part C — Lamp Ground's paint retired (`lampGround` / `18b-2` / `18b-8`):*
+       `DEFAULT_SETTINGS.lampGround` is `0` (`src/types.ts:1432`), with ~20+ presets still on the
+       black ground (`presetsGlow.ts:68`, `presetsOuzo.ts:143`, `presetsVortex.ts:61`,
+       `presetsOwner.ts:103`, `presetsRetune.ts:45` `poster-1969: 0.5`, additive/exclusion
+       two-layer looks, and the 18 deep-dye dishes in `18b-8`). Blocked on: (a) owner
+       decisions & real-GPU judging (`18b-2` explicitly gates retiring the black ground on
+       owner picks for dark/additive/exclusion looks and `18b-8` per-look `dyeBudget`/bulb
+       retuning, `18l-3b` `0.35` floor in `src/gpu/wgsl/plate/shared.ts:116`, and `18b-7`
+       `secondLamp` addition); (b) cross-domain exports/plumbing across `src/types.ts`,
+       `src/gpu/` (`plateUniforms.ts`, `displayLean.ts`, `wgsl/plate/*`, `wgsl/glint.ts`,
+       `wgsl/plateDarkField.ts`, `wgsl/closeupDepth.ts`, `wgsl/bubbleOptics.ts`), `src/lib/`
+       (`projectorBank.ts` `bankHasTwo`/`wallHasTwo`/`WALL_RIG`, `deckDissolve.ts` `DECK_RIG`,
+       `plateSources.ts`, `deskPins.ts`), `src/app/useDeskHandlers.ts`, and `src/components/`
+       (settings/desk/phone/remote); and (c) Claude Code check ownership (`scripts/lampzero.mjs`
+       and `scripts/lampcontrol.mjs` assert `lampGround: 0` byte-for-byte parity across looks
+       and regex-check `U.lampGround`, `scripts/linearlight.mjs:143-145` regex-pins `onGround`/
+       `groundOf`/`chemOnGround`, and `scripts/lamp.mjs`, `scripts/colours.mjs:56`,
+       `scripts/milk.mjs`, `scripts/lace.mjs`, `scripts/map.mjs`, `scripts/decks.mjs`,
+       `scripts/panelRandomLooks.mjs`, `scripts/deskmemo.mjs` all test or pin `lampGround`).
+    4. *Baseline & Mac deploy-queue status:* `npm run filmtable` passed `8/8` on `origin/main`,
+       and `npm run optics` passed its 17 pure-math checks before `untilMacDeployDone()`
+       waited ~37 min behind consecutive deploys (`49043852384`, `49047026548`, `49048192041`)
+       on `owner-mac` and was stopped near the 40-minute cap before GPU `openLab` checks ran.
 - **52-8. Caustics wherever they would be seen**, at the lamp's real throw, a finer mesh on
   the strongest tier. After 52-2.
 - **52-9. A physical lens**: thin-lens depth of field from real depth with iris-shaped bokeh
