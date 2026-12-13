@@ -1,0 +1,20 @@
+name: Hold probe B
+# Temporary (PLAN 19am-6): probe A plus hold.yml's permissions blocks.
+on:
+  pull_request_target:
+    types: [labeled]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event.label.name == 'hold-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - run: echo permissions
