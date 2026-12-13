@@ -129,6 +129,7 @@ const esopts = {
     "export { makeEngineState } from './src/engine/state.ts';",
     "export { makeInbox } from './src/engine/inbox.ts';",
     "export { makePlate } from './src/engine/plate.ts';",
+    "export { makeActs } from './src/engine/acts.ts';",
     "export { DEFAULT_SETTINGS } from './src/types.ts';",
   ].join('\n');
   const p = await build({ ...esopts, stdin: { contents: PLATE_ENTRY, resolveDir: ROOT, loader: 'ts' } });
@@ -156,6 +157,37 @@ const esopts = {
   check('the plate\'s helpers are made in plain Node from a state and an inbox, and read and write that state',
     !hadWindow && !('window' in globalThis) && helpers.length >= 25 && readsState && laysState && boxed,
     `${helpers.length} helpers; harmonyOf(0) is the state's palette: ${readsState}; layPlate('classic') sets its live look: ${laysState}; the lay boxes hold the lays: ${boxed}`);
+
+  /*
+    The handle's acts (PLAN 50d-5d-1): `engine/acts.ts` was the component's
+    `useImperativeHandle`, and the app's every ask of the plate (a Go, the
+    palette's lock, Undo's snapshot, a stage for a render) is one of them. A
+    worker answers those asks with no page, so the same object must be made
+    in plain Node from the state, the inbox and the plate, with only the
+    page's four parts lent (its voice, the stage's class, the sound, the
+    film), and each act must write the state it was made from. The film's six
+    acts are the page's: what is lent is what is given out, not a copy.
+  */
+  const actsClean = plateInputs.filter((q) => q.endsWith('src/engine/acts.ts')).length === 1 && !plateBad.length;
+  const said = [], staged = [];
+  const film = { loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {}, startFilmCamera: async () => {}, clearFilm: () => {}, filmVideoEl: () => null };
+  const acts = P.makeActs(ps, inbox, plate, { emit: (m) => said.push(m), setStaged: (v) => staged.push(v), audioDataRef: { current: null }, film });
+  const names = Object.keys(acts);
+  acts.adoptPreset('classic');
+  const adopted = ps.livePresetRef.current === 'classic' && ps.presetContractRef.current !== null;
+  acts.setHarmonyLock([1, 2], 0);
+  const locked = ps.harmonyLockRef.current?.join() === '1,2' && ps.harmonyRef.current?.join() === '1,2';
+  const lead = ps.paletteWindowRef.current.lead;
+  acts.stepDyes();
+  const stepped = ps.paletteWindowRef.current.lead === lead + 1;
+  acts.setStage({ width: 640.4, height: 360 });
+  const stage = ps.stageRef.current?.width === 640 && staged.join() === 'true';
+  acts.sendBack('classic', {}, 1);
+  const refused = said.some((m) => m.type === 'event' && m.event?.event === 'backLookCleared');
+  const lent = acts.loadFilmFile === film.loadFilmFile && acts.filmVideoEl === film.filmVideoEl;
+  check('the handle\'s acts are made in plain Node from the same state, inbox and plate, and write that state',
+    actsClean && names.length >= 45 && adopted && locked && stepped && stage && refused && lent,
+    `${names.length} acts; adoptPreset sets the live look: ${adopted}; setHarmonyLock locks the palette: ${locked}; stepDyes moves the window: ${stepped}; setStage holds the stage and tells the page: ${stage}; a back Go during a render is refused aloud: ${refused}; the film's acts are the page's own: ${lent}`);
 }
 
 // ── 2. Bytes one re-render makes ───────────────────────────────────────────

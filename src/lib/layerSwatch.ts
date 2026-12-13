@@ -1,6 +1,8 @@
 /*
   Moved out of LiquidVisualizer.tsx as it was (a pure move), to make room in that file
   for the lamp boil's remote holds (PLAN 36e-2): the file is held at its size ceiling.
+  Then from components/ to lib/ (PLAN 50d-5d-1), when the layer report that calls it
+  moved into the engine (`engine/acts.ts`), which may not import components/.
 */
 
 /** Held to 0..1. */
