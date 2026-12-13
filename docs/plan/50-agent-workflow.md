@@ -711,4 +711,6 @@ more gates: a check that can no longer fail is worse than none, because it reads
     is the next thread's first question), 52-10 (a draft `sensornoise`: the lab's chain reads
     the picture after the finish's tone curve, so noise laid right in light comes back bent;
     the check needs the camera's own target read as half floats before stock and finish), and
-    52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, 37x-12b, each still with no check.
+    52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, each still with no check. 37x-12b was built by
+    Antigravity from a hand brief the same morning (#1558, merged as WIP): its check is what
+    is owed there, to say whether the build holds.
