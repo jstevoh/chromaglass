@@ -6,6 +6,9 @@ import { mountEngine } from '../engine/mount';
 import { makePlate } from '../engine/plate';
 import { makeActs } from '../engine/acts';
 import { pageFilm } from './plateFilm';
+import { engineInWorker, makeWorkerPlate } from './plateWorker';
+import { fitLayers } from '../engine/layers';
+import type { Emit } from '../engine/inbox';
 import { AudioData } from '../hooks/useAudioAnalyzer';
 import { VisualizerSettings, LiquidType } from '../types';
 import { PRESET_CONTRACTS, LAYS_BACK } from '../presetPlate';
@@ -259,11 +262,37 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     `usePlateInbox` posts each prop that changes as the message a worker will
     be sent, and turns the engine's status and events back into the callbacks.
   */
+  /*
+    The engine in a web worker (PLAN 50d-5e), behind `?engine=worker`: the
+    same messages go to the worker's port instead of this page's inbox, the
+    canvas is handed over at mount, and the handle is the worker's
+    (`plateWorker.ts`). Decided once, at the first render: a canvas handed
+    to a worker cannot be taken back.
+  */
+  const inWorker = useState(() => engineInWorker(draft))[0];
+  const emitBox = useRef<Emit | null>(null);
+  // The props the worker's page side reads when it needs them (kept only with a worker: a render on the page makes nothing more).
+  const propsRef = useRef<Pick<LiquidVisualizerProps, 'settings' | 'ride' | 'sceneRef' | 'filmSenseRef' | 'tempoRef' | 'onAim' | 'onPinchZoom'> | null>(null);
+  if (inWorker) propsRef.current = { settings, ride, sceneRef, filmSenseRef, tempoRef, onAim, onPinchZoom };
+  const workerPlate = useState(() => inWorker ? makeWorkerPlate({
+    settings: () => propsRef.current!.settings,
+    ride: () => propsRef.current!.ride,
+    scene: () => propsRef.current!.sceneRef?.current,
+    film: () => propsRef.current!.filmSenseRef?.current,
+    tempo: () => propsRef.current!.tempoRef?.current,
+  }, {
+    emit: (m) => emitBox.current?.(m),
+    failure: (f) => setGpuFailure(f),
+    lost: (l) => setGlLost(l),
+    aim: () => propsRef.current!.onAim,
+    pinch: () => propsRef.current!.onPinchZoom,
+  }) : null)[0];
   const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
     audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
     isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,
     onManualGesture, onSoundTrigger,
-  });
+  }, workerPlate?.send);
+  emitBox.current = emit;
   const {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
     isAutomatedRef, isActiveRef, outputCfgRef, soundBindingsRef, seedCountRef, clearTriggerRef, drainTriggerRef,
@@ -346,7 +375,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     handle's own closures, made again on every render.
   */
   const acts = useState(() => makeActs(state, inbox, plate, { emit, film: film.acts }))[0];
-  useImperativeHandle(ref, () => acts, [acts]);
+  useImperativeHandle(ref, () => workerPlate?.handle ?? acts, [acts]);
 
 
   useEffect(() => {
@@ -362,50 +391,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     };
   }, []);
 
-  useEffect(() => {
-    const currentCount = fluidsRef.current.length;
-    // Whole layers only, whatever arrives (a fade, a fader, a saved show): a
-    // fractional count here builds a solver on one change and drops it on the next.
-    const targetCount = Math.max(1, Math.min(2, Math.round(settings.layerCount ?? 1)));
-
-    if (currentCount < targetCount) {
-      for (let i = currentCount; i < targetCount; i++) {
-        const fluid = new FluidSimulation(GRID_SIZE, settings.diffusionRate, 0.0001, 0.01);
-        fluid.layerIndex = i;
-        if (i === 0) {
-          // Seed initial preset pattern
-          harmonyRef.current = fluid.seedPreset('classic', noise2D, harmonyLockRef.current);
-          presetContractRef.current = PRESET_CONTRACTS['classic'];
-          for (let d = 0; d < 15; d++) {
-            doseLiquid(fluid, plateLiquidsRef.current,
-              10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-          }
-        }
-        // A back plate for a look of its own is built by a Go to Back Plate on
-        // a one-plate look (App keeps it staged while it has the look), whose
-        // handover lays it; one a look lays itself (47b-11) is laid here.
-        else if (LAYS_BACK.has(laidPresetRef.current ?? '')) fluid.seedPreset(laidPresetRef.current!, noise2D, harmonyLockRef.current);
-        fluidsRef.current.push(fluid);
-        rotationAnglesRef.current.push(DICE.lay.angle());
-        spinVelRef.current.push(0);
-        // A plate added is a dish at rest with still liquid, not the speeds a
-        // plate dropped from this index left behind (the picture turns with
-        // the liquid, so a stale one turned a fresh plate).
-        dishSpinRef.current[i] = 0;
-        liquidSpinRef.current[i] = 0;
-
-      }
-    } else if (currentCount > targetCount) {
-      for (const dropped of fluidsRef.current.slice(targetCount)) { dropped.dropGpu(); dropped.forgetCarry(); }
-      fluidsRef.current = fluidsRef.current.slice(0, targetCount);
-      rotationAnglesRef.current = rotationAnglesRef.current.slice(0, targetCount);
-      spinVelRef.current = spinVelRef.current.slice(0, targetCount);
-    }
-    handedRef.current.layers.push(targetCount);
-    handedRef.current.total.layers++;
-    if (handedRef.current.layers.length > 40) handedRef.current.layers.shift();
-    if (handedRef.current.clears.length > 40) handedRef.current.clears.shift();
-  }, [settings.layerCount]);
+  // The plate's layers fitted to the look's count (engine/layers.ts, PLAN 50d-5e): a worker fits its own.
+  useEffect(() => { if (!inWorker) fitLayers(state, noise2D, settings); }, [settings.layerCount]);
 
   /*
     A device, lost and given back.
@@ -419,16 +406,33 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     sets and the new stage clears.
   */
 
+  // The worker's own copies of the desk's preview hole and of which closeup callbacks the page takes.
+  useEffect(() => { workerPlate?.frame(frame); }, [frame?.top, frame?.left, frame?.width, frame?.height]);
+  useEffect(() => { workerPlate?.calls(!!onAim, !!onPinchZoom); }, [!!onAim, !!onPinchZoom]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (workerPlate) {
+      // The props as the page's inbox opened with them; what changed since is in the messages held for the worker.
+      return workerPlate.open(canvas, {
+        settings: inbox.settingsPropRef.current,
+        desk: {
+          activeLayer: inbox.activeLayerRef.current, selectedLiquid: inbox.selectedLiquidRef.current as LiquidType,
+          activeTool: inbox.activeToolRef.current, toolAmount: inbox.toolAmountRef.current, isActive: inbox.isActiveRef.current,
+          isAutomated: inbox.isAutomatedRef.current, output: inbox.outputCfgRef.current, soundBindings: inbox.soundBindingsRef.current as SoundBinding[],
+        },
+        counts: { seeds: inbox.seedCountRef.current, clears: inbox.clearTriggerRef.current, drains: inbox.drainTriggerRef.current },
+        frame, aim: !!onAim, pinch: !!onPinchZoom,
+      });
+    }
     // The engine on this canvas, mounted as the effect's body was (src/engine/mount.ts, PLAN 50d-5c): the GPU
     // state, every stage's make, the device's start and the run, with the page's own parts (the window's resize,
     // the frame ask, the pointer, the debug report) behind the page's host. Its unmount is this effect's cleanup.
     return mountEngine(canvas, state, inbox, plate, {
       sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
-      liveHeard, ridingRef, onAimRef, onPinchZoomRef, frameRef,
-    }, pageHost(emit));
+      ridingRef, onAimRef, onPinchZoomRef, frameRef,
+    }, pageHost(emit, liveHeard));
     /*
       What legitimately rebuilds the GL context, and nothing else.
 
@@ -496,6 +500,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
         <NeedsWebGpu
           failure={gpuFailure.failure}
           onRetry={() => {
+            // A worker's plate is built again in the worker: its canvas is already there (PLAN 50d-5e).
+            if (workerPlate) { setGlLost(true); setGpuFailure(null); workerPlate.retry(); return; }
             recoveryTriesRef.current = 0;
             gpuSupportedRef.current = null;
             glLostRef.current = true;

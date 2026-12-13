@@ -36,10 +36,10 @@
  * - The desk's preview hole (`frame`) and the closeup's hands (`onAim`,
  *   `onPinchZoom`) are the page's: only the pointer reads them, and the
  *   pointer stays on the page in a worker (it sends `hands`).
- * - The ear asked at the top of each frame (`liveHeard`, `fold.ts`) is still
- *   a function the page lends the mount: in a worker the ear posts on its own
- *   port (`messages.ts`, `EnginePort`) and the frame reads the last `ear`
- *   that arrived, which is the worker's entry too (50d-5e).
+ * - The ear asked at the top of each frame (`liveHeard`, `fold.ts`) is the
+ *   host's (`EngineHost.hear`, 50d-5d-3): the page asks the ear directly; a
+ *   host with no ear of its own (the worker, 50d-5e) leaves it out and the
+ *   frame reads the last `ear` that arrived (`heard`, below).
  * - The pointer's lent tool (Spin under a held key, `pointer.ts`) still
  *   writes `activeToolRef` itself; it moves behind the host with the pointer
  *   (50d-5c).
@@ -177,6 +177,19 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
   const lastDrainTrigger: Box<number> = { current: open.counts.drains };
   /** The sound the app last handed over, as an `ear` (the header says why it is here); `null` until the first. */
   const audioDataRef: Box<AudioData | null> = { current: null };
+  /*
+    The last `ear` that arrived, render or not (PLAN 50d-5d-3): what the frame
+    asks at its top when its host has no ear of its own to ask (a worker, the
+    Mac helper). On the page the host asks the ear directly (`EngineHost.hear`),
+    which is this frame's reading; in a worker the ear's readings arrive as
+    messages at the ear's own rate, and the newest one is the same reading the
+    page would have asked for, one message's trip later. Kept apart from
+    `audioDataRef` because that box is the frame's (a render writes its own
+    song's reading into it), and the ear's newest reading is wanted again the
+    moment the render lets the plate go.
+  */
+  const heardRef: Box<AudioData | null> = { current: null };
+  const heard = (): AudioData | null => heardRef.current;
 
   /**
    * Spin a plate up, in radians a second added to whatever it is already doing.
@@ -240,7 +253,9 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
         }
       }
       case 'ear': {
-        if (!renderingRef.current) audioDataRef.current = heardOf(msg);
+        const h = heardOf(msg);
+        heardRef.current = h;
+        if (!renderingRef.current) audioDataRef.current = h;
         return true;
       }
     }
@@ -249,6 +264,6 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
   return {
     settingsPropRef, settingsRef, rideRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef,
     isAutomatedRef, isActiveRef, outputCfgRef, soundBindingsRef, seedCountRef, clearTriggerRef, drainTriggerRef,
-    lastSeedCount, lastClearTrigger, lastDrainTrigger, audioDataRef, flickSpin, take,
+    lastSeedCount, lastClearTrigger, lastDrainTrigger, audioDataRef, heard, flickSpin, take,
   };
 }
