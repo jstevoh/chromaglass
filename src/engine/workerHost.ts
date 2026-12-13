@@ -21,8 +21,11 @@
  *     on every move pushed as `reads` instead (`workerLane.ts`).
  *   - the room's and the film's readings (`scene`) and the tempo (`tempo`)
  *     into the boxes the component lent from its props.
- *   - the canvas's events replayed on the canvas (`dom`), so the pointer
- *     runs here as it does on the page (the first cut `workerLane.ts` names).
+ *   - the hands (`hands`): the pointer is on the page and places each hand
+ *     on the plate with the last `shot` this sends every frame; the hands'
+ *     state is kept here by the same `makeHands` the page's own plate uses
+ *     (PLAN 50d-5e-1), and the cover glass a pinch presses comes on the
+ *     host's lane (`cover`).
  *
  * What the component's setters and callbacks did comes back as messages:
  * the engine's own (`status`, `event`) as `messages.ts` has them, the
@@ -34,23 +37,22 @@
  * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: the
  * film and the poured video (a `<video>` lives on the page; their frames
  * come as transferred bitmaps, 50d-5e-2), a song render (`render` messages,
- * 50d-5c-2), the projector's and the checks' frame ask, and the pad's wall
- * point (`wallToPlate`, answered on the page as the point itself, as before
- * the canvas is up).
+ * 50d-5c-2) and the projector's and the checks' frame ask. The pad's wall
+ * point (`wallToPlate`) is the page's pointer's, from the `shot` (50d-5e-4).
  */
 import { makeEngineState } from './state';
 import { makeInbox, type Emit } from './inbox';
 import { makePlate } from './plate';
 import { makeActs } from './acts';
 import { mountEngine, type MountLends, type EngineHost } from './mount';
-import { attachPointer } from './pointer';
+import { makeHands, type Hands } from './hands';
 import { attachDebug } from './debug';
 import { fitLayers, layersWanted } from './layers';
 import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
 import type { PlateSnapshot } from './handle';
 import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
-import type { ToWorker, FromWorker, WorkerOpen, DomEvent, PageRect } from './workerLane';
+import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
@@ -104,22 +106,28 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
     onPinchZoomRef: { current: undefined },
     frameRef: { current: open.frame },
   };
+  // The camera's landing calls the page's `onAim` (`frame/macro.ts`); the pinch is the page's pointer's own (50d-5e-1).
   const aim = (x: number, y: number) => post({ type: 'aim', x, y });
-  const pinch = (zoom: number) => post({ type: 'pinch', zoom });
-  const setCalls = () => {
-    lends.onAimRef.current = calls.aim ? aim : undefined;
-    lends.onPinchZoomRef.current = calls.pinch ? pinch : undefined;
-  };
+  const setCalls = () => { lends.onAimRef.current = calls.aim ? aim : undefined; };
   setCalls();
 
   const resizers = new Set<() => void>();
+  let hands: Hands | null = null;
   const host: EngineHost = {
     emit,
     // No `hear`: the frame reads the last `ear` that arrived (PLAN 50d-5d-3).
     onResize: (resize) => { resizers.add(resize); return () => { resizers.delete(resize); }; },
     // The projector's and the checks' frame ask stays the page's own for now (50d-5e-3).
     provideFrame: () => () => {},
-    attachPointer,
+    /*
+      The engine's half of the pointer only (PLAN 50d-5e-1): the boxes the
+      hands write, kept by `makeHands` from the page's samples. The page's
+      half (the events, the camera, the maps) is on the page.
+    */
+    attachPointer: (_canvas, refs) => {
+      hands = makeHands(refs);
+      return { detach: () => { hands?.release(); hands = null; } };
+    },
     attachDebug,
   };
 
@@ -195,22 +203,42 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
     }
   };
 
-  // The canvas's events, replayed (`workerLane.ts`): the pointer's listeners are on the canvas and the window.
-  const replay = (d: DomEvent) => {
-    const ev = new Event(d.type, { cancelable: true });
-    const { type: _type, window: onWindow, ...fields } = d;
-    Object.assign(ev, fields);
-    (onWindow ? globalThis : canvas).dispatchEvent(ev);
-  };
-
   // What the page asks on every move, pushed ten times a second (`workerLane.ts`).
   const reads = setInterval(() => {
-    const r = acts.drawnRect();
-    post({ type: 'reads', reads: {
-      kicks: acts.kicks(), macroCentre: acts.macroCentre(),
-      drawnRect: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null,
-    } });
+    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre() } });
   }, 100);
+
+  /*
+    The shot, every frame (`messages.ts`, `ShotMsg`): what the page's pointer
+    places a hand with, and the wall's point (PLAN 50d-5e-1, 5e-4). On its
+    own animation frame beside the engine's, posted only when it moved, so a
+    still plate sends nothing; a turning dish sends its turn each frame,
+    which is the point: a hand on a dish turning at a turn a second is a
+    sixtieth of a turn off on a shot one frame old, and three on one sent ten
+    times a second. With it, when they change, the drawing buffer's size and
+    the letterbox (`drawn`, the host's lane).
+  */
+  const { macroShotRef, rotationAnglesRef, layer1ViewRef, stageRef } = state;
+  let shotFrame = 0, shotId = 0;
+  let sent: { cx: number; cy: number; zoom: number; whip: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
+  let drawnW = -1, drawnH = -1, drawnBoxed = false;
+  const shoot = () => {
+    shotFrame = requestAnimationFrame(shoot);
+    const s = macroShotRef.current, turns = rotationAnglesRef.current, v = layer1ViewRef.current;
+    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip
+      && sent.dx === v.dx && sent.dy === v.dy && sent.vz === v.zoom && sent.turns.length === turns.length;
+    if (same) for (let i = 0; i < turns.length; i++) if (sent!.turns[i] !== turns[i]) { same = false; break; }
+    if (!same) {
+      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
+      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
+    }
+    const boxed = !!stageRef.current || !!lends.frameRef.current;
+    if (canvas.width !== drawnW || canvas.height !== drawnH || boxed !== drawnBoxed) {
+      drawnW = canvas.width; drawnH = canvas.height; drawnBoxed = boxed;
+      post({ type: 'drawn', width: drawnW, height: drawnH, boxed });
+    }
+  };
+  shotFrame = requestAnimationFrame(shoot);
 
   return (m: ToWorker) => {
     switch (m.type) {
@@ -263,7 +291,14 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
       case 'rect': rect = m.rect; return;
       case 'frame': lends.frameRef.current = m.frame; return;
       case 'calls': calls = m.calls; setCalls(); return;
-      case 'dom': replay(m.event); return;
+      case 'hands': if (hands) for (const sample of m.samples) hands.take(sample); return;
+      case 'tilt': { const ext = state.externalTiltRef.current; ext.x = m.x; ext.y = m.y; ext.at = m.at; return; }
+      case 'cover': {
+        const fluids = state.fluidsRef.current;
+        if (m.layer === null) { for (const f of fluids) if (f) f.coverHand = 0; }
+        else { const f = fluids[m.layer]; if (f) f.coverHand = m.hand; }
+        return;
+      }
       case 'visibility': globals.visibility(m.visibility); return;
       case 'license': state.reladderRef.current(); state.resizeRef.current(); return;
       case 'retry':
@@ -276,11 +311,12 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         return;
       case 'close':
         clearInterval(reads);
+        cancelAnimationFrame(shotFrame);
         unmount();
         close();
         return;
-      // Not taken by a worker yet (the module's header): pictures, renders, the hands as samples, the clock's pings.
-      case 'hello': case 'picture': case 'render': case 'hands': case 'clock': case 'open': return;
+      // Not taken by a worker yet (the module's header): pictures, renders, the clock's pings.
+      case 'hello': case 'picture': case 'render': case 'clock': case 'open': return;
     }
   };
 }

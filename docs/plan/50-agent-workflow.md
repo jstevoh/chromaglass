@@ -379,6 +379,40 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       where a frame takes half a minute. Left, each its own item:
       - **50d-5e-1** *(M)*: the pointer on the page sending `hands` (`HandSample`s mapped with
         the last `shot`), in place of the canvas's events replayed in the worker (`dom`).
+        **Shipped** (2026-12-13): the pointer is two halves, and the page's own plate runs both
+        joined by a call, so there is one copy of every hand. `pointer.ts`
+        `attachPagePointer(canvas, view, sink, boxes)` is the page's: the events, the chord
+        count, the closeup's Alt-drag and two-finger camera (the page's `onAim` and
+        `onPinchZoom`, no round trip), the cover glass's pinch and the five-finger grab, each
+        hand placed through a `PointerView` and told through a `PointerSink`. `hands.ts`
+        `makeHands(refs)` is the engine's: it takes `HandSample`s (plate uv, unrounded, each
+        with its event time) and writes the boxes the step reads as the handlers did, in the
+        same order; the Spin tool's hands are stamped with the sample's own time on the show
+        clock, so samples a worker takes together after a frame are not a hand that stood
+        still and jumped. Reserved ids: `MOUSE_HAND`, `GRAB_HAND`, `ALL_HANDS` (cancelled: the
+        pointer's let-go). In the worker the host's `attachPointer` is `makeHands` only; it
+        pushes the `shot` on its own animation frame when it moved, and the drawing buffer's
+        size and letterbox (`drawn`) on the host's lane; a chord's lent tool goes as a `desk`
+        change, the grab's tip as the `tilt` command, the cover glass as the lane's `cover`.
+        The `dom` replay and the `pinch` reply are gone. Found on the way: in the first cut a
+        phone's fingers in the worker never reached the chord count (its door listens on the
+        page's window, and the replayed events were dispatched on the worker's canvas), so two
+        fingers were two hands of the tool, not Finger. `npm run engineworker` gains a finger
+        line, the press moved off the canvas's middle, a wall-point line and a turn line (the
+        page maps with the worker's turn); `npm run nativefingers` 84/84, `turntable`,
+        `edgepour` 9/9 unchanged on the page.
+        - **50d-5e-1b** *(S, the owner's word)*: the cover glass's press as an engine message
+          (today the lane's `cover`, `workerLane.ts`): `HandSample` cannot carry it and the set
+          the owner OK'd has no word for it. Proposed: `{ type: 'cover'; layer: number | null;
+          hand: number }` beside `hands`.
+        - **50d-5e-1c** *(S)*: the pointer's view in a worker reads the props' settings with the
+          ride laid over them, not the engine's `settingsRef` (which the patch bay's cords also
+          fold into): a cord riding `dishSpread` or the closeup's amount places a hand by the
+          unridden value until the shot carries those two (or the pointer reads them from it).
+        - **50d-5e-1d** *(S)*: `npm run engineworker`'s press is made with the closeup at rest
+          (zoom 1, centred), which is also the page's shot before one arrives: a press with the
+          closeup in (a `macroZoom` look, or Alt-aimed off centre) would prove the shot's camera
+          as line 11 proves its turn.
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
         does nothing (no `<video>` in a worker).
@@ -386,7 +420,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
         as `render` messages; `governor()` and `render()` answer null in a worker.
       - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
-        point itself, as before the canvas is up.
+        point itself, as before the canvas is up. **Shipped** (2026-12-13, with 5e-1): not asked
+        across at all. The page's pointer answers it at once with the same map the page's own
+        plate uses (`PagePointer.wallPoint`), from the last `shot` and the drawing buffer's
+        shape (`drawn`), as `messages.ts`'s `ShotMsg` planned; `drawnRect` the same way, so the
+        pushed `reads` no longer carry it. `npm run engineworker`'s wall line: the control's
+        point, not the point itself.
       - **50d-5e-5** *(S)*: `pinBack`'s answer (the worker's own, by id; the page says yes at
         once) and `matchMedia`'s changes (the screen's range answered once, at open).
       - **50d-5e-6** *(S)*: the ear on its own port (a `MessageChannel` from the ear's own
