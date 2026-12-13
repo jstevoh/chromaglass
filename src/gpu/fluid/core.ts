@@ -938,6 +938,17 @@ export class FluidCore {
     pass.dispatchWorkgroups(w, w);
   }
 
+  /**
+   * The trough's beads and their oil emptied (mixVolumed in wgsl/fluid.ts,
+   * PLAN 47p-7c-2w-d-3e), wherever the mix is: a bead's oil left behind a
+   * cleared or relaid mix would come back into the share at the next carry.
+   * Written on the queue, so after every step already submitted.
+   */
+  protected clearMixBead(): void {
+    const n = this.N;
+    if (this.mixGap && this.mixGap.size >= 3 * n * n * 4) this.device.queue.writeBuffer(this.mixGap, n * n * 4, new Float32Array(2 * n * n));
+  }
+
   protected fill(pass: GPUComputePassEncoder, dst: GPUTexture, value: [number, number, number, number], size: number): void {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
   }
@@ -1029,6 +1040,7 @@ export class FluidCore {
     }
     // The mix and the reactions go with the plate they were poured on.
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.clearMixBead();
     if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);

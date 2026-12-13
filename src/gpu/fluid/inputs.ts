@@ -18,7 +18,7 @@ import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
 import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PLATE_METRES, R32, RG32, RGBA32, VEL, type FieldCarry } from './constants';
+import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PLATE_METRES, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
@@ -1128,6 +1128,7 @@ export class FluidInputs extends FluidPasses {
       data[(i + j * n) * 4] = c; sum += c;
     }
     this.device.queue.writeTexture({ texture: m.read }, data, { bytesPerRow: n * 16 }, [n, n]);
+    this.clearMixBead();
     this.oilPoured = sum / (n * n);
     // A look's own oil, laid with no bottle: the tension the looks were tuned at (core.ts oilSigma, PLAN 38e-3).
     this.oilSigma = OIL_TENSION_SIGMA;
@@ -1254,6 +1255,7 @@ export class FluidInputs extends FluidPasses {
     const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
     const pass = enc.beginComputePass();
     if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.clearMixBead();
     if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.filmDrainLive = false;
     if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
@@ -1343,13 +1345,36 @@ export class FluidInputs extends FluidPasses {
       made.push(t);
       return t;
     };
+    /*
+      The mix with the trough's bead oil in its fourth channel (mixBeadFold,
+      wgsl/fluid/bead.ts, PLAN 47p-7c-2w-d-3e), so a move keeps it; a copy
+      where there is no bead buffer yet.
+    */
+    const beadPipe = this.mix && this.mixLive && this.mixGap ? this.pipeline('mixBeadFold', 'rgba32float') : null;
+    const mixCarried = ((): GPUTexture | null => {
+      if (!beadPipe || !this.mix || !this.mixGap) return copy(this.mix, this.mixLive);
+      const t = this.device.createTexture({
+        label: `carried ${this.mix.read.label}`, size: [this.N, this.N], format: 'rgba32float',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+      });
+      made.push(t);
+      this.simF[0] = this.N; this.simF[1] = this.L;
+      this.simWrite();
+      const pass = enc.beginComputePass({ label: 'fold beads' });
+      pass.setPipeline(beadPipe);
+      pass.setBindGroup(0, bindGroup(this.device, beadPipe, [this.sim, this.arg('bead fold', [this.mixGap.size >= 3 * this.N * this.N * 4 ? 1 : 0, 0, 0, 0]), this.mix.read, t, this.mixGap]));
+      const w = Math.ceil(this.N / 8);
+      pass.dispatchWorkgroups(w, w);
+      pass.end();
+      return t;
+    })();
     const carry: FieldCarry = {
       n: this.N,
       device: this.device,
       dye: copy(this.dye, true),
       vel: copy(this.vel, true),
       phase: copy(this.phase, this.phaseLive),
-      mix: copy(this.mix, this.mixLive),
+      mix: mixCarried,
       filmDrain: copy(this.filmDrain, this.mixLive && this.filmDrainLive),
       oilDye: copy(this.oilDye, !!this.oilDye && !this.oilDyeStale && (this.bodiesWanted || this.mixLive)),
       rxn: copy(this.rxn, this.rxnLive),
@@ -1416,6 +1441,15 @@ export class FluidInputs extends FluidPasses {
       const m = this.ensureMix();
       this.run(pass, 'carryArea', m.write, [carry.mix], this.arg('carry mix', [carry.n, this.N, 0, 0]));
       m.swap();
+      // The trough's beads laid back from the carried mix's fourth channel (mixBeadLay, wgsl/fluid/bead.ts).
+      const lay = this.pipeline('mixBeadLay', 'rgba32float');
+      if (lay) {
+        pass.setPipeline(lay);
+        pass.setBindGroup(0, bindGroup(this.device, lay, [this.sim, this.arg('bead lay', [REST_GAP, 0, 0, 0]), m.read, this.squeeze.read, m.write, this.ensureMixGap()]));
+        const w = Math.ceil(this.N / 8);
+        pass.dispatchWorkgroups(w, w);
+        m.swap();
+      }
       this.mixLive = true;
       this.mixGapPrimed = false;
       if (carry.filmDrain) {

@@ -218,6 +218,9 @@ export class WebGPUFluid extends FluidFilmDrain {
       ['phaseCarry', [R32], false],
       // Fields carried across a grid change (takeOver, PLAN 9w, 9z): built behind the show.
       ['carryArea', [R32, RGBA32, VEL], false],
+      // And the trough's beads with the mix (wgsl/fluid/bead.ts, PLAN 47p-7c-2w-d-3e).
+      ['mixBeadFold', [RGBA32], false],
+      ['mixBeadLay', [RGBA32], false],
       // The clear film (§20b), if a look lays one (Opening.film).
       ['filmAdvect', [RGBA32], open.film],
       ['filmAdvectPlan', [RGBA32], open.film],

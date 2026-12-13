@@ -611,10 +611,27 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       an open dish at 1.25 (the sealed bottle's was widened to ±8 for this in 27f-9q). Both now ±8;
       classichand's total is read as a volume (the same number at rest). `npm run oilkept` (new,
       open shard): volume −0.415% → −0.003% in 1 s kicked every step, the packing past 1.25 seen,
-      the area +67%. **2w-d-3e** (`V1`, physics) why the volume carry packs a trough column past
-      full at all: a full column takes no more oil, so the water's flux there and the gap's change
-      disagree (the press's solve not met cell for cell at the rim, or the trough's squeeze); find
-      which and make the carry meet it, then the guard is only a guard again. **2w-d-3f** (`V1`,
+      the area +67%. **2w-d-3e** (`V1`, physics) **SHIPPED** why the volume carry packs a trough column past
+      full at all: the trough's own column. The thin solve holds the cells past the open rim (and
+      the grid's edge rows) at p = 0 and asks no continuity there, so what a press drives over the
+      rim stops in them (the bead a cover glass squeezes out at its edge), while the oil's carry
+      divided the oil's volume by the gap. Measured (scratch probe on oilkept's dish, 256²): inside
+      the dish the share stood at most 1.3% over full under the press (the solve's own residual)
+      and 0.2% settled; the trough packed to 3.95 in a third of a second and the cell one in to
+      1.64 as the lift carried it back; with every cell laid as oil (any move off 1 is the water
+      and the gap disagreeing) deep inside kept 1 within 0.35%, the trough hit the guard's 8 in
+      five steps. Now each trough cell keeps its bead (liquid past the gap) and the bead's oil
+      (mixVolumed in wgsl/fluid.ts, in the mix gap buffer's last two thirds), the share is the
+      oil's share of gap and bead together, and grid moves carry the beads (wgsl/fluid/bead.ts:
+      folded into the carried mix's fourth channel, laid back). `npm run oilkept` (asks 2 and 4
+      new): largest share 3.95 → 1.0135, oil volume +0.001% with 2.5% of it standing in beads,
+      a pressed same-grid move and a move to 192² keep it to 1e-6 (dropping the beads lost 2.5%);
+      oil everywhere: 8 → 1.017. The ±8 guard is only a guard again. **2w-d-3e-b** (`V1`,
+      physics) the bead never drains: a real one is pulled back by its meniscus and spreads along
+      the rim, while here it stands where it landed (39 rest gaps tall at the tangent strips after
+      a second of kicks, the strip a cell wide between the circle and the grid's wall) and only
+      the next lift's flow takes it back; and the inside's 1.3% (the solve's residual under a
+      press) is still divided by the gap. **2w-d-3f** (`V1`,
       physics) **SHIPPED**: Classic's spikes on the MacBook Pro (428 and 579 cells a step on 512²,
       in open film at rest gap, flipping sign, a few steps after the governor halved the rate;
       the thread "Find the fast oil face on the MacBook Pro", PR #1541, named this as its open
