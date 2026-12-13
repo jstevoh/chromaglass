@@ -67,7 +67,7 @@ const NOT_MAC = [
   /^[^/]+\.md$/,
   /^docs\/.*\.md$/,
   /^\.claude\//,
-  /^\.github\/workflows\/(closed|gallery|controls|film|ios|desktop|ready|hold|hold-probe-[a-d])\.yml$/,
+  /^\.github\/workflows\/(closed|gallery|controls|film|ios|desktop|ready|hold)\.yml$/,
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
