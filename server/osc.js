@@ -62,9 +62,103 @@ export const readOsc = (buf) => {
   return [{ address, args }];
 };
 
+const finite = (s) => {
+  const t = String(s ?? '').trim();
+  if (!t) return NaN;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+const normalizeOscTarget = (raw) => {
+  if (/^[a-zA-Z][a-zA-Z0-9_]*$/.test(raw)) {
+    return { to: `/chromaglass/setting/${raw}`, settingKey: raw };
+  }
+  if (!raw.startsWith('/chromaglass/') || /\s/.test(raw)) return null;
+  const parts = raw.split('/').filter(Boolean);
+  if (parts[0] !== 'chromaglass' || parts.length < 2) return null;
+  const [, what, ...rest] = parts;
+  if (what === 'setting' && rest.length === 1 && /^[a-zA-Z0-9_]+$/.test(rest[0])) {
+    return { to: raw, settingKey: rest[0] };
+  }
+  if (what === 'action' && rest.length === 1 && /^[a-z-]+$/.test(rest[0])) {
+    return { to: raw, settingKey: null };
+  }
+  if (what === 'preset' && (rest.length === 0 || (rest.length === 1 && /^[a-zA-Z0-9_-]+$/.test(rest[0])))) {
+    return { to: raw, settingKey: null };
+  }
+  if (['blow', 'drop', 'press', 'tilt', 'dye'].includes(what) && rest.length === 0) {
+    return { to: raw, settingKey: null };
+  }
+  return null;
+};
+
+/**
+ * Addresses and ranges mapped onto ChromaGlass's OSC space (`OSC_IN`, PLAN 34a-7i).
+ *
+ * Resolume, TouchOSC and other VJ apps send their own addresses (such as
+ * `/composition/layers/1/video/opacity`) and usually 0..1 sliders, while
+ * settings like `globalSpeed` (0..0.3) and `macroZoom` (1..16) do not run 0..1.
+ * Like `ARTNET_IN` in `artnet.js`, each comma-separated entry maps an incoming
+ * address onto a ChromaGlass target (a setting key shorthand or a
+ * `/chromaglass/...` address) and optionally scales a numeric argument from
+ * `inLo..inHi` (default `0..1`) onto `outLo..outHi`:
+ *
+ *   `/composition/layers/1/video/opacity:audioImpact`
+ *   `/composition/layers/1/video/opacity:globalSpeed:0:0.3`
+ *   `/composition/layers/1/video/opacity:/chromaglass/setting/globalSpeed:0:0.3`
+ *   `/composition/deck1/col1/connect:/chromaglass/preset/galaxy`
+ *   `/chromaglass/setting/globalSpeed:0:0.3`
+ *   `/1/fader1:macroZoom:1:16:0:100`
+ *
+ * Entries from `/chromaglass/out/...`, unrecognised targets, non-setting targets
+ * given a range, or degenerate input ranges (`inLo === inHi`) are dropped.
+ */
+export function parseOscInMap(spec) {
+  const map = new Map();
+  for (const part of String(spec ?? '').split(',')) {
+    const bits = part.trim().split(':').map((b) => b.trim());
+    if (bits.length < 2 || bits.length > 6) continue;
+    const from = bits[0];
+    if (!from.startsWith('/') || /\s/.test(from)) continue;
+    if (from === '/chromaglass/out' || from.startsWith('/chromaglass/out/')) continue;
+    // 3- and 5-field entries scale our own `/chromaglass/setting/<key>` address
+    // directly (`<from>:<outLo>:<outHi>[:<inLo>:<inHi>]`).
+    const selfScaled = bits.length === 3 || bits.length === 5;
+    const target = normalizeOscTarget(selfScaled ? from : bits[1]);
+    if (!target) continue;
+    let range = null;
+    if (bits.length >= 3) {
+      if (!target.settingKey) continue;
+      const offset = selfScaled ? 1 : 2;
+      const outLo = finite(bits[offset]);
+      const outHi = finite(bits[offset + 1]);
+      const hasIn = bits.length === offset + 4;
+      const inLo = hasIn ? finite(bits[offset + 2]) : 0;
+      const inHi = hasIn ? finite(bits[offset + 3]) : 1;
+      if (![outLo, outHi, inLo, inHi].every(Number.isFinite) || inLo === inHi) continue;
+      range = { outLo, outHi, inLo, inHi };
+    }
+    map.set(from, { to: target.to, settingKey: target.settingKey, range });
+  }
+  return map;
+}
+
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'boolean' ? (v ? 1 : 0) : d);
-export const oscToMessage = ({ address, args }) => {
-  const parts = address.split('/').filter(Boolean);
+export const oscToMessage = ({ address, args = [] }, inMap = null) => {
+  const mapped = inMap instanceof Map ? inMap.get(address) : undefined;
+  if (mapped?.range) {
+    if (args.length === 0) return null;
+    const a = args[0];
+    const raw = typeof a === 'string'
+      ? (a === 'true' ? 1 : a === 'false' ? 0 : (a.trim() === '' ? NaN : Number(a)))
+      : typeof a === 'boolean' ? (a ? 1 : 0) : a;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+    const { outLo, outHi, inLo, inHi } = mapped.range;
+    const t = Math.max(0, Math.min(1, (raw - inLo) / (inHi - inLo)));
+    return { type: 'patch', settings: { [mapped.settingKey]: outLo + t * (outHi - outLo) } };
+  }
+  const target = mapped ? mapped.to : address;
+  const parts = target.split('/').filter(Boolean);
   if (parts[0] !== 'chromaglass' || parts.length < 2) return null;
   const [, what, ...rest] = parts;
   switch (what) {
