@@ -689,3 +689,11 @@ more gates: a check that can no longer fail is worse than none, because it reads
     52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, each still with no check. 37x-12b was built by
     Antigravity from a hand brief the same morning (#1558, merged as WIP): its check is what
     is owed there, to say whether the build holds.
+  - **50r-2a** *Three more of the eleven (2026-12-13, this PR).* Red checks in `checks.json`,
+    each owed by id, the pass mark written into its item: 47z-3 `npm run filmwait --
+    --owed=join` (lab28; the clock #1377 built runs as the law says, but the drained pair does
+    not join: the first draft's 8 s on the look's Thickness never saw a 135 s film end), 52-10
+    `npm run sensornoise -- --owed=shot` (read in light from the camera's own target, a new
+    lab option `readScene`, with a made Poisson sensor as its control) and 52-4a `npm run
+    domesurface -- --owed=bead,cap` (lab16). **Open (50r-2b):** 52-9, 52-13j, 52-13l-2,
+    52-13n (the other plan-run thread), and 37x-12b's check.

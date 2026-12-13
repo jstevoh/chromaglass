@@ -334,6 +334,17 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   surface as heights in metres they would refract through the same trace. Needs the bead
   mask's dome in metres (its `b / r` is in drop radii) and a bubble's cap where it is not a
   pancake spanning the gap.
+  *Check (2026-12-13, PLAN 50r-2): `npm run domesurface`, red on main, in `checks.json` as
+  `--owed=bead,cap`; the build takes each id out.* Pass mark, under Physical on a 512 grid,
+  read from the surface buffer: [bead] two beads (6.25 and 2.73 mm, a 2 mm gap) hold their
+  pancake's oil volume (flat on both glasses, a half-round rim of the half-gap) within 10%, the
+  gap within 5% inside R − ρ, √3·ρ within 10% of the gap at R − ρ/2 (the round rim) and under
+  2% of it past R + 2 cells; [cap] two bubbles (1.2 and 1.8 mm) on a 4 mm gap are spheres: the
+  air at the middle is 2r and at half the radius √3·r, each within 6% of 2r (read inside the air
+  stamp's soft rim). Held always: an oil disc laid as SurfaceHeight read back within 2% and none
+  at its mirror, an 8 mm bubble's middle empty of liquid, and the beads drawn where laid (a
+  zoomed picture). Main (SwiftShader): 0 mm³ of oil under either bead; the small bubbles' middles
+  4.0 mm of air against 2.4 and 3.6 (the whole gap).
 - **52-4b. The back plate's lights through the front surface, per band.** Under Physical only
   the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
   shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
@@ -570,8 +581,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   holds the noise in light to a photon transfer line, σ² = a·S + b, mostly shot noise where the
   light is. Main (SwiftShader, greys 80 to 200, S 0.047 to 0.52): σ² grows as S^1.5 and the line
   crosses below zero at black: the grain is a uniform hash on the display value (`camera.ts`,
-  `U.grain` 0.6 on every lens). Not landed: the lab reads the picture after the finish's curve,
-  which bends a noise laid right in light; it needs the camera's own target read first.
+  `U.grain` 0.6 on every lens). *Check (2026-12-13): `npm run sensornoise`, red on main, in
+  `checks.json` as `--owed=shot`; the build takes the id out.* It reads the camera's own target
+  as half floats (the lab's `readScene`), before the stock and the finish's curve. Pass mark,
+  under Physical with the camera on, Bloom, refraction and the stock off, the sensor's roll-off
+  held off, greys 72 to 200: σ² against the mean light S fits σ² = a·S + b with a > 0, every
+  level within 20% of the line and b ≥ −2·SE(b); on it a·S is at least three quarters of σ² at
+  the brightest. Held always: the levels' light rises and the frames differ; a made Poisson
+  sensor at the same levels and pixel count passes both lines, and main's grain made the same
+  way fails the first. Main (SwiftShader): S 0.018 to 0.52, σ² grows as S^1.75, the line misses
+  a level by 112% and crosses below zero at black (b −6.9e−6 ± 2.1e−6).
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
