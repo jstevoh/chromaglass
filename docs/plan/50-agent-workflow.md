@@ -701,3 +701,14 @@ more gates: a check that can no longer fail is worse than none, because it reads
   physics items skipped for want of one (37x-12b, 38w-12, 47z-3, 52-2c, 52-4a, 52-9, 52-10,
   52-13j, 52-13l-2, 52-13n, 53-3c) become Antigravity's once a Claude thread writes each a
   check that is red on main, which is the plan run's job now, not the feed's.
+  - **50r-1** *The first three of the eleven (2026-12-13, this PR).* 38w-12 was built already
+    (#1378) and never checked: `npm run solverlay` (8/8) ships it. Two have red checks in
+    `checks.json` as owed lines, ready to brief: 53-3c `npm run mixpace -- --owed=acid,relax`
+    and 52-2c `npm run glarelight -- --owed=classic`. **Open (50r-2):** 47z-3 (built by #1377,
+    unchecked; a draft `filmwait` in the project's handoff files: a pair laid three cells apart
+    with Film Hold has its film open and never merges in 8 s, even pressed by the Splodascope's
+    bowed glass, while Film Hold 0 merges it in 0.25 s; whether that is the build or the setup
+    is the next thread's first question), 52-10 (a draft `sensornoise`: the lab's chain reads
+    the picture after the finish's tone curve, so noise laid right in light comes back bent;
+    the check needs the camera's own target read as half floats before stock and finish), and
+    52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, 37x-12b, each still with no check.
