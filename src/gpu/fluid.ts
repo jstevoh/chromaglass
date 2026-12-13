@@ -847,12 +847,12 @@ export class WebGPUFluid extends FluidFilmDrain {
           const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
           // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
           const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
-          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${mixTex.label}:${this.dye.read.label}:${oilDyeTex.label}`, this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), 0]),
+          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), 0]),
             [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
           for (let k = 0; k < LIFT_SWEEPS; k++) {
             for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelaxOil', `hsLiftRelaxOil:${parity}`, this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
+              this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
                 [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
             }
           }
@@ -860,18 +860,18 @@ export class WebGPUFluid extends FluidFilmDrain {
           if (built('hsLiftSource') && built('hsLiftRelaxOil')) closed = [lnB, 1];
         } else if (closing) {
           const m = this.liftN, blank = this.blank('rgba');
-          this.hsRun(pass, 'hsLiftSource', `hsLiftSource:${blank.label}:${this.dye.read.label}:${blank.label}`, this.arg('lift source', [m, 0, 0, 0]),
+          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, 0]),
             [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
           for (let k = 0; k < LIFT_SWEEPS; k++) {
             for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelax', `liftRelax:${parity}`, this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+              this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
             }
           }
           const built = (name: string) => this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
           if (built('hsLiftSource') && built('hsLiftRelax')) closed = [0, 2];
         }
-        this.hsRun(pass, 'hsBody', `hsBody:${this.vel.read.label}:${this.dye.read.label}:${this.squeeze.read.label}:${breathTex.label}:${mixTex.label}:${oilDyeTex.label}`,
+        this.hsRun(pass, 'hsBody',
           this.arg('thin body', [dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
             rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockY : 0, ...closed]),
           [this.vel.read, this.dye.read, this.squeeze.read, this.vel.write, breathTex, mixTex, this.hsLiftPsi!]);

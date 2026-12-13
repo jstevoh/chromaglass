@@ -607,3 +607,11 @@ What keeps it there is 19ap-1.
   ~~**b**~~ shipped: lab12's `npm run thincurrent` and `scripts/argnames.mjs` threw
   "s.readHalf is not a function" since #1467 folded readHalf into readTextureRgba; both read the
   current through readTextureRgba now (thincurrent 10/10).
+- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v): eargc's 50c-7d-4d line read the render's
+  branches at 1,352 B a frame in about half the runs on 7f15533 (bar 800; 615 when green).
+  Not #1562's: V8's --trace-deopt shows the frame's optimised code thrown away ("code
+  dependencies") as the line moves from one path to the next, so the first window after a
+  switch read the frame cold (branches 1,546 to 1,563 B on its first try in every run, live
+  1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
+  passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
+  stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).

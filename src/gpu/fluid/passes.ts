@@ -291,7 +291,7 @@ export class FluidPasses extends FluidFields {
     const gap = this.ensurePhaseGap();
     const faces = this.ensurePhaseFaces();
     const there = this.phase.read, back = this.phase.write, ride = this.phaseVel();
-    this.hsRun(pass, 'phaseFaces', `phaseFaces:${this.squeeze.read.label}:${ride.label}`, this.arg('phase faces', [0, 0, 0, REST_GAP]),
+    this.hsRun(pass, 'phaseFaces', this.arg('phase faces', [0, 0, 0, REST_GAP]),
       [ride, this.hsFlow!, this.squeeze.read, this.hsMob!, faces]);
     for (let j = 0; j < this.substepsNow; j++) {
       const a = this.arg(this.nameOf('phase advect plan ', j), [1, j, 0, REST_GAP, 0, disp, 1, 0]);
@@ -747,11 +747,11 @@ export class FluidPasses extends FluidFields {
    */
   protected carryHeat(pass: GPUComputePassEncoder, disp: number, argsAt?: GPUBuffer[]): void {
     const h = this.heatCarried ??= new PingPong(this.device, this.disposer, [this.N, this.N], VEL, 'heat carried'), v = this.vel;
-    this.hsRun(pass, 'heatPack', `heatPack:${v.read.label}:${h.write.label}:${this.squeeze.read.label}`, this.arg('heat pack', [REST_GAP, 0, 0, 0]), [v.read, this.squeeze.read, h.write]);
+    this.hsRun(pass, 'heatPack', this.arg('heat pack', [REST_GAP, 0, 0, 0]), [v.read, this.squeeze.read, h.write]);
     h.swap();
     // With the colour's air arguments: a bubble pushes the heat out of its core with the liquid.
     this.carrySubsteps(pass, 'bodyAdvect', h, this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, argsAt);
-    this.hsRun(pass, 'heatPack', `heatUnpack:${v.read.label}:${h.read.label}`, this.arg('heat unpack', [REST_GAP, 1, 0, 0]), [v.read, h.read, v.write]);
+    this.hsRun(pass, 'heatPack', this.arg('heat unpack', [REST_GAP, 1, 0, 0]), [v.read, h.read, v.write]);
     v.swap();
   }
 
@@ -887,12 +887,14 @@ export class FluidPasses extends FluidFields {
   }
 
   protected jacobi(pass: GPUComputePassEncoder, field: PingPong, a: [number, number, number, number], iters: number, label: string): void {
-    if (a.every((v) => v <= 0)) return;
+    if (a[0] <= 0 && a[1] <= 0 && a[2] <= 0 && a[3] <= 0) return;
     const scratch = label === 'dye' ? this.scratchA : this.ensureVelScratch();
     // x0, the field before the diffusion, kept while the field ping-pongs.
     this.run(pass, 'scaleDye', scratch, [field.read], this.arg('scale one', [1, 0, 0, 0]));
-    const rcp = a.map((v) => 1 / (1 + 4 * v));
-    const args = this.arg(`jacobi ${label}`, [...a, ...rcp]);
+    // a and 1/(1 + 4a) straight into the args' scratch: a.map, the spread and the name's template were 150 B a step (46v).
+    const v = this.argScratch;
+    for (let i = 0; i < 4; i++) { v[i] = a[i]; v[4 + i] = 1 / (1 + 4 * a[i]); }
+    const args = this.argWrite(label === 'dye' ? 'jacobi dye' : label === 'vel' ? 'jacobi vel' : `jacobi ${label}`);
     for (let k = 0; k < iters; k++) {
       this.run(pass, 'jacobi', field.write, [field.read, scratch], args);
       field.swap();
@@ -1107,7 +1109,7 @@ export class FluidPasses extends FluidFields {
   protected planCarry(pass: GPUComputePassEncoder, disp: number): void {
     this.ensureThinGap();
     const ride = this.ride();
-    this.hsRun(pass, 'carryCourant', `carryCourant:${ride.label}:${this.squeeze.read.label}`, this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
+    this.hsRun(pass, 'carryCourant', this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
       [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
     this.runCarryPlan(pass);
     this.clampCarried(pass, disp);
@@ -1328,16 +1330,16 @@ export class FluidPasses extends FluidFields {
     this.ensureThinGap();
     const m = this.liftN;
     const lift = this.boilLive ? 0 : upright * Math.max(0, p.currentBuoy ?? 0);
-    this.hsRun(pass, 'sealSource', `sealSource:${this.dye.read.label}:${mixTex.label}:${this.vel.read.label}`,
+    this.hsRun(pass, 'sealSource',
       this.arg('seal source', [m, wax, heat, lift, Math.max(0, p.maxCurrent ?? 0.002), 1 / Math.max(upright, 1e-3), 0, 0]),
       [this.dye.read, mixTex, this.vel.read, this.hsSealSrc!], m * m);
     const omega = 2 / (1 + Math.sin(Math.PI / m));
     for (let k = 0; k < LIFT_SWEEPS; k++) {
       for (const parity of [0, 1]) {
-        this.hsRun(pass, 'hsLiftRelax', `sealRelax:${parity}`, this.arg(`seal relax ${parity}`, [m, parity, omega, 0]), [this.hsSealSrc!, this.hsSealPsi!], m * (m / 2));
+        this.hsRun(pass, 'hsLiftRelax', this.arg(`seal relax ${parity}`, [m, parity, omega, 0]), [this.hsSealSrc!, this.hsSealPsi!], m * (m / 2));
       }
     }
-    this.hsRun(pass, 'sealFlow', `sealFlow:${this.vel.read.label}`, this.arg('seal flow', [m, gx, gy, 0]), [this.vel.read, this.hsSealPsi!, this.vel.write]);
+    this.hsRun(pass, 'sealFlow', this.arg('seal flow', [m, gx, gy, 0]), [this.vel.read, this.hsSealPsi!, this.vel.write]);
     this.vel.swap();
   }
 
@@ -1360,14 +1362,21 @@ export class FluidPasses extends FluidFields {
   }
   private stirAsked = false;
 
-  /** A dispatch over textures and buffers in binding order, its group cached under `key`: 2D over the grid, or 1D over `count`. */
-  protected hsRun(pass: GPUComputePassEncoder, name: string, key: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
+  /**
+   * A dispatch over textures and buffers in binding order: 2D over the grid, or 1D over `count`.
+   * Its group is found by the objects it binds (groupAt, as `run`'s), not by a key string the
+   * caller spelled from their labels: hsPrep's ten labels made 2 KB a step of strings (PLAN 46v),
+   * and twice a key that left out a binding served a stale group (the jump buffer, 'clear pressure').
+   */
+  protected hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
     const pipe = this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
     if (!pipe) return;
-    let group = this.groups.get(key);
+    let at = this.groupAt(this.groupAt(this.groupRoot, pipe), args);
+    for (let i = 0; i < resources.length; i++) at = this.groupAt(at, resources[i]);
+    let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...resources]);
-      this.groups.set(key, group);
+      at.group = group;
     }
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group);
@@ -1484,7 +1493,7 @@ export class FluidPasses extends FluidFields {
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
-    this.hsRun(pass, 'hsPrep', `hsPrep:${this.vel.read.label}:${mid.label}:${this.squeeze.read.label}:${phase.label}:${hand.label}:${species.label}:${film.label}:${airCur.label}:${airPrev.label}:${oilMix.label}`,
+    this.hsRun(pass, 'hsPrep',
       this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
       [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
@@ -1500,7 +1509,7 @@ export class FluidPasses extends FluidFields {
     // The air edge's jumps (38r-16; wetJumpBuf in fields.ts), at binding 13: 12 is the oil's capF (38e-2b).
     this.wetPrepPass(pass, p, disp);
     const wJump = this.wetJumpBuf();
-    this.hsRun(pass, 'hsDivergence', `hsDivergence:${this.vel.read.label}:${this.squeeze.read.label}:${airCur.label}:${airPrev.label}:${capF.label}:${wJump.label}`,
+    this.hsRun(pass, 'hsDivergence',
       this.arg('thin divergence', [this.airPush, capDrive, this.airCover, REST_GAP, (this.airCover - this.airCoverPrev) / Math.max(disp, 1e-9), 1 / Math.max(disp, 1e-9), this.hsPrimed ? 0 : 1, 0]),
       [this.vel.read, this.squeeze.read, airCur, airPrev, this.div, mob, this.hsGap!, this.hsPour!, this.hsFlow!, this.hsFlowStar!, capF, wJump]);
     this.hsPrimed = true;
@@ -1510,7 +1519,7 @@ export class FluidPasses extends FluidFields {
     const openEdge = this.wetDirty && this.rimIsAir ? 1 : 0;
     for (let l = 0; l < (tail < 0 ? this.mg.length : tail + 1); l++) {
       const fineN = l === 0 ? this.N : this.mg[l - 1].n;
-      this.hsRun(pass, 'hsCoarsen', this.nameOf('hsCoarsen:', l), this.arg4(this.nameOf('thin coarsen ', l), fineN, l === 0 ? 1 : 0, l === 0 ? openEdge : 0),
+      this.hsRun(pass, 'hsCoarsen', this.arg4(this.nameOf('thin coarsen ', l), fineN, l === 0 ? 1 : 0, l === 0 ? openEdge : 0),
         this.hsLevelsOf()[l].coarsen, this.mg[l].n * this.mg[l].n);
     }
     if (tail >= 0 && tail + 1 < this.mg.length) this.hsTail(pass, 1);
@@ -1550,15 +1559,15 @@ export class FluidPasses extends FluidFields {
       last step's P alone was a worse first guess than zero.
     */
     const warmRes = this.hsLevelsOf()[0].warm;
-    this.hsRun(pass, 'hsWarm', this.nameOf('hsWarmDot jump ', this.jumpKey()), this.arg4('warm dot', openEdge, 0), warmRes, WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarm', 'hsWarmFit', this.arg4('warm fit', 0, 1), warmRes, 64);
-    this.hsRun(pass, 'hsWarm', 'hsWarmScale', this.arg4('warm scale', 0, 2), warmRes, this.N * this.N);
+    this.hsRun(pass, 'hsWarm', this.arg4('warm dot', openEdge, 0), warmRes, WARM_GROUPS * 64);
+    this.hsRun(pass, 'hsWarm', this.arg4('warm fit', 0, 1), warmRes, 64);
+    this.hsRun(pass, 'hsWarm', this.arg4('warm scale', 0, 2), warmRes, this.N * this.N);
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
     const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     for (let c = 0; c < cycles; c++) this.hsCycle(pass, 0);
-    this.hsRun(pass, 'hsGradient', `hsGradient:${this.vel.read.label}:${this.squeeze.read.label}:${wJump.label}`, this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
+    this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
   }
@@ -1576,7 +1585,7 @@ export class FluidPasses extends FluidFields {
     const v = this.argScratch;
     v[0] = top.n; v[1] = this.mg.length - t; v[2] = MG_SWEEPS; v[3] = MG_COARSE_SWEEPS; v[4] = faces; v[5] = 0; v[6] = 0; v[7] = 0;
     const args = this.argWrite(faces ? 'thin tail faces' : 'thin tail cycle');
-    this.hsRun(pass, 'hsTail', faces ? 'hsTail:faces' : 'hsTail:cycle', args, [top.p, top.b, this.hsMobC[t], this.hsFaceC[t]], 1);
+    this.hsRun(pass, 'hsTail', args, [top.p, top.b, this.hsMobC[t], this.hsFaceC[t]], 1);
   }
 
   /**
@@ -1622,12 +1631,12 @@ export class FluidPasses extends FluidFields {
     for (let k = 0; k < sweeps; k++) {
       for (let parity = 0; parity < 2; parity++) {
         if (level === 0) {
-          this.hsRun(pass, 'hsSmooth', this.nameOf('hsSmooth0 jump ', this.jumpKey(), ':', parity), this.arg4(this.nameOf('thin pressure ', parity), 0, parity, openEdge), res, this.N * (this.N / 2));
+          this.hsRun(pass, 'hsSmooth', this.arg4(this.nameOf('thin pressure ', parity), 0, parity, openEdge), res, this.N * (this.N / 2));
         } else {
           const lv = this.mg[level - 1];
           // A coarse level's first red half reads its black neighbours as the zero guess (H2c-3, wgsl/thinGap.ts hsSmooth).
           const z = first && k === 0 && parity === 0 ? 1 : 0;
-          this.hsRun(pass, 'hsSmooth', this.nameOf(z ? 'hsSmooth0:' : 'hsSmooth:', level, ':', parity), this.arg4(this.nameOf(z ? 'mg smooth0 ' : 'mg smooth ', level, ' ', parity), lv.n, parity, z), res, lv.n * Math.ceil(lv.n / 2));
+          this.hsRun(pass, 'hsSmooth', this.arg4(this.nameOf(z ? 'mg smooth0 ' : 'mg smooth ', level, ' ', parity), lv.n, parity, z), res, lv.n * Math.ceil(lv.n / 2));
         }
       }
     }
@@ -1642,9 +1651,9 @@ export class FluidPasses extends FluidFields {
     const below = this.mg[l];
     const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', this.nameOf('hsRestrict0 jump ', this.jumpKey()), this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
+      this.hsRun(pass, 'hsRestrict0', this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
     } else {
-      this.hsRun(pass, 'hsRestrict', this.nameOf('hsRestrict:', l), this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
+      this.hsRun(pass, 'hsRestrict', this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
     }
     if (tail) {
       this.hsTail(pass, 0);
@@ -1653,10 +1662,10 @@ export class FluidPasses extends FluidFields {
       this.hsCycle(pass, l + 1);
     }
     if (l === 0) {
-      this.hsRun(pass, 'hsProlong', 'hsProlong0', this.arg4('none', 0), at.prolong, this.N * this.N);
+      this.hsRun(pass, 'hsProlong', this.arg4('none', 0), at.prolong, this.N * this.N);
     } else {
       const here = this.mg[l - 1];
-      this.hsRun(pass, 'hsProlong', this.nameOf('hsProlong:', l), this.arg4(this.nameOf('mg level ', l), here.n), at.prolong, here.n * here.n);
+      this.hsRun(pass, 'hsProlong', this.arg4(this.nameOf('mg level ', l), here.n), at.prolong, here.n * here.n);
     }
     this.hsSmoothLevel(pass, l, MG_SWEEPS);
   }

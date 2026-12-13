@@ -82,7 +82,8 @@ try {
       const made = {};
       const count = (k) => { made[k] = (made[k] ?? 0) + 1; };
       const hsRun = s.hsRun.bind(s);
-      s.hsRun = (pass, name, key, ...rest) => { count(/^hs(Smooth|Restrict|Prolong|Coarsen)$/.test(name) ? `${name}@${key}` : name); return hsRun(pass, name, key, ...rest); };
+      // By its args' label, which names the level (`mg smooth 3 1`, `mg level 3`, `thin coarsen 3`): hsRun has no key string since PLAN 46v.
+      s.hsRun = (pass, name, args, ...rest) => { count(/^hs(Smooth|Restrict|Prolong|Coarsen)$/.test(name) ? `${name}@${args.label}` : name); return hsRun(pass, name, args, ...rest); };
       const dispatchBuf = s.dispatchBuf.bind(s);
       s.dispatchBuf = (pass, name, key, ...rest) => { count(`${name}@${key}`); return dispatchBuf(pass, name, key, ...rest); };
       const write = s.argWrite.bind(s);
@@ -142,8 +143,8 @@ try {
     // hsCycle's level l is mg[l - 1]: the tail's own sweeps, restrictions and prolongations are those keyed from tailLevel + 1 down.
     const firstTail = r.tailLevel + 1;
     const onTail = (made) => Object.entries(made).reduce((a, [k, v]) => {
-      const m = /^(hsSmooth|hsRestrict|hsProlong|hsCoarsen|mgZero)@\w+:(\d+)/.exec(k);
-      return a + (m && Number(m[2]) >= firstTail ? v : 0);
+      const m = /^(?:(?:hsSmooth|hsRestrict|hsProlong|hsCoarsen)@args (?:mg smooth0? |mg level |thin coarsen )|mgZero@\w+:)(\d+)/.exec(k);
+      return a + (m && Number(m[1]) >= firstTail ? v : 0);
     }, 0);
     const steps = STEPS;
     const oneTail = sum(r.one, /^hsTail$/) / steps, levelTail = sum(r.level, /^hsTail$/) / steps;
