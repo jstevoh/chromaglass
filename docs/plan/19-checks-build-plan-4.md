@@ -590,3 +590,17 @@ What keeps it there is 19ap-1.
   plan-only PR went red on `Check changes named` for quoting them. Fix: match the whole span
   against the command's printed templates (a literal with its `${…}` holes as numbers) before
   the verdict rule, with a self-test line for each. Until then, quote a check's `ok` line. (S)
+- ~~**19ak-53.**~~ shipped (plan run 12-12 10:17 PM; briefed as 19ak-52, renumbered: the Measured
+  guard's PR #1526 holds that id). **Physical looks drew black after #1533** (52-4d). lab2's
+  `npm run lampzero` went red on 1087773 and efd0c24 (green at 02a202c): "black: cyberpunk,
+  crowd-plate, milk-marble, soapy-mess", in both labs, so not a lamp line but the plate. #1533
+  clears the caustic header at the tail of the surface buffer (`encoder.clearBuffer`) on a
+  Physical frame that traces no light, but `PlateSurface` made that buffer STORAGE | COPY_SRC
+  only; the clear is a validation error and WebGPU throws away the whole frame's command buffer,
+  so every Physical frame with no trace (Focus on the liquid, a camera up, or the trace's pipelines
+  still building) drew nothing. The lab
+  printed it plainly: "usage doesn't include BufferUsage::CopyDst ... ClearBuffer([Buffer "plate
+  surface"], 524304, 16)". Fix: the buffer is made with COPY_DST (src/gpu/surface.ts). Lab
+  (scratch probe, the four looks at Lamp Ground 0 on lampzero's pools plate, mean level of 765):
+  0.00, 0.00, 0.00, 0.00 before; 319, 199, 196, 252 after (Classic 194 and Lava Lamp 427 the same
+  on both). Not the engine moves or the oil carries in the window.

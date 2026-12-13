@@ -683,3 +683,26 @@ more gates: a check that can no longer fail is worse than none, because it reads
   `PLAN.md` make every other open PR conflict there on the next merge; how to take those
   edits out of the one shared file is not yet chosen, and whatever is chosen is measured
   as the conflicts one merge leaves on the open PRs, before and after.
+- **50r** *Antigravity gets only what it can build, and builds past a check it would move*
+  (rule, the plan feed outside this repo, Claude; open). On 2026-12-12 four feed briefs came
+  back as notes with no code (#1538 52-7, #1542 55-33, #1552 53-20, #1553 53-23, all landed as
+  plan notes 2026-12-13, and two more the same night, 52-13f and 52-8). Their reasons, read
+  from the notes: §53's table rows keep their Mac hours and size in columns the feed never
+  read (53-20 needs an Air hour, 53-23 three and is size L); `AGENTS.md` lets Antigravity build
+  physics only from a brief whose check exists, and 53-20 named none; 55-33's pass mark moves
+  what `npm run desklayout` and `npm run phone` pin (the default tab, the phone's sliders),
+  and Antigravity read "never change a check" as "stop"; and a check waiting forty minutes
+  behind the Mac's deploy queue was written up as a blocker. Changed 2026-12-13 on the Air
+  (`~/cg-scratch/feeder/feedwrite.mjs` rule 6, its tests 10 of 10, and the feed's
+  `COMMON.txt`): the feed skips a §53 row with Air hours above 0 (Mac) or sized L or P (a
+  project to cut first), a physics item naming no `npm run` check that `package.json` has, an
+  item that would move a check ("bars are red", "a line for", "check owed"), an item tagged
+  for Claude anywhere in its tag, the Mac app's own UI, and AG's other note wordings ("no
+  code changed", "check ownership"); `COMMON.txt` says a check the item moves on purpose is
+  built past and named under `Left:` as "check move owed", a blockers note is six lines of
+  reasons at most, and a deploy wait past 15 minutes is pushed past, not written up. On
+  main's plan that night the feed's open picks fell from 20 to 1 (14ab-11). **Open:** the
+  feed is nearly empty for Antigravity because most launch items name no check yet; the
+  physics items skipped for want of one (37x-12b, 38w-12, 47z-3, 52-2c, 52-4a, 52-9, 52-10,
+  52-13j, 52-13l-2, 52-13n, 53-3c) become Antigravity's once a Claude thread writes each a
+  check that is red on main, which is the plan run's job now, not the feed's.
