@@ -651,9 +651,17 @@ What keeps it there is 19ap-1.
   `minutes` in checks.json and `npm run checks` fails a part of two or more whose minutes add
   past 18 (`PART_ROOM`), on the PR that fills it. The bound stays 25. The Mac's `renders`,
   last in `open` and cut there on every deploy since 12-13, moved to `fifth`.
-  **a-2 open:** the minutes of smear (12), backfoam (15), garden's parts and satellites'
-  are estimates until main runs them (they never finished there); read them off the first
-  deploy after this ships and set them. **a-3 open:** alone near the bound, satellites'
+  ~~**a-2**~~ **shipped with 19ak-59** (2026-12-14): the minutes read off deploy 49263054522
+  (main 18d4110, the first finished run after #1579). That run's other lab checks took 0.80 of
+  their slowest-runner minutes (median of 56), so a check measured there for the first time is
+  set to its time over 0.80: smear 19.5 → 24, backfoam 10.4 → 13, garden grow 4.3 → 5.4, fail
+  8.3 → 10.4, pour 4.8 → 6, satellites rest 2.5 → 3.1; ten more ran past their minutes and
+  were raised to the time (foamlight cords 19.1, bubbleoptics 10.6, mixpace 5.5, substeps 3.8,
+  tiers 2.4, thinlens 1.4, domesurface 1.0) or to the bound where they were cut at it (airedge,
+  satellites population 25). Smear has lab33 to itself (timeout 20 → 24), foamlight cords
+  timeout 20 → 24, hdrscreen beside bubbleoptics in lab30, and a 37th part, lab37, holds
+  soapheap (19ak-59) and darkfield. 37 parts, fullest 18. The logo reveal's 14 is a reading
+  from the cloud, to replace with main's next finished run. **a-3 open:** alone near the bound, satellites'
   population (about 21.5 on the slow runner), oilpace 22.4, airedge 21 and glow 20.8; a cheaper
   run of each is a bar change, the owner's. faraday's `break` is still 19ak-40b.
   **b open, one-run lines to read on the next finished run:** `garden` 4 "the walls hold" is
@@ -666,6 +674,41 @@ What keeps it there is 19ap-1.
   takes 10.5 minutes on the owner's Mac and is red, which took open from 15.6 minutes
   (12-09) past its 25; with renders moved, open runs about 23.6, past the Mac's 18-minute room.
   A sixth Mac shard or a cheaper neonmix; the Mac lanes are the owner's (mac-lanes.json).
+- **19ak-59. Main's reds after the lab repack** (plan run 12-14 5:17 AM, main 18d4110, deploy
+  49263054522, the first finished run after #1579's 36 parts). FAIL lines diffed against
+  f47ad83's run 49230273490 by text: one line is new, the album's (b below); every other lab red
+  was there too, in the part it had then, and dated from older deploys' logs. **Shipped:**
+  - `bubbleround` "in oil, no grid in the relief by a bubble" (lab29): the ring 9.6 levels round
+    a circle past a round picture's, bar 8. Green on ac66a8b's deploy (12-12 00:42 UTC, 5.4), red
+    from 5a4f9ae's on; in the cloud e990a3c (38h-18b, #1472) reads 9.6 and its parent 5.4. 38h-18b
+    gave the meniscus the oil's index, so total internal reflection starts at s 0.68 rather than
+    water's 0.75, and that cliff, most of the ring's light in a step, now lies inside the ring the
+    line reads (0.85 to 0.97 R); the shader's four samples a quarter pixel apart across the
+    radius caught it at a different place on each pixel round the circle. Not the oil read
+    itself: the bubble sits wholly in oil, and reading the share off the body round it instead
+    of the pixel's own line left 9.6. Eight samples an eighth apart draw 5.7, every line green
+    (`wgsl/plate/bubblesDrops.ts`); only pixels on a bubble's band pay for them.
+  - `logoreveal` "a MIDI pad's Reveal Logo does nothing": not so. #1462 (31f-2, 12-11) put
+    `askMixAction` before `askMoment` in App's action switch default, and the check read the
+    old line word for word; it now reads that the default still reaches `askMoment`. Its lab half
+    was not hung: 8.2 and 8.9 minutes green on 12-11, then its 10-minute timeout on every
+    finished deploy from 12-13; in the cloud every lab line is green in about 19 minutes beside
+    two other lab checks. Timeout 16, lab31 to itself, minutes 14 (to re-read, 19ak-57 a-2).
+  - `soapheap` (lab30): 5.9 and 7.2 minutes green on main's runners, its 8-minute timeout on
+    the other four of six deploys from 12-13 (19ak-51i's slow runner was the same thing).
+    Timeout 12, minutes 10, lab37.
+  - Old, with items already: `backfoam` E and F (lab34) red the same since 12-07 (19ak-42d);
+    `garden` 4 (19ak-40g, 19ak-57b); `nolight` 13 (19ak-51h); fifth's grating and rimhold, plate,
+    show and tools as on f47ad83. lab3 (airedge), lab18 (faraday break) and lab25 (satellites
+    population) cut at 25 alone: 19ak-57 a-3, 19ak-40b.
+
+  **b open, the album's Go line on the MacBook Pro** (`npm run albumplate -- --owed=carry`,
+  fifth): "a look taken with Go keeps the plate", pattern correlation 0.590 against 0.6 on
+  owner-mac-b, read 579 ms after the Go. Not a change in the app: the same line read 0.614 to
+  0.756 on the previous seven deploys (0.661 on the Air the run before), a reading that sits
+  at its bar; it reads at a wall-clock time, so how far the plate has moved by then depends
+  on the machine's steps in those milliseconds. Read it at a step count instead of milliseconds, or the bar is the
+  owner's. **c open:** the lone parts at the bound are 19ak-57 a-3.
 - **19ak-58.** (2026-12-14, found by 47p-7c-2w-d-3h) `npm run pinch`'s last line, "the dish makes
   and loses no oil (its total within 0.1%)", fails on main on the cloud (Dawn, 5376616): 17940.2 →
   17868.1 cells' worth, −0.40%, with the other five lines green, and every variant 2w-d-3h tried

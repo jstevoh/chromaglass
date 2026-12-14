@@ -220,11 +220,20 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           bulb off the lens, and on the dye-as-light ground the meniscus
           shines in the liquid's colour where it traps the light.
         - **Its own pixels.** The trace is analytic in the distance from the
-          rim, so it is averaged over four points across the pixel along the
+          rim, so it is averaged over eight points across the pixel along the
           bubble's radius (the profile changes only that way): the rim's
           edge, the bright ring and the band's inner edge come out at their
           true width and place, a fraction of a pixel included, at any zoom.
-          A point past the rim takes the plate there.
+          A point past the rim takes the plate there. Eight, not four, since
+          the meniscus took the oil's index (38h-18b): at n 1.47 total
+          internal reflection starts at s 0.68 rather than water's 0.75, and
+          that cliff, a step of most of the ring's light, lies inside the
+          ring itself; four points a quarter pixel apart caught it at a
+          different place on each pixel round the circle, and the ring of a
+          bubble in oil varied 9.6 levels round a circle past a round
+          picture's (npm run bubbleround, bar 8) where its parent drew 5.4.
+          Eight points an eighth apart draw 5.7 (PLAN 19ak-59). Only pixels
+          on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
           moving bubble and its glow. A pocket holds no dye and the wetting
@@ -247,8 +256,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         bubbleOil = viewAt(liqAt).oil;
-        for (var k = 0; k < 4; k++) {
-          let rk = max(rB + (f32(k) - 1.5) * 0.25 * spx, 0.0);
+        for (var k = 0; k < 8; k++) {
+          let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
@@ -256,7 +265,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
             cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
           }
         }
-        cp *= 0.25;
+        cp *= 0.125;
       }
       let fm = camFilm(filmC, filmP, irid, F);
 

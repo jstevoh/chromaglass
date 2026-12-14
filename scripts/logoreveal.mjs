@@ -96,7 +96,10 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   if (!/hasMark=\{p\.mixer\.hasMark\}/.test(src('src/components/phone/PhoneStage.tsx'))) bad.push('the phone\'s Reveal logo does not know whether a logo is loaded');
   if (!/onReveal=\{\(\) => action\('logo-reveal'\)\}/.test(src('src/components/RemoteControl.tsx'))) bad.push('the remote\'s Reveal logo does not send its action');
   if (!/case 'logo-reveal':\s+askLogoReveal\(\)/.test(src('src/app/useRemote.ts'))) bad.push('the display does not take the remote\'s action');
-  if (!/default: if \(!askMoment\(a\)\)/.test(src('src/App.tsx')) || !/'logo-reveal': \(\) => askLogoReveal\(\)/.test(src('src/lib/moments.ts'))) bad.push('a MIDI pad\'s Reveal Logo does nothing');
+  // A pad's action falls through the switch to its default, which since #1462 (31f-2) asks the
+  // mixer's actions first and then the moments (`!askMixAction(…) && !askMoment(a)`): read that
+  // the default still reaches askMoment, whatever it asks before it (PLAN 19ak-59).
+  if (!/default: if \([^\n]*!askMoment\(a\)\)/.test(src('src/App.tsx')) || !/'logo-reveal': \(\) => askLogoReveal\(\)/.test(src('src/lib/moments.ts'))) bad.push('a MIDI pad\'s Reveal Logo does nothing');
   if (!/case 'logo': askLogoReveal\(a\.beats\)/.test(src('src/app/useSongScore.ts'))) bad.push('a song show\'s Reveal the logo does nothing');
   check('the frame, the desk, the phone, the remote, a pad and a song show all reach the reveal', bad.length === 0, bad.join('; ') || 'all wired');
 }
