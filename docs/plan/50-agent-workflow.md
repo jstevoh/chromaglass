@@ -77,33 +77,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     reached through arrows. Component 149,988 → 143,357 bytes. Booted on software WebGPU
     against main: one test throw logged and the loop carried on, frames and projector asks
     kept counting on both. Next: 50c-7d-11.
-  - **50c-7d-11. The run's clock from its host (shipped 2026-12-12, #1527).** `run.ts` still asks the window's (or a
-    worker's) `requestAnimationFrame` for the next frame. The Mac's Dawn helper has none: its
-    frames come from the display link the native app owns (13-native-6b). Take the scheduler
-    (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
-    passes its own; the gate's stamps already take the refresh time a host hands in. Not a
-    move: a change of who owns the clock, so its own PR with the wall and cadence runs. (S)
-    Shipped 2026-12-12. `RunRefs.scheduler` (`FrameScheduler`: `ask(frame)` returns an id,
-    `frame(ts)` called once at the host's next refresh with the time it began on the engine's
-    `performance.now()` clock; `cancel(id)` a no-op for an id answered or 0), defaulting to
-    `animationFrames`, the global `requestAnimationFrame` looked up when asked, so the engine
-    loads in a host with none. The seven calls in `run.ts` name the scheduler; the component
-    passes nothing and the page runs as before. Why the scheduler and not a `tick()` the host
-    pushes: the loop asks for its own next frame from three places (the frame's `rearm`, a
-    turned-down offer, a thrown frame's re-arm) and cancels from two, and the guard's re-arm
-    is what keeps a show going through a bad frame; handed the ask and the cancel, the loop is
-    the same code on every host. New check `npm run enginerun` (logic shard): the run in plain
-    Node with no animation frame, driven by a scheduler of the check's own: 600 frames on 600
-    ticks at 60 Hz, never more than one waiting; 600/600 frames handed the host's stamp with
-    callbacks up to 3 ms late; 120 Hz at sixty steps draws 604 of 1,200 (each image once),
-    at 120 steps all 1,200; stop draws 0 on 60 ticks, start 60 on 60; 600 throwing frames
-    re-asked through the host, 6 heals; the projector's ask cancels the host's frame; with no
-    scheduler 120 frames on 120 animation frames. Control (the window's calls put back in
-    today's file): 0 frames in Node. Four planted faults (stop that cancels nothing, no heal,
-    the stamp taken from the callback's time, an ask that cancels nothing) each turn a line
-    red. The app booted on software WebGPU: a test throw logged and the loop carried on,
-    projector asks drew 5 → 10. Next: 13-native-6b drives the helper's loop from its display
-    link through this.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
@@ -233,7 +206,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     asynchronous: every caller of `kicks()`, `layerReport()`, `plateReading()` and the rest
     awaits an answer (grep `vizRef.current?.` in `src/app/`). Cut into slices on 2026-12-12
     (`src/engine/README.md`, "In a worker"), each its own PR:
-    - **50d-5b. The props become the engine's messages.** **Shipped** (2026-12-12): the
+    - **50d-5b. The props become the engine's messages.** **Shipped** (2026-12-12, #1525): the
       boxes the frame read the component's props from (the settings and their ride, the
       desk's layer, liquid, tool and amount, running and driven, the room's output, the sound
       bindings, the Seed/Clear/Drain counters) are made by the engine (`src/engine/inbox.ts`
@@ -259,7 +232,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
         `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
         host (50d-5c).
-    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12): the
+    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12, #1532): the
       plate component's one long effect (the GPU state and fault doors, every stage's make, the
       render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
       verbatim to `src/engine/mount.ts` `mountEngine(canvas, state, inbox, lends, host)`, which
@@ -281,7 +254,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50d-5c-2** *(S, with 5e)*: the render API (`renderApiRef`, begin/step/end of a song
         render) is still written into a box the handle reads; in a worker its calls are `render`
         messages and its answers come back by id.
-    - **50d-5d. The component's helpers move beside the stages.** **Shipped** (2026-12-13): the
+    - **50d-5d. The component's helpers move beside the stages.** **Shipped** (2026-12-13, #1536): the
       closures the plate component made on every render and lent to the mount one by one (the
       palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and
       the lay options; the gestures, the flood, the turntable hand, the Ferrofluid bottle's
@@ -303,7 +276,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       markers required in order: the engine's comments are stripped from the loop's source,
       and backplate's old end marker would have sliced to the end of the whole loop), areacords
       (reads `palette.ts`, `lay.ts`).
-      - **50d-5d-1** *(M)*: the handle's acts move beside the stages. **Shipped** (2026-12-13):
+      - **50d-5d-1** *(M)*: the handle's acts move beside the stages. **Shipped** (2026-12-13, #1540):
         `useImperativeHandle`'s 400 lines (Go, the palette and its lock, the layers' report,
         Undo's snapshot and restore, themes, the back plate, the stage) moved word for word to
         `src/engine/acts.ts` `makeActs(state, inbox, plate, page)`, made once by the component
@@ -319,7 +292,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         - **50d-5d-2** *(S)*: `audioDataRef` and `setStaged` are still lent by the page to both
           the mount and the acts. The sound handed over joins the inbox (an `ear` message,
           as `messages.ts` has it) and the stage's class becomes an event, so a worker's
-          host lends only `emit` and the film. **Shipped** (2026-12-13): `inbox.ts` owns
+          host lends only `emit` and the film. **Shipped** (2026-12-13, #1547): `inbox.ts` owns
           `audioDataRef` and `take` applies an `ear` (the engine's own `AudioData` made from the
           bands and the reading, the numbers copied; `null` bands for no ear, which `EarMsg`
           now allows as a render step's does; turned down while a render holds the plate,
@@ -347,7 +320,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - **50d-5e** *(M)*: the worker entry (`open` with a transferred `OffscreenCanvas`, `ready`,
       `shot`, the handle's questions asked by id, film and pictures as transferred bitmaps,
       the ear on its own port) behind `?engine=worker`; `npm run offthread`'s lateness taken
-      on the real app, page against worker, and the governor's rung held over a show. **Shipped as a first cut** (2026-12-13): behind `?engine=worker` (the wall's plate only,
+      on the real app, page against worker, and the governor's rung held over a show. **Shipped as a first cut** (2026-12-13, #1548): behind `?engine=worker` (the wall's plate only,
       where `transferControlToOffscreen` exists) the component hands its canvas to a module
       worker and the whole engine runs there. `src/engine/worker.ts` is the door: it imports
       nothing of the engine until the page's globals are in place (`workerGlobals.ts`: about
@@ -379,7 +352,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       where a frame takes half a minute. Left, each its own item:
       - **50d-5e-1** *(M)*: the pointer on the page sending `hands` (`HandSample`s mapped with
         the last `shot`), in place of the canvas's events replayed in the worker (`dom`).
-        **Shipped** (2026-12-13): the pointer is two halves, and the page's own plate runs both
+        **Shipped** (2026-12-13, #1566): the pointer is two halves, and the page's own plate runs both
         joined by a call, so there is one copy of every hand. `pointer.ts`
         `attachPagePointer(canvas, view, sink, boxes)` is the page's: the events, the chord
         count, the closeup's Alt-drag and two-finger camera (the page's `onAim` and
@@ -415,10 +388,50 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
           as line 11 proves its turn.
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
-        does nothing (no `<video>` in a worker).
+        does nothing (no `<video>` in a worker). **Shipped** (2026-12-14): the videos play on
+        the page as they did (the film in the component's own `pageFilm` video, the pour in the
+        desk's, kept in the page's `videoPourRef` so `__cgVideo` says what it said), and each
+        page frame, and before each frame ask, a frame a video has presented since the last one
+        sent (`totalVideoFrames`, so a 30 fps film on a 60 Hz page goes once a frame of it, one
+        bitmap being made at a time) crosses as a transferred `ImageBitmap`
+        (`components/plateWorkerPictures.ts`). The worker puts each where the frame reads its
+        picture (`engine/workerPictures.ts`): the film's frame in `filmRef.frame`, copied up once
+        by the draw while `fresh` (`frame/draw.ts`; `gpu/plateUniforms.ts` sizes the cover-fit
+        from it); the pour's in `pourFrameRef`, poured every frame as the page pours its video's
+        current frame every frame (the dye goes by the frame's time), named by its video
+        (`pourVideoFrame`'s new `source`, or every bitmap would be a new video and no motion
+        would be differenced); a still drawn and read back as the `ImageData` `injectImage`
+        takes; the mark to `loadMark`. A film's or a pour's bitmap is closed when the next takes
+        its place; the film's is copied up once into each plate, so a device rebuilt shows a
+        paused film again. `npm run engineworker` 17/17 on cloud software WebGPU: the pour (2
+        pours from 6 frames, let go), the film (frames at the video's 320×180, copied up, off),
+        a still half at alpha 13–252 (size, alpha and opaque colour to the byte, colour × alpha
+        within 0.98 of a level: the worker reads it back through a 2D canvas, premultiplied),
+        the mark 128×32 aspect 4. `npm run videolamp` 17/17 gains a line: the view holding the
+        film as a sent frame and no video draws the zoomed-out frame to the byte (0 bytes
+        differ; neither, the control, 49,142). The checks reach the handle through a new hook,
+        `window.chromaglassWall` (`lib/checkHooks.ts`).
+        - **50d-5e-2b** *(S, the owner's word)*: the film's kind and the pour's frames as engine
+          messages. Today both are on the worker host's lane (`film`, `pour`, `workerLane.ts`):
+          the set's `PictureMsg` names a film's frame, a still and a mark, and has no word for a
+          film going on or off or for the poured video's frames, which the Mac helper will need
+          as well (13-native-6b-3). Proposed: `use: 'pour'` beside `film` with a `source`, and a
+          `command` `{ op: 'film'; kind }`; adding either changes the set the owner OK'd.
       - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
         (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
-        as `render` messages; `governor()` and `render()` answer null in a worker.
+        as `render` messages; `governor()` and `render()` answer null in a worker. **Shipped**
+        (2026-12-14), the frame ask: the page's worker plate puts `__chromaglassFrame` on the
+        window as the page's own host does (`plateHost.ts`), sends the videos' new frames and
+        then the ask as the lane's `draw` with the refresh's time (the worker is on the page's
+        clock, `workerGlobals.ts`), and the worker's host hands it to the run's `askFrame`.
+        `npm run engineworker`'s line: with the engine's own animation frames held, the plate
+        drew at most the frame in flight in a span and drew on four asks a second (cloud: 1
+        held, 120 asked in 30 s against 0.8 drawn free), the control proving the method on the
+        page.
+        - **50d-5e-3b** *(S, after 50d-5c-2)*: a song render (`render()`, `render` messages and
+          the `renderBegun`/`renderFrame` answers) and `governor()` in a worker: the governor is
+          an object the desk reads live (`QualityGovernor`), so the page needs its readings
+          pushed or asked, not the object.
       - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
         point itself, as before the canvas is up. **Shipped** (2026-12-13, with 5e-1): not asked
         across at all. The page's pointer answers it at once with the same map the page's own

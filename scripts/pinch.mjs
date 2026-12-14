@@ -67,7 +67,8 @@
  *      beads (satellites left out) 4.7 widths (the law's fastest wave)
  *      within 15% over all four, the plan's bar, and within 25% on each
  *      (main: 3.8 to 9.6 widths, thread to thread).
- *   3. The dish makes and loses no oil, within 0.1%.
+ *   3. The dish makes and loses no oil, within 0.1%: its volume, Σ c·h
+ *      and the trough's beads (PLAN 47p-7c-2w-d-3e-c).
  *   And any GPU validation error fails the run.
  *
  * About four minutes on software WebGPU (PW_WEBGPU=1); no canvas.
@@ -100,6 +101,7 @@ const sigmaCells = THREAD_PULL * OIL_CELLS; // the slowed σ, cells³ a step
 const widthsPerBead = Math.PI / xBest; // 2π r / x over 2r
 
 const N = 512;
+const REST = 0.03; // DISH_REST_GAP (src/lib/turntable.ts): the gap the squeeze's numbers are in, as oilkept reads it
 const MODES = [0.25, 0.4, 0.55, 0.7, 0.85, 1.0, 1.2, 1.5]; // k × (laid half-width, 2 cells)
 const W_MODE = 4, EPS = 0.05, W_NOISE = 3.5, NOISY = 4;
 const { page, close } = await openLab();
@@ -107,7 +109,7 @@ const gpuErrors = [];
 page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text())) gpuErrors.push(q.text().slice(0, 200)); });
 let r;
 try {
-  r = await page.evaluate(async ({ N, MODES, W_MODE, EPS, W_NOISE, NOISY }) => {
+  r = await page.evaluate(async ({ N, MODES, W_MODE, EPS, W_NOISE, NOISY, REST }) => {
     const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, oilTension: 0.9, oilBodies: 0, diff: 0 };
     await lab.create(N, N);
     const count = MODES.length + NOISY;
@@ -136,8 +138,29 @@ try {
     });
     const read = async () => {
       const mx = await lab.chemistry('mix'), n = mx.n, d = mx.data;
-      let total = 0;
-      for (let q = 0; q < n * n; q++) total += d[q * 4];
+      /*
+        The oil's volume, Σ c·h over the rest gap and the oil standing in the
+        trough's beads past the rim, as \`npm run oilkept\` and classichand
+        read it. Since PLAN 47p-7c-2w-d-3e a trough cell's share is its oil
+        over the gap and its bead, and the bead's oil is kept apart from the
+        share, so Σ c alone (what this read before) is no longer the oil
+        wherever a thread's end reaches past the rim: this dish's corner
+        threads do (0.12 of the way in is 0.54 of a radius out from the
+        middle), and in two seconds of their pull the trough's beads hold
+        72.2 cells' worth of oil that Σ c never saw: main read Σ c 17940.2
+        → 17868.1 (-0.40%, red since 3e), the volume 17940.2 → 17940.2.
+        Σ c, the oil's area, is printed beside it.
+      */
+      const sq = await lab.squeeze(), beads = await lab.mixBead();
+      if (!sq) throw new Error('pinch: no squeeze to read the oil\'s volume by');
+      const hAt = (i, j) => sq.gap[Math.min(sq.n - 1, Math.floor((i + 0.5) * sq.n / n)) + Math.min(sq.n - 1, Math.floor((j + 0.5) * sq.n / n)) * sq.n] / REST;
+      let total = 0, area = 0, beadOil = 0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const c = d[(i + j * n) * 4];
+        area += c; total += c * hAt(i, j);
+      }
+      if (beads) for (const v of beads.oil) beadOil += v;
+      total += beadOil;
       const threads = ys.map((yj, j) => {
         const yc = Math.round(yj * n), band = 15;
         // The wave: the width (oil summed across the band) along the middle 0.3 to 0.7, fitted to 1, cos kx, sin kx.
@@ -190,7 +213,7 @@ try {
         }
         return { amp, mean, bodies, blobs, width: sum / cols };
       });
-      return { total, threads };
+      return { total, area, beadOil, beadsRead: !!beads, threads };
     };
     const gapCells = () => lab.coverMetres() / 0.2 * N;
     // The waves' rate from step 5 to 25, past the laid edge's first settling.
@@ -202,7 +225,7 @@ try {
     await lab.step(95, T);
     const r120 = await read();
     return { gap: gapCells(), r0, r5, r20, r120, length: 0.76 * N };
-  }, { N, MODES, W_MODE, EPS, W_NOISE, NOISY });
+  }, { N, MODES, W_MODE, EPS, W_NOISE, NOISY, REST });
 } finally {
   await close();
 }
@@ -259,9 +282,11 @@ const per = each.map((e) => median(e.gaps));
 check(`four threads ${W_NOISE} cells wide break into beads ${widthsPerBead.toFixed(1)} widths apart, the median gap of all within 15% and of each thread within 25% (main: 3.8 to 9.6 thread by thread)`,
   each.every((e) => e.beads >= 6) && Math.abs(pooled / widthsPerBead - 1) < 0.15 && per.every((e) => Math.abs(e / widthsPerBead - 1) < 0.25),
   `${each.map((e) => e.beads).join(', ')} beads; ${pooled.toFixed(2)} widths a bead in all (${(100 * (pooled / widthsPerBead - 1)).toFixed(0)}%), ${per.map((e) => e.toFixed(2)).join(', ')} thread by thread`);
-// 3. The oil.
+// 3. The oil. The beads' buffer is made by the first step, so the last read must have it (a missing one would hide the oil in them).
+if (!r.r120.beadsRead) throw new Error('pinch: the trough\'s beads could not be read after 120 steps');
 const drift = Math.abs(r.r120.total / r.r0.total - 1);
-check('the dish makes and loses no oil (its total within 0.1%)', drift < 0.001, `${r.r0.total.toFixed(1)} → ${r.r120.total.toFixed(1)} cells' worth`);
+check('the dish makes and loses no oil (its volume, beads and all, within 0.1%)', drift < 0.001,
+  `${r.r0.total.toFixed(1)} → ${r.r120.total.toFixed(1)} cells' worth (${r.r120.beadOil.toFixed(1)} of it in the trough's beads; the area, Σ c, ${r.r0.area.toFixed(1)} → ${r.r120.area.toFixed(1)})`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

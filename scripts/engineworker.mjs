@@ -51,8 +51,34 @@
  *      reports (the `shot` carried it across); the control holds the same
  *      relation on the page, which is what says the line's formula is the
  *      pointer's;
- *  12. no page error and no fault from the worker;
- *  13. under the page load `npm run offthread` uses (a 14.3 ms task ten times
+ *  12. a poured video reaches the worker's pour: a video on the page (a
+ *      canvas's stream, a moving bar on a changing colour) handed to the
+ *      wall's `pourVideo` as the desks hand theirs, and the plate's frames
+ *      that poured it (`pourReads`, read in the engine's own global) rise by
+ *      two or more; `stopPourVideo` lets go of it. On the page the plate reads
+ *      the video itself; in the worker the page sends its frames as bitmaps
+ *      (PLAN 50d-5e-2), so the line also asks that frames arrived;
+ *  13. the film reaches the worker's projector: the fixture loop played by
+ *      the wall's `loadFilmUrl`, its frames arrive at the video's own size and
+ *      the draw copies them up (a frame not fresh when the next came), and
+ *      `clearFilm` turns the film off there too. The control: the page's
+ *      plate holds the film as a `file` and lets it go;
+ *  14. a poured still (`injectImage`, half of it opaque, half at alpha 13
+ *      to 252) arrives as the engine is handed it: the same size, the alpha
+ *      and the opaque colour to the byte, and under alpha the colour times
+ *      the alpha within a level (the worker draws the bitmap into a 2D canvas
+ *      and reads it back; a canvas keeps colour premultiplied);
+ *  15. the mark (`loadMark`, a 128×32 canvas) arrives at that size, with the
+ *      aspect the page gave (4);
+ *  16. with the engine's own animation frames held (its global's
+ *      `requestAnimationFrame` answering nothing), the plate draws at most
+ *      the frame already asked for in a span, then draws on the projector's
+ *      frame ask, the page's `window.__chromaglassFrame`, called four times a
+ *      second for the same span, two frames or more and more than it drew
+ *      free (PLAN 50d-5e-3; the page's own plate offers the same ask, which
+ *      the control's half proves the method on);
+ *  17. no page error and no fault from the worker;
+ *  18. under the page load `npm run offthread` uses (a 14.3 ms task ten times
  *      a second), the worker's frames start at most a quarter as late at the
  *      95th percentile as the page's own. Judged only where the control draws
  *      twenty frames a second or more: software WebGPU (a cloud session, with
@@ -66,6 +92,7 @@
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { launchChromium, port, untilServing } from './chromium.mjs';
 
 const PORT = port(4397);
@@ -110,6 +137,51 @@ const TOUCH = ({ type, x, y }) => {
 };
 const LOAD = (ms) => { globalThis.__load = setInterval(() => { const t = performance.now(); while (performance.now() - t < ms) { /* the desk's render */ } }, 100); };
 const UNLOAD = () => clearInterval(globalThis.__load);
+
+/** A video of its own on the page, a canvas's stream (a bar crossing a colour that turns), handed to the wall's pour. */
+const POUR = () => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  let t = 0;
+  window.__pourTick = setInterval(() => {
+    t++;
+    g.fillStyle = `hsl(${(t * 10) % 360} 80% 55%)`; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#fff'; g.fillRect((t * 4) % 64, 20, 12, 24);
+  }, 33);
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true;
+  v.srcObject = c.captureStream(30);
+  window.chromaglassWall?.()?.pourVideo(v);
+  return !!window.chromaglassWall?.();
+};
+/** The film: the fixture loop's bytes as a blob, played by the wall's own film. */
+const FILM = async (b64) => {
+  const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
+  await window.chromaglassWall?.()?.loadFilmUrl(url);
+};
+/** A still poured as dye: 48×24, every byte a known value, the top half opaque and the bottom half at alpha 13 to 252; its bytes returned. */
+const IMAGE = () => {
+  const w = 48, h = 24, d = new ImageData(w, h);
+  for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? (i < d.data.length / 2 ? 255 : 13 + ((i * 7) % 240)) : (i * 37) % 256;
+  window.chromaglassWall?.()?.injectImage(d);
+  return { width: w, height: h, bytes: [...d.data] };
+};
+/** The mark: a 128×32 ramp, as `markTest` draws it. */
+const MARK = () => {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 32;
+  const g = c.getContext('2d');
+  const ramp = g.createLinearGradient(0, 0, 128, 0);
+  ramp.addColorStop(0, '#fff'); ramp.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = ramp; g.fillRect(0, 0, 128, 32);
+  window.chromaglassWall?.()?.loadMark(c, 128, 32);
+};
+/** The engine's own animation frames held: its global's `requestAnimationFrame` answers nothing until let go. */
+const HOLD = () => { globalThis.__heldRaf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = () => 0; };
+const UNHOLD = () => { if (globalThis.__heldRaf) globalThis.requestAnimationFrame = globalThis.__heldRaf; };
+const FIXTURE = readFileSync(new URL('./fixtures/video/loop-16x9.webm', import.meta.url)).toString('base64');
 
 async function phase(browser, worker) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -200,6 +272,58 @@ async function phase(browser, worker) {
     out.late = await where().evaluate(LATENESS, SECONDS);
     await page.evaluate(UNLOAD);
   }
+  /*
+    The pictures and the frame ask come last: holding the animation frames
+    stops every other loop in that global that asks for one (the worker's
+    shot, the page's own), which would change what the lateness above times.
+  */
+  // ── The pictures (PLAN 50d-5e-2), through the wall's handle as the app's hooks call it ──
+  // What the engine's global says of its pour and its film (`__cgVideo`): the page's holds elements, sent here as their names.
+  const video = () => report(() => {
+    const v = globalThis.__cgVideo?.();
+    return v ? { ...v, pour: v.pour == null ? null : typeof v.pour === 'string' ? v.pour : 'video', film: null } : null;
+  });
+  const reads0 = (await video())?.pourReads ?? 0;
+  out.hook = await page.evaluate(POUR);
+  out.poured = await until(async () => { const v = await video(); return v && v.pour && v.pourReads >= reads0 + 2 && (!worker || v.got.pour >= 2) ? v : null; }, 180_000, 1000);
+  await page.evaluate(() => { window.chromaglassWall?.()?.stopPourVideo(); clearInterval(window.__pourTick); });
+  out.unpoured = await until(async () => { const v = await video(); return v && v.pour === null ? v : null; }, 30_000, 500);
+
+  await page.evaluate(FILM, FIXTURE);
+  out.filmSize = await page.evaluate(() => { const v = window.chromaglassWall?.()?.filmVideoEl(); return v && v.videoWidth ? [v.videoWidth, v.videoHeight] : null; });
+  out.film = await until(async () => { const v = await video(); return v && v.filmKind === 'file' && (!worker || (v.got.film >= 2 && v.filmCopied >= 1)) ? v : null; }, 180_000, 1000);
+  await page.evaluate(() => window.chromaglassWall?.()?.clearFilm());
+  out.filmOff = await until(async () => { const v = await video(); return v && v.filmKind === 'none' ? v : null; }, 30_000, 500);
+
+  out.image = await page.evaluate(IMAGE);
+  await page.evaluate(MARK);
+  if (worker) {
+    out.seenImage = await until(() => report(() => globalThis.__cgVideo?.()?.image ?? null), 30_000, 500);
+    out.seenMark = await until(() => report(() => globalThis.__cgVideo?.()?.mark ?? null), 30_000, 500);
+  }
+
+  /*
+    The frame ask (PLAN 50d-5e-3). The engine's own frames held, then a span
+    with no ask and a span with four a second, each long enough for four of
+    the frames it drew a second before where that is under half a minute (a
+    Mac draws sixty a second; software WebGPU's animation frames come once in
+    fifty seconds or so, its asked ones four a second). First the frame in
+    flight let finish, as far as five quiet seconds can say.
+  */
+  const span = Math.min(30_000, Math.max(3000, out.fps > 0 ? 4000 / out.fps : 30_000));
+  await where().evaluate(HOLD);
+  await until(async () => { const a = await frames(); await page.waitForTimeout(Math.min(span, 5000)); return a === await frames() || null; }, span * 2, 0);
+  const h0 = await frames();
+  await page.waitForTimeout(span);
+  const h1 = await frames();
+  await page.evaluate(() => { window.__asking = setInterval(() => window.__chromaglassFrame?.(), 250); return typeof window.__chromaglassFrame; });
+  await page.waitForTimeout(span);
+  const h2 = await frames();
+  await page.evaluate(() => clearInterval(window.__asking));
+  await where().evaluate(UNHOLD);
+  await page.evaluate(() => window.__chromaglassFrame?.());
+  out.asked = { held: h1 - h0, asked: h2 - h1, span, free: out.fps * span / 1000 };
+
   return out;
 }
 
@@ -253,6 +377,50 @@ try {
       wallNear && wallMapped, `page ${c.wall ? `${c.wall.x.toFixed(4)},${c.wall.y.toFixed(4)}` : 'none'}; worker ${w.wall ? `${w.wall.x.toFixed(4)},${w.wall.y.toFixed(4)}` : 'none'}`);
     line('the page maps a hand with the worker\'s turn (its shot)',
       !!c.turned && !!w.turned, `control ${c.turned ? `a ${c.turned.a.toFixed(3)}, off ${c.turned.err.toExponential(1)}` : 'no match'}; worker ${w.turned ? `a ${w.turned.a.toFixed(3)}, off ${w.turned.err.toExponential(1)}` : 'no match'}`);
+
+    const vid = (v) => (v ? `${v.pourReads} pours${v.got ? `, ${v.got.pour} frames sent` : ''}` : 'none');
+    line('a poured video reaches the worker\'s pour and lets go when stopped (the control: the page\'s)',
+      !!w.hook && !!w.poured && !!w.unpoured && !!c.poured && !!c.unpoured, `page ${vid(c.poured)}, let go ${!!c.unpoured}; worker ${vid(w.poured)}, let go ${!!w.unpoured}`);
+    const sized = !!w.film && !!w.filmSize && w.film.filmSize?.[0] === w.filmSize[0] && w.film.filmSize?.[1] === w.filmSize[1];
+    line('the film\'s frames reach the worker at the video\'s size, are copied up, and go off with the film (the control: the page\'s)',
+      sized && !!w.filmOff && !!c.film && !!c.filmOff,
+      `page ${c.film ? c.film.filmKind : 'no film'} then ${c.filmOff ? 'none' : 'still on'}; worker ${w.film ? `${w.film.got.film} frames at ${w.film.filmSize?.join('×')} (the video ${w.filmSize?.join('×') ?? '?'}), ${w.film.filmCopied} copied up` : 'no film'} then ${w.filmOff ? 'none' : 'still on'}`);
+    /*
+      The still's bytes as the worker's `injectImage` took them: alpha to the
+      byte everywhere, colour to the byte where it is opaque, and where it is
+      not, the colour times the alpha (what the pour lays: `pourPictureCpu`'s
+      amount goes by the alpha) within one level, since the worker reads the
+      picture back through a 2D canvas, which keeps colour premultiplied.
+    */
+    const img = w.seenImage, sent = w.image;
+    let alphaOff = 0, opaqueOff = 0, premulOff = 0;
+    if (img?.bytes) for (let i = 0; i < sent.bytes.length; i += 4) {
+      const a = sent.bytes[i + 3];
+      alphaOff = Math.max(alphaOff, Math.abs(img.bytes[i + 3] - a));
+      for (let c = 0; c < 3; c++) {
+        const off = Math.abs(img.bytes[i + c] - sent.bytes[i + c]);
+        if (a === 255) opaqueOff = Math.max(opaqueOff, off);
+        else premulOff = Math.max(premulOff, off * a / 255);
+      }
+    }
+    line('a poured still reaches the worker: its size, alpha and opaque colour to the byte, its colour under alpha within a level',
+      !!img?.bytes && img.width === sent.width && img.height === sent.height && img.bytes.length === sent.bytes.length && alphaOff === 0 && opaqueOff === 0 && premulOff <= 1,
+      img ? `${img.width}×${img.height}; alpha off by ${alphaOff}, opaque colour by ${opaqueOff}, colour × alpha by ${premulOff.toFixed(2)}` : 'none');
+    const mk = w.seenMark;
+    line('the mark reaches the worker at its size and the aspect the page gave', !!mk && mk.width === 128 && mk.height === 32 && Math.abs(mk.aspect - 4) < 1e-9,
+      mk ? `${mk.width}×${mk.height}, aspect ${mk.aspect}` : 'none');
+    /*
+      Held: at most the one frame already asked for when the hold began (a
+      software frame can take most of a minute to land). Asked: two or more.
+      And one of the two must say more than the plate's own pace would: where
+      it drew four or more frames in a span free, the held span's one or none
+      says the hold held; where it drew fewer (software WebGPU), the asks must
+      draw four times what it drew free, or a free plate would pass.
+    */
+    const asks = (a) => a.held <= 1 && a.asked >= 2 && (a.free >= 4 || a.asked >= 4 * (a.free + 1));
+    const askLine = (a) => `${a.held} frames held, ${a.asked} asked (${(a.span / 1000).toFixed(0)} s each; ${a.free.toFixed(1)} free)`;
+    line('with its own frames held the plate draws only on the projector\'s frame ask (the control: the page\'s)',
+      asks(w.asked) && asks(c.asked), `page ${askLine(c.asked)}; worker ${askLine(w.asked)}`);
 
     const errors = [...c.errors, ...w.errors];
     line('no page error and no fault from the worker', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');

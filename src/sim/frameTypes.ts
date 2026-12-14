@@ -56,6 +56,17 @@ export type LookPhase = { phaseAmount?: number; phaseScale?: number };
 export type FrameDigest = Record<string, number | string | boolean | null>;
 
 /**
+ * A picture's latest frame, sent by the page as a transferred bitmap to an
+ * engine that has no `<video>` of its own: a worker's (PLAN 50d-5e-2). The
+ * film's (`FrameView.film.frame`) is copied up once into each plate (`fresh`
+ * until the first); the
+ * poured video's is poured every frame, as the page pours its video's
+ * current frame every frame, and `source` says when a new video began (what
+ * `lib/videoFlow.ts` reads from a video's address).
+ */
+export interface SentFrame { picture: ImageBitmap; fresh: boolean; source: string }
+
+/**
  * A song render's hold on the plate (lib/render.ts, PLAN.md §6).
  *
  * The show normally draws a frame when the browser asks and steps the solver
@@ -154,7 +165,7 @@ export interface FrameView {
   filmGain: number;
   /** The mark laid over the finished frame, and the film projected through it. */
   mark: { source: CanvasImageSource; aspect: number; dirty: boolean } | null;
-  film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null };
+  film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: SentFrame | null };
   /**
    * What the plate hears this frame: the pitch class and brightness from the
    * audio features, and where the frame sits between two beats (0..1, 0 with
