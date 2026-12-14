@@ -138,7 +138,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     bubblesRef, bubbleDebugRef, beadsRef, rockRef, coverRef, lampRef, postForceRef, postTestRef, fxFrameRef,
     fxSeedRef, fxHoldRef, flashRef, flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef,
     filmStirRef, lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
-    markRef, videoPourRef, inkTitleRef, videoFlowRef, filmRef, videoPourReadsRef, injectStyleRef, plateLiquidsRef,
+    markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowRef, filmRef, videoPourReadsRef, injectStyleRef, plateLiquidsRef,
     areasRef, areaKicksRef, wanderClockRef, rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, dishAngleRef,
     autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef, selfHealsRef, plateKeptRef, gridCapRef,
     plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
@@ -464,7 +464,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const chemFrame = makeChem({ c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, turingClockRef, turingDriftRef });
   const roomFrame = makeRoom({
     c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, performGesture, sceneRef, filmSenseRef,
-    lastHandsAtRef, videoPourRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
+    lastHandsAtRef, videoPourRef, pourFrameRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
   });
   // The frame's housekeeping and the plates' turning, moved to the engine as they were
   // (src/engine/frame/house.ts, PLAN 50c-7d-7), made once per effect run beside the room.

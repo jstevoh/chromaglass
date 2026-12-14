@@ -112,6 +112,8 @@ export function makeDraw(
   const liveScratch: NonNullable<WebGPUFluid['fields']>[] = [];
   const sourcesScratch: SourceKind[] = [];
   const markRectScratch: number[] = [0, 0, 0, 0];
+  /** The worker's film frame this plate last copied up (PLAN 50d-5e-2). */
+  let filmUp: ImageBitmap | null = null;
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -159,6 +161,17 @@ export function makeDraw(
       const film = view.film;
       if (film.kind !== 'none' && film.video && film.video.readyState >= 2 && film.video.videoWidth > 0) {
         upload('film', () => plate.setSource('film', film.video!));
+      } else if (film.kind !== 'none' && film.frame && film.frame.picture !== filmUp) {
+        /*
+          A worker's film (PLAN 50d-5e-2): each frame the page sent, copied up
+          once into this plate; the texture holds it until the next. Once per
+          plate, not once: a device rebuilt makes a new plate (and this draw)
+          with no film texture, and a paused film sends no new frame.
+        */
+        const f = film.frame;
+        f.fresh = false;
+        filmUp = f.picture;
+        upload('film', () => plate.setSource('film', f.picture));
       }
       // Two passes when the camera is on: the plate is
       // drawn into a texture and the camera looks at it, because

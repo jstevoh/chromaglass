@@ -38,6 +38,7 @@ import type { SceneReading } from '../../lib/sceneSense';
 import { clockIsFixed } from '../../lib/showClock';
 import { pourVideoFrame, type VideoPourState } from '../../lib/videoFlow';
 import { HAND_MOVING, HAND_SETTLE, HAND_STILL_HOLD } from '../../sim/tools';
+import type { SentFrame } from '../../sim/frameTypes';
 import type { VisualizerSettings } from '../../types';
 import type { DebugRefs } from '../debug';
 import type { EngineState } from '../state';
@@ -59,6 +60,8 @@ export type RoomRefs = Pick<StepRefs, 'c01' | 'fluidsRef' | 'drainFrameRef' | 'h
   lastHandsAtRef: Box<number>;
   /** The Video Pour's video element, when one is loaded. */
   videoPourRef: Box<HTMLVideoElement | null>;
+  /** Its last frame as the page sent it, in a worker (PLAN 50d-5e-2): null while the page's video is paused or gone. */
+  pourFrameRef: Box<SentFrame | null>;
   /** The Video Pour's last frame and source (lib/videoFlow.ts). */
   videoFlowRef: Box<VideoPourState>;
   /** The component's read of a video frame at the grid's size, for a solver with no pass of its own. */
@@ -84,7 +87,7 @@ export interface RoomRead {
 export function makeRoom(refs: RoomRefs) {
   const {
     c01, fluidsRef, drainFrameRef, harmonyRef, isActiveRef, performGesture, sceneRef, filmSenseRef,
-    lastHandsAtRef, videoPourRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
+    lastHandsAtRef, videoPourRef, pourFrameRef, videoFlowRef, readVideoFrame, videoPourReadsRef,
   } = refs;
   const out: RoomRead = { roomDrive: 0, roomReading: null, filmDrive: 0, filmReading: null };
   return (currentSettings: VisualizerSettings, realDt: number): RoomRead => {
@@ -174,6 +177,21 @@ export function makeRoom(refs: RoomRefs) {
       videoPourReadsRef.current++;
       const fluid = fluidsRef.current[0];
       if (fluid) pourVideoFrame(fluid, videoPourRef.current, videoFlowRef.current, readVideoFrame, realDt);
+    } else if (pourFrameRef.current) {
+      /*
+        In a worker the video plays on the page, which sends each new frame
+        it shows (PLAN 50d-5e-2) and takes the last one back when it pauses.
+        The last one is poured every frame, as the page pours its video's
+        current frame every frame whether the video moved on or not: the dye
+        a frame lays goes by the frame's time (`realDt`), so pouring only the
+        frames that arrive would pour a 30 fps video at half the page's rate.
+        Its motion comes out the same too: a frame poured twice differs from
+        itself by nothing, as the page's video does between two of its frames.
+      */
+      videoPourReadsRef.current++;
+      const fluid = fluidsRef.current[0];
+      const f = pourFrameRef.current;
+      if (fluid) pourVideoFrame(fluid, f.picture, videoFlowRef.current, readVideoFrame, realDt, f.source);
     }
     out.roomDrive = roomDrive;
     out.roomReading = roomReading;
