@@ -51,6 +51,8 @@ export class FluidPasses extends FluidFields {
   private capK: GPUTexture | null = null;
   // capSpread's two (a wide body's law, a thread's and film's).
   private capS: GPUTexture[] = [];
+  // The vote's sums along x (capVote), the edges' weight round each cell and its slowed reads'.
+  private capV: GPUTexture | null = null;
   // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
   private capKs: GPUTexture[] = [];
   // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
@@ -1406,6 +1408,7 @@ export class FluidPasses extends FluidFields {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
       this.capS = [this.capField('capillary spread, wide'), this.capField('capillary spread, slow')];
+      this.capV = this.capField('capillary vote');
     }
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
@@ -1426,7 +1429,8 @@ export class FluidPasses extends FluidFields {
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
     this.run2(pass, 'capSpread', this.capS[0], this.capS[1], [now], args);
-    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last], args);
+    this.run(pass, 'capVote', this.capV!, [now], args);
+    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;

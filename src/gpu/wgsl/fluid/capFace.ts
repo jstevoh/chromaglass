@@ -278,6 +278,55 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   for the step, not the liquid: PLAN 47p-7c-2w-d-3f-d is the step that
   takes a film's whole pull at any S (a film's own implicit relaxation).
 
+  One law to a body's edge (PLAN 47p-7c-2w-d-3h-d). On 1024² at sixty
+  (S 241) Classic's fastest carry face climbed 9 → 37 → 29 → 59 cells a
+  step on Dawn, capped from the second step on, where 512² sits near one.
+  Read cell by cell (the kind, σκ and the laid P round the fastest face),
+  the cause at every layer was one law's cells inside another law's edge:
+  a few cells read thin (a body's tip, a dip, a drop under two gaps
+  across, a film) slowed to a thread's share, 0.0056 at 1024², beside
+  cells of the same body pulling whole. A patch of a law spreads only
+  among its own cells, so a small one is spread over itself alone and its
+  P is the drive's noise (+130 to +450 beside the body's −10), and where
+  the law changes half way along one edge the faces there carry the jump.
+  Peeling the kinds one at a time (ribbons whole, then films whole, each
+  at its own width or the body's) only moved the patches to the next kind.
+  So the law is now the edge's, not the cell's: capVote sums, round every
+  cell, the edges' weight w within VOTE_REACH (a box, along x there and
+  along y in capFace), and that of cells whose own read is thin (a bead's,
+  a ribbon's, a tip's, a thread's), and capFace leaves the vote in its
+  field's w for the next step (1.5 slowed, 1 whole, 1.25 with no edge
+  near, where the cell's own read decides, as on a first step). An edge is
+  slowed only where VOTE_SLOW of the weight round it is thin: a thread on
+  its own (pinch's) with its beads is, and its beads stay slowed; a tip,
+  a dip or a small drop beside a wide body is pulled whole with it and read
+  as the body is (curvMid, on the body's law), its kind KIND_WIDE_THIN so
+  the vote still counts it thin (a body's cell among threads,
+  KIND_SLOW_BODY, likewise).
+  Two kinds keep their own law whatever the vote. A thread's own cells
+  (narrower than the gap, tw.x not 0) are slowed: on 256² (substeps) a
+  thread is a cell or two across, the wave THREAD_PULL slows is the
+  grid's, and pulled whole with the body the presses' plate climbed from
+  the fourth press on, 1.9 → 13.7 cells a step and capped (median 5,
+  largest 33); kept slowed, 13 of 13, and 1024² is as with them voted. And
+  a film, while its pull is whole (S up to FILM_S_MOST), keeps its own
+  narrow spread, apart from the body's (the films' account above: the
+  body's width lets go of held drops, and voted into it substeps read
+  median 9, largest 25); past FILM_S_MOST, where its pull would be a
+  slowed patch in the body's edge, it takes the vote, and a slowed one's
+  Film Hold take-back is slowed with it (taken back whole against a
+  slowed pull it left clusters of σκ 150 to 700 among slowed cells at 0).
+  Measured on Dawn (software Vulkan, Classic, the fastest face a step):
+  1024² 7.4 13 15 14 16 11 10 14 20 17, none capped (main 9 37 29 59 36
+  32, capped from the second); 512² 1.2 1.4 1.8 1.6 1.5 3.0 1.9 1.3 (main
+  1.2 → 3.3); substeps 13 of 13. Tried: the take-back's order alone, 7.4
+  → 37, capped as main; a box of 33 cells at a simple majority, 15 → 45
+  capped (the patches only grew to the box's size), at 85% 15 → 30. Why a
+  box and not the body itself: a body's own extent (its connected oil)
+  takes a labelling of every body each step, as many passes as a body is
+  long; the box is two passes, and a thread is narrow and long, so the
+  cells round it are its own and its beads'.
+
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
   step: the current round three still drops crept up from step 20 to
@@ -358,6 +407,20 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
+// A cell whose own read is a body's, on an edge last step's vote slowed (VOTE), and one whose own read is a thread's,
+// a bead's or a film's on an edge the vote pulls whole: each of its law (ofLaw), its own read told apart for the vote.
+const KIND_SLOW_BODY = '0.745';
+const KIND_WIDE_THIN = '0.995';
+// A film's cell: slowed as a thread's (of KIND_SLOW's law) whatever the vote, and not counted in it.
+const KIND_FILM = '0.755';
+/**
+ * How far round a cell the vote reads the edges' own kinds, each way (a box), as a share of the grid: a 32nd, 32
+ * cells at 1024² and 8 at 256², so about three of the dish's gaps on every grid (PLAN 47p-7c-2w-d-3h-d).
+ */
+export const VOTE_REACH = 1 / 32;
+const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
+/** The share of the edges' weight round a cell, of cells whose own read is slowed, past which its law is slowed. */
+export const VOTE_SLOW = 0.85;
 // The share of its pull a thread keeps (capPull's), the least a film's keeps (the films' account above CAP_REACH).
 const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
 /**
@@ -459,12 +522,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
-  // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
-  var k = capPull(tw, k0);
-  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
-  // A film whose pull capPull left whole (no thread there): whole up to FILM_S_MOST (the films' account above CAP_REACH).
-  k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
+  // The edge's law, last step's vote round here (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), else the cell's own.
+  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5);
+  let filmOwn = film && A.b.z <= ${FILM_S_MOST.toFixed(1)};
+  let slowed = tw.x != 0.0 || filmOwn || select(select(!wide, false, vote < 1.1), true, vote > 1.4);
+  // A cell of a whole edge is read as the body's (curvMid, no thread's 2/w − 2/h), a slowed one as its own.
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), !slowed);
+  var k = A.a.x * (k0 + select(tw.x, 0.0, !slowed));
+  let broadFilm = film && tw.x == 0.0 && tw.y > 0.5;
+  // Film Hold's take-back (above): past FILM_S_MOST a slowed film's is slowed with its pull, which it answers; a film on
+  // its own law keeps the order it was measured in, a ribbon's slowed pull and the take-back whole (classicdish).
+  let take = select(0.0, A.a.z * drainF * min(kappa, 0.0), film);
+  let share = select(1.0, select(${SLOW_SHARE}, 1.0, broadFilm), slowed);
+  k = select((k - take) * share, k * share - take, filmOwn);
+  // A film between wide bodies on a slowed edge: whole up to FILM_S_MOST (the films' account above CAP_REACH).
+  k *= select(1.0, ${FILM_SHARE}, slowed && broadFilm);
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -474,8 +546,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
+  let kind = select(select(select(${KIND_SLOW}, ${KIND_FILM}, film), ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), !slowed);
+  textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
+}`,
+  // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells
+  // whose own read is slowed (a thread's, a bead's, a film's), whatever law they were laid on.
+  capVote: `${HEAD}${ON_FACES}
+@group(0) @binding(2) var curve: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  var v = vec2f(0.0);
+  let r = ${VOTE_CELLS};
+  for (var i = -r; i <= r; i++) {
+    let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
+    if (!onFaces(c.w)) { continue; }
+    let thin = abs(c.w - ${KIND_SLOW}) < 0.002 || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
+    v += vec2f(select(0.0, c.z, thin), c.z);
+  }
+  textureStore(dst, p, vec4f(v, 0.0, 0.0));
 }`,
   /*
     The spread along x (capFace takes it along y): a Gaussian of each law's
@@ -533,7 +624,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var soft: texture_2d<f32>;
 @group(0) @binding(5) var rimPhi: texture_2d<f32>;
 @group(0) @binding(6) var prevF: texture_2d<f32>;
-@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(7) var voteX: texture_2d<f32>;
+@group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
 fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
@@ -565,6 +657,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
   k = select(0.0, k, abs(k) < 1e30);
-  textureStore(dst, p, vec4f(k, soft0, held, 1.0));
+  // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is of slowed reads.
+  var v = vec2f(0.0);
+  let r = ${VOTE_CELLS};
+  for (var j = -r; j <= r; j++) { v += textureLoad(voteX, clampP(p + vec2i(0, j), n), 0).xy; }
+  let vote = select(1.25, select(1.0, 1.5, v.x > ${VOTE_SLOW} * v.y), v.y > 1e-12);
+  textureStore(dst, p, vec4f(k, soft0, held, vote));
 }`,
 };
