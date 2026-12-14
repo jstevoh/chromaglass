@@ -49,7 +49,15 @@ import { openLab } from './lab.mjs';
 
 const SECONDS = 4;
 const SMALL = [[0.72, 0.3], [0.72, 0.5], [0.72, 0.7], [0.56, 0.18], [0.56, 0.82]];
-const RATE_TOL = 0.05, GRID_LAW = (384 / 256) ** -2, GRID_TOL = 0.2;
+/*
+  GRID_TOL 0.2 -> 0.25 (the owner, 2026-12-14, PLAN 38w-7): main read 0.356
+  against the floor of 0.355 (SwiftShader, 18d4110), and the capillary
+  step's round gradient 0.354: small drops lose 3.75% of their oil in 4 s at
+  256² against main's 3.71%, 1.33% at 384² against 1.32%. The line is there
+  to tell the sharp-interface law (0.444) from a mix fixed per step and cell
+  (0.296), and 25% (a floor of 0.333) still fails the second.
+*/
+const RATE_TOL = 0.05, GRID_LAW = (384 / 256) ** -2, GRID_TOL = 0.25;
 
 const checks = [];
 const check = (name, ok, detail = '') => {

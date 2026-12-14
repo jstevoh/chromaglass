@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2595,7 +2595,7 @@
     },
     {
       "name": "A small oil cell between the glasses stays round",
-      "shard": "lab37",
+      "shard": "lab38",
       "run": "npm run cellround",
       "minutes": 8,
       "why": [
@@ -2606,7 +2606,7 @@
         "capillary step's normals, the oil's gradient by central differences along the",
         "axes, printed the square (fourfold 0.0049); read isotropically, 0.0014. A control",
         "lab with the old gradient must fail. About eight minutes on software WebGPU, two",
-        "labs side by side: a part of its own, as lab28 (filmwait, widedials) holds 16.9 of",
+        "labs side by side: a part of its own (lab38), as lab28 (filmwait, widedials) holds 16.9 of",
         "the 18 minutes a part may take (19ak-57)."
       ]
     },
