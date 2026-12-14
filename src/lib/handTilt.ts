@@ -136,7 +136,15 @@ export function knobTip(v: number | undefined): number {
  * phone's tilt as faded this step. Plain numbers, no per-step objects.
  */
 export const PHONE_X = 4, PHONE_Y = 5;
-export function makeHandTilt(): Float64Array { return new Float64Array(6); }
+/**
+ * Evolve's hand tipping a resting dish (lib/restingDish.ts, PLAN
+ * 12-tv-loops-5g), in the phone's units on the screen's axes: written each
+ * step by `engine/frame/stepRest.ts`, eased in and out there, and joined to
+ * the phone's tip here, because it is the same thing, a hand on the glass.
+ * Not eased by `stepHandTilt` and not faded with the phone's link.
+ */
+export const REST_X = 6, REST_Y = 7;
+export function makeHandTilt(): Float64Array { return new Float64Array(8); }
 
 /**
  * One step of the hand: eases the knobs' tip toward where the knobs are, and
@@ -200,7 +208,7 @@ const KNOB_CORNER = KNOB_REACH * Math.SQRT2;
 export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY: number): void {
   const a = p.plateAngle;
   const c = Number.isFinite(a) ? Math.cos(a) : 1, s = Number.isFinite(a) ? Math.sin(a) : 0;
-  let x = h[PHONE_X] + h[0] * c + h[2] * s, y = h[PHONE_Y] - h[0] * s + h[2] * c;
+  let x = h[PHONE_X] + h[REST_X] + h[0] * c + h[2] * s, y = h[PHONE_Y] + h[REST_Y] - h[0] * s + h[2] * c;
   let l = Math.hypot(x, y);
   if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; l = KNOB_CORNER; }
   p.tiltX = swingX * HOLD_TILT + x * 0.0045; p.tiltY = swingY * HOLD_TILT + y * 0.0045;

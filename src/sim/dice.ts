@@ -42,6 +42,10 @@ export const PALETTE_COUNT = PALETTE.length;
     keep     where Keep Full's top-up drops land and which colour and bottle
              fall (sim/keepFull.ts), so a dish kept full draws nothing from
              Evolve's stream.
+    rest     what Evolve's hand does to a dish resting with nothing heard
+             (lib/restingDish.ts): which move, where, which way the tilt, so
+             tending a silent dish draws nothing from Evolve's own stream and
+             a look's Evolve renders with music are the same as before.
 
   All of them are `plate.` streams, so laying a look restarts them from
   (seed, name, look) — see "Restarting, rather than continuing" in rng.ts.
@@ -57,6 +61,7 @@ export const DICE = {
   chem: stream('plate.chemistry'),
   pour: stream('plate.pour'),
   keep: stream('plate.keep'),
+  rest: stream('plate.rest'),
 };
 
 /** A working harmony drawn from inside a contract: the whole set when small, else WORKING_DYES of it. */

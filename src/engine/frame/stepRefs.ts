@@ -133,7 +133,7 @@ export interface StepRefs {
   floodPour: (gust: number, energy: number, bubbles: number, dice: Rng, colourDice?: Rng | undefined) => void;
   paceNowRef: Box<PaceSample>;
   lastThinRef: Box<number>;
-  autoEventsRef: Box<{ thinned: number; stroked: number; poured: number; palettes: number; kept: number; }>;
+  autoEventsRef: Box<{ thinned: number; stroked: number; poured: number; palettes: number; kept: number; rested: number; }>;
   autoStrokeRef: Box<{ x: number; y: number; dx: number; dy: number; left: number; } | null>;
   /** The engine's voice back to its host (`inbox.ts`): a painting hand is a `manualGesture` event, for the performance recorder. */
   emit: Emit;
