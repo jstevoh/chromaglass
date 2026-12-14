@@ -631,7 +631,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the rim, while here it stands where it landed (39 rest gaps tall at the tangent strips after
       a second of kicks, the strip a cell wide between the circle and the grid's wall) and only
       the next lift's flow takes it back; and the inside's 1.3% (the solve's residual under a
-      press) is still divided by the gap. **2w-d-3f** (`V1`,
+      press) is still divided by the gap. **2w-d-3e-c** (`V1`, checks) **SHIPPED**: `npm run
+      pinch` went red on main with 3e ("makes and loses no oil", Σ c 17940.2 → 17868.1, −0.40%;
+      the commit before it 17940.2 → 17940.2). No oil was lost: its corner threads reach past the
+      rim, and after 3e the oil a trough cell's bead holds is kept apart from the share, which
+      pinch's Σ c never read. It now reads the volume as oilkept and classichand do (Σ c·h over
+      rest plus the beads' oil): 17940.2 → 17940.2, 72.2 of it in beads. **2w-d-3f** (`V1`,
       physics) **SHIPPED**: Classic's spikes on the MacBook Pro (428 and 579 cells a step on 512²,
       in open film at rest gap, flipping sign, a few steps after the governor halved the rate;
       the thread "Find the fast oil face on the MacBook Pro", PR #1541, named this as its open
