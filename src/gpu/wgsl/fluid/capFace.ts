@@ -316,6 +316,16 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   slowed patch in the body's edge, it takes the vote, and a slowed one's
   Film Hold take-back is slowed with it (taken back whole against a
   slowed pull it left clusters of σκ 150 to 700 among slowed cells at 0).
+  And the vote runs only past FILM_S_MOST. Under it a film's pull is
+  whole, so the thin cells left are threads and ribbons at a share of at
+  least a tenth, and there the vote cost classicdish (384², S 12.7) what
+  the films' rule holds: water drops held in cells 14 of 18 and 14 of 16
+  (main 18 and 16), the water a lighter mottled web (spread 17.7 and 15.0
+  levels, main 2.3 and 1.9, bar 10): a thin ring of oil round a held drop
+  that is not a film to filmSqueeze reads as a ribbon, and pulled whole
+  with the cell it lets the drop go. At or under FILM_S_MOST every cell's
+  own read decides, as before, to the bit; the field's w is still the
+  vote, so the first step past it has one.
   Measured on Dawn (software Vulkan, Classic, the fastest face a step):
   1024² 7.4 13 15 14 16 11 10 14 20 17, none capped (main 9 37 29 59 36
   32, capped from the second); 512² 1.2 1.4 1.8 1.6 1.5 3.0 1.9 1.3 (main
@@ -523,8 +533,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law, last step's vote round here (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), else the cell's own.
-  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5);
+  // Only past FILM_S_MOST, where films too are slowed patches (the vote's account above CAP_REACH says why); at
+  // or under it every cell's own read decides, as before the vote, bit for bit.
   let filmOwn = film && A.b.z <= ${FILM_S_MOST.toFixed(1)};
+  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && !(A.b.z <= ${FILM_S_MOST.toFixed(1)}));
   let slowed = tw.x != 0.0 || filmOwn || select(select(!wide, false, vote < 1.1), true, vote > 1.4);
   // A cell of a whole edge is read as the body's (curvMid, no thread's 2/w − 2/h), a slowed one as its own.
   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), !slowed);

@@ -754,7 +754,11 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       body's law). Real threads (tw.x ≠ 0) stay slowed whatever the vote (whole, substeps at 256²
       climbed from the fourth press, median 5, largest 33); a film keeps its own narrow spread while
       its pull is whole (S ≤ FILM_S_MOST: voted into the body, substeps median 9, largest 25) and
-      takes the vote past it, a slowed one's take-back slowed with its pull. Dawn, Classic: 1024² 7.4
+      takes the vote past it, a slowed one's take-back slowed with its pull. The vote runs only past
+      FILM_S_MOST: under it classicdish (384², S 12.7) lost held drops (14/18, 14/16; main 18, 16)
+      and its water went a mottled web (spread 17.7, 15.0; main 2.3, 1.9; bar 10), so there every
+      cell's own read decides as before, to the bit (probe at 256² and 384²: 12 steps equal to
+      main's). Dawn, Classic: 1024² 7.4
       13 15 14 16 11 10 14 20 17, none capped (main 9 → 59, capped); 512² 1.2 → 3.0 → 1.3 (main 1.2
       → 3.3); substeps 13/13 (median 7, largest 15). Tried: majority vote in a 33-cell box, 15 → 45
       capped; at 85%, 15 → 30; the take-back's order alone, 7.4 → 37 capped. 1024² is no longer
@@ -762,7 +766,8 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       pinch). Left, so 3h stays open: the vote's edges (a box's threshold crossing still splits one
       body's edge, and the faces there carry the jump), the threads kept slowed inside wide bodies
       (~9,000 cells at 1024²), and a vote by the body itself (its connected oil) rather than a box.
-      Then measure on the MacBook Pro's 1024² rung.
+      Then measure on the MacBook Pro's 1024² rung, and classicdish at 512² once 3f-e lets it
+      read (the vote runs there; held drops by a thin ring of oil not read as a film are its risk).
       Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
       write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
       The item as found:
