@@ -59,24 +59,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
     `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
     readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot, so the whole frame is one engine function (50c-7d-9, moved 2026-12-12), then the loop's guard and draw gate (50c-7d-10).
-  - **50c-7d-10. The loop's guard and the draw gate (shipped 2026-12-12, #1511).** What still runs the frame from the
-    component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
-    frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
-    effect's cleanup cancels. Into the engine beside `loop.ts`, so a host (the page's worker,
-    the Mac's Dawn helper) starts and stops one engine loop and the component only mounts it.
-    A move. (S)
-    Shipped 2026-12-12. The draw gate's make, the guard's two counters, `render`, `draw` and
-    the projector's `askFrame` (132 lines with their comments) to `src/engine/frame/run.ts`,
-    `makeRun(refs)` made once per effect run before the debug report and the clocks that read
-    the gate; it keeps `animationFrameId` as its own `let`, so the lines that write and cancel
-    it read as they did, and hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`,
-    `stopLoop` and `startLoop`. The 132 lines checked verbatim by script at two spaces less;
-    the component's four other places that touched the id read `stopLoop()` (a render's
-    `begin` and `step`, the cleanup) and `startLoop()` (a render's `end`), and the loop's
-    `rearm` is the run's. The frame and the self-heal, declared later in the effect, are
-    reached through arrows. Component 149,988 → 143,357 bytes. Booted on software WebGPU
-    against main: one test throw logged and the loop carried on, frames and projector asks
-    kept counting on both. Next: 50c-7d-11.
   - **50c-7d-1. Found along the way: the fold still makes three objects a frame.
     Shipped 2026-12-09.** The patch
     bay's context (`patchCtx`), its `notes` and that object's arrow are made afresh in
