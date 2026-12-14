@@ -92,7 +92,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   is not one number. Read off the blur's normals it is each level set's
   curvature, 1/(R + d) at a distance d out from the edge's middle, which
   across a five-cell blur is ±30% on an R 8 drop, and in the band's tails,
-  where the normals fade (the ε in curvature), the fade's own slope reads as a curvature of
+  where the normals fade (nrm), the fade's own slope reads as a curvature of
   either sign several times 1/R. The force through a face is the jump in c̃
   times the mean σκ of its two cells, so a σκ that changes across the band
   is a force that is not a gradient. So each cell's κ was first carried to

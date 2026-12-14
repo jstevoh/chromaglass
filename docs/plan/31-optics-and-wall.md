@@ -363,4 +363,4 @@ lens-shaped drop, no shadow beside it.*
   have caught the flower from the films alone. Each missing or faked item
   the audit finds becomes a plan item in the section it belongs to. Antigravity runs it after 31s-1
   lands. 38w-7 (small cells drawn as rounded squares) was the capillary step's
-  curvature stencil, shipped 2026-12-14 (`npm run cellround`), not this one.
+  normals (the oil's gradient along the axes), shipped 2026-12-14 (`npm run cellround`), not this one.

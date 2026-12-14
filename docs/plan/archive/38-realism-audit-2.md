@@ -289,9 +289,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   nine-point Laplacian nearly the same as main (0.0042). Classic's dish at 256² drew its cells'
   rims 0.15–0.34 px off a circle (a circle drawn at that size: 0.01–0.02), and the oil field's half
   contour reads the same, so Crisp Edges draws what the solver holds (its rim read in log-odds
-  changed nothing). κ was −∇·n̂ by central differences along the two axes, whose error differs
-  along an axis and a diagonal; the pull answers it with a small fourfold flow round every still
-  drop (CSF's spurious currents) until the outline is a rounded square. Now κ is read from the
-  3×3 isotropic stencils (`curvature` in `src/gpu/wgsl/fluid/capillary.ts`, nine reads where it
-  took sixteen): fourfold 0.0049 → 0.0011 with no common sign, stray from round 0.025 → 0.012
-  cells; the dish's drawn rims (cells 5–7 across) fourfold 0.24 → 0.08 px, stray 0.22 → 0.12 px.
+  changed nothing). The normals were the oil's gradient by central differences along each axis
+  alone, whose error differs along an axis and a diagonal; the curvature differenced from them
+  read 0° and 45° apart, and the pull answered with a small fourfold flow round every still drop
+  (CSF's spurious currents) until the outline was a rounded square. Now each difference is
+  averaged across it 1 : 4 : 1 (`grad` in `src/gpu/wgsl/fluid/capillary.ts`), an error the same
+  every way: fourfold 0.0049 → 0.0014 with no common sign, stray from round 0.025 → 0.012 cells.
+  Failed first: κ written out from 3×3 isotropic second derivatives rounded the cells (0.0011)
+  but read a cell off an edge's middle badly, where threads and films take their pull: `npm run
+  pinch` grew threads 33–39% under the law and broke them into 3–5 beads, not 21–28, and Film
+  Hold moved a lone drop (0.023, bar 0.01).

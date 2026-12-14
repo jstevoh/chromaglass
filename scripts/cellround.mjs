@@ -28,9 +28,10 @@
  * fourfold 0.0008, so the lay is round):
  *
  *                                          fourfold   signed    stray
- *   κ by central differences (the control)  0.0049    -0.0049   0.025
- *   κ isotropic (src/gpu/wgsl/fluid/capillary.ts)
- *                                           0.0011     0.0000   0.012
+ *   normals by central differences (the control)
+ *                                           0.0049    -0.0049   0.025
+ *   normals isotropic (grad, src/gpu/wgsl/fluid/capillary.ts)
+ *                                           0.0014     0.0000   0.012
  *   no capillary step (Oil Tension 0; a scratch probe, drops placed apart)
  *                                           0.0004     0.0000   0.011
  *
@@ -44,8 +45,8 @@
  *   3. the mean stray from round ≤ STRAY cells
  *   4. each drop kept its size (its mean radius within SIZE_KEPT of the
  *      laid), so a plate that dissolved, merged or lost its drops cannot pass
- *   5. the control, the same lab with κ read by central differences as it
- *      was, fails lines 1, 2 and 3: the bars part the two, so they read the
+ *   5. the control, the same lab with the edge's normals (grad) by central
+ *      differences along the axes as they were, fails lines 1, 2 and 3: the bars part the two, so they read the
  *      grid's print, not a number either would pass. Its per-drop signs, at
  *      4.5 to 8 cells: -0.0020 -0.0049 -0.0065 -0.0059 -0.0051, every one
  *
@@ -59,7 +60,7 @@ const N = 192;
 const STEPS = 300;
 const RADII = [3, 3.5, 4.5, 5, 6, 7, 8];
 const JUDGED = 4;       // cells: the drops judged are those laid at least this big
-const ROUND4 = 0.0025;  // the control 0.0049, now 0.0011
+const ROUND4 = 0.0025;  // the control 0.0049, now 0.0014
 const COMMON4 = 0.0012; // the control -0.0049, now 0.0000, as laid -0.0005
 const STRAY = 0.018;    // cells: the control 0.025, now 0.012, no tension 0.011
 const SIZE_KEPT = 0.1;
@@ -70,22 +71,21 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-/* The control: κ as it was before PLAN 38w-7, the divergence of the normals by central differences along the axes. */
-const ISO_HEAD = 'fn curvature(p: vec2i, n: f32) -> f32 {\n  let c = cs(p, n);';
-const OLD_KAPPA = `fn nrmOld(p: vec2i, n: f32) -> vec2f { let g = grad(p, n); return g / sqrt(dot(g, g) + 0.0004); }
-fn curvature(p: vec2i, n: f32) -> f32 {
-  return -0.5 * ((nrmOld(p + vec2i(1, 0), n).x - nrmOld(p - vec2i(1, 0), n).x) + (nrmOld(p + vec2i(0, 1), n).y - nrmOld(p - vec2i(0, 1), n).y));
+/* The control: the edge's normals as they were before PLAN 38w-7, the oil's gradient by central differences along the axes. */
+const ISO_HEAD = 'fn grad(p: vec2i, n: f32) -> vec2f {\n  let ne = cs(p + vec2i(1, 1), n);';
+const OLD_GRAD = `fn grad(p: vec2i, n: f32) -> vec2f {
+  return 0.5 * vec2f(cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n), cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n));
 }
-fn curvatureIso(p: vec2i, n: f32) -> f32 {
-  let c = cs(p, n);`;
+fn gradIso(p: vec2i, n: f32) -> vec2f {
+  let ne = cs(p + vec2i(1, 1), n);`;
 const CONTROL = {
-  name: 'kappa-axes',
+  name: 'grad-axes',
   setup(b) {
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]capillary\.ts$/ }, (a) => {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(ISO_HEAD).length - 1;
-      if (found !== 1) throw new Error(`cellround: the control found ${found} of 1 isotropic curvature in wgsl/fluid/capillary.ts`);
-      return { contents: s.replace(ISO_HEAD, OLD_KAPPA), loader: 'ts' };
+      if (found !== 1) throw new Error(`cellround: the control found ${found} of 1 isotropic gradient in wgsl/fluid/capillary.ts`);
+      return { contents: s.replace(ISO_HEAD, OLD_GRAD), loader: 'ts' };
     });
   },
 };
@@ -177,7 +177,7 @@ try {
 
 const row = (d) => d.missing ? `${String(d.laid).padStart(4)} cells laid: gone`
   : `${String(d.laid).padStart(4)} cells laid: r ${d.mean.toFixed(2)}, fourfold ${d.four.toFixed(4)} (signed ${d.signed >= 0 ? '+' : ''}${d.signed.toFixed(4)}), stray ${d.stray.toFixed(3)} cells`;
-for (const [name, r] of [['laid (the lay itself)', now.start], ['five seconds on', now.end], ['the control (κ along the axes), five seconds on', then.end]]) {
+for (const [name, r] of [['laid (the lay itself)', now.start], ['five seconds on', now.end], ['the control (normals along the axes), five seconds on', then.end]]) {
   console.log(`   ${name}:`);
   for (const d of r) console.log(`     ${row(d)}`);
 }
@@ -194,7 +194,7 @@ check(`not one square (mean signed fourfold part ${a.signed.toFixed(4)} within �
 check(`the stray from round is small (mean ${a.stray.toFixed(3)} cells ≤ ${STRAY})`, a.n === want && a.stray <= STRAY);
 const sizes = judged(now.end).map((d) => (d.missing ? Infinity : Math.abs(d.mean / d.laid - 1)));
 check(`each drop kept its size (worst ${(100 * Math.max(...sizes)).toFixed(1)}% off the laid radius ≤ ${100 * SIZE_KEPT}%)`, sizes.every((e) => e <= SIZE_KEPT));
-check(`the control, κ along the axes, fails lines 1, 2 and 3 (fourfold ${b.four.toFixed(4)} > ${ROUND4}, signed ${b.signed.toFixed(4)} < -${COMMON4}, stray ${b.stray.toFixed(3)} > ${STRAY})`,
+check(`the control, normals along the axes, fails lines 1, 2 and 3 (fourfold ${b.four.toFixed(4)} > ${ROUND4}, signed ${b.signed.toFixed(4)} < -${COMMON4}, stray ${b.stray.toFixed(3)} > ${STRAY})`,
   b.n === want && b.four > ROUND4 && b.signed < -COMMON4 && b.stray > STRAY);
 
 const failed = checks.filter((c) => !c.ok).length;
