@@ -329,6 +329,21 @@ Found on the way:
   slower on main than before) and 13-native-6a-2d (512²'s missed count rises with two in
   flight). The rows, commands and pictures are in `~/cg-scratch/inflight-6a2a/` on the
   MacBook Pro.
+  *Re-run 2026-12-13, GPU idle.* The owner had the app open on the laptop during the first
+  rows, so every row was run again, each started only after ten seconds at 0% GPU, the
+  three rows of a grid back to back (`~/cg-scratch/inflight-6a2a-rerun/`, `guard.log` says
+  why it waited): frames a second, missed a minute, GPU ms a frame:
+
+  | grid | before | after, 1 in flight | after, 2 in flight |
+  |---|---|---|---|
+  | 512² | 93.1, ≈1779, 7.71 | 116.1, 225, 5.69 | 119.6, 138, 5.53 |
+  | 768² | 34.4, ≈5309, 24.47 | 28.3, 5486, 25.82 | 39.6, 4811, 24.20 |
+  | 1024² | 18.6, ≈6295, 49.58 | 13.2, 6392, 67.74 | 16.5, 6191, 58.37, gap 113 |
+
+  With the GPU its own, two in flight is worth 3% at 512², 40% at 768² (28.3 → 39.6, ahead of
+  before's 34.4) and 25% at 1024². 1024² is still slower than before at both settings (18.6
+  against 13.2 and 16.5): 13-native-6a-2c's carry. 512²'s missed count falls with two in
+  flight (225 → 138), which settles 13-native-6a-2d.
 - ~~**13-native-6a-2c**~~ **shipped 2026-12-13** *(S, on the MacBook Pro; the fix is 47p-7c-2w-d-3g)*:
   something between 91c5bf5 and 71d7ad3a made the 1024² grid's GPU work about 30% heavier
   on the Dawn plate (50–56 ms a frame before, 66–71 after, 17–18 frames a second down to
@@ -346,3 +361,11 @@ Found on the way:
   sign step to step and grow, the oil tension's pull at 1024² (oilTension 0 reads 0 cells a
   step). That is 47p-7c-2w-d-3g. The live app's governor does not open 1024² (its top rung
   is 768²), so this is the Dawn plate's 1024² row and the rungs above 768² to come.
+- ~~**13-native-6a-2d**~~ **shipped 2026-12-13** *(S)*: at 512² two frames in flight showed more
+  frames a second (115.3 → 118.9) but more missed refreshes (276 → 621 a minute). It was the
+  measuring, not the plate: the owner had the ChromaGlass app open on the same laptop during
+  those rows, sharing its GPU. Re-run the same day with every row started only after ten
+  seconds at 0% GPU (`ioreg` IOAccelerator "Device Utilization %", no ChromaGlass, Electron,
+  Chromium or Safari process busy): 512² one in flight 116.1 a second, 225 missed a minute,
+  two in flight 119.6 and 138. Two in flight now misses fewer, as it should. The idle rows
+  are in 13-native-6a-2a's archive entry.

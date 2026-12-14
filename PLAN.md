@@ -238,7 +238,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    Beside it, never in its way: the Mac app on Metal (tier N; 13-native-120, the page held at 60
    on the 120 Hz laptop, shipped 2026-12-10 at 120, its follow-ups 120c to 120e open; and 13-native-6a, the road out of the page, shipped 2026-12-12: the engine's WGSL on Dawn in the app's Node helper draws
    into IOSurfaces the app shows on its own layer with no copy, 60.6 frames a second at 512² on the 120 Hz laptop beside the web view's
-   48.4 (`npm run dawnplate`; 13-native-6a-2, two frames in flight to lift the 60 cap, shipped 2026-12-12, its laptop rows 6a-2a measured 2026-12-13: 512² 115 → 119 a second, 768² 31 → 36, 1024² slower on main than before it: 13-native-6a-2c found it is the carry paying in full for an unstable oil tension at 1024², 47p-7c-2w-d-3g; 6a-1, 6a-2b to 6a-2d open); then 13-native-6b, the plate on the app's own Metal surface by its go or no-go on
+   48.4 (`npm run dawnplate`; 13-native-6a-2, two frames in flight to lift the 60 cap, shipped 2026-12-12, its laptop rows 6a-2a measured 2026-12-13 with the GPU idle: 512² 116 → 120 a second, 768² 28 → 40, 1024² slower on main than before it: 13-native-6a-2c found it is the carry paying in full for an unstable oil tension at 1024², 47p-7c-2w-d-3g; 6a-2d settled by the idle re-run; 6a-1 and 6a-2b open); then 13-native-6b, the plate on the app's own Metal surface by its go or no-go on
    01-13, 13-native-6g).
 3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
    run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
