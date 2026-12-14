@@ -267,15 +267,16 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   0.89 cells holds a pull to S 1.35 only, yet a whole film ran at 12.7 on
   the dish and 3.77 in substeps for weeks without a wave growing: κ is read
   off the blurred c̃, which damps the cell-to-cell waves that arithmetic
-  counts. So a film kept its whole pull up to FILM_S_MOST, 16 cells³ a
-  step, and past it was slowed to that S (never below a thread's share): at 32
+  counts. So a film keeps its whole pull up to FILM_S_MOST cells³ a step,
+  and past it is slowed to that S (never below a thread's share): at 32
   filmrate read 3.86 → 10.70 (2.77, not climbing but past 2.4), at 16
   3.77 → 7.90 (2.10, the window's end 2.16), none capped, its control
   3.84 and capped as before. With 16: classicdish seed 1 holds 18 of 18
   drops, the web 2.36 levels, the ring 97.3%, 13 of 13 lines; substeps
   median 3, largest 15 (the bar 7 and 20). Past FILM_S_MOST (512² at
-  sixty and up, a raised Oil Tension) a film's pull was still a shortcut
-  for the step, not the liquid; PLAN 47p-7c-2w-d-3h took it out, below.
+  sixty and up, a raised Oil Tension) a film's pull is still a shortcut
+  for the step, not the liquid: PLAN 47p-7c-2w-d-3f-d is the step that
+  takes a film's whole pull at any S (a film's own implicit relaxation).
 
   Slowed beside whole (PLAN 47p-7c-2w-d-3h). On 1024² (S 241 at sixty)
   Classic's fastest face still climbed 9 → 37 → 29 → 59 cells a step on
@@ -299,19 +300,18 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   wider than the gap and, pulled whole beside a slowed neck, suck it dry
   before Rayleigh–Plateau's wave sets the spacing (8.18 widths a bead, the
   law 4.7: WIDE_ACROSS's account). A small drop on its own has no neck to
-  suck. So a ribbon, and a film that does not read wide (one in a
-  ribbon or a thread), is slowed only where a thread is near:
-  THREAD_NEAR_SET of last step's thread cells (KIND_THREAD) within
+  suck. So a ribbon (a film in one too) is slowed only where a thread is
+  near: THREAD_NEAR_SET of last step's thread cells (KIND_THREAD) within
   THREAD_NEAR cells (a box, counted along x in capSpread and along y in
   capFace) mark the cell, and the mark stays while THREAD_NEAR_KEEP are,
   so a pinching thread, whose necks shrink as its beads grow, keeps its
   beads slowed to the break. A thread's own cells are slowed wherever
-  they are. Everything else is a body's: whole, read at the middle
-  (curvMid), on the body's law and spread; and a film among bodies keeps
-  its whole σκ at the body's width (FILM_S_MOST's slowing gone).
-  A slowed film's Film Hold take-back is slowed with its pull, as one
-  pull (it was laid whole after capPull's slowing: the inconsistency
-  2w-d-3g noted).
+  they are. Every other edge but a film's is a body's: whole, read at the
+  middle (curvMid), on the body's law and spread. A film keeps its kind
+  and its share (FILM_S_MOST): whole at the body's width, which the
+  handoff's probe liked at 1024², let substeps' Classic at 256² climb
+  between presses again (median 7, largest 33, three capped; the bars 7
+  and 20), as #1549 had.
   Every cell then takes both laws' spreads, each law gathered only from
   its own cells (ofLaw), as a cell with no edge of its own always did: on
   a cell where the kinds meet the two pulls are one average, not two
@@ -416,8 +416,15 @@ export const THREAD_NEAR = 16;
 /** How many of last step's thread cells within THREAD_NEAR set the mark, and how many keep a mark set last step (its beads stay slowed while the necks shrink). */
 export const THREAD_NEAR_SET = 100;
 export const THREAD_NEAR_KEEP = 24;
-// The share of its pull a thread keeps (capPull's), and a bead's, a ribbon's or a film's where a thread is near (THREAD_NEAR).
+// The share of its pull a thread keeps (capPull's), a bead's or a ribbon's where a thread is near (THREAD_NEAR), the least a film's keeps.
 const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
+/**
+ * The stiffest a water film's pull is laid whole, as capFaces' S (cells³ a step, A.b.z): past it the film keeps
+ * FILM_S_MOST / S of its pull, and never less than a thread's share (the films' account above CAP_REACH). 16 holds
+ * Classic's whole at 384² and sixty (12.7) and its pace at 512² when the rate halves (filmrate 2.10; 32 read 2.77).
+ */
+export const FILM_S_MOST = 16;
+const FILM_SHARE = `clamp(${FILM_S_MOST.toFixed(1)} / max(A.b.z, 1e-20), ${SLOW_SHARE}, 1.0)`;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -513,11 +520,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // marked a thread near (capFace's .w; the 47p-7c-2w-d-3h account above CAP_REACH).
   let near = A.b.x > 0.5 && textureLoad(prevF, p, 0).w > 1.25;
   let slowed = tw.x != 0.0 || (tw.y < 0.5 && near);
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), !slowed && !film);
+  let wide = !slowed && !film;
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull's share).
   var k = A.a.x * (k0 + tw.x);
-  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
   if (slowed) { k *= ${SLOW_SHARE}; }
+  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
+  // A film no thread slows: whole up to FILM_S_MOST (the films' account above CAP_REACH).
+  k *= select(1.0, ${FILM_SHARE}, film && !slowed);
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -527,7 +537,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_THREAD}, tw.x != 0.0), ${KIND_WIDE}, !slowed)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_THREAD}, tw.x != 0.0), ${KIND_WIDE}, wide)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
