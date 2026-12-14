@@ -28,13 +28,24 @@
  *     the open rim and packs in the trough's first ring just past it (cells
  *     116,255 and 255,139, r 0.5001, against the grid's edge), and
  *     mixUpdate's guard against a runaway cut an open dish's share at 1.25:
- *     every cell packed past it lost the rest each step. (Why the carry
- *     packs a column past full there at all is PLAN 47p-7c-2w-d-3e.) The
- *     sealed bottle's guard was widened to ±8 for the same reason in PLAN
- *     27f-9q (wax packed against the bottle's wall to c ≈ 1.8 and the guard
+ *     every cell packed past it lost the rest each step. The sealed
+ *     bottle's guard was widened to ±8 for the same reason in PLAN 27f-9q
+ *     (wax packed against the bottle's wall to c ≈ 1.8 and the guard
  *     destroyed it); the open dish's was kept at 1.25 because its packing
- *     had not been measured. It packs to 4.7 here, for a few steps, and the
- *     packing relaxation shares it back along the ring.
+ *     had not been measured. It packed to 4.7 here, for a few steps, and the
+ *     packing relaxation shared it back along the ring.
+ *
+ *  And why it packed (PLAN 47p-7c-2w-d-3e). The thin solve holds the cells
+ *  past the open rim, and the grid's edge rows, at the air's pressure and
+ *  asks no continuity of them: the liquid a press drives over the rim stops
+ *  there, the bead a cover glass squeezes out at its edge, and the oil's
+ *  carry divided the oil's volume by the gap, as if the column were still a
+ *  gap deep. Now each trough cell keeps its bead and the oil in it
+ *  (mixVolumed in wgsl/fluid.ts), so the share is the oil's share of what
+ *  stands there and the oil's volume is Σ c·h + the beads' oil. Measured
+ *  here: the largest share 3.95 → 1.014 (inside the dish, the solve's own
+ *  residual under the press), the cell one in from the trough 1.64 → 1.01,
+ *  2.5% of the oil standing in the beads after a second, kept to 0.001%.
  *
  *  Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  *  FluidSimulation hands the solver, as classichand lays it), its glass
@@ -48,17 +59,29 @@
  *
  *   1. The oil's volume, Σ c·h / rest over every cell, kept within VOL_KEPT
  *      of what was laid, at every read (main read −0.42% at 1 s).
- *   2. The case was there: the oil packed past the old guard's 1.25 in the
- *      trough's first ring past the open rim, short of the new guard's 8
- *      (or ask 1 passes on a plate that never packed, and asks nothing of
- *      the guard), and no cell's share went below the old floor's -0.25 (a
- *      deficit there and a surplus elsewhere would sum to a kept volume). On main this reads 1.25 at
- *      most, the guard itself, and fails with ask 1.
+ *   2. No column packed past full, and the case was there: no cell's share
+ *      past FULL at any read (main before 2w-d-3e: 3.95 in the trough's
+ *      first ring, r 0.5001), while the beads held oil (at least BEAD_OIL of
+ *      it at the most, the tallest bead past a gap) where the press drives
+ *      it, from the trough's ring out (or asks 1 and 2 pass on a plate that
+ *      never overflowed); and no cell's share went below the old floor's
+ *      -0.25 (a deficit there and a surplus elsewhere would sum to a kept
+ *      volume).
  *   3. The glass pressed and the oil spread: the middle third's gap under
  *      PRESSED of rest, and the sum of the share (the oil's area) grew past
  *      SPREAD, while ask 1's volume held. This is why the total is read as
  *      a volume here and in classichand: the area is not kept, and should
  *      not be.
+ *   4. A grid move keeps the beads' oil (`handOver` folds it into the
+ *      carried mix, `takeOver` lays it back: wgsl/fluid/bead.ts). Moved at
+ *      once to the same grid, the glass still pressed, the oil read with the
+ *      gap it had is kept within MOVE_KEPT, beads and all (dropped, they
+ *      were 2.5% of it); then on to MOVE_N², what a move carries kept
+ *      within MOVE_KEPT: the share by its area over the plate (carryArea)
+ *      and the beads' oil, both over the plate's area. A new solver starts
+ *      at the rest gap (the glass lays its press again at the next step),
+ *      so bead oil the new grid folds into a cell's share is the same
+ *      number there, and the sum is what the move must keep.
  *
  *   npm run oilkept                      (any adapter that computes: scripts/lab.mjs)
  *   SECS=2 N=256 node scripts/oilkept.mjs
@@ -78,7 +101,6 @@ const N = Number(process.env.N) || 256, GRID = 192, SECS = Number(process.env.SE
   a tenth of what main lost in one.
 */
 const VOL_KEPT = 0.0005;
-const OLD_GUARD = 1.25;
 /*
   The guard was widened at both ends, so ask 2 also reads the floor: a cell
   carried below the old -0.25 and a surplus elsewhere would sum to a kept
@@ -89,6 +111,23 @@ const OLD_GUARD = 1.25;
 */
 const OLD_FLOOR = -0.25;
 const RING = [0.49, 0.52];
+/*
+  The largest share measured: 1.0135, under the press in the middle of the
+  dish and one cell in from the trough, which is the thin solve's own
+  residual (one V-cycle a step, not met cell for cell) and nothing past the
+  rim. Main read 3.95 in the trough. The beads held 2.5% of the oil at the
+  most (343 of 13,816 over a second), the tallest 39 rest gaps.
+*/
+const FULL = 1.05;
+const BEAD_OIL = 0.005;
+/*
+  Measured: the same grid at once, -0.0001% (the beads 342.9 → 342.5, the
+  rest folded into the shares, at the new solver's rest gap where the old
+  one's was pressed); 256² to 192² and 320² with the glass at rest, 2e-6.
+  Dropping the beads lost all they held (2.5% pressed, 0.18% at rest).
+*/
+const MOVE_KEPT = 0.0002;
+const MOVE_N = 192;
 const PRESSED = 0.6;
 const SPREAD = 0.2;
 const REST = 0.03;
@@ -130,6 +169,7 @@ const kicks = Array.from({ length: SECS * 60 }, () => ({ x: 0.5 + (rnd() - 0.5) 
 
 const { page, close } = await openLab();
 const reads = [];
+let moves = null;
 try {
   await page.evaluate(async ({ N, P, lay }) => {
     await lab.create(N, N);
@@ -143,23 +183,27 @@ try {
       plate keeps), with the largest share and where, and the middle
       third's gap. The squeeze's grid is read at each mix cell's centre.
     */
-    globalThis.__read = async (rest) => {
-      const m = await lab.chemistry('mix'); const M = m.n; const q = await lab.squeeze();
+    globalThis.__read = async (rest, gapWas) => {
+      const m = await lab.chemistry('mix'); const M = m.n; const q = gapWas ?? await lab.squeeze(); const b = await lab.mixBead();
       if (!q) throw new Error('oilkept: no squeeze to read the gap from');
-      let area = 0, vol = 0, most = -Infinity, least = Infinity, at = null, gm = 0, gn = 0;
+      let area = 0, vol = 0, most = -Infinity, least = Infinity, at = null, gm = 0, gn = 0, beadOil = 0, tallest = 0, beadAt = null, off = 0;
       for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
         const c = m.data[(i + j * M) * 4];
         const h = q.gap[Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)) + Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M)) * q.n] / rest;
         const r = Math.hypot((i + 0.5) / M - 0.5, (j + 0.5) / M - 0.5);
-        area += c; vol += c * h;
+        const bo = b ? b.oil[i + j * M] : 0;
+        const e = b ? b.bead[i + j * M] : 0;
+        area += c; vol += c * h + bo; beadOil += bo;
+        if (e > tallest) { tallest = e; beadAt = { i, j, r }; }
         if (c > most) { most = c; at = { i, j, r }; }
         if (c < least) least = c;
         if (r < 1 / 3) { gm += h; gn++; }
+        off = Math.max(off, Math.abs(h - 1));
       }
-      return { area, vol, most, least, at, gap: gn ? gm / gn : null };
+      return { area, vol, most, least, at, gap: gn ? gm / gn : null, beadOil, tallest, beadAt, off, n: M, q };
     };
   }, { N, P, lay });
-  reads.push(await page.evaluate((rest) => __read(rest), REST));
+  reads.push(await page.evaluate(async (rest) => { const r = await __read(rest); delete r.q; return r; }, REST));
   for (let s = 0; s < kicks.length; s += READ) {
     reads.push(await page.evaluate(async ({ P, kicks, a, radii, rest }) => {
       for (const k of kicks) {
@@ -169,9 +213,23 @@ try {
         lab.flush();
         await lab.step(1, P, true);
       }
-      return __read(rest);
+      const r = await __read(rest); delete r.q; return r;
     }, { P, kicks: kicks.slice(s, s + READ), a, radii: kp.radii, rest: REST }));
   }
+  /*
+    Ask 4: the same grid at once, read with the gap the old solver had (the
+    new one starts at rest), then on to MOVE_N, read as what a move carries.
+  */
+  moves = await page.evaluate(async ({ P, N, rest, to }) => {
+    const was = await __read(rest);
+    await lab.regrid(N, true);
+    const same = await __read(rest, was.q);
+    const calm = await __read(rest);
+    await lab.regrid(to, true);
+    const moved = await __read(rest);
+    for (const r of [was, same, calm, moved]) delete r.q;
+    return { was, same, calm, moved };
+  }, { P, N, rest: REST, to: MOVE_N });
 } finally { await close(); }
 
 let fails = 0;
@@ -181,14 +239,20 @@ const [laid, ...after] = reads;
 console.log(`Classic's dish, its glass kicked every step for ${SECS} s at ${N}² (read every ${READ} steps): the oil's volume ${after.map((x) => x.vol.toFixed(1)).join(' → ')} (laid ${laid.vol.toFixed(1)}), its largest share ${after.map((x) => x.most.toFixed(2)).join(' → ')}`);
 const worst = after.reduce((w, x) => Math.abs(x.vol / laid.vol - 1) > Math.abs(w) ? x.vol / laid.vol - 1 : w, 0);
 ok(after.length === Math.ceil(SECS * 60 / READ) && after.every((x) => Number.isFinite(x.vol)) && Math.abs(worst) <= VOL_KEPT,
-  `1. the oil's volume (Σ c·h over the rest gap) kept at every read: at worst ${pct(worst)}, the last ${pct(after.at(-1).vol / laid.vol - 1)} (within ${pct(VOL_KEPT)}; main ${pct(-0.00415)} at 1 s)`);
+  `1. the oil's volume (Σ c·h over the rest gap, and the beads' oil) kept at every read: at worst ${pct(worst)}, the last ${pct(after.at(-1).vol / laid.vol - 1)} (within ${pct(VOL_KEPT)}; main ${pct(-0.00415)} at 1 s)`);
 const packed = after.reduce((p, x) => (x.most > p.most ? x : p), after[0]);
 const low = Math.min(...after.map((x) => x.least));
-ok(packed.most > OLD_GUARD && packed.most < 8 && packed.at.r >= RING[0] && packed.at.r <= RING[1] && low >= OLD_FLOOR,
-  `2. the oil packed past the old guard where the press drives it, and no lower than the old floor: its largest share ${packed.most.toFixed(2)} (past ${OLD_GUARD}, short of the new guard's 8) at cell ${packed.at.i},${packed.at.j}, ${packed.at.r.toFixed(4)} of the width from the middle (the trough's first ring, ${RING[0]}–${RING[1]}), the least share ${low.toFixed(3)} (at least ${OLD_FLOOR})`);
+const beady = after.reduce((p, x) => (x.beadOil > p.beadOil ? x : p), after[0]);
+ok(packed.most <= FULL && low >= OLD_FLOOR && beady.beadOil >= BEAD_OIL * laid.vol && beady.tallest > 1 && !!beady.beadAt && beady.beadAt.r >= RING[0],
+  `2. no column packed past full while the beads held oil: the largest share ${packed.most.toFixed(4)} at cell ${packed.at.i},${packed.at.j}, ${packed.at.r.toFixed(4)} of the width from the middle (at most ${FULL}; main 3.95 in the trough), the beads' oil at most ${beady.beadOil.toFixed(1)} (${pct(beady.beadOil / laid.vol)} of the oil, at least ${pct(BEAD_OIL)}), the tallest bead ${beady.tallest.toFixed(2)} rest gaps at r ${beady.beadAt ? beady.beadAt.r.toFixed(4) : '-'} (past 1, from ${RING[0]}), the least share ${low.toFixed(3)} (at least ${OLD_FLOOR})`);
 const least = Math.min(...after.map((x) => x.gap));
 const spread = after.at(-1).area / laid.area - 1;
 ok(Math.abs(laid.gap - 1) < 0.01 && least < PRESSED && spread > SPREAD,
   `3. the glass pressed and the oil spread: laid at rest (the middle third's gap ${laid.gap.toFixed(4)} of ${REST}), the middle third's gap down to ${least.toFixed(3)} of rest (under ${PRESSED}), the oil's area ${laid.area.toFixed(0)} → ${after.at(-1).area.toFixed(0)} cells (${pct(spread)}, past ${pct(SPREAD)}): the area a sum of the share reads, which a press should change and ask 1's volume should not`);
+const sameKept = moves ? moves.same.vol / moves.was.vol - 1 : NaN;
+const carried = (r) => (r.area + r.beadOil) / r.n ** 2;
+const movedKept = moves ? carried(moves.moved) / carried(moves.calm) - 1 : NaN;
+ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= MOVE_KEPT && moves.moved.off < 1e-5 && moves.calm.beadOil >= BEAD_OIL * laid.vol && Math.abs(movedKept) <= MOVE_KEPT,
+  `4. a grid move keeps the beads' oil: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}² (its gap at rest within ${moves ? moves.moved.off.toExponential(1) : '-'}), the share's area and the beads' oil over the plate ${pct(movedKept)}, ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
 console.log(fails ? `oilkept: ${fails} FAIL` : 'oilkept: all ok');
 process.exit(fails ? 1 : 0);

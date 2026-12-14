@@ -104,7 +104,7 @@ fn airDonor(${tParam}a: vec2i, n: i32) -> ${vt} {
 const MIX_UP_A = '    f = c * (mx(a, n) + 0.5 * (1.0 - c) * s);';
 const MIX_UP_B = '    f = c * (mx(b, n) - 0.5 * (1.0 + c) * s);';
 const MIX_VOL = '    rFlux = hf0 * co * ro;';
-const MIX_GAP = '@group(0) @binding(9) var<storage, read> mixGap: array<f32>;';
+const MIX_GAP = '@group(0) @binding(9) var<storage, read_write> mixGap: array<f32>;';
 export function airMixed(src: string): string {
   for (const s of [MIX_UP_A, MIX_UP_B, MIX_VOL, MIX_GAP]) {
     if (src.split(s).length !== 2) throw new Error(`mixAdvectSubAir cannot take the air: "${s.trim()}" moved`);

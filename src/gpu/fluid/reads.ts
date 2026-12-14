@@ -382,6 +382,27 @@ export class FluidReads extends FluidInputs {
   }
 
   /**
+   * Each trough cell's bead, the liquid stood past its gap in rest gaps, and
+   * the oil in it (mixVolumed in wgsl/fluid.ts, PLAN 47p-7c-2w-d-3e),
+   * row-major, zero inside the dish: the oil's volume in a cell is its share
+   * times the gap, and its bead's oil. Null before the oil's volume carry
+   * has a buffer.
+   */
+  async readMixBead(): Promise<{ n: number; bead: Float32Array; oil: Float32Array } | null> {
+    const n = this.N, size = n * n * 4;
+    if (!this.mixGap || this.mixGap.size < 3 * size) return null;
+    const buf = this.device.createBuffer({ label: 'read mix bead', size: 2 * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label: 'read mix bead' });
+    enc.copyBufferToBuffer(this.mixGap, size, buf, 0, 2 * size);
+    this.submitRead(enc);
+    await buf.mapAsync(GPUMapMode.READ);
+    const all = new Float32Array(buf.getMappedRange().slice(0));
+    buf.unmap();
+    buf.destroy();
+    return { n, bead: all.slice(0, n * n), oil: all.slice(n * n) };
+  }
+
+  /**
    * How many substeps the last thin step's carries took, and the Courant
    * number that asked for them, and the whole cells of the glass's drift
    * taken out of them (driftCells): for a check. Null off a thin gap.

@@ -388,6 +388,7 @@ export class FluidWet extends FluidCover {
         this.fill(pass, t, [0, 0, 0, 0], this.N);
       }
       if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      this.clearMixBead();
       if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       if (this.waterShare) for (const t of [this.waterShare.a, this.waterShare.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
