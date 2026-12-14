@@ -75,3 +75,6 @@ What route 2 still needs, found while building 12-tv-1:
   owner's team and on TestFlight since 12-tv-apple-7. Left: the owner installs it
   from TestFlight on an Apple TV against the Mac app's own show and the live Worker,
   and judges it before it is submitted for review.
+- **12-tv-loops-3: the loops on the channel (shipped 2026-11-21: all six public on the channel, silent).** The same six files to
+  YouTube as ambient films (uploading is a standing OK), titled by look, so the
+  channel has a long calm film of each.

@@ -398,9 +398,93 @@ after 12-tv-hls (below).
 - **12-tv-loops-2b: the `/tv` page plays them too (S).** Found building 12-tv-loops-2:
   a browser or a TV's web view on `/tv` with no show still plays the sample films
   only; its `films` state could offer the loops, muted, from the same list.
-- **12-tv-loops-3: the loops on the channel (S).** The same six files to
-  YouTube as ambient films (uploading is a standing OK), titled by look, so the
-  channel has a long calm film of each.
+- **12-tv-loops-5: the loops made again on the MacBook Pro (S, partly shipped 2026-12-14,
+  thread "Update the TV apps' stock videos").** The owner, 2026-12-14: "Can we also update
+  the stock videos on the Google and Apple tv apps?" The six were the Air's renders of
+  2026-11-15. `npm run tvloops` gained `TVLOOPS_SIM` (the grid pinned, as `SITEFILMS_SIM`
+  pins the site's films; 768, the grid the MacBook Pro holds live) and `--upload-as=<tag>`
+  (each judged loop goes up as `<id>-<tag>.mp4` beside the file the TVs play, so the swap
+  is two asset renames after every loop has been watched, and going back is the same two).
+  All six were rendered at 768 with Evolve on and nothing heard. Watched against November's
+  across the whole half hour (a keyframe time-lapse of each, cut from the release over
+  HTTP), only two were better: **Aurora Borealis and Velvet Underground were swapped in**
+  (fuller, cleaner swirls; the November files kept as `<id>-2026-11.mp4`). The other four
+  keep their November files, for the reasons in 12-tv-loops-5a to 5d. No new app: both TV
+  apps load `chromaglass.art/loops/<id>.mp4`, so a swap reaches every TV at once.
+  - **12-tv-loops-5a: Chemical Clock fades to a dim blue haze with nothing heard.** Vivid
+    for about a minute after the warm-up, then the dye greys out and only the clock's blue
+    rings show on dark red for the rest of the half hour (mean grey 31 to 55 against
+    November's ~75). Not the grid: the same at 512 (the app's own pick) in a six-minute
+    test, and the site's December Permafrost film (Chemical Clock, with music) fades the same
+    way after about three minutes. The judge passed it because its light line is relative
+    to the film's own median minute, so a film dim from the start passes (12-tv-loops-5e).
+  - **12-tv-loops-5b: Clock Glass breaks into small dark holes over the half hour, and its
+    render ran ten times slower.** At 768 the first six minutes are clean (large oil cells,
+    440 s in 4.3 min, pattern 22.7 of 23.8), but the half hour turned dark brown and broke
+    into many small holes, and took 145 min where the others took 11 to 29. Looks like the
+    oil films' runaway at high grids (47p-7c-2w-d-3h) setting in after many minutes.
+  - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
+    pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
+  - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:
+    its quietest minute moved 1.21 (2.3 keyframe steps, the bar 3; median 9.16), and its
+    spread fell to 9.0 against 26.9. Brightness held (146 of 153).
+  - **12-tv-loops-5e: the judge's light line is blind to a film dim from the start.** Every
+    bar is a share of the film's own median minute; add an absolute floor read against the
+    look's own first minute after warm-up, so 5a fails where it should. **Shipped 2026-12-14
+    (thread "Add a half-hour picture check"):** `npm run tvloops` has a seventh line, every
+    minute after the crossfade keeps 0.6 of its first minute's light, colour, pattern and
+    motion (the half-hour marks, on the loop's keyframes, in colour), and an eighth with
+    `--against=<file|url>`, every minute held to the median minute of the loop it replaces.
+    Its controls are three hues now and gained a loop dim from its first sixth on (passes the
+    old light line, fails the new one on light) and one greyed from there (fails it on colour).
+  - **12-tv-loops-5f: a half-hour picture check for the launch looks (after the remakes,
+    owner asked 2026-12-14 what to learn).** Every look check we have reads seconds to a
+    few minutes; four of six looks went wrong only after minutes 2 to 10 of a half hour, and
+    a show is an hour. Render each launch look for 30 min (silent and to one song on repeat)
+    on the MacBook Pro, read it with reelreader per minute, and hold every minute's light,
+    colourfulness and pattern to the look's own first minute after warm-up (not to its own
+    median, 5e). Belongs beside the soak (54r-1a), which reads frame timing, not the picture.
+    **Built 2026-12-14, the Mac run owed (same thread):** `npm run halfhour` renders the ten
+    launch looks (jitter's six and the TV's six) for 60 s + 30 min at 960x540, silent and to
+    `rainy-days.mp3`, Evolve on, `HALFHOUR_SIM` pinning the grid, and holds every minute's
+    light, colour, pattern and motion (reelreader's design read on a pair of frames a fifth of
+    a second apart every 2 s) to at least 0.6 of the first minute after warm-up
+    (`scripts/halfhourmarks.mjs`); a first minute with no light, colour or motion to hold, a
+    film cut short and a reference too short fail rather than pass. The bar was read
+    off the TV release's own loops (`npm run halfhour -- --known`, over HTTP): the four
+    December films the eye failed fall to 0.11 to 0.30 on their worst line (5a colour 0.46 and
+    pattern 0.17; 5b light 0.50 and colour 0.30; 5c colour 0.11; 5d pattern 0.21 and motion
+    0.13) and the two it held up as good keep at least 0.74 on every line. Controls in
+    `checks.json` (`npm run halfhour -- --controls`, 53 lines on made-up colour films).
+    Owed: the run itself on the MacBook Pro under maclock (about an evening), its table here.
+    Blind spot, by design: a look already wrong in its first minute after warm-up passes against
+    itself; the TV loops hold to the file they replace (`--against`), the launch looks to
+    nothing yet.
+  - **12-tv-loops-5h: a read of break-up into holes.** The form scale (reelreader's
+    autocorrelation length) could not tell 5b's oil breaking into small holes (0.64 of its
+    first minute) from Velvet Underground's November loop filling in from a few big blobs to a
+    full plate (0.47), so the half-hour marks print it and do not hold it; 5b fails on its
+    browning instead. A read of dark holes inside the liquid (count and size of closed dark
+    regions inside the bright ones, against the first minute) would hold the break-up itself.
+  - **12-tv-loops-5i: five of the six files the TVs play today fade or stop over the half
+    hour** (the half-hour marks, 2026-12-14): Lava Lamp's November loop freezes as December's
+    did (pattern 0.22, motion 0.10 of its first minute by minute 21 to 28), Clock Glass's
+    browns (colour 0.33), Aurora Borealis's December loop dims in its last four minutes (light
+    0.53, colour 0.42; November's too, 0.37), Jellyfish Bloom's greys a little (colour 0.59).
+    Only Velvet Underground's December loop keeps its first minute. Remake each after 5b and
+    5g with `--against` the file it replaces and the seventh line green.
+  - **12-tv-loops-5j: one render for the films.** `scripts/halfhour.mjs` copies
+    `tvloops.mjs`'s Song-film render (save-picker stand-in, Evolve on, the grid pin) rather
+    than move it out of a script whose Mac half no cloud session can run; move both onto one
+    module after the half-hour run has proved the copy on the Mac.
+  - **12-tv-loops-5g: with nothing heard, Evolve should do what a light-show artist does.**
+    A real dish left alone does what 5a to 5d show: dyes mix toward one muddy colour,
+    the reaction runs down, the wax settles; artists keep it alive with fresh drops, a
+    tilt, heat. Evolve now only glides dials and turns the palette. Give it the artist's
+    physical moves (a drop of fresh dye or oil, a slow tilt, lamp heat) at a calm pace
+    when the music is silent, so the liquid is fed the way a real one is, not repainted.
+  Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
+  the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the
 receiver is one web app, not a port; the plate stays off the TV (their browsers have no
