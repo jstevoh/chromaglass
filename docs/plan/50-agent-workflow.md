@@ -47,7 +47,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `addDensity`) is called once a cell with a fraction, boxed whenever V8 does not inline
     the solver's method (the heat cord's 204 cells a step); `eargc`'s sink is a stub V8
     inlines. A line with the app's own sink would say. (S)
-  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR** (closed 2026-12-14: 50c-7d-4 to
+    50c-7d-11 shipped, every stage in `src/engine/frame/`; the road goes on as 13-native-6b, one
+    engine with two hosts, on the Mac). The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
     **The first stage, the fold before the steps, moved (2026-12-09):** the frame's sound
@@ -213,7 +215,10 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         `open` or compare counts since open.
       - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
         `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
-        host (50d-5c).
+        host (50d-5c). **Shipped** (2026-12-14, "Worker pointer and ear tidy-ups"): the
+        pointer's refs carry `desk`, the inbox's door (`mount.ts` hands it
+        `inbox.take({ type: 'desk', … })`), and the page's sink lends through it, as a worker's
+        page already posted the same patch; nothing writes `activeToolRef` past the inbox.
     - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12, #1532): the
       plate component's one long effect (the GPU state and fault doors, every stage's make, the
       render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
@@ -367,7 +372,12 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         - **50d-5e-1d** *(S)*: `npm run engineworker`'s press is made with the closeup at rest
           (zoom 1, centred), which is also the page's shot before one arrives: a press with the
           closeup in (a `macroZoom` look, or Alt-aimed off centre) would prove the shot's camera
-          as line 11 proves its turn.
+          as line 11 proves its turn. **Shipped** (2026-12-14, "Worker pointer and ear
+          tidy-ups"): line 12, zoomed 3x on an aim off the middle with the dish at line 11's
+          turn; the held cell is the one the engine's reported shot puts under the pixel
+          (`cellUnder`, the pointer's arithmetic written out, the shot the same either side of
+          the press) and the camera at rest would put it over four cells away; page and
+          worker both.
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
         does nothing (no `<video>` in a worker). **Shipped** (2026-12-14): the videos play on
@@ -424,7 +434,28 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       - **50d-5e-5** *(S)*: `pinBack`'s answer (the worker's own, by id; the page says yes at
         once) and `matchMedia`'s changes (the screen's range answered once, at open).
       - **50d-5e-6** *(S)*: the ear on its own port (a `MessageChannel` from the ear's own
-        thread), so its readings skip the page's queue.
+        thread), so its readings skip the page's queue. **Shipped** (2026-12-14, "Worker
+        pointer and ear tidy-ups"): found on the way that a worker's plate heard the ear only
+        as the page's `ear` messages, sent when the ear published for the desks, ten a second,
+        so most kicks (a hit flagged on one ear tick of six) never reached it. The page makes a
+        channel per worker (`plateWorker.ts`), lends one end to the ear's AudioWorklet
+        (`useAudioAnalyzer`'s `earPorts`, `EarWorklet.lend`; asked again when the ear restarts)
+        and sends the other on the lane (`earPort`); the worklet posts each reading to both;
+        the worker runs the page's own `EarWorkletReadings` on it (`engine/workerEar.ts`) and
+        the host's `hear` lays that reading over the page's last bands while the port hears.
+        A room's readings (a microphone that hears the hand) stay the page's, which takes the
+        operator's clicks out. `npm run engineworker` line 18 counts the kicks each way;
+        `npm run onsettime` 15/15 before and after (the stamping is unchanged).
+        - **50d-5e-6b** *(S)*: the bands (volume, bass, mid, treble) are still the page's
+          analyser's, reaching a worker ten times a second: send the page's `ear` on every ear
+          tick (`onReading`) in worker mode, or compute the levels in the worklet beside the
+          onsets.
+        - **50d-5e-6c** *(S)*: a room's readings on the port: send the hand's marks
+          (`handSounds`) to the worker so its reader can take the operator's clicks out, and
+          the microphone case skips the page too.
+        - **50d-5e-6d** *(S, the Mac/phone)*: the worklet now posts each reading twice while a
+          worker holds the port; measure the second post's cost on the audio thread on a phone
+          and the Mac (`onsettime`'s hop cost counts the arithmetic only).
       - **50d-5e-7** *(S, the Mac)*: `npm run engineworker`'s lateness line on Metal, and the
         governor's rung held over a show in the worker.
     - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU

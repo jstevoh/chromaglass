@@ -160,7 +160,7 @@ const sample = (page) => page.evaluate(() => {
   return {
     rideFrames: rd.frames, laid: rd.laid, deskMoves: window.__deskMoves ?? 0, drawnMoves: window.__drawnMoves ?? 0, offered: window.__offered ?? 0,
     t: performance.now(), renders: c.appRenders, commits: window.__commits ?? NaN, whoAt: window.__who?.length ?? 0, lost: window.__lost ?? 0,
-    work: window.__work ?? NaN, workApp: window.__workApp ?? NaN, levelMoves: window.__levelMoves ?? 0,
+    work: window.__work ?? NaN, workApp: window.__workApp ?? NaN, levelMoves: window.__levelMoves ?? 0, roomMoves: window.__roomMoves ?? 0, mounts: window.__mounts ?? NaN,
     reads: r.frame + r.ask + r.tick, published: c.ear?.published ?? 0,
     frames: h.frames, fresh: h.fresh, ownFrame: h.ownFrame ?? 0,
   };
@@ -228,6 +228,7 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
     */
     window.__who = [];
     window.__work = 0;
+    window.__mounts = 0;
     /*
       And the GPU devices lost (LiquidVisualizer's loss handler logs each one):
       a loss and its recovery commit the plate's own state twice, without
@@ -318,11 +319,28 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
         const [first, under] = stack.pop();
         for (let f = first; f; f = f.sibling) {
           now.add(f);
-          const worked = !seen.has(f) && (f.flags & 1) === 1 && f.alternate !== null && typeof f.type !== 'string';
+          /*
+            A mount counts as work too (PLAN 46t (4)). React sets
+            PerformedWork on a component it mounts as on one it renders
+            again (updateFunctionComponent bails out only where there was a
+            fiber before), and a mounted fiber is new to this commit's tree
+            with no alternate. The counter asked `f.alternate !== null` until
+            2026-12-14, so a leaf remounted on every reading (a key that
+            changes with what it shows) ran its whole subtree's bodies, laid
+            its DOM again and its effects, and counted as none. Measured on
+            the laptop's band page with such a leaf planted (EarPercent
+            keyed by its percentage over eight nested components): the work
+            line read 11.0 a second with mounts left out (main's counter,
+            green) and 100.9 with them in, 89.9 of them mounts, against
+            WORK_HEARING's 60. `__mounts` counts the mounts alone,
+            printed beside the work so a red line says which it was.
+          */
+          const worked = !seen.has(f) && (f.flags & 1) === 1 && typeof f.type !== 'string';
           // Every one, not only the topmost: what a commit cost is how many
           // components ran, and a count of commits cannot tell one leaf from
           // the whole shell (PLAN 46f; `work` below).
           if (worked) n++;
+          if (worked && f.alternate === null) window.__mounts++;
           if (worked && !under) {
             let why = '';
             try { why = asked && typeof f.type === 'function' && f.memoizedState && typeof f.memoizedState === 'object' && 'next' in f.memoizedState ? stateMoved(f) : ''; } catch { why = ' [the hook walk threw]'; }
@@ -334,8 +352,8 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
       seen = now;
       if (asked) window.__workApp += n; else window.__work += n;
       appSeen = app;
-      // A commit whose only work was a mount, or a render that bailed out, names no one, and says so.
-      return out.length ? out : ['(no component re-rendered: a mount or a bail-out)'];
+      // A commit whose only work was a host element's (a text node, a style), or a render that bailed out, names no one, and says so.
+      return out.length ? out : ['(no component rendered or mounted: host elements alone, or a bail-out)'];
     };
     window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
       supportsFiber: true, renderers: new Map(), inject() { return 1; }, checkDCE() {},
@@ -453,6 +471,8 @@ async function measure(page) {
       work: (b3.work - a.work) / s3,
       workApp: (b3.workApp - a.workApp) / s3,
       levelMoves: (b3.levelMoves - a.levelMoves) / s3,
+      roomMoves: (b3.roomMoves - a.roomMoves) / s3,
+      mounts: (b3.mounts - a.mounts) / s3,
       reads: (b.reads - a.reads) / s,
       frames: b.frames - a.frames,
       frameRate: (b.frames - a.frames) / s,
@@ -503,6 +523,13 @@ const QUIET_APP = 0.5;
   long before it costs what main did.
 */
 const WORK_HEARING = 60;
+/** The room's readout in Settings → Sound, moves a second while the band plays (PLAN 46t (1)); measured in the block that reads it. */
+const ROOM_FLOOR = 5;
+/** And at most the ear view's 10.5, with the label's one change ("Listening to the room" to "Calibrated") in the window. */
+const ROOM_CEILING = 12;
+const ROOM_LEARN_MS = 3000;
+/** What the readout says once it has heard the room: its label and "floor → peak dB" (the test id's box also holds the Recalibrate button). */
+const ROOM_SAYS = /(Listening to the room|Calibrated|Room is quiet)\s*-?\d+ → -?\d+ dB/;
 const WORK_QUIET = 10;
 /** The quiet page, by screen: the App still, and the page committing for the desk's clock where there is one. */
 const quietPage = (screen, renders, commits) => renders <= QUIET_APP
@@ -562,12 +589,98 @@ try {
       check(`${screen.name}, the band: at most ${WORK_HEARING} components render a second outside the App's own renders`,
         // And a floor where the level is shown: the leaf that shows it renders for each move, so a
         // work counter that died (a fiber flag renamed, the walk throwing) reads 0 and is not "nothing rendered".
-        w.every(x => x.work <= WORK_HEARING && Number.isFinite(x.work) && x.work >= 0.9 * x.levelMoves), w.map(x => `${f(x.work)}/s for ${f(x.levelMoves)} moves of the level (${f(x.workApp)}/s in the App's ${f(x.renders)} renders/s)`).join(', '));
+        w.every(x => x.work <= WORK_HEARING && Number.isFinite(x.work) && x.work >= 0.9 * x.levelMoves), w.map(x => `${f(x.work)}/s for ${f(x.levelMoves)} moves of the level, ${f(x.mounts)}/s of them mounts (${f(x.workApp)}/s in the App's ${f(x.renders)} renders/s)`).join(', '));
       const hears = `${screen.name}, the band: the plate hears a new reading on four frames in five, nine in ten taken on that frame`;
       if (PLATE) {
         check(hears, w.every(x => x.frames >= FRAMES_ASKED && x.fresh >= 0.8 * x.frames && x.ownFrame >= 0.9 * x.frames),
           w.map(x => `${x.fresh} new and ${x.ownFrame} its own of ${x.frames} frames`).join(', ') + heldFor(w));
       } else skip(hears, `no plate draws here (${w.map(x => x.frames).join(', ')} frames); held on the Mac`);
+      await ctx.close();
+    }
+    {
+      /*
+        The band with Settings open on Sound (PLAN 46t (1)). The room's
+        readout there (SoundSection's RoomReadout: the floor and the peak it
+        has learned, in whole dB, and the calibration's bar) is the ear
+        view's other reader, and nothing held it alive: the band page above
+        reads the desk's level, which the phone does not show, and a readout
+        frozen on one reading renders nothing and passes every ceiling. So
+        its text and its bar's width are read on every animation frame and
+        their changes counted, as the level's are, while it learns the room:
+        Recalibrate room, and for the three seconds it listens
+        (CALIBRATION_SECONDS, lib/audioCalibration.ts) its bar fills on every
+        reading the ear's view is told. Measured 2026-12-14 in a cloud
+        session, 10.7 and 10.3 moves a second on the laptop and the phone
+        (ten readings and the label's one change); a readout frozen in an
+        altered copy (roomOf handing back the first calibration it saw)
+        read 0.0 on both. The floor is ROOM_FLOOR, half the readings.
+        The band alone was tried first and is not the floor: the peak it
+        follows rises at once and falls back over 18 seconds, so in whole dB
+        it moved 1.0 to 3.0 times a second, and one window of 1.0 stood on
+        a floor of 1. Over the band's two windows it is held to ROOM_CEILING,
+        a ceiling only (the readout itself renders ten times
+        a second there, on every reading told, since the calibration is a
+        new object each time: 46t-1). And with the sheet open the page's
+        work is still the ear's leaves': the readout renders once for each
+        move, so its moves while it learns are the work line's floor here
+        (over the band's windows it can hold its whole dB and read none),
+        on the phone as on the laptop.
+
+        The overlay's three meters (`[data-testid="ear-meters"]`, 46t's
+        first half) are not counted: they went with the floating overlay
+        (49c-2), and the level and this readout are the ear view's only
+        readers left (EarLeaves.tsx, SoundSection.tsx).
+      */
+      const { page, ctx } = await open(browser, screen, { source: 'simulated', desk: 'perform' });
+      const f = (x) => x.toFixed(1);
+      const opened = screen.touch
+        ? await (async () => {
+          await page.getByTestId('phone-open-more').first().tap();
+          await page.waitForTimeout(250);
+          await page.getByTestId('phone-settings').first().tap();
+          await page.waitForTimeout(700);
+          const row = page.getByTestId('settings-nav-audio-input').first();
+          await row.scrollIntoViewIfNeeded().catch(() => {});
+          await row.tap();
+        })().then(() => true, (e) => { console.log(`  (${screen.name}: Settings on Sound did not open: ${e.message.split('\n')[0]})`); return false; })
+        : await (async () => {
+          await page.getByTestId('open-all-settings').first().click();
+          await page.waitForTimeout(700);
+          await page.getByTestId('settings-nav-audio-input').first().click();
+        })().then(() => true, (e) => { console.log(`  (${screen.name}: Settings on Sound did not open: ${e.message.split('\n')[0]})`); return false; });
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => {
+        let last;
+        window.__roomMoves = 0;
+        const watch = () => {
+          const el = document.querySelector('[data-testid="room-readout"]');
+          const bar = el?.querySelector('[style*="width"]');
+          const t = el ? `${el.textContent}|${bar?.style.width ?? ''}` : null;
+          if (last !== undefined && t !== null && t !== last) window.__roomMoves++;
+          last = t;
+          requestAnimationFrame(watch);
+        };
+        watch();
+      });
+      const shown = await page.evaluate(() => document.querySelector('[data-testid="room-readout"]')?.textContent?.trim() ?? null);
+      const w = await measure(page);
+      // Recalibrate, and the three seconds it listens (CALIBRATION_SECONDS): the bar fills on every reading told.
+      const at = () => page.evaluate(() => ({ moves: window.__roomMoves, work: window.__work }));
+      const r0 = await at();
+      const pressed = await page.getByRole('button', { name: 'Recalibrate room' }).first().click({ timeout: 5000 }).then(() => true, () => false);
+      await page.waitForTimeout(ROOM_LEARN_MS);
+      const r1 = await at();
+      const learning = (r1.moves - r0.moves) / (ROOM_LEARN_MS / 1000);
+      // The work while it learns: the readout renders for each of its moves, so a counter that died reads under them (the check-skeptic).
+      const learnWork = (r1.work - r0.work) / (ROOM_LEARN_MS / 1000);
+      check(`${screen.name}, the band, Settings on Sound: the room's readout moves ${ROOM_FLOOR} to ${ROOM_CEILING} times a second while it learns the room, and no more than ${ROOM_CEILING} while the band plays`,
+        opened && ROOM_SAYS.test(shown ?? '') && pressed && learning >= ROOM_FLOOR && learning <= ROOM_CEILING && w.every(x => x.roomMoves <= ROOM_CEILING),
+        `${opened ? `"${(shown ?? 'no readout').slice(0, 60)}"` : 'Settings never opened'}: ${pressed ? `${f(learning)}/s after Recalibrate room` : 'Recalibrate room not pressed'}; ${w.map(x => `${f(x.roomMoves)}/s`).join(', ')} while the band plays`);
+      check(`${screen.name}, the band, Settings on Sound: the App renders for none of them, at most ${ALLOWED_EXTRA} a second`,
+        w.every(x => x.renders <= ALLOWED_EXTRA), w.map(x => `${f(x.renders)}/s for ${f(x.published)}`).join(', ') + whoFor(w));
+      check(`${screen.name}, the band, Settings on Sound: at most ${WORK_HEARING} components render or mount a second outside the App's own renders, at least one for each move of the readout while it learns the room`,
+        w.every(x => x.work <= WORK_HEARING && Number.isFinite(x.work)) && Number.isFinite(learnWork) && learnWork >= 0.9 * learning && learning >= ROOM_FLOOR,
+        `${f(learnWork)}/s for ${f(learning)} moves while it learns; ` + w.map(x => `${f(x.work)}/s, ${f(x.mounts)}/s of them mounts (${f(x.workApp)}/s in the App's ${f(x.renders)} renders/s)`).join(', ') + ' while the band plays');
       await ctx.close();
     }
     {
