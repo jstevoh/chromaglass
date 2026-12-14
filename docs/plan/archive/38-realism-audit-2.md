@@ -281,7 +281,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (four-fold harmonic of the rim radius 0.002 at radius 3–4, a square is about 0.07), and the
   nine-point read the same (0.003). So the squares come from the lay or the flow: look at
   `classicCell`'s floors (38w-16, the same squares in the dye) first.
-  *Shipped 2026-12-14 (`npm run cellround`, lab28):* the square was the capillary step's curvature,
+  *Shipped 2026-12-14 (`npm run cellround`, lab37):* the square was the capillary step's curvature,
   not the lay, the Laplacian or the drawing. Read with a sharper ruler (the rim along 128 rays to
   a fiftieth of a cell; the 11-27 read was fourfold only, on radii 3–4), still drops of 4.5–8 cells
   went square by a fourfold part of 0.0049 of their radius, every one the same way round (corners
