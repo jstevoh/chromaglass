@@ -598,12 +598,56 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - **52-9b. Motion blur from the shutter.** A turntable turning at ω carries a point r from its
     axis ω·r·t across the frame in a shutter open t: the cleanest known answer for a check (an
     arc that long, none on the axis, its length doubling with the shutter angle). Then the
-    flow's own velocity through the same shutter. Check owed.
+    flow's own velocity through the same shutter. Check owed, and a design first (found
+    writing 52-9c's check, 2026-12-14): the camera draws one moment and knows no velocity.
+    The check wants the shutter's time (a frame's share of the refresh, or a Shutter
+    setting) and the liquid's speed in plate pixels a second handed to the camera (the
+    solver's velocity or, for the turntable alone, Auto Spin's ω); until those are named
+    the lab cannot lay a known motion and read its arc, so it is not briefed.
   - **52-9c. Iris-shaped bokeh in HDR** (47d): a highlight past the lamp out of focus is the
-    aperture's polygon at its full light, not a clipped disc. Check owed.
+    aperture's polygon at its full light, not a clipped disc. Every lens type carries its
+    blade count (`bladeCount` in lib/lens.ts: 6 on the Standard and the Classic camera, 9 on
+    the macro, 8 on the tilt-shift, 0 on the round ones) and nothing reads it: the physical
+    types' defocus gathers `DISC48`, a round scatter. *Check (2026-12-14, PLAN 50r-3): `npm
+    run irisbokeh`, red on main, in `checks.json` as `--owed=iris`; the build takes the id
+    out.* Pass mark, read in light from the camera's own target (`readScene`): the Standard
+    50 mm's dot 4 mm out of focus at zoom 4 (a 17 px circle) has a 6-fold moment within 25%
+    of a hexagon's drawn in focus (0.179 to 0.298; the hexagon 0.239, law 0.242; main 0.049)
+    and is filled, over 0.7 of a hexagon its size lit at half its mean level (main 0.55: the
+    moment alone reads a hexagon's outline as high as the hexagon, and six corner taps at
+    0.97). Held always: a round iris (Petzval) stays under 0.1 and the defocused dot keeps the
+    in-focus dot's light within 5% (main -1.0%). The HDR half is not checked: the slide's
+    white is the lamp's (peak 0.92 in light), so a highlight past the lamp wants a glint or a
+    caustic as its source. Found writing it: the cat's eye
+    (`useCatseye`) turns each tap into the pixel's radial frame, so a polygon laid before it
+    spins with the pixel and reads round (0.008); laid after it, 48 taps pushed onto a
+    hexagon read 0.130 and four turned copies of them (192 taps) 0.178, just short: the
+    kernel has to fill the polygon, not scatter in it.
   - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
-    in place of `rad · 0.0035 · chromatic`. Check owed.
+    in place of `rad · 0.0035 · chromatic`. *Check for the lateral half (2026-12-14, PLAN
+    50r-3): `npm run classiclens`, red on main, in `checks.json` as `--owed=fringe`; the build
+    takes the id out.* Pass mark, dots at 0.2 and 0.4 of the frame read in light: the blue's
+    radial lead over the red as a share of the height, Δr/r = 0.35 / V_eff (V 58, the
+    Standard's dispersion scale; `effectiveAbbeV`), 0.0121 at Chromatic 1 at both heights and
+    0.0060 at 0.5, each within 15% (main 0.0014 and 0.0028, growing as the height's square).
+    Held always: the Standard on its law (0.0140 at both, law 0.0140) and Light Classic's old
+    fringe. Read in light, not in the finished 8 bits: the finish's shoulder flattens a
+    white dot's core and read there the Standard came back 0.0136 and 0.0145. Axial colour
+    (each colour in focus at its own depth) has no check yet: the physical types do not draw
+    it either, and a singlet's f/V focus shift would put red and blue 19 mm apart at the dish's
+    framing, so which glass (an achromat's secondary spectrum or a singlet's) is a choice to
+    make with the check.
+  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical** (found writing
+    52-9d's check, 2026-12-14): the Classic camera draws a fixed 0.6 vignette by
+    `smoothstep(0.45, 1.15, length(rad) · 1.3)` whatever the light, flat out to 0.35 of the
+    frame and then too steep; a lens's natural fall-off is cos⁴θ (the physical types draw it,
+    `cos4Power`). *Check: `npm run classiclens`, red on main, `--owed=falloff`.* Pass mark, a
+    white slide read in light: at 0.3 of the frame, the middle of an edge and the corner
+    within 3% of 0.913, 0.792 and 0.643 (50 mm on 36 mm, at each patch's own height, 6 px
+    inside the frame; main 0.996, 0.875, 0.557). Held: the Standard's cos⁴θ times its cat's
+    eye (0.787, 0.618, 0.444 against 0.790, 0.619, 0.445) and Light Classic's old vignette. The Classic camera's `pupilVignette` is 0, so
+    under Physical the Vignette it showed is cos⁴θ alone.
 - **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
   *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
