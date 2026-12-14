@@ -80,6 +80,7 @@ export class BeadMask {
     this.bytes = 16 + (p.n * BEAD_FLOATS + p.tileWords + (p.wide ? p.nCuts * 4 : 0)) * 4;
     this.due = p;
     this.ringsLive = !p.wide;
+    this.listLive = true;
     return [p.wide ? p.S * 2 : p.S, p.S];
   }
 
@@ -94,11 +95,22 @@ export class BeadMask {
   }
   private ringsLive = false;
 
+  /**
+   * The packed list as `set` last wrote it, whether rings or drops (`null`
+   * once a picture stands in via `cancel()`). `PlateSurface` reads this for
+   * rings (exact float discs) and falls back to `beadTex` for drops or a
+   * picture mask.
+   */
+  get list(): { args: GPUBuffer; beads: GPUBuffer; tiles: GPUBuffer } | null {
+    return this.listLive && this.beads.buffer && this.tiles.buffer ? { args: this.args, beads: this.beads.buffer, tiles: this.tiles.buffer } : null;
+  }
+  private listLive = false;
+
   /** Whether a pack is waiting to be drawn. */
   get pending(): boolean { return this.due !== null; }
 
   /** Drop a pack not yet drawn (the plate was handed a picture for the beads instead). */
-  cancel(): void { this.due = null; this.ringsLive = false; }
+  cancel(): void { this.due = null; this.ringsLive = false; this.listLive = false; }
 
   /** Draw the waiting pack into `mask` (its size the one `set` gave). */
   draw(encoder: GPUCommandEncoder, mask: GPUTexture): void {

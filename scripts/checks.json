@@ -2582,15 +2582,14 @@
     {
       "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
       "shard": "lab16",
-      "run": "npm run domesurface -- --owed=bead,cap",
+      "run": "npm run domesurface",
       "minutes": 0.8,
       "timeout": 5,
       "why": [
         "PLAN 52-4a (scripts/domesurface.mjs): a bead's oil is its pancake's volume in the",
         "gap, flat on both glasses with a round rim; a bubble smaller than the gap is a",
         "sphere (its middle 2r, at half its radius the chord). The solver's oil, a wide",
-        "bubble's air and the beads' picture are the controls. Both owed until 52-4a is",
-        "built. About a minute."
+        "bubble's air and the beads' picture are the controls. About a minute."
       ]
     },
     {

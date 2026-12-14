@@ -631,7 +631,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the rim, while here it stands where it landed (39 rest gaps tall at the tangent strips after
       a second of kicks, the strip a cell wide between the circle and the grid's wall) and only
       the next lift's flow takes it back; and the inside's 1.3% (the solve's residual under a
-      press) is still divided by the gap. **2w-d-3f** (`V1`,
+      press) is still divided by the gap. **2w-d-3e-c** (`V1`, checks) **SHIPPED**: `npm run
+      pinch` went red on main with 3e ("makes and loses no oil", Σ c 17940.2 → 17868.1, −0.40%;
+      the commit before it 17940.2 → 17940.2). No oil was lost: its corner threads reach past the
+      rim, and after 3e the oil a trough cell's bead holds is kept apart from the share, which
+      pinch's Σ c never read. It now reads the volume as oilkept and classichand do (Σ c·h over
+      rest plus the beads' oil): 17940.2 → 17940.2, 72.2 of it in beads. **2w-d-3f** (`V1`,
       physics) **SHIPPED**: Classic's spikes on the MacBook Pro (428 and 579 cells a step on 512²,
       in open film at rest gap, flipping sign, a few steps after the governor halved the rate;
       the thread "Find the fast oil face on the MacBook Pro", PR #1541, named this as its open
@@ -707,7 +712,44 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the old cut as its control. Classic itself is better and not yet steady: at 1024² on Dawn the
       fastest face reads 9 → 37 → 29 → 59 → 36 → 32 (was 16 → 40 → 66 → 71 → 68 → 59), so
       **2w-d-3h** carries the rest.
-      **2w-d-3h** (`V1`, physics; found by 2w-d-3g, 2026-12-14) Classic's dish at S 241 still runs
+      **2w-d-3h** (`V1`, physics; found by 2w-d-3g, 2026-12-14) Still open. What 2026-12-14's thread
+      measured (Dawn on the cloud, Classic, the fastest face a step; handoff film-tension-2wd3h-b):
+      (a) THREAD's walks and broad() stop at THREAD_REACH 12 cells, short of 2h on 1024² (20 at rest,
+      40 lifted), so no lifted body there reads wide; out to 2h, ~20,000 cells read as bodies one to
+      two gaps across ("ribbons") and ~6,000 as threads. (b) A ribbon slowed only where a thread is
+      near (100 of last step's thread cells within 16 set a mark kept while 24 stay; a mark in the
+      faces field's w) keeps pinch (beads 4.89 widths, main 4.51) and calms 512² at sixty (1.0–1.6,
+      main 1.2 → 3.3) but at thirty filmrate reads 2.47 → 7.89 (main today 3.73 → 6.56): small
+      bodies pulled whole at S 60. (c) Every cell taking both laws' spreads gives most of the 1024²
+      gain (3 → 7.8 over ten steps, main 9 → 59) but fails substeps at 256² even alone on main
+      (median 9, largest 33; bars 7, 20), and a slowed cell taking the body's spread scaled to its
+      share fails too (largest 29). (d) Films whole at the body's width fail substeps (as #1549).
+      Without (c) the 1024² run reads 8 → 37 → 21–29.
+      (e) Tried 2026-12-14 (thread "Keep small oil drops moving beside big ones", no code shipped;
+      diff ribbon-own-width.diff in the handoff folder): on (b), a ribbon no thread is near got a
+      kind of its own (whole pull, read at the middle) spread only among ribbon cells, in a third
+      field, at its own width: the body's but never past a rest gap's reach (h₀/2.5: 2.04 cells on
+      512², 4.1 on 1024²). Worse: 1024² 13 → 43 → 28–35, capped from the second step; 512² at
+      sixty 1.2 → 4.7 → 1.9. The same own pool at the body's width: 1024² 13 → 39 → 33–41, 512²
+      1.2 → 2.4 → 1.2. A lone ribbon cell inside a whole body's edge laid P ≈ 525 beside the body's
+      350 (its own spread sums only itself). Neither the ribbons' width nor their pool is it.
+      (f) What runs 1024² once ribbons are whole, peeled one layer at a time (Dawn, (b) with the
+      near box 8 cells, set 25, keep 6): the slowed cells left beside whole bodies are not ribbons
+      (none marked) but water films, 85,000–105,000 cells at FILM_SHARE (16/241 of the pull): the
+      fastest face sits where a film's P (−40 to +40) meets a body's (320–360); 1024² 8 → 37 → 24–25.
+      With films whole on the body's law as well (a diagnostic only: it fails substeps, (d)) it still
+      reads 8 → 39 → 24–28, and the fastest face moves to lone thread cells (tw.x ≠ 0, a walk across
+      reading narrower than the gap at a body's tip or corner) inside a body's edge: P 130–450 beside
+      the body's −10. So every layer is one thing: a lone patch of one law inside an edge of
+      another, whose spread sums only itself, so its P is the drive's noise. Next idea: decide the
+      law per body, not per cell (last step's kinds by a w-weighted majority over the edge, which
+      the 2w-d-3g thread tried only on the 512² ×8 stand-in that (a)'s thread found is not 1024²),
+      with ribbons whole as (b) and films as 2w-d-3f-d (#1574) has them; measure 1024² first
+      (probe3, ~4 min for 6 steps), then filmrate, substeps, pinch.
+      Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
+      write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
+      The item as found:
+      Classic's dish at S 241 still runs
       to 30–60 cells a step after 2w-d-3g's spread fix; one round drop at the same S does not. What
       is Classic's own is threads and films (KIND_SLOW: THREAD_PULL's slowed pull, a film's
       FILM_SHARE, spread at their narrow width) beside wide bodies' whole pull: its band kinds are a
