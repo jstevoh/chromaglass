@@ -707,7 +707,27 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the old cut as its control. Classic itself is better and not yet steady: at 1024² on Dawn the
       fastest face reads 9 → 37 → 29 → 59 → 36 → 32 (was 16 → 40 → 66 → 71 → 68 → 59), so
       **2w-d-3h** carries the rest.
-      **2w-d-3h** (`V1`, physics; found by 2w-d-3g, 2026-12-14) Classic's dish at S 241 still runs
+      ~~**2w-d-3h**~~ shipped (2026-12-14, PR_LINK; the account is capFace.ts's "Slowed beside
+      whole"). Most of Classic's slowed edge cells at 1024² were not threads: THREAD's walks and
+      breadth stopped at 12 cells, and two gaps there are 20 (40 lifted), so no lifted body read
+      wide; with the walks out to two gaps, about 20,000 cells read as bodies one to two gaps across
+      (small drops, dips, the cells between films) and 6,000 as threads. Such a body, and a film in one, is
+      now slowed only where a thread is near (THREAD_NEAR: 100 of last step's thread cells within
+      16, kept while 24 are, so a pinching thread's beads stay slowed to the break), and otherwise
+      pulls whole on the body's law and width (FILM_S_MOST gone); every cell takes both laws'
+      spreads. Dawn, Classic, the fastest face a step: 1024² 3.0 2.8 2.8 2.2 1.6 2.8 4.4 7.8 4.9 7.3
+      (main 9 37 29 59 36 32); 512² 1.1 → 0.7 over 8 steps (main 1.2 → 3.3). CHECKS_LINE
+      Tried and dropped (the account lists them): one law everywhere (beads 6.7 widths), the slowing
+      laid as a share of the faces' flux (beads 13.5), a thread only with an oil core (9.5), the mark
+      at 100 alone (6.3).
+      **2w-d-3h-b** (`V1`, physics; found by 2w-d-3h) What is left of 2w-d-3h: (1) the dawnplate
+      1024² row on the laptop (owed since 6a-2c); (2) the mark is last step's, so a thread born this
+      step slows its beads a step late; (3) rimLaplace's line integral (capillaryAt, the rim's Φ)
+      still slows by capPull's old rule, every ribbon slowed, near a thread or not; (4) at 1024² the
+      fastest face still reaches 7–8 cells a step by step ten where one law everywhere read 2 to 3:
+      find which edges carry it (probe3's window, the handoff film-tension-2wd3h).
+      The item as found:
+      Classic's dish at S 241 still runs
       to 30–60 cells a step after 2w-d-3g's spread fix; one round drop at the same S does not. What
       is Classic's own is threads and films (KIND_SLOW: THREAD_PULL's slowed pull, a film's
       FILM_SHARE, spread at their narrow width) beside wide bodies' whole pull: its band kinds are a

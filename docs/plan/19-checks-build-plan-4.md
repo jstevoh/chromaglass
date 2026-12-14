@@ -641,3 +641,11 @@ What keeps it there is 19ap-1.
   1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
   passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
   stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).
+- **19ak-57.** (2026-12-14, found by 47p-7c-2w-d-3h) `npm run pinch`'s last line, "the dish makes
+  and loses no oil (its total within 0.1%)", fails on main on the cloud (Dawn, 5376616): 17940.2 →
+  17868.1 cells' worth, −0.40%, with the other five lines green, and every variant 2w-d-3h tried
+  read the same (−0.40 to −0.48%), so it is not the capillary step. Not traced. pinch sums Σ c̃,
+  the oil's area; since #1544 the conserved total is the volume, Σ c·h over the rest gap, and
+  since #1569 (2w-d-3e) the oil a trough's bead holds (B, `lab.mixBead()`) is apart from c, which
+  oilkept and classichand count and pinch does not. Next: run pinch on a42afb7's parent to see if
+  #1569 made it, and read its total as oilkept reads its volume (Σ c·h/rest + Σ B).

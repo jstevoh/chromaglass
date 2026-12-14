@@ -25,7 +25,11 @@ const RIM_BAND = 8;
 export const RIM_SAMPLES = 1024;
 /** The narrowest thread the oil's field draws, in cells: its edge's own width (THREAD, PLAN 38w-27). */
 export const THREAD_CELLS = 2.0;
-/** How far THREAD reads across the oil each way, in cells: past a 768² grid's rest gap (7.7 cells) and its blur; a walk that runs out of it is across a wide body. */
+/**
+ * How far THREAD reads across the oil each way, in cells, at least: past a 768² grid's rest gap (7.7 cells) and its
+ * blur; a walk that runs out of it is across a wide body. Where two gaps are further (a 1024² grid's, 20 cells at rest
+ * and 40 lifted) the walks go on to two gaps (PLAN 47p-7c-2w-d-3h: at 12 a lifted body could never read wide).
+ */
 export const THREAD_REACH = 12;
 /*
   How many gaps across a body of oil must be before THREAD_PULL no longer
@@ -208,8 +212,9 @@ fn csAt(g: vec2f, n: f32) -> f32 {
 fn broad(q: vec2f, t: vec2f, far: f32, n: f32) -> f32 {
   var w = csAt(q, n);
   if (w < 0.5) { return 0.0; }
-  for (var k = 1; k <= ${THREAD_REACH}; k++) { let s = csAt(q + t * f32(k), n); if (s < 0.02) { break; } w += s; if (w >= far) { return 1.0; } }
-  for (var k = 1; k <= ${THREAD_REACH}; k++) { let s = csAt(q - t * f32(k), n); if (s < 0.02) { break; } w += s; if (w >= far) { return 1.0; } }
+  let reach = min(max(${THREAD_REACH}, i32(ceil(far))), i32(n));
+  for (var k = 1; k <= reach; k++) { let s = csAt(q + t * f32(k), n); if (s < 0.02) { break; } w += s; if (w >= far) { return 1.0; } }
+  for (var k = 1; k <= reach; k++) { let s = csAt(q - t * f32(k), n); if (s < 0.02) { break; } w += s; if (w >= far) { return 1.0; } }
   return 0.0;
 }
 // x: the thread's own curvature across the gap, 2/w − 2/h (0 off a thread
@@ -231,14 +236,19 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
   var w = cs(p, n);
   // A walk that runs out of reach still in the oil is across a wide body
   // (a lifted gap on a fine grid is wider than the reach), and reads as one.
+  // Each walk goes as far as the two gaps it sums to: on a 1024² grid two
+  // lifted gaps are 40 cells, and walks and a breadth that stopped at 12
+  // could never sum to them, so no body there read wide: Classic's whole
+  // dish at 1024² read as threads and beads (PLAN 47p-7c-2w-d-3h).
   var out = 0;
-  for (var k = 1; k <= ${THREAD_REACH}; k++) {
+  let reach = min(max(${THREAD_REACH}, i32(ceil(far))), i32(n));
+  for (var k = 1; k <= reach; k++) {
     let s = csAt(o + u * f32(k), n);
     if (s < 0.02) { out++; break; }
     w += s;
     if (w >= far) { return vec2f(0.0, wide); }
   }
-  for (var k = 1; k <= ${THREAD_REACH}; k++) {
+  for (var k = 1; k <= reach; k++) {
     let s = csAt(o - u * f32(k), n);
     if (s < 0.02) { out++; break; }
     w += s;

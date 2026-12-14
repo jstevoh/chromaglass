@@ -40,9 +40,12 @@
  *     Since 19ak-54 the width stays the thread's and a film's pull is slowed
  *     by THREAD_PULL as a thread's is: its edges are as few cells apart.
  *     That let go of Classic's held drops (classicdish 13 of 18 at 384²), so
- *     since 47p-7c-2w-d-3f-c a film keeps its whole pull up to FILM_S_MOST
+ *     since 47p-7c-2w-d-3f-c a film kept its whole pull up to FILM_S_MOST
  *     cells³ a step (12.7 at 384² and sixty) and only past it is slowed to
  *     that S: 3.77 → 7.90 here (2.10); at 32 it read 2.77.
+ *   - Since 47p-7c-2w-d-3h a film among bodies is a body's edge: whole, on
+ *     the body's law and at its width (capSpreadFor of its whole S), and
+ *     slowed as a thread's only where a thread is near (THREAD_NEAR).
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -65,10 +68,9 @@
  *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
  * from 256² to 1024² and every step rate the governor takes, the linear
- * wave's most for a film's pull as laid (whole up to FILM_S_MOST) and whole
- * at every S, at the thread's width. That arithmetic's bound is passed at
- * S 1.35 already, where the blurred κ holds the waves to S 16 at least (the
- * runs below, classicdish): it says where to look, the runs say what holds.
+ * wave's most for a film's pull as laid (whole, at the body's width) and
+ * whole at the thread's width (the fault). It says where to look, the runs
+ * say what holds.
  *
  *   npm run filmrate                     (any adapter that computes: scripts/lab.mjs)
  *   N=384 node scripts/filmrate.mjs
@@ -100,7 +102,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'filmrate', 'app.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT, FILM_S_MOST } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -133,12 +135,12 @@ function mostWave(S, w) {
   for (const n of [256, 384, 512, 768, 1024]) for (const rate of app.STEP_RATES) {
     // Rounded to 1% as capSpreadFor rounds it (its last two answers are kept by that S).
     const S = Math.exp(Math.round(Math.log(S256 * (n / 256) ** 3 * (60 / rate)) * 100) / 100);
-    // A film's share (whole up to FILM_S_MOST, never under a thread's: slowS), at the thread's width; and whole there.
-    const now = mostWave(S * Math.min(1, Math.max(slowS, app.FILM_S_MOST) / S), at), old = mostWave(S, at);
+    // A film's pull whole at the body's width (47p-7c-2w-d-3h); and whole at the thread's (the fault).
+    const now = mostWave(S, app.capSpreadFor(S)), old = mostWave(S, at);
     worstNow = Math.max(worstNow, now); worstOld = Math.max(worstOld, old);
     if (old > 4 && rate === 30 && n >= 384) oldBad.push(`${n}²`);
   }
-  console.log(`note: a film's pull whole up to S ${app.FILM_S_MOST} and slowed past it, at the thread's width (${thread.toFixed(2)} cells): the linear wave's g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (its bound ${app.CAP_LIMIT}, which the blurred κ beats: the runs below and classicdish are what ask)`);
+  console.log(`note: a film's pull whole at the body's width (the thread's is ${thread.toFixed(2)} cells): the linear wave's g·(3λΔt + 2) at most ${worstNow.toFixed(2)} (its bound ${app.CAP_LIMIT}, which the blurred κ beats: the runs below and classicdish are what ask)`);
   console.log(`note: whole at every S it reads up to ${worstOld.toFixed(1)}: at thirty on ${oldBad.join(', ') || 'no grid'} (the fault this check is for)`);
 }
 
@@ -167,21 +169,27 @@ const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
 const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
 
 /*
-  The control's lab: capCurve's film pull put back whole, the one line that
-  slows it (19ak-54; before it, and before #1549, the films were laid so),
-  and so the line the control proves the check can see. Fails loudly if the
-  line moved.
+  The control's lab: every film on the thread's law, at its width, with its
+  whole pull (before #1549 the films were laid so): the film taken for a
+  slowed cell and its pull left whole, the two lines the control proves the
+  check can see. Fails loudly if either moved.
 */
-const FILM_LINE = 'k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));';
+const FILM_LINES = [
+  ['let slowed = tw.x != 0.0 || (tw.y < 0.5 && near);', 'let slowed = tw.x != 0.0 || (tw.y < 0.5 && near) || film;'],
+  ['if (slowed) { k *= ${SLOW_SHARE}; }', 'if (slowed && !film) { k *= ${SLOW_SHARE}; }'],
+];
 let controlTook = false;
 const asThread = {
   name: 'films-pull-whole',
   setup(b) {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
-      const src = readFileSync(a.path, 'utf8');
-      if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' pull line in capFace.ts moved; update the control');
+      let src = readFileSync(a.path, 'utf8');
+      for (const [at, to] of FILM_LINES) {
+        if (src.split(at).length !== 2) throw new Error('filmrate: the films\' lines in capFace.ts moved; update the control');
+        src = src.replace(at, to);
+      }
       controlTook = true;
-      return { contents: src.replace(FILM_LINE, ''), loader: 'ts' };
+      return { contents: src, loader: 'ts' };
     });
   },
 };

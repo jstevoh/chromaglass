@@ -267,16 +267,67 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   0.89 cells holds a pull to S 1.35 only, yet a whole film ran at 12.7 on
   the dish and 3.77 in substeps for weeks without a wave growing: κ is read
   off the blurred c̃, which damps the cell-to-cell waves that arithmetic
-  counts. So a film keeps its whole pull up to FILM_S_MOST cells³ a step,
-  and past it is slowed to that S (never below a thread's share): at 32
+  counts. So a film kept its whole pull up to FILM_S_MOST, 16 cells³ a
+  step, and past it was slowed to that S (never below a thread's share): at 32
   filmrate read 3.86 → 10.70 (2.77, not climbing but past 2.4), at 16
   3.77 → 7.90 (2.10, the window's end 2.16), none capped, its control
   3.84 and capped as before. With 16: classicdish seed 1 holds 18 of 18
   drops, the web 2.36 levels, the ring 97.3%, 13 of 13 lines; substeps
   median 3, largest 15 (the bar 7 and 20). Past FILM_S_MOST (512² at
-  sixty and up, a raised Oil Tension) a film's pull is still a shortcut
-  for the step, not the liquid: PLAN 47p-7c-2w-d-3f-d is the step that
-  takes a film's whole pull at any S (a film's own implicit relaxation).
+  sixty and up, a raised Oil Tension) a film's pull was still a shortcut
+  for the step, not the liquid; PLAN 47p-7c-2w-d-3h took it out, below.
+
+  Slowed beside whole (PLAN 47p-7c-2w-d-3h). On 1024² (S 241 at sixty)
+  Classic's fastest face still climbed 9 → 37 → 29 → 59 cells a step on
+  Dawn after 2w-d-3g. One round drop at that S holds; what is Classic's own
+  is the mosaic of kinds along one edge. Read cell by cell (the kind and
+  the laid P round the fastest face), about 10,000 of an edge's cells were
+  slowed, a thread's share of the pull (0.0056 at 1024²), between cells of
+  the same edge pulling whole: a lone slowed cell takes its law's spread
+  from itself alone, so the step's g is one there and its P is the drive's
+  own noise, +300 to +550 beside its neighbours' −16, and the next step
+  reads that as the motion to answer. Most of them were not threads. A
+  body is read wide when it is two gaps across along its normal and as
+  broad a gap in (WIDE_ACROSS), and the walks that read both stopped at
+  THREAD_REACH, 12 cells: on 1024² two gaps are 20 cells at rest and 40
+  where the cover lifts, so no lifted body could read wide, and every
+  edge there was taken for a thread's bead (capillary.ts, THREAD). With the
+  walks out to two gaps, 20,000 cells of Classic's 1024² dish read as
+  bodies one to two gaps across ("ribbons": small drops, dips, the cells
+  between films) and 6,000 as threads (narrower than the gap).
+  A ribbon is slowed for pinch's sake: a thread's beads and bulges are
+  wider than the gap and, pulled whole beside a slowed neck, suck it dry
+  before Rayleigh–Plateau's wave sets the spacing (8.18 widths a bead, the
+  law 4.7: WIDE_ACROSS's account). A small drop on its own has no neck to
+  suck. So a ribbon, and a film that does not read wide (one in a
+  ribbon or a thread), is slowed only where a thread is near:
+  THREAD_NEAR_SET of last step's thread cells (KIND_THREAD) within
+  THREAD_NEAR cells (a box, counted along x in capSpread and along y in
+  capFace) mark the cell, and the mark stays while THREAD_NEAR_KEEP are,
+  so a pinching thread, whose necks shrink as its beads grow, keeps its
+  beads slowed to the break. A thread's own cells are slowed wherever
+  they are. Everything else is a body's: whole, read at the middle
+  (curvMid), on the body's law and spread; and a film among bodies keeps
+  its whole σκ at the body's width (FILM_S_MOST's slowing gone).
+  A slowed film's Film Hold take-back is slowed with its pull, as one
+  pull (it was laid whole after capPull's slowing: the inconsistency
+  2w-d-3g noted).
+  Every cell then takes both laws' spreads, each law gathered only from
+  its own cells (ofLaw), as a cell with no edge of its own always did: on
+  a cell where the kinds meet the two pulls are one average, not two
+  numbers a cell apart.
+  Measured on Dawn (software Vulkan, Classic's dish, the carry's fastest
+  face a step): 1024² 3.0 2.8 2.8 2.2 1.6 2.8 4.4 7.8 4.9 7.3 (main 9 → 37
+  → 29 → 59 → 36 → 32); 512² 1.1 → 0.7 over 8 steps (main 1.2 → 3.3);
+  `npm run pinch` 5 of 6 as on main, beads 4.92 widths apart (main 4.51,
+  the law 4.7), its oil line red on main too (19ak-57). Tried
+  and dropped: one law everywhere (whole, one spread: 1024² 1.7 to 3.4,
+  but pinch's beads 6.7 widths); that one law with a thread's slowing laid
+  as a share of its faces' flux (P one field, the thread's time slowed:
+  1024² 5 → 15 → 12, beads 13.5 widths, the body's spread too wide for a
+  thread's waves); a thread only where its walk across meets an oil core
+  (c̃ ≥ ½: a pinching neck loses its core and its pull went whole, 9.5
+  widths); the mark set and kept at 100 thread cells (6.3 widths).
 
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
@@ -358,15 +409,15 @@ export const CAP_LEAK = 0.1;
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
 const KIND_NONE = '0.875';
-// The share of its pull a thread keeps (capPull's), the least a film's keeps (the films' account above CAP_REACH).
+// A thread's own cell (narrower than the gap): slowed as KIND_SLOW is, and of its law (ofLaw), and counted for THREAD_NEAR.
+const KIND_THREAD = '0.754';
+/** How far a thread marks the cells round it as its own (a ribbon or film there slowed with it), in cells each way: a box (the 47p-7c-2w-d-3h account above). */
+export const THREAD_NEAR = 16;
+/** How many of last step's thread cells within THREAD_NEAR set the mark, and how many keep a mark set last step (its beads stay slowed while the necks shrink). */
+export const THREAD_NEAR_SET = 100;
+export const THREAD_NEAR_KEEP = 24;
+// The share of its pull a thread keeps (capPull's), and a bead's, a ribbon's or a film's where a thread is near (THREAD_NEAR).
 const SLOW_SHARE = `min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20))`;
-/**
- * The stiffest a water film's pull is laid whole, as capFaces' S (cells³ a step, A.b.z): past it the film keeps
- * FILM_S_MOST / S of its pull, and never less than a thread's share (the films' account above CAP_REACH). 16 holds
- * Classic's whole at 384² and sixty (12.7) and its pace at 512² when the rate halves (filmrate 2.10; 32 read 2.77).
- */
-export const FILM_S_MOST = 16;
-const FILM_SHARE = `clamp(${FILM_S_MOST.toFixed(1)} / max(A.b.z, 1e-20), ${SLOW_SHARE}, 1.0)`;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -394,7 +445,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     Each cell's σκ (capPull of the edge's curvature at its middle, a thread's
     and its beads' slowed) and its weight w = |∇c̃|², as (w·X, w·σκ, w, kind)
     with X = 2σκ − σκ' − P' (the step above), and σκ into its own field for
-    the next step. The kind: KIND_WIDE, KIND_SLOW or KIND_NONE; ½ for a pull
+    the next step. The kind: KIND_WIDE, KIND_SLOW (KIND_THREAD for a thread's own cell) or KIND_NONE; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
     A.b = (1 with last step's history, the slowed pull's spread, S).
@@ -458,13 +509,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
-  let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
-  // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
-  var k = capPull(tw, k0);
+  // Slowed: a thread's own cell, and a body under two gaps across (a bead, a ribbon, a film in one) only where last step
+  // marked a thread near (capFace's .w; the 47p-7c-2w-d-3h account above CAP_REACH).
+  let near = A.b.x > 0.5 && textureLoad(prevF, p, 0).w > 1.25;
+  let slowed = tw.x != 0.0 || (tw.y < 0.5 && near);
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), !slowed && !film);
+  // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull's share).
+  var k = A.a.x * (k0 + tw.x);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
-  // A film whose pull capPull left whole (no thread there): whole up to FILM_S_MOST (the films' account above CAP_REACH).
-  k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));
+  if (slowed) { k *= ${SLOW_SHARE}; }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -474,7 +527,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  textureStore(dst, p, vec4f(w * x, w * k, w, select(${KIND_SLOW}, ${KIND_WIDE}, wide)));
+  textureStore(dst, p, vec4f(w * x, w * k, w, select(select(${KIND_SLOW}, ${KIND_THREAD}, tw.x != 0.0), ${KIND_WIDE}, !slowed)));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
@@ -524,8 +577,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
     if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
   }
+  // This step's thread cells along x within THREAD_NEAR, for capFace's mark (the slow field's w).
+  var near = 0.0;
+  for (var i = -${THREAD_NEAR}; i <= ${THREAD_NEAR}; i++) {
+    near += select(0.0, 1.0, abs(textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0).w - ${KIND_THREAD}) < 0.001);
+  }
   textureStore(dstWide, p, vec4f(tw, here.w));
-  textureStore(dstSlow, p, vec4f(ts, here.w));
+  textureStore(dstSlow, p, vec4f(ts, near));
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
@@ -535,7 +593,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(6) var prevF: texture_2d<f32>;
 @group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
-// is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
+// is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells;
+// the slow field's w is THREAD_NEAR's count, not a kind, but capwave's round drop has no slowed cell to sum).
 fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
   let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
   var sum = vec3f(0.0);
@@ -554,17 +613,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let held = rimHeld(p, n);
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
   if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
-  // A wide body's cell takes its law's spread, a thread's or a film's its own, and a cell with no edge of its own both.
-  let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
-  let none = abs(here.w - ${KIND_NONE}) < 0.01;
-  var t = vec3f(0.0);
-  if (!slow) { t += alongY(curve, p, max(A.a.w, 0.05), n, here.w); }
-  if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
+  // Every cell takes both laws' spreads, each gathered from its own law's cells only (47p-7c-2w-d-3h).
+  let t = alongY(curve, p, max(A.a.w, 0.05), n, here.w) + alongY(slowX, p, max(A.b.y, 0.05), n, here.w);
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
   k = select(0.0, k, abs(k) < 1e30);
-  textureStore(dst, p, vec4f(k, soft0, held, 1.0));
+  // The thread mark for next step's capCurve (THREAD_NEAR, ..._SET, ..._KEEP): w 1.5, where 1 is none (capFlux reads w ≥ ½).
+  var near = 0.0;
+  for (var j = -${THREAD_NEAR}; j <= ${THREAD_NEAR}; j++) { near += textureLoad(slowX, clampP(p + vec2i(0, j), n), 0).w; }
+  let kept = A.b.x > 0.5 && textureLoad(prevF, p, 0).w > 1.25;
+  let mark = near >= ${THREAD_NEAR_SET.toFixed(1)} || (kept && near >= ${THREAD_NEAR_KEEP.toFixed(1)});
+  textureStore(dst, p, vec4f(k, soft0, held, select(1.0, 1.5, mark)));
 }`,
 };
