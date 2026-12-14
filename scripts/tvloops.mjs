@@ -6,6 +6,7 @@
  *   npm run tvloops                                render, loop and judge them all (a Mac)
  *   npm run tvloops -- --only=chemical-clock --seconds=60    one, short, to try a look
  *   npm run tvloops -- --upload                    and put each on the tv-loops-1 pre-release
+ *   npm run tvloops -- --upload --upload-as=2026-12   beside the live files, as <id>-2026-12.mp4
  *   npm run tvloops -- --upload --clean            and delete each loop here once it is up
  *   npm run tvloops -- --judge=out/galaxy.mp4      the judge alone, on any loop
  *   npm run tvloops -- --only=classic --from-raw=f.mp4   cut, judge and preview a film already rendered
@@ -131,6 +132,17 @@ const ONLY = typeof opt('only') === 'string' ? opt('only').split(',') : null;
 const UPLOAD = !!opt('upload');
 const KEEP_RAW = !!opt('keep-raw');
 const CLEAN = !!opt('clean');
+/**
+ * `--upload-as=<tag>` puts a loop on the release as `<id>-<tag>.mp4`, beside the
+ * file the TVs play, never over it (12-tv-loops-5, 2026-12-14). A remake of a
+ * loop the TVs already play goes up under that name while the TVs keep the old
+ * one, and the swap is two renames of release assets once every new loop has
+ * passed the judge and been looked at: the old file to `<id>-<old tag>.mp4`, the
+ * new one to `<id>.mp4`. So no TV ever loads half a set, or a loop that failed,
+ * and going back is the same two renames the other way.
+ */
+const UPLOAD_AS = typeof opt('upload-as') === 'string' && /^[a-z0-9-]+$/.test(opt('upload-as')) ? opt('upload-as') : null;
+if (opt('upload-as') !== undefined && !UPLOAD_AS) { console.error('tvloops: --upload-as=<tag> takes lower-case letters, digits and dashes'); process.exit(2); }
 const FROM_RAW = typeof opt('from-raw') === 'string' ? path.resolve(opt('from-raw')) : null;
 const LOOP_S = Number(opt('seconds') ?? TV_LOOP_SECONDS);
 const WARM_S = Number(opt('warm') ?? TV_LOOP_WARM_S);
@@ -138,6 +150,18 @@ const SEAM_S = Number(opt('seam') ?? TV_LOOP_SEAM_S);
 const FPS = TV_LOOP_FPS;
 const OUT = path.resolve(process.env.TVLOOPS_OUT ?? 'scratch/tvloops');
 const PORT = port(4366, 'TVLOOPS_PORT');
+/**
+ * The solver's grid, pinned for the whole film: TVLOOPS_SIM=768 opens the page
+ * with `?sim=768`, as SITEFILMS_SIM pins the website's films (34a-9). Unset, the
+ * render runs on whatever grid the app picks on this machine, as the November
+ * loops did. Why (PLAN 12-tv-loops-5, 2026-12-14): a render steps the plate a
+ * frame at a time on the film's clock, so the machine's speed sets how long it
+ * takes and never what it shows, and the governor's rung is a guess about a live
+ * frame budget a render does not have. The MacBook Pro holds 768² live
+ * (47p-7c-2r), and the website's December films were made there at 768, so the
+ * TV's loops are made at the same grid: the plate a visitor's own fast Mac shows.
+ */
+const SIM = process.env.TVLOOPS_SIM && Number.isFinite(Number(process.env.TVLOOPS_SIM)) ? Number(process.env.TVLOOPS_SIM) : null;
 
 const SEAM_OVER_KEY = 3;
 const MOVES_OVER_KEY = 3;
@@ -462,7 +486,7 @@ async function makeAll() {
         };
       });
       await page.route('**/__tvloops/silence.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: silence }));
-      await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${loop.look}&seed=${loop.seed}`, { waitUntil: 'load' });
+      await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${loop.look}&seed=${loop.seed}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
       let engine = null;
       for (let i = 0; i < 60 && !isGpuEngine(engine); i++) {
         await page.waitForTimeout(1000);
@@ -482,6 +506,9 @@ async function makeAll() {
       // A few of the plate's dials, for the log: which look is on and how fast it runs.
       const dials = await page.evaluate(() => { const s = window.chromaglassCastState?.().settings ?? {}; return ['globalSpeed', 'turbulenceScale', 'bzReaction', 'automateRate'].map((k) => `${k} ${s[k]}`).join(', '); });
       console.log(`  ${loop.id}: ${dials}`);
+      // The grid the solver really runs at, for the log and the manifest: a pin the page ignored shows here.
+      const solver = await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine}${d.rung ? ` · rung ${d.rung}` : ''}` : 'no debug hook'; });
+      console.log(`  ${loop.id}: solver ${solver}${SIM ? ` (asked ${SIM}²)` : ''}`);
       console.log(`tvloops: ${loop.id}: rendering ${filmSeconds} s of ${loop.look} at ${TV_LOOP_WIDTH}x${TV_LOOP_HEIGHT}, ${FPS} fps, seed ${loop.seed}, Evolve on…`);
       const tick = setInterval(() => console.log(`  ${loop.id}: ${(written / 1e6).toFixed(0)} MB written, ${((Date.now() - t0) / 60000).toFixed(1)} min`), 60000);
       const r = await page.evaluate(async ({ w, h, fps, seed }) => {
@@ -513,22 +540,26 @@ async function makeAll() {
     ff(['-ss', String(Math.min(300, LOOP_S / 2)), '-i', out, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '3', path.join(OUT, `${loop.id}.jpg`)]);
     const bytes = fs.statSync(out).size;
     const sha256 = crypto.createHash('sha256').update(fs.readFileSync(out)).digest('hex');
-    manifest[loop.id] = { ...loop, bytes, sha256, renderMinutes: +renderMin.toFixed(1), loopMinutes: +loopMin.toFixed(1), judge: j, ok: Object.values(l).every(Boolean), uploaded: false };
+    manifest[loop.id] = { ...loop, sim: SIM, bytes, sha256, renderMinutes: +renderMin.toFixed(1), loopMinutes: +loopMin.toFixed(1), judge: j, ok: Object.values(l).every(Boolean), uploaded: false };
     console.log(`  ${loop.id}: ${(bytes / 1e6).toFixed(0)} MB, loop made in ${loopMin.toFixed(1)} min`);
     if (UPLOAD && manifest[loop.id].ok && LOOP_S === TV_LOOP_SECONDS) {
       if (spawnSync('gh', ['release', 'view', TV_LOOP_RELEASE], { stdio: 'ignore' }).status !== 0) {
         execFileSync('gh', ['release', 'create', TV_LOOP_RELEASE, '--prerelease', '--title', 'TV loops 1',
           '--notes', 'The TV apps\' calm loops (PLAN 12-tv-loops, src/lib/tvLoops.ts): half-hour silent films of the app\'s own renders, served as https://chromaglass.art/loops/<id>.mp4. A pre-release, never latest: the Mac app\'s updater reads releases/latest.'], { stdio: 'inherit' });
       }
+      // gh names the asset after the file, so a tagged upload goes up as a hard link of that name.
+      const up = UPLOAD_AS ? path.join(OUT, `${loop.id}-${UPLOAD_AS}.mp4`) : out;
+      if (UPLOAD_AS) { fs.rmSync(up, { force: true }); fs.linkSync(out, up); }
       for (let tries = 1; ; tries++) {
-        try { execFileSync('gh', ['release', 'upload', TV_LOOP_RELEASE, out, '--clobber'], { stdio: 'inherit' }); break; } catch (e) {
+        try { execFileSync('gh', ['release', 'upload', TV_LOOP_RELEASE, up, '--clobber'], { stdio: 'inherit' }); break; } catch (e) {
           if (tries >= 4) throw e;
           console.log(`  ${loop.id}: upload failed (${e.message.slice(0, 120)}); again in ${30 * tries} s`);
           await new Promise((r) => setTimeout(r, 30000 * tries));
         }
       }
-      manifest[loop.id].uploaded = true;
-      console.log(`  ${loop.id}: uploaded to ${TV_LOOP_RELEASE}`);
+      manifest[loop.id].uploaded = path.basename(up);
+      console.log(`  ${loop.id}: uploaded to ${TV_LOOP_RELEASE} as ${path.basename(up)}`);
+      if (UPLOAD_AS) fs.rmSync(up);
       if (CLEAN) fs.rmSync(out);
     }
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
