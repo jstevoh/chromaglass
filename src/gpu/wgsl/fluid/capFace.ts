@@ -297,6 +297,15 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   3.86 → 14.84 (3.84, two capped) as it read on #1549's main. substeps
   median 3, largest 13; filmhold 35 → 33 bodies; pinch 6/6.
 
+  Once each law's spread was read whole (47p-7c-2w-d-3g), that read 2.61:
+  the walk stopped at the first cell that was not a whole film's, and a
+  wide body's spread took no film's, so a drop's one edge was cut wherever
+  its cells changed kind, and the cells beside a cut were spread from one
+  side only. The walk now runs on along its drop's open edge and through
+  every film cell, and a wide body's spread takes the films' (FILM_WALK
+  says how): filmrate 3.80 → 7.44 (1.96, the window's end 1.75), none
+  capped; control 3.69 → 11.20 (3.04) (PLAN 47p-7c-2w-d-3f-d-2).
+
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
   step: the current round three still drops crept up from step 20 to
@@ -386,10 +395,12 @@ const KIND_FILM = '2.0';
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
 // Whether a cell of kind c is a source of the law's spread: a wide body's (KIND_WIDE), or a thread's and its
-// beads', slowed (KIND_SLOW). A film, whole, is its own (KIND_FILM + its edge's angle, capSpread's third field).
-// A cell with no edge of its own (KIND_NONE) takes all three and gives none.
+// beads', slowed (KIND_SLOW). A film (KIND_FILM + its edge's angle) is a source of the wide law too, and walks
+// its own edge (capSpread's third field). A cell with no edge of its own (KIND_NONE) takes both laws and gives neither.
 fn ofLaw(c: f32, law: f32) -> bool { return onFaces(c) && abs(c - law) < 0.01; }
 fn isFilm(kind: f32) -> bool { return kind >= ${KIND_FILM} - 0.5; }
+// A cell on a body's edge at the body's width: a wide body's or a film's (the films' walk, FILM_WALK).
+fn onBody(kind: f32) -> bool { return isFilm(kind) || ofLaw(kind, ${KIND_WIDE}); }
 // The film's edge's tangent at a film cell, from the angle its kind carries.
 fn filmTangent(kind: f32) -> vec2f { let a = kind - ${KIND_FILM}; return vec2f(-sin(a), cos(a)); }
 `;
@@ -397,10 +408,21 @@ fn filmTangent(kind: f32) -> vec2f { let a = kind - ${KIND_FILM}; return vec2f(-
 /*
   A film's spread, along its edge only (filmWalk; the films' account above CAP_REACH, 47p-7c-2w-d-3f-d): from p
   a cell at a time each way along the tangent, turned at every cell to that cell's own tangent (so the walk
-  bends with a drop's edge), as far as the edge stays a film's, out to 2.5 widths. Each place is read between
-  its four cells, film cells only, by the Gaussian of the distance walked: the edge's waves are what the
-  spread is for (capSpreadFor's k is along the edge), and the film's other edge, two or three cells across,
-  is never read.
+  bends with a drop's edge), as far as the edge stays a body's, out to 2.5 widths. Each place is read between
+  its four cells, a body's edge's only (onBody), by the Gaussian of the distance walked: the edge's waves are
+  what the spread is for (capSpreadFor's k is along the edge), and the film's other edge, two or three cells
+  across, is never read.
+
+  The walk goes on where the film ends and the same drop's edge opens onto wide water (a wide body's cell,
+  KIND_WIDE, which carries no angle: the walk keeps its last direction there), and every film cell walks,
+  whether its own pull is whole or a thread's (capCurve's kind). Until PLAN 47p-7c-2w-d-3f-d-2 the walk
+  stopped at the first cell that was not a whole film's, and a wide body's spread took no film's pull, so
+  one drop's edge was cut into pieces wherever its cells changed kind, and the cells beside each cut were
+  spread from one side only: a Gaussian cut in half, too narrow for the whole pull (the account above
+  CAP_REACH says what a too-narrow spread does to the short waves). On Classic at 512² those cuts were where
+  the fastest faces sat when the step rate halved: a lone thread's cell inside a patch of film (its oil, read
+  along that cell's own normal, a bead), and a film running into its drop's open edge. One edge is one
+  liquid surface whatever its cells read as, and its relaxation runs along all of it (filmrate 2.61 → 1.96).
 */
 const FILM_WALK = /* wgsl */ `
 fn filmRead(q: vec2f, n: f32) -> vec3f {
@@ -411,7 +433,7 @@ fn filmRead(q: vec2f, n: f32) -> vec3f {
     let o = vec2i(j & 1, j >> 1);
     let c = textureLoad(curve, clampP(c0 + o, n), 0);
     let b = select(1.0 - f, f, vec2<bool>(o.x == 1, o.y == 1));
-    if (isFilm(c.w)) { t += b.x * b.y * c.xyz; }
+    if (onBody(c.w)) { t += b.x * b.y * c.xyz; }
   }
   return t;
 }
@@ -424,10 +446,9 @@ fn filmWalk(p: vec2i, here: vec4f, s: f32, n: f32) -> vec3f {
     for (var i = 1; i <= reach; i++) {
       q += dir;
       let c = textureLoad(curve, clampP(vec2i(round(q)), n), 0);
-      if (!isFilm(c.w)) { break; }
+      if (!onBody(c.w)) { break; }
       t += exp(-0.5 * f32(i * i) / (s * s)) * filmRead(q, n);
-      let tn = filmTangent(c.w);
-      dir = select(-tn, tn, dot(tn, dir) >= 0.0);
+      if (isFilm(c.w)) { let tn = filmTangent(c.w); dir = select(-tn, tn, dot(tn, dir) >= 0.0); }
     }
   }
   return t;
@@ -523,8 +544,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   var k = capPull(tw, k0);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
-  // A film whose pull capPull left whole (no thread there) keeps it, spread along its edge (the films' account above CAP_REACH).
-  let whole = film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5);
+  // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge
+  // with every other film cell's and its drop's open edge's (FILM_WALK; the films' account above CAP_REACH).
   let edgeAngle = atan2(g.y, g.x) + select(0.0, 3.14159265, g.y < 0.0);
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
@@ -535,7 +556,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, whole);
+  let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, film);
   textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
@@ -543,15 +564,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     The spread along x (capFace takes it along y): a Gaussian of each law's
     own width, A.a.w for a wide body's pull (capSpreadFor) and A.b.y for a
     thread's and its beads', out to CAP_REACH, of w·X, w·σκ and w, each
-    law's among its own cells only (ofLaw) and into its own field, at every
-    cell whatever that cell's own kind. A film (KIND_FILM, its pull whole)
-    is the third field: at a film cell its walk along its edge (FILM_WALK,
-    the films' account above CAP_REACH), which capFace takes as it is; at
-    every other cell the films' sums along x at the body's width, which
-    capFace takes along y into a cell with no edge of its own only, so the
-    faces out of a film's band see its pull as they did when the film's
-    spread joined every cell of no edge (PLAN 47p-7c-2w-d-3f-d), and no
-    wide body or thread reads a film's.
+    law's among its own cells only (ofLaw; a film's among the wide law's,
+    onBody) and into its own field, at every cell whatever that cell's own
+    kind. The third field is a film cell's walk along its edge (FILM_WALK,
+    the films' account above CAP_REACH), which capFace takes as it is, and
+    nothing elsewhere. A wide body's cell beside a film reads the film's
+    pull, as the film's walk reads the wide cells it runs into: one edge,
+    one spread (PLAN 47p-7c-2w-d-3f-d-2). A cell with no edge of its own
+    reads the films through the wide law, at the same width as before.
 
     Until PLAN 47p-7c-2w-d-3g this pass summed, at each cell, only the
     sources of that cell's own kind, and capFace's pass along y took only
@@ -593,9 +613,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
     let ii = f32(i * i);
-    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
+    if (abs(i) <= rw && onBody(c.w)) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
     if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
-    if (abs(i) <= rw && isFilm(c.w)) { tf += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
   }
   if (isFilm(here.w)) { tf = filmWalk(p, here, sw, S.n); }
   textureStore(dstWide, p, vec4f(tw, here.w));
@@ -630,13 +649,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let held = rimHeld(p, n);
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
   if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
-  // A wide body's cell takes its law's spread, a thread's its own, a film's its walk along its edge as it is
-  // (capSpread's third field), and a cell with no edge of its own all three.
+  // A wide body's cell takes its law's spread (films' among it), a thread's its own, a film's its walk along
+  // its edge as it is (capSpread's third field), and a cell with no edge of its own both laws.
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
   var t = textureLoad(filmX, p, 0).xyz;
   if (!isFilm(here.w)) {
-    t = select(vec3f(0.0), alongY(filmX, p, max(A.a.w, 0.05), n, here.w), none);
+    t = vec3f(0.0);
     if (!slow) { t += alongY(curve, p, max(A.a.w, 0.05), n, here.w); }
     if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
   }

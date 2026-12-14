@@ -46,6 +46,10 @@
  *   - Since 47p-7c-2w-d-3f-d a film keeps its whole pull at every S, spread
  *     at its whole pull's width along its edge only (capFace.ts's FILM_WALK),
  *     so the film's other edge, two or three cells across, is never read.
+ *     After 47p-7c-2w-d-3g that read 2.61 (3.87 → 10.08): the fastest faces
+ *     at thirty sat where the walk was cut, a lone thread's cell inside a
+ *     patch of film and a film running into its drop's open edge. Since
+ *     3f-d-2 the walk runs on through both: 3.80 → 7.44 (1.96).
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -91,7 +95,10 @@ const SETTLE = 15, WINDOW = 0.3, LAST = 4;
   steps. 2.4 leaves the doubling a fifth for which faces the kicks land
   near. 19ak-54's films, slowed as threads at the thread's width, read 2.11
   (3.72 → 7.86), the window's end 1.98; 3f-c's, whole up to FILM_S_MOST 16,
-  2.10 (3.77 → 7.90), the window's end 2.16.
+  2.10 (3.77 → 7.90), the window's end 2.16. 3f-d's walk cut at every
+  change of kind read 2.61 (3.87 → 10.08) on 3g's main; walked along the
+  whole edge (3f-d-2) 1.96 (3.80 → 7.44), the window's end 1.75, its
+  control 3.04.
 */
 const PACE = 2.4;
 const MOVING = 2;        // cells a step at sixty: the run measured 4.9
@@ -175,7 +182,7 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   a film its own kind (47p-7c-2w-d-3f-d), and so the line the control proves
   the check can see. Fails loudly if the line moved.
 */
-const FILM_LINE = 'let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, whole);';
+const FILM_LINE = 'let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, film);';
 const FILM_AS_THREAD = 'let kind = select(${KIND_SLOW}, ${KIND_WIDE}, wide);';
 let controlTook = false;
 const asThread = {
