@@ -147,6 +147,74 @@ check('the surface\'s carry builds its faces in the first substep only', /faces\
   'surfaceAdvect keeps each cell\'s east and north Courant number; surfaceAdvectOn reads them and builds none');
 
 /*
+  And what it builds them FROM on a thin gap (PLAN 52-13a-2c, owed from
+  52-13a-2b #1291). Before 52-13a-2b the surface's carry rebuilt the
+  face velocity itself, from the [1 2 1]-smoothed velocity texture (the
+  look of the flow, not the conserved flux the solve's faces are) or, on a
+  thin gap, from the pressure and mobility again; since it, the thin branch
+  (U.parity > 0) reads the face velocity carryCourant already kept in
+  `carryFaces`, the same number every other carry in the plan reads, so the
+  oil's height moves with the flow the solve conserved. The line above
+  holds only that a Courant number is KEPT, which the old path did too, so
+  a revert to rebuilding them from the velocity texture would pass it. This
+  line reads the branch itself: inside `if (U.parity > 0u) { ... }` there is
+  a load from carryFaces (west/south of the pair, x for east and y for north,
+  signed by the step) and none of the rebuild's own names (tfCell, tfFlow,
+  thinFaceVel, hsFlow, hsP), and the kernel binds carryFaces read-only.
+  The same reader is run on two made copies of the kernel that do what the
+  old path did (the branch never taken; the branch reading the velocity
+  texture again), and must refuse both, or this line would be a regex that
+  passes any text.
+*/
+const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const thinBranch = (t) => {
+  const open = t.indexOf('if (U.parity > 0u) {');
+  if (open < 0) return null;
+  let depth = 0;
+  for (let i = t.indexOf('{', open); i < t.length; i++) {
+    if (t[i] === '{') depth++;
+    else if (t[i] === '}' && --depth === 0) return { text: t.slice(open, i + 1), after: t.slice(i + 1) };
+  }
+  return null;
+};
+const REBUILD_NAMES = /\b(tfCell|tfFlow|thinFaceVel|hsFlow|hsP)\b/;
+/*
+  A load alone is not a read: a branch that loads carryFaces and then takes
+  `ve` from the velocity texture, or multiplies it by nothing, loads too.
+  So the branch must be this assignment, whole (the face of the pair's west
+  or south cell, x for east, y for north, signed by the step), and nothing
+  may set `ve` again between the branch and the clamp that returns it.
+*/
+const THIN_ASSIGN = /let f = carryFaces\[w\.y \* n \+ w\.x\];\s*ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/;
+const readsCarryFaces = (kernel) => {
+  const t = noComments(kernel), b = thinBranch(t);
+  if (!b) return false;
+  // The off-thin `else { ... }` that follows builds ve from the velocity texture, as it should; only what comes after it is checked.
+  let rest = b.after.replace(/^\s*else\s*\{/, '{');
+  if (rest.startsWith('{')) {
+    let depth = 0, i = 0;
+    for (; i < rest.length; i++) { if (rest[i] === '{') depth++; else if (rest[i] === '}' && --depth === 0) break; }
+    rest = rest.slice(i + 1);
+  }
+  const tail = rest.slice(0, rest.indexOf('return clamp(ve'));
+  return THIN_ASSIGN.test(b.text) && !/\bve\s*=/.test(tail) && b.after.includes('return clamp(ve') && !REBUILD_NAMES.test(t)
+    && /@binding\(4\) var<storage, read> carryFaces: array<vec4f>;/.test(t);
+};
+const oldPaths = {
+  'the thin branch never taken': sa.replace('if (U.parity > 0u) {', 'if (false) {'),
+  'the load kept, the velocity texture read for ve': sa.replace(/ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/, 've = f32(s) * select(textureLoad(vel, w, 0).y, textureLoad(vel, w, 0).x, e.x != 0);'),
+  'the load kept and thrown away': sa.replace(/ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/, 've = 0.0 * f.x;'),
+  've set again from the velocity texture after the branch': sa.replace('return clamp(ve', 've = textureLoad(vel, a, 0).x; return clamp(ve'),
+  'the load only in a comment': sa.replace(/let f = carryFaces\[w\.y \* n \+ w\.x\];/, '/* let f = carryFaces[w.y * n + w.x]; */ let f = vec2f(0.0).xyxy;'),
+};
+const stillRead = Object.entries(oldPaths).filter(([, k]) => k === sa || readsCarryFaces(k)).map(([n]) => n);
+check('the surface\'s carry on a thin gap reads the faces carryCourant kept (carryFaces), not a rebuild of them (PLAN 52-13a-2c)',
+  readsCarryFaces(sa) && !/carryFaces/.test(noComments(so)) && !REBUILD_NAMES.test(noComments(so)),
+  'the thin branch of surfaceAdvect sets ve from carryFaces and nothing sets it after; surfaceAdvectOn reads only the kept Courant numbers');
+check(`control: the old paths are each refused by that same reader (${Object.keys(oldPaths).length} made copies of the kernel)`,
+  !stillRead.length, stillRead.length ? `passed: ${stillRead.join('; ')} (an edit found nothing to change or the reader accepts it)` : 'every made copy fails');
+
+/*
   carryPlan counts a step as clamped past CARRY_CLAMP of a cell a substep
   (PLAN 53-2), which is only true while the carries' flux step clamps at that
   same number: its literal, in every kernel that carries in the plan.
