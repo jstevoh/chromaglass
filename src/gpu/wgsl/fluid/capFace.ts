@@ -312,10 +312,10 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   handoff's probe liked at 1024², let substeps' Classic at 256² climb
   between presses again (median 7, largest 33, three capped; the bars 7
   and 20), as #1549 had.
-  Every cell then takes both laws' spreads, each law gathered only from
-  its own cells (ofLaw), as a cell with no edge of its own always did: on
-  a cell where the kinds meet the two pulls are one average, not two
-  numbers a cell apart.
+  Each cell takes its own law's spread, as before. Every cell taking
+  both (as a cell with no edge of its own does), which the handoff's
+  probe liked at 1024², failed substeps at 256² alone on main (median 9,
+  largest 33).
   Measured on Dawn (software Vulkan, Classic's dish, the carry's fastest
   face a step): 1024² 3.0 2.8 2.8 2.2 1.6 2.8 4.4 7.8 4.9 7.3 (main 9 → 37
   → 29 → 59 → 36 → 32); 512² 1.1 → 0.7 over 8 steps (main 1.2 → 3.3);
@@ -624,7 +624,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
   if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
   // Every cell takes both laws' spreads, each gathered from its own law's cells only (47p-7c-2w-d-3h).
-  let t = alongY(curve, p, max(A.a.w, 0.05), n, here.w) + alongY(slowX, p, max(A.b.y, 0.05), n, here.w);
+  let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
+  let none = abs(here.w - ${KIND_NONE}) < 0.01;
+  var t = vec3f(0.0);
+  if (!slow) { t += alongY(curve, p, max(A.a.w, 0.05), n, here.w); }
+  if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
