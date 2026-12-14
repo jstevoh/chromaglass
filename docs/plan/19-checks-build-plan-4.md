@@ -633,14 +633,6 @@ What keeps it there is 19ap-1.
   read 1355–1358 B a frame (bar 800) in 3 of 14 runs on 7f15533 and 605–623 B in the other 11, the
   same ~750 B jump each time, so it is intermittent, not a step: what allocates on some runs
   is open (the window 821aa17..7f15533 holds only #1562, which does not touch makeTick).
-- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v; answers 19ak-55 b's open question): eargc's 50c-7d-4d line read the render's
-  branches at 1,352 B a frame in about half the runs on 7f15533 (bar 800; 615 when green).
-  Not #1562's: V8's --trace-deopt shows the frame's optimised code thrown away ("code
-  dependencies") as the line moves from one path to the next, so the first window after a
-  switch read the frame cold (branches 1,546 to 1,563 B on its first try in every run, live
-  1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
-  passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
-  stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).
 - **19ak-57.** (2026-12-14, found by 47p-7c-2w-d-3h) `npm run pinch`'s last line, "the dish makes
   and loses no oil (its total within 0.1%)", fails on main on the cloud (Dawn, 5376616): 17940.2 →
   17868.1 cells' worth, −0.40%, with the other five lines green, and every variant 2w-d-3h tried

@@ -113,3 +113,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `ready.yml` and `closed.yml` already do. **Open (the owner, only if wanted back):** what
   changed in the repository's Actions settings between 2026-12-01 and 2026-12-04 for
   `pull_request_target`; nothing else in the repository uses it.
+
+## 19ap. The owner's Mac ran out of disk, and nothing cleared scratch (2026-12-04)
+
+- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v; answers 19ak-55 b's open question): eargc's 50c-7d-4d line read the render's
+  branches at 1,352 B a frame in about half the runs on 7f15533 (bar 800; 615 when green).
+  Not #1562's: V8's --trace-deopt shows the frame's optimised code thrown away ("code
+  dependencies") as the line moves from one path to the next, so the first window after a
+  switch read the frame cold (branches 1,546 to 1,563 B on its first try in every run, live
+  1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
+  passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
+  stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).
