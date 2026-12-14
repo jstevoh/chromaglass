@@ -59,7 +59,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `frameLoopSource()`. Next by stage: the frame's clocks and the step count (`realDt` to
     `stepsThisFrame`, 50c-7d-4, moved 2026-12-12), the drain and clear (50c-7d-5, moved 2026-12-12), the grid and the governor's rung (50c-7d-6, moved 2026-12-12), the chemistry and the room and film
     readings (50c-7d-6b, moved 2026-12-12), the housekeeping and the plates' turning after the steps (50c-7d-7, moved 2026-12-12), the macro camera, what the frame is, the digest and the draw (50c-7d-8, moved 2026-12-12), then `renderFrame`'s head and the governor's judgement at its foot, so the whole frame is one engine function (50c-7d-9, moved 2026-12-12), then the loop's guard and draw gate (50c-7d-10).
-  - **50c-7d-10. The loop's guard and the draw gate.** What still runs the frame from the
+  - **50c-7d-10. The loop's guard and the draw gate (shipped 2026-12-12, #1511).** What still runs the frame from the
     component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
     frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
     effect's cleanup cancels. Into the engine beside `loop.ts`, so a host (the page's worker,
@@ -77,7 +77,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     reached through arrows. Component 149,988 → 143,357 bytes. Booted on software WebGPU
     against main: one test throw logged and the loop carried on, frames and projector asks
     kept counting on both. Next: 50c-7d-11.
-  - **50c-7d-11. The run's clock from its host.** `run.ts` still asks the window's (or a
+  - **50c-7d-11. The run's clock from its host (shipped 2026-12-12, #1527).** `run.ts` still asks the window's (or a
     worker's) `requestAnimationFrame` for the next frame. The Mac's Dawn helper has none: its
     frames come from the display link the native app owns (13-native-6b). Take the scheduler
     (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
