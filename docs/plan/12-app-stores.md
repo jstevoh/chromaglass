@@ -431,6 +431,19 @@ after 12-tv-hls (below).
   - **12-tv-loops-5e: the judge's light line is blind to a film dim from the start.** Every
     bar is a share of the film's own median minute; add an absolute floor read against the
     look's own first minute after warm-up, so 5a fails where it should.
+  - **12-tv-loops-5f: a half-hour picture check for the launch looks (after the remakes,
+    owner asked 2026-12-14 what to learn).** Every look check we have reads seconds to a
+    few minutes; four of six looks went wrong only after minutes 2 to 10 of a half hour, and
+    a show is an hour. Render each launch look for 30 min (silent and to one song on repeat)
+    on the MacBook Pro, read it with reelreader per minute, and hold every minute's light,
+    colourfulness and pattern to the look's own first minute after warm-up (not to its own
+    median, 5e). Belongs beside the soak (54r-1a), which reads frame timing, not the picture.
+  - **12-tv-loops-5g: with nothing heard, Evolve should do what a light-show artist does.**
+    A real dish left alone does what 5a to 5d show: dyes mix toward one muddy colour,
+    the reaction runs down, the wax settles; artists keep it alive with fresh drops, a
+    tilt, heat. Evolve now only glides dials and turns the palette. Give it the artist's
+    physical moves (a drop of fresh dye or oil, a slow tilt, lamp heat) at a calm pace
+    when the music is silent, so the liquid is fed the way a real one is, not repainted.
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
