@@ -169,7 +169,9 @@ export const THREAD_PULL = 8;
   (over twelve): the error becomes ∂/∂x of ∇²c, a Laplacian's, the same in
   every direction to leading order. Measured: fourfold 0.0049 → 0.0014 with
   no sign common to the drops, the stray from round 0.025 → 0.012 cells
-  (0.011 with no tension at all). Everything built on grad takes it: the
+  (0.011 with no tension at all); on Classic's dish at 256² the drawn rims'
+  fourfold part 0.24 → 0.09 px for cells 5 to 7 across, 0.26 → 0.15 for 7
+  to 9. Everything built on grad takes it: the
   normals and the curvature differenced from them, the thread's walk across
   itself (THREAD), and capFace's weights and offset to the edge's middle.
 
