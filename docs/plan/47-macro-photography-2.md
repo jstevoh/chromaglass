@@ -760,6 +760,24 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the 2w-d-3g thread tried only on the 512² ×8 stand-in that (a)'s thread found is not 1024²),
       with ribbons whole as (b) and films as 2w-d-3f-d (#1574) has them; measure 1024² first
       (probe3, ~4 min for 6 steps), then filmrate, substeps, pinch.
+      (g) The law per edge, by a vote (2026-12-14, thread "Pick each oil body's edge rule once", PR
+      #1590, on top of 3f-d's film walk #1586): capVote sums round each cell, in a box a 32nd of the
+      grid each way (32 cells at 1024², 8 at 256²), the edges' weight w and that of cells whose own
+      read is thin; capFace leaves the vote in the faces field's w, and next step's capCurve slows an
+      edge only where 85% of that weight is thin (a thread with its beads), else pulls it whole and
+      reads it as the body (curvMid, the body's law). A thread's own cells (tw.x ≠ 0) vote too: kept
+      slowed, a lone thread cell inside a wide edge was filmrate's fastest face at thirty (512²,
+      2.96 → 7.14, 2.42, past 2.4); voting, 3.08 → 6.53 (2.12; main on the same box 3.60 → 8.38,
+      2.33); films are as 3f-d has them. Only past VOTE_S_LEAST (S 16): under it classicdish (384²) lost held drops
+      (14/18, 14/16; main 18, 16) and its water went a mottled web (spread 17.7; main 2.3), so there
+      every cell's own read decides, to the bit. Dawn, Classic: 1024² 12 9.5 15 14 17 26 23 29 35,
+      none capped (main 12 23 23 25 39 33 31 42 49, capped from the fifth); 512² at thirty's step peak
+      3.5 over 14 steps (threads kept slowed 7.1) (main at sixty 1.2 → 3.7 → 2.7). Tried: a majority in a 33-cell box, 15 → 45 capped; 85% there, 15 → 30. Left,
+      so 3h stays open: 1024² at 20–30 is not the law's 2–8 (one law everywhere reads 1.7–3.4 but
+      fails pinch); the vote's edges (a box's threshold crossing still splits one body's edge); the
+      thin cells voted whole grow (13k → 45k over 9 steps at 1024²); a vote by the body itself
+      (its connected oil) rather than a box; then the MacBook Pro's 1024² rung, and classicdish at
+      512² once 3f-e lets it read (the vote runs there).
       Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
       write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
       The item as found:
