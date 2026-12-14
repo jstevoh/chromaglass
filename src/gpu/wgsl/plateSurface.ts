@@ -64,6 +64,9 @@
  * so Classic is today's picture to the byte.
  */
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES, DISH_REST_GAP } from '../../lib/turntable';
+import { BEAD_TILE } from '../../lib/beadPack';
+import { AIR_RIM_WGSL } from './air';
+import { BEAD_STRUCT_WGSL } from './beadMask';
 import { SPIKE_PITCH } from './spikes';
 import { FILM_H0, PHASE_VIEW_TOP } from './standing';
 import { opticsWgsl } from './optics';
@@ -84,7 +87,11 @@ const f = (v: number) => v.toPrecision(9);
 const FERRO_LC_M = DISH_METRES * SPIKE_PITCH / (2 * Math.PI);
 
 export const SURFACE_KERNEL = /* wgsl */ `
-struct SurfaceArgs { n: u32, layer: u32, pad0: u32, pad1: u32 };
+struct SurfaceArgs { n: u32, layer: u32, beads: f32, bubbles: f32 };
+struct BeadSurfArgs { S: u32, tiles: u32, wide: u32, amount: f32 };
+${AIR_RIM_WGSL}
+${BEAD_STRUCT_WGSL}
+const BEAD_TILE_PX: f32 = ${BEAD_TILE}.0;
 @group(0) @binding(0) var<uniform> A: SurfaceArgs;
 // The derive pass's layer (.w, the column's optical path less 1.333).
 @group(0) @binding(1) var derivedSrc: texture_2d<f32>;
@@ -92,13 +99,21 @@ struct SurfaceArgs { n: u32, layer: u32, pad0: u32, pad1: u32 };
 @group(0) @binding(2) var viewSrc: texture_2d<u32>;
 // The oil's layer, metres (SurfaceHeight, PLAN 31s-1), 1x1 with none.
 @group(0) @binding(3) var heightSrc: texture_2d<f32>;
-// The bubbles' air share, 1x1 with none.
+// The bubbles' air share and disc index, 1x1 with none.
 @group(0) @binding(4) var airSrc: texture_2d<f32>;
 // The standing wave's eta, metres, n x n, periodic (gpu/faraday.ts); 4 floats with no shaker.
 @group(0) @binding(5) var<storage, read> etaSrc: array<f32>;
 // The soap film's thickness, nm, n x n, edges clamped (soapFilm.ts); 4 floats with none.
 @group(0) @binding(6) var<storage, read> soapSrc: array<f32>;
 @group(0) @binding(7) var<storage, read_write> surf: array<vec4u>;
+// The bubbles as airSrc was stamped (WebGPUAir.geo): interleaved disc and rim pairs.
+@group(0) @binding(8) var<storage, read> airGeo: array<vec4f>;
+// The oil beads' list and tile index (BeadMask.list), or S = 0 when a picture stands in.
+@group(0) @binding(9) var<uniform> beadArgs: BeadSurfArgs;
+@group(0) @binding(10) var<storage, read> beadList: array<Bead>;
+@group(0) @binding(11) var<storage, read> beadTiles: array<u32>;
+// The beads' rasterised mask (for beadDrops > 0 with walls/ovals, or a canvas mask).
+@group(0) @binding(12) var beadTex: texture_2d<f32>;
 
 const N_CLEAR: f32 = 1.333;
 const DISH_M: f32 = ${f(DISH_METRES)};
@@ -194,6 +209,147 @@ fn oilAt(uv: vec2f, q: vec4u) -> f32 {
 // The face flux of the unit normal's horizontal part, ∇h / √(1 + |∇h|²).
 fn flux(g: vec2f) -> vec2f { return g * inverseSqrt(1.0 + dot(g, g)); }
 
+/*
+  Which bubble of airGeo a texel of airSrc names (wgsl/air.ts): -1 for none
+  or boiling steam.
+*/
+fn surfAirIndex(v: f32) -> i32 {
+  let k = i32(floor(v + 0.5));
+  if (k >= AIR_LOOK_IN && k < AIR_LOOK_IN + AIR_LOOK_SPAN) { return k - AIR_LOOK_IN; }
+  if (k >= AIR_LOOK_SKIRT && k < AIR_LOOK_SKIRT + AIR_LOOK_SPAN) { return k - AIR_LOOK_SKIRT; }
+  return -1;
+}
+
+/*
+  Crossed thickness in metres at distance dm inside a non-wetting disc of
+  radius Rm under gap 2*rho (PLAN 52-4a). Both oil beads and air bubbles in
+  a Hele-Shaw cell follow the same surface-tension geometry: a sphere of
+  chord 2*sqrt(R^2 - d^2) when R <= rho, and a pancake spanning the full gap
+  out to R - rho with a half-round rim of radius rho out to R when R > rho.
+*/
+fn heleShawChord(Rm: f32, dm: f32, rho: f32) -> f32 {
+  let rFlat = max(Rm - rho, 0.0);
+  let rCap = min(Rm, rho);
+  let u = max(0.0, dm - rFlat);
+  return 2.0 * sqrt(max(0.0, rCap * rCap - u * u));
+}
+
+/*
+  Air thickness in metres at uv under column height gap (PLAN 52-4a).
+  Reads the bubble index from the four texels of airSrc around uv and evaluates
+  the exact disc/rim in airGeo so bubbles narrower than the gap are spherical
+  caps (2r at the middle) rather than columns spanning the whole gap. Falls
+  back to the air field's coverage for boiling steam pockets or unindexed air.
+*/
+fn airThickness(uv: vec2f, gap: f32) -> f32 {
+  let dims = vec2i(textureDimensions(airSrc));
+  if (dims.x <= 1 || A.bubbles <= 0.001 || A.layer != 0u) { return 0.0; }
+  let q = uv * vec2f(dims) - 0.5;
+  let b = vec2i(floor(q));
+  let hi = dims - 1;
+  let n = i32(arrayLength(&airGeo)) / 2;
+  let rho = 0.5 * gap;
+  var airM = 0.0;
+  var maxLook = 0.0;
+  var hasListed = false;
+  var seen = array<i32, 4>(-1, -1, -1, -1);
+  for (var j = 0; j < 4; j++) {
+    let tc = clamp(b + vec2i(j & 1, j >> 1), vec2i(0), hi);
+    let look = textureLoad(airSrc, tc, 0).a;
+    maxLook = max(maxLook, look);
+    let idx = surfAirIndex(look);
+    if (idx < 0 || idx >= n) { continue; }
+    hasListed = true;
+    var dup = false;
+    for (var m = 0; m < j; m++) { if (seen[m] == idx) { dup = true; } }
+    if (dup) { continue; }
+    seen[j] = idx;
+    let d = airGeo[2 * idx];
+    let rim = airGeo[2 * idx + 1];
+    let off = uv - d.xy;
+    let dist = length(off);
+    let edge = rimAt(atan2(-off.y, off.x), rim) * d.z;
+    if (dist < edge) {
+      let thick = heleShawChord(edge * DISH_M, dist * DISH_M, rho) * clamp(d.w, 0.0, 1.0);
+      airM = max(airM, thick);
+    }
+  }
+  if ((!hasListed && maxLook >= f32(AIR_LOOK_BOIL)) || (n == 0 && !hasListed)) {
+    airM = max(airM, clamp(loadBilin(airSrc, uv), 0.0, 1.0) * gap);
+  }
+  return clamp(airM, 0.0, gap);
+}
+
+fn beadTexAt(uv: vec2f) -> vec4f {
+  let dims = vec2i(textureDimensions(beadTex));
+  let wide = dims.x > dims.y;
+  let q = select(uv, vec2f(clamp(uv.x * 0.5, 0.5 / f32(dims.x), 0.5 - 1.0 / f32(dims.x)), uv.y), wide);
+  let p = q * vec2f(dims) - 0.5;
+  let b = vec2i(floor(p));
+  let w = p - floor(p);
+  let hi = dims - 1;
+  let a = textureLoad(beadTex, clamp(b, vec2i(0), hi), 0);
+  let c = textureLoad(beadTex, clamp(b + vec2i(1, 0), vec2i(0), hi), 0);
+  let d = textureLoad(beadTex, clamp(b + vec2i(0, 1), vec2i(0), hi), 0);
+  let e = textureLoad(beadTex, clamp(b + vec2i(1, 1), vec2i(0), hi), 0);
+  return mix(mix(a, c, w.x), mix(d, e, w.x), w.y);
+}
+
+fn beadOilFromTex(uv: vec2f, gap: f32) -> f32 {
+  let dims = textureDimensions(beadTex);
+  if (dims.x <= 1u) { return 0.0; }
+  let m = beadTexAt(uv);
+  if (m.r < 0.02) { return 0.0; }
+  let px = 1.0 / f32(dims.y);
+  let hx = beadTexAt(uv + vec2f(px, 0.0)); let hx2 = beadTexAt(uv - vec2f(px, 0.0));
+  let hy = beadTexAt(uv + vec2f(0.0, px)); let hy2 = beadTexAt(uv - vec2f(0.0, px));
+  let g = vec2f(hx.b - hx2.b, hy.b - hy2.b) / (2.0 * px * max(m.r, 0.05));
+  let g2 = dot(g, g);
+  let h = clamp(m.b / m.r, 0.0, 1.0);
+  // At a drop's very centre the central difference cancels; bound by the largest drop radius (0.045 uv).
+  let R_uv = select(0.045, min(inverseSqrt(g2), 0.045), g2 >= 1.0);
+  let Rm = R_uv * DISH_M;
+  let edgeDistM = h * Rm;
+  let rho = 0.5 * gap;
+  let rCap = min(Rm, rho);
+  let u = max(0.0, rCap - edgeDistM);
+  return 2.0 * sqrt(max(0.0, rCap * rCap - u * u)) * smoothstep(0.02, 0.6, m.r);
+}
+
+fn beadOilFromList(uv: vec2f, gap: f32) -> f32 {
+  let S = f32(beadArgs.S);
+  let T = beadArgs.tiles;
+  let pos = uv * S;
+  let tc = clamp(vec2i(floor(pos / BEAD_TILE_PX)), vec2i(0), vec2i(i32(T) - 1));
+  let t = u32(tc.y) * T + u32(tc.x);
+  let list = T * T + 1u;
+  let rho = 0.5 * gap;
+  var oil = 0.0;
+  for (var k = beadTiles[t]; k < beadTiles[t + 1u]; k++) {
+    let b = beadList[beadTiles[list + k]];
+    let rr = b.p.z;
+    let d = length(pos - b.p.xy);
+    if (d >= rr) { continue; }
+    let thick = heleShawChord((rr / S) * DISH_M, (d / S) * DISH_M, rho) * clamp(b.p.w, 0.0, 1.0);
+    oil = max(oil, thick);
+  }
+  return oil;
+}
+
+/*
+  Oil beads' thickness in metres at uv under gap (PLAN 52-4a).
+  Rings (wide == 0) read the exact bead discs from the tile index; drops
+  (wide == 1, flattened walls and ovals) and canvas masks (S == 0) convert
+  the mask's dome b/r (drop radii from the rim) into metres.
+*/
+fn beadThickness(uv: vec2f, gap: f32) -> f32 {
+  if (A.layer != 0u || A.beads <= 0.001) { return 0.0; }
+  if (beadArgs.S > 0u && beadArgs.tiles > 0u && beadArgs.wide == 0u) {
+    return beadOilFromList(uv, gap);
+  }
+  return beadOilFromTex(uv, gap);
+}
+
 @compute @workgroup_size(${SURFACE_GROUP}, ${SURFACE_GROUP})
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = A.n;
@@ -213,21 +369,24 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 
   let uv = (vec2f(c) + 0.5) / f32(n);
   let q = viewQ(uv);
-  var air = 0.0;
-  if (textureDimensions(airSrc).x > 1u) { air = clamp(loadBilin(airSrc, uv), 0.0, 1.0); }
-  let liquid = h[4] * (1.0 - air);
-  let oil = oilAt(uv, q);
+  let gap = gapOf(q).x;
+  let airM = airThickness(uv, h[4]);
+  let liquid = max(0.0, h[4] - airM);
+  let baseOil = oilAt(uv, q);
+  let beadOil = beadThickness(uv, gap);
+  let oil = min(liquid, max(baseOil, beadOil));
   /*
     The derive pass's path is the column's mean index times its rest gaps
     (calcOpl, with surfacePath's oil): the mean over the gap is the path over
     them, and the water's own index is that mean with the oil's share taken
     out (a mixture's index is linear in its volume shares, the Arago–Biot
-    rule calcOpl already uses). The water keeps its dye's and any poured
-    liquid's rise; where the gap is nearly all oil it is clear water's.
+    rule calcOpl already uses). Only baseOil entered derivedSrc.w, so phi
+    here uses baseOil rather than beadOil to keep the water's index intact
+    at a bead's rim. Where the gap is nearly all base oil it is clear water's.
   */
   let path = textureLoad(derivedSrc, texelOf(textureDimensions(derivedSrc), uv), 0).w + N_CLEAR;
   let mean = path / gapOf(q).y;
-  let phi = oil / max(gapOf(q).x, 1e-6);
+  let phi = baseOil / max(gap, 1e-6);
   let ior = select(N_CLEAR, (mean - phi * OIL_N) / max(1.0 - phi, 1e-3), phi < 0.98);
   if (A.layer == 0u && id.x == 0u && id.y == 0u) { surf[0] = vec4u(bitcast<u32>(${SURFACE_TAG.toExponential()}), n, 0u, 0u); }
   surf[1u + A.layer * n * n + id.y * n + id.x] = vec4u(
