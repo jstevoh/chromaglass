@@ -677,6 +677,32 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       spread apart) is past its own limit. Fix the step so a high S is stable, the law kept whole
       (no clip, no slowing of the wide pull), then `npm run dawnplate -- --app --in-flight 1 --grid
       1024` on the laptop should read the 1024² row back at 17–18 a second or better.
+      **Part one found and fixed (2026-12-14)**: the spread along the edge was two passes (x, then y),
+      each among the cells of one law, and the pass along y skipped the cells beside a slanted band
+      (no edge of their own), so on a slant the spread was a few cells of band, a box, not the
+      Gaussian capSpreadFor sizes: the along-the-edge model was right, the spread was not what it
+      modelled off the grid's axes. One round drop of R 120 at 512² with its tension raised
+      eightfold (S 241, on Dawn): waves about nine cells long at multiples of four round the drop
+      grew three to four times a step, the fastest face 0.3 → 12 cells a step in eight steps; with
+      each law's sums kept in its own field and read whole along y, under 0.25 for 30 steps, the
+      laid wave dying at the law's rate; S 30 (512²) reads as before (0.981/0.875/0.357 of waves
+      6/12/24 after six steps, both). `npm run capwave` (new, plate shard): R 240 at 1024², with
+      the old cut as its control. Classic itself is better and not yet steady: at 1024² on Dawn the
+      fastest face reads 9 → 37 → 29 → 59 → 36 → 32 (was 16 → 40 → 66 → 71 → 68 → 59), so
+      **2w-d-3h** carries the rest.
+      **2w-d-3h** (`V1`, physics; found by 2w-d-3g, 2026-12-14) Classic's dish at S 241 still runs
+      to 30–60 cells a step after 2w-d-3g's spread fix; one round drop at the same S does not. What
+      is Classic's own is threads and films (KIND_SLOW: THREAD_PULL's slowed pull, a film's
+      FILM_SHARE, spread at their narrow width) beside wide bodies' whole pull: its band kinds are a
+      mosaic (512², one small water hole's edge half wide, half thread). Measured at 512² with the
+      tension raised eightfold (Dawn, 8 steps): every cell on the wide law (whole pull, curvMid, the
+      body's spread; no thread slowing, no film share) reads 1.6 → 5.4; the kinds kept but every
+      pull whole (no slowing) runs away (9 → 57): so a whole pull at a narrow spread runs, and
+      something about the slowed laws beside the whole one does too. Tried, no change: the kind
+      read at the edge's middle, not the cell; the kind by a w-weighted majority over 5×5 and 7×7;
+      a thread film's Film Hold take-back slowed with its pull (it is laid whole after capPull
+      today: a real inconsistency, but not this); no history in cells with no edge. Probe recipe:
+      the handoff (film-tension-2wd3g). Then the dawnplate 1024² row on the laptop.
     - **47p-7c-2q** (`V1`, the owner, 2026-12-07: "optimize the system for this new Mac and its
       display/GPU; things will be projected a lot, so manage projectors too") The new Mac's baselines
       so far are 1440×900 at one pixel on its own panel; its Retina 3024×1986 at two pixels, ProMotion

@@ -207,7 +207,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   kind of the films' own, spread at the body's width, 13 and 13; taking
   back the middle read instead (min(k0, 0)), 13 of 18. So what holds the
   drops is the film's pull kept narrow and apart from the body's, which
-  is the joins rule above for a thread; why the body's width is too wide
+  is the ofLaw rule above for a thread; why the body's width is too wide
   for a film is not yet traced (19ak-31e).
 
   But a film's pull is not a thread's: capPull slows a thread's and its
@@ -299,7 +299,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   11% of the law; at σ 20 they read 6 to 36% slow and the beads 11% wide;
   at 45, 17 to 76% and 33%: past about a tenth a step the field's own
   edge, a few cells of part-oil, is what pinches, not the law. And each law
-  is spread only among its own cells (joins), each at its own width (the
+  is spread only among its own cells (ofLaw), each at its own width (the
   slowed σ's, A.b.y): one spread over both, a thread's slowed pull with a
   body's whole one, broke two of pinch's four noisy threads into 5 and 8
   beads. With both, at Oil Tension 0.9: pinch 6/6, 4.34 widths a bead.
@@ -370,9 +370,9 @@ const FILM_SHARE = `clamp(${FILM_S_MOST.toFixed(1)} / max(A.b.z, 1e-20), ${SLOW_
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
-// Whether c's pull is spread into here's: the same law's (a wide body's, KIND_WIDE, or a thread's and its
-// beads' and a film's, slowed, KIND_SLOW), or anything into a cell with no edge of its own (KIND_NONE).
-fn joins(here: f32, c: f32) -> bool { return onFaces(c) && (abs(c - here) < 0.01 || abs(here - ${KIND_NONE}) < 0.01); }
+// Whether a cell of kind c is a source of the law's spread: a wide body's (KIND_WIDE), or a thread's and its
+// beads' and a film's, slowed (KIND_SLOW). A cell with no edge of its own (KIND_NONE) takes both and gives neither.
+fn ofLaw(c: f32, law: f32) -> bool { return onFaces(c) && abs(c - law) < 0.01; }
 `;
 
 // κ between the four cells round q (q in cells, as vec2f(p) is a cell).
@@ -478,32 +478,73 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
-    The spread along x, then along y (capFace): a Gaussian of A.a.w cells
-    (capSpreadFor; A.b.y for a thread's slowed pull), out to CAP_REACH, of
-    w·X, w·σκ and w, among cells on the same law only (joins).
+    The spread along x (capFace takes it along y): a Gaussian of each law's
+    own width, A.a.w for a wide body's pull (capSpreadFor) and A.b.y for a
+    thread's, its beads' and a film's, out to CAP_REACH, of w·X, w·σκ and w,
+    each law's among its own cells only (ofLaw) and into its own field, at
+    every cell whatever that cell's own kind.
+
+    Until PLAN 47p-7c-2w-d-3g this pass summed, at each cell, only the
+    sources of that cell's own kind, and capFace's pass along y took only
+    the cells of its own kind. Either way that is right along a level band,
+    but the two passes make one Gaussian only if the pass along y reads
+    every cell's sum along x. On a slanted edge the cells beside the band
+    (no edge of their own, KIND_NONE) hold the band's sums along x and were
+    skipped, so the spread was cut to the few cells of band in each column:
+    on a 45° edge three or four either way, a box and no longer the Gaussian,
+    whose short waves it does not calm (the account above CAP_REACH says why
+    a box reverses them). The spread's width was right only along the
+    grid's axes, and the step's bound with it. Measured on one round drop
+    of R 120 at 512², its tension raised eightfold to S 241 (Classic's at
+    1024² and sixty): waves eighty to ninety round (about nine cells long,
+    four times eleven or so, one for each slant of the grid) grew three to
+    four times a step from noise, the fastest face from 0.3 to 12 cells a
+    step in eight steps; at S 30 the spread is narrow enough that the cut
+    cost little. Each law's sums kept apart and read whole, every edge
+    wave sees the width capSpreadFor sets: `npm run capwave`.
   */
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var dstSlow: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let here = textureLoad(curve, p, 0);
-  let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
-  var t = vec3f(0.0);
+  let sw = max(A.a.w, 0.05);
+  let ss = max(A.b.y, 0.05);
+  let rw = min(i32(ceil(2.5 * sw)), ${CAP_REACH});
+  let rs = min(i32(ceil(2.5 * ss)), ${CAP_REACH});
+  let reach = max(rw, rs);
+  var tw = vec3f(0.0);
+  var ts = vec3f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
-    if (joins(here.w, c.w)) { t += exp(-0.5 * f32(i * i) / (s * s)) * c.xyz; }
+    let ii = f32(i * i);
+    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
+    if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
   }
-  textureStore(dst, p, vec4f(t, here.w));
+  textureStore(dstWide, p, vec4f(tw, here.w));
+  textureStore(dstSlow, p, vec4f(ts, here.w));
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
-@group(0) @binding(3) var soft: texture_2d<f32>;
-@group(0) @binding(4) var rimPhi: texture_2d<f32>;
-@group(0) @binding(5) var prevF: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var slowX: texture_2d<f32>;
+@group(0) @binding(4) var soft: texture_2d<f32>;
+@group(0) @binding(5) var rimPhi: texture_2d<f32>;
+@group(0) @binding(6) var prevF: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
+// One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
+// is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
+fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
+  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  var sum = vec3f(0.0);
+  for (var j = -reach; j <= reach; j++) {
+    let c = textureLoad(t, clampP(p + vec2i(0, j), n), 0);
+    sum += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz;
+  }
+  return sum;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -513,13 +554,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let held = rimHeld(p, n);
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
   if (!onFaces(here.w)) { textureStore(dst, p, vec4f(0.0, soft0, held, 1.0)); return; }
-  let s = max(select(A.a.w, A.b.y, abs(here.w - ${KIND_SLOW}) < 0.01), 0.05);
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  // A wide body's cell takes its law's spread, a thread's or a film's its own, and a cell with no edge of its own both.
+  let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
+  let none = abs(here.w - ${KIND_NONE}) < 0.01;
   var t = vec3f(0.0);
-  for (var j = -reach; j <= reach; j++) {
-    let c = textureLoad(curve, clampP(p + vec2i(0, j), n), 0);
-    if (joins(here.w, c.w)) { t += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz; }
-  }
+  if (!slow) { t += alongY(curve, p, max(A.a.w, 0.05), n, here.w); }
+  if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
