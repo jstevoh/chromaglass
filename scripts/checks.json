@@ -3267,6 +3267,23 @@
       ]
     },
     {
+      "name": "Alcohol lowers the tension and evaporates, faster under a Blow",
+      "shard": "lab32",
+      "run": "npm run alcohol",
+      "minutes": 5.3,
+      "timeout": 9,
+      "why": [
+        "Alcohol Bursts (PLAN 42n-1, scripts/alcohol.mjs): the measured ethanol-water tension",
+        "table met at its points and in the GPU's tension drive to a thousandth at five strengths;",
+        "still air's mass-transfer coefficient inside the measured range and a firm breath thirty",
+        "times it or more; the plate's ethanol lost at rest as exp(-kt/(K h)) per real second within",
+        "3% at two step lengths, and under a held Blow ten times the rest's and within a tenth of the",
+        "law for the breath's own stress; a drop blows its colour outward at 1 and lays nothing at 0;",
+        "the setting 0 on every look. The lab alone, about five minutes on SwiftShader, in lab32",
+        "(its lightest shard when it was added, 2026-12-14)."
+      ]
+    },
+    {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
       "shard": "lab6",
       "run": "npm run inktitle -- --thin",

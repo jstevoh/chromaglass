@@ -768,6 +768,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
 
+          {/* Alcohol Bursts (PLAN 42n-1) beside the Alcohol bottle, or wherever it is already up. */}
+          {(liquid?.id === 'alcohol' || (p.mixer?.settings.alcoholBurst ?? 0) > 0.001) && p.mixer && (
+            <div className="mt-3">
+              <Slider label="Alcohol Bursts" value={p.mixer.settings.alcoholBurst ?? 0} {...pinSlider('alcoholBurst', p.mixer.settings.alcoholBurst ?? 0)} step={0.05}
+                onChange={v => p.mixer!.onSetting({ alcoholBurst: v })}
+                touch testId="phone-alcohol-burst" />
+            </div>
+          )}
+
           {p.mixer && (
             <div className="mt-3">
               <Slider label="Dry Time" value={p.mixer.settings.dryTime ?? 0} {...pinSlider('dryTime', p.mixer.settings.dryTime ?? 0)} step={5}

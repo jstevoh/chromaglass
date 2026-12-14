@@ -648,6 +648,15 @@ export interface VisualizerSettings {
    */
   soapBreakdown: number;
   /**
+   * Alcohol Bursts (PLAN 42n-1): alcohol poured on a thin gap lowers the
+   * surface tension as the measured ethanol–water mixture does, the surface
+   * streams away from it carrying the dye (the burst a drop of spirit makes
+   * on water), and it evaporates, much faster under a Blow (src/lib/alcohol.ts).
+   * 1 is real alcohol, 2 twice its pull, 0 off: the default and every look's,
+   * so an alcohol pour does what it did before.
+   */
+  alcoholBurst: number;
+  /**
    * A clear film against the glass (PLAN §20b): 0 none; up, a clear oil film
    * that thick (1 is 0.86 of the gap) laid over the plate, which tears open
    * into a lace of holes by its own physics (dewetting: thin parts and the
@@ -1322,6 +1331,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   oilWeight: -0.05,         // the light mineral oil every oil look had: it floats up a standing plate
   surfactantFlow: 0,
   soapBreakdown: 0,         // off: all soap kept on the plate, as in a closed dish (PLAN 38c-3)
+  alcoholBurst: 0,          // off: alcohol thins the liquid and pulls no tension, as every look had it (PLAN 42n-1)
   clearFilm: 0,             // no film: the owner judges the lace before any look lays one (judging.md)
   clearFilmDye: 0,          // undyed: the film as every look has it, byte for byte (npm run lace, 8)
   clearFilmDyeColor: '#ffd21a', // a warm yellow, the owner's lace still's

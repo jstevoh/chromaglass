@@ -185,6 +185,29 @@ an item.
   *Check:* `npm run evapplate`: after a mist the oil film's covered fraction falls below a
   quarter within a second; it recovers with one time constant at rest and a shorter one
   under a held Blow; the oil's volume is conserved throughout.
+  - **42n-2** The oil film beads and re-spreads by S (the old step 2, after launch, M): read the
+    tension field 42n-1 makes (`tensionDrive`, in the soap's units, or σ itself) into 18c-4's
+    spreading coefficient, so a film dewets under a mist and opens back as the alcohol leaves;
+    the smallest droplets to BeadField so they do not pixelate.
+  - **42n-3** The open glycerine bed and the Alcohol Mist tool (the old step 3, after launch, M),
+    with the alcohol as a skin on top: glycerine mixes so slowly (D about 1e-11 m²/s) that a mist
+    stays a near-pure layer for minutes, evaporating at the pure liquid's vapour (7.87 kPa) and
+    not Henry's dilute one, which is the demo's five minutes. Needs a surface amount beside the
+    column's (42n-1 mixes the alcohol through the column, right for water 2 mm deep).
+  - **42n-4** The open rim's four corner strips leak the surface flow (S, Low). `marangoniFlux`
+    cuts faces across the rim by radius only (`rimmed`), but `pastOpenRim` also counts the grid's
+    edge cells, which at OPEN_RIM 0.5 lie inside the radius where the rim touches the wall: a
+    surface flow carries soap, dye and now ethanol into them, and the rim passes empty them (a
+    pool of alcohol laid out to 0.42 lost 0.9% of its ethanol there in two minutes, against the
+    air's 2%). The same strips 38r-15 found for the species. Cut those faces too.
+  - **42n-5** What evaporation leaves out (S, Low): the heat it takes (the surface cools and its
+    tension rises a little), the column's own volume going with the ethanol, and the vapour's
+    weight pooling over the dish. Each is small beside the draught.
+  - **42n-6** Soap and alcohol together (S, Low): their drops are added and held at the deeper
+    floor of the two (`tensionDrive`, a judgement); a measured soap–ethanol–water tension would
+    replace it.
+  - **42n-7** Which looks turn Alcohol Bursts up (the owner's call, after a film): Solar Flare,
+    Saffron Lace and Louche pour Alcohol and would burst at 1; Louche's ouzo also carries ethanol.
 - **42o. An open dish fills with film, then drops stay drops** (*after launch*, S; folds
   into 18c-4; from *Pro Tutorial Part 2*). *The evidence:* oil dye dropped on water in a
   petri dish spreads into a very thin layer over the whole surface; once the surface is

@@ -2906,7 +2906,7 @@ export class FluidSimulation {
       never independently interesting.
     */
     p.phaseSharp = c01(settings.phaseSharp ?? 0.35);
-    p.phaseTension = Math.max(0, Math.min(1, (settings.phaseScale ?? 0.4) * 0.45));
+    p.phaseTension = c01((settings.phaseScale ?? 0.4) * 0.45);
     p.magnetX = c01(settings.magnetX ?? 0.5);
     /*
       Not flipped, and it was for a while on the strength of a bad reading.
@@ -2931,6 +2931,7 @@ export class FluidSimulation {
     p.oilWeight = Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05));
     p.filmHold = c01(settings.filmHold); p.meniscus = c01(settings.meniscus);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
+    p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).
     p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
     p.solutalBuoyancy = Math.max(0, Math.min(2, settings.solutalBuoyancy ?? 0));
@@ -3002,7 +3003,7 @@ export class FluidSimulation {
     p.spinDyeWeight = dyeDensityContrast(settings.solutalBuoyancy);
     p.particles = settings.particles ?? 0; p.particleLife = 4; p.meanDensity = this.meanDensity;
     p.maxCurrent = 0.75 / Math.max(1e-6, dt * Math.max(0.01, settings.advection ?? 0.45) * (GRID_SIZE - 2));
-    p.heat = Math.max(0, Math.min(1, settings.heat ?? 0)); p.boilHolds = this.boilHolds;
+    p.heat = c01(settings.heat); p.boilHolds = this.boilHolds;
     besideStep(settings, this.layerIndex, p);
     return p;
   }

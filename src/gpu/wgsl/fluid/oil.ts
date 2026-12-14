@@ -432,8 +432,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     while u·H·dt is under a quarter of a cell², so the dye takes its own
     passes per soap substep (soapPlan's [6], SOAP_EXCHANGE_METRES).
 
+    What drives it is bound in .g of `mix`: the mix itself, or with alcohol
+    on the plate the tension both pull it down by (tensionDrive in
+    alcohol.ts, PLAN 42n-1), which is the same number where there is no
+    alcohol. The soap's own spread then carries the soap's monolayer (its
+    own .g, upwind, at most 1), never the drive.
+
     A.a.x = k (face speed per unit of θ across it, in cells a substep);
     A.a.y = 1 when what is moved is the mix itself (the soap's own spread);
+    2 when it is the ouzo's solvent field, whose ethanol is carried as the
+    dye is, a column through the layer's depth, its exchange read from the
+    ethanol (.g) where the dye's is read from its density (.a);
     A.a.z = the face speed's cap, cells a substep; A.a.w = the self-spread's
     cap, cells² a substep (both from metres and seconds, soapPlan);
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
@@ -458,12 +467,15 @@ fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   // stable only below a quarter of the difference a face (a checkerboard
   // grows past it). At full k it ran near two: the soap flipped between
   // neighbouring cells every step and carried the dye into a lattice of dots.
-  if (A.a.y > 0.5) {
-    let up = select(gm(b, n), gm(a, n), c >= 0.0);
+  if (A.a.y > 0.5 && A.a.y < 1.5) {
+    let up = min(select(textureLoad(src, b, 0).g, textureLoad(src, a, 0).g, c >= 0.0), 1.0);
     f.g = clamp(c * up, -A.a.w * abs(dg), A.a.w * abs(dg));
   } else {
-    let ra = max(textureLoad(src, a, 0).a, 0.0);
-    let rb = max(textureLoad(src, b, 0).a, 0.0);
+    // The dye's column is its density (.a); the alcohol's, its ethanol (.g, mode 2).
+    let sa = textureLoad(src, a, 0);
+    let sb = textureLoad(src, b, 0);
+    let ra = max(select(sa.a, sa.g, A.a.y > 1.5), 0.0);
+    let rb = max(select(sb.a, sb.g, A.a.y > 1.5), 0.0);
     let giver = select(rb, ra, c >= 0.0);
     let taker = select(ra, rb, c >= 0.0);
     f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);
