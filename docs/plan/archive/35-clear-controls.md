@@ -82,3 +82,11 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**35c-7a**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). The phone's Sound sheet has no System audio tile and no Input picker: on a phone
   neither exists to pick (a tab picker, one microphone), but an iPad on a USB interface has
   inputs. Judge on a tablet whether its Sound sheet wants the Input picker.
+- ~~**35c-6c**~~ **Shipped** 2026-12-14 (the owner: "the liquids don't have text labels on the mac
+  app, even though they do in the web version"): 35c-6a hid the Bottles' names under 900 px tall,
+  and the Mac app's window opens 1440×900 with its title bar inside it, so its page is 872 px: a
+  short desk, where a full-screen browser on the same laptop is not. The names now show at every
+  height: on a short desk the four columns become rows that wrap by each name's width, one line in
+  20 px rows, all eighteen whole in five rows (108 px; four fixed columns cut nine of them), every
+  ride still whole at 1280×800 (`npm run deskreach`; 22 px rows in four columns put the last ride
+  8 px under the fold).

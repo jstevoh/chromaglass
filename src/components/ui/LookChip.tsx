@@ -5,7 +5,8 @@ import { MIDI_HIT } from './index';
 
 /**
  * A look as a round chip: a picture of the look on the plate, its name on
- * hover (the desk) or a long press (the phone) (PLAN 34b-6).
+ * hover (the desk) or a long press (the phone) (PLAN 34b-6), and, with
+ * `labelled`, written under it (PLAN 34b-6c).
  *
  * What was asked (the owner, 2026-11-27): the preset lists took a ton of
  * room, each look a 48 px row of coloured slide mount and name; a round chip
@@ -54,12 +55,18 @@ export interface LookChipProps {
   checked?: boolean;
   /** Small marks over the chip's edge (a song note, a remove ×), positioned by the caller. */
   children?: ReactNode;
+  /**
+   * The name written under the chip, two lines at most, centred on it
+   * (PLAN 34b-6c). The chip and its name then fill the cell the caller's grid
+   * gives them; the marks in `children` stay on the chip's own edge.
+   */
+  labelled?: boolean;
 }
 
 /** How long a touch is held before it reads as asking for the name, ms. */
 export const LONG_PRESS_MS = 450;
 
-export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children }: LookChipProps) {
+export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children, labelled }: LookChipProps) {
   const still = useLookThumb(lookId);
   const hit = useMidiTouch(midiKey ?? null);
   const [naming, setNaming] = useState(false);
@@ -75,8 +82,8 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
   const ring = state === 'live' ? 'ring-2 ring-live ring-offset-2 ring-offset-bg'
     : state === 'next' ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
     : 'ring-1 ring-white/10 hover:ring-white/40';
-  return (
-    <span className="group relative inline-flex shrink-0" style={{ width: size, height: size }}>
+  const chip = (
+    <span className={`${labelled ? '' : 'group '}relative inline-flex shrink-0`} style={{ width: size, height: size }}>
       <button
         type="button"
         onClick={() => { if (longPressed.current) { longPressed.current = false; return; } onClick?.(); }}
@@ -118,6 +125,25 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
           data-testid={testId ? `${testId}-name` : undefined}
         >{name}</span>
       )}
+    </span>
+  );
+  if (!labelled) return chip;
+  /*
+    The name under the picture (PLAN 34b-6c). The owner, 2026-12-14: the
+    chips alone, 40 px and nameless, were too small to pick from and the names
+    were missed. A name you have to hover for is one you cannot read across a
+    set of 48 looks while a song is playing; a picture is recognised, a name is
+    recalled, and with both under the eye a pick needs neither. So the name is
+    printed, 12 px (the desk's smallest words, `npm run readable`), centred,
+    two lines at most so a long name wraps rather than widening the cell, and
+    aria-hidden: the chip's own button already says it to a screen reader, and
+    saying it twice would read every look's name twice. The hover group moves
+    out to the cell, so the chip's marks show on hovering the name as well.
+  */
+  return (
+    <span className="group flex w-full min-w-0 flex-col items-center gap-1" data-testid={testId ? `${testId}-cell` : undefined}>
+      {chip}
+      <span aria-hidden className={`line-clamp-2 w-full break-words text-center text-[12px] font-medium leading-[1.2] ${state === 'idle' ? 'text-text-2' : 'text-text'} ${dim ? 'opacity-65' : ''}`} data-testid={testId ? `${testId}-label` : undefined}>{name}</span>
     </span>
   );
 });
