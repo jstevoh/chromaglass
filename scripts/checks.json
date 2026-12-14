@@ -2526,13 +2526,12 @@
     {
       "name": "Under Light Physical the camera's noise is a sensor's, laid in light",
       "shard": "lab16",
-      "run": "npm run sensornoise -- --owed=shot",
+      "run": "npm run sensornoise",
       "timeout": 5,
       "why": [
         "PLAN 52-10 (scripts/sensornoise.mjs): read from the camera's own target in light,",
         "the noise's variance is a photon transfer line (shot noise and a read floor), not",
-        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. The",
-        "shot lines owed until 52-10's noise is built. About fifteen seconds."
+        "the displayed-value grain's S^1.75. A made Poisson sensor is the control."
       ]
     },
     {

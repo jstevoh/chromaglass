@@ -604,8 +604,11 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
     in place of `rad · 0.0035 · chromatic`. Check owed.
-- **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
-  stock as a response curve, temporal accumulation, supersampling on the strongest tier.
+- **52-10. Sensor and time**: **shipped (sensor shot and read noise)** — shot and read noise
+  in linear before the tone curve (`src/gpu/wgsl/camera.ts`: exact Poisson photon counts via
+  Knuth / PTRS scaled by `PHYSICAL_EXPOSURE` and `U.grain`, plus Gaussian read noise floor,
+  `npm run sensornoise` without `--owed=shot`); `52-10b` carries film stock curve, temporal
+  accumulation, and supersampling.
   *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
   holds the noise in light to a photon transfer line, σ² = a·S + b, mostly shot noise where the
   light is. Main (SwiftShader, greys 80 to 200, S 0.047 to 0.52): σ² grows as S^1.5 and the line
