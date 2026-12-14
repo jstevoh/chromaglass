@@ -175,6 +175,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     if (typeof c.run !== 'string' || !c.run.trim()) bad(`${at} has no command`);
     if (c.env != null && (typeof c.env !== 'object' || Object.values(c.env).some((v) => typeof v !== 'string'))) bad(`${at}'s env is not names to strings`);
     if (c.timeout != null && !(c.timeout > 0)) bad(`${at}'s timeout is not a number of minutes`);
+    if (c.minutes != null && !(c.minutes > 0)) bad(`${at}'s minutes is not a number of minutes`);
     if (c.always != null && c.always !== true) bad(`${at}'s always is not true`);
     if (c.always && !measure.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
     if (c.why != null && !(Array.isArray(c.why) && c.why.every((l) => typeof l === 'string'))) bad(`${at}'s why is not a list of lines`);
@@ -191,7 +192,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
         if (!(days > 0 && days <= QUARANTINE_DAYS)) bad(`${at}'s quarantine runs ${q.since} to ${q.until}: it has to end, within ${QUARANTINE_DAYS} days`);
       }
     }
-    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'why', 'always', 'quarantine'].includes(k));
+    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'quarantine'].includes(k));
     if (extra.length) bad(`${at} has keys the runner does not read: ${extra.join(', ')}`);
     const key = `${c.shard}\u0000${c.name}`;
     if (seen.has(key)) bad(`${at} is named twice on ${c.shard}`);
@@ -572,6 +573,39 @@ export function roomWarning(shard, secs, manifest) {
   if (secs <= ROOM[kind] * 60) return null;
   return `::warning title=${escProp(`${shard}: ${fmtSecs(secs)} of checks`)}::${escData(`Past the ${ROOM[kind]} minutes a ${kind === 'mac' ? 'Mac shard' : 'Measure part'}'s checks are held to (PLAN.md 19k-13); the job's bound is room for a slow runner, so move a check out before it is reached`)}`;
 }
+/*
+  What a lab part's checks take, written beside each check (PLAN 19ak-57).
+  The room line above only warns once a part has run past it, and nobody
+  reads a warning on a green run: from 12-09 to 12-14 the parts filled again
+  after 19ak-40's rebalance, as new checks joined parts that had no room
+  (smear in lab8, four bubble checks in lab13, soapheap and mixpace in lab14,
+  gardenpump in lab19, backfoam in lab22), and 7 to 10 of them were cut at
+  the job's 25 minutes on every main deploy, so their checks (and the reds
+  behind them) never reported. So every check in a `lab` part says how long
+  it takes in `minutes`, the slowest of main's recent runs on GitHub's
+  runners (which draw tiers about 1.6 times apart), and a part of two or
+  more checks whose minutes add past PART_ROOM fails this file's selftest,
+  on the pull request that overfills it, before main ever runs it. 18 is the
+  job's 25 less a runner's setup (about a minute) and a margin for a runner
+  slower than any measured, about a third. A check alone in its part is
+  held by the bound itself (it has nowhere to move; a check past the room
+  alone is split with its own `--part`, as faraday's, garden's and
+  satellites' are, or said in PLAN, as faraday's `break` is in 19ak-40b).
+  The minutes are a reading, not a bar: when a check grows, its line here
+  is raised with the run that measured it, and its part rebalanced.
+*/
+export const PART_ROOM = 18;
+export function partMinutes(manifest) {
+  const parts = manifest.shards.measure.filter((s) => /^lab\d*$/.test(s));
+  const unmeasured = [], over = [], sums = {};
+  for (const s of parts) {
+    const here = manifest.checks.filter((c) => c.shard === s);
+    for (const c of here) if (!(c.minutes > 0)) unmeasured.push(`${s}: ${c.name}`);
+    sums[s] = Math.round(10 * here.reduce((t, c) => t + (c.minutes > 0 ? c.minutes : 0), 0)) / 10;
+    if (here.length > 1 && sums[s] > PART_ROOM) over.push(`${s} ${sums[s]} min (${here.map((c) => `${c.run.replace(/^npm run /, '')} ${c.minutes}`).join(', ')})`);
+  }
+  return { parts, sums, unmeasured, over };
+}
 const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite/bin/vite.js build', timeout: 5 };
 
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
@@ -684,6 +718,20 @@ async function selftest() {
     for (const f of entryFiles(c.run, scripts)) if (!fs.existsSync(path.join(ROOT, f))) missing.push(`${c.name}: ${f}`);
   }
   say(!missing.length, `every check's npm scripts and files exist${missing.length ? `; missing ${missing.slice(0, 5).join(', ')}` : ''}`);
+
+  // Every lab part fits its room (PLAN 19ak-57), on the manifest and on
+  // controls: an unmeasured check, and two checks past the room together,
+  // each fail; one check alone past it does not (the bound holds it).
+  const pm = partMinutes(man);
+  say(!pm.unmeasured.length, `every check in a lab part says its minutes${pm.unmeasured.length ? `; not ${pm.unmeasured.slice(0, 5).join('; ')}` : ` (${pm.parts.length} parts)`}`);
+  const fullest = Object.entries(pm.sums).filter(([s]) => man.checks.filter((c) => c.shard === s).length > 1).sort((a, b) => b[1] - a[1])[0];
+  say(!pm.over.length, `and no lab part of two or more checks adds past ${PART_ROOM} minutes${pm.over.length ? `: ${pm.over.join('; ')}` : ` (fullest ${fullest?.[0]} ${fullest?.[1]})`}`);
+  const roomFake = (checks) => partMinutes({ shards: { measure: ['lab', 'sound'], mac: ['x'] }, checks });
+  const one = (shard, minutes, name = 'a') => ({ name, shard, run: `npm run ${name}`, ...(minutes == null ? {} : { minutes }) });
+  say(roomFake([one('lab', 10), one('lab', 8, 'b'), one('sound', null)]).over.length === 0 && roomFake([one('lab', 10), one('lab', 8.1, 'b')]).over.length === 1,
+    `control: two checks of 10 and 8 minutes fit a part, 10 and 8.1 do not`);
+  say(roomFake([one('lab', 24)]).over.length === 0 && roomFake([one('lab', 5), one('lab', null, 'b')]).unmeasured.length === 1 && roomFake([one('sound', null)]).unmeasured.length === 0,
+    'control: one check alone past the room is its part\'s own, a lab check with no minutes is named, and a part not in the lab needs none');
 
   // The workflow runs the manifest and nothing beside it. A harness written
   // as its own step again would run outside the selection and the summary.

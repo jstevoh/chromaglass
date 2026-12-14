@@ -71,6 +71,24 @@ import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 
 const N = 384, SECONDS = 3;
+/*
+  The check in two parts (PLAN 19ak-57). Whole, it ran 21.6 to 24.8 minutes
+  on main's runners from 12-09 to 12-14, alone in its part, and was cut at
+  the job's 25 on three of six deploys. Nine of those minutes are C's
+  population at 384² and nine more its control without the push (measured
+  in the cloud 2026-12-14: 9.1 and 9.2 of 21), each 180 solver steps on
+  SwiftShader. `--part=population` is those two and the lines that read
+  them (C's first four); `--part=rest` is everything else: A's laws, B, the
+  cell and the pocket taking specks, D and E. No line reads the other
+  part's runs, so the lines and bars are the same; a run with no `--part`
+  runs every line, as before.
+*/
+const PARTS = ['population', 'rest'];
+const partArg = process.argv.find((a) => a.startsWith('--part='));
+const only = partArg ? partArg.slice('--part='.length).split(',').filter(Boolean) : PARTS;
+const unknownPart = only.filter((p) => !PARTS.includes(p));
+if (unknownPart.length || !only.length) { console.log(`FAIL --part names ${unknownPart.join(', ') || 'nothing'}: one or more of ${PARTS.join(', ')}`); process.exit(1); }
+const asked = (part) => only.includes(part);
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
@@ -81,7 +99,7 @@ await build({
   bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
 });
 const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
-{
+if (asked('rest')) {
   const [a0, a1] = L.SAT_RADIUS;
   const rise = L.GAP_METRES / L.riseSpeed(a0);
   check('A. the smallest speck rises through the gap to the top glass within a quarter of a second', rise < 0.25, `${rise.toFixed(3)} s`);
@@ -218,173 +236,183 @@ let pop, offs, ride, lens, take, pocket, pocketBlind;
 const POCKET_R = 0.12, POCKET_X = 0.36, POCKET_Y = 0.62;
 try {
   const dial = L.FOAM_LIGHT.settings.satellites;
-  // B. Off is off.
-  offs = await page.evaluate(async () => {
-    await lab.create(256, 256);
-    const { settings: s, dyes } = lab.look('foam-light');
-    const seeds = lab.foamSeeds(7, dyes.length, 256);
-    lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
-    lab.flush(); await lab.step(4);
-    const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
-    const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
-    const zero = hash(await lab.render(256, { ...s, satellites: 0 }, plain));
-    const under = hash(await lab.render(256, { ...s, satellites: 0.0009 }, plain));
-    const up = hash(await lab.render(256, { ...s, satellites: 0.3 }, plain));
+  if (asked('rest')) {
+    // B. Off is off.
+    offs = await page.evaluate(async () => {
+      await lab.create(256, 256);
+      const { settings: s, dyes } = lab.look('foam-light');
+      const seeds = lab.foamSeeds(7, dyes.length, 256);
+      lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
+      lab.flush(); await lab.step(4);
+      const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
+      const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+      const zero = hash(await lab.render(256, { ...s, satellites: 0 }, plain));
+      const under = hash(await lab.render(256, { ...s, satellites: 0.0009 }, plain));
+      const up = hash(await lab.render(256, { ...s, satellites: 0.3 }, plain));
+      /*
+        Foam Light's back foam (drawn in the lab with backPlate, as npm run
+        backfoam draws it) is blurred by the focus pass: with only the specks
+        up, that pass must still draw the frame, and draw them.
+      */
+      const back = { ...plain, backPlate: true, backRotation: 2.0 };
+      const bZero = hash(await lab.render(256, { ...s, satellites: 0 }, back));
+      const zeroDisplay = lab.lastDisplay();
+      const bUp = hash(await lab.render(256, { ...s, satellites: 0.3 }, back));
+      const upDisplay = lab.lastDisplay();
+      await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, back);
+      const gDisplay = lab.lastDisplay();
+      // With Glitter up the lens pass runs anyway: under the threshold no speck may join the flakes.
+      const gZero = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0 }, plain));
+      const gUnder = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.0009 }, plain));
+      const gUp = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, plain));
+      return { zero, under, up, gZero, gUnder, gUp, bZero, bUp, zeroDisplay, upDisplay, gDisplay };
+    });
+  }
+  if (asked('population')) pop = await page.evaluate(population, { N, SECONDS, dial, count: L.satelliteCount(dial), L_DISH: L.DISH_RIM });
+  if (asked('rest')) {
+    // D. Riding the flow, on a plate with no oil.
+    ride = await page.evaluate(async () => {
+      await lab.create(256, 256);
+      lab.dye(0.5, 0.5, 0.05, [1.4, 0.5, 0.08], 1.3);
+      lab.flush(); await lab.step(1);
+      const set = { satellites: 1 }, count = 8192; // satelliteCount(1)
+      const cam = (t) => ({ zoom: 1, keepPlate: true, time: t });
+      await lab.render(32, set, cam(0)); await lab.render(32, set, cam(1 / 60));
+      const born = await lab.glintSpecks(count, 'sats');
+      const centroid = async () => {
+        const d = await lab.field('dye'); const n = Math.round(Math.sqrt(d.length / 4));
+        let t = 0, mx = 0;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = d[(i + j * n) * 4 + 3]; t += v; mx += v * (i + 0.5) / n; }
+        return mx / t;
+      };
+      const c0 = await centroid();
+      for (let k = 0; k < 8; k++) { lab.vel(0.5, 0.5, 0.3, [1.5, 0, 0, 0]); lab.flush(); await lab.step(1); await lab.render(32, set, cam((k + 2) / 60)); }
+      const moved = await lab.glintSpecks(count, 'sats');
+      const dye = (await centroid()) - c0;
+      const per = [];
+      for (let i = 0; i < count; i++) {
+        const o = i * 8;
+        if (born[o + 5] < 0.5 || moved[o + 4] !== born[o + 4]) continue;
+        if (Math.hypot(born[o] - 0.5, born[o + 1] - 0.5) > 0.12) continue;
+        per.push({ a: born[o + 2], dx: moved[o] - born[o] });
+      }
+      return { dye, per };
+    });
     /*
-      Foam Light's back foam (drawn in the lab with backPlate, as npm run
-      backfoam draws it) is blurred by the focus pass: with only the specks
-      up, that pass must still draw the frame, and draw them.
+      C, the known answer for coalescence: specks born on a plate with no oil,
+      then the left half laid with oil all through (a cell over them). The film
+      between a speck and the cell breaks past COALESCE at its centre, so those
+      are the cell's and are born again in the water on the right; a margin of
+      two hundredths each side of the edge, where the push can still shove a
+      speck out first, is left out.
     */
-    const back = { ...plain, backPlate: true, backRotation: 2.0 };
-    const bZero = hash(await lab.render(256, { ...s, satellites: 0 }, back));
-    const zeroDisplay = lab.lastDisplay();
-    const bUp = hash(await lab.render(256, { ...s, satellites: 0.3 }, back));
-    const upDisplay = lab.lastDisplay();
-    await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, back);
-    const gDisplay = lab.lastDisplay();
-    // With Glitter up the lens pass runs anyway: under the threshold no speck may join the flakes.
-    const gZero = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0 }, plain));
-    const gUnder = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.0009 }, plain));
-    const gUp = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, plain));
-    return { zero, under, up, gZero, gUnder, gUp, bZero, bUp, zeroDisplay, upDisplay, gDisplay };
-  });
-  pop = await page.evaluate(population, { N, SECONDS, dial, count: L.satelliteCount(dial), L_DISH: L.DISH_RIM });
-  // D. Riding the flow, on a plate with no oil.
-  ride = await page.evaluate(async () => {
-    await lab.create(256, 256);
-    lab.dye(0.5, 0.5, 0.05, [1.4, 0.5, 0.08], 1.3);
-    lab.flush(); await lab.step(1);
-    const set = { satellites: 1 }, count = 8192; // satelliteCount(1)
-    const cam = (t) => ({ zoom: 1, keepPlate: true, time: t });
-    await lab.render(32, set, cam(0)); await lab.render(32, set, cam(1 / 60));
-    const born = await lab.glintSpecks(count, 'sats');
-    const centroid = async () => {
-      const d = await lab.field('dye'); const n = Math.round(Math.sqrt(d.length / 4));
-      let t = 0, mx = 0;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = d[(i + j * n) * 4 + 3]; t += v; mx += v * (i + 0.5) / n; }
-      return mx / t;
-    };
-    const c0 = await centroid();
-    for (let k = 0; k < 8; k++) { lab.vel(0.5, 0.5, 0.3, [1.5, 0, 0, 0]); lab.flush(); await lab.step(1); await lab.render(32, set, cam((k + 2) / 60)); }
-    const moved = await lab.glintSpecks(count, 'sats');
-    const dye = (await centroid()) - c0;
-    const per = [];
-    for (let i = 0; i < count; i++) {
-      const o = i * 8;
-      if (born[o + 5] < 0.5 || moved[o + 4] !== born[o + 4]) continue;
-      if (Math.hypot(born[o] - 0.5, born[o + 1] - 0.5) > 0.12) continue;
-      per.push({ a: born[o + 2], dx: moved[o] - born[o] });
-    }
-    return { dye, per };
-  });
-  /*
-    C, the known answer for coalescence: specks born on a plate with no oil,
-    then the left half laid with oil all through (a cell over them). The film
-    between a speck and the cell breaks past COALESCE at its centre, so those
-    are the cell's and are born again in the water on the right; a margin of
-    two hundredths each side of the edge, where the push can still shove a
-    speck out first, is left out.
-  */
-  take = await page.evaluate(async () => {
-    await lab.create(256, 256);
-    lab.flush(); await lab.step(1);
-    const set = { satellites: 1 }, count = 8192;
-    const cam = (t) => ({ zoom: 1, keepPlate: true, time: t });
-    await lab.render(32, set, cam(0)); await lab.render(32, set, cam(1 / 60));
-    const born = await lab.glintSpecks(count, 'sats');
-    lab.solver().layOil((x) => (x < 0.5 ? 1 : 0));
-    lab.flush(); await lab.step(1);
-    for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60));
-    const after = await lab.glintSpecks(count, 'sats');
-    let left = 0, right = 0, leftTaken = 0, rightTaken = 0;
-    for (let i = 0; i < count; i++) {
-      const o = i * 8;
-      if (born[o + 5] < 0.5) continue;
-      const x = born[o], gone = after[o + 4] !== born[o + 4];
-      if (x < 0.48) { left++; if (gone) leftTaken++; } else if (x > 0.52) { right++; if (gone) rightTaken++; }
-    }
-    return { left, right, leftTaken, rightTaken };
-  });
-  /*
-    C, the known answer for a pocket of air (PLAN 38h-19): specks born on a
-    plate with no oil, then a straw's pocket laid over the middle, radius
-    POCKET_R. A speck inside it is gas inside gas, one body: its gas is the
-    pocket's and it is born again outside, and none is born inside. A margin
-    of two hundredths each side of the rim, where the field's ramp is, is
-    left out. The air reaches the specks only with the bubbles drawn (the
-    lab hands the plate the field when the camera's bubbles is up).
-  */
-  const pocketRun = (air) => page.evaluate(async ({ R, X, Y, air }) => {
-    await lab.create(256, 256);
-    lab.flush(); await lab.step(1);
-    const set = { satellites: 1 }, count = 8192;
-    const cam = (t, b) => ({ zoom: 1, keepPlate: true, time: t, bubbles: b });
-    await lab.render(32, set, cam(0, 0.51)); await lab.render(32, set, cam(1 / 60, 0.51));
-    const born = await lab.glintSpecks(count, 'sats');
-    lab.solver().setBubbles(new Float32Array([X, Y, R, 1]), 1, 0.25, new Float32Array(4));
-    lab.flush(); await lab.step(1);
-    for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60, air ? 0.51 : 0));
-    const after = await lab.glintSpecks(count, 'sats');
-    // Inside the pocket, outside it, and inside its mirror in y (no air there: a field read upside down would take those).
-    let inside = 0, outside = 0, mirror = 0, insideTaken = 0, outsideTaken = 0, mirrorTaken = 0, bornInside = 0;
-    for (let i = 0; i < count; i++) {
-      const o = i * 8;
-      if (after[o + 5] > 0.5 && Math.hypot(after[o] - X, after[o + 1] - Y) < R - 0.02) bornInside++;
-      if (born[o + 5] < 0.5) continue;
-      const r = Math.hypot(born[o] - X, born[o + 1] - Y), gone = after[o + 4] !== born[o + 4];
-      if (r < R - 0.02) { inside++; if (gone) insideTaken++; } else if (r > R + 0.02) { outside++; if (gone) outsideTaken++; }
-      if (Math.hypot(born[o] - X, born[o + 1] - (1 - Y)) < R - 0.02) { mirror++; if (gone) mirrorTaken++; }
-    }
-    return { inside, outside, mirror, insideTaken, outsideTaken, mirrorTaken, bornInside };
-  }, { R: POCKET_R, X: POCKET_X, Y: POCKET_Y, air });
-  pocket = await pocketRun(true);
-  // The control: the same pocket with the bubbles not drawn, so the step reads no air (a blank field).
-  pocketBlind = await pocketRun(false);
-  // E. The lens up close, under dark field and bright field.
-  lens = await page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM });
+    take = await page.evaluate(async () => {
+      await lab.create(256, 256);
+      lab.flush(); await lab.step(1);
+      const set = { satellites: 1 }, count = 8192;
+      const cam = (t) => ({ zoom: 1, keepPlate: true, time: t });
+      await lab.render(32, set, cam(0)); await lab.render(32, set, cam(1 / 60));
+      const born = await lab.glintSpecks(count, 'sats');
+      lab.solver().layOil((x) => (x < 0.5 ? 1 : 0));
+      lab.flush(); await lab.step(1);
+      for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60));
+      const after = await lab.glintSpecks(count, 'sats');
+      let left = 0, right = 0, leftTaken = 0, rightTaken = 0;
+      for (let i = 0; i < count; i++) {
+        const o = i * 8;
+        if (born[o + 5] < 0.5) continue;
+        const x = born[o], gone = after[o + 4] !== born[o + 4];
+        if (x < 0.48) { left++; if (gone) leftTaken++; } else if (x > 0.52) { right++; if (gone) rightTaken++; }
+      }
+      return { left, right, leftTaken, rightTaken };
+    });
+    /*
+      C, the known answer for a pocket of air (PLAN 38h-19): specks born on a
+      plate with no oil, then a straw's pocket laid over the middle, radius
+      POCKET_R. A speck inside it is gas inside gas, one body: its gas is the
+      pocket's and it is born again outside, and none is born inside. A margin
+      of two hundredths each side of the rim, where the field's ramp is, is
+      left out. The air reaches the specks only with the bubbles drawn (the
+      lab hands the plate the field when the camera's bubbles is up).
+    */
+    const pocketRun = (air) => page.evaluate(async ({ R, X, Y, air }) => {
+      await lab.create(256, 256);
+      lab.flush(); await lab.step(1);
+      const set = { satellites: 1 }, count = 8192;
+      const cam = (t, b) => ({ zoom: 1, keepPlate: true, time: t, bubbles: b });
+      await lab.render(32, set, cam(0, 0.51)); await lab.render(32, set, cam(1 / 60, 0.51));
+      const born = await lab.glintSpecks(count, 'sats');
+      lab.solver().setBubbles(new Float32Array([X, Y, R, 1]), 1, 0.25, new Float32Array(4));
+      lab.flush(); await lab.step(1);
+      for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60, air ? 0.51 : 0));
+      const after = await lab.glintSpecks(count, 'sats');
+      // Inside the pocket, outside it, and inside its mirror in y (no air there: a field read upside down would take those).
+      let inside = 0, outside = 0, mirror = 0, insideTaken = 0, outsideTaken = 0, mirrorTaken = 0, bornInside = 0;
+      for (let i = 0; i < count; i++) {
+        const o = i * 8;
+        if (after[o + 5] > 0.5 && Math.hypot(after[o] - X, after[o + 1] - Y) < R - 0.02) bornInside++;
+        if (born[o + 5] < 0.5) continue;
+        const r = Math.hypot(born[o] - X, born[o + 1] - Y), gone = after[o + 4] !== born[o + 4];
+        if (r < R - 0.02) { inside++; if (gone) insideTaken++; } else if (r > R + 0.02) { outside++; if (gone) outsideTaken++; }
+        if (Math.hypot(born[o] - X, born[o + 1] - (1 - Y)) < R - 0.02) { mirror++; if (gone) mirrorTaken++; }
+      }
+      return { inside, outside, mirror, insideTaken, outsideTaken, mirrorTaken, bornInside };
+    }, { R: POCKET_R, X: POCKET_X, Y: POCKET_Y, air });
+    pocket = await pocketRun(true);
+    // The control: the same pocket with the bubbles not drawn, so the step reads no air (a blank field).
+    pocketBlind = await pocketRun(false);
+    // E. The lens up close, under dark field and bright field.
+    lens = await page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM });
+  }
 } finally { await close(); }
 
-const ctl = await openLab({ plugins: [PUSHLESS], tag: 'satellites-pushless' });
+const ctl = asked('population') ? await openLab({ plugins: [PUSHLESS], tag: 'satellites-pushless' }) : null;
 let pushless;
-try { pushless = await ctl.page.evaluate(population, { N, SECONDS, dial: L.FOAM_LIGHT.settings.satellites, count: L.satelliteCount(L.FOAM_LIGHT.settings.satellites), L_DISH: L.DISH_RIM }); } finally { await ctl.close(); }
-const dim = await openLab({ plugins: [NO_TIR], tag: 'satellites-notir' });
+if (asked('population')) try { pushless = await ctl.page.evaluate(population, { N, SECONDS, dial: L.FOAM_LIGHT.settings.satellites, count: L.satelliteCount(L.FOAM_LIGHT.settings.satellites), L_DISH: L.DISH_RIM }); } finally { await ctl.close(); }
+const dim = asked('rest') ? await openLab({ plugins: [NO_TIR], tag: 'satellites-notir' }) : null;
 let lensDim;
-try { lensDim = await dim.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await dim.close(); }
+if (asked('rest')) try { lensDim = await dim.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await dim.close(); }
 
-check('B. Satellites under its threshold is the plate to the byte; up, it is not', offs.zero === offs.under && offs.up !== offs.zero, `${offs.zero}, ${offs.under}, ${offs.up}`);
-/*
-  The focus pass's display is the one with B's share as a third target
-  (gpu/plate.ts focusName, ' share' in its name); the lens pass's scene is
-  not. Foam Light carries a back foam (47b-11) only the focus pass blurs, so
-  the specks alone must ride that pass, and Glitter up must still hand the
-  frame to the lens pass (whose flakes the focus pass has no place for).
-*/
-check('   on Foam Light with its back foam the specks alone are drawn in the focus pass, so the back keeps its blur; with Glitter up the lens pass takes the frame',
-  / share/.test(offs.zeroDisplay) && / share/.test(offs.upDisplay) && !/ share/.test(offs.gDisplay) && offs.bUp !== offs.bZero,
-  `${offs.zeroDisplay} -> ${offs.upDisplay} (${offs.bZero}, ${offs.bUp}); Glitter up ${offs.gDisplay}`);
-check('   and with Glitter up (the lens pass running anyway), under the threshold no speck joins the flakes; up, they do', offs.gZero === offs.gUnder && offs.gUp !== offs.gZero, `${offs.gZero}, ${offs.gUnder}, ${offs.gUp}`);
-check(`C. every speck the dial asks for is alive on Foam Light (${N}²)`, pop.alive === pop.count, `${pop.alive} of ${pop.count}`);
-check('   they keep out of the cells: at least 97% with under a fifth of oil at their centre, where random points are in the oil over half the time',
-  pop.clear >= 0.97 * pop.alive && pop.randomOil > 0.5 * pop.count, `${(100 * pop.clear / pop.alive).toFixed(1)}% clear; random points ${(100 * pop.randomOil / pop.count).toFixed(0)}% in oil`);
-const waterTouch = pop.randomTouch / Math.max(1, pop.randomWater);
-check('   and sit in the borders, pressed on a cell: at least half touch one, and no fewer than the water\'s own points do (less a tenth)',
-  pop.touch >= 0.5 * pop.alive && pop.touch / pop.alive >= waterTouch - 0.1 && pop.randomWater >= 100, `${(100 * pop.touch / pop.alive).toFixed(1)}%; random points in the water ${(100 * waterTouch).toFixed(1)}% (${pop.randomWater})`);
-const inOil = (p) => (p.alive - p.clear) / Math.max(1, p.alive);
-check(`   it is the push that keeps them out: without it at least a tenth sit in the oil, five times the share with it; and over ${SECONDS} s few vanish (a tenth at most born again)`,
-  pop.reborn <= 0.1 * pop.alive && inOil(pushless) >= 0.1 && inOil(pushless) >= 5 * inOil(pop),
-  `in the oil ${(100 * inOil(pop)).toFixed(1)}% with the push, ${(100 * inOil(pushless)).toFixed(1)}% without; ${pop.reborn} of ${pop.alive} born again (${pushless.reborn} without the push)`);
-check('   a cell laid over them takes them (born again in the water), and leaves the rest: the left half oiled, at least nine in ten taken there, at most one in twenty on the right',
-  take.left >= 100 && take.right >= 100 && take.leftTaken >= 0.9 * take.left && take.rightTaken <= 0.05 * take.right,
-  `left ${take.leftTaken} of ${take.left}, right ${take.rightTaken} of ${take.right}`);
-check('   a pocket of air laid over them takes them too, gas into gas (PLAN 38h-19): at least nine in ten inside it born again, at most one in twenty outside or in its mirror in y, and none born inside',
-  pocket.inside >= 100 && pocket.outside >= 100 && pocket.mirror >= 100 && pocket.insideTaken >= 0.9 * pocket.inside && pocket.outsideTaken <= 0.05 * pocket.outside
-    && pocket.mirrorTaken <= 0.05 * pocket.mirror && pocket.bornInside === 0,
-  `inside ${pocket.insideTaken} of ${pocket.inside}, outside ${pocket.outsideTaken} of ${pocket.outside}, mirror ${pocket.mirrorTaken} of ${pocket.mirror}, ${pocket.bornInside} alive inside after`);
-check('   and it is the air that takes them: the same pocket with no air handed to the step takes at most one in twenty inside it',
-  pocketBlind.inside >= 100 && pocketBlind.insideTaken <= 0.05 * pocketBlind.inside,
-  `inside ${pocketBlind.insideTaken} of ${pocketBlind.inside}`);
+if (asked('rest')) {
+  check('B. Satellites under its threshold is the plate to the byte; up, it is not', offs.zero === offs.under && offs.up !== offs.zero, `${offs.zero}, ${offs.under}, ${offs.up}`);
+  /*
+    The focus pass's display is the one with B's share as a third target
+    (gpu/plate.ts focusName, ' share' in its name); the lens pass's scene is
+    not. Foam Light carries a back foam (47b-11) only the focus pass blurs, so
+    the specks alone must ride that pass, and Glitter up must still hand the
+    frame to the lens pass (whose flakes the focus pass has no place for).
+  */
+  check('   on Foam Light with its back foam the specks alone are drawn in the focus pass, so the back keeps its blur; with Glitter up the lens pass takes the frame',
+    / share/.test(offs.zeroDisplay) && / share/.test(offs.upDisplay) && !/ share/.test(offs.gDisplay) && offs.bUp !== offs.bZero,
+    `${offs.zeroDisplay} -> ${offs.upDisplay} (${offs.bZero}, ${offs.bUp}); Glitter up ${offs.gDisplay}`);
+  check('   and with Glitter up (the lens pass running anyway), under the threshold no speck joins the flakes; up, they do', offs.gZero === offs.gUnder && offs.gUp !== offs.gZero, `${offs.gZero}, ${offs.gUnder}, ${offs.gUp}`);
+}
+if (asked('population')) {
+  check(`C. every speck the dial asks for is alive on Foam Light (${N}²)`, pop.alive === pop.count, `${pop.alive} of ${pop.count}`);
+  check('   they keep out of the cells: at least 97% with under a fifth of oil at their centre, where random points are in the oil over half the time',
+    pop.clear >= 0.97 * pop.alive && pop.randomOil > 0.5 * pop.count, `${(100 * pop.clear / pop.alive).toFixed(1)}% clear; random points ${(100 * pop.randomOil / pop.count).toFixed(0)}% in oil`);
+  const waterTouch = pop.randomTouch / Math.max(1, pop.randomWater);
+  check('   and sit in the borders, pressed on a cell: at least half touch one, and no fewer than the water\'s own points do (less a tenth)',
+    pop.touch >= 0.5 * pop.alive && pop.touch / pop.alive >= waterTouch - 0.1 && pop.randomWater >= 100, `${(100 * pop.touch / pop.alive).toFixed(1)}%; random points in the water ${(100 * waterTouch).toFixed(1)}% (${pop.randomWater})`);
+  const inOil = (p) => (p.alive - p.clear) / Math.max(1, p.alive);
+  check(`   it is the push that keeps them out: without it at least a tenth sit in the oil, five times the share with it; and over ${SECONDS} s few vanish (a tenth at most born again)`,
+    pop.reborn <= 0.1 * pop.alive && inOil(pushless) >= 0.1 && inOil(pushless) >= 5 * inOil(pop),
+    `in the oil ${(100 * inOil(pop)).toFixed(1)}% with the push, ${(100 * inOil(pushless)).toFixed(1)}% without; ${pop.reborn} of ${pop.alive} born again (${pushless.reborn} without the push)`);
+}
+if (asked('rest')) {
+  check('   a cell laid over them takes them (born again in the water), and leaves the rest: the left half oiled, at least nine in ten taken there, at most one in twenty on the right',
+    take.left >= 100 && take.right >= 100 && take.leftTaken >= 0.9 * take.left && take.rightTaken <= 0.05 * take.right,
+    `left ${take.leftTaken} of ${take.left}, right ${take.rightTaken} of ${take.right}`);
+  check('   a pocket of air laid over them takes them too, gas into gas (PLAN 38h-19): at least nine in ten inside it born again, at most one in twenty outside or in its mirror in y, and none born inside',
+    pocket.inside >= 100 && pocket.outside >= 100 && pocket.mirror >= 100 && pocket.insideTaken >= 0.9 * pocket.inside && pocket.outsideTaken <= 0.05 * pocket.outside
+      && pocket.mirrorTaken <= 0.05 * pocket.mirror && pocket.bornInside === 0,
+    `inside ${pocket.insideTaken} of ${pocket.inside}, outside ${pocket.outsideTaken} of ${pocket.outside}, mirror ${pocket.mirrorTaken} of ${pocket.mirror}, ${pocket.bornInside} alive inside after`);
+  check('   and it is the air that takes them: the same pocket with no air handed to the step takes at most one in twenty inside it',
+    pocketBlind.inside >= 100 && pocketBlind.insideTaken <= 0.05 * pocketBlind.inside,
+    `inside ${pocketBlind.insideTaken} of ${pocketBlind.inside}`);
+}
 
-{
+if (asked('rest')) {
   const per = ride.per.map((p) => ({ ...p, k: L.rollShare(p.a) }));
   const ratio = per.reduce((t, p) => t + p.dx / p.k, 0) / Math.max(1, per.length);
   check('D. pushed to +x, their travel over the roll share is the dye\'s own within 30%', per.length > 30 && ride.dye > 0.005 && Math.abs(ratio / ride.dye - 1) < 0.3,
@@ -395,7 +423,7 @@ check('   and it is the air that takes them: the same pocket with no air handed 
   check('   the big ones go further than the small (they reach higher into the flow)', big > 1.5 * small, `${small.toFixed(4)} against ${big.toFixed(4)}`);
 }
 
-{
+if (asked('rest')) {
   /*
     Each speck the GPU reports, found on the screen: plate uv to screen as the
     splat maps it (uvToFluid backwards, the lab's rotation 0), the picture's
