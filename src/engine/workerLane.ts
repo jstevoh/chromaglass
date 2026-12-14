@@ -30,6 +30,16 @@
  *   - `failure`, `lost`, `retry`: React's setters the mount was lent (the
  *     "needs WebGPU" screen, the "rebuilding" caption) and the screen's retry.
  *     The set's `fault` carries a loss, not the screen's reason.
+ *   - `film` and `pour` (PLAN 50d-5e-2, `workerPictures.ts`): whether the
+ *     page's film is on and which kind, and the poured video's frames (null
+ *     when it pauses). The set's `picture` carries the film's frames, the
+ *     still and the mark; it has no word for a film's kind or for the pour's
+ *     frames (50d-5e-2b).
+ *   - `draw`: the projector's and the checks' frame ask
+ *     (`window.__chromaglassFrame` on the page, PLAN 50d-5e-3), with the
+ *     refresh's time on the page's clock, which is the worker's too
+ *     (`workerGlobals.ts`). As 6a's `draw` is the Mac host's own frame lane,
+ *     this is the worker host's.
  *   - `reads`: the handle's questions a page asks every frame or on every
  *     move (the kick count, the closeup's centre; where the picture sits is
  *     the page's own pointer's since 50d-5e-1),
@@ -44,6 +54,9 @@ import type { EngineIn, EngineOut, OpenMsg } from './messages';
 import type { GpuFailure } from '../gpu/device';
 import type { OpenCounts } from './inbox';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
+
+/** The film's kind, as the engine's `filmRef` holds it. */
+export type FilmKind = 'none' | 'file' | 'camera' | 'window';
 
 /** A box on the page, as `getBoundingClientRect` gives it. */
 export interface PageRect { left: number; top: number; width: number; height: number }
@@ -68,6 +81,9 @@ export type ToWorker =
   | Exclude<EngineIn, OpenMsg>
   | { type: 'cover'; layer: number | null; hand: number }
   | { type: 'tilt'; x: number; y: number; at: number }
+  | { type: 'film'; kind: FilmKind }
+  | { type: 'pour'; frame: { bitmap: ImageBitmap; source: string } | null }
+  | { type: 'draw'; ts?: number }
   | { type: 'rect'; rect: PageRect }
   | { type: 'frame'; frame: WorkerOpen['frame'] }
   | { type: 'calls'; calls: WorkerOpen['calls'] }

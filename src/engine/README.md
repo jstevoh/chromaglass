@@ -133,8 +133,10 @@ calls (palette walk, drops, gesture appliers) move beside the stages (`plate.ts`
 first cut: the plate draws in the worker and the settings, the desk, the acts, the ear and the
 pointer reach it; the handle's questions are asked by id or pushed; since 5e-1 and 5e-4 the
 pointer is on the page and sends `hands` mapped with the `shot` the worker pushes each frame,
-and the pad's wall point is the page's pointer's map; the film, pictures, a song render and the
-projector's frame ask are items 50d-5e-2..6), measured by
+and the pad's wall point is the page's pointer's map; since 5e-2 and 5e-3 the film and the poured
+video play on the page and their frames, a poured still and the mark go across as transferred
+bitmaps, and the projector's frame ask is the worker's; a song render and the governor's object
+are 50d-5e-3b, the rest 50d-5e-5..7), measured by
 `npm run engineworker`, whose lateness line is the Mac's; **5f** on by default where 50d-4 says
 the worker has WebGPU.
 
@@ -146,7 +148,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 ## Files
 
 - `types.ts`: `Box<T>`, a ref's shape without React.
-- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes the frame
+- `state.ts` (50d-5a): `makeEngineState()`, the plate's own state: the 167 boxes (168 since 50d-5e-2's `pourFrameRef`) the frame
   loop reads and writes that no prop or component helper fills (the hands, the clocks, the
   music's memories, the camera, the bubbles, beads and chemistry, the governor), moved from
   the component's `useRef`s verbatim but `useRef(` → `box(` (`useRef`'s overloads without
@@ -227,9 +229,17 @@ same engine runs on the page and each message is a call (Safari's worker support
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
   canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
-  50d-5e-1b), the drawing buffer's size and letterbox (`drawn`), the setters the mount was
-  lent, and the reads pushed ten times a second. The page's half is
-  `components/plateWorker.ts`, which runs the page's half of the pointer.
+  50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
+  the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
+  drawing buffer's size and letterbox (`drawn`), the setters the mount was
+  lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
+  `makeWorkerPictures(state, acts)`, which puts each picture where the frame reads it (the
+  film's frame in `filmRef.frame`, the pour's in `pourFrameRef`, a still through
+  `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
+  (`WorkerPicturesSeen`). The page's half is `components/plateWorker.ts`, which runs the page's
+  half of the pointer and offers `window.__chromaglassFrame`, and
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
+  videos' new frames each page frame.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
