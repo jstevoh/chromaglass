@@ -27,14 +27,13 @@
  * `last` where they were, as the frame-read ear's swallow did.
  */
 
-import { EAR_WORKLET_NAME, type EarWorkletMessage } from './earHop.ts';
+import { EAR_WORKLET_NAME, EAR_WORKLET_STALE_S, type EarWorkletMessage, type EarWorkletOrder } from './earHop.ts';
 import type { HandSounds } from './handSounds.ts';
 import { EarWorkletReadings } from './earWorkletReadings.ts';
 // Vite bundles the worklet and everything it imports into one file and hands back its URL.
 import earWorkletUrl from './earWorklet.ts?worker&url';
 
-/** How long the worklet may say nothing, with its context running, before the frame-read ear takes over. */
-export const EAR_WORKLET_STALE_S = 0.25;
+export { EAR_WORKLET_STALE_S };
 
 /** The worklet in a context, hearing `source`. Null where the context has no worklets, or the module would not load. */
 export class EarWorklet {
@@ -55,7 +54,11 @@ export class EarWorklet {
       // the AnalyserNode beside it.
       const node = new AudioWorkletNode(ctx, EAR_WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'max' });
       node.port.onmessage = (e: MessageEvent<EarWorkletMessage>) => {
-        if (!ear.stopped) ear.readings.receive(e.data, performance.now() / 1000, room());
+        if (ear.stopped) return;
+        const r = room();
+        ear.readings.receive(e.data, performance.now() / 1000, r);
+        // The room as the worklet stamps it on a lent port's copy (`earHop.ts`), told when it changes.
+        if (r !== ear.room) { ear.room = r; ear.order({ room: r }); }
       };
       source.connect(node);
       ear.node = node;
@@ -66,13 +69,31 @@ export class EarWorklet {
     }
   }
 
+  /** The room as last told the worklet. */
+  private room = false;
+
+  private order(o: EarWorkletOrder, transfer: Transferable[] = []): void {
+    try { this.node?.port.postMessage(o, transfer); } catch { /* gone with its context */ }
+  }
+
+  /**
+   * Lend the worklet a port to post each reading to as well (PLAN 50d-5e-6:
+   * the engine's worker holds the other end), or take it back with `null`.
+   * The port is transferred: it is the worklet's from here on.
+   */
+  lend(port: MessagePort | null): void {
+    if (!this.node) { port?.close(); return; }
+    this.order({ lend: port }, port ? [port] : []);
+    this.order({ room: this.room });
+  }
+
   /** Whether the worklet is hearing: a message within EAR_WORKLET_STALE_S of `now` (page seconds). */
   live(now: number): boolean { return now - this.readings.arrivedAt <= EAR_WORKLET_STALE_S; }
 
   stop(): void {
     this.stopped = true;
     if (this.node) {
-      try { this.node.port.postMessage('stop'); this.node.disconnect(); } catch { /* gone with its context */ }
+      try { this.node.port.postMessage('stop' satisfies EarWorkletOrder); this.node.disconnect(); } catch { /* gone with its context */ }
       this.node.port.onmessage = null;
       this.node = null;
     }

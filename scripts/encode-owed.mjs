@@ -73,14 +73,17 @@ const MAIN_REST_CARRIES = 7; // two for each of those, one for the grain
   was green), and a clear followed by a pour unrun, so both are stepped
   too: the thin step with a liquid poured makes 68 more dispatches than
   without, at least that many of them binding the liquids' own textures,
-  and a cleared plate carries none until it is poured on again. Not held
-  here, and written into PLAN 46t: that the poured liquid then moves as far
-  as the flow moved (a line for `npm run liquidsgpu`), and the pressed
-  plate's branch, which this plate does not reach.
+  and a cleared plate carries none until it is poured on again. That the
+  poured liquid then moves as far as the flow moved is `npm run
+  liquidsgpu`'s (PLAN 46t (2), on all three branches); the pressed plate's
+  branch, which the plates above do not reach, is counted last here (46t
+  (3): four more dispatches with a liquid poured, two of them its carries;
+  two with that branch skipped in an altered copy).
 */
 const BARE_REST_CORRECTIONS = 1; // the dye's
 const BARE_REST_CARRIES = 3; // the dye's two, the grain's one
 const LIQUIDS_DISPATCHES = 8; // a correction and two carries for each of the two fields, and stepLiquids' two (15e-1)
+const LIQUIDS_PRESSED = 4; // the open plate with Oil Bodies: one carry through the faces for each of the two fields (runPressed), and stepLiquids' two
 const LIQUIDS_THIN = 68; // in the thin gap: a dispatch and 32 substeps (indirect) for each of the two, and stepLiquids' two
 
 export const ENCODE_OWED = ['h2c5', 'h2c8'];
@@ -156,7 +159,7 @@ export async function owedLines(page, check) {
       names) can be seen to be the liquids' and not somebody else's.
     */
     const liqTex = new Set([s.liquids0.a, s.liquids0.b, s.liquids1.a, s.liquids1.b]);
-    const countStep = async (thin) => {
+    const countStep = async (thin, over = {}) => {
       const tagged = { vel: { corrections: 0, carries: 0 }, rest: { corrections: 0, carries: 0 } };
       let liq = 0;
       const proto = GPUComputePassEncoder.prototype;
@@ -171,7 +174,7 @@ export async function owedLines(page, check) {
       };
       proto.dispatchWorkgroupsIndirect = function (...a) { if (counts.on && ofLiquids(this)) liq++; return indirect.apply(this, a); };
       counts.dispatches = 0; counts.indirect = 0; counts.by = {}; counts.on = true;
-      try { await lab.step(4, { thinGap: thin ? 1 : 0, holdApart: 0.5 }); } finally { counts.on = false; proto.dispatchWorkgroups = dispatch; proto.dispatchWorkgroupsIndirect = indirect; }
+      try { await lab.step(4, { thinGap: thin ? 1 : 0, holdApart: 0.5, ...over }); } finally { counts.on = false; proto.dispatchWorkgroups = dispatch; proto.dispatchWorkgroupsIndirect = indirect; }
       for (const f of Object.values(tagged)) for (const k of Object.keys(f)) f[k] /= 4;
       return { dispatches: (counts.dispatches + counts.indirect) / 4, by: Object.fromEntries(Object.entries(counts.by).map(([k, v]) => [k, v / 4])), tagged, liq: liq / 4 };
     };
@@ -196,7 +199,22 @@ export async function owedLines(page, check) {
     const cleared = await openStep();
     s.addLiquidDrop(0.4, 0.6, 0.08, { soap: 1 }, 1);
     const repoured = await openStep();
-    return { bare, open, poured, bubble, thinBare, thinPoured, cleared, repoured };
+    /*
+      46t (3): the pressed plate's branch of carryLiquids, the open plate
+      with Oil Bodies on (the oil's colour carried through the faces,
+      runPressed), which the steps above never reach: a pool of oil, Oil
+      Bodies on and its tension (the bodies need the oil's surface tension
+      to be laid), two steps to land the bodies, then a step counted with
+      no liquid and one after a drop of body.
+    */
+    const PRESSED = { oilTension: 0.9, oilBodies: 1 };
+    s.clear();
+    s.addMix(0.5, 0.5, 0.4, { oil: 1 });
+    await lab.step(2, { thinGap: 0, holdApart: 0.5, ...PRESSED });
+    const pressedBare = await countStep(false, PRESSED);
+    s.addLiquidDrop(0.5, 0.5, 0.08, { body: 1 }, 1);
+    const pressedPoured = await countStep(false, PRESSED);
+    return { bare, open, poured, bubble, thinBare, thinPoured, cleared, repoured, pressedBare, pressedPoured };
   });
 
   const bareRest = r.open.tagged.rest;
@@ -218,6 +236,10 @@ export async function owedLines(page, check) {
   const cl = r.cleared.tagged.rest, rp = r.repoured.tagged.rest;
   check('46g: a cleared plate carries no liquid until one is poured on it again', cl.corrections === BARE_REST_CORRECTIONS && cl.carries === BARE_REST_CARRIES && rp.corrections === MAIN_REST_CORRECTIONS && rp.carries === MAIN_REST_CARRIES,
     `cleared: ${cl.corrections} corrections and ${cl.carries} carries (want ${BARE_REST_CORRECTIONS} and ${BARE_REST_CARRIES}); poured again: ${rp.corrections} and ${rp.carries} (want ${MAIN_REST_CORRECTIONS} and ${MAIN_REST_CARRIES})`);
+  const pressedMore = r.pressedPoured.dispatches - r.pressedBare.dispatches, pressedLiq = r.pressedPoured.liq - r.pressedBare.liq;
+  check('46t: on the open plate with Oil Bodies (the pressed carry) the poured liquid\'s two fields are carried too, and not before the pour',
+    pressedMore === LIQUIDS_PRESSED && pressedLiq >= LIQUIDS_PRESSED && r.pressedBare.liq === 0,
+    `${r.pressedPoured.dispatches.toFixed(0)} dispatches a step against ${r.pressedBare.dispatches.toFixed(0)} with none poured (want ${LIQUIDS_PRESSED} more), ${pressedLiq.toFixed(0)} more of them binding the liquids' own textures (want at least ${LIQUIDS_PRESSED}), ${r.pressedBare.liq} before the pour`);
   line('h2c5', 'H2c-5: the open plate carries velocity first order (no MacCormack correction, one carry), every other field still corrected as on main, the step two dispatches lighter',
     vel.corrections === 0 && vel.carries === 1 && rest.corrections === MAIN_REST_CORRECTIONS && rest.carries === MAIN_REST_CARRIES && r.poured.dispatches <= MAIN_OPEN - 2,
     `velocity ${vel.corrections} corrections and ${vel.carries} carries (want 0 and 1), the others ${rest.corrections} and ${rest.carries} (want ${MAIN_REST_CORRECTIONS} and ${MAIN_REST_CARRIES}), ${r.poured.dispatches.toFixed(0)} dispatches with a liquid poured (at most ${MAIN_OPEN - 2})`,

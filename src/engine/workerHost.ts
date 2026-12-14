@@ -41,6 +41,10 @@
  *   - the projector's and the checks' frame ask (the lane's `draw`) to the
  *     run's `askFrame`, the one the page's plate puts on
  *     `window.__chromaglassFrame` (PLAN 50d-5e-3).
+ *   - the ear's own port (the lane's `earPort`, PLAN 50d-5e-6): the ear's
+ *     AudioWorklet posts its readings here as well as to the page, and the
+ *     frame takes them as the host's `hear` (`workerEar.ts`), over the bands
+ *     of the page's last `ear`.
  *
  * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: a
  * song render (`render` messages, 50d-5c-2 and 5e-3b) and the governor the
@@ -54,6 +58,7 @@ import { makeActs } from './acts';
 import { mountEngine, type MountLends, type EngineHost } from './mount';
 import { makeHands, type Hands } from './hands';
 import { makeWorkerPictures } from './workerPictures';
+import { makeWorkerEar } from './workerEar';
 import { attachDebug } from './debug';
 import { fitLayers, layersWanted } from './layers';
 import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
@@ -83,9 +88,12 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
   };
   const acts = makeActs(state, inbox, plate, { emit, film: noFilm });
   const pictures = makeWorkerPictures(state, acts);
-  // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's.
+  // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
+  const ear = makeWorkerEar(inbox.heard);
+  // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
     (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => pictures.report();
+    (globalThis as unknown as { __cgEarPort?: () => unknown }).__cgEarPort = () => ear.state();
   }
 
   /*
@@ -129,7 +137,11 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
   let frameAsk: ((ts?: number) => void) | null = null;
   const host: EngineHost = {
     emit,
-    // No `hear`: the frame reads the last `ear` that arrived (PLAN 50d-5d-3).
+    /*
+      The frame's ear: the last `ear` that arrived (PLAN 50d-5d-3), with the
+      worklet's own reading laid over it while its port is hearing (50d-5e-6).
+    */
+    hear: ear.hear,
     onResize: (resize) => { resizers.add(resize); return () => { resizers.delete(resize); }; },
     // The projector's and the checks' frame ask, which the page forwards as the lane's `draw` (50d-5e-3).
     provideFrame: (ask) => { frameAsk = ask; return () => { if (frameAsk === ask) frameAsk = null; }; },
@@ -270,7 +282,8 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         if (layersWanted(inbox.settingsPropRef.current) !== was) fitLayers(state, plate.noise2D, inbox.settingsPropRef.current);
         return;
       }
-      case 'desk': case 'ear': inbox.take(m); return;
+      case 'desk': inbox.take(m); return;
+      case 'ear': ear.page(m); inbox.take(m); return;
       case 'command': {
         if (inbox.take(m)) return;
         try {
@@ -317,6 +330,7 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
       case 'film': pictures.film(m.kind); return;
       case 'pour': pictures.pour(m.frame); return;
       case 'draw': frameAsk?.(m.ts); return;
+      case 'earPort': ear.port(m.port); return;
       case 'visibility': globals.visibility(m.visibility); return;
       case 'license': state.reladderRef.current(); state.resizeRef.current(); return;
       case 'retry':
@@ -332,6 +346,7 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         cancelAnimationFrame(shotFrame);
         unmount();
         pictures.close();
+        ear.close();
         close();
         return;
       // Not taken by a worker yet (the module's header): renders, the clock's pings.

@@ -231,12 +231,17 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
+  engine's end of the ear's own port (`earPort`, 50d-5e-6), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts)`, which puts each picture where the frame reads it (the
   film's frame in `filmRef.frame`, the pour's in `pourFrameRef`, a still through
   `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
-  (`WorkerPicturesSeen`). The page's half is `components/plateWorker.ts`, which runs the page's
+  (`WorkerPicturesSeen`); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
+  `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
+  lent it, run through the page's own `EarWorkletReadings` and laid over the last `ear`'s
+  bands as the host's `hear` while the port hears (not a room's, which the page keeps), and
+  the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
   videos' new frames each page frame.
@@ -255,7 +260,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   call: `attachPagePointer(canvas, view, sink, boxes)` (the events, the chords, the camera, the
   cover pinch, the grab; places each hand through a `PointerView` and tells the engine through
   a `PointerSink`; returns `PagePointer`: `detach`, `drawnRect`, `plateAt`, `wallPoint`) and
-  `hands.ts`; a worker's plate joins the same two by its port. Exports the types
+  `hands.ts`; a worker's plate joins the same two by its port. `PointerRefs.desk` (50d-5b-4) is
+  the inbox's door: a chord's lent tool goes in as a `desk` patch, as a worker's page sends it,
+  not as a write to `activeToolRef`. Exports the types
   `PointerView`, `PointerSink`, `PointerBoxes`, `PagePointer`. Takes an optional `externalTiltRef` (the
   flat dish's tip, `lib/handTilt.ts`'s phone path) for the five-finger grab, turned into the
   dish by its angle as the Tilt knobs' is. Exports `GRAB_TILT_DEAD`, `GRAB_TILT_FULL`: the

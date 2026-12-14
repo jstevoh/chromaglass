@@ -40,6 +40,12 @@
  *     refresh's time on the page's clock, which is the worker's too
  *     (`workerGlobals.ts`). As 6a's `draw` is the Mac host's own frame lane,
  *     this is the worker host's.
+ *   - `earPort` (PLAN 50d-5e-6): the engine's end of a channel whose other
+ *     end the page lent the ear's AudioWorklet, so the ear's readings come
+ *     straight from the audio thread (`workerEar.ts`). Messages' `EnginePort`
+ *     already names an `ear` port; what crosses it is the worklet's own
+ *     reading (`EarWorkletMessage`), not an `ear` message, since the bands an
+ *     `ear` carries are the page's analyser's and still come as `ear`s.
  *   - `reads`: the handle's questions a page asks every frame or on every
  *     move (the kick count, the closeup's centre; where the picture sits is
  *     the page's own pointer's since 50d-5e-1),
@@ -84,6 +90,8 @@ export type ToWorker =
   | { type: 'film'; kind: FilmKind }
   | { type: 'pour'; frame: { bitmap: ImageBitmap; source: string } | null }
   | { type: 'draw'; ts?: number }
+  /** The engine's end of the ear's own port (PLAN 50d-5e-6): the worklet posts its readings on it (`workerEar.ts`). */
+  | { type: 'earPort'; port: MessagePort }
   | { type: 'rect'; rect: PageRect }
   | { type: 'frame'; frame: WorkerOpen['frame'] }
   | { type: 'calls'; calls: WorkerOpen['calls'] }
