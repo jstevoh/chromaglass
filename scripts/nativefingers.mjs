@@ -22,7 +22,9 @@
  *             is by then (moves in the wait are not lost)
  *   chords    one finger is the selected tool; two Finger, three Blow, four Press
  *             (the owner, 2026-12-08), lent to the hand while it is down and given
- *             back when it lifts; every finger after the first is a hand of its own
+ *             back when it lifts, each lend and give-back a `desk` patch through the
+ *             engine's real inbox (PLAN 50d-5b-4); every finger after the first is a
+ *             hand of its own
  *   a lift    a quick tap (lifted inside the wait) is still counted and played
  *   late      a finger landing after the count joins as one more hand
  *   grab      five fingers do not paint: turning the hand turns the dish through the
@@ -43,6 +45,7 @@
 import { attachPointer, GRAB_TILT_FULL, GRAB_TILT_DEAD } from '../src/engine/pointer.ts';
 import { takeFingers, fingersBusy, chordOf, CHORD_MS, MOUSE_HUSH_MS, fingerStats } from '../src/engine/nativeFingers.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { makeInbox } from '../src/engine/inbox.ts';
 import { makeHandTilt, tipPlate, PHONE_X, PHONE_Y } from '../src/lib/handTilt.ts';
 
 let fails = 0;
@@ -92,10 +95,22 @@ const box = (v) => ({ current: v });
 const spun = [];
 // The fifth field is the strength the hand turns the dish with (turntable.ts `down`'s scale).
 const spinHand = { down: (id, dx, dy, at, scale) => spun.push(['down', id, dx, dy, scale]), move: (id, dx, dy, at, scale) => spun.push(['move', id, dx, dy, scale]), up: (id) => spun.push(['up', id]), clear: () => spun.push(['clear']) };
+/*
+  The engine's inbox, the real one: a chord's lent tool reaches the tool box
+  through its door as a `desk` patch (PLAN 50d-5b-4), so the chord lines below
+  read the box the inbox keeps, and `desks` counts the patches that came.
+*/
+const inboxFor = (tool) => makeInbox(
+  { settings: { ...DEFAULT_SETTINGS }, desk: { activeLayer: 0, activeTool: tool, toolAmount: 1, isAutomated: false, isActive: true }, counts: { seeds: 0, clears: 0, drains: 0 } },
+  { spinVelRef: box([]), renderingRef: box(null) },
+);
+const inbox = inboxFor('pour');
+const desks = [];
 const refs = {
+  desk: (patch) => { desks.push(patch); inbox.take({ type: 'desk', at: 0, patch }); },
   stageRef: box(null), frameRef: box(null), macroShotRef: box({ cx: 0.5, cy: 0.5, zoom: 1, whip: 0 }),
   settingsRef: box({ ...DEFAULT_SETTINGS }), rotationAnglesRef: box([0, 0, 0]), layer1ViewRef: box({ zoom: 1, dx: 0, dy: 0 }),
-  activeLayerRef: box(0), activeToolRef: box('pour'), toolAmountRef: box(1), fluidsRef: box([]), spinHandsRef: box([spinHand]),
+  activeLayerRef: box(0), activeToolRef: inbox.activeToolRef, toolAmountRef: box(1), fluidsRef: box([]), spinHandsRef: box([spinHand]),
   onAimRef: box(undefined), onPinchZoomRef: box(undefined), externalTiltRef: box({ x: 0, y: 0, at: -1e9 }),
   isMouseDownRef: box(false), mousePosRef: box({ x: 0, y: 0 }), lastMousePosRef: box(null), strokeLastRef: box(null),
   dropClockRef: box(0), dropLaidRef: box(null), primaryTouchRef: box(null), extraHandsRef: box(new Map()),
@@ -157,6 +172,8 @@ for (const [n, tool] of [[2, 'finger'], [3, 'blow'], [4, 'press']]) {
   check(`chords: lifting gives the selected tool back (${n})`, refs.activeToolRef.current === 'pour', refs.activeToolRef.current);
   await sleep(MOUSE_HUSH_MS + 20);
 }
+check('chords: every lend and give-back came through the inbox as a desk patch (50d-5b-4)',
+  desks.length >= 6 && desks.every((d) => Object.keys(d).join() === 'activeTool'), `${desks.length} desk patches: ${desks.map((d) => d.activeTool).join(' ')}`);
 check('chords: the count\'s map', ['tool', 'finger', 'blow', 'press', 'grab', 'grab'].join() === [1, 2, 3, 4, 5, 6].map(chordOf).join());
 
 // The desk picks another tool while a chord is down: the hand does not put the old one back over it.
@@ -344,7 +361,8 @@ check('detach: the listener is taken off the bridge with the last plate', listen
   win.addEventListener = (type, fn, opts) => { if (type.startsWith('touch')) heard.push({ type, fn, opts }); add(type, fn, opts); };
   win.removeEventListener = (type, fn, opts) => { const i = heard.findIndex((h) => h.type === type && h.fn === fn); if (i >= 0) heard.splice(i, 1); remove(type, fn, opts); };
   const phone = new Canvas();
-  const pr = { ...refs, activeToolRef: box('magnet'), primaryTouchRef: box(null), extraHandsRef: box(new Map()), pinchRef: box(null), isMouseDownRef: box(false), externalTiltRef: box({ x: 0, y: 0, at: -1e9 }) };
+  const phoneInbox = inboxFor('magnet');
+  const pr = { ...refs, desk: (patch) => phoneInbox.take({ type: 'desk', at: 0, patch }), activeToolRef: phoneInbox.activeToolRef, primaryTouchRef: box(null), extraHandsRef: box(new Map()), pinchRef: box(null), isMouseDownRef: box(false), externalTiltRef: box({ x: 0, y: 0, at: -1e9 }) };
   const pp = attachPointer(phone, pr);
   check('phone: the door is on the window, in the capture phase, passive, for all four touch events',
     ['touchstart', 'touchmove', 'touchend', 'touchcancel'].every((t) => heard.some((h) => h.type === t && h.opts?.capture === true && h.opts?.passive === true)), heard.map((h) => h.type).join());
