@@ -707,7 +707,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the old cut as its control. Classic itself is better and not yet steady: at 1024² on Dawn the
       fastest face reads 9 → 37 → 29 → 59 → 36 → 32 (was 16 → 40 → 66 → 71 → 68 → 59), so
       **2w-d-3h** carries the rest.
-      ~~**2w-d-3h**~~ shipped (2026-12-14, PR_LINK; the account is capFace.ts's "Slowed beside
+      ~~**2w-d-3h**~~ shipped (2026-12-14, #1575; the account is capFace.ts's "Slowed beside
       whole"). Most of Classic's slowed edge cells at 1024² were not threads: THREAD's walks and
       breadth stopped at 12 cells, and two gaps there are 20 (40 lifted), so no lifted body read
       wide; with the walks out to two gaps, about 20,000 cells read as bodies one to two gaps across
