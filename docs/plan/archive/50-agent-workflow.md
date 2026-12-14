@@ -580,3 +580,21 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   red. The app booted on software WebGPU: a test throw logged and the loop carried on,
   projector asks drew 5 → 10. Next: 13-native-6b drives the helper's loop from its display
   link through this.
+- **50c-7d-10. The loop's guard and the draw gate (shipped 2026-12-12, #1511).** What still runs the frame from the
+  component: `render` (the draw gate's offer, the ear's plate frame), `draw` (a throwing
+  frame logged, counted and healed past `SELF_HEAL_FRAMES`) and the animation frame's id the
+  effect's cleanup cancels. Into the engine beside `loop.ts`, so a host (the page's worker,
+  the Mac's Dawn helper) starts and stops one engine loop and the component only mounts it.
+  A move. (S)
+  Shipped 2026-12-12. The draw gate's make, the guard's two counters, `render`, `draw` and
+  the projector's `askFrame` (132 lines with their comments) to `src/engine/frame/run.ts`,
+  `makeRun(refs)` made once per effect run before the debug report and the clocks that read
+  the gate; it keeps `animationFrameId` as its own `let`, so the lines that write and cancel
+  it read as they did, and hands back `drawGate`, `render`, `draw`, `askFrame`, `rearm`,
+  `stopLoop` and `startLoop`. The 132 lines checked verbatim by script at two spaces less;
+  the component's four other places that touched the id read `stopLoop()` (a render's
+  `begin` and `step`, the cleanup) and `startLoop()` (a render's `end`), and the loop's
+  `rearm` is the run's. The frame and the self-heal, declared later in the effect, are
+  reached through arrows. Component 149,988 → 143,357 bytes. Booted on software WebGPU
+  against main: one test throw logged and the loop carried on, frames and projector asks
+  kept counting on both. Next: 50c-7d-11.

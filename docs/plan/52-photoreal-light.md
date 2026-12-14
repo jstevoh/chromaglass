@@ -620,6 +620,15 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   sensor at the same levels and pixel count passes both lines, and main's grain made the same
   way fails the first. Main (SwiftShader): S 0.018 to 0.52, σ² grows as S^1.75, the line misses
   a level by 112% and crosses below zero at black (b −6.9e−6 ± 2.1e−6).
+  *First build sent back (2026-12-14, #1578 `CHANGES`):* an exact Poisson count plus 6 e⁻ of
+  Gaussian read noise on 4000 e⁻ a lamp passes `sensornoise` 4/4 (worst level 3.2% off, a·S 98%
+  of σ² at the top), but black is no longer black: the read noise, clamped at zero and encoded
+  by the finish's pure 2.2 power (infinite slope at zero), shows as about 13 of 255 at one sigma
+  and lifts the mean black about 5 levels, so `thinlens` reads 26 of 255 between its dots (main
+  under 3) and `hdr` goes 14/14 → 12/14 (its camera source read, and the highlight bloom line's
+  two cameras now 3.83 levels apart without bloom). A real camera's encode has a linear toe and
+  a black point; the build owes that end, and a `sensornoise` line that a black slide stays
+  within a level or two of black.
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
