@@ -50,7 +50,8 @@
  *
  * ## The judge
  *
- * Six lines, every bar a comparison within the one film. Frames are read
+ * Seven lines (eight with `--against`), the first six's bars within the
+ * one film. Frames are read
  * the way `npm run loopseam` reads them: every frame ffmpeg finds, shrunk to
  * 16x16 grey, and the step between two frames is their mean absolute
  * difference (0 to 255).
@@ -95,18 +96,28 @@
  *      glass, or goes dark, or turns into one flat colour, in its last ten
  *      minutes fails. Half and not nine tenths: Evolve's palette turns and
  *      a calm look breathes between fuller and emptier over minutes, and
- *      neither is a fault.
+ *      neither is a fault. But held to its own median, a film that greys
+ *      out a minute in is grey at its median too, and passes (12-tv-loops-5a,
+ *      5e). So:
+ *   7. every minute after the crossfade keeps 0.6 of its first minute's
+ *      light, colour, pattern and motion: scripts/halfhourmarks.mjs, on the
+ *      keyframes, in colour (whose comment says why each and where the bar was
+ *      read); it fails all four December remakes;
+ *   8. with `--against=<file|url>`, the same four held to the median minute
+ *      of the loop it replaces, the comparison the eye made.
  *
  * `--controls` shows the judge each thing on films it makes itself, through
  * the same `makeLoop` the Mac uses, small and short (2 s warm, a 36 s loop,
  * a 4 s seam): travelling waves at speeds that share no period, so like the
  * liquid the film never comes back to where it began. The crossfaded loop
- * passes all six; the same film cut plain fails the seam; its film seeked
+ * passes all seven; the same film cut plain fails the seam; its film seeked
  * a second late after the crossfade fails the joint; with a silent
  * audio track it fails the audio line; held still it fails the moving line;
  * faded to black, or to a flat grey of the same brightness, over its last
- * third it fails the light line; and a loop a second short fails the length
- * line. If any of those flips, the judge is blind to that thing.
+ * third it fails the light line; dim from its first sixth on, it passes the
+ * light line and fails the first-minute line on its light, and greyed from
+ * there on, its light kept, fails it on its colour; and a loop a second short
+ * fails the length line. If any of those flips, the judge is blind to that thing.
  *
  * Needs ffmpeg ($FFMPEG, or on the path). Writes TVLOOPS_OUT (default
  * scratch/tvloops/): per loop `<id>.mp4` (the loop), `<id>-preview.mp4` (a
@@ -120,6 +131,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { port } from './ports.mjs';
+import { readSamples, minutesOf, holdTo, LINES as KEEPS } from './halfhourmarks.mjs';
 import {
   TV_LOOPS, TV_LOOP_SECONDS, TV_LOOP_WARM_S, TV_LOOP_SEAM_S, TV_LOOP_FPS, TV_LOOP_WIDTH, TV_LOOP_HEIGHT, TV_LOOP_RELEASE,
 } from '../src/lib/tvLoops.ts';
@@ -143,6 +155,8 @@ const CLEAN = !!opt('clean');
  */
 const UPLOAD_AS = typeof opt('upload-as') === 'string' && /^[a-z0-9-]+$/.test(opt('upload-as')) ? opt('upload-as') : null;
 if (opt('upload-as') !== undefined && !UPLOAD_AS) { console.error('tvloops: --upload-as=<tag> takes lower-case letters, digits and dashes'); process.exit(2); }
+/** `--against=<file|url>`: the judge's eighth line (12-tv-loops-5e). */
+const AGAINST = typeof opt('against') === 'string' ? opt('against') : null;
 const FROM_RAW = typeof opt('from-raw') === 'string' ? path.resolve(opt('from-raw')) : null;
 const LOOP_S = Number(opt('seconds') ?? TV_LOOP_SECONDS);
 const WARM_S = Number(opt('warm') ?? TV_LOOP_WARM_S);
@@ -319,8 +333,15 @@ function judge(file, loopSeconds, seamSeconds) {
     for (let j = i; j < i + window; j += Math.max(1, window >> 4)) { m += meanOf(fr[j]); s += spreadOf(fr[j]); n++; }
     light.push(m / n); pattern.push(s / n);
   }
+  // Lines 7 and 8 on the keyframes (the controls' minutes are sixths); every minute due, each nearly whole.
+  const span = window / FPS, need = Math.floor((loopSeconds - seamSeconds) / span), per = Math.floor(span / 2) - 1;
+  const read = (src) => minutesOf(readSamples(ffmpeg, src, { keys: true }), { from: seamSeconds, span });
+  const minutes = read(file);
+  const whole = minutes.length >= Math.max(2, need) && minutes.every((m) => m.samples >= per);
+  const first = whole ? holdTo(minutes.slice(1), minutes[0]) : null;
+  const against = AGAINST ? holdTo(minutes, read(AGAINST)) : null;
   return {
-    file: path.basename(file), seconds: f.seconds, audio: f.audio, frames: fr.length,
+    file: path.basename(file), seconds: f.seconds, audio: f.audio, frames: fr.length, first, against,
     medianStep: median(steps), keyMedian: keyMed, keyframes: keys.length + 1, seam, joint, largest,
     minTravel: Math.min(...travels), medianTravel: median(travels), windowSeconds: window / FPS,
     minLight: Math.min(...light), medianLight: median(light), minPattern: Math.min(...pattern), medianPattern: median(pattern),
@@ -334,7 +355,12 @@ const lines = (j, loopSeconds) => ({
   // Strictly more: a picture the codec holds perfectly still has a travel and a keyframe step of 0.
   moves: j.minTravel > MOVES_OVER_KEY * j.keyMedian,
   light: j.minLight >= KEEP_SHARE * j.medianLight && j.minPattern >= KEEP_SHARE * j.medianPattern,
+  first: !!j.first && KEEPS.every((k) => j.first[k].ok),
+  firstLight: !!j.first && j.first.light.ok,
+  firstColour: !!j.first && j.first.colour.ok,
+  against: !j.against || KEEPS.every((k) => j.against[k].ok),
 });
+const held = (h) => KEEPS.map((k) => (h[k].why ? `${k}: ${h[k].why}` : `${k} ${h[k].least.toFixed(2)} (minute ${h[k].at})`)).join(', ');
 function report(name, j, loopSeconds) {
   const l = lines(j, loopSeconds);
   const r = (x, y) => (y > 0 ? (x / y).toFixed(1) : '∞');
@@ -344,28 +370,31 @@ function report(name, j, loopSeconds) {
   check(`${name}: the crossfade's end is one step too`, l.joint, j.joint === null ? 'no crossfade' : `${j.joint.toFixed(2)}, ${r(j.joint, j.keyMedian)}x the median keyframe step (at most ${SEAM_OVER_KEY}x); the largest step anywhere ${j.largest.toFixed(2)}, ${r(j.largest, j.keyMedian)}x, for the eye`);
   check(`${name}: it keeps moving, every ${j.windowSeconds} s`, l.moves, `least travel ${j.minTravel.toFixed(2)}, ${r(j.minTravel, j.keyMedian)}x the keyframe step (at least ${MOVES_OVER_KEY}x; median ${j.medianTravel.toFixed(2)})`);
   check(`${name}: it keeps its light and its pattern`, l.light, `least light ${j.minLight.toFixed(1)} of median ${j.medianLight.toFixed(1)}, least spread ${j.minPattern.toFixed(1)} of median ${j.medianPattern.toFixed(1)} (at least ${KEEP_SHARE} of each)`);
+  check(`${name}: every minute keeps its first minute's light, colour, pattern and motion`, l.first, j.first ? `least of the first minute: ${held(j.first)} (at least ${j.first.light.bar} of each)` : 'a minute missing or thin');
+  if (j.against) check(`${name}: every minute keeps the light, colour, pattern and motion of ${path.basename(AGAINST)}`, l.against, `least of its median minute: ${held(j.against)} (at least ${j.against.light.bar} of each)`);
   return l;
 }
 
 // ─── the controls ────────────────────────────────────────────────────────────
 
-/** Travelling waves at speeds with no common period, 160x96 grey, with `shade(t)` laid over (a fade, a flattening). */
+/** Travelling waves at speeds with no common period, 160x96 in three hues, with `shade(t)` laid over (a fade, a flattening, a grey-out). */
 function wavesFilm(seconds, shade = () => ({ gain: 1, flat: 0 }), still = false) {
   const W = 160, H = 96, out = [];
   for (let f = 0; f < Math.round(seconds * FPS); f++) {
-    const t = still ? 0 : f / FPS, { gain, flat } = shade(f / FPS), px = new Uint8Array(W * H);
+    const t = still ? 0 : f / FPS, { gain, flat, grey = 0 } = shade(f / FPS), px = new Uint8Array(W * H * 3);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const v = 128 + 45 * Math.sin(0.21 * x + 0.13 * y + 0.55 * t)
-        + 35 * Math.sin(0.17 * x - 0.19 * y - 0.37 * Math.SQRT2 * t + 1)
-        + 25 * Math.sin(0.09 * x + 0.27 * y + (Math.PI / 12) * t + 2);
-      px[y * W + x] = Math.max(0, Math.min(255, Math.round(gain * ((1 - flat) * v + flat * 128))));
+      // Three hues (line 7 reads colour).
+      const rest = 35 * Math.sin(0.17 * x - 0.19 * y - 0.37 * Math.SQRT2 * t + 1) + 25 * Math.sin(0.09 * x + 0.27 * y + (Math.PI / 12) * t + 2);
+      const v = [0, 1, 2].map((c) => 128 + 45 * Math.sin(0.21 * x + 0.13 * y + 0.55 * t + 2.1 * c) + rest);
+      const l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+      for (let c = 0; c < 3; c++) px[(y * W + x) * 3 + c] = Math.max(0, Math.min(255, Math.round(gain * ((1 - flat) * ((1 - grey) * v[c] + grey * l) + flat * 128))));
     }
     out.push(px);
   }
   return { W, H, out };
 }
 function encodeRaw(film, file) {
-  ff(['-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${film.W}x${film.H}`, '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-threads', '1',
+  ff(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${film.W}x${film.H}`, '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-threads', '1',
     '-pix_fmt', 'yuv420p', '-crf', '12', '-g', String(FPS), file], Buffer.concat(film.out.map((f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength))));
 }
 
@@ -381,14 +410,17 @@ function controls() {
   };
   const third = (t) => Math.min(1, Math.max(0, (t - warm - (2 * loop) / 3) / (loop / 6)));
   const cases = [
-    ['the crossfaded loop', make('good', wavesFilm(all)), { length: true, audio: true, seam: true, joint: true, moves: true, light: true }],
+    ['the crossfaded loop', make('good', wavesFilm(all)), { length: true, audio: true, seam: true, joint: true, moves: true, light: true, first: true }],
     ['its film seeked a second late after the crossfade', make('skew', wavesFilm(all + 1), { skew: 1 }), { joint: false }],
     ['the same film cut plain', make('cut', wavesFilm(all), { seam: 0 }), { seam: false }],
     ['with a silent audio track', make('audio', wavesFilm(all), { audio: true }), { audio: false }],
     ['a loop a second short', make('short', wavesFilm(all), { loop: loop - 1 }), { length: false }],
     ['the picture held still', make('still', wavesFilm(all, undefined, true)), { moves: false }],
     ['faded to black over its last third', make('dark', wavesFilm(all, (t) => ({ gain: 1 - 0.85 * third(t), flat: 0 }))), { light: false }],
-    ['gone to a flat grey over its last third', make('flat', wavesFilm(all, (t) => ({ gain: 1, flat: 0.85 * third(t) }))), { light: false }],
+    ['gone to a flat grey over its last third', make('flat', wavesFilm(all, (t) => ({ gain: 1, flat: 0.85 * third(t) }))), { light: false, first: false }],
+    // 5a's shape: as bright as the good loop for its first sixth after the crossfade, then dim (or grey) for the rest.
+    ['dim from its first sixth on', make('dimmed', wavesFilm(all, (t) => ({ gain: t < warm + seam + loop / 6 ? 1 : 0.35, flat: 0 }))), { light: true, first: false, firstLight: false }],
+    ['greyed from its first sixth on, its light kept', make('greyed', wavesFilm(all, (t) => ({ gain: 1, flat: 0, grey: t < warm + seam + loop / 6 ? 0 : 0.85 }))), { light: true, first: false, firstLight: true, firstColour: false }],
   ];
   console.log('tvloops: the judge on films it makes itself, through the Mac\'s own makeLoop');
   for (const [name, j, want] of cases) {
@@ -396,7 +428,7 @@ function controls() {
     for (const [k, v] of Object.entries(want)) {
       const got = l[k];
       check(`${name}: the ${k} line ${v ? 'passes' : 'fails'}`, got === v,
-        `seam ${j.seam.toFixed(2)}, keyframe step ${j.keyMedian.toFixed(2)}, joint ${j.joint?.toFixed(2) ?? 'none'}, least travel ${j.minTravel.toFixed(2)}, light ${j.minLight.toFixed(0)}/${j.medianLight.toFixed(0)}, spread ${j.minPattern.toFixed(1)}/${j.medianPattern.toFixed(1)}, ${j.seconds.toFixed(3)} s, ${j.audio} audio`);
+        `seam ${j.seam.toFixed(2)}, keyframe step ${j.keyMedian.toFixed(2)}, joint ${j.joint?.toFixed(2) ?? 'none'}, least travel ${j.minTravel.toFixed(2)}, light ${j.minLight.toFixed(0)}/${j.medianLight.toFixed(0)}, spread ${j.minPattern.toFixed(1)}/${j.medianPattern.toFixed(1)}, ${j.seconds.toFixed(3)} s, ${j.audio} audio; first minute kept: ${j.first ? held(j.first) : 'not read whole'}`);
     }
   }
 }

@@ -430,7 +430,13 @@ after 12-tv-hls (below).
     spread fell to 9.0 against 26.9. Brightness held (146 of 153).
   - **12-tv-loops-5e: the judge's light line is blind to a film dim from the start.** Every
     bar is a share of the film's own median minute; add an absolute floor read against the
-    look's own first minute after warm-up, so 5a fails where it should.
+    look's own first minute after warm-up, so 5a fails where it should. **Shipped 2026-12-14
+    (thread "Add a half-hour picture check"):** `npm run tvloops` has a seventh line, every
+    minute after the crossfade keeps 0.6 of its first minute's light, colour, pattern and
+    motion (the half-hour marks, on the loop's keyframes, in colour), and an eighth with
+    `--against=<file|url>`, every minute held to the median minute of the loop it replaces.
+    Its controls are three hues now and gained a loop dim from its first sixth on (passes the
+    old light line, fails the new one on light) and one greyed from there (fails it on colour).
   - **12-tv-loops-5f: a half-hour picture check for the launch looks (after the remakes,
     owner asked 2026-12-14 what to learn).** Every look check we have reads seconds to a
     few minutes; four of six looks went wrong only after minutes 2 to 10 of a half hour, and
@@ -438,6 +444,39 @@ after 12-tv-hls (below).
     on the MacBook Pro, read it with reelreader per minute, and hold every minute's light,
     colourfulness and pattern to the look's own first minute after warm-up (not to its own
     median, 5e). Belongs beside the soak (54r-1a), which reads frame timing, not the picture.
+    **Built 2026-12-14, the Mac run owed (same thread):** `npm run halfhour` renders the ten
+    launch looks (jitter's six and the TV's six) for 60 s + 30 min at 960x540, silent and to
+    `rainy-days.mp3`, Evolve on, `HALFHOUR_SIM` pinning the grid, and holds every minute's
+    light, colour, pattern and motion (reelreader's design read on a pair of frames a fifth of
+    a second apart every 2 s) to at least 0.6 of the first minute after warm-up
+    (`scripts/halfhourmarks.mjs`); a first minute with no light, colour or motion to hold, a
+    film cut short and a reference too short fail rather than pass. The bar was read
+    off the TV release's own loops (`npm run halfhour -- --known`, over HTTP): the four
+    December films the eye failed fall to 0.11 to 0.30 on their worst line (5a colour 0.46 and
+    pattern 0.17; 5b light 0.50 and colour 0.30; 5c colour 0.11; 5d pattern 0.21 and motion
+    0.13) and the two it held up as good keep at least 0.74 on every line. Controls in
+    `checks.json` (`npm run halfhour -- --controls`, 53 lines on made-up colour films).
+    Owed: the run itself on the MacBook Pro under maclock (about an evening), its table here.
+    Blind spot, by design: a look already wrong in its first minute after warm-up passes against
+    itself; the TV loops hold to the file they replace (`--against`), the launch looks to
+    nothing yet.
+  - **12-tv-loops-5h: a read of break-up into holes.** The form scale (reelreader's
+    autocorrelation length) could not tell 5b's oil breaking into small holes (0.64 of its
+    first minute) from Velvet Underground's November loop filling in from a few big blobs to a
+    full plate (0.47), so the half-hour marks print it and do not hold it; 5b fails on its
+    browning instead. A read of dark holes inside the liquid (count and size of closed dark
+    regions inside the bright ones, against the first minute) would hold the break-up itself.
+  - **12-tv-loops-5i: five of the six files the TVs play today fade or stop over the half
+    hour** (the half-hour marks, 2026-12-14): Lava Lamp's November loop freezes as December's
+    did (pattern 0.22, motion 0.10 of its first minute by minute 21 to 28), Clock Glass's
+    browns (colour 0.33), Aurora Borealis's December loop dims in its last four minutes (light
+    0.53, colour 0.42; November's too, 0.37), Jellyfish Bloom's greys a little (colour 0.59).
+    Only Velvet Underground's December loop keeps its first minute. Remake each after 5b and
+    5g with `--against` the file it replaces and the seventh line green.
+  - **12-tv-loops-5j: one render for the films.** `scripts/halfhour.mjs` copies
+    `tvloops.mjs`'s Song-film render (save-picker stand-in, Evolve on, the grid pin) rather
+    than move it out of a script whose Mac half no cloud session can run; move both onto one
+    module after the half-hour run has proved the copy on the Mac.
   - **12-tv-loops-5g: with nothing heard, Evolve should do what a light-show artist does.**
     A real dish left alone does what 5a to 5d show: dyes mix toward one muddy colour,
     the reaction runs down, the wax settles; artists keep it alive with fresh drops, a

@@ -925,7 +925,32 @@
         "audio line, a body seeked a second late the joint line, a still",
         "picture the moving line, a fade to black or to",
         "a flat grey the light line, a short loop the length line, and the",
-        "crossfaded loop passes all six. Needs ffmpeg (installed above)."
+        "crossfaded loop passes all seven. Needs ffmpeg (installed above).",
+        "Dim from its first sixth on, a loop passes the median-held light",
+        "line and fails the first-minute line on its light (12-tv-loops-5e):",
+        "the blind spot that passed Chemical Clock's December remake, shown;",
+        "greyed from its first sixth on, it fails that line on its colour."
+      ]
+    },
+    {
+      "name": "The half-hour picture check: its marks",
+      "shard": "sound2",
+      "run": "npm run halfhour -- --controls",
+      "why": [
+        "The half-hour check (PLAN 12-tv-loops-5f) renders each launch look",
+        "for 31 minutes on a Mac and holds every minute's light, colour,",
+        "pattern and motion to the look's first minute after its warm-up",
+        "(scripts/halfhourmarks.mjs). This shows the marks, on eight-minute",
+        "colour films made here, every line asserted in every case: a fade",
+        "fails light, colour and pattern; a grey-out keeping its light fails",
+        "only colour; a flat patch fails pattern and colour; a fifth of the",
+        "pace fails only motion, on waves and on a texture that changes",
+        "wholly in two seconds; a steady film and one that breathes pass; a",
+        "black film fails all four, a grey one colour, a still one motion",
+        "(nothing to hold is not a pass); a film dim from its first minute",
+        "passes against itself and fails against the steady film it would",
+        "replace; a film cut short and a reference too short to say anything",
+        "are refused. Needs ffmpeg (installed above)."
       ]
     },
     {

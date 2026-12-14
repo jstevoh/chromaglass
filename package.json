@@ -503,6 +503,7 @@
     "tvfilms": "node --experimental-strip-types scripts/tvfilms.mjs",
     "loopseam": "node --experimental-strip-types scripts/loopseam.mjs",
     "tvloops": "node --experimental-strip-types scripts/tvloops.mjs",
+    "halfhour": "node scripts/halfhour.mjs",
     "tvvideo": "node scripts/tvvideo.mjs",
     "glow": "PW_WEBGPU=1 node scripts/glow.mjs",
     "linearlight": "node scripts/linearlight.mjs",
