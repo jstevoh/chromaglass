@@ -152,10 +152,72 @@ an item.
   the gel wheel than to a warp, but it does move the whole picture. Written down so the owner
   can say yes or leave it under "Not doing".
 - **42m. Watch the tutorials on the owner's Mac** (*proposed*, S; before 42a's numbers are
-  final). The how-to videos above could not be reached from the cloud. On the Mac, `npm run
+  final; **words done 2026-12-14, pictures owed**). Six were read through YouTube's own
+  transcript panel in the built-in browser on the owner's Mac (the cloud is still refused):
+  *Pro Tutorial* parts 1 and 2, *Mixing Two Plates & How to Fix Some Problems*, *Fast Glass
+  vs Slow Glass*, the *Demo* (classic mixture, triple plate, evaporation plate) and the
+  Franklin Institute planetarium show (which feeds 36b-dome). What they teach is in 42n to
+  42p below. Still owed: the pictures (`npm run watch` on the Mac), *Warping a Ripple Wheel*,
+  and 42a's radii read off the frames. The first plan of this item: The how-to videos above could not be reached from the cloud. On the Mac, `npm run
   watch` takes each URL (the watch skill's first choice): contact sheets, a timeline and the
   captions for *Pro Tutorial* parts 1 and 2, *Mixing Two Plates & How to Fix Some Problems*,
   *Fast Glass vs Slow Glass*, the *Demo* (classic mixture, triple plate, evaporation plate)
   and *Warping a Ripple Wheel*. Then revise 42a–42i from what they show, and add what they
   teach that the shop does not: the problems and their fixes, the evaporation plate, the
   order a performer builds a plate in (which 36c's practice plate should follow).
+- **42n. The evaporation plate** (*after launch*, M; after 18c-4, 18d-5 and 42d; from the
+  *Demo*, which its performer believes he invented). *The evidence:* a bed of pure glycerine,
+  a drop of oil dye that spreads over it as a thin film, then a spray of 91% isopropyl
+  alcohol: the film shrinks at once into many tiny droplets, and as the alcohol evaporates
+  (about five minutes, faster when he blows across it) the droplets open back up and join
+  into a film again; each oil dye does it a little differently. *The physics:* whether an
+  oil spreads or beads is the spreading coefficient S = γ_bed − γ_oil − γ_interface (18c-4).
+  Clean glycerine's surface tension (about 63 mN/m) makes S positive, so the oil spreads.
+  Alcohol landing on the surface dissolves into it and pulls its tension down towards
+  alcohol's own (about 22 mN/m), S turns negative and the film dewets into lenses (the same
+  physics as 20's holes). As the alcohol evaporates the tension climbs back, S turns
+  positive and the lenses spread and merge. Moving air thins the vapour layer over the
+  surface and speeds evaporation, so a breath is a real control. *Today:* alcohol is a CPU
+  channel that fades on a timer and "rises through water" (18d-5); nothing evaporates as a
+  property. *Build:* a Glycerine bed bottle under the open dish (42d), alcohol as a surface
+  amount that lowers σ by a σ(Γ) law and leaves by evaporation at a rate that rises with
+  the local air speed (Blow on an open dish), S read per cell, an Alcohol Mist tool.
+  *Check:* `npm run evapplate`: after a mist the oil film's covered fraction falls below a
+  quarter within a second; it recovers with one time constant at rest and a shorter one
+  under a held Blow; the oil's volume is conserved throughout.
+- **42o. An open dish fills with film, then drops stay drops** (*after launch*, S; folds
+  into 18c-4; from *Pro Tutorial Part 2*). *The evidence:* oil dye dropped on water in a
+  petri dish spreads into a very thin layer over the whole surface; once the surface is
+  covered ("saturated"), later drops no longer spread and sit as lenses; blowing through a
+  rubber tube then pushes the layers into swirls. *The physics:* the same S as 42n, with
+  the water's own tension falling as film covers it: clean water (72 mN/m) lets the first
+  drops spread, a covered surface's lower tension turns S negative, so later drops bead.
+  *Build:* in 18c-4, γ of the water's surface read from how much of it the oil film already
+  covers. *Check:* drops dropped one by one on an open dish: the first spreads over more
+  than half the dish; once it is covered, the next stays a lens below a set radius.
+- **42p. The plate's faults and their fixes, as physics** (*after launch*, M; notes for 42a,
+  42b, 42c and 42e from *Pro Tutorial Part 1* and *Mixing Two Plates*). A performer learns
+  these faults first; each should come out of the plate's physics, not a rule.
+  - *Stuck and muddy:* the mineral oil sticks to the glass and the plate looks "pasty";
+    the fix is more water, or alcohol, and stirring with a finger before the squeeze. Which
+    liquid wets the glass (its contact angle) decides it, and alcohol in the water lowers
+    the oil–water tension so the water can get under the oil (38v, 18d-5).
+  - *Which liquid forms the drops:* more oil than water and the water beads inside the oil;
+    more water and the oil beads; half and half, half and half. The smaller share makes the
+    drops.
+  - *The hot spot:* where two curved glasses touch, the gap is nearly zero, no dye is left
+    in it and the lamp shows through white. Absorbance grows with the thickness of dyed
+    liquid, so 42a's curved gap should make that spot by itself; the performer's fix is a
+    dyed oil layer on top of the top glass (42c's stack).
+  - *The domed bottom glass:* the water pools in the middle and the oil rides out to the
+    rim (density on a curved bottom, with 18d-4's buoyancy).
+  - *The hands:* rolling the top glass gives a jittery motion; he holds the bottom glass
+    with some fingers, the top with others, about a millimetre apart, and bounces the top
+    rather than pressing it flat (pressing all the way opens the plate). Bouncing makes
+    oscillations with nodes he plays in time with the music (42b, and the Stefan squeeze
+    film the kicks already use).
+  - *The mixture:* 70% isopropyl alcohol, or a 70/90 mix (never pure water, never pure
+    alcohol); black water-based ink in the alcohol and water phase so a video mixer's
+    black key can lay two plates over each other (§51's two plates) (42e's numbers).
+  *Check:* each fault made on the lab plate and its fix measured, one line per fault in a
+  new `npm run platefaults`.
