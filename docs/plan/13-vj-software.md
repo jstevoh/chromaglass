@@ -153,6 +153,24 @@ picks it up in its next build. `detectTier()` already reads Electron as the
      - **13.5-osc-scale.** Every value is 0..1 except `/bpm`; Resolume's tempo input
        wants its own range. Write the range a Resolume BPM shortcut takes into docs/osc.md
        once the owner's sitting has read it.
+   - **13.5-adm. Sound objects place the liquid** (*after launch*, S; found 2026-12-14
+     looking at Wavefield, a spatial-audio toy made for the Sonic Sphere venue). Spatial
+     audio tools (SPAT Revolution, Atmos renderers, Wavefield once it ships) send each
+     sound's place over OSC as ADM-OSC, an open dictionary: `/adm/obj/<n>/azim`, `elev`,
+     `dist`, `xyz`, `aed` and `gain`, azimuth in degrees, distance and x y z normalised
+     (version 1.0 and the 0.5 draft disagree on azimuth's sign, so the map carries a flip).
+     OSC in already plays `/chromaglass/drop`, `press` and `blow` at a point
+     (`docs/osc.md`). *Build:* an ADM mode beside `OSC_IN`'s maps: an object's azimuth
+     becomes an angle round the dish, its distance (or, for a dome, its elevation, zenith
+     at the centre) a radius, its gain the amount; an onset in the gain fires the object's
+     chosen tool there, and a held level keeps a gentle pour. Every push is local, never
+     the whole frame. *Why:* the plate already lands in time with the sound; this makes it
+     land where the ear places the sound as well. Spatial congruence on top of temporal
+     congruence should bind sound and picture more strongly, and the ventriloquism effect
+     forgives a small misplacement. *Check:* `npm run admosc` sends a made stream (one
+     object circling at 0.25 Hz with a gain pulse each quarter turn) and reads the dye's
+     centre of mass turning with it, within one cell of the expected angle, each pulse
+     landing within a frame of its message.
 6. **Video in from a VJ app** (one PR): Syphon and NDI arrive as a Mixer source
    (§11), not through a virtual camera. *Not started.* Beside the Mixer layer, the
    picture can also be poured into the liquid as dye that the flow then carries (the
