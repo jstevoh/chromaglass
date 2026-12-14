@@ -1009,6 +1009,12 @@ const api = {
         be told from the right one.
       */
       film?: CanvasImageSource; mark?: CanvasImageSource; backPlate?: boolean; backRotation?: number;
+      /**
+       * How the view holds the film (`npm run videolamp`, PLAN 50d-5e-2): as the page's playing
+       * video (the default), as a worker's last sent frame (`frame`, no video), or as neither
+       * (`neither`, a film on with nothing to show, the control).
+       */
+      filmAs?: 'video' | 'frame' | 'neither';
       /*
         The gel wheel's turn, in turns (0 by default: held still, as it always
         was). The lab's wheel is the harmony's first four dyes, a warm set, and
@@ -1156,7 +1162,10 @@ const api = {
         bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) }, dimmerGain: 1,
         filmLevel: cam.filmLevel ?? 0.05, filmGain: cam.filmGain ?? 3,
         mark: cam.mark ? { aspect: mw / Math.max(1, mh) } : null,
-        film: cam.film ? { kind: 'file', video: { readyState: 4, videoWidth: fw, videoHeight: fh } } : { kind: 'none', video: null },
+        film: !cam.film ? { kind: 'none', video: null }
+          : cam.filmAs === 'frame' ? { kind: 'file', video: null, frame: { picture: { width: fw, height: fh } } }
+          : cam.filmAs === 'neither' ? { kind: 'file', video: null, frame: null }
+          : { kind: 'file', video: { readyState: 4, videoWidth: fw, videoHeight: fh } },
     };
     const fluids = cam.backPlate ? [{ gpu: l.solver as never }, { gpu: l.solver as never }] : [{ gpu: l.solver as never }];
     const camOn = !!cam.chain && (view.settings.camera ?? 0) > 0.001;

@@ -38,6 +38,10 @@
  *      flat-coloured film changes the rim far less, so what moved is the
  *      picture, not light lost at the rim (the shadowgraph darkens a rim
  *      under any lamp).
+ *   4b. a worker's film (PLAN 50d-5e-2): the view holding the film as the
+ *      last frame the page sent (`film.frame`, no video) draws the zoomed-out
+ *      frame of line 4 to the byte; the control, a film on with neither a
+ *      video nor a frame, is the film off (it differs).
  *   6. the stack's rule: the film may go under the front plate, the switch on
  *      the video's row puts it at the top of the lamp and back where the
  *      default has it, and an order saved without the film still puts it
@@ -98,7 +102,7 @@ const shots = await page.evaluate(async () => {
   // before #755: the bend this check measures was never changed, only blurred.
   const base = { layerCount: 1, markMix: 0, saturationBoost: 1, beads: 0, lampHotspot: 0, secondLamp: 0, microDroplets: 0, lampWarmth: 0, dishVignette: 0, edgeRelief: 0, filmMix: 1, filmBlend: 'own' };
   const LAMP = 'led gel lumia film front back mark';
-  const shot = async (set, film) => lab.render(S, { ...base, ...set }, film ? { film, time: 1 } : { time: 1 });
+  const shot = async (set, film, filmAs) => lab.render(S, { ...base, ...set }, film ? { film, time: 1, filmAs } : { time: 1 });
   const out = {
     S, FLAT,
     white: await shot({ lampGround: 1 }),
@@ -107,6 +111,8 @@ const shots = await page.evaluate(async () => {
     plain: await shot({ lampGround: 0 }),
     lampMix0: await shot({ lampGround: 0, mixOrder: LAMP, filmMix: 0 }, flat),
     zoomedOut: await shot({ lampGround: 0, mixOrder: LAMP, filmZoom: 0.5 }, flat),
+    zoomedOutFrame: await shot({ lampGround: 0, mixOrder: LAMP, filmZoom: 0.5 }, flat, 'frame'),
+    zoomedOutNeither: await shot({ lampGround: 0, mixOrder: LAMP, filmZoom: 0.5 }, flat, 'neither'),
     stripesBefore: await shot({ lampGround: 0, mixOrder: LAMP }, stripes),
     flatBefore: null,
   };
@@ -190,6 +196,17 @@ const clearW = (x, y) => x / S > 0.5 && Math.hypot(x / S - 0.72, y / S - 0.5) > 
   const midOk = [0, 1, 2].every(c => Math.abs(at(shots.zoomedOut, mid[0], mid[1], c) - FLAT[c]) <= 6);
   check('zoomed out, the lamp passes bare past the frame\'s edge and is the film inside it', cornerOk && midOk,
     `corner ${[0, 1, 2].map(c => at(shots.zoomedOut, S - 4, 3, c)).join(',')} against the white lamp's ${[0, 1, 2].map(c => at(shots.white, S - 4, 3, c)).join(',')}; middle ${[0, 1, 2].map(c => at(shots.zoomedOut, mid[0], mid[1], c)).join(',')}`);
+}
+
+// 4b. A worker's film (PLAN 50d-5e-2): its last sent frame, with no video, sizes and draws the frame as the video does.
+{
+  let differ = 0, differNeither = 0;
+  for (let k = 0; k < shots.zoomedOut.length; k++) {
+    if (shots.zoomedOut[k] !== shots.zoomedOutFrame[k]) differ++;
+    if (shots.zoomedOut[k] !== shots.zoomedOutNeither[k]) differNeither++;
+  }
+  check('a worker\'s film, its last frame and no video, is the video\'s picture to the byte, zoomed out to its edge; with neither the film is off (the control)',
+    differ === 0 && differNeither > 1000, `${differ} bytes differ from the video's; ${differNeither} with neither`);
 }
 
 // 5. Refraction at the pool's rim.

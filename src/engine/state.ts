@@ -86,7 +86,7 @@ import { newInkTitleRun } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
 import { GRID_SIZE, FILM_BINS } from '../sim/constants';
 import { type DropLaid, freshLaid, type RemoteHoldMap } from '../sim/tools';
-import { type FrameDigest, type VisualizerRender } from '../sim/frameTypes';
+import { type FrameDigest, type SentFrame, type VisualizerRender } from '../sim/frameTypes';
 
 /**
  * A box with its first value: `useRef` without React, with its overloads, so
@@ -236,11 +236,18 @@ export function makeEngineState() {
   /** The mark: a still over the finished frame, uploaded once and then left alone. */
   const markRef = box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>(null);
   const videoPourRef = box<HTMLVideoElement | null>(null);
+  /** The poured video's last frame as the page sent it, in an engine with no `<video>` (a worker's, PLAN 50d-5e-2). */
+  const pourFrameRef = box<SentFrame | null>(null);
   const inkTitleRef = box(newInkTitleRun());
   const videoFlowCtxRef = box<CanvasRenderingContext2D | null>(null);
   /** The video the pour's last frame was of, and that frame for the CPU's loop (lib/videoFlow.ts). */
   const videoFlowRef = box<VideoPourState>({ source: null, prev: null });
-  const filmRef = box<{ video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null }>({ video: null, kind: 'none', stream: null, url: null });
+  /**
+   * The film. On the page its `video` is the page's own; an engine in a
+   * worker has no `<video>`, and the page sends it the film's frames instead,
+   * the last one kept here as `frame` (PLAN 50d-5e-2, `engine/workerPictures.ts`).
+   */
+  const filmRef = box<{ video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: SentFrame | null }>({ video: null, kind: 'none', stream: null, url: null, frame: null });
   /** Told when a captured window is taken away from the browser's side. */
   const filmEndedRef = box<(() => void) | null>(null);
   /** Frames the plate's loop found a poured video ready to read, for `npm run myvideo`. */
@@ -628,7 +635,7 @@ export function makeEngineState() {
     coverRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
     flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef, filmStirRef,
     lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
-    markRef, videoPourRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,
+    markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,
     videoPourReadsRef, injectStyleRef, plateLiquidsRef, areasRef, areaBottlesRef, areaKicksRef,
     wanderClockRef, rotationAnglesRef, spinVelRef, lastFlickRef, dishSpinRef, liquidSpinRef,
     dishAngleRef, autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef,

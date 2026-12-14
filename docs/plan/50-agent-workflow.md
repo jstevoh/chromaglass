@@ -415,10 +415,50 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
           as line 11 proves its turn.
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
-        does nothing (no `<video>` in a worker).
+        does nothing (no `<video>` in a worker). **Shipped** (2026-12-14): the videos play on
+        the page as they did (the film in the component's own `pageFilm` video, the pour in the
+        desk's, kept in the page's `videoPourRef` so `__cgVideo` says what it said), and each
+        page frame, and before each frame ask, a frame a video has presented since the last one
+        sent (`totalVideoFrames`, so a 30 fps film on a 60 Hz page goes once a frame of it, one
+        bitmap being made at a time) crosses as a transferred `ImageBitmap`
+        (`components/plateWorkerPictures.ts`). The worker puts each where the frame reads its
+        picture (`engine/workerPictures.ts`): the film's frame in `filmRef.frame`, copied up once
+        by the draw while `fresh` (`frame/draw.ts`; `gpu/plateUniforms.ts` sizes the cover-fit
+        from it); the pour's in `pourFrameRef`, poured every frame as the page pours its video's
+        current frame every frame (the dye goes by the frame's time), named by its video
+        (`pourVideoFrame`'s new `source`, or every bitmap would be a new video and no motion
+        would be differenced); a still drawn and read back as the `ImageData` `injectImage`
+        takes; the mark to `loadMark`. A film's or a pour's bitmap is closed when the next takes
+        its place; the film's is copied up once into each plate, so a device rebuilt shows a
+        paused film again. `npm run engineworker` 17/17 on cloud software WebGPU: the pour (2
+        pours from 6 frames, let go), the film (frames at the video's 320×180, copied up, off),
+        a still half at alpha 13–252 (size, alpha and opaque colour to the byte, colour × alpha
+        within 0.98 of a level: the worker reads it back through a 2D canvas, premultiplied),
+        the mark 128×32 aspect 4. `npm run videolamp` 17/17 gains a line: the view holding the
+        film as a sent frame and no video draws the zoomed-out frame to the byte (0 bytes
+        differ; neither, the control, 49,142). The checks reach the handle through a new hook,
+        `window.chromaglassWall` (`lib/checkHooks.ts`).
+        - **50d-5e-2b** *(S, the owner's word)*: the film's kind and the pour's frames as engine
+          messages. Today both are on the worker host's lane (`film`, `pour`, `workerLane.ts`):
+          the set's `PictureMsg` names a film's frame, a still and a mark, and has no word for a
+          film going on or off or for the poured video's frames, which the Mac helper will need
+          as well (13-native-6b-3). Proposed: `use: 'pour'` beside `film` with a `source`, and a
+          `command` `{ op: 'film'; kind }`; adding either changes the set the owner OK'd.
       - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
         (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
-        as `render` messages; `governor()` and `render()` answer null in a worker.
+        as `render` messages; `governor()` and `render()` answer null in a worker. **Shipped**
+        (2026-12-14), the frame ask: the page's worker plate puts `__chromaglassFrame` on the
+        window as the page's own host does (`plateHost.ts`), sends the videos' new frames and
+        then the ask as the lane's `draw` with the refresh's time (the worker is on the page's
+        clock, `workerGlobals.ts`), and the worker's host hands it to the run's `askFrame`.
+        `npm run engineworker`'s line: with the engine's own animation frames held, the plate
+        drew at most the frame in flight in a span and drew on four asks a second (cloud: 1
+        held, 120 asked in 30 s against 0.8 drawn free), the control proving the method on the
+        page.
+        - **50d-5e-3b** *(S, after 50d-5c-2)*: a song render (`render()`, `render` messages and
+          the `renderBegun`/`renderFrame` answers) and `governor()` in a worker: the governor is
+          an object the desk reads live (`QualityGovernor`), so the page needs its readings
+          pushed or asked, not the object.
       - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
         point itself, as before the canvas is up. **Shipped** (2026-12-13, with 5e-1): not asked
         across at all. The page's pointer answers it at once with the same map the page's own

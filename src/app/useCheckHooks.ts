@@ -155,5 +155,7 @@ export function useCheckHooks({
       (rows: { text: string; weight?: number }[], opts?: { colour?: string }) => wallRef.current?.pourText(rows, opts);
     window.chromaglassBench =
       (opts?: BenchOptions) => { void startBenchRef.current?.(opts); };
+    // The wall's handle itself, for a check that calls its acts as the app's hooks do (`npm run engineworker`'s pictures, PLAN 50d-5e-2).
+    window.chromaglassWall = () => wallRef.current;
   }, []);
 }

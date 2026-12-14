@@ -109,7 +109,11 @@ const sourceOf = (src: object) => ('currentSrc' in src && src.currentSrc) || src
  * the first frame of the next cartoon was differenced against the last of
  * the one before, and the cut between them read as a burst of motion. Its
  * address does say. The app forgets the source (`source = null`) when it is
- * handed a video, for a source whose address is the same.
+ * handed a video, for a source whose address is the same. A frame sent from
+ * the page as a bitmap (an engine in a worker, PLAN 50d-5e-2) is a new object
+ * each time and has no address: its sender names the video it came from
+ * (`source`), or every frame would be the first of a new video and none
+ * would be differenced into motion.
  */
 export function pourVideoFrame(
   plate: VideoPourPlate,
@@ -117,8 +121,8 @@ export function pourVideoFrame(
   state: VideoPourState,
   read: (src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, S: number) => Uint8ClampedArray | null,
   dt = 1 / 60,
+  source: unknown = sourceOf(src),
 ): 'gpu' | 'cpu' | 'none' {
-  const source = sourceOf(src);
   const fresh = state.source !== source;
   if (plate.pourVideoFrame(src, fresh, dt)) {
     state.source = source;
