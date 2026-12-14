@@ -136,16 +136,78 @@ export const THREAD_PULL = 8;
   the solve's p' = p − Φ held at zero on the rim is p held at φ there.
   Everywhere short of the band the force is untouched, to the bit.
 */
+/*
+  The edge's curvature, κ = −∇·n̂, read the same whichever way
+  the edge faces the grid (PLAN 38w-7).
+
+  What was reported (filmed 2026-11-21): Classic's small cells came out as
+  rounded squares. A drop squashed between two glasses is round, because
+  its surface tension pulls its rim to the shortest outline for its area,
+  and the glass has no axes; only the solver's square cells do. Measured in
+  the lab (single drops of 3 to 8 cells' radius in Classic's liquid, 192²,
+  five seconds on a still plate, the rim read along 128 rays): the oil came
+  out square by a fourfold part of 0.005 of its radius, every drop past four
+  cells the same sign, an axis-aligned square (a true square reads 0.07),
+  and on Classic's own dish at 256² the drawn rims strayed from a circle by
+  0.15 to 0.34 px, against 0.01 to 0.02 for a circle drawn at that size.
+  The picture draws exactly the solver's half contour (the field read the
+  same way gives the same numbers), so this is the liquid's shape, not the
+  drawing's. With the capillary step off the fourfold part fell to 0.0003;
+  Film Hold off changed nothing, and Cahn–Hilliard's nine-point Laplacian
+  only trimmed it (0.0050 to 0.0042). So it was the tension's own reading
+  of the edge.
+
+  Why: κ was the divergence of the normals by central differences along
+  the two axes, and the normals the gradient by central differences along
+  the same two. Those stencils are second-order accurate, but their error
+  is not round: it goes as ∂⁴/∂x⁴ + ∂⁴/∂y⁴, which differs along an axis and
+  along a diagonal. On a circle whose band is a cell or two wide that reads
+  a different curvature at 0° and at 45°, the pull answers it with
+  a pressure that is not the same all round, and a still drop is driven by
+  a small fourfold flow (the "spurious currents" every CSF solver on a grid
+  has) until its outline is the shape whose read curvature is even: a
+  rounded square.
+
+  So κ is taken from the whole 3 × 3 neighbourhood with the isotropic
+  weights (the first derivative [1 4 1]/12 across the difference, the second
+  the Mehrstellen 1:10:1, so the Laplacian is the isotropic nine-point; the
+  cross term the four corners), and the divergence of the softened normal
+  written out exactly: ∇·(g/√(|g|² + ε)) = ∇²c/r − gᵀHg/r³ with r² = |g|² + ε,
+  the same ε that fades the old normals where there is no edge. Each error
+  term is then a power of the Laplacian to leading order, the same in every
+  direction. And it reads nine cells where the old one read sixteen.
+  Measured (\`npm run cellround\`, five still drops of 4.5 to 8 cells): the
+  fourfold part 0.0049 → 0.0011 with no sign common to the drops, the stray
+  from round 0.025 → 0.012 cells, against 0.011 with no tension at all; Classic's dish at 256², the drawn rims of
+  cells 5 to 7 across, fourfold 0.24 → 0.08 px and stray 0.22 → 0.12 px.
+  The force's direction (grad) and its laying
+  at the faces are unchanged.
+*/
 export const CAPILLARY = /* wgsl */ `
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
 fn grad(p: vec2i, n: f32) -> vec2f {
   return 0.5 * vec2f(cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n), cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n));
 }
-// The edge's unit normal, fading to nothing where there is no edge to have one.
-fn nrm(p: vec2i, n: f32) -> vec2f { let g = grad(p, n); return g / sqrt(dot(g, g) + 0.0004); }
-// κ = −∇·n̂, by central differences of the normals themselves; positive where the oil is convex.
+// κ = −∇·n̂, positive where the oil is convex, from the 3 × 3 isotropic stencils (the account above CAPILLARY says why).
 fn curvature(p: vec2i, n: f32) -> f32 {
-  return -0.5 * ((nrm(p + vec2i(1, 0), n).x - nrm(p - vec2i(1, 0), n).x) + (nrm(p + vec2i(0, 1), n).y - nrm(p - vec2i(0, 1), n).y));
+  let c = cs(p, n);
+  let e = cs(p + vec2i(1, 0), n);
+  let w = cs(p - vec2i(1, 0), n);
+  let u = cs(p + vec2i(0, 1), n);
+  let d = cs(p - vec2i(0, 1), n);
+  let ne = cs(p + vec2i(1, 1), n);
+  let nw = cs(p + vec2i(-1, 1), n);
+  let se = cs(p + vec2i(1, -1), n);
+  let sw = cs(p + vec2i(-1, -1), n);
+  let gx = (4.0 * (e - w) + (ne - nw) + (se - sw)) / 12.0;
+  let gy = (4.0 * (u - d) + (ne - se) + (nw - sw)) / 12.0;
+  let corners = ne + nw + se + sw;
+  let cxx = (10.0 * (e + w - 2.0 * c) + corners - 2.0 * (u + d)) / 12.0;
+  let cyy = (10.0 * (u + d - 2.0 * c) + corners - 2.0 * (e + w)) / 12.0;
+  let cxy = 0.25 * (ne - nw - se + sw);
+  let q = gx * gx + gy * gy + 0.0004;
+  let r = sqrt(q);
+  return -((cxx + cyy) / r - (gx * gx * cxx + 2.0 * gx * gy * cxy + gy * gy * cyy) / (q * r));
 }
 // The ring rimLaplace integrates along: two cells inside the rim, inside
 // every cell the solve holds (the rim's and the grid's edge, hsPrep).

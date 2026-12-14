@@ -2549,6 +2549,20 @@
       ]
     },
     {
+      "name": "A small oil cell between the glasses stays round",
+      "shard": "lab28",
+      "run": "npm run cellround",
+      "why": [
+        "PLAN 38w-7 (scripts/cellround.mjs): Classic's small cells came out as rounded",
+        "squares. Eight drops of Classic's oil on a still 192-square thin gap, five",
+        "seconds, each rim read along 128 rays: the fourfold part, its sign (the grid's",
+        "square is the same way round on every drop) and the stray from round. The",
+        "capillary step's curvature by central differences along the axes printed the",
+        "square (fourfold 0.0041); read isotropically, 0.0011. A control lab with the old",
+        "curvature must fail. About seven minutes, two labs side by side: beside filmwait."
+      ]
+    },
+    {
       "name": "Drops that touch wait for their film to drain, as R squared, then join",
       "shard": "lab28",
       "run": "npm run filmwait -- --owed=join",

@@ -150,19 +150,11 @@ is in the project's files).
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
   - **38w-4 audit (2026-12-11, `origin/main` `5cefa651`, no source or check code changed):** stopped without changing source or check code because offering "Neon Pools" requires the owner's decision ("if the owner asks; until then it is gone"). Verified on `origin/main` (`5cefa651`), git history (`9b332545` / `38w-1`, `d8949fec` / `38w-30`), and GitHub PRs/issues that `38w-4` has not shipped and no owner request for "Neon Pools" exists. Marked parked on the item line so the plan picker waits on the owner's call.
-- **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
-  the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
-  squashed between two glasses is round, because surface tension minimises its rim. Two
-  suspects: the Cahn–Hilliard Laplacian's five-point stencil, which is anisotropic at a few
-  cells across and favours the grid's axes, and the lay packing cells on a grid. Measure
-  roundness (perimeter² / 4π·area, or the spread of rim radius by angle) for each cell after
-  classicdish's run at 192² and 384²; if it worsens with smaller cells and lifts at 384², use
-  the isotropic nine-point Laplacian in the oil's chemical potential.
-  *Measured 2026-11-27 (lab, Classic's liquid, 192², 30 drops of radius 3–7 cells left 300
-  steps):* the Laplacian is not it. At rest every drop is round on the five-point stencil
-  (four-fold harmonic of the rim radius 0.002 at radius 3–4, a square is about 0.07), and the
-  nine-point read the same (0.003). So the squares come from the lay or the flow: look at
-  `classicCell`'s floors (38w-16, the same squares in the dye) first.
+- **38w-7b. The capillary force's direction read isotropically too** (S; Low). After 38w-7 the
+  pull's direction (`grad` in `src/gpu/wgsl/fluid/capillary.ts`, central differences along the axes)
+  and capCurve's offset to the edge's middle still read along the axes. What is left of a still
+  drop's stray from round (0.012 cells against 0.011 with no tension, `npm run cellround`) says it
+  is small: worth it only if a film of Classic shows the square again.
 - **38w-11. classicdish's size bar on the references' own measure** (S; Medium). The bar is a
   cell diameter, 5–15% of the frame's height, a proxy chosen after the owner's call for more
   detail; the stills were measured by the watch tool's form scale, a correlation length against

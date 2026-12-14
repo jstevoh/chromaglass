@@ -268,3 +268,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**38w-12. Splodascope and Clock Glass laid at the solver's grid too**~~ **Shipped (#1378, 2026-12-09; its check `npm run solverlay`, 2026-12-13, PLAN 50r):** both looks go through `buildCrowdSolverLay`; `solverlay` 8/8 on main: each lays its dye whole at 768² (layDye took it, the CPU's 192² none), its oil's colour edge a 10-90 rise of 1 solver cell (Splodascope, 52 rims) and 2 (Clock Glass, anti-aliased, 20 rims) against 4.0 and 8.0 with the solver's lay refused, and laid before the solver it is laid on it at attach. (M; Medium). Both still
   lay their dye on the CPU's 192 and carry it up, so their colour edges are a 192 cell soft
   under an oil rim sharp at 768. Lay them through `SolverSeeds` as Classic is.
+- ~~**38w-7. Small cells come out as rounded squares**~~ (S–M; Med; **shipped 2026-12-14**, `npm run cellround`). Filmed 2026-11-21 at gpu=mid:
+  the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
+  squashed between two glasses is round, because surface tension minimises its rim. Two
+  suspects: the Cahn–Hilliard Laplacian's five-point stencil, which is anisotropic at a few
+  cells across and favours the grid's axes, and the lay packing cells on a grid. Measure
+  roundness (perimeter² / 4π·area, or the spread of rim radius by angle) for each cell after
+  classicdish's run at 192² and 384²; if it worsens with smaller cells and lifts at 384², use
+  the isotropic nine-point Laplacian in the oil's chemical potential.
+  *Measured 2026-11-27 (lab, Classic's liquid, 192², 30 drops of radius 3–7 cells left 300
+  steps):* the Laplacian is not it. At rest every drop is round on the five-point stencil
+  (four-fold harmonic of the rim radius 0.002 at radius 3–4, a square is about 0.07), and the
+  nine-point read the same (0.003). So the squares come from the lay or the flow: look at
+  `classicCell`'s floors (38w-16, the same squares in the dye) first.
+  *Shipped 2026-12-14 (`npm run cellround`, lab28):* the square was the capillary step's curvature,
+  not the lay, the Laplacian or the drawing. Read with a sharper ruler (the rim along 128 rays to
+  a fiftieth of a cell; the 11-27 read was fourfold only, on radii 3–4), still drops of 4.5–8 cells
+  went square by a fourfold part of 0.0049 of their radius, every one the same way round (corners
+  on the diagonals); with Oil Tension 0 they kept 0.0004, with Film Hold off or Cahn–Hilliard's
+  nine-point Laplacian nearly the same as main (0.0042). Classic's dish at 256² drew its cells'
+  rims 0.15–0.34 px off a circle (a circle drawn at that size: 0.01–0.02), and the oil field's half
+  contour reads the same, so Crisp Edges draws what the solver holds (its rim read in log-odds
+  changed nothing). κ was −∇·n̂ by central differences along the two axes, whose error differs
+  along an axis and a diagonal; the pull answers it with a small fourfold flow round every still
+  drop (CSF's spurious currents) until the outline is a rounded square. Now κ is read from the
+  3×3 isotropic stencils (`curvature` in `src/gpu/wgsl/fluid/capillary.ts`, nine reads where it
+  took sixteen): fourfold 0.0049 → 0.0011 with no common sign, stray from round 0.025 → 0.012
+  cells; the dish's drawn rims (cells 5–7 across) fourfold 0.24 → 0.08 px, stray 0.22 → 0.12 px.
