@@ -307,3 +307,42 @@ Found on the way:
   GPU's own time a frame. `npm run dawnplate` draws two in flight offscreen too (cloud, Mesa:
   4/4). The shared fence the item first named was not needed to lift the rate: it would take
   the CPU's round trip off paint to light, which is 13-native-6a-2b.
+- ~~**13-native-6a-2a**~~ **shipped 2026-12-13** *(S, on the MacBook Pro)*: the rows 13-native-6a-2
+  shipped without. `npm run dawnplate -- --app --grid G --size 1024 --seconds 20`, Classic, one
+  step a frame, the built-in 120 Hz screen unlocked and awake, every row under the lock with no
+  deploy on the Mac; "after" is main at 71d7ad3a (with #1488 and #1524), "before" 91c5bf5, the
+  same `dawn.node` for both. Frames a second, missed refreshes a minute, the GPU's mean time a
+  frame, the gap between frames (the before tree prints no missed count, so it is
+  (vsyncs − presented) a minute, within 2% of the printed count on the after rows, and its GPU
+  time is step + draw):
+
+  | grid | before | after, 1 in flight | after, 2 in flight |
+  |---|---|---|---|
+  | 512² | 102.0 /s, ≈1239, 7.66 ms, 7.75 | 115.3, 276, 5.73, 7.30 | 118.9, 621, 6.35, 8.16 |
+  | 768² | 33.6 and 26.9, ≈5363–5808, 25.0–30.1 | 31.0, 5324, 23.3, 26.4 | 36.1, 5020, 26.4, 49.4 |
+  | 1024² | 18.2 and 17.3, ≈6360–6376, 50.2–56.4 | 11.6 and 12.7, 6487–6419, 65.7–69.3 | 14.2 and 13.2, 6331–6392, 67.8–71.4, gap 134–141 |
+
+  Two frames in flight is worth 3% at 512² (115 → 119, the GPU's 6.4 ms under the 8.3 ms
+  refresh, so 512² nearly reaches 120) and 16% at 768² (31.0 → 36.1); at 1024² a frame already
+  takes about 70 ms of GPU, so a second one in flight adds 1–2 a second and doubles the gap
+  between frames. 0 GPU errors in every row. Two findings became items: 13-native-6a-2c (1024²
+  slower on main than before) and 13-native-6a-2d (512²'s missed count rises with two in
+  flight). The rows, commands and pictures are in `~/cg-scratch/inflight-6a2a/` on the
+  MacBook Pro.
+- ~~**13-native-6a-2c**~~ **shipped 2026-12-13** *(S, on the MacBook Pro; the fix is 47p-7c-2w-d-3g)*:
+  something between 91c5bf5 and 71d7ad3a made the 1024² grid's GPU work about 30% heavier
+  on the Dawn plate (50–56 ms a frame before, 66–71 after, 17–18 frames a second down to
+  12–14), while 512² got faster. It is 06f664d (#1509, 47p-7c-2w-d), the thin gap's most
+  carry substeps grown with the grid: 33 on every grid before, 89 on 1024². Found on the
+  cloud, not by a bisect on the laptop: the helper's own Classic (dawnplate-entry's
+  openClassic, one step a frame) stepped on Dawn over Mesa's software Vulkan, its carry plan
+  read back every step (`readCarry`, a scratch probe). At f5ee65d, the commit before, every
+  1024² step's fastest face asked 17, 50, 64, 65, 61 cells a step and every step ran the
+  cap's 33 substeps (`capped` rising by one a step); at 06f664d the same faces (16, 40,
+  66, 74, 61) and from the third step every step ran 89, the step 14 s → 31–38 s on the
+  software GPU. 512² asks 3 to 6 cells a step (13 substeps at most, under either cap), which
+  is why it did not slow. So the change is right (the carry takes the substeps the
+  Courant–Friedrichs–Lewy condition asks for) and what it carries is not: those faces flip
+  sign step to step and grow, the oil tension's pull at 1024² (oilTension 0 reads 0 cells a
+  step). That is 47p-7c-2w-d-3g. The live app's governor does not open 1024² (its top rung
+  is 768²), so this is the Dawn plate's 1024² row and the rungs above 768² to come.

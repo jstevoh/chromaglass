@@ -15,7 +15,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -32,6 +32,18 @@
         "solver at 768²: the dye taken whole there (none on the CPU's 192²), the oil's",
         "colour edge a solver cell or two (four with the lay refused, the check's own",
         "control), and a look laid before the solver laid on it at attach. Seconds."
+      ]
+    },
+    {
+      "name": "What the page hands the rays is the scene the physics has",
+      "shard": "logic",
+      "run": "npm run raycontract -- --owed=specks,oil,wall",
+      "why": [
+        "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
+        "live satellite specks as spheres of air at their own radius; an oil layer as",
+        "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
+        "layer as the liquid's top; the dish's round glass wall in every body. The bubble",
+        "list's spheres held always. Each id owed until its item is built. Seconds."
       ]
     },
     {
@@ -2509,6 +2521,57 @@
         "keeps an even field, has no threshold and reaches as Standard's power law does;",
         "Standard's glare (the control) and Light Classic's old bloom held always. The",
         "Classic lines owed until 52-2c is built. About a minute."
+      ]
+    },
+    {
+      "name": "Under Light Physical the camera's noise is a sensor's, laid in light",
+      "shard": "lab16",
+      "run": "npm run sensornoise -- --owed=shot",
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10 (scripts/sensornoise.mjs): read from the camera's own target in light,",
+        "the noise's variance is a photon transfer line (shot noise and a read floor), not",
+        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. The",
+        "shot lines owed until 52-10's noise is built. About fifteen seconds."
+      ]
+    },
+    {
+      "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
+      "shard": "lab16",
+      "run": "npm run domesurface -- --owed=bead,cap",
+      "timeout": 5,
+      "why": [
+        "PLAN 52-4a (scripts/domesurface.mjs): a bead's oil is its pancake's volume in the",
+        "gap, flat on both glasses with a round rim; a bubble smaller than the gap is a",
+        "sphere (its middle 2r, at half its radius the chord). The solver's oil, a wide",
+        "bubble's air and the beads' picture are the controls. Both owed until 52-4a is",
+        "built. About a minute."
+      ]
+    },
+    {
+      "name": "Drops that touch wait for their film to drain, as R squared, then join",
+      "shard": "lab28",
+      "run": "npm run filmwait -- --owed=join",
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-3 (scripts/filmwait.mjs): two pairs of oil drops, one twice the other's",
+        "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
+        "at once (the control), the small pair waits, and both join within 22 s, the wait",
+        "four times as long for twice the radius within 30%. Owed: the clock (#1377)",
+        "runs out but the large pair never joins. About nine minutes; its own shard."
+      ]
+    },
+    {
+      "name": "Under Light Physical every camera's defocus is the thin lens's",
+      "shard": "lab16",
+      "run": "npm run thinlens -- --owed=classic",
+      "timeout": 10,
+      "why": [
+        "PLAN 52-9a (scripts/thinlens.mjs): a slide of dots on the floor, the Focus dial",
+        "the defocus; under Physical the Classic camera blurs 4 mm by the thin lens at",
+        "zoom 1, 2 and 4 and keeps the plane in focus sharp in the corner; the Standard",
+        "camera on the law (the control) and Light Classic's old blur held always. The",
+        "Classic lines owed until 52-9a is built. About a minute."
       ]
     },
     {

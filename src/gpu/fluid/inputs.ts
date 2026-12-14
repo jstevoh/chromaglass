@@ -910,7 +910,7 @@ export class FluidInputs extends FluidPasses {
       }
     }
     if (push) {
-      this.hsRun(pass, 'pourVolume', 'pourVolume', this.arg('pour volume', [x, y, radius, take]), [this.hsPour!]);
+      this.hsRun(pass, 'pourVolume', this.arg('pour volume', [x, y, radius, take]), [this.hsPour!]);
     }
     pass.end();
     this.submit(enc);

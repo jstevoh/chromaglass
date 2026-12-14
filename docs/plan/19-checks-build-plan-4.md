@@ -133,6 +133,20 @@ What keeps it there is 19ap-1.
   returned no lines, so every prune skipped (the safe way). If that becomes common, a
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
+- **19ap-6. Open: the lock does not check that the screen is awake and unlocked.** Found
+  2026-12-12 on the MacBook Pro (13-native-6a-2a): its display slept and locked mid-afternoon,
+  and nine timed `dawnplate --app` rows ran behind the lock screen with 0 frames each, which
+  look like a normal finished run. Before a timed run that draws to a window, read the
+  session's lock state (`CGSSessionScreenIsLocked` from `ioreg`/Quartz) and the display's sleep,
+  wait (or refuse) while locked, and hold the display awake (`caffeinate -d`) through the run.
+  Check: a run started on a locked session waits and says why.
+- **19ap-7. Open: a deploy shard's mark is dropped after the Mac sleeps.** Same run,
+  2026-12-13: a deploy shard (`show`) from the day before resumed when the MacBook Pro woke,
+  and `macdeploy.mjs` ignored its mark because it was older than `LONGEST_S`, so four timed
+  rows ran beside it and were thrown away. A shard's mark should hold while its runner worker
+  is alive, as a reelreader mark already does (`REELREADER_LONGEST_S`, 47p-7c-2h-2), with the
+  same long cap against a wedged worker. Check: a mark older than `LONGEST_S` with a live
+  worker pid still holds.
 
 - **19ak-38. Main's remaining Mac reds** (plan run 12-06 5:17 AM; Air reads and probes in
   /mnt/project-files/handoff/main-reds-19ak38.md). ~~a ferrodrift~~ **shipped**: pours with Beat
@@ -607,3 +621,23 @@ What keeps it there is 19ap-1.
   ~~**b**~~ shipped: lab12's `npm run thincurrent` and `scripts/argnames.mjs` threw
   "s.readHalf is not a function" since #1467 folded readHalf into readTextureRgba; both read the
   current through readTextureRgba now (thincurrent 10/10).
+- **19ak-55.** classicdish's web line (`WEB_DARK`, PLAN 38w-17) asked its control (wash dye
+  cleared) for `dark6 === 0` exactly, and read 0.1% on seed 1 (the same at a1503de, before
+  #1561/#1562) and a few hundredths of a percent on seed 2, so the line failed on its control
+  alone while the real web read 1.93–2.36 levels of spread and under its bar. The control is
+  an instrument check (a clean dish must read clean), not a picture bar, so it gets a floor,
+  `WEB_CLEAR_DARK` = 0.5%, still about 30 times under the web's 15.9% dark share when the line was written. It moved a
+  check's bar, so the owner chose it on a card (12-13: 0.2%, 0.5% or exactly 0; he took 0.5%). Open: where those few control pixels sit
+  (not traced).
+  **b** (12-13, one run each, cloud Node): `npm run eargc`'s 50c-7d-4d line "render branches"
+  read 1355–1358 B a frame (bar 800) in 3 of 14 runs on 7f15533 and 605–623 B in the other 11, the
+  same ~750 B jump each time, so it is intermittent, not a step: what allocates on some runs
+  is open (the window 821aa17..7f15533 holds only #1562, which does not touch makeTick).
+- ~~**19ak-56.**~~ shipped (2026-12-13, with 46v; answers 19ak-55 b's open question): eargc's 50c-7d-4d line read the render's
+  branches at 1,352 B a frame in about half the runs on 7f15533 (bar 800; 615 when green).
+  Not #1562's: V8's --trace-deopt shows the frame's optimised code thrown away ("code
+  dependencies") as the line moves from one path to the next, so the first window after a
+  switch read the frame cold (branches 1,546 to 1,563 B on its first try in every run, live
+  1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
+  passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
+  stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).

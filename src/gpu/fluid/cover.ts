@@ -258,7 +258,7 @@ export class FluidCover extends FluidReads {
     if (!this.wetStarted) {
       const initArgs = this.arg('wet init', [this.wetInitRadius, 0, 0, 0]);
       for (const t of [this.wet!.a, this.wet!.b]) this.run(pass, 'wetInit', t, [], initArgs);
-      this.hsRun(pass, 'wetGapInit', `wetGapInit:${this.squeeze.read.label}`, this.arg('wet gap init', [this.hsPrimed ? 0 : 1, 0, 0, 0]),
+      this.hsRun(pass, 'wetGapInit', this.arg('wet gap init', [this.hsPrimed ? 0 : 1, 0, 0, 0]),
         [this.squeeze.read, this.hsGap!, this.wetGapSeen!]);
       this.wetStarted = true;
     }
@@ -276,7 +276,7 @@ export class FluidCover extends FluidReads {
     const paToSol = seconds * seconds * invDisp / (LIQUID_DENSITY * PLATE_METRES * PLATE_METRES);
     const hM = Math.max(this.coverMetres, 0.004 * GAP_METRES);
     const roughPa = (2 * sigma * cosTheta) / hM;
-    this.hsRun(pass, 'wetPrep', `wetPrep:${this.wet.read.label}:${this.wetSoft.label}:${this.squeeze.read.label}:${this.vel.read.label}:${this.vel.write.label}`,
+    this.hsRun(pass, 'wetPrep',
       this.arg('wet prep', [sigma, cosTheta, paToSol, this.rimIsAir ? 1 : 0, this.wetSeed, roughPa, 0, 0]),
       [this.wet.read, this.wetSoft, this.squeeze.read, this.vel.read, this.vel.write, this.hsMob!, this.wetJump]);
     this.vel.swap();
@@ -287,10 +287,10 @@ export class FluidCover extends FluidReads {
     if (!this.wetDirty || !this.wet || !this.wetGapSeen) return;
     const wJump = this.wetJumpBuf();
     const rimAir = this.rimIsAir ? 1 : 0;
-    this.hsRun(pass, 'wetCourant', `wetCourant:${this.velForced.label}:${this.squeeze.read.label}:${wJump.label}`,
+    this.hsRun(pass, 'wetCourant',
       this.arg('wet courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
       [this.velForced, this.hsFlow!, this.wetMost!, this.squeeze.read, this.hsMob!, wJump]);
-    this.hsRun(pass, 'wetPlan', 'wetPlan',
+    this.hsRun(pass, 'wetPlan',
       this.arg('wet plan', [CARRY_COURANT, WET_SUBSTEPS, Math.ceil(this.N / 8), WET_PAIRS, this.rimBeadShare > 0 ? 15 : 1]),
       [this.wetMost!, this.wetInd!, this.wetSub!], 1);
     const pipe = this.pipelines.computePipeline('wetAdvect:r32float', kernel('wetAdvect', R32));
@@ -320,7 +320,7 @@ export class FluidCover extends FluidReads {
         }
       }
     }
-    this.hsRun(pass, 'wetGapSeen', `wetGapSeen:${this.squeeze.read.label}`, this.arg('wet gap seen', [0, 0, 0, 0]),
+    this.hsRun(pass, 'wetGapSeen', this.arg('wet gap seen', [0, 0, 0, 0]),
       [this.squeeze.read, this.wetGapSeen]);
     const none = this.arg('none', [0, 0, 0, 0]);
     for (let k = 0; k < 6; k++) {
@@ -420,7 +420,7 @@ export class FluidCover extends FluidReads {
     }
     this.run(pass, 'phaseMomentum', this.carryTex(), [this.vel.read, this.phase.read], this.arg('momentum change', [mom[0], mom[1], mom[2], 1]));
     this.stirRelax(pass, true);
-    this.hsRun(pass, 'stirFlow', `carryFlow:${this.vel.read.label}`, this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.hsRun(pass, 'stirFlow', this.arg('carry flow', [this.liftN, 0, 1, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
     this.vel.swap();
     this.stirRelaxed = true;
   }
@@ -447,7 +447,7 @@ export class FluidCover extends FluidReads {
     if (!this.stirWanted(p)) return;
     if (!this.stirRelaxed) this.stirRelax(pass, false);
     this.stirRelaxed = false;
-    this.hsRun(pass, 'stirFlow', `stirFlow:${this.vel.read.label}`, this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
+    this.hsRun(pass, 'stirFlow', this.arg('stir flow', [this.liftN, 1, 0, 0]), [this.vel.read, this.hsStirPsi!, this.vel.write]);
     this.vel.swap();
   }
   protected stirRelaxed = false;
@@ -456,11 +456,11 @@ export class FluidCover extends FluidReads {
   protected stirRelax(pass: GPUComputePassEncoder, carry: boolean): void {
     this.ensureThinGap();
     const m = this.liftN, c = this.carryTex();
-    this.hsRun(pass, 'stirSource', `stirSource:${c.label}`, this.arg('stir source', [m, carry ? 1 : 0, 0, 0]), [c, this.hsStirSrc!], m * m);
+    this.hsRun(pass, 'stirSource', this.arg('stir source', [m, carry ? 1 : 0, 0, 0]), [c, this.hsStirSrc!], m * m);
     const omega = 2 / (1 + Math.sin(Math.PI / m));
     for (let k = 0; k < LIFT_SWEEPS; k++) {
       for (const parity of [0, 1]) {
-        this.hsRun(pass, 'hsLiftRelax', `stirRelax:${parity}`, this.arg(`stir relax ${parity}`, [m, parity, omega, carry ? CARRY_OMEGA : 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
+        this.hsRun(pass, 'hsLiftRelax', this.arg(`stir relax ${parity}`, [m, parity, omega, carry ? CARRY_OMEGA : 0]), [this.hsStirSrc!, this.hsStirPsi!], m * (m / 2));
       }
     }
   }

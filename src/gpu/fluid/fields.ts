@@ -283,7 +283,7 @@ export class FluidFields extends FluidCore {
     const press = this.pressSlot(pass, name, reads[reads.length - 1], args);
     if (!press) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'press'), pipe), dst), args);
-    for (const r of reads) at = this.groupAt(at, r);
+    for (let i = 0; i < reads.length; i++) at = this.groupAt(at, reads[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst, press]);
@@ -302,7 +302,7 @@ export class FluidFields extends FluidCore {
     const press = this.pressSlot(pass, name, reads[reads.length - 1], args);
     if (!press) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'press'), pipe), dst0), dst1), args);
-    for (const r of reads) at = this.groupAt(at, r);
+    for (let i = 0; i < reads.length; i++) at = this.groupAt(at, reads[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...reads, dst0, dst1, press]);
@@ -780,17 +780,6 @@ export class FluidFields extends FluidCore {
   protected wetJumpBuf(): GPUBuffer {
     return this.wetDirty && this.wetJump ? this.wetJump : this.wetJumpZero;
   }
-
-  /*
-    Which jump buffer level 0's smoother, residual and warm start are bound
-    to, for their groups' keys: hsRun caches a group by its key alone, and
-    those three now read the jump buffer (the faces' levels, wgsl/thinFace.ts).
-    Keyed without it, a plate that solved before air reached its rim kept
-    the zero buffer's harmonic faces in the smoother while the divergence
-    and the gradient (keyed by the buffer's label) took the ghost faces, and
-    a plate cleared after a lift kept the ghost faces with no air.
-  */
-  protected jumpKey(): number { return this.wetJumpBuf() === this.wetJump ? 1 : 0; }
 
   /** The flow the thin carries ride: the forced flow, less the glass's drift when it has one (driftCells). */
   protected ride(): GPUTexture {

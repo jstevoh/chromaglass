@@ -896,7 +896,7 @@ export class FluidCore {
     const pipe = this.pipeline(name, dst.format);
     if (!pipe) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, pipe), dst), args);
-    for (const r of reads) at = this.groupAt(at, r);
+    for (let i = 0; i < reads.length; i++) at = this.groupAt(at, reads[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [this.sim, args, ...reads.filter((r) => r instanceof GPUTexture) as GPUTexture[], dst, ...reads.filter((r) => !(r instanceof GPUTexture)) as GPUSampler[]]);
@@ -921,7 +921,7 @@ export class FluidCore {
     const pipe = this.pipeline(name, dst0.format);
     if (!pipe) return;
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, pipe), dst0), dst1), args);
-    for (const r of reads) at = this.groupAt(at, r);
+    for (let i = 0; i < reads.length; i++) at = this.groupAt(at, reads[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [

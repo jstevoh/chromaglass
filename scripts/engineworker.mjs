@@ -28,10 +28,31 @@
  *   5. a setting reaches the worker (`chromaglassSettings`, a `settings`
  *      message), 6. a desk change does (`chromaglassTool`, a `desk` message),
  *      7. an act does (`chromaglassApplyPreset`, a `command`);
- *   8. a press on the canvas reaches the worker's pointer, at the cell the
- *      control's pointer found for the same press on the page;
- *   9. no page error and no fault from the worker;
- *  10. under the page load `npm run offthread` uses (a 14.3 ms task ten times
+ *   8. a press on the canvas, off its middle, reaches the worker's hands, at
+ *      the cell the control's pointer found for the same press on the page,
+ *      both turned back out by the dish's angle read with them (Classic turns)
+ *      (since 50d-5e-1 the page places the hand and sends it as `hands`;
+ *      off the middle so a map that ignored the turn or the buffer's shape
+ *      would land elsewhere). The dish's motor is stopped first and the
+ *      angle waited on to hold, so the angle read with the cell is the one
+ *      the hand was placed with. The camera stays at rest here (zoom 1,
+ *      centred, which is also the page's shot before any arrives): a press
+ *      on the closeup is owed (PLAN 50d-5e-1d);
+ *   9. a finger does too: a touch on the canvas, counted into a chord on the
+ *      page (`nativeFingers.ts`) and played to the page's pointer, at the
+ *      control's cell (before 50d-5e-1 the worker's copy of the events never
+ *      passed the chord's door, which listens on the page's window);
+ *  10. the pad's wall point (`wallToPlate`, 50d-5e-4) is the control's, and
+ *      not the point itself, which is what the worker's plate answered
+ *      before;
+ *  11. the page maps with the worker's own turn: the plate turned to 1 rad
+ *      in the engine's global (`chromaglassRotation`), the page's turned
+ *      wall point is its unturned one turned by the angle the engine then
+ *      reports (the `shot` carried it across); the control holds the same
+ *      relation on the page, which is what says the line's formula is the
+ *      pointer's;
+ *  12. no page error and no fault from the worker;
+ *  13. under the page load `npm run offthread` uses (a 14.3 ms task ten times
  *      a second), the worker's frames start at most a quarter as late at the
  *      95th percentile as the page's own. Judged only where the control draws
  *      twenty frames a second or more: software WebGPU (a cloud session, with
@@ -80,6 +101,13 @@ const LATENESS = (seconds) => new Promise((resolve) => {
   globalThis.requestAnimationFrame = (cb) => raf((t) => { late.push(performance.now() - t); cb(t); });
   setTimeout(() => { globalThis.requestAnimationFrame = raf; resolve(late); }, seconds * 1000);
 });
+/** A touch on the plate's canvas, as a phone's browser dispatches one (one finger, id 7). */
+const TOUCH = ({ type, x, y }) => {
+  const c = document.getElementById('liquid-canvas');
+  const t = new Touch({ identifier: 7, target: c, clientX: x, clientY: y });
+  const down = type !== 'touchend';
+  c.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: down ? [t] : [], targetTouches: down ? [t] : [], changedTouches: [t] }));
+};
 const LOAD = (ms) => { globalThis.__load = setInterval(() => { const t = performance.now(); while (performance.now() - t < ms) { /* the desk's render */ } }, 100); };
 const UNLOAD = () => clearInterval(globalThis.__load);
 
@@ -103,12 +131,68 @@ async function phase(browser, worker) {
   const later = await until(async () => { const f = await frames(); return f > first ? f : null; }, 120_000, 2000) ?? await frames();
   const out = { page, errors, engines, where, report, first, later, engine, fps: later && first ? (later - first) / ((Date.now() - t0) / 1000) : 0 };
 
-  // The press: the canvas's middle, held, the pointer's cell read where the engine is.
+  // The dish held still (see line 8): its motor off, then its angle steady over most of a second.
+  const angle = () => report(() => globalThis.chromaglassDebug?.()?.rotation?.current?.[0] ?? null);
+  await page.evaluate(() => window.chromaglassSettings?.({ rotationSpeed: 0 }));
+  out.still = await until(async () => {
+    const a = await angle();
+    await page.waitForTimeout(800);
+    const b = await angle();
+    return a !== null && b !== null && Math.abs(a - b) < 1e-4 ? b : null;
+  }, 60_000, 500);
+
+  // The press: off the canvas's middle, held, the pointer's cell read where the engine is.
   const box = await page.locator('#liquid-canvas').boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  /*
+    The hand's cell as the engine holds it, turned back out by the dish's angle
+    read with it: Classic turns its dish, so the same press on the page and in
+    the worker lands on different cells of the liquid, a few frames apart. The
+    room's cell (the cell's centre about the middle, turned by +a, lib/pointerPlate.ts
+    turns the room's point by -a) is what the two must agree on.
+  */
+  const held = () => until(() => report(() => {
+    const d = globalThis.chromaglassDebug?.();
+    const p = d?.pointer?.();
+    if (!p?.down) return null;
+    const a = d.rotation?.current?.[0] ?? 0, n = p.grid;
+    const tx = p.x + 0.5 - n / 2, ty = p.y + 0.5 - n / 2, c = Math.cos(a), s = Math.sin(a);
+    return { x: n / 2 + c * tx - s * ty, y: n / 2 + s * tx + c * ty, a };
+  }), 30_000, 300);
+  const let_go = () => until(() => report(() => globalThis.chromaglassDebug?.()?.pointer?.()?.down === false || null), 30_000, 300);
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.35);
   await page.mouse.down();
-  out.pressed = await until(() => report(() => { const p = globalThis.chromaglassDebug?.()?.pointer?.(); return p?.down ? { x: p.x, y: p.y } : null; }), 10_000, 300);
+  out.pressed = await held();
   await page.mouse.up();
+  await let_go();
+  // The mouse a finger makes is hushed for a moment after it lifts (nativeFingers.ts); the mouse before it is not, but keep the two apart.
+  await page.waitForTimeout(600);
+
+  // The finger: a touch on the canvas, as a phone's browser hands it, at another point.
+  const fx = box.x + box.width * 0.65, fy = box.y + box.height * 0.6;
+  await page.evaluate(TOUCH, { type: 'touchstart', x: fx, y: fy });
+  out.fingered = await held();
+  await page.evaluate(TOUCH, { type: 'touchend', x: fx, y: fy });
+  out.fingerLifted = !!(await let_go());
+
+  // The wall's point, unturned, through the page's own `chromaglassDebug()` (the handle's map).
+  out.wall = await until(() => page.evaluate(() => window.chromaglassDebug?.()?.wallToPlate?.(0.8, 0.3, 0, false) ?? null), 30_000, 500);
+
+  // The turn: set in the engine's global, then the page's turned point read between two readings of the angle that agree.
+  await report(() => globalThis.chromaglassRotation?.([1, 1]));
+  out.turned = await until(async () => {
+    const a1 = await report(() => globalThis.chromaglassDebug?.()?.rotation?.current?.[0] ?? null);
+    const pts = await page.evaluate(() => {
+      const d = window.chromaglassDebug?.();
+      return d?.wallToPlate ? { on: d.wallToPlate(0.8, 0.3, 0, true), off: d.wallToPlate(0.8, 0.3, 0, false) } : null;
+    });
+    const a2 = await report(() => globalThis.chromaglassDebug?.()?.rotation?.current?.[0] ?? null);
+    if (a1 === null || a1 !== a2 || !pts || Math.abs(a1) < 0.5) return null;
+    // At the camera's rest (zoom 1, centred, no spread): the turned point is the unturned one turned by -a about the middle (lib/pointerPlate.ts).
+    const ux = pts.off.x - 0.5, uy = pts.off.y - 0.5, c = Math.cos(-a1), sn = Math.sin(-a1);
+    const want = { x: 0.5 + ux * c - uy * sn, y: 0.5 + ux * sn + uy * c };
+    const err = Math.hypot(pts.on.x - want.x, pts.on.y - want.y);
+    return err <= 0.002 ? { a: a1, err, on: pts.on, off: pts.off } : null;
+  }, 150_000, 1000);
 
   // Lateness under the page's load, only where frames come fast enough to have one.
   if (out.fps >= 20) {
@@ -157,9 +241,18 @@ try {
     const plate = await until(() => w.report(() => { const p = globalThis.chromaglassDebug?.()?.plate; return p === 'galaxy' ? p : null; }), 20_000, 500);
     line('an act reaches the worker (command message)', plate === 'galaxy', `the worker's live look: ${plate ?? 'unchanged'}`);
 
-    const near = c.pressed && w.pressed && Math.hypot(c.pressed.x - w.pressed.x, c.pressed.y - w.pressed.y) <= 2;
-    line('a press on the canvas reaches the worker\'s pointer, at the control\'s cell',
-      !!near, `page ${c.pressed ? `${c.pressed.x.toFixed(1)},${c.pressed.y.toFixed(1)}` : 'no press'}; worker ${w.pressed ? `${w.pressed.x.toFixed(1)},${w.pressed.y.toFixed(1)}` : 'no press'}`);
+    const cell = (p) => (p ? `${p.x.toFixed(1)},${p.y.toFixed(1)} (turn ${p.a.toFixed(2)})` : 'none');
+    const near = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) <= 2;
+    line('a press off the canvas\'s middle reaches the worker\'s hands, at the control\'s cell',
+      near(c.pressed, w.pressed), `page ${cell(c.pressed)}; worker ${cell(w.pressed)}; dish held still ${c.still !== null}/${w.still !== null}`);
+    line('a finger reaches the worker\'s hands through the page\'s chord count, at the control\'s cell, and lets go',
+      near(c.fingered, w.fingered) && c.fingerLifted && w.fingerLifted, `page ${cell(c.fingered)}; worker ${cell(w.fingered)}; let go ${c.fingerLifted}/${w.fingerLifted}`);
+    const wallNear = !!c.wall && !!w.wall && Math.hypot(c.wall.x - w.wall.x, c.wall.y - w.wall.y) <= 0.002;
+    const wallMapped = !!w.wall && Math.hypot(w.wall.x - 0.8, w.wall.y - 0.3) > 0.01;
+    line('the pad\'s wall point is the control\'s, and not the point itself',
+      wallNear && wallMapped, `page ${c.wall ? `${c.wall.x.toFixed(4)},${c.wall.y.toFixed(4)}` : 'none'}; worker ${w.wall ? `${w.wall.x.toFixed(4)},${w.wall.y.toFixed(4)}` : 'none'}`);
+    line('the page maps a hand with the worker\'s turn (its shot)',
+      !!c.turned && !!w.turned, `control ${c.turned ? `a ${c.turned.a.toFixed(3)}, off ${c.turned.err.toExponential(1)}` : 'no match'}; worker ${w.turned ? `a ${w.turned.a.toFixed(3)}, off ${w.turned.err.toExponential(1)}` : 'no match'}`);
 
     const errors = [...c.errors, ...w.errors];
     line('no page error and no fault from the worker', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');

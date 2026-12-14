@@ -334,6 +334,17 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   surface as heights in metres they would refract through the same trace. Needs the bead
   mask's dome in metres (its `b / r` is in drop radii) and a bubble's cap where it is not a
   pancake spanning the gap.
+  *Check (2026-12-13, PLAN 50r-2): `npm run domesurface`, red on main, in `checks.json` as
+  `--owed=bead,cap`; the build takes each id out.* Pass mark, under Physical on a 512 grid,
+  read from the surface buffer: [bead] two beads (6.25 and 2.73 mm, a 2 mm gap) hold their
+  pancake's oil volume (flat on both glasses, a half-round rim of the half-gap) within 10%, the
+  gap within 5% inside R − ρ, √3·ρ within 10% of the gap at R − ρ/2 (the round rim) and under
+  2% of it past R + 2 cells; [cap] two bubbles (1.2 and 1.8 mm) on a 4 mm gap are spheres: the
+  air at the middle is 2r and at half the radius √3·r, each within 6% of 2r (read inside the air
+  stamp's soft rim). Held always: an oil disc laid as SurfaceHeight read back within 2% and none
+  at its mirror, an 8 mm bubble's middle empty of liquid, and the beads drawn where laid (a
+  zoomed picture). Main (SwiftShader): 0 mm³ of oil under either bead; the small bubbles' middles
+  4.0 mm of air against 2.4 and 3.6 (the whole gap).
 - **52-4b. The back plate's lights through the front surface, per band.** Under Physical only
   the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
   shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
@@ -564,14 +575,51 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-9. A physical lens**: thin-lens depth of field from real depth with iris-shaped bokeh
   in HDR (47d), lateral and axial colour fringe from the glass, glare from the aperture's
   point spread, cos⁴ vignette, motion blur from the flow and a shutter angle. After 52-2, 52-4.
+  *Split (2026-12-13, PLAN 50r-2b), each its own check before it goes to Antigravity:* the
+  physical camera types already do most of it (31f-3: `cocScale` from `thinLensCocRadiusPx`,
+  the cat's eye, Petzval; 31f-4 and `npm run lenstypes` 4: cos⁴ on the fast lens; 38q-1b and
+  52-2c: glare as the aperture's power law). What is left is the default camera and motion.
+  - **52-9a. The Classic camera's defocus by the thin lens under Light Physical.** Classic
+    (Lens Type 0, every look's default) blurs a disc of `abs(h − focus) · aperture · 9` px
+    whatever the framing, plus `length(rad) · aperture · 1.2` toward the corners at any depth
+    (`src/gpu/wgsl/camera.ts`, `U.lensMode < 0.5`). Under Physical it is to be its own lens's
+    (`lib/lens.ts`'s `classic`, 50 mm f/4 on 36 mm, the Aperture dial setting N as on every
+    physical type, the shot's zoom its m), as the physical types are; Light Classic keeps it
+    bit for bit. *Check: `npm run thinlens`, red on main, in `checks.json` as
+    `--owed=classic`; the build takes the id out.* Pass mark, under Physical with the Classic
+    camera at 768 (dots on the floor, Focus the defocus, each within 15% or 0.75 px): 4 mm at
+    zoom 1 blurs 1.22 px, 4 mm at zoom 2 4.04 px, 2 and 4 mm at zoom 4 5.98 and 11.96 px, 4 mm
+    at zoom 8 31.5 px, and at the Aperture dial's 0.5 (f/4) 4 mm at zoom 2 2.02 px; the plane
+    in focus as sharp in the corner as the middle within 0.5 px. Held always: the
+    Standard camera on the same law (the control; main 8.91 and 16.97 px against 8.55 and
+    17.09, 2.21 against 1.75) and Light Classic's old blur over 8 px at both zooms. Main
+    (SwiftShader): 10.08 px at every zoom, 5.33 at the dial's half; the corner 1.41 px in focus. The lab hands the camera the shot's
+    zoom (`cameraZoom`), as the painter does.
+  - **52-9b. Motion blur from the shutter.** A turntable turning at ω carries a point r from its
+    axis ω·r·t across the frame in a shutter open t: the cleanest known answer for a check (an
+    arc that long, none on the axis, its length doubling with the shutter angle). Then the
+    flow's own velocity through the same shutter. Check owed.
+  - **52-9c. Iris-shaped bokeh in HDR** (47d): a highlight past the lamp out of focus is the
+    aperture's polygon at its full light, not a clipped disc. Check owed.
+  - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
+    from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
+    in place of `rad · 0.0035 · chromatic`. Check owed.
 - **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
   *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
   holds the noise in light to a photon transfer line, σ² = a·S + b, mostly shot noise where the
   light is. Main (SwiftShader, greys 80 to 200, S 0.047 to 0.52): σ² grows as S^1.5 and the line
   crosses below zero at black: the grain is a uniform hash on the display value (`camera.ts`,
-  `U.grain` 0.6 on every lens). Not landed: the lab reads the picture after the finish's curve,
-  which bends a noise laid right in light; it needs the camera's own target read first.
+  `U.grain` 0.6 on every lens). *Check (2026-12-13): `npm run sensornoise`, red on main, in
+  `checks.json` as `--owed=shot`; the build takes the id out.* It reads the camera's own target
+  as half floats (the lab's `readScene`), before the stock and the finish's curve. Pass mark,
+  under Physical with the camera on, Bloom, refraction and the stock off, the sensor's roll-off
+  held off, greys 72 to 200: σ² against the mean light S fits σ² = a·S + b with a > 0, every
+  level within 20% of the line and b ≥ −2·SE(b); on it a·S is at least three quarters of σ² at
+  the brightest. Held always: the levels' light rises and the frames differ; a made Poisson
+  sensor at the same levels and pixel count passes both lines, and main's grain made the same
+  way fails the first. Main (SwiftShader): S 0.018 to 0.52, σ² grows as S^1.75, the line misses
+  a level by 112% and crosses below zero at black (b −6.9e−6 ± 2.1e−6).
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
@@ -808,6 +856,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
   holds 16384 spheres and a speck is only a small one: read the buffer back in
   `rayscene.mjs` and hand it over, then in 52-13d's fields.
+  *Check (2026-12-13, 50r-2b): `npm run raycontract`, red on main, in `checks.json` as
+  `--owed=specks`; the build takes the id out.* Pass mark, in node: `encodeRayFields` takes
+  `satellites`, the buffer read back whole (eight floats a speck, `Sat`; `raysFrame` takes a
+  read of the glint pass's buffer as a fifth argument, `specks`), and each live speck
+  is a sphere of air at its place in metres, its own radius in metres (not a share of the
+  dish), sat by `bubbleCentreZ` at the body's dish and depth, a dead one none, the bubbles
+  first, in the encoder and in the live call; 128 bubbles and 8192 specks all go, under the
+  tracer's 16384. Main: 3 spheres for 3 bubbles and 4 live specks.
 - **52-13k. The rays' fields read from a pool, not a buffer each** (found by 52-13d):
   `src/engine/frame/rays.ts` reads the dye, the velocity and the heights through the
   solver's `readField`/`readSurfaceHeight`, which make a MAP_READ buffer each and write the
@@ -831,6 +887,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     lead dish as a disc and the stage round it; the rays frame the same view but draw the
     plate's margin past the disc. The disc's edge as the dish's real wall (52-13t's ring of
     grain is the same wall) is the step.
+    *Check (2026-12-13, 50r-2b): `npm run raycontract`, `--owed=wall`.* Pass mark, in node:
+    rays.ts exports `decodeRayFields(bytes)` (the page's reader, RayFields.swift's twin; its
+    shape is the check's header), and every body, whole, framed and spread, has a `wall`: at
+    0.495 to 0.5025 of the dish across from the middle, from the floor past the liquid's top,
+    glass (Cauchy at 450/589/650 nm to 2e-3 of BK7's). The picture past it drawn as the stage
+    is the Mac's to show. Owed with any of the three builds (the check's line 8 trips until
+    it is written): `npm run raytrace` feeds the Mac's reader these bodies and compares its
+    layers, media, wall and spheres with `decodeRayFields`, a Claude Mac run.
 - **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
   is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
   about a millisecond at 1280 × 720), because that is the wall's tested way in. An
@@ -840,6 +904,15 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   is live its h is sent as the one liquid surface over air. The tracer holds two layers
   (upper first, each with its media); the oil's layer over the water's, each with its own
   Cauchy index, is what the physics is and what the plate's Physical surface (52-4) draws.
+  *Check (2026-12-13, 50r-2b): `npm run raycontract`, `--owed=oil`.* Found writing it: the
+  live fields send SurfaceHeight (the oil's layer, metres thick, as plateSurface.ts reads
+  it) as the liquid's top, so a 0.4 mm drop is drawn as liquid 0.4 mm deep in the drop and
+  0 m deep round it. Pass mark, in node: `encodeRayFields` takes `oil` (thickness, a square
+  grid) and `decodeRayFields` returns two layers, the top as handed (air over oil) and the
+  underside the thickness under it (oil over water), each index Cauchy's at 450, 589 and
+  650 nm to 1e-3 (water 1.324 + 3046/λ², oil 1.47 at 589 nm with 4900), the dye in the
+  water; and `raysFrame` on a stand-in solver whose SurfaceHeight is the drop sends a level
+  top at the dish's depth and the drop's underside under it.
 - **52-13o. Specks and foam walls in the rays** (asked by the owner with 52-13d, "add all
   the follow up items"): beyond 52-13j's satellites as small spheres, the foam's thin walls
   (Foam Optics' 47b-16, the azure walls the owner chose 2026-11-29) are planes of soap film

@@ -453,12 +453,11 @@ built beside Gate A and never in its way.
   seconds a frame on its drawables and its row measured the occlusion.
 - **13-native-6a-1** *(S)*: the surfaces handed as mach ports, not `kIOSurfaceIsGlobal`
   (Apple calls the flag deprecated; it still works on macOS 27.2).
-- **13-native-6a-2a** *(S, on the MacBook Pro)*: the rows 13-native-6a-2 shipped without,
-  the owner's laptop not being reachable that day: `npm run dawnplate -- --app` at 512², 768²
-  and 1024² with `--in-flight 1` and 2, and the tree before it (91c5bf5), under the lock:
-  frames a second, missed refreshes a minute, the GPU's time a frame against the 8.3 ms
-  refresh. If 512² does not reach 120 with the GPU's time under the refresh, find what else
-  waits (Dawn's event polling in Node is the first suspect).
+- **13-native-6a-2d** *(S)*: at 512² two frames in flight show more frames a second
+  (115.3 → 118.9) but more missed refreshes (276 → 621 a minute) on the app's count. Either
+  the count reads a repeat that is not one (two surfaces landing in one refresh) or the
+  frames reach the wall unevenly. Read the wall's present times from the run's `app.json`
+  and settle which before the cap is called lifted.
 - **13-native-6a-2b** *(S)*: Dawn's shared fence (an `MTLSharedEvent` the wall's command
   buffer waits on) instead of the helper's `drawn` line, so the wall can present a frame the
   moment the GPU finishes it rather than after a CPU round trip through the helper's event

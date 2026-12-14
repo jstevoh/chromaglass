@@ -129,17 +129,24 @@ try {
     const setPipeline = GPUComputePassEncoder.prototype.setPipeline;
     GPUComputePassEncoder.prototype.setPipeline = function (p) { this.__kernel = p?.label ?? '?'; return setPipeline.call(this, p); };
     counts.by = {};
-    GPUComputePassEncoder.prototype.dispatchWorkgroups = function (...a) {
+    /*
+      The wrappers take their arguments by name, not as `...a`: a rest array
+      a call is the check's own garbage, and the sampler put it on the
+      solver's account, about 1 KB a thin step at 512² over its 193
+      dispatches (PLAN 46v, 2026-12-13). An argument the solver left out
+      reaches the real call as undefined, which WebIDL reads as left out.
+    */
+    GPUComputePassEncoder.prototype.dispatchWorkgroups = function (x, y, z) {
       if (counts.on) { counts.dispatches++; counts.by[this.__kernel] = (counts.by[this.__kernel] ?? 0) + 1; }
-      return dispatch.apply(this, a);
+      return dispatch.call(this, x, y, z);
     };
     const indirect = GPUComputePassEncoder.prototype.dispatchWorkgroupsIndirect;
     // Counted apart: the lines above are per direct dispatch, as they were
     // measured; the multigrid's lines (encode-solve.mjs) read both.
     counts.indirect = 0;
-    GPUComputePassEncoder.prototype.dispatchWorkgroupsIndirect = function (...a) {
+    GPUComputePassEncoder.prototype.dispatchWorkgroupsIndirect = function (buffer, offset) {
       if (counts.on) { counts.indirect++; counts.by[this.__kernel] = (counts.by[this.__kernel] ?? 0) + 1; }
-      return indirect.apply(this, a);
+      return indirect.call(this, buffer, offset);
     };
     window.__encode = { counts };
   }, N);

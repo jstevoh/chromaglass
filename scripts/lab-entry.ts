@@ -73,6 +73,14 @@ function halves(data: number[]): ArrayBuffer {
   return out.buffer;
 }
 
+/** An IEEE half float back to a number, for reading an rgba16float texture. */
+function halfOf(h: number): number {
+  const sign = h & 0x8000 ? -1 : 1, e = (h >>> 10) & 0x1f, m = h & 0x3ff;
+  if (e === 0) return sign * m * 2 ** -24;
+  if (e === 31) return m ? NaN : sign * Infinity;
+  return sign * (1 + m / 1024) * 2 ** (e - 15);
+}
+
 /** lab.holdSurface (PLAN 52-4): every plate the lab draws writes no surface under Physical. */
 let surfaceHeld = false;
 
@@ -103,6 +111,8 @@ let lab: Lab | null = null;
  *  rasteriser's (`npm run lampzero`) reads this rather than trusting the flags. */
 let lastTraced = false;
 let lastPath: { n: number; w: number[] } | null = null;
+/** The camera's own picture from the last render that asked for it (`readScene`): light, as half floats read back to numbers, rgba rows upright. */
+let lastScene: { n: number; rgba: number[] } | null = null;
 /** Foam Optics' surface as the last draw with `readFoam` left it: the header, then each cell's signed distance, bubble radius and cap height (gpu/foamSurface.ts). */
 let lastFoam: number[] | null = null;
 let adapterInfo: { vendor: string; architecture: string; device: string; description: string } | null = null;
@@ -792,6 +802,11 @@ const api = {
   traced() { return lastTraced; },
   /** Layer 0's traced path (the derive pass's r32float copy of .w) from the last render that asked for it (`readPath`), rows as the texture holds them (FLIP_Y: uv as the plate's). */
   path() { return lastPath; },
+  /** The camera's own target from the last render with `readScene` (PLAN 52-10): rgba in light, before the stock and the finish. */
+  scene() {
+    if (!lastScene) throw new Error('lab.scene: the last render did not read the camera\'s target (render with readScene: true)');
+    return lastScene;
+  },
   foam() { return lastFoam; },
   /** Free-surface / oil-layer height h in metres (PLAN 31s-1). */
   async surfaceHeight() { const f = await lab!.solver.readSurfaceHeight(); return f ? { n: f.n, data: Array.from(f.data) } : null; },
@@ -1018,6 +1033,8 @@ const api = {
         (src/engine/frame/draw.ts). Absent is Classic on both.
       */
       projectorLens?: LensTypeId; projectorDials?: ProjectorLensDials; cameraLens?: LensTypeId;
+      /** The shot's zoom handed to the camera's uniforms only, as the painter hands `view.shot.zoom` (draw.ts), the plate's framing untouched: what sets a lens's magnification (PLAN 52-9a, `npm run thinlens`). Absent is 1. */
+      cameraZoom?: number;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
       /*
@@ -1076,6 +1093,18 @@ const api = {
         adds can be read off Classic's picture in the units Physical's is in.
       */
       chain?: boolean | { sensor: boolean };
+      /*
+        Read the camera's own target back as numbers (PLAN 52-10, for `npm
+        run sensornoise`): what the camera hands the chain, in light, before
+        the stock and the finish's tone curve, which bends a noise laid in
+        light with the signal (found in review of the first draft, which read
+        the finished 8 bits). The chain's own pictures have no COPY_SRC (the
+        app never reads them), so the camera draws once more, with the same
+        pipeline and uniforms, into a texture of the chain's format that can
+        be copied; the chain goes on from its own picture as before. Needs
+        `chain` and the camera on.
+      */
+      readScene?: boolean;
       /** Read Foam Optics' surface back after the draw (PLAN 47b-12, gpu/foamSurface.ts), for `foam()`. */
       readFoam?: boolean;
       /*
@@ -1089,6 +1118,8 @@ const api = {
       into?: { texture: GPUTexture; format: GPUTextureFormat };
     } = {}) {
     const l = lab!;
+    // A scene is this render's or none: never the frame before's, read by a caller that forgot to ask.
+    lastScene = null;
     const device = l.solver['device'] as GPUDevice;
     const fmt: GPUTextureFormat = cam.into?.format ?? 'rgba8unorm';
     const plate = (cam.keepPlate && l.kept) || new WebGPUPlate(device, fmt);
@@ -1166,6 +1197,7 @@ const api = {
     const caustics = (plate as unknown as { caustics: { trace?: () => null } }).caustics;
     if (cam.noTrace) caustics.trace = () => null;
     let chained: { dispose(): void }[] = [];
+    let sceneTex: GPUTexture | null = null;
     if (cam.chain) {
       // As the painter has it: on Physical the camera's scene is the chain's half floats, on Classic the canvas's 8 bits.
       const physical = physicalLight(view.settings);
@@ -1179,10 +1211,16 @@ const api = {
       plate.draw(enc, camera ? camera.sceneView(size, size, plateFormat) : picture, { width: size, height: size }, layers, undefined, true, plateFormat);
       if (camera && plate.auxTarget) {
         const st = view.settings;
-        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens }, size, size);
+        fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens, zoom: cam.cameraZoom }, size, size);
         if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
         camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
+        if (cam.readScene) {
+          if (post.pictureFormat !== 'rgba16float') throw new Error(`lab.render: readScene reads rgba16float, the chain's picture is ${post.pictureFormat}`);
+          sceneTex = device.createTexture({ size: [size, size], format: post.pictureFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+          camera.draw(enc, sceneTex.createView(), plate.auxTarget, undefined, true, post.pictureFormat);
+        }
       }
+      if (cam.readScene && !sceneTex) throw new Error('lab.render: readScene asked for, but the camera is off (settings.camera, chain)');
       post.stock(enc, 1, stockOf(view.settings, 0));
       post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
     } else {
@@ -1199,6 +1237,9 @@ const api = {
     const pathRow = pathTex ? Math.ceil(pathTex.width * 4 / 256) * 256 : 0;
     const pathBuf = pathTex ? device.createBuffer({ size: pathRow * pathTex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
     if (pathTex && pathBuf) enc.copyTextureToBuffer({ texture: pathTex }, { buffer: pathBuf, bytesPerRow: pathRow }, [pathTex.width, pathTex.height]);
+    const sceneRow = sceneTex ? Math.ceil(size * 8 / 256) * 256 : 0;
+    const sceneBuf = sceneTex ? device.createBuffer({ size: sceneRow * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+    if (sceneTex && sceneBuf) enc.copyTextureToBuffer({ texture: sceneTex }, { buffer: sceneBuf, bytesPerRow: sceneRow }, [size, size]);
     const foamSrc = cam.readFoam ? (plate as unknown as { foam: { buf: GPUBuffer | null } }).foam.buf : null;
     const foamBuf = foamSrc ? device.createBuffer({ size: foamSrc.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
     if (foamSrc && foamBuf) enc.copyBufferToBuffer(foamSrc, 0, foamBuf, 0, foamSrc.size);
@@ -1244,6 +1285,18 @@ const api = {
       await foamBuf.mapAsync(GPUMapMode.READ);
       lastFoam = Array.from(new Float32Array(foamBuf.getMappedRange()));
       foamBuf.unmap(); foamBuf.destroy();
+    }
+    if (sceneTex && sceneBuf) {
+      await sceneBuf.mapAsync(GPUMapMode.READ);
+      const src = new Uint16Array(sceneBuf.getMappedRange());
+      // The chain's pictures are drawn flipped (FLIP_Y, as the finish reads them): turned upright here as the 8-bit wall is.
+      const rgba = new Array<number>(size * size * 4);
+      for (let y = 0; y < size; y++) {
+        const from = size - 1 - y;
+        for (let x = 0; x < size * 4; x++) rgba[y * size * 4 + x] = halfOf(src[from * sceneRow / 2 + x]);
+      }
+      sceneBuf.unmap(); sceneBuf.destroy(); sceneTex.destroy();
+      lastScene = { n: size, rgba };
     }
     if (pathTex && pathBuf) {
       await pathBuf.mapAsync(GPUMapMode.READ);
