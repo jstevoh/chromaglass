@@ -123,6 +123,8 @@ declare global {
     chromaglassPourText?: (rows: { text: string; weight?: number }[], opts?: { colour?: string }) => unknown;
     /** Start the bench (`npm run bench`). Grid: steps the active GPU solver grid `N²`. */
     chromaglassBench?: (opts?: BenchOptions) => void;
+    /** The wall's plate handle (the page's engine, or the worker's page side with `?engine=worker`), for checks that call its acts directly: `npm run engineworker` pours a picture, a video and the mark through it. No grid (the handle's own acts say theirs). */
+    chromaglassWall?: () => import('../engine/handle').LiquidVisualizerHandle | null;
     /** The cast session as the show sees it. No grid. */
     chromaglassCastState?: () => unknown;
     /** What a render could leave running in the live show: fades and glides on the film's clock. No grid. */

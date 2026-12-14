@@ -34,11 +34,18 @@
  * again: here it is the same unmount and mount, a task later, as React's
  * effect ran after the render that asked for it.
  *
- * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: the
- * film and the poured video (a `<video>` lives on the page; their frames
- * come as transferred bitmaps, 50d-5e-2), a song render (`render` messages,
- * 50d-5c-2) and the projector's and the checks' frame ask. The pad's wall
- * point (`wallToPlate`) is the page's pointer's, from the `shot` (50d-5e-4).
+ *   - the pictures (`picture`, and the lane's `film` and `pour`): the film's
+ *     and the poured video's frames, a poured still and the mark, each as a
+ *     transferred bitmap, where the frame reads its pictures
+ *     (`workerPictures.ts`, PLAN 50d-5e-2).
+ *   - the projector's and the checks' frame ask (the lane's `draw`) to the
+ *     run's `askFrame`, the one the page's plate puts on
+ *     `window.__chromaglassFrame` (PLAN 50d-5e-3).
+ *
+ * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: a
+ * song render (`render` messages, 50d-5c-2 and 5e-3b) and the governor the
+ * handle hands out as an object (5e-3b). The pad's wall point
+ * (`wallToPlate`) is the page's pointer's, from the `shot` (50d-5e-4).
  */
 import { makeEngineState } from './state';
 import { makeInbox, type Emit } from './inbox';
@@ -46,6 +53,7 @@ import { makePlate } from './plate';
 import { makeActs } from './acts';
 import { mountEngine, type MountLends, type EngineHost } from './mount';
 import { makeHands, type Hands } from './hands';
+import { makeWorkerPictures } from './workerPictures';
 import { attachDebug } from './debug';
 import { fitLayers, layersWanted } from './layers';
 import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
@@ -74,6 +82,11 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
     startFilmCamera: async () => ({ label: null, fellBack: false }), clearFilm: () => {}, filmVideoEl: () => null,
   };
   const acts = makeActs(state, inbox, plate, { emit, film: noFilm });
+  const pictures = makeWorkerPictures(state, acts);
+  // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's.
+  if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
+    (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => pictures.report();
+  }
 
   /*
     The canvas: the page's, transferred, with what the pointer and the frame
@@ -113,12 +126,13 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
 
   const resizers = new Set<() => void>();
   let hands: Hands | null = null;
+  let frameAsk: ((ts?: number) => void) | null = null;
   const host: EngineHost = {
     emit,
     // No `hear`: the frame reads the last `ear` that arrived (PLAN 50d-5d-3).
     onResize: (resize) => { resizers.add(resize); return () => { resizers.delete(resize); }; },
-    // The projector's and the checks' frame ask stays the page's own for now (50d-5e-3).
-    provideFrame: () => () => {},
+    // The projector's and the checks' frame ask, which the page forwards as the lane's `draw` (50d-5e-3).
+    provideFrame: (ask) => { frameAsk = ask; return () => { if (frameAsk === ask) frameAsk = null; }; },
     /*
       The engine's half of the pointer only (PLAN 50d-5e-1): the boxes the
       hands write, kept by `makeHands` from the page's samples. The page's
@@ -170,8 +184,8 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
       }
       case 'envelopes': acts.fireEnvelopes(c.velocity, c.from); break;
       case 'noteVoice': acts.noteVoice?.(c.event, c.target); break;
-      case 'stopFilm': acts.stopPourVideo(); break;
-      case 'clearMark': acts.clearMark(); break;
+      case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
+      case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       case 'stage': acts.setStage(c.size); break;
       case 'snapshot':
         if (c.act === 'take') snapshots.set(c.snapshotId, acts.takeSnapshot?.() ?? null);
@@ -299,6 +313,10 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         else { const f = fluids[m.layer]; if (f) f.coverHand = m.hand; }
         return;
       }
+      case 'picture': pictures.picture(m); return;
+      case 'film': pictures.film(m.kind); return;
+      case 'pour': pictures.pour(m.frame); return;
+      case 'draw': frameAsk?.(m.ts); return;
       case 'visibility': globals.visibility(m.visibility); return;
       case 'license': state.reladderRef.current(); state.resizeRef.current(); return;
       case 'retry':
@@ -313,10 +331,11 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         clearInterval(reads);
         cancelAnimationFrame(shotFrame);
         unmount();
+        pictures.close();
         close();
         return;
-      // Not taken by a worker yet (the module's header): pictures, renders, the clock's pings.
-      case 'hello': case 'picture': case 'render': case 'clock': case 'open': return;
+      // Not taken by a worker yet (the module's header): renders, the clock's pings.
+      case 'hello': case 'render': case 'clock': case 'open': return;
     }
   };
 }

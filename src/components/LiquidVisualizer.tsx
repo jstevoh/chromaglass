@@ -274,6 +274,9 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   // The props the worker's page side reads when it needs them (kept only with a worker: a render on the page makes nothing more).
   const propsRef = useRef<Pick<LiquidVisualizerProps, 'settings' | 'ride' | 'sceneRef' | 'filmSenseRef' | 'tempoRef' | 'onAim' | 'onPinchZoom'> | null>(null);
   if (inWorker) propsRef.current = { settings, ride, sceneRef, filmSenseRef, tempoRef, onAim, onPinchZoom };
+  // The film's page parts: its `<video>`, the captures and the stop (components/plateFilm.ts, PLAN 50d-5d-1); a worker's plate is sent its frames (50d-5e-2).
+  const film = useState(() => pageFilm(state))[0];
+  const stopFilm = film.stop;
   const workerPlate = useState(() => inWorker ? makeWorkerPlate({
     settings: () => propsRef.current!.settings,
     ride: () => propsRef.current!.ride,
@@ -286,7 +289,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     lost: (l) => setGlLost(l),
     aim: () => propsRef.current!.onAim,
     pinch: () => propsRef.current!.onPinchZoom,
-  }) : null)[0];
+  }, { acts: film.acts, boxes: state }) : null)[0];
   const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
     audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
     isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,
@@ -311,9 +314,6 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const { noise2D } = plate;
   if (!patchRef.current) patchRef.current = new PatchBay(settings);
 
-  // The film's page parts: its `<video>`, the captures and the stop (components/plateFilm.ts, PLAN 50d-5d-1).
-  const film = useState(() => pageFilm(state))[0];
-  const stopFilm = film.stop;
   /*
     What the plate holds as its pour and its film, under `?debug`, so
     `npm run myvideo` can ask whether the video it watched play is the one the

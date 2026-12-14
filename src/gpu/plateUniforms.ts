@@ -115,6 +115,8 @@ export interface PlateView {
   film: {
     kind: 'none' | 'file' | 'camera' | 'window';
     video: { readyState: number; videoWidth: number; videoHeight: number } | null;
+    /** In a worker, the last frame the page sent in place of the video (PLAN 50d-5e-2). */
+    frame?: { picture: { width: number; height: number } } | null;
   };
   /** Audio features passed from the frame clock. */
   audio?: { pitchClass: number; brightness: number; beatPhase: number; beatSway?: number };
@@ -327,10 +329,13 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   {
     const f = view.film;
     const v = f.video;
-    if (f.kind !== 'none' && v && v.readyState >= 2 && v.videoWidth > 0) {
+    // The frame's size: the video's, or in a worker the sent frame's, which is the video's own (PLAN 50d-5e-2).
+    const fw = v && v.readyState >= 2 ? v.videoWidth : v ? 0 : f.frame?.picture.width ?? 0;
+    const fh = v ? v.videoHeight : f.frame?.picture.height ?? 0;
+    if (f.kind !== 'none' && fw > 0 && fh > 0) {
       filmOn = 1;
       // Cover-fit: crop whichever axis the frame has too much of.
-      const va = v.videoWidth / v.videoHeight, ca = width / height;
+      const va = fw / fh, ca = width / height;
       if (va > ca) filmScaleX = ca / va; else filmScaleY = va / ca;
       // Video Zoom over the cover-fit (PLAN 14ag): 2 shows half the frame's span, 0.5 twice it.
       const zoom = filmZoomOf(s.filmZoom);
