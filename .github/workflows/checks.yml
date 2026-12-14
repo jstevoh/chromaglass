@@ -219,6 +219,14 @@ jobs:
     # it. The cost is the account's queue: 32 parts do not all start at once,
     # so a deploy's Measure runs in two waves, about fifty minutes, where it
     # was one wave cut at 25.
+    # And again (PLAN 19ak-57): from 12-09 to 12-14, 7 to 10 parts were cut
+    # at the bound on every main deploy, not from one commit but because new
+    # checks joined parts with no room (smear, four bubble checks, soapheap,
+    # mixpace, gardenpump, backfoam) and garden and satellites grew to the
+    # bound alone. Garden is three entries now and satellites two, 36 lab
+    # parts, and each lab check carries its `minutes` in checks.json, so a
+    # part whose checks add past 18 fails `npm run checks` on the pull
+    # request that fills it rather than being cut on main a day later.
     # The steps below that install ffmpeg and Chromium read the part's prefix
     # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
     timeout-minutes: 25

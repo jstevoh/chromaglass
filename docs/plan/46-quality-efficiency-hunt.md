@@ -260,28 +260,6 @@ again ten times a second for three meters and a percentage.
   order in both shaders or let the check allow one 8-bit step where a gate was folded, with
   a control that a real dropped effect (hundreds of bytes) still fails.
 
-- ~~**46v · The step's own garbage, against `encode`'s 192 bytes a dispatch**~~ (S to M; found
-  2026-11-29 by H2c-1). H2c-1 halved a thin step's dispatches (265 → 133 at 512²) and cut what
-  it allocates 41 → 28 KB (its own arrays made once, `argWrite` comparing bits not boxed
-  numbers, the slump's arrays a step not a dispatch), but the bar is per dispatch, so the
-  step's fixed allocations now weigh twice: 212 to 218 B a dispatch against 192 (three runs),
-  red on that line where H2c-1's was red before. What is left, by `ENCODE_LINES=1 node
-  scripts/encode.mjs`: about 6 KB outside JS (IDLE_EXTERNAL), `step` in `fluid.ts` 2.1 KB
-  (at its 100 KB ceiling: move first), `thinProject`'s bind-group keys built from ten labels
-  every step 2.1 KB, iterators (`next`, `values`) 2.3 KB, and about 2.8 KB from the check's own
-  wrappers of `dispatchWorkgroups` (their `...a`), which the check counts as the solver's.
-  Either cut 3 KB more (the keys, the iterators, the wrappers' rest arguments) or let the
-  owner decide whether the bar should be a step's bytes against the dispatches main made;
-  not changed without the owner's word.
-  **Shipped 2026-12-13** (the line itself went green at 19ak-40d, which counts the indirect
-  dispatches: 155 B on main). `hsRun` finds its group by the objects it binds (the `groupAt`
-  walk `run` uses) instead of a key spelled from labels, so the 37 key strings are gone (and
-  `jumpKey`, kept only because a key once left out the jump buffer); the walks index their
-  arrays (iterators in code not yet optimised); `jacobi` writes its args in place; the check's
-  dispatch wrappers take named arguments, not `...a`. `npm run encode` at 512²: 29.2 KB a step
-  (155 B a dispatch) before, 24.4 to 26.3 KB (130 to 139 B) after, over 193 dispatches; the
-  plate the same bits as main's (dye and velocity after 60 thin steps with oil, ferrofluid and
-  a drop). Left: about 7.7 KB outside JS (the encoder, the pass and their descriptors) and:
 - **46v-2 · The step's stage arrows** (S, after a move): `step` in `fluid.ts` makes about
   forty `stage('…', (pass) => …)` arrows a step, 2.4 to 3.1 KB of `step`'s own bytes in
   `npm run encode`. Make the stages methods or inline them with an open/close pair, after a

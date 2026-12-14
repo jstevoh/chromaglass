@@ -26,8 +26,17 @@
  *     before). A dissolve's plan is worked out here on a copy of the stage's
  *     rack clock, which follows the same acts, so `rack` answers at once and
  *     exactly. What a worker cannot do yet answers as the page's plate does
- *     before its canvas is up (no render, no governor, no film), one PLAN item
- *     each (50d-5e-2..5).
+ *     before its canvas is up (no render, no governor), one PLAN item each
+ *     (50d-5e-3b, 5e-5).
+ *   - the pictures (PLAN 50d-5e-2, `plateWorkerPictures.ts`): the film and
+ *     the poured video play on this page as they did and their frames go
+ *     across as transferred bitmaps, each page frame; a poured still and the
+ *     mark once.
+ *   - the projector's and the checks' frame ask (`window.__chromaglassFrame`,
+ *     PLAN 50d-5e-3), put on the window as the page's plate puts it there
+ *     (`plateHost.ts`) and sent as the lane's `draw`, after the videos' new
+ *     frames, so a projector drawing the show while this window is covered
+ *     (and its own frames stopped) still sees the film move.
  *   - the pointer: the page's half of `engine/pointer.ts` on the canvas,
  *     the same code the page's own plate runs, placing each hand on the
  *     plate with the last `shot` the worker sent and sending the samples as
@@ -45,7 +54,9 @@
  */
 import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import type { Emit, OpenCounts } from '../engine/inbox';
-import type { LiquidVisualizerHandle, PlateSnapshot } from '../engine/handle';
+import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
+import type { EngineState } from '../engine/state';
+import { makePagePictures } from './plateWorkerPictures';
 import { pageGlobals } from '../engine/workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
@@ -85,14 +96,19 @@ interface WorkerCalls {
 }
 
 const now = () => performance.now();
+type FrameWindow = { __chromaglassFrame?: (ts?: number) => void };
 const rectOf = (el: Element): PageRect => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
 
+/** The page's own film and pour, which play here for a worker's plate as for the page's (`plateWorkerPictures.ts`). */
+interface WorkerFilm { acts: FilmActs; boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'> }
+
 /** The page's side of one worker plate (see the header). */
-export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
+export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm) {
   let worker: Worker | null = null;
-  let held: ToWorker[] | null = [];
+  // Held with what each transfers (a bitmap held without its transfer would be copied across, and the page's left open).
+  let held: [ToWorker, Transferable[]][] | null = [];
   const post = (m: ToWorker, transfer: Transferable[] = []) => {
-    if (held) held.push(m);
+    if (held) held.push([m, transfer]);
     else worker?.postMessage(m, transfer);
   };
 
@@ -174,6 +190,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     return v ? of(v) : fallback;
   };
   const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
+  const pictures = makePagePictures(post, film.boxes, () => held === null);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -188,9 +205,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
   const handle: LiquidVisualizerHandle = {
     render: () => null,
     governor: () => null,
-    injectImage: () => notHere('a picture'),
-    pourVideo: () => notHere('a poured video'),
-    stopPourVideo: () => command({ op: 'stopFilm' }),
+    ...pictures.acts,
     pourText: (rows, opts) => {
       const logo = opts?.logo;
       if (!logo) { command({ op: 'pourText', rows, colour: opts?.colour }); return; }
@@ -237,16 +252,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     setExternalTilt: (x, y) => command({ op: 'tilt', x, y }),
     drawnRect: () => pointer?.drawnRect() ?? null,
     plateReading: (voices) => asked({ what: 'plateReading', voices }, `plateReading:${voices}`, (v) => (v as Extract<AnswerValue, { what: 'plateReading' }>).reading, null),
-    loadFilmFile: async () => notHere('the film'),
-    loadFilmUrl: async () => notHere('the film'),
-    startFilmCamera: async () => { notHere('the film'); return { label: null, fellBack: false }; },
-    startFilmWindow: async () => notHere('the film'),
-    clearFilm: () => {},
-    loadMark: () => notHere('the mark'),
-    clearMark: () => command({ op: 'clearMark' }),
+    // The film's six acts are the page's own, as for the page's plate; `pump` sends its frames.
+    ...film.acts,
     fireEnvelopes: (velocity, from) => command({ op: 'envelopes', velocity, from }),
     noteVoice: (event, target) => command({ op: 'noteVoice', event, target }),
-    filmVideoEl: () => null,
     setStage: (size) => command({ op: 'stage', size }),
     takeSnapshot: () => {
       const id = snapshotId++;
@@ -325,7 +334,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     w.postMessage(msg, [offscreen]);
     const early = held ?? [];
     held = null;
-    for (const m of early) post(m);
+    for (const [m, transfer] of early) post(m, transfer);
+    pictures.opened();
 
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
@@ -366,6 +376,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
+      pictures.pump();
       const lay = props.ride();
       const base = props.settings();
       const over = lay ? settingsPatch(base, lay(base)) : {};
@@ -374,6 +385,15 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
       post({ type: 'settings', at: now(), source: 'ride', patch: over });
     };
     frame = requestAnimationFrame(rideFrame);
+
+    /*
+      The projector's and the checks' frame ask (PLAN 50d-5e-3), as the page's
+      plate offers it (`plateHost.ts`): the videos' new frames first, then the
+      ask, so the frame it draws has the film's frame the page has now, as far
+      as the bitmap is made in time (a task later; else the one before it).
+    */
+    const ask = (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
+    (window as unknown as FrameWindow).__chromaglassFrame = ask;
 
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
     if (new URLSearchParams(location.search).has('debug')) {
@@ -405,7 +425,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls) {
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
       held = [];
+      pictures.closed();
       delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
+      delete (window as unknown as FrameWindow).__chromaglassFrame;
     };
     const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); } };
     live = opened;

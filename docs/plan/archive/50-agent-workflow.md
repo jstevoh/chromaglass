@@ -553,3 +553,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
   One change in kind: a live pump fires due timers in array order, which swap-pop
   reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).
+- **50c-7d-11. The run's clock from its host (shipped 2026-12-12, #1527).** `run.ts` still asks the window's (or a
+  worker's) `requestAnimationFrame` for the next frame. The Mac's Dawn helper has none: its
+  frames come from the display link the native app owns (13-native-6b). Take the scheduler
+  (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
+  passes its own; the gate's stamps already take the refresh time a host hands in. Not a
+  move: a change of who owns the clock, so its own PR with the wall and cadence runs. (S)
+  What shipped: `RunRefs.scheduler` (`FrameScheduler`: `ask(frame)` returns an id,
+  `frame(ts)` called once at the host's next refresh with the time it began on the engine's
+  `performance.now()` clock; `cancel(id)` a no-op for an id answered or 0), defaulting to
+  `animationFrames`, the global `requestAnimationFrame` looked up when asked, so the engine
+  loads in a host with none. The seven calls in `run.ts` name the scheduler; the component
+  passes nothing and the page runs as before. Why the scheduler and not a `tick()` the host
+  pushes: the loop asks for its own next frame from three places (the frame's `rearm`, a
+  turned-down offer, a thrown frame's re-arm) and cancels from two, and the guard's re-arm
+  is what keeps a show going through a bad frame; handed the ask and the cancel, the loop is
+  the same code on every host. New check `npm run enginerun` (logic shard): the run in plain
+  Node with no animation frame, driven by a scheduler of the check's own: 600 frames on 600
+  ticks at 60 Hz, never more than one waiting; 600/600 frames handed the host's stamp with
+  callbacks up to 3 ms late; 120 Hz at sixty steps draws 604 of 1,200 (each image once),
+  at 120 steps all 1,200; stop draws 0 on 60 ticks, start 60 on 60; 600 throwing frames
+  re-asked through the host, 6 heals; the projector's ask cancels the host's frame; with no
+  scheduler 120 frames on 120 animation frames. Control (the window's calls put back in
+  today's file): 0 frames in Node. Four planted faults (stop that cancels nothing, no heal,
+  the stamp taken from the callback's time, an ask that cancels nothing) each turn a line
+  red. The app booted on software WebGPU: a test throw logged and the loop carried on,
+  projector asks drew 5 → 10. Next: 13-native-6b drives the helper's loop from its display
+  link through this.
