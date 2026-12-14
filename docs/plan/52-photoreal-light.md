@@ -329,7 +329,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   take them where the capture starts. And the flash guard reads the HDR frame's light above
   white, so it dims an HDR screen more than an SDR one for the same look: decide which it
   should measure.
-- **52-4a. Bead domes and bubble caps in the surface.** The oil beads' mask dome (`dropLens.ts`)
+- **52-4a. Bead domes and bubble caps in the surface — shipped (this PR).** Oil bead domes (`beadList`/`beadTiles` rings and `beadTex` canvas/drop masks) and sub-gap `airGeo` spherical bubble caps are written into `PlateSurface` (`src/gpu/wgsl/plateSurface.ts`, `src/gpu/surface.ts`, `src/gpu/plate.ts`, `src/gpu/beadMask.ts`) as Hele-Shaw profiles in metres (`heleShawChord`), and duplicate `beadShift` UV offset is skipped in `layer0.ts` when `surfOn()`. `npm run domesurface` passes `6/6` without `--owed=bead,cap`. The oil beads' mask dome (`dropLens.ts`)
   and the bubbles' discs (`airGeo`) still bend light by their own UV pushes; written into the
   surface as heights in metres they would refract through the same trace. Needs the bead
   mask's dome in metres (its `b / r` is in drop radii) and a bubble's cap where it is not a
