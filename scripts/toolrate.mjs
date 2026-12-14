@@ -327,7 +327,7 @@ function evolve(rate, seconds) {
     chemistry's (0.05) hide one.
   */
   const all = [...PRESETS.map((p) => ({ name: p.name, s: { ...DEFAULT_SETTINGS, ...(p.settings ?? p) } })), { name: 'Speed 0.2', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.2 } }, { name: 'Speed 0.4', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.4 } }];
-  const off30 = all.filter((l) => Math.abs(at(l.s, 30) - at(l.s, 60)) > 1e-9);
+  const off30 = all.filter((l) => !Number.isFinite(at(l.s, 30)) || !Number.isFinite(at(l.s, 60)) || Math.abs(at(l.s, 30) - at(l.s, 60)) > 1e-9);
   const fast = all.reduce((m, l) => (at(l.s, 60) > at(m.s, 60) ? l : m), all[0]);
   const ceiling = all.filter((l) => solved(l.s, 30).dt > 0.05 + 1e-12);
   check('the look\'s Speed that sizes an Evolve drop and the chemistry\'s deposit reads the same at thirty as at sixty, every look, those past sixty\'s old ceiling at thirty too (46e-7e)',

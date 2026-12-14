@@ -139,10 +139,13 @@ try {
     as a hand's), for one second, at Speed 0.3: `dt` as the step derives it
     (Speed × 0.2 × the step's sixtieths, under the shipped `dtCeiling`).
     Where the oil's middle went, in cells. Measured on SwiftShader at 64²
-    (2026-12-14): sixty 0.4923, thirty 0.4923 (1.000); sixty's ceiling at
-    thirty 0.2463 (0.500). A carry that ignored `dt` would read 1 on both;
+    (2026-12-14): the drop's middle 1.0937 cells at sixty, thirty 1.000 of
+    it; sixty's ceiling at thirty 0.500 of it, main's thirty before 46e-7e.
+    A carry that ignored `dt` would read 1 on both;
     a push the drag took at once would read 0 on all three, so sixty's must
-    be a fifth of a cell or more.
+    be a fifth of a cell or more. `dt` is worked out here from the shipped
+    ceiling; that the step itself reads `dtCeiling` is `npm run halfstep`'s,
+    through FluidSimulation's own step.
   */
   const SPEED = 0.3;
   const dtAt = (rate, ceiling = dtCeiling(1 / rate)) => Math.min(SPEED * 0.2 * (1 / rate) / SIM_STEP, ceiling);
@@ -153,7 +156,8 @@ try {
     lab.setTime(0);
     s.addMix(0.5, 0.5, 0.08, { oil: 1 });
     await lab.step(1, over);
-    const middle = async () => { const m = await s.readField('mix'); let w = 0, x = 0; for (let i = 0; i < N * N; i++) if (Number.isFinite(m[i * 4])) { w += m[i * 4]; x += m[i * 4] * ((i % N) + 0.5); } return w > 0 ? x / w : NaN; };
+    // A cell that is not a number is a plate the longer step broke, never a slower one: the line throws rather than average round it.
+    const middle = async () => { const m = await s.readField('mix'); let w = 0, x = 0; for (let i = 0; i < N * N; i++) { if (!Number.isFinite(m[i * 4])) throw new Error(`pushrate: oil cell ${i} not a number at ${rate} steps a second, dt ${dt}`); w += m[i * 4]; x += m[i * 4] * ((i % N) + 0.5); } return w > 0 ? x / w : NaN; };
     const x0 = await middle();
     for (let k = 0; k < rate; k++) {
       lab.setTime((k + 1) / rate - 1 / 60);
