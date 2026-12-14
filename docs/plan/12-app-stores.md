@@ -398,9 +398,41 @@ after 12-tv-hls (below).
 - **12-tv-loops-2b: the `/tv` page plays them too (S).** Found building 12-tv-loops-2:
   a browser or a TV's web view on `/tv` with no show still plays the sample films
   only; its `films` state could offer the loops, muted, from the same list.
-- **12-tv-loops-3: the loops on the channel (S).** The same six files to
-  YouTube as ambient films (uploading is a standing OK), titled by look, so the
-  channel has a long calm film of each.
+- **12-tv-loops-5: the loops made again on the MacBook Pro (S, partly shipped 2026-12-14,
+  thread "Update the TV apps' stock videos").** The owner, 2026-12-14: "Can we also update
+  the stock videos on the Google and Apple tv apps?" The six were the Air's renders of
+  2026-11-15. `npm run tvloops` gained `TVLOOPS_SIM` (the grid pinned, as `SITEFILMS_SIM`
+  pins the site's films; 768, the grid the MacBook Pro holds live) and `--upload-as=<tag>`
+  (each judged loop goes up as `<id>-<tag>.mp4` beside the file the TVs play, so the swap
+  is two asset renames after every loop has been watched, and going back is the same two).
+  All six were rendered at 768 with Evolve on and nothing heard. Watched against November's
+  across the whole half hour (a keyframe time-lapse of each, cut from the release over
+  HTTP), only two were better: **Aurora Borealis and Velvet Underground were swapped in**
+  (fuller, cleaner swirls; the November files kept as `<id>-2026-11.mp4`). The other four
+  keep their November files, for the reasons in 12-tv-loops-5a to 5d. No new app: both TV
+  apps load `chromaglass.art/loops/<id>.mp4`, so a swap reaches every TV at once.
+  - **12-tv-loops-5a: Chemical Clock fades to a dim blue haze with nothing heard.** Vivid
+    for about a minute after the warm-up, then the dye greys out and only the clock's blue
+    rings show on dark red for the rest of the half hour (mean grey 31 to 55 against
+    November's ~75). Not the grid: the same at 512 (the app's own pick) in a six-minute
+    test, and the site's December Permafrost film (Chemical Clock, with music) fades the same
+    way after about three minutes. The judge passed it because its light line is relative
+    to the film's own median minute, so a film dim from the start passes (12-tv-loops-5e).
+  - **12-tv-loops-5b: Clock Glass breaks into small dark holes over the half hour, and its
+    render ran ten times slower.** At 768 the first six minutes are clean (large oil cells,
+    440 s in 4.3 min, pattern 22.7 of 23.8), but the half hour turned dark brown and broke
+    into many small holes, and took 145 min where the others took 11 to 29. Looks like the
+    oil films' runaway at high grids (47p-7c-2w-d-3h) setting in after many minutes.
+  - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
+    pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
+  - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:
+    its quietest minute moved 1.21 (2.3 keyframe steps, the bar 3; median 9.16), and its
+    spread fell to 9.0 against 26.9. Brightness held (146 of 153).
+  - **12-tv-loops-5e: the judge's light line is blind to a film dim from the start.** Every
+    bar is a share of the film's own median minute; add an absolute floor read against the
+    look's own first minute after warm-up, so 5a fails where it should.
+  Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
+  the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the
 receiver is one web app, not a port; the plate stays off the TV (their browsers have no
