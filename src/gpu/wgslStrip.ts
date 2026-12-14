@@ -74,6 +74,8 @@ function dropComments(code: string): string {
       else if (code[k] === '*' && code[k + 1] === '/') { depth--; k += 2; }
       else { if (code[k] === '\n') parts.push('\n'); k++; }
     }
+    // WGSL reads a comment as blank space: `a/*x*/b` is two names, so one space stands where it was.
+    parts.push(' ');
     i = k;
   }
   const out = parts.join('');
