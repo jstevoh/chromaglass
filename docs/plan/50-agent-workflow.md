@@ -47,7 +47,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     `addDensity`) is called once a cell with a fraction, boxed whenever V8 does not inline
     the solver's method (the heat cord's 204 cells a step); `eargc`'s sink is a stub V8
     inlines. A line with the app's own sink would say. (S)
-  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR.** The sound's cords and
+  - **50c-7d onward. The rest of `renderFrame` by stage, one a PR** (closed 2026-12-14: 50c-7d-4 to
+    50c-7d-11 shipped, every stage in `src/engine/frame/`; the road goes on as 13-native-6b, one
+    engine with two hosts, on the Mac). The sound's cords and
     the fold before the steps, the look and the readbacks after; 50c-2a's `faults` state
     (`src/engine/faults.ts`) already moved out of the effect's `let`s and goes with `gpu`.
     **The first stage, the fold before the steps, moved (2026-12-09):** the frame's sound

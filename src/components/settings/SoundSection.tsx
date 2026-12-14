@@ -365,7 +365,7 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
           </Info>
         </div>
         {settings.autoCalibrate !== false && (
-          <div className="mb-4 rounded-lg border border-white/10 bg-white/5 p-3">
+          <div className="mb-4 rounded-lg border border-white/10 bg-white/5 p-3" data-testid="room-readout">
             {earView ? <RoomReadout view={earView} /> : <span className="text-[12px] text-dim">Waiting for audio</span>}
             <button
               onClick={() => onRecalibrate?.()}
