@@ -316,21 +316,23 @@ function evolve(rate, seconds) {
     off.length === 0, `${looks.length} looks; e.g. ${at(looks[0], 60).toFixed(4)} at 60, ${at(looks[0], 120).toFixed(4)} at 120`);
   /*
     And at thirty (46e-7b), every look in the app and two Speeds of the
-    default, but only where thirty's step is under its ceiling: `dt` may be
-    at most 0.05 a step at any rate below sixty (fineShare), so a look fast
-    enough to reach it at thirty runs half as far a second there, and its
-    Speed reads half with it. That is the plate's own pace, not the tools',
-    and it is PLAN 46e-7e; those looks are counted and named, not held. The
-    fastest of the rest must be fast enough to show a doubled Speed: on a
-    slow look the drop's floor (0.08) and the chemistry's (0.05) hide one.
+    default. Until 46e-7e the step's `dt` was held at sixty's 0.05 at
+    thirty, so a look fast enough to reach it there (Speed 0.4 here) ran half
+    as far a second and its Speed read half with it, and this line counted
+    those looks and named them rather than hold them. Since 46e-7e the
+    ceiling is the step's share (0.1 at thirty, `dtCeiling`), and every one
+    is held, the fast one too: it must be over sixty's old ceiling at thirty,
+    or the line no longer reads the case. The fastest must be fast enough to
+    show a doubled Speed: on a slow look the drop's floor (0.08) and the
+    chemistry's (0.05) hide one.
   */
   const all = [...PRESETS.map((p) => ({ name: p.name, s: { ...DEFAULT_SETTINGS, ...(p.settings ?? p) } })), { name: 'Speed 0.2', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.2 } }, { name: 'Speed 0.4', s: { ...DEFAULT_SETTINGS, globalSpeed: 0.4 } }];
-  const under = all.filter((l) => solved(l.s, 30).dt < 0.05 - 1e-12), ceiling = all.filter((l) => !under.includes(l));
-  const off30 = under.filter((l) => Math.abs(at(l.s, 30) - at(l.s, 60)) > 1e-9);
-  const fast = under.reduce((m, l) => (at(l.s, 60) > at(m.s, 60) ? l : m), under[0]);
-  check('the look\'s Speed that sizes an Evolve drop and the chemistry\'s deposit reads the same at thirty as at sixty, every look under thirty\'s ceiling',
-    under.length >= PRESETS.length && off30.length === 0 && at(fast.s, 60) > 0.3,
-    `${under.length} looks, ${off30.length} off${off30.length ? ` (${off30.map((l) => l.name).join(', ')})` : ''}; the fastest, ${fast.name}, ${at(fast.s, 60).toFixed(4)} at 60, ${at(fast.s, 30).toFixed(4)} at 30; at thirty's ceiling (46e-7e): ${ceiling.map((l) => l.name).join(', ') || 'none'}`);
+  const off30 = all.filter((l) => Math.abs(at(l.s, 30) - at(l.s, 60)) > 1e-9);
+  const fast = all.reduce((m, l) => (at(l.s, 60) > at(m.s, 60) ? l : m), all[0]);
+  const ceiling = all.filter((l) => solved(l.s, 30).dt > 0.05 + 1e-12);
+  check('the look\'s Speed that sizes an Evolve drop and the chemistry\'s deposit reads the same at thirty as at sixty, every look, those past sixty\'s old ceiling at thirty too (46e-7e)',
+    off30.length === 0 && at(fast.s, 60) > 0.3 && ceiling.some((l) => l.name === 'Speed 0.4'),
+    `${all.length} looks, ${off30.length} off${off30.length ? ` (${off30.map((l) => l.name).join(', ')})` : ''}; the fastest, ${fast.name}, ${at(fast.s, 60).toFixed(4)} at 60, ${at(fast.s, 30).toFixed(4)} at 30; over 0.05 a step at thirty: ${ceiling.map((l) => l.name).join(', ') || 'none'}`);
 }
 {
   // The finger's stir through the real `fingerDrag` (off a thin gap, its own carries): a tenth of a second of a hand held across two liquids that refuse each other, at 60 and 120.

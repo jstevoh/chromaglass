@@ -580,8 +580,8 @@ const still = () => [0, 0];
   await build({ entryPoints: ['src/sim/constants.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outScale, logLevel: 'warning' });
   const { particleFlowScale } = await import(`../${outScale}`);
   const u = 0.5, adv = 0.45, settings = { advection: adv };
-  // `capped`: the solver's dt held at its ceiling (fluidSimulation.ts, `0.05 · fineShare`), so the
-  // liquid goes less far a second at the slower rates; the bead must still ride it at 0.8, which a
+  // `capped`: the solver's dt held at one value at every rate (as sixty's 0.05 ceiling held it at thirty
+  // before 46e-7e, `dtCeiling`), so the liquid goes less far a second at the slower rates; the bead must still ride it at 0.8, which a
   // scale that ignored the solver's own dt (and only matched the uncapped case) would not.
   const at = (rate, capped = false) => {
     const dtSeconds = 1 / rate;
