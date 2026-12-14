@@ -49,8 +49,10 @@ export class FluidPasses extends FluidFields {
   protected airCarry = false;
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
-  // capSpread's two (a wide body's law, a thread's and film's).
+  // capSpread's three (a wide body's law, a thread's, a film's along its edge).
   private capS: GPUTexture[] = [];
+  // The vote's sums along x (capVote), the edges' weight round each cell and its thin reads'.
+  private capV: GPUTexture | null = null;
   // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
   private capKs: GPUTexture[] = [];
   // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
@@ -1405,7 +1407,8 @@ export class FluidPasses extends FluidFields {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = [this.capField('capillary spread, wide'), this.capField('capillary spread, slow')];
+      this.capS = ['wide', 'slow', 'film'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capV = this.capField('capillary vote');
     }
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
@@ -1419,14 +1422,15 @@ export class FluidPasses extends FluidFields {
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
-    // A thread's pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
+    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
     const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
-    this.run2(pass, 'capSpread', this.capS[0], this.capS[1], [now], args);
-    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last], args);
+    this.runTo(pass, 'capSpread', this.capS, [now], args);
+    this.run(pass, 'capVote', this.capV!, [now], args);
+    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;

@@ -666,11 +666,25 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (capFaces' S, measured 3.77 at 256², 12.7 at 384², 30.2 at 512² at sixty, 60.3 at 512² at
       thirty) and is slowed to that S past it, never below a thread's share. classicdish seed 1
       18 of 18 drops, web 2.36, ring 97.3%, 13/13; filmrate 3.77 → 7.90 (2.10; at 32 it read
-      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. **2w-d-3f-d**
-      (`V1`, physics, a shortcut said so): past S 16 (512² at sixty and up, Oil Tension raised)
-      a film's pull is still slowed for the step, not the liquid; give a film its whole pull at
-      any S (its own implicit relaxation along the edge, so the two edges two cells apart are
-      not spread into each other). Owed: **2w-d-3f-b** (`V1`,
+      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. ~~**2w-d-3f-d**~~
+      shipped (12-13): past S 16 (512² at sixty and up, Oil Tension raised) a film's pull was
+      slowed for the step, not the liquid. Now a film keeps its whole pull at every S and is
+      spread along its edge only: its kind (KIND_FILM) carries the angle of its edge, and
+      capSpread walks the edge each way (FILM_WALK, turning with it), gathering at the body's
+      width, so the film's other edge two or three cells across is never read; FILM_S_MOST is
+      gone. filmrate 4.06 → 9.50 (2.34, the window's end 2.23), none capped, control 3.84 capped;
+      substeps median 3, largest 13; filmhold 35 → 33; pinch 6/6; classicdish seed 1 at 384²
+      18 of 18 drops, ring 97.2%, web 2.64 (12/13: the web line's control asks dark6 === 0
+      exactly and reads a hair over, as on main; its bar is its own thread's, 12-13). At 512²
+      (classicdish seed 1, `CLASSICDISH_N=512`, 12-14) it holds 11 of 41 drops where main before
+      it holds 13 of 41 and the walk with main's pull share (×0.53) 12 of 41, the bare dish 2:
+      all three red on the 75% bar, so the walk is not what loses them; and its water web reads
+      2.28 levels where main's reads 10.30 (red, bar 10). Opened **2w-d-3f-e** below.
+      **2w-d-3f-e** (`V1`, open) water drops laid in Classic's cells hold at 384² (18 of 18) but
+      not at 512² (11–13 of 41 on main and since 3f-d alike): find what lets a held drop go on the
+      finer grid (a drop of the same plate size is more cells across, so its tension pull per
+      step and its film's squeeze read differently), not a bar for 512².
+      Owed: **2w-d-3f-b** (`V1`,
       Mac) a plugged-in MacBook Pro `npm run toprung -- --looks classic` read past a 60 → 30
       drop on 512², the fastest face under the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
@@ -746,6 +760,24 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the 2w-d-3g thread tried only on the 512² ×8 stand-in that (a)'s thread found is not 1024²),
       with ribbons whole as (b) and films as 2w-d-3f-d (#1574) has them; measure 1024² first
       (probe3, ~4 min for 6 steps), then filmrate, substeps, pinch.
+      (g) The law per edge, by a vote (2026-12-14, thread "Pick each oil body's edge rule once", PR
+      #1590, on top of 3f-d's film walk #1586): capVote sums round each cell, in a box a 32nd of the
+      grid each way (32 cells at 1024², 8 at 256²), the edges' weight w and that of cells whose own
+      read is thin; capFace leaves the vote in the faces field's w, and next step's capCurve slows an
+      edge only where 85% of that weight is thin (a thread with its beads), else pulls it whole and
+      reads it as the body (curvMid, the body's law). A thread's own cells (tw.x ≠ 0) vote too: kept
+      slowed, a lone thread cell inside a wide edge was filmrate's fastest face at thirty (512²,
+      2.96 → 7.14, 2.42, past 2.4); voting, 3.08 → 6.53 (2.12; main on the same box 3.60 → 8.38,
+      2.33); films are as 3f-d has them. Only past VOTE_S_LEAST (S 16): under it classicdish (384²) lost held drops
+      (14/18, 14/16; main 18, 16) and its water went a mottled web (spread 17.7; main 2.3), so there
+      every cell's own read decides, to the bit. Dawn, Classic: 1024² 12 9.5 15 14 17 26 23 29 35,
+      none capped (main 12 23 23 25 39 33 31 42 49, capped from the fifth); 512² at thirty's step peak
+      3.5 over 14 steps (threads kept slowed 7.1) (main at sixty 1.2 → 3.7 → 2.7). Tried: a majority in a 33-cell box, 15 → 45 capped; 85% there, 15 → 30. Left,
+      so 3h stays open: 1024² at 20–30 is not the law's 2–8 (one law everywhere reads 1.7–3.4 but
+      fails pinch); the vote's edges (a box's threshold crossing still splits one body's edge); the
+      thin cells voted whole grow (13k → 45k over 9 steps at 1024²); a vote by the body itself
+      (its connected oil) rather than a box; then the MacBook Pro's 1024² rung, and classicdish at
+      512² once 3f-e lets it read (the vote runs there).
       Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
       write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
       The item as found:

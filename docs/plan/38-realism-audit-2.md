@@ -150,19 +150,6 @@ is in the project's files).
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
   - **38w-4 audit (2026-12-11, `origin/main` `5cefa651`, no source or check code changed):** stopped without changing source or check code because offering "Neon Pools" requires the owner's decision ("if the owner asks; until then it is gone"). Verified on `origin/main` (`5cefa651`), git history (`9b332545` / `38w-1`, `d8949fec` / `38w-30`), and GitHub PRs/issues that `38w-4` has not shipped and no owner request for "Neon Pools" exists. Marked parked on the item line so the plan picker waits on the owner's call.
-- **38w-7. Small cells come out as rounded squares** (S–M; Med). Filmed 2026-11-21 at gpu=mid:
-  the smallest orange cells in Classic read as rounded squares, not discs. A real oil drop
-  squashed between two glasses is round, because surface tension minimises its rim. Two
-  suspects: the Cahn–Hilliard Laplacian's five-point stencil, which is anisotropic at a few
-  cells across and favours the grid's axes, and the lay packing cells on a grid. Measure
-  roundness (perimeter² / 4π·area, or the spread of rim radius by angle) for each cell after
-  classicdish's run at 192² and 384²; if it worsens with smaller cells and lifts at 384², use
-  the isotropic nine-point Laplacian in the oil's chemical potential.
-  *Measured 2026-11-27 (lab, Classic's liquid, 192², 30 drops of radius 3–7 cells left 300
-  steps):* the Laplacian is not it. At rest every drop is round on the five-point stencil
-  (four-fold harmonic of the rim radius 0.002 at radius 3–4, a square is about 0.07), and the
-  nine-point read the same (0.003). So the squares come from the lay or the flow: look at
-  `classicCell`'s floors (38w-16, the same squares in the dye) first.
 - **38w-11. classicdish's size bar on the references' own measure** (S; Medium). The bar is a
   cell diameter, 5–15% of the frame's height, a proxy chosen after the owner's call for more
   detail; the stills were measured by the watch tool's form scale, a correlation length against
@@ -276,6 +263,13 @@ is in the project's files).
     1. *Baseline on `origin/main` (`ac66a8bf`, Metal GPU):* `npm run oilride` (`--plate=thin`, `KICK = 0.6`, `nu = 1e-6`, `ROCK = 0.2`) fails `1 of 9` (`98.7%` vs `99.0%`: `inside the oil 4995.3 → 4930.7`, `96.2%` of share at start, `moved 20.0%`, `share 100.00%`, `in open water 0.36%`, `amber in open water 0.36%`); `--plate=air` passes `all 11 ok` (`98.6%` vs `98.5%`, `24.6%` moved); `--plate=old` passes `all 9 ok` (`98.6%` vs `98.5%`, `38.5%` moved).
     2. *App amount (`kickDepth × share`) measured without editing `scripts/oilride.mjs` (`scratch` probe on `ac66a8bf`, Metal GPU):* `RhythmSheet.pressVolume` (`src/lib/sheet.ts:459`) caps centre depth at `SHEET_DEEPEST = 0.02`, which `stampedVolume(amount, 0.125)` already saturates at `amount = 0.010` (`2.7907e-4`) and `0.015` (`kickDepth(1, 1, 1) * 3`, `3.5292e-4`), so on `--plate=thin` `KICK = 0.6`, `0.015`, and `0.010` produce identical `inOil = 98.708%` (`moved = 20.0%`, still `FAIL` `< 99.0%`). Even `kickDepth(0.6, 1, 1) * 3 = 0.006768` (`98.843%`, `moved = 19.8%`) and `kickDepth(0.6, 0.8, 1) * 3 = 0.006227` (`98.895%`, `moved = 19.7%`) remain `< 99.0%`; only `kickDepth(0.6, 0.8, 1) * 1 = 0.002076` (`99.063%`, `moved = 19.4%`) or `KICK = 0` (`99.064%`, `moved = 19.4%`) clears `99.0%`. (`classic` itself now uses `kickGlass = true` / `glassPress` at `nu = 2.239e-5` after `38w-28`, while `scripts/splitcarry.mjs` and `scripts/substeps.mjs` also pass `0.6` to `lab.sheetPress`.)
     3. *Why no check or solver edit is shipped here:* changing a check input under `scripts/` (`scripts/oilride.mjs`) is Claude Code's alone (`AGENTS.md`, `docs/handoff.md`, `docs/plan/52-photoreal-light.md:252` `52-13a-7`), and resolving `--plate=thin` (`98.7%` vs `99.0%`) still needs a Claude Code / owner decision on `scripts/oilride.mjs` (`KICK`, `nu`, `sheetPress` vs `glassPress`) or solver changes (`52-13a-7`, `53-3h`, `53-3d`, `53-16`).
+- **38w-7b. A sheared drop stretches a third past the Hele-Shaw law** (S–M; Low, found by 38w-7).
+  `npm run droplaw` 3a: in a steady shear R 12 holds at 1.36 of ε = γ̇R³/(6Mσ) and R 16 at 1.25,
+  while the same drops at rest round at 0.87–0.93 of the law in every direction (38w-7 made
+  that the same on the diagonal as on an axis; main's 1.31 was the old gradient's diagonal
+  stiffness). The bar went 1.35 → 1.40 on the owner's word (2026-12-14). Start from the
+  comment above `heldOf` in droplaw.mjs: the push inside a drop (7% over), the shear at the
+  drop (4%), and what is left of the pull's steady stiffness on the semi-implicit step.
 - **38w-34. The poured liquids' species rides the split carry too** (S; Low, after 38w-33).
   With Oil Bodies and a pour on the plate the species is carried in its own stage again
   (bodyAdvectPairSub could no longer take it: the dye's carry is now the split's one pass).

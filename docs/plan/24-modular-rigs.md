@@ -66,6 +66,16 @@ do not, Chrome stops at two. That item is now 24.1's audio half; its home is her
   within 2 % of its travel, the clock reads 120 bpm, and the bar grid's one lands on
   every reset. In the app, the same with all channels. By hand on the Mac with an ES-8
   (docs/judging.md, next free number at merge): DC on the site's two channels, measured.
+  - **24.1c** (*after launch*, M; after 24.1a; found 2026-12-14 from Wavefield, a
+    spatial-audio toy): **the stereo image places the liquid.** With two channels open
+    (24.1a), each band's balance, read from the two channels' energy in that band
+    ((R − L)/(R + L), the pan law turned back), moves where that band's kick or pour lands
+    across the plate: a kick panned left lands left, a pad spread wide pours wide. A mono
+    source stays centred, as today. Local pushes only, never a whole-frame slide (the
+    owner's rule). It reaches every home listener's ordinary stereo music, not only a
+    rack. *Check:* `npm run bands` on a made stereo file, a kick hard left then hard
+    right: its dye lands in the plate's left third, then its right third, and the same
+    file folded to mono lands in the middle third.
 - **24.2** *The interface picked at soundcheck is the one the show hears, and comes back
   after a knocked cable.* This is Wave 1's 1.5 (14s) and 1.6 (14g); a rack is plugged
   in at soundcheck and knocked at the gig, so 24.1 is not offered before both ship.

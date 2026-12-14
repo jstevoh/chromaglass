@@ -269,6 +269,7 @@ export class WebGPUFluid extends FluidFilmDrain {
       ['mixForce', [VEL], open.gravity || open.oilPull],
       ['capCurve', [RGBA32], open.capFaces],
       ['capSpread', [RGBA32], open.capFaces],
+      ['capVote', [RGBA32], open.capFaces],
       ['capFace', [RGBA32], open.capFaces],
       // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
       ['mixFilm', [VEL], open.filmHold],

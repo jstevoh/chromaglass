@@ -136,10 +136,67 @@ export const THREAD_PULL = 8;
   the solve's p' = p − Φ held at zero on the rim is p held at φ there.
   Everywhere short of the band the force is untouched, to the bit.
 */
+/*
+  The oil's gradient, and so the edge's normal and its curvature, read the
+  same whichever way the edge faces the grid (PLAN 38w-7).
+
+  What was reported (filmed 2026-11-21): Classic's small cells came out as
+  rounded squares. A drop squashed between two glasses is round, because its
+  surface tension pulls its rim to the shortest outline for its area, and the
+  glass has no axes; only the solver's square cells do. Measured in the lab
+  (\`npm run cellround\`: still drops of 4.5 to 8 cells' radius in Classic's
+  liquid, 192², five seconds, the rim read along 128 rays): the oil came out
+  square by a fourfold part of 0.0049 of its radius, every drop the same way
+  round, corners on the diagonals (a true square reads 0.07); on Classic's own
+  dish at 256² the drawn rims strayed from a circle by 0.15 to 0.34 px,
+  against 0.01 to 0.02 for a circle drawn at that size. The picture draws the
+  solver's half contour exactly (the field read the same way gives the same
+  numbers), so it was the liquid's shape, not the drawing's. With the
+  capillary step off the fourfold part fell to 0.0004; Film Hold off changed
+  nothing, and Cahn–Hilliard's nine-point Laplacian only trimmed it (0.0050
+  to 0.0042). So it was the tension's own reading of the edge.
+
+  Why: the gradient was a central difference along each axis alone. Its
+  error goes as ∂³c/∂x³ along x and ∂³c/∂y³ along y, which is not the same
+  along an axis and along a diagonal, so on a circle whose band is a cell or
+  two wide the normals, and the curvature differenced from them, read
+  differently at 0° and at 45°. The pull answers that with a pressure that is
+  not the same all round, and a still drop is driven by a small fourfold flow
+  (the "spurious currents" every surface-tension solver on a grid has) until
+  its outline is the shape whose read curvature is even: a rounded square.
+
+  So each difference is now averaged across it with the weights 1, 4, 1
+  (over twelve): the error becomes ∂/∂x of ∇²c, a Laplacian's, the same in
+  every direction to leading order. Measured: fourfold 0.0049 → 0.0014 with
+  no sign common to the drops, the stray from round 0.025 → 0.012 cells
+  (0.011 with no tension at all); on Classic's dish at 256² the drawn rims'
+  fourfold part 0.24 → 0.09 px for cells 5 to 7 across, 0.26 → 0.15 for 7
+  to 9. Everything built on grad takes it: the
+  normals and the curvature differenced from them, the thread's walk across
+  itself (THREAD), and capFace's weights and offset to the edge's middle.
+
+  Failed, so not this: κ written out from 3 × 3 isotropic second
+  derivatives (∇²c/r − gᵀHg/r³, Mehrstellen weights) read the middle of an
+  edge well, and Classic's cells round (0.0011), but a cell off the middle
+  badly, where it cancels two large terms: a thread and a film read their
+  pull there, and \`npm run pinch\` grew threads 33–39% under the law with 3 to
+  5 beads where 21 to 28 belong, and Film Hold moved a lone drop's edge
+  (0.023, bar 0.01). Normals from isotropic gradients at all nine cells and
+  their isotropic divergence held threads (pinch's waves as main) but left a
+  faint common square (−0.0016). Differencing the normals (normalising
+  first) is what keeps a cell off the middle right; the normals had to be
+  round.
+*/
 export const CAPILLARY = /* wgsl */ `
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
+// The oil's gradient, each central difference averaged across it 1 : 4 : 1 so it reads the same every way (above).
 fn grad(p: vec2i, n: f32) -> vec2f {
-  return 0.5 * vec2f(cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n), cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n));
+  let ne = cs(p + vec2i(1, 1), n);
+  let nw = cs(p + vec2i(-1, 1), n);
+  let se = cs(p + vec2i(1, -1), n);
+  let sw = cs(p + vec2i(-1, -1), n);
+  return vec2f(4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + (ne - nw) + (se - sw),
+    4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + (ne - se) + (nw - sw)) / 12.0;
 }
 // The edge's unit normal, fading to nothing where there is no edge to have one.
 fn nrm(p: vec2i, n: f32) -> vec2f { let g = grad(p, n); return g / sqrt(dot(g, g) + 0.0004); }

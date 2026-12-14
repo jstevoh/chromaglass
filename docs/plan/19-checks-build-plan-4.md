@@ -717,3 +717,12 @@ What keeps it there is 19ap-1.
   since #1569 (2w-d-3e) the oil a trough's bead holds (B, `lab.mixBead()`) is apart from c, which
   oilkept and classichand count and pinch does not. Next: run pinch on a42afb7's parent to see if
   #1569 made it, and read its total as oilkept reads its volume (Σ c·h/rest + Σ B).
+- **19ak-60. The 12-14 PR salvage** (weekly sort, docs/handoff.md "When a PR stops moving")
+  **shipped**: four PRs open, one labelled `owed-claude`, 39 closed unmerged since 12-07. No draft
+  idle 7 days, no open re-carry pair, no ownerless Antigravity PR but #1578. Every closed PR is
+  on main through its re-carry (#1586 for #1571/#1574, #1587 #1584, #1526 #1518, #1515 #1503,
+  #1556 #1553, #1484 #1466/#1473/#1477, #1460 #1455, #1440 #1437/#1438, #1445 #1422, #1419
+  #1412, #1404 #1389, #1363 #1327/#1329/#1344, #1339 #1341, #1358 #1360), already on main (#1454,
+  #1356's Logo Reveal), open in its successor (#1582 → #1593), or a plan item naming its branch
+  (12-07's #1181, #1202, #1203, #1205; 12-12's #1451, #1459). Nothing lost. #1578 (52-10) sent
+  back to 52-10 with its branch and what is left, and closed (rule (c)).

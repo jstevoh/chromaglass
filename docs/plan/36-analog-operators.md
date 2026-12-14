@@ -81,6 +81,21 @@ button, making it look good. Every item here is held to those.
   closed ring. Read §16's open 16d and 16e first; this may belong there. *Measure:* a
   two- and three-output render whose summed light across each overlap stays within a
   few percent of the light beside it.
+- **36b-dome. A dome's frame** (*after launch*, S–M; found 2026-12-14 from Wavefield's home
+  venue, the Sonic Sphere, and Liquid Light Lab's planetarium show at the Franklin
+  Institute). A planetarium or dome takes one round "domemaster" frame over one cable: a
+  square with the dome drawn as an equidistant fisheye circle, the zenith at its centre.
+  The venue's own server cuts and blends it across its five or more projectors, so 36b's
+  blending is the venue's job there, not ours. Liquid Light Lab's account of the night:
+  the plate cut to a circle with a fisheye bulge added so it does not look warped on the
+  curve. Our plate is already a round dish, and `src/lib/lens.ts` already has the
+  equidistant fisheye (`r = f·θ`). *Build:* a Dome choice among the Wall's outputs: a
+  square frame at the projector server's size (a 4K square where it takes one), the dish
+  filling the circle, an optional bulge (the plate as a cap seen from below) and a tilt
+  for a tilted dome's best seats. *Check:* a made grid plate rendered to the Dome frame
+  keeps lines through the centre straight and its rings evenly spaced in angle, with
+  nothing drawn outside the circle. Whether venues want it is unproven: try one
+  planetarium or immersive room first.
 - **36c. A practice plate** (*proposed*, M). *The pain:* "It requires practice, speed and
   precision changing between effects live" (Heavy Light); "We struggled along for years
   and we didn't figure out the chemistry … No one wanted to tell you how any of this stuff

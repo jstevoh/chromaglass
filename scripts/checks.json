@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2594,6 +2594,23 @@
       ]
     },
     {
+      "name": "A small oil cell between the glasses stays round",
+      "shard": "lab38",
+      "run": "npm run cellround",
+      "minutes": 8,
+      "why": [
+        "PLAN 38w-7 (scripts/cellround.mjs): Classic's small cells came out as rounded",
+        "squares. Seven drops of oil in Classic's liquid on a still 192-square thin gap, five",
+        "seconds, each rim read along 128 rays: the fourfold part, its sign (the grid's",
+        "square is the same way round on every drop) and the stray from round. The",
+        "capillary step's normals, the oil's gradient by central differences along the",
+        "axes, printed the square (fourfold 0.0049); read isotropically, 0.0014. A control",
+        "lab with the old gradient must fail. About eight minutes on software WebGPU, two",
+        "labs side by side: a part of its own (lab38), as lab28 (filmwait, widedials) holds 16.9 of",
+        "the 18 minutes a part may take (19ak-57)."
+      ]
+    },
+    {
       "name": "Drops that touch wait for their film to drain, as R squared, then join",
       "shard": "lab28",
       "run": "npm run filmwait",
@@ -2608,7 +2625,7 @@
     },
     {
       "name": "Under Light Physical every camera's defocus is the thin lens's",
-      "shard": "lab4",
+      "shard": "lab38",
       "run": "npm run thinlens -- --owed=classic",
       "minutes": 1.4,
       "timeout": 10,
@@ -2619,7 +2636,8 @@
         "camera on the law (the control) and Light Classic's old blur held always. The",
         "Classic lines owed until 52-9a is built. About a minute.",
         "In lab4 since 19ak-57 (2026-12-14), out of lab16: lab16 added to 18.1 once 50r-2a's three checks",
-        "joined faraday's top."
+        "joined faraday's top.",
+        "In lab38 beside cellround since 19ak-59 (2026-12-14): at its measured 1.4 minutes lab4 (with surfaceheight at 9) came to 18.2."
       ]
     },
     {
@@ -2676,14 +2694,16 @@
       "name": "Surface height advects conservatively and levels by thin-film lubrication (SwiftShader)",
       "shard": "lab4",
       "run": "npm run surfaceheight",
-      "minutes": 8.2,
+      "minutes": 9,
       "why": [
         "Free-surface and oil-layer height h on the solver grid (PLAN 31s-1,",
         "src/gpu/surfaceHeight.ts, scripts/surfaceheight.mjs): still oil lens",
         "meniscus matches sqrt(sigma / (rho g)) within 10%; cosine ripples decay on",
         "tau = 3 mu / (h0^3 (sigma k^4 + rho g k^2)) within 15% at two wavenumbers",
         "across 256^2 and 384^2 at 60 Hz and 30 Hz; total h is kept to 0.1% over",
-        "600 steps with flow running."
+        "600 steps with flow running; on a thin gap (PLAN 52-13a-2c) the oil is carried",
+        "on the solve's own faces (carryFaces), keeping h, moving with the pushes, and",
+        "unlike a control lab whose surface carry never reads them."
       ]
     },
     {

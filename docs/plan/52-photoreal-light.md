@@ -629,6 +629,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   two cameras now 3.83 levels apart without bloom). A real camera's encode has a linear toe and
   a black point; the build owes that end, and a `sensornoise` line that a black slide stays
   within a level or two of black.
+  *Parked 2026-12-14 (weekly PR salvage, 19ak-60):* #1578 is closed and its build kept on
+  branch `antigravity/feed-52-10-sensornoise` (head 3a44a41): the Poisson count (PTRS sampler)
+  and the read noise in `src/gpu/wgsl/camera.ts` (+108 lines), and `sensornoise` taken out of
+  `--owed=shot` in `scripts/checks.json`. Its last push only merged main; the `CHANGES` above
+  were not answered, and it conflicts with main. Left to land it: start from that branch on
+  today's main, give the camera's encode a linear toe and a black point (the read noise kept
+  signed about black until the toe, as a sensor's black level is), add the black-slide line to
+  `sensornoise`, and hold `thinlens` under 3 of 255 between its dots and `hdr` 14/14.
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
@@ -674,7 +682,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
-- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (owed from `52-13a-2b`, Claude Code): `scripts/substeps.mjs` still asserts `surfaceAdvect` writes `faces[idx] = vec2f(ce, cn)` via `faceCourant`, and `scripts/surfaceheight.mjs` part (c) only tests conservation with `thinGap: 0`. Add a kernel assertion in `scripts/substeps.mjs` that `surfaceAdvect` reads `carryFaces` (and no `tfFace`/`tfP`) on a thin gap, plus a `thinGap: 1` flow-conservation check in `scripts/surfaceheight.mjs`.
+- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (owed from `52-13a-2b`; shipped 2026-12-14): two lines in `scripts/substeps.mjs` read the thin branch of `surfaceAdvect` itself (the whole `let f = carryFaces[...]; ve = ...` assignment, nothing setting `ve` again after the off-thin `else`, `surfaceAdvectOn` reading only the kept Courant numbers) and refuse five made copies of the kernel that do what the old path did (branch never taken, load kept but the velocity texture read, load kept and thrown away, `ve` reset after the branch, the load only in a comment). Part (d) of `scripts/surfaceheight.mjs` runs a thin-gap plate (128², 120 steps) on today's kernel and on a control lab whose thin branch is never taken: h kept within 0.1% in both (`0.000002%`), the oil's centroid carried `+0.0598` of the plate in both (a carry that reads the faces and drops them moves `+0.002`), and the two differ by `0.261%` of h (band 0.03% to 2%). The skeptic's first finding (a check that only asked "differs from the control" passed a zero-face carry at 62%) is why the centroid and the upper bound are there. **Open 52-13a-2d:** the control is the velocity-texture path, not the pre-52-13a-2b Rhie-Chow rebuild from `hsP`, `sq` and `mob` (that code is gone); a thin-gap run on a solve with a pressure-driven face the texture cannot see (a pinched film) would tell the two rebuilds apart.
 - **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the

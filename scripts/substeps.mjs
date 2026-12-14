@@ -60,7 +60,7 @@ const STEPS = 60;
   plan is a design change, never weather. Other grids print only.
 */
 const BARS = {
-  256: { medianN: 7, maxN: 20, carries: 3 },
+  256: { medianN: 7, grids: 22, carries: 3 },
 };
 /*
   maxN 15 -> 20 (the owner, 2026-12-09, PLAN 38w-37): the mix is carried as
@@ -68,6 +68,24 @@ const BARS = {
   one step of a capillary pinch where the gap is thinnest takes more
   substeps: 17 on one machine, 19 on SwiftShader here; the median stayed 3.
   The bar keeps one count of room over the highest read.
+
+  The largest step's bar replaced by the run's total (the owner,
+  2026-12-14, PLAN 38w-7): the carried cell-substeps a step over the 60
+  steps, in grids, bar 22; the largest step is printed only. The largest
+  was one step's luck. A press every ten steps on a rocked plate of ten
+  drops is chaotic past step fifty, and within a few steps of sixty it
+  meets a fast burst whose one step asks 23 to 33 substeps: on this
+  plate's seed main meets it at step 79, the round-cells branch at step
+  59; on seed 11 main meets it inside the sixty steps (33, against the old
+  bar of 20). Read at 90 steps on four seeds (SwiftShader, 256², each tree
+  with its own lab bundle) the branch carried 3,078 substeps against
+  main's 3,114, and the total over the sixty steps read, in grids a step:
+  main 19.3, 21.1, 16.9, 18.5 (seeds 7, 11, 23, 41), the branch 19.9,
+  19.3, 16.4, 18.4. So the total is the step's cost, the number this check
+  holds, and moves a few percent by seed where the largest moves threefold.
+  22 is main's on the measured seed with the room its own seeds take
+  (21.1); a carry more in the plan reads a third more (26), and a plan
+  asking two counts more substeps a step about as much.
 */
 /*
   How far the colour moved, the mean |Δ| of its first channel a cell over
@@ -81,7 +99,7 @@ const BARS = {
 */
 const MOVED = { 256: 0.27273 };
 const MOVED_TOL = 0.02;
-const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries';
+const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries; the total from 2026-12-14, main 18d4110: 19.3 grids a step';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -145,6 +163,74 @@ const sa = SURFACE_KERNELS.surfaceAdvect ?? '', so = SURFACE_KERNELS.surfaceAdve
 check('the surface\'s carry builds its faces in the first substep only', /faces\[idx\] = vec2f\(ce, cn\);/.test(sa) && /return faceCourant\(a, e, n\);/.test(sa)
   && /return select\(faces\[a\.y \* n \+ a\.x\]\.y, faces\[a\.y \* n \+ a\.x\]\.x, e\.x != 0\);/.test(so) && !/return faceCourant\(/.test(so) && !/faces\[idx\] =/.test(so),
   'surfaceAdvect keeps each cell\'s east and north Courant number; surfaceAdvectOn reads them and builds none');
+
+/*
+  And what it builds them FROM on a thin gap (PLAN 52-13a-2c, owed from
+  52-13a-2b #1291). Before 52-13a-2b the surface's carry rebuilt the
+  face velocity itself, from the [1 2 1]-smoothed velocity texture (the
+  look of the flow, not the conserved flux the solve's faces are) or, on a
+  thin gap, from the pressure and mobility again; since it, the thin branch
+  (U.parity > 0) reads the face velocity carryCourant already kept in
+  `carryFaces`, the same number every other carry in the plan reads, so the
+  oil's height moves with the flow the solve conserved. The line above
+  holds only that a Courant number is KEPT, which the old path did too, so
+  a revert to rebuilding them from the velocity texture would pass it. This
+  line reads the branch itself: inside `if (U.parity > 0u) { ... }` there is
+  a load from carryFaces (west/south of the pair, x for east and y for north,
+  signed by the step) and none of the rebuild's own names (tfCell, tfFlow,
+  thinFaceVel, hsFlow, hsP), and the kernel binds carryFaces read-only.
+  The same reader is run on two made copies of the kernel that do what the
+  old path did (the branch never taken; the branch reading the velocity
+  texture again), and must refuse both, or this line would be a regex that
+  passes any text.
+*/
+const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const thinBranch = (t) => {
+  const open = t.indexOf('if (U.parity > 0u) {');
+  if (open < 0) return null;
+  let depth = 0;
+  for (let i = t.indexOf('{', open); i < t.length; i++) {
+    if (t[i] === '{') depth++;
+    else if (t[i] === '}' && --depth === 0) return { text: t.slice(open, i + 1), after: t.slice(i + 1) };
+  }
+  return null;
+};
+const REBUILD_NAMES = /\b(tfCell|tfFlow|thinFaceVel|hsFlow|hsP)\b/;
+/*
+  A load alone is not a read: a branch that loads carryFaces and then takes
+  `ve` from the velocity texture, or multiplies it by nothing, loads too.
+  So the branch must be this assignment, whole (the face of the pair's west
+  or south cell, x for east, y for north, signed by the step), and nothing
+  may set `ve` again between the branch and the clamp that returns it.
+*/
+const THIN_ASSIGN = /let f = carryFaces\[w\.y \* n \+ w\.x\];\s*ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/;
+const readsCarryFaces = (kernel) => {
+  const t = noComments(kernel), b = thinBranch(t);
+  if (!b) return false;
+  // The off-thin `else { ... }` that follows builds ve from the velocity texture, as it should; only what comes after it is checked.
+  let rest = b.after.replace(/^\s*else\s*\{/, '{');
+  if (rest.startsWith('{')) {
+    let depth = 0, i = 0;
+    for (; i < rest.length; i++) { if (rest[i] === '{') depth++; else if (rest[i] === '}' && --depth === 0) break; }
+    rest = rest.slice(i + 1);
+  }
+  const tail = rest.slice(0, rest.indexOf('return clamp(ve'));
+  return THIN_ASSIGN.test(b.text) && !/\bve\s*=/.test(tail) && b.after.includes('return clamp(ve') && !REBUILD_NAMES.test(t)
+    && /@binding\(4\) var<storage, read> carryFaces: array<vec4f>;/.test(t);
+};
+const oldPaths = {
+  'the thin branch never taken': sa.replace('if (U.parity > 0u) {', 'if (false) {'),
+  'the load kept, the velocity texture read for ve': sa.replace(/ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/, 've = f32(s) * select(textureLoad(vel, w, 0).y, textureLoad(vel, w, 0).x, e.x != 0);'),
+  'the load kept and thrown away': sa.replace(/ve = f32\(s\) \* select\(f\.y, f\.x, e\.x != 0\);/, 've = 0.0 * f.x;'),
+  've set again from the velocity texture after the branch': sa.replace('return clamp(ve', 've = textureLoad(vel, a, 0).x; return clamp(ve'),
+  'the load only in a comment': sa.replace(/let f = carryFaces\[w\.y \* n \+ w\.x\];/, '/* let f = carryFaces[w.y * n + w.x]; */ let f = vec2f(0.0).xyxy;'),
+};
+const stillRead = Object.entries(oldPaths).filter(([, k]) => k === sa || readsCarryFaces(k)).map(([n]) => n);
+check('the surface\'s carry on a thin gap reads the faces carryCourant kept (carryFaces), not a rebuild of them (PLAN 52-13a-2c)',
+  readsCarryFaces(sa) && !/carryFaces/.test(noComments(so)) && !REBUILD_NAMES.test(noComments(so)),
+  'the thin branch of surfaceAdvect sets ve from carryFaces and nothing sets it after; surfaceAdvectOn reads only the kept Courant numbers');
+check(`control: the old paths are each refused by that same reader (${Object.keys(oldPaths).length} made copies of the kernel)`,
+  !stillRead.length, stillRead.length ? `passed: ${stillRead.join('; ')} (an edit found nothing to change or the reader accepts it)` : 'every made copy fails');
 
 /*
   carryPlan counts a step as clamped past CARRY_CLAMP of a cell a substep
@@ -270,7 +356,7 @@ try {
   if (!bar) {
     console.log(`  no bars at ${N}² (bars at ${Object.keys(BARS).join(', ')}): printed only`);
   } else {
-    check(`the carries' substeps did not jump: median ${median} ≤ ${bar.medianN}, largest ${max} ≤ ${bar.maxN}`, median >= 1 && median <= bar.medianN && max <= bar.maxN,
+    check(`the carries' substeps did not jump: median ${median} ≤ ${bar.medianN}, ${cellSubs.toFixed(1)} grids carried a step ≤ ${bar.grids} (the largest step ${max}, printed only)`, median >= 1 && median <= bar.medianN && cellSubs <= bar.grids,
       `bars from ${BARS_AT}; a rise is the step's cost rising`);
     check(`no carry was added to the plan: ${carries} a step ≤ ${bar.carries}`, carries <= bar.carries && carries > 0,
       carries ? 'each one costs its substeps again' : 'no carry ran in substeps: the plate is not the one measured');

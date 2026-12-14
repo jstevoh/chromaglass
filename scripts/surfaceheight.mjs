@@ -14,9 +14,14 @@
  *       tau = 3 mu / (h0^3 (sigma k^4 + rho g k^2)) within 15% at two k,
  *       tested across 256^2 and 384^2 at 60 Hz and 30 Hz (printing ms/step).
  *   (c) Total of h is conserved to within 0.1% over 600 steps with flow running.
+ *   (d) The same on a thin gap (PLAN 52-13a-2c), where the surface's carry reads the
+ *       solve's conserved face velocity (carryFaces, 52-13a-2b), 120 steps at 128^2;
+ *       a control lab with the old path (the thin branch never taken) must move the
+ *       oil differently, or the run could not tell the two apart.
  */
 import { performance } from 'node:perf_hooks';
 import { openLab } from './lab.mjs';
+import { readFileSync } from 'node:fs';
 
 const levelOn = !process.argv.includes('--no-level');
 const checks = [];
@@ -227,6 +232,85 @@ try {
 } finally {
   await close();
 }
+
+/*
+  (d) h on a thin gap (PLAN 52-13a-2c, owed from 52-13a-2b). (c) runs with
+  thinGap: 0, where the surface's carry builds its faces from the [1 2 1]
+  velocity texture; on a thin gap since 52-13a-2b it reads carryFaces, the
+  faces the solve conserved. Both are flux forms, so both keep h, and a
+  conservation number alone could not say which path ran. So the same plate
+  and the same pushes run twice: on the plate as built, and on a lab bundle
+  whose surfaceHeight.ts has its thin branch (`if (U.parity > 0u)`) never
+  taken, which is the faces the carry read before 52-13a-2b (rebuilt from
+  the velocity texture, not read from the solve). The run on today's path
+  must (1) have solved a thin gap (thinGapLive), (2) keep total h within
+  0.1%, and (3) differ from the control's oil by more than the control's
+  own re-run noise, which is nil: SwiftShader is deterministic, so the
+  floor is a tenth of the control's difference measured when written
+  (2026-12-14: L1 distance over total h, 0.261% on SwiftShader, so 0.03%). A change that makes
+  the thin carry stop reading carryFaces brings (3) to zero; one that breaks
+  its flux form fails (2). 128^2 and 120 steps: about a minute a lab on the
+  CPU rasteriser.
+*/
+const THIN_FLOOR = 0.0003;
+const thinRun = (lab) => lab.page.evaluate(async (levelOn) => {
+  const over = { ...lab.look('classic').settings, dt: 0.012, advection: 1, magnetSeconds: 1 / 60, oilTension: 0.5, thinGap: 1, turbScale: 0 };
+  await lab.create(128);
+  lab.surfaceLevelling(levelOn);
+  lab.solver().addMix(0.45, 0.5, 0.14, { oil: 1 });
+  await lab.render(64);
+  const sum = (f) => f.data.reduce((a, v) => a + v, 0);
+  const cx = (f) => f.data.reduce((a, v, i) => a + v * (((i % f.n) + 0.5) / f.n), 0) / Math.max(sum(f), 1e-12);
+  const before = await lab.surfaceHeight();
+  for (let block = 0; block < 6; block++) {
+    lab.vel(0.42, 0.48, 0.24, [2.0, 0.6, 0, 0]);
+    lab.vel(0.58, 0.52, 0.24, [1.2, -0.4, 0, 0]);
+    lab.flush();
+    await lab.step(20, over);
+  }
+  const after = await lab.surfaceHeight();
+  const finite = after.data.every((v) => Number.isFinite(v));
+  const s0 = sum(before), s1 = sum(after);
+  return { thin: lab.solver().thinGapLive === true, finite, s0, s1, move: cx(after) - cx(before), relErr: Math.abs(s1 - s0) / Math.max(s0, 1e-12), h: after.data };
+}, levelOn);
+const OLD_THIN = {
+  name: 'old-thin-surface',
+  setup(b) {
+    b.onLoad({ filter: /wgsl[\\/]surfaceHeight\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8');
+      if (src.split('if (U.parity > 0u) {').length !== 2) throw new Error('surfaceheight (d): the thin branch moved; reword the control');
+      return { contents: src.replace('if (U.parity > 0u) {', 'if (false) {'), loader: 'ts' };
+    });
+  },
+};
+const nowLab = await openLab();
+let thinNow;
+try { thinNow = await thinRun(nowLab); } finally { await nowLab.close(); }
+const oldLab = await openLab({ plugins: [OLD_THIN], tag: 'old-thin-surface' });
+let thinOld;
+try { thinOld = await thinRun(oldLab); } finally { await oldLab.close(); }
+const hSum = thinNow.s1;
+const l1 = thinNow.h.reduce((a, v, i) => a + Math.abs(v - thinOld.h[i]), 0) / Math.max(hSum, 1e-12);
+check('on a thin gap the surface keeps total h to 0.1% (the solve\'s faces carry it, 52-13a-2c)',
+  thinNow.thin && thinNow.finite && thinNow.s0 > 0 && thinNow.relErr < 0.001,
+  `thinGapLive ${thinNow.thin}, relErr=${(thinNow.relErr * 100).toFixed(6)}% sum0=${thinNow.s0.toFixed(4)} sum1=${thinNow.s1.toFixed(4)}`);
+check('control: the old path (faces rebuilt from the velocity texture) also keeps h, so only its difference tells the paths apart',
+  thinOld.thin && thinOld.finite && thinOld.relErr < 0.001, `relErr=${(thinOld.relErr * 100).toFixed(6)}%`);
+/*
+  Not only that the thin run differs from the old path: a carry that read
+  carryFaces and threw them away (or read them wrongly) would differ from it
+  by far more and keep h exactly, having carried nothing. So the oil must
+  have been carried the way the pushes drive it (the centroid +x: measured
+  +0.0598 of the plate on today's path, +0.0597 on the old, +0.0022 with the
+  faces read and discarded, 2026-12-14), land where the old path lands to
+  within 0.005 (they differ by under 0.0001), and differ from it by a little, not
+  a lot (L1 0.261% of h; faces discarded 62%).
+*/
+const dMove = Math.abs(thinNow.move - thinOld.move);
+check(`the thin run carried the oil with the pushes: centroid ${thinNow.move >= 0 ? '+' : ''}${thinNow.move.toFixed(4)} of the plate (over +0.04), within ${dMove.toFixed(4)} of the old path's ${thinOld.move.toFixed(4)} (under 0.005)`,
+  thinNow.move > 0.04 && thinOld.move > 0.04 && dMove < 0.005, 'a carry that reads carryFaces and drops them moves it +0.002');
+check(`the thin run moved the oil by the solve's faces, not the old path's: L1 difference ${(l1 * 100).toFixed(3)}% of h, between ${(THIN_FLOOR * 100).toFixed(2)}% and 2%`,
+  l1 > THIN_FLOOR && l1 < 0.02, 'a thin carry that stopped reading carryFaces would match the control; one that carried elsewhere would be far from it');
 
 const pass = checks.filter((c) => c.ok).length;
 console.log(`\nsurfaceheight: ${pass}/${checks.length} checks passed (levelOn=${levelOn})`);
