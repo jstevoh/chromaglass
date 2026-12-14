@@ -167,21 +167,31 @@ const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
 const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
 
 /*
-  The control's lab: capCurve's film pull put back whole, the one line that
-  slows it (19ak-54; before it, and before #1549, the films were laid so),
-  and so the line the control proves the check can see. Fails loudly if the
-  line moved.
+  The control's lab: capCurve's film pull put back whole on the film's own
+  narrow law at every S, as before 19ak-54 (and before #1549) the films
+  were laid: the line that slows it past FILM_S_MOST taken out, and the
+  line that keeps a film on its own law only up to FILM_S_MOST made every
+  S (since 47p-7c-2w-d-3h a film past it takes the edge's vote, and voted
+  whole it is pulled on the body's law, not at the thread's width, so the
+  share's line alone no longer makes the fault). So these are the lines
+  the control proves the check can see. Fails loudly if either moved.
 */
-const FILM_LINE = 'k *= select(1.0, ${FILM_SHARE}, slowed && broadFilm);';
+const FILM_LINES = [
+  ['k *= select(1.0, ${FILM_SHARE}, slowed && broadFilm);', ''],
+  ['let filmOwn = film && A.b.z <= ${FILM_S_MOST.toFixed(1)};', 'let filmOwn = film;'],
+];
 let controlTook = false;
 const asThread = {
   name: 'films-pull-whole',
   setup(b) {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
-      const src = readFileSync(a.path, 'utf8');
-      if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' pull line in capFace.ts moved; update the control');
+      let src = readFileSync(a.path, 'utf8');
+      for (const [line, to] of FILM_LINES) {
+        if (!src.includes(line)) throw new Error('filmrate: the films\' pull lines in capFace.ts moved; update the control');
+        src = src.replace(line, to);
+      }
       controlTook = true;
-      return { contents: src.replace(FILM_LINE, ''), loader: 'ts' };
+      return { contents: src, loader: 'ts' };
     });
   },
 };
