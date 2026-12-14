@@ -719,9 +719,28 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       gain (3 → 7.8 over ten steps, main 9 → 59) but fails substeps at 256² even alone on main
       (median 9, largest 33; bars 7, 20), and a slowed cell taking the body's spread scaled to its
       share fails too (largest 29). (d) Films whole at the body's width fail substeps (as #1549).
-      Without (c) the 1024² run reads 8 → 37 → 21–29. Next idea, not tried: a ribbon's whole pull
-      spread at its own width (2h-wide bodies are two edges a few cells apart, as films are), so
-      the near rule does not hand them the body's wide spread.
+      Without (c) the 1024² run reads 8 → 37 → 21–29.
+      (e) Tried 2026-12-14 (thread "Keep small oil drops moving beside big ones", no code shipped;
+      diff ribbon-own-width.diff in the handoff folder): on (b), a ribbon no thread is near got a
+      kind of its own (whole pull, read at the middle) spread only among ribbon cells, in a third
+      field, at its own width: the body's but never past a rest gap's reach (h₀/2.5: 2.04 cells on
+      512², 4.1 on 1024²). Worse: 1024² 13 → 43 → 28–35, capped from the second step; 512² at
+      sixty 1.2 → 4.7 → 1.9. The same own pool at the body's width: 1024² 13 → 39 → 33–41, 512²
+      1.2 → 2.4 → 1.2. A lone ribbon cell inside a whole body's edge laid P ≈ 525 beside the body's
+      350 (its own spread sums only itself). Neither the ribbons' width nor their pool is it.
+      (f) What runs 1024² once ribbons are whole, peeled one layer at a time (Dawn, (b) with the
+      near box 8 cells, set 25, keep 6): the slowed cells left beside whole bodies are not ribbons
+      (none marked) but water films, 85,000–105,000 cells at FILM_SHARE (16/241 of the pull): the
+      fastest face sits where a film's P (−40 to +40) meets a body's (320–360); 1024² 8 → 37 → 24–25.
+      With films whole on the body's law as well (a diagnostic only: it fails substeps, (d)) it still
+      reads 8 → 39 → 24–28, and the fastest face moves to lone thread cells (tw.x ≠ 0, a walk across
+      reading narrower than the gap at a body's tip or corner) inside a body's edge: P 130–450 beside
+      the body's −10. So every layer is one thing: a lone patch of one law inside an edge of
+      another, whose spread sums only itself, so its P is the drive's noise. Next idea: decide the
+      law per body, not per cell (last step's kinds by a w-weighted majority over the edge, which
+      the 2w-d-3g thread tried only on the 512² ×8 stand-in that (a)'s thread found is not 1024²),
+      with ribbons whole as (b) and films as 2w-d-3f-d (#1574) has them; measure 1024² first
+      (probe3, ~4 min for 6 steps), then filmrate, substeps, pinch.
       Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
       write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
       The item as found:
