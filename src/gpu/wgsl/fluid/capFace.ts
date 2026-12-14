@@ -327,10 +327,13 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   a small drop beside a wide body is pulled whole with it and read as the
   body is (curvMid, on the body's law), its kind KIND_WIDE_THIN so the
   vote still counts it thin (a body's cell among threads, KIND_SLOW_BODY).
-  A thread's own cells (narrower than the gap, tw.x not 0) stay slowed
-  whatever the vote: on 256² a thread is a cell or two across, and pulled
-  whole with the body substeps' pressed plate climbed from the fourth
-  press on (median 5, largest 33, capped). A film keeps what capPull
+  A thread's own cells (narrower than the gap, tw.x not 0) vote too: kept
+  slowed whatever the vote, a lone thread cell or two inside a wide edge
+  was where filmrate's fastest face sat at thirty on 512² (σκ −150 beside
+  the body's +80 to +120), 2.96 → 7.14 (2.42, past its 2.4); voted with
+  the edge, the probe's peak at thirty fell from 7.1 to 3.5 and 1024²'s
+  from 30 to 28. (When the vote ran at every S, threads voting whole failed
+  substeps on 256²; under VOTE_S_LEAST they no longer vote.) A film keeps what capPull
   leaves it and its walk along its edge (the films' account above). And
   the vote runs only past VOTE_S_LEAST: under it the thread's share is a
   tenth or more, and there the vote cost classicdish (384², S 12.7) its
@@ -339,9 +342,9 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   held drop reads as a ribbon, and voted whole with its cell lets the
   drop go. Under it every cell's own read decides, to the bit.
   Measured on Dawn (software Vulkan, Classic, the fastest face a step):
-  1024² 12 9.5 19 24 20 29 29 30 29, none capped (without the vote 12 23
-  23 25 39 33 31 42 49, capped from the fifth); 512² 1.2 → 2.0 over 8
-  steps (without, 1.2 → 3.7 → 2.7). Tried: a majority in a 33-cell box,
+  1024² 12 9.5 15 14 17 26 23 29 35, none capped (without the vote 12 23
+  23 25 39 33 31 42 49, capped from the fifth); filmrate (512²) 3.08 →
+  6.53, 2.12 times (without, on the same box, 3.60 → 8.38, 2.33). Tried: a majority in a 33-cell box,
   15 → 45 capped (the patches grew to the box's size); 85% there, 15 → 30.
   Why a box and not the body itself: a body's own extent (its connected
   oil) takes a labelling of every body each step, as many passes as a
@@ -597,10 +600,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
-  // 1 whole, 1.25 no edge near), past VOTE_S_LEAST; a thread's own cell slowed, a film as capPull leaves it, and
+  // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
   // with no vote the cell's own read. A cell of a whole edge is read as the body's (curvMid, no 2/w − 2/h).
   let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
-  let slowed = tw.x != 0.0 || select(select(!wide, false, vote < 1.1), true, vote > 1.4);
+  let slowed = select(select(!wide, false, vote < 1.1), true, vote > 1.4);
   let whole = !film && !slowed;
   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
