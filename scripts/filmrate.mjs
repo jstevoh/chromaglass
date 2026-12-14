@@ -172,7 +172,7 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   and so the line the control proves the check can see. Fails loudly if the
   line moved.
 */
-const FILM_LINE = 'k *= select(1.0, ${FILM_SHARE}, film && !slowed);';
+const FILM_LINE = 'k *= select(1.0, ${FILM_SHARE}, film && tw.x == 0.0 && !(A.a.y < 0.0 && tw.y < 0.5));';
 let controlTook = false;
 const asThread = {
   name: 'films-pull-whole',
