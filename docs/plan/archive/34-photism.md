@@ -87,6 +87,6 @@ can carry its name under it (`LookChip`'s `labelled`, 12 px, two lines at most, 
 the button already names it). The Cues set and Your saved looks are a grid of equal cells at least
 68 px wide sharing out the panel's width, so the rows sit centred (four to a row in the deck's
 304 px panel, three in a narrower column), each a 56 px chip (twice the 40 px chip's area) with
-its name; the phone's Looks sheet the same at 60 px, four to a row on a 390 px phone, a saved
+its name; the phone's Looks sheet the same at 64 px, three to a row on a 390 px phone, a saved
 look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `switches`, `layout`,
 `readable`, `phone`, `looksgrid -- --owed=preview` (stills line).

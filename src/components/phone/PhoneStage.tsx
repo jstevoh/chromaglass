@@ -984,10 +984,9 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               <SectionLabel>{g}</SectionLabel>
               {/*
                 Round chips, a picture of each look (PLAN 34b-6, the phone's
-                half of the desk's chips): a long press tells its name, as a
-                phone's home screen does, and a tap sends it. 56 px, past the
-                44 px a finger needs, five to a row on a 390 px phone where the
-                rows of name and description were one look to 56 px.
+                half of the desk's chips): a tap sends it, a long press tells
+                its name as a phone's home screen does, and the name is
+                printed under it since 34b-6c.
               */}
               {/*
                 Not a radiogroup yet (QA-33b-5b): the chosen look is told only by
@@ -1001,10 +1000,13 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                 Named (PLAN 34b-6c, the owner 2026-12-14, the desk's Cues
                 with it): the name printed under each chip, which a long press
                 had to be asked for, in a grid of equal cells centred on the
-                sheet, four to a row on a 390 px phone. A saved look's Save and
-                Delete sit under its name, two 44 px targets side by side.
+                sheet, cells at least 88 px so a saved look's Save and Delete,
+                two 44 px targets side by side under its name, never reach the
+                next look's (at 80 px cells, four to a row, they overlapped on
+                a 375 px phone): three to a row on a 390 or 375 px phone, the
+                chips 64 px.
               */}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] justify-items-center gap-x-1 gap-y-3 px-1 py-1">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] justify-items-center gap-x-1 gap-y-3 px-1 py-1">
                 {p.looks.filter(l => l.group === g).map(l => {
                   const on = l.id === p.activeLookId;
                   const own = p.userLookIds?.has(l.id);
@@ -1016,7 +1018,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                       lookId={l.id}
                       name={l.name}
                       swatch={l.swatch}
-                      size={60}
+                      size={64}
                       labelled
                       state={on ? 'live' : 'idle'}
                       pressed={on}

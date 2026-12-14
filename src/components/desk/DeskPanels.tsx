@@ -329,7 +329,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                 {c.song && <span className="pointer-events-none absolute -bottom-1 -left-1 rounded-full bg-elevated px-1 text-[11px] leading-4 text-muted" title={`Goes up on its own when ${c.song} plays`} data-testid={`cue-song-${c.id}`}>♪</span>}
                 {/* 24 px, not the 16 it shipped at (34b-6): the smallest target `npm run qa`
                     lets a desk draw ("nothing is smaller than 24px"), and a corner button on a
-                    40 px chip is the one place a hand is likeliest to miss. */}
+                    56 px chip is the one place a hand is likeliest to miss. */}
                 <button
                   type="button"
                   onClick={e => { e.stopPropagation(); p.onItemAction(c.id, 'remove'); }}
