@@ -641,3 +641,36 @@ What keeps it there is 19ap-1.
   1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
   passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
   stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).
+- **19ak-57. Main's lab parts cut at 25 minutes again** (plan run 12-13 10:17 PM, main 5376616).
+  ~~**a** the parts~~ **shipped**: 7 to 10 of the 28 `lab` parts were cancelled at the job's bound
+  on every finished main deploy from 12-09 to 12-14 (not 7f15533..a42afb7: 7f15533's own run
+  lost seven). Not one commit and not the runners: per-check times read from six deploys' logs
+  (48232703693 … 49196436164) show checks added to parts with no room after 19ak-40's
+  rebalance (smear in lab8, never finished; bubbleround, bubblenotch, bubblespoke and
+  bubbleoptics in lab13, 38 minutes of checks, tiers and the rest never reached; soapheap and
+  mixpace beside glow in lab14; gardenpump beside foamoptics; backfoam beside the lean
+  display's half; the logo reveal at its 10-minute timeout in lab6) and two checks grown to the
+  bound alone (garden 22.9 on 12-09, cut from 12-11; satellites 21.6 to 24.8). Runners still
+  draw tiers about 1.8 apart (garden's first five gardens 10.3 and 18.6 minutes). Now: garden
+  in three entries (`--part=grow` and `--part=pour` in lab20, `--part=fail` lab36), satellites
+  in two (`--part=population` lab25, `--part=rest` lab32; the population and its pushless
+  control are 18 of its 21 cloud minutes), 28 → 36 lab parts packed to 18 minutes on the
+  slowest of the six runs, and a guard so it does not come back: every lab check carries its
+  `minutes` in checks.json and `npm run checks` fails a part of two or more whose minutes add
+  past 18 (`PART_ROOM`), on the PR that fills it. The bound stays 25. The Mac's `renders`,
+  last in `open` and cut there on every deploy since 12-13, moved to `fifth`.
+  **a-2 open:** the minutes of smear (12), backfoam (15), garden's parts and satellites'
+  are estimates until main runs them (they never finished there); read them off the first
+  deploy after this ships and set them. **a-3 open:** alone near the bound, satellites'
+  population (about 21.5 on the slow runner), oilpace 22.4, airedge 21 and glow 20.8; a cheaper
+  run of each is a bar change, the owner's. faraday's `break` is still 19ak-40b.
+  **b open, one-run lines to read on the next finished run:** `garden` 4 "the walls hold" is
+  not new: 0.229 on 12-09, 0.257 on 12-10 and 12-11, 0.251 since 12-12 (19ak-40g, 19ak-38d-2e: the bar or reference is the owner's),
+  hidden behind the cut until now; the macOS tools shard's `moving` "with the music through most
+  of it — sound in 0 of 1 seconds" (5376616 only, window 77b3b08..5376616); fifth's "mix gap
+  seen" buffer without COPY_DST (WebGPU error in 5376616's fifth log), 19ak-53's family (a
+  buffer cleared that was made without COPY_DST) on a buffer 19ak-53 did not touch.
+  **c open, the Mac's `open`:** neonmix ("Cyberpunk Neon's neons stay apart", joined 12-12)
+  takes 10.5 minutes on the owner's Mac and is red, which took open from 15.6 minutes
+  (12-09) past its 25; with renders moved, open runs about 23.6, past the Mac's 18-minute room.
+  A sixth Mac shard or a cheaper neonmix; the Mac lanes are the owner's (mac-lanes.json).
