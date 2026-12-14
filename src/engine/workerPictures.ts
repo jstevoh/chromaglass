@@ -1,0 +1,145 @@
+/**
+ * The pictures an engine in a worker is sent (PLAN 50d-5e-2): the worker's
+ * half. The page's half is `components/plateWorkerPictures.ts`.
+ *
+ * On the page the engine reads its pictures from the page's own objects: the
+ * film and the poured video are `<video>` elements it reads a frame of every
+ * frame, a poured picture is the `ImageData` the desk made, the mark is the
+ * logo's `<img>`. A worker has no `<video>` and no `<img>`, and an element
+ * cannot cross to it. So the videos play on the page, as they did, and the
+ * page sends each new frame it shows as an `ImageBitmap`, transferred, which
+ * is a handle to the decoded frame and not a copy of its pixels (`messages.ts`
+ * says why pictures go by reference: a film's frame is a megabyte at the
+ * grid's size, four as JSON, sixty times a second). The still and the mark
+ * go the same way, once. What arrives is put where the engine's frame reads
+ * its picture, so the frame itself is the page's with one more branch each
+ * (`frame/draw.ts`, `frame/room.ts`, `gpu/plateUniforms.ts`):
+ *
+ *   - the film's frame (`picture` with `use: 'film'`) into `filmRef`'s
+ *     `frame`, copied up once into each plate by the draw. Whether a film is on,
+ *     and which kind, comes on the host's lane (`film`, `workerLane.ts`): the
+ *     message set has no word for it, the page's film is a `<video>` the
+ *     engine reads and its kind a field of the engine's own box;
+ *   - the poured video's frame (the lane's `pour`) into `pourFrameRef`, poured
+ *     every frame until the next arrives or the page takes it back (null) when
+ *     its video pauses, as the page's pour reads its video only while it
+ *     plays. The set's `PictureMsg` names a film, a still and a mark, not the
+ *     pour's frames: a stand-in on the lane until it does (50d-5e-2b);
+ *   - a still (`use: 'image'`) drawn into a scratch canvas and read back as
+ *     the `ImageData` the handle's `injectImage` takes (the CPU's pour of a
+ *     picture, `lib/videoFlow.ts` `pourPictureCpu`). A 2D canvas keeps colour
+ *     premultiplied, so where the still is not opaque its colour comes back
+ *     within a level of colour × alpha, which is what the pour lays by;
+ *   - the mark (`use: 'mark'`) handed to the handle's `loadMark` as its
+ *     source, with the size the page gave for it.
+ *
+ * A film's or a pour's bitmap is closed when the next one takes its place:
+ * each holds a decoded frame, thirty a second, and the collector would let
+ * dozens of them stand. The film's copy is made at once by `setSource`
+ * (`copyExternalImageToTexture` reads its source when it is called), so a
+ * frame closed after its upload is never read again. The mark is not closed:
+ * it is the source the post chain's finish lays over the frame and may read
+ * again when it is built.
+ */
+import type { PictureMsg } from './messages';
+import type { EngineState } from './state';
+import type { FilmKind } from './workerLane';
+
+/** What the worker keeps of the pictures it was sent, for the checks (`__cgVideo` in the worker's global). */
+export interface WorkerPicturesSeen {
+  /** Frames of each kind that arrived. */
+  got: { image: number; mark: number; film: number; pour: number };
+  /** The last still as the engine was handed it: its size, and its bytes when it is small (a check's, 64×64 or less). */
+  image: { width: number; height: number; bytes: number[] | null } | null;
+  /** The mark as the engine holds it: the aspect it was given and its bitmap's size. */
+  mark: { aspect: number; width: number; height: number } | null;
+  /** The last film frame's size. */
+  filmSize: [number, number] | null;
+  /** Film frames the draw had copied up by the time the next one came (`frame/draw.ts` clears `fresh`). */
+  filmCopied: number;
+}
+
+interface PictureActs {
+  injectImage: (imageData: ImageData) => void;
+  loadMark: (source: CanvasImageSource, width: number, height: number) => void;
+}
+
+/** The worker's side of the pictures (see the header). */
+export function makeWorkerPictures(state: Pick<EngineState, 'filmRef' | 'pourFrameRef' | 'markRef' | 'videoPourReadsRef'>, acts: PictureActs) {
+  const { filmRef, pourFrameRef, markRef } = state;
+  const seen: WorkerPicturesSeen = { got: { image: 0, mark: 0, film: 0, pour: 0 }, image: null, mark: null, filmSize: null, filmCopied: 0 };
+  let scratch: OffscreenCanvasRenderingContext2D | null = null;
+
+  /** A still's pixels as the handle's `injectImage` takes them: drawn and read back at its own size. */
+  const pixelsOf = (b: ImageBitmap): ImageData | null => {
+    if (!scratch || scratch.canvas.width !== b.width || scratch.canvas.height !== b.height) {
+      scratch = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true });
+    }
+    if (!scratch) return null;
+    scratch.clearRect(0, 0, b.width, b.height);
+    scratch.drawImage(b, 0, 0);
+    return scratch.getImageData(0, 0, b.width, b.height);
+  };
+
+  const filmFrame = (b: ImageBitmap) => {
+    const f = filmRef.current;
+    if (f.kind === 'none') { b.close(); return; }   // the film went off while its last frame was on its way
+    if (f.frame) {
+      if (!f.frame.fresh) seen.filmCopied++;
+      f.frame.picture.close();
+    }
+    f.frame = { picture: b, fresh: true, source: '' };
+    seen.filmSize = [b.width, b.height];
+  };
+
+  return {
+    seen,
+    /** A `picture` message. Only bitmaps reach a web worker; a surface or pixels are the Mac helper's (13-native-6b-3). */
+    picture(m: PictureMsg) {
+      const p = m.picture;
+      if (p.kind !== 'bitmap') return;
+      const b = p.bitmap as ImageBitmap;
+      seen.got[m.use]++;
+      if (m.use === 'film') { filmFrame(b); return; }
+      if (m.use === 'mark') {
+        acts.loadMark(b, p.width, p.height);
+        seen.mark = { aspect: markRef.current?.aspect ?? 0, width: b.width, height: b.height };
+        return;
+      }
+      const data = pixelsOf(b);
+      b.close();
+      if (!data) return;
+      seen.image = { width: data.width, height: data.height, bytes: data.width * data.height <= 4096 ? Array.from(data.data) : null };
+      acts.injectImage(data);
+    },
+    /** The film on or off, and which kind (the lane's `film`): off drops the frame it held. */
+    film(kind: FilmKind) {
+      const f = filmRef.current;
+      f.kind = kind;
+      if (kind === 'none' && f.frame) { f.frame.picture.close(); f.frame = null; }
+    },
+    /** The poured video's next frame, or null: its video paused or stopped. */
+    pour(frame: { bitmap: ImageBitmap; source: string } | null) {
+      pourFrameRef.current?.picture.close();
+      pourFrameRef.current = frame && { picture: frame.bitmap, fresh: true, source: frame.source };
+      if (frame) seen.got.pour++;
+    },
+    /** The mark taken off (`clearMark`). */
+    clearMark() { seen.mark = null; },
+    /** The worker closing: every frame it holds let go. */
+    close() {
+      filmRef.current.frame?.picture.close();
+      filmRef.current.frame = null;
+      pourFrameRef.current?.picture.close();
+      pourFrameRef.current = null;
+    },
+    /** What the page's `__cgVideo` says of its plate, said of this one (`lib/checkHooks.ts`). */
+    report() {
+      const f = filmRef.current;
+      return {
+        pour: pourFrameRef.current?.source ?? null, film: null, filmKind: f.kind,
+        pourReads: state.videoPourReadsRef.current, ...seen,
+      };
+    },
+  };
+}
