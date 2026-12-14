@@ -289,8 +289,20 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           learned controller still touches the item through its midiKey. A
           song is a note on the chip's foot, a sequence a dashed ring, a look
           that is gone a faded chip.
+
+          Bigger, centred and named (PLAN 34b-6c, the owner 2026-12-14, from a
+          screenshot of 48 nameless 40 px chips four to a row with a fifth of
+          the panel empty on the right). A grid of equal cells, each at least
+          68 px, as many as the panel's width holds (four in the deck's 304 px
+          Cues panel, three in a narrower column, more undocked wide), the
+          cells sharing out the width so the rows sit centred with no ragged right edge. In each
+          cell a 56 px chip (twice the 40 px chip's area) and the look's name
+          under it, two lines at most. A 48-look set is 12 to 16 rows, longer
+          than the 9 or 10 of bare chips and still well under the 44 rows of
+          48 px the names had before 34b-6: the scroller holds it, and a name
+          read at a glance is worth the scroll.
         */}
-        <div className="flex flex-wrap gap-2 px-1 pb-1 pt-1.5" data-testid="cue-chips">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] justify-items-center gap-x-1 gap-y-2.5 px-1 pb-1 pt-2" data-testid="cue-chips">
           {p.cues.map((c, i) => {
             const state = c.id === p.liveId ? 'live' : c.id === p.nextId ? 'next' : 'idle';
             const fade = c.fade === 0 ? 'cut' : `${c.fade}s fade`;
@@ -301,7 +313,8 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                 lookId={c.lookId}
                 name={c.name}
                 swatch={c.swatch}
-                size={40}
+                size={56}
+                labelled
                 state={state}
                 title={`${tip}. Click cues, double-click sends now, right-click for its song, controls and order.`}
                 dim={c.missing}
@@ -345,7 +358,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           );
         })()}
         {p.cues.length > 0 ? (
-          <p className="px-2 pt-1 text-[12px] text-faint">Hover a look for its name; right-click or long-press it for its song, controls and order; × takes it off.</p>
+          <p className="px-2 pt-1 text-[12px] text-faint">Right-click or long-press a look for its song, controls and order; × takes it off.</p>
         ) : (
           <div className="px-3 py-8 text-center text-[13px] text-muted" data-testid="set-empty">
             <p>This set is empty.</p>
@@ -372,7 +385,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             <span className="font-mono text-[12px] text-faint">{p.savedLooks.length} {savedOpen ? '▾' : '▸'}</span>
           </button>
           {savedOpen && (
-            <div className="flex max-h-[22vh] flex-wrap gap-2 overflow-y-auto px-1 pb-1 pt-1.5 scrollbar-hide" data-testid="perform-saved-list">
+            <div className="grid max-h-[22vh] grid-cols-[repeat(auto-fill,minmax(68px,1fr))] justify-items-center gap-x-1 gap-y-2.5 overflow-y-auto px-1 pb-1 pt-2 scrollbar-hide" data-testid="perform-saved-list">
               {p.savedLooks.map(l => {
                 const state = l.id === p.liveLookId ? 'live' : l.id === p.cuedLook?.id ? 'next' : 'idle';
                 return (
@@ -381,7 +394,8 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                     lookId={l.id}
                     name={l.name}
                     swatch={l.swatch}
-                    size={40}
+                    size={56}
+                    labelled
                     state={state}
                     title={`${l.name}${l.description ? ` (${l.description})` : ''}${state === 'live' ? ' (live)' : state === 'next' ? ' (next)' : ''}. Click cues it, Go sends it; double-click sends it now.`}
                     onClick={() => p.onCueSaved(l.id)}
@@ -708,15 +722,29 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
 
 const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
   /*
-    Six to a row, the name in the button's title, when the window is short
-    (`short-desk`, under 900 px tall): the Rides under the Bottles need 192 px
-    for their eight faders, and three to a row the seventeen bottles took 199
-    (PLAN 35c-6a: `npm run deskreach`'s rides1280 at 1280×800, `npm run layout`
-    at 1512×860). The colour is what a hand reaches for in a show; the names
-    come back at 900 px and up.
+    Four to a row, each named, at every window height (PLAN 35c-6c). When
+    the window is short (`short-desk`, under 900 px tall) the Rides under the
+    Bottles need 192 px for their eight faders, and three to a row the
+    seventeen bottles took 199 (PLAN 35c-6a: `npm run deskreach`'s rides1280
+    at 1280×800, `npm run layout` at 1512×860), so 35c-6a went six to a row
+    there and dropped the names to the buttons' titles. The owner,
+    2026-12-14: the Mac app's liquids had no names when the browser's did.
+    The Mac app's window opens 1440×900 with its title bar inside the 900
+    (desktop/main.js), so its page is 872 px tall, a short desk, while a
+    browser full screen on the same laptop is not: the same desk lost its
+    names in one and kept them in the other. A bottle's colour does not say
+    which liquid it is (Water, Alcohol, Soap, Milk and seven more are all
+    white), so the name stays. On
+    a short window the four columns become rows that wrap, each bottle as wide
+    as its name and the row's slack shared out, the name on one line in a
+    20 px row, not two lines in a 26: in four fixed columns a name had 37 px
+    and nine of the eighteen were cut ("Glycerine" needs 55), where wrapped
+    by their own widths all eighteen are whole in five rows (108 px), and the
+    last ride still ends above the fold at 1280×800 (`npm run deskreach`'s
+    rides1280; four columns of one-line 22 px rows put it 8 px under).
   */
   return (
-    <div className="grid grid-cols-4 gap-0.5 short-desk:grid-cols-6" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
+    <div className="grid grid-cols-4 gap-0.5 short-desk:flex short-desk:flex-wrap" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
           role="radio"
@@ -725,7 +753,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:justify-center ${
+          className={`flex min-h-[26px] min-w-0 items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[20px] short-desk:flex-auto short-desk:gap-0.5 short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
             p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
@@ -739,7 +767,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           {p.bottleId === l.id
             ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} testId="bottle-in-hand" />
             : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} />}
-          <span className="min-w-0 flex-1 text-[12px] font-medium leading-[1.15] line-clamp-2 short-desk:hidden">{l.name}</span>
+          <span className="min-w-0 flex-1 text-[12px] font-medium leading-[1.15] line-clamp-2 short-desk:line-clamp-none short-desk:whitespace-nowrap">{l.name}</span>
         </button>
       ))}
     </div>

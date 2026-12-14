@@ -81,3 +81,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   to the drums: Vorticity Confinement on Stardust Collapse's kick and Fractal Dream's snare, Oil
   Tension on Macro Bead's tonal mids. `npm run neonmix` holds all
   five at 80%, with Acid Trip's old recipe as a second control; floodprobe prints the hue spread.
+~~**34b-6c**~~ **Shipped** 2026-12-14 (the owner, from a screenshot of the Cues panel: "make the
+presets selections bigger and centered. I do like the text - lets bring that back"): a look chip
+can carry its name under it (`LookChip`'s `labelled`, 12 px, two lines at most, aria-hidden since
+the button already names it). The Cues set and Your saved looks are a grid of equal cells at least
+68 px wide sharing out the panel's width, so the rows sit centred (four to a row in the deck's
+304 px panel, three in a narrower column), each a 56 px chip (twice the 40 px chip's area) with
+its name; the phone's Looks sheet the same at 60 px, four to a row on a 390 px phone, a saved
+look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `switches`, `layout`,
+`readable`, `phone`, `looksgrid -- --owed=preview` (stills line).
