@@ -565,6 +565,8 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, dropClockRef, dropLaidRef,
     primaryTouchRef, extraHandsRef, pinchRef, aimDragRef, aimProbeRef,
     drawnRectRef, plateAtRef, wallPointRef, spinHandOf,
+    // A chord's lent tool, through the inbox as the page's desk sends one (PLAN 50d-5b-4).
+    desk: (patch) => { inbox.take({ type: 'desk', at: performance.now(), patch }); },
   });
 
   /**

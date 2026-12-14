@@ -46,7 +46,7 @@ import { showNow, clockIsFixed } from '../lib/showClock';
 import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
 import { type DropLaid, LAYING_TOOLS } from '../sim/tools';
 import { makeHands, MOUSE_HAND, GRAB_HAND, ALL_HANDS } from './hands';
-import type { HandSample } from './messages';
+import type { HandSample, DeskState } from './messages';
 
 /*
   A five-finger grab's tip of the flat dish, as fractions of the plate's shorter
@@ -114,6 +114,14 @@ export interface PointerRefs {
   plateAtRef: Box<((clientX: number, clientY: number) => { x: number; y: number }) | null>;
   wallPointRef: Box<((u: number, v: number, layer: number, turned: boolean, reach?: boolean) => { x: number; y: number }) | null>;
   spinHandOf: (layer: number) => SpinHand;
+  /*
+    Sent: the engine's inbox's door for a desk change (`inbox.ts` `take`).
+    A chord's lent tool (Spin under a held key) goes in by it as a `desk`
+    patch, the same message a worker's page sends for it (PLAN 50d-5b-4),
+    rather than the pointer writing `activeToolRef` past the inbox: one way
+    in for the tool, whichever side of a port the pointer is on.
+  */
+  desk: (patch: Pick<DeskState, 'activeTool'>) => void;
 }
 
 /**
@@ -192,10 +200,10 @@ function viewOf(canvas: HTMLCanvasElement, r: PointerRefs): PointerView {
  */
 export function attachPointer(canvas: HTMLCanvasElement, refs: PointerRefs): { detach: () => void } {
   const hands = makeHands(refs);
-  const { fluidsRef, activeToolRef, externalTiltRef } = refs;
+  const { fluidsRef, externalTiltRef } = refs;
   const page = attachPagePointer(canvas, viewOf(canvas, refs), {
     hand: hands.take,
-    lend: (tool) => { activeToolRef.current = tool; },
+    lend: (tool) => refs.desk({ activeTool: tool as DeskState['activeTool'] }),
     cover: (layer, v) => {
       if (layer === null) { for (const f of fluidsRef.current) if (f) f.coverHand = 0; return; }
       const f = fluidsRef.current[layer];

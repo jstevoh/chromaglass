@@ -40,9 +40,11 @@
  *   host's (`EngineHost.hear`, 50d-5d-3): the page asks the ear directly; a
  *   host with no ear of its own (the worker, 50d-5e) leaves it out and the
  *   frame reads the last `ear` that arrived (`heard`, below).
- * - The pointer's lent tool (Spin under a held key, `pointer.ts`) still
- *   writes `activeToolRef` itself; it moves behind the host with the pointer
- *   (50d-5c).
+ * - The pointer's lent tool (Spin under a held key, `pointer.ts`) is not
+ *   out: since PLAN 50d-5b-4 it comes in by `take` as a `desk` patch, on the
+ *   page (the pointer's `desk` door, `mount.ts`) as in a worker (the page's
+ *   half posts the same patch, `components/plateWorker.ts`), where it used to
+ *   write `activeToolRef` past the inbox.
  *
  * The trigger counters. Seed, Clear and Drain were counters the frame
  * compared with the last it acted on; on the wire they are presses (`seed`,

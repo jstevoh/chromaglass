@@ -84,6 +84,8 @@ interface WorkerProps {
   scene: () => SceneReading | null | undefined;
   film: () => SceneReading | null | undefined;
   tempo: () => TempoSource | null | undefined;
+  /** The ear's port lending (PLAN 50d-5e-6), asked once the worker is made. */
+  earPorts: () => ((make: () => MessagePort | null) => () => void) | undefined;
 }
 
 /** Where the worker's voice goes on the page. */
@@ -336,6 +338,19 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
     pictures.opened();
+    /*
+      The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
+      each reading to this page and, from here on, to the worker as well, on
+      a channel this makes: the engine's end goes across on the lane, the
+      worklet's end is lent to the worklet (asked again whenever the ear
+      restarts). So a hit reaches the plate from the audio thread, not through
+      this page's queue and its ear published ten times a second.
+    */
+    const unEar = props.earPorts()?.(() => {
+      const ch = new MessageChannel();
+      post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
+      return ch.port1;
+    });
 
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
@@ -415,6 +430,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
 
     const stop = () => {
       live = null;
+      unEar?.();
       flush();
       mine.detach();
       if (pointer === mine) pointer = null;
