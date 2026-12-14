@@ -629,6 +629,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   two cameras now 3.83 levels apart without bloom). A real camera's encode has a linear toe and
   a black point; the build owes that end, and a `sensornoise` line that a black slide stays
   within a level or two of black.
+  *Parked 2026-12-14 (weekly PR salvage, 19ak-60):* #1578 is closed and its build kept on
+  branch `antigravity/feed-52-10-sensornoise` (head 3a44a41): the Poisson count (PTRS sampler)
+  and the read noise in `src/gpu/wgsl/camera.ts` (+108 lines), and `sensornoise` taken out of
+  `--owed=shot` in `scripts/checks.json`. Its last push only merged main; the `CHANGES` above
+  were not answered, and it conflicts with main. Left to land it: start from that branch on
+  today's main, give the camera's encode a linear toe and a black point (the read noise kept
+  signed about black until the toe, as a sensor's black level is), add the black-slide line to
+  `sensornoise`, and hold `thinlens` under 3 of 255 between its dots and `hdr` 14/14.
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
