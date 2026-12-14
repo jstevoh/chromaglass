@@ -36,7 +36,7 @@
  */
 import type { StepRefs } from './stepRefs';
 import { PALETTE_RGB, harmonyColor } from '../../constants';
-import { AREA_HEAT_RATE, reagentArea } from '../../lib/areaCords';
+import { AREA_HEAT_RATE, musicDyeIn, reagentArea } from '../../lib/areaCords';
 import { discHeat, type Disc } from '../../lib/areaDisc';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { REST_X, REST_Y } from '../../lib/handTilt';
@@ -69,8 +69,8 @@ export function makeStepRest(refs: StepRefs) {
   const at: At = { x: 0, y: 0 };
   const disc: Disc = { cx: 0, cy: 0, R: 0, size: GRID_SIZE, k: 0 };
   let sink: AreaSink | null = null, sinkOf: FluidSimulation | null = null;
-  /** The feed's place and colour, kept from its first drop for the two after it. */
-  const feed = { x: 0, y: 0, r: 0, g: 0, b: 0, liquid: undefined as string | undefined };
+  /** The feed's place, its area (or its colour where it has none), kept from its first drop for the two after it. */
+  const feed = { x: 0, y: 0, area: null as PlateArea | null, rgb: { r: 1, g: 1, b: 1 } };
   /** The heat gun's place, kept while it is held. */
   const gun: At = { x: 0, y: 0 };
   let waxAt = -1e9;
@@ -149,20 +149,27 @@ export function makeStepRest(refs: StepRefs) {
     if (n.begun) autoEventsRef.current.rested++;
     if (n.begun === 'feed') {
       {
-        const area = feedPlace(areasOf(0), at);
-        const c = area ? areaColor(0, area) : harmonyColor(harmonyOf(0), DICE.rest);
-        feed.x = at.x; feed.y = at.y; feed.r = c.r; feed.g = c.g; feed.b = c.b;
-        feed.liquid = area ? area.liquid : undefined;
+        feed.area = feedPlace(areasOf(0), at);
+        feed.x = at.x; feed.y = at.y;
+        if (!feed.area) feed.rgb = harmonyColor(harmonyOf(0), DICE.rest);
         // Into a full dish the tissue first, so the fresh colour has room and is seen as itself.
         if (fill >= BLOT_FROM) af.thinPatch(feed.x, feed.y, BLOT_R * GRID_SIZE, BLOT_KEEP);
       }
     }
     if (n.drop && !wax) {
-      const liq = feed.liquid ? LIQUIDS_BY_ID.get(feed.liquid) : undefined;
+      /*
+        The area's dye and bottle, and its share of colour as every pour of
+        an area's colour carries it (`musicDyeIn`: none in a reagent's place;
+        the feed only picks dye places, so 1, but said where it lays). On a
+        look with no dye places, the colour drawn at the feed's start.
+      */
+      const area = feed.area;
+      const c = area ? areaColor(0, area) : feed.rgb;
+      const liq = area ? LIQUIDS_BY_ID.get(area.liquid) : undefined;
       // Each drop a little off the last, as a hand's dropper wanders.
       const x = Math.round(feed.x + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
       const y = Math.round(feed.y + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
-      dropBottle(af, x, y, KEEP_FULL_DROP * FEED_DROP_SHARE * bottleDye(liq), feed.r, feed.g, feed.b, 1,
+      dropBottle(af, x, y, KEEP_FULL_DROP * FEED_DROP_SHARE * bottleDye(liq), c.r, c.g, c.b, musicDyeIn(area),
         liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), FEED_DROP_SHARE);
     }
     if (n.begun === 'reagent') {
