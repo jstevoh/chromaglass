@@ -492,6 +492,7 @@
     "bubblenotch": "node scripts/bubblenotch.mjs",
     "bubblespoke": "node scripts/bubblespoke.mjs",
     "beadround": "node scripts/beadround.mjs",
+    "cellround": "node scripts/cellround.mjs",
     "soap": "PW_WEBGPU=1 node scripts/soap.mjs",
     "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",

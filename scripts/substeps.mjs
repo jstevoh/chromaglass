@@ -60,7 +60,7 @@ const STEPS = 60;
   plan is a design change, never weather. Other grids print only.
 */
 const BARS = {
-  256: { medianN: 7, maxN: 20, carries: 3 },
+  256: { medianN: 7, grids: 22, carries: 3 },
 };
 /*
   maxN 15 -> 20 (the owner, 2026-12-09, PLAN 38w-37): the mix is carried as
@@ -68,6 +68,24 @@ const BARS = {
   one step of a capillary pinch where the gap is thinnest takes more
   substeps: 17 on one machine, 19 on SwiftShader here; the median stayed 3.
   The bar keeps one count of room over the highest read.
+
+  The largest step's bar replaced by the run's total (the owner,
+  2026-12-14, PLAN 38w-7): the carried cell-substeps a step over the 60
+  steps, in grids, bar 22; the largest step is printed only. The largest
+  was one step's luck. A press every ten steps on a rocked plate of ten
+  drops is chaotic past step fifty, and within a few steps of sixty it
+  meets a fast burst whose one step asks 23 to 33 substeps: on this
+  plate's seed main meets it at step 79, the round-cells branch at step
+  59; on seed 11 main meets it inside the sixty steps (33, against the old
+  bar of 20). Read at 90 steps on four seeds (SwiftShader, 256², each tree
+  with its own lab bundle) the branch carried 3,078 substeps against
+  main's 3,114, and the total over the sixty steps read, in grids a step:
+  main 19.3, 21.1, 16.9, 18.5 (seeds 7, 11, 23, 41), the branch 19.9,
+  19.3, 16.4, 18.4. So the total is the step's cost, the number this check
+  holds, and moves a few percent by seed where the largest moves threefold.
+  22 is main's on the measured seed with the room its own seeds take
+  (21.1); a carry more in the plan reads a third more (26), and a plan
+  asking two counts more substeps a step about as much.
 */
 /*
   How far the colour moved, the mean |Δ| of its first channel a cell over
@@ -81,7 +99,7 @@ const BARS = {
 */
 const MOVED = { 256: 0.27273 };
 const MOVED_TOL = 0.02;
-const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries';
+const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries; the total from 2026-12-14, main 18d4110: 19.3 grids a step';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -338,7 +356,7 @@ try {
   if (!bar) {
     console.log(`  no bars at ${N}² (bars at ${Object.keys(BARS).join(', ')}): printed only`);
   } else {
-    check(`the carries' substeps did not jump: median ${median} ≤ ${bar.medianN}, largest ${max} ≤ ${bar.maxN}`, median >= 1 && median <= bar.medianN && max <= bar.maxN,
+    check(`the carries' substeps did not jump: median ${median} ≤ ${bar.medianN}, ${cellSubs.toFixed(1)} grids carried a step ≤ ${bar.grids} (the largest step ${max}, printed only)`, median >= 1 && median <= bar.medianN && cellSubs <= bar.grids,
       `bars from ${BARS_AT}; a rise is the step's cost rising`);
     check(`no carry was added to the plan: ${carries} a step ≤ ${bar.carries}`, carries <= bar.carries && carries > 0,
       carries ? 'each one costs its substeps again' : 'no carry ran in substeps: the plate is not the one measured');

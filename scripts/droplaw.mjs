@@ -57,8 +57,9 @@
  *      zero and the shear largest), three drops on that line. R 12 and
  *      R 16, under the confined critical size, hold a steady shape (the
  *      last reads within 15% of each other), the bigger the more
- *      stretched, between 0.7 and 1.35 times ε = γ̇R³/(6Mσ) (they read 1.28
- *      and 1.19 since 47z-2d's step; 1.49 and 1.32 before). R 32, past it (the law's ε
+ *      stretched, between 0.7 and 1.40 times ε = γ̇R³/(6Mσ) (they read 1.36
+ *      and 1.25 since 38w-7's round gradient; 1.28 and 1.19 after 47z-2d's
+ *      step; 1.49 and 1.32 before). R 32, past it (the law's ε
  *      0.85, where the linear answer has no steady shape), keeps stretching:
  *      its length over its breadth up a fifth or more over the run's second
  *      half, past two. The same run with the old cap must fail 3a: there
@@ -459,7 +460,7 @@ for (const d of SHEARED) {
 }
 /*
   Held: the last three reads within 15% of their mean, the bigger drop the
-  more stretched, and between 0.7 and 1.35 times the law's ε. With the push
+  more stretched, and between 0.7 and 1.40 times the law's ε. With the push
   topped up (before 47z-2b) R 12 read 2.08 and R 16 1.78; added, a body
   force, R 12 reads 1.49 and R 16 1.32 (512², software WebGPU, γ̇ 3.5;
   1.6 and 1.4 at γ̇ 2.5). Of
@@ -475,7 +476,20 @@ for (const d of SHEARED) {
   2.08. Since 47z-2d the pull is on a semi-implicit step that leaves the
   steady pull the law's (capFace.ts), with κ read at the edge's middle:
   R 12 holds at 1.28 and R 16 at 1.19, steady, so the bar is 1.35, the
-  push's own 7% and the shear's 4% at the drop most of what is left. The old cap's control asks it too:
+  push's own 7% and the shear's 4% at the drop most of what is left.
+
+  1.35 -> 1.40 (the owner, 2026-12-14, PLAN 38w-7): the capillary step's
+  gradient was read along each axis alone, and that read a stretch on the
+  diagonal stiffer than one along an axis. Measured with this run's rest
+  ovals (512², software WebGPU) laid along an axis and then turned 45°: on
+  main R 10/20/40 rounded at 0.851/0.902/0.910 of the law along the axis and
+  0.902/0.951/0.957 on the diagonal, 5–6% stiffer; on the round gradient
+  0.875/0.922/0.931 and 0.869/0.920/0.933, the same every way. A drop in
+  simple shear lies near the diagonal, so the grid had been holding it
+  back: with it gone R 12 reads 1.36 (main 1.31) and R 16 1.25 (main 1.21).
+  Why a sheared drop holds about a third past the law when the same drops
+  at rest round at 0.87 to 0.93 of it is PLAN 38w-7b, not this bar.
+  The old cap's control asks it too:
   there every drop keeps stretching (under the added push, R 12 at 8.0
   times the law and R 16 at 3.5, each still 16% and 17% over its last three
   reads).
@@ -484,10 +498,10 @@ const heldOf = (reads, d) => {
   const e = reads.slice(-3).map((r) => r.shapes[d.i].eps), mean = e.reduce((a2, x) => a2 + x, 0) / 3;
   return { mean, spread: (Math.max(...e) - Math.min(...e)) / mean, ratio: mean / epsLaw(d.R) };
 };
-const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.7 && h.ratio < 1.35; })
+const holds = (reads) => held.length >= 2 && Number.isFinite(gamma) && held.every((d) => { const h = heldOf(reads, d); return h.spread < 0.15 && h.ratio > 0.7 && h.ratio < 1.40; })
   && held.slice().sort((p, q) => p.R - q.R).every((d, i, all) => i === 0 || heldOf(reads, d).mean > heldOf(reads, all[i - 1]).mean);
 const told = (reads) => held.map((d) => { const h = heldOf(reads, d); return `R ${d.R} ${h.mean.toFixed(3)} against ${epsLaw(d.R).toFixed(3)} (${h.ratio.toFixed(2)}), its last three within ${(100 * h.spread).toFixed(0)}%`; }).join('; ');
-check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, between 0.7 and 1.35 times ε = γ̇R³/(6Mσ)',
+check('3a. in a steady shear a drop under the confined critical size holds a steady shape, the bigger the more stretched, between 0.7 and 1.40 times ε = γ̇R³/(6Mσ)',
   holds(sh.reads), told(sh.reads));
 check('   and with the old cap it does not (so 3a sees the cap)', !holds(shCtl.reads), told(shCtl.reads));
 const mid = sh.reads[Math.round(sh.reads.length / 2)], end = sh.reads[sh.reads.length - 1];
