@@ -33,6 +33,7 @@
 import { EarWorkletReadings } from '../lib/earWorkletReadings';
 import { EAR_WORKLET_STALE_S, type EarWorkletMessage } from '../lib/earHop';
 import type { AudioData } from '../lib/audioData';
+import type { AudioReading } from '../lib/audioFeatures';
 import type { EarMsg } from './messages';
 
 /*
@@ -76,12 +77,14 @@ export function makeWorkerEar(heard: () => AudioData | null): WorkerEar {
   let room = false;
   let arrivals = 0;
   const portKicks = new KickTally(), pageKicks = new KickTally();
+  let lastH: AudioData | null = null, lastR: AudioReading | null = null, merged: AudioData | null = null;
   const live = () => !!port && !room && performance.now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
   return {
     port: (p) => {
       port?.close();
       // A fresh reader: a restarted ear is a new context, on a clock of its own.
       readings = new EarWorkletReadings(null);
+      lastR = null; merged = null;
       room = false;
       port = p;
       p.onmessage = (e: MessageEvent<EarWorkletMessage>) => {
@@ -95,11 +98,20 @@ export function makeWorkerEar(heard: () => AudioData | null): WorkerEar {
         if (k.hit && k.at !== null) portKicks.see(readings.toPage(k.at), now);
       };
     },
+    /*
+      As the page's own `hear` behaves: the same reading, the same object,
+      until something new comes (a reading on the port, or the page's next
+      bands), so a second ask in one frame (a render's end, a rebuild) takes
+      no hits away from the next, and the frame's own "a reading it had not
+      seen" (`fold.ts`) counts only new ones.
+    */
     hear: () => {
       const h = heard();
       if (!h || !live()) return h;
-      const r = readings.takeOrHold();
-      return r ? { ...h, features: r } : h;
+      const r = readings.take();
+      if (r) lastR = r;
+      if (lastR && (r || h !== lastH)) { lastH = h; merged = { ...h, features: lastR }; }
+      return merged ?? h;
     },
     page: (m) => {
       const k = m.reading?.onsets.kick;
