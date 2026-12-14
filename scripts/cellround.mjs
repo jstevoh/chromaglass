@@ -11,9 +11,10 @@
  * fourfold shape a still drop takes, the same way round on every drop, is
  * the grid printed on the liquid.
  *
- * Laid: eight drops of Classic's oil (radius 3 to 8 cells) in clean water on
+ * Laid: seven drops of oil (radius 3 to 8 cells) in clean water on
  * a 192² thin gap, each centre off the cell grid by its own fraction, with
- * the look's own liquid (Oil Tension, Oil Bodies, Film Hold, the gap), on a
+ * Classic's liquid settings (Oil Tension, Oil Bodies, Film Hold, the gap) on
+ * the lab's plate, not the whole look as the app runs it, on a
  * still plate (no rock, no stir, no hand), stepped five seconds. Each drop is
  * found as a body of the oil field over half, and its rim read along 128
  * rays from its centroid where the field (bilinear) crosses one half, to a
@@ -38,13 +39,15 @@
  *   1. the drops are round: their mean fourfold part ≤ ROUND4
  *   2. not one square: the mean signed fourfold part within ±COMMON4 (a
  *      grid's print is the same way round on every drop; a drop's own
- *      wobble is not)
+ *      wobble is not). Under ROUND4, so it asks more than line 1 does: a
+ *      mean signed part can never be larger than the mean part itself
  *   3. the mean stray from round ≤ STRAY cells
  *   4. each drop kept its size (its mean radius within SIZE_KEPT of the
  *      laid), so a plate that dissolved, merged or lost its drops cannot pass
  *   5. the control, the same lab with κ read by central differences as it
- *      was, fails lines 1 and 2: the bars part the two, so they read the
- *      grid's print, not a number either would pass
+ *      was, fails lines 1, 2 and 3: the bars part the two, so they read the
+ *      grid's print, not a number either would pass. Its per-drop signs, at
+ *      4.5 to 8 cells: -0.0020 -0.0049 -0.0065 -0.0059 -0.0051, every one
  *
  * Printed, not judged: the drops of 3 and 3.5 cells (under Classic's lay's
  * floor; Cahn–Hilliard shrinks them, PLAN 53-3d) and each drop's numbers.
@@ -57,7 +60,7 @@ const STEPS = 300;
 const RADII = [3, 3.5, 4.5, 5, 6, 7, 8];
 const JUDGED = 4;       // cells: the drops judged are those laid at least this big
 const ROUND4 = 0.0025;  // the control 0.0049, now 0.0011
-const COMMON4 = 0.0025; // the control -0.0049, now 0.0000
+const COMMON4 = 0.0012; // the control -0.0049, now 0.0000, as laid -0.0005
 const STRAY = 0.018;    // cells: the control 0.025, now 0.012, no tension 0.011
 const SIZE_KEPT = 0.1;
 
@@ -102,6 +105,7 @@ const run = (page) => page.evaluate(async ({ N, STEPS, RADII }) => {
   for (const d of laid) s.addMix(d.x, d.y, d.r / N, { oil: 1 });
   const read = async () => {
     const m = await s.readChemistry('mix');
+    if (m.n !== N) throw new Error(`cellround: the mix is ${m.n}², the plate ${N}²`);
     const c = (i, j) => (i < 0 || j < 0 || i >= N || j >= N) ? 0 : m.data[(i + j * N) * 4];
     const bil = (x, y) => {
       const i = Math.floor(x - 0.5), j = Math.floor(y - 0.5), fx = x - 0.5 - i, fy = y - 0.5 - j;
@@ -190,8 +194,8 @@ check(`not one square (mean signed fourfold part ${a.signed.toFixed(4)} within �
 check(`the stray from round is small (mean ${a.stray.toFixed(3)} cells ≤ ${STRAY})`, a.n === want && a.stray <= STRAY);
 const sizes = judged(now.end).map((d) => (d.missing ? Infinity : Math.abs(d.mean / d.laid - 1)));
 check(`each drop kept its size (worst ${(100 * Math.max(...sizes)).toFixed(1)}% off the laid radius ≤ ${100 * SIZE_KEPT}%)`, sizes.every((e) => e <= SIZE_KEPT));
-check(`the control, κ along the axes, fails lines 1 and 2 (fourfold ${b.four.toFixed(4)} > ${ROUND4}, signed ${b.signed.toFixed(4)} < -${COMMON4})`,
-  b.n === want && b.four > ROUND4 && b.signed < -COMMON4);
+check(`the control, κ along the axes, fails lines 1, 2 and 3 (fourfold ${b.four.toFixed(4)} > ${ROUND4}, signed ${b.signed.toFixed(4)} < -${COMMON4}, stray ${b.stray.toFixed(3)} > ${STRAY})`,
+  b.n === want && b.four > ROUND4 && b.signed < -COMMON4 && b.stray > STRAY);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);
