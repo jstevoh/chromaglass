@@ -666,11 +666,25 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (capFaces' S, measured 3.77 at 256², 12.7 at 384², 30.2 at 512² at sixty, 60.3 at 512² at
       thirty) and is slowed to that S past it, never below a thread's share. classicdish seed 1
       18 of 18 drops, web 2.36, ring 97.3%, 13/13; filmrate 3.77 → 7.90 (2.10; at 32 it read
-      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. **2w-d-3f-d**
-      (`V1`, physics, a shortcut said so): past S 16 (512² at sixty and up, Oil Tension raised)
-      a film's pull is still slowed for the step, not the liquid; give a film its whole pull at
-      any S (its own implicit relaxation along the edge, so the two edges two cells apart are
-      not spread into each other). Owed: **2w-d-3f-b** (`V1`,
+      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. ~~**2w-d-3f-d**~~
+      shipped (12-13): past S 16 (512² at sixty and up, Oil Tension raised) a film's pull was
+      slowed for the step, not the liquid. Now a film keeps its whole pull at every S and is
+      spread along its edge only: its kind (KIND_FILM) carries the angle of its edge, and
+      capSpread walks the edge each way (FILM_WALK, turning with it), gathering at the body's
+      width, so the film's other edge two or three cells across is never read; FILM_S_MOST is
+      gone. filmrate 4.06 → 9.50 (2.34, the window's end 2.23), none capped, control 3.84 capped;
+      substeps median 3, largest 13; filmhold 35 → 33; pinch 6/6; classicdish seed 1 at 384²
+      18 of 18 drops, ring 97.2%, web 2.64 (12/13: the web line's control asks dark6 === 0
+      exactly and reads a hair over, as on main; its bar is its own thread's, 12-13). At 512²
+      (classicdish seed 1, `CLASSICDISH_N=512`, 12-14) it holds 11 of 41 drops where main before
+      it holds 13 of 41 and the walk with main's pull share (×0.53) 12 of 41, the bare dish 2:
+      all three red on the 75% bar, so the walk is not what loses them; and its water web reads
+      2.28 levels where main's reads 10.30 (red, bar 10). Opened **2w-d-3f-e** below.
+      **2w-d-3f-e** (`V1`, open) water drops laid in Classic's cells hold at 384² (18 of 18) but
+      not at 512² (11–13 of 41 on main and since 3f-d alike): find what lets a held drop go on the
+      finer grid (a drop of the same plate size is more cells across, so its tension pull per
+      step and its film's squeeze read differently), not a bar for 512².
+      Owed: **2w-d-3f-b** (`V1`,
       Mac) a plugged-in MacBook Pro `npm run toprung -- --looks classic` read past a 60 → 30
       drop on 512², the fastest face under the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for

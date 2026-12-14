@@ -95,3 +95,9 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   only on its rail headings, since its sliders are the white-thumbed `set-range`; Kaleido Spin on a knob has
   its hare at both ends but no snail at the stop in the middle (the slider has one under the track). Batches B
   (liquid in the controls) and C (show hardware) have shipped (35e, 35f), and item 12 (35g), the last.
+- **35c-6d** (found in 35c-6c) The Mac app opens its show window at 1440×900 whatever the screen
+  (`desktop/main.js`; the native shell's `ShowWindow.swift` the same as content), so on the
+  MacBook Pro's 1512×982 it is a short desk with room to spare, and on the Air macOS trims it. Open
+  idea: open it at the screen's work area (or remember the last size), so the app's desk is the
+  browser's. Check before it ships: the Mac's framecost and jitter rows are taken in that window,
+  so a larger plate moves their baselines.

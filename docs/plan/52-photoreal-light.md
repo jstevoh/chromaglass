@@ -329,7 +329,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   take them where the capture starts. And the flash guard reads the HDR frame's light above
   white, so it dims an HDR screen more than an SDR one for the same look: decide which it
   should measure.
-- **52-4a. Bead domes and bubble caps in the surface.** The oil beads' mask dome (`dropLens.ts`)
+- **52-4a. Bead domes and bubble caps in the surface — shipped (this PR).** Oil bead domes (`beadList`/`beadTiles` rings and `beadTex` canvas/drop masks) and sub-gap `airGeo` spherical bubble caps are written into `PlateSurface` (`src/gpu/wgsl/plateSurface.ts`, `src/gpu/surface.ts`, `src/gpu/plate.ts`, `src/gpu/beadMask.ts`) as Hele-Shaw profiles in metres (`heleShawChord`), and duplicate `beadShift` UV offset is skipped in `layer0.ts` when `surfOn()`. `npm run domesurface` passes `6/6` without `--owed=bead,cap`. The oil beads' mask dome (`dropLens.ts`)
   and the bubbles' discs (`airGeo`) still bend light by their own UV pushes; written into the
   surface as heights in metres they would refract through the same trace. Needs the bead
   mask's dome in metres (its `b / r` is in drop radii) and a bubble's cap where it is not a
@@ -620,6 +620,15 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   sensor at the same levels and pixel count passes both lines, and main's grain made the same
   way fails the first. Main (SwiftShader): S 0.018 to 0.52, σ² grows as S^1.75, the line misses
   a level by 112% and crosses below zero at black (b −6.9e−6 ± 2.1e−6).
+  *First build sent back (2026-12-14, #1578 `CHANGES`):* an exact Poisson count plus 6 e⁻ of
+  Gaussian read noise on 4000 e⁻ a lamp passes `sensornoise` 4/4 (worst level 3.2% off, a·S 98%
+  of σ² at the top), but black is no longer black: the read noise, clamped at zero and encoded
+  by the finish's pure 2.2 power (infinite slope at zero), shows as about 13 of 255 at one sigma
+  and lifts the mean black about 5 levels, so `thinlens` reads 26 of 255 between its dots (main
+  under 3) and `hdr` goes 14/14 → 12/14 (its camera source read, and the highlight bloom line's
+  two cameras now 3.83 levels apart without bloom). A real camera's encode has a linear toe and
+  a black point; the build owes that end, and a `sensornoise` line that a black slide stays
+  within a level or two of black.
   - **52-10b. The rest of 52-10** (found writing 52-10's check): film stock as a response curve,
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
@@ -665,7 +674,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
-- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (owed from `52-13a-2b`, Claude Code): `scripts/substeps.mjs` still asserts `surfaceAdvect` writes `faces[idx] = vec2f(ce, cn)` via `faceCourant`, and `scripts/surfaceheight.mjs` part (c) only tests conservation with `thinGap: 0`. Add a kernel assertion in `scripts/substeps.mjs` that `surfaceAdvect` reads `carryFaces` (and no `tfFace`/`tfP`) on a thin gap, plus a `thinGap: 1` flow-conservation check in `scripts/surfaceheight.mjs`.
+- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (owed from `52-13a-2b`; shipped 2026-12-14): two lines in `scripts/substeps.mjs` read the thin branch of `surfaceAdvect` itself (the whole `let f = carryFaces[...]; ve = ...` assignment, nothing setting `ve` again after the off-thin `else`, `surfaceAdvectOn` reading only the kept Courant numbers) and refuse five made copies of the kernel that do what the old path did (branch never taken, load kept but the velocity texture read, load kept and thrown away, `ve` reset after the branch, the load only in a comment). Part (d) of `scripts/surfaceheight.mjs` runs a thin-gap plate (128², 120 steps) on today's kernel and on a control lab whose thin branch is never taken: h kept within 0.1% in both (`0.000002%`), the oil's centroid carried `+0.0598` of the plate in both (a carry that reads the faces and drops them moves `+0.002`), and the two differ by `0.261%` of h (band 0.03% to 2%). The skeptic's first finding (a check that only asked "differs from the control" passed a zero-face carry at 62%) is why the centroid and the upper bound are there. **Open 52-13a-2d:** the control is the velocity-texture path, not the pre-52-13a-2b Rhie-Chow rebuild from `hsP`, `sq` and `mob` (that code is gone); a thin-gap run on a solve with a pressure-driven face the texture cannot see (a pinched film) would tell the two rebuilds apart.
 - **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the

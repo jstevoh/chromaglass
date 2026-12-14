@@ -65,7 +65,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let s11 = corner(b0 + vec2i(1, 1), n, f.x * f.y);
   let num = s00.x + s10.x + s01.x + s11.x;
   let den = s00.y + s10.y + s01.y + s11.y;
-  let u = select(0.0, clamp(num / den, 0.0, 1.0), den > 1e-5);
+  // Once a water cell has entered rupture (u >= 0.92, where filmDrainFactor begins
+  // releasing), bilinear interpolation with neighbouring c ~ 0.48 edge cells or
+  // un-drained flanks must not dilute u back below the rupture threshold while
+  // approaching drops close the gap. Keeping max(advU, rcU) preserves open-water
+  // healing (which lowers u step by step below 1.0) while preventing wash-back.
+  let rc = clamp(vec2i(round(back)), vec2i(0), vec2i(n - 1));
+  let rcU = textureLoad(src, rc, 0).r;
+  let advU = select(0.0, clamp(num / den, 0.0, 1.0), den > 1e-5);
+  let u = select(advU, max(advU, rcU), textureLoad(mixT, rc, 0).r < 0.5 && rcU >= 0.92);
   textureStore(dst, p, vec4f(select(0.0, u, finite1(u)), 0.0, 0.0, 0.0));
 }`,
 
@@ -187,6 +195,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = S.n;
   let c = cc(p, n);
   let prevU = textureLoad(drainSrc, p, 0).r;
+  var neighMaxU = prevU;
+  for (var oy = -1; oy <= 1; oy++) {
+    for (var ox = -1; ox <= 1; ox++) {
+      let q = clampP(p + vec2i(ox, oy), n);
+      if (cc(q, n) < 0.5) { neighMaxU = max(neighMaxU, textureLoad(drainSrc, q, 0).r); }
+    }
+  }
   let dt = A.a.w;
   let hold = A.b.x;
   if (c >= 0.5 || hold <= 0.001 || A.a.y <= 0.0) {
@@ -230,7 +245,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let gapM = max(select(A.a.z, textureLoad(sq, p, 0).r * ${GAP_METRES.toFixed(8)}, S.thinGap > 0.5), 1e-4);
   let sigma = max(A.a.y, 1e-6);
   let tDrain = A.b.z * hold * (mu * rM * rM) / (gapM * sigma);
-  let nextU = min(1.0, prevU + dt / max(tDrain, 1e-6));
+  // Once a contact film reaches rupture onset (0.92, matching filmDrainFactor's
+  // smoothstep(0.92, 0.99, u)), rupture completes irreversibly and spreads
+  // laterally across the same drained film (prevU >= 0.5) so the film's outer
+  // shoulders cannot hold the drops apart while the centre tries to join,
+  // without jumping across triple junctions into fresh undrained films.
+  let ruptured = prevU >= 0.92 || (prevU >= 0.5 && neighMaxU >= 0.92);
+  let nextU = select(min(1.0, prevU + dt / max(tDrain, 1e-6)), 1.0, ruptured);
   textureStore(dst, p, vec4f(select(0.0, nextU, finite1(nextU)), 0.0, 0.0, 0.0));
 }`,
 };

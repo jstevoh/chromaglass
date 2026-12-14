@@ -799,7 +799,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     A.a.x = the push at h = 0 per unit of edge (σ's own scale times Film
     Hold), A.a.y = the most a cell may add, as mixForce's; negative, the open
-    thin gap, where nothing clips it (PLAN 38e-2b). The waist's pull the
+    thin gap, where nothing clips it (PLAN 38e-2b). A.a.z = the post-rupture
+    van der Waals / capillary bridge pull once the drained film ruptures
+    (drainF -> 0), pulling the facing interfaces across mixFilm's 4-6 cell
+    equilibrium gap until the oil bridges (h -> -1). The waist's pull the
     blur makes in a film is taken back where the pull itself is laid
     (capFace's take-back on the open thin gap, PLAN 38e-2).
   */
@@ -845,8 +848,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       let drainF = min(filmDrainFactor(drainT, p), min(f1, min(f2, f3)));
       let cp = oilCell(p, n);
       let taper = smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2.0).toFixed(1)}, h);
-      let wFilm = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.0, 0.10, cp) * drainF;
-      var f = A.a.x * wFilm * g;
+      let wRep = exp(-h / ${FILM_DECAY.toFixed(2)}) * taper * smoothstep(0.0, 0.10, cp);
+      let wPull = exp(-h / ${(FILM_DECAY + 1.0).toFixed(2)}) * smoothstep(${(FILM_REACH + 1.0).toFixed(1)}, ${(FILM_REACH - 1.0).toFixed(1)}, h) * smoothstep(0.0, 0.10, cp);
+      var f = (A.a.x * wRep * drainF - A.a.z * wPull * (1.0 - drainF)) * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
       v = vec4f(v.xy + f, v.zw);
