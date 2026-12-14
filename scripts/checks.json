@@ -2596,8 +2596,9 @@
     },
     {
       "name": "A small oil cell between the glasses stays round",
-      "shard": "lab28",
+      "shard": "lab32",
       "run": "npm run cellround",
+      "minutes": 5,
       "why": [
         "PLAN 38w-7 (scripts/cellround.mjs): Classic's small cells came out as rounded",
         "squares. Seven drops of oil in Classic's liquid on a still 192-square thin gap, five",
@@ -2605,8 +2606,7 @@
         "square is the same way round on every drop) and the stray from round. The",
         "capillary step's normals, the oil's gradient by central differences along the",
         "axes, printed the square (fourfold 0.0049); read isotropically, 0.0014. A control",
-        "lab with the old gradient must fail. About eight minutes, two labs side by side:",
-        "beside filmwait."
+        "lab with the old gradient must fail. About five minutes, two labs side by side (4 min 48 s alone)."
       ]
     },
     {

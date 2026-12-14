@@ -2,7 +2,7 @@
 /**
  * A small oil cell between the glasses stays round (PLAN 38w-7).
  *
- *   npm run cellround      (the lab: any adapter that computes; lab28)
+ *   npm run cellround      (the lab: any adapter that computes; lab32)
  *
  * What was reported: filmed 2026-11-21, Classic's smallest cells read as
  * rounded squares, not discs. A drop of oil squashed between two glasses is
