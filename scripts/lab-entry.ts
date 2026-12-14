@@ -695,6 +695,7 @@ const api = {
   },
   /** The spun dish's swirl on its own grid (readSwirl): `npm run dish`. */
   async swirl() { const f = await lab!.solver.readSwirl(); return { m: f.m, data: Array.from(f.data) }; },
+  async mixBead() { const f = await lab!.solver.readMixBead(); return f ? { n: f.n, bead: Array.from(f.bead), oil: Array.from(f.oil) } : null; },
   async squeeze() { const f = await lab!.solver.readSqueeze(); return f ? { n: f.n, gap: Array.from(f.gap), rate: Array.from(f.rate) } : null; },
   solver() { return lab!.solver; },
   /** Whether a pipeline failed to build, which the cache records and does not print (`npm run substeps`). */

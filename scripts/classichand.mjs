@@ -224,11 +224,15 @@ async function run(settings, press, render, label, secs = SECONDS) {
             wgsl/fluid.ts). Σ c is its area, which a press changes and should:
             kicked every step, the sum grew +64% in 2 s while the volume held
             to the guard's loss (PLAN 47p-7c-2w-d-3d, `npm run oilkept`). At
-            rest the two are the same number.
+            rest the two are the same number. And the oil standing in the
+            trough's beads past the rim (PLAN 47p-7c-2w-d-3e), which is the
+            oil's too and not in any share.
           */
           const q = await lab.squeeze();
           if (!q) throw new Error('classichand: no squeeze to read the oil\'s volume by');
           allOil = 0;
+          const beads = await lab.mixBead();
+          if (beads) for (const v of beads.oil) allOil += v;
           for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) allOil += m.data[(i + j * M) * 4] * q.gap[Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)) + Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M)) * q.n] / 0.03;
           // And the gap there, which a glass that came back up where it went down leaves at rest.
           let gm = 0, gn = 0;

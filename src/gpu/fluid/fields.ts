@@ -322,10 +322,14 @@ export class FluidFields extends FluidCore {
     return this.phaseGap;
   }
 
-  /** The gap the oil has seen, made zero (unprimed) the first time. */
+  /**
+   * The gap the oil has seen, made zero (unprimed) the first time, then each
+   * trough cell's bead (the liquid stood past its gap) and the oil in it
+   * (mixVolumed in wgsl/fluid.ts, PLAN 47p-7c-2w-d-3e), read by lab.mixBead.
+   */
   protected ensureMixGap(): GPUBuffer {
     if (!this.mixGap) {
-      this.mixGap = this.disposer.track(this.device.createBuffer({ label: 'mix gap seen', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE }));
+      this.mixGap = this.disposer.track(this.device.createBuffer({ label: 'mix gap seen', size: Math.max(16, 3 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
     return this.mixGap;
   }

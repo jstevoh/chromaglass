@@ -23,6 +23,7 @@ import { OUZO_KERNELS } from './fluid/ouzo';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
+import { TROUGH_BEAD_KERNELS } from './fluid/bead';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
@@ -68,6 +69,7 @@ export const KERNELS: Record<string, string> = {
   ...WET_KERNELS,
   // Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2): see wgsl/fluid/filmDrain.ts.
   ...FILM_DRAIN_KERNELS,
+  ...TROUGH_BEAD_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
   // The plate as a Hele-Shaw cell (PLAN §18a): see wgsl/thinGap.ts.
@@ -532,15 +534,61 @@ KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectP
   and pumping oil outward. Carrying mix.r by volume across each substep
   (c_new = (c h_t0 - div(h u c) dt) / h_t1, matching phaseAdvect in phase.ts)
   keeps c = 1 inside every body throughout the squeeze and settles the dish.
+
+  And past the rim the column is the liquid there, not the gap (PLAN
+  47p-7c-2w-d-3e). The thin solve holds the cells past the open rim (and
+  the grid's edge rows, pastOpenRim) at the air's pressure, p = 0, and asks
+  no continuity of them: what a press drives out over the rim stops there,
+  as the bead a real cover glass squeezes out stands at its edge, and comes
+  back when the glass lifts. The water's flux into such a cell is not the
+  gap's change, so dividing the oil's volume by the gap packed the column
+  past full. Measured (Classic's dish at 256², its glass kicked every step,
+  scratch troughprobe, as `npm run oilkept` lays it): inside the dish the
+  share stood at most 1.3% over full under the press (the solve's own
+  residual, one V-cycle) and 0.2% once it settled, but in the trough's
+  strip it packed to 3.95 within a third of a second, and one cell inside
+  to 1.64, where the lift carried the packed share back in as more oil
+  than liquid; with the whole plate laid as oil (every share 1, so any
+  move off 1 is the water and the gap disagreeing) the cells deep inside
+  kept 1 within 0.35% while the strip packed to the old guard's 8 in five
+  steps and cut 1.3% of the oil away.
+
+  So a trough cell keeps its bead: the liquid stood past its gap, in rest
+  gaps, in mixGap's second third, and the oil in it in the last third. Its
+  column is the gap and the bead, the water's own flux through its faces
+  (the oil's faces with a share of 1, wFlux) changes the column, and the
+  oil's share is all its oil over that column, mixed: c₁ = (c₀·h₀ + B₀ −
+  div(h u c)Δt) / L₁, L₁ = h₀ + E₀ − div(h u)Δt, the bead E₁ = L₁ − h₁
+  holding B₁ = c₁·E₁ of it. Where the lift draws back more than the bead
+  held, the trough's own water (p = 0 is a reservoir) fills the column to
+  the gap: L₁ = h₁, the oil kept. The bead's oil is kept apart from the
+  share because every other pass of the mix (the packing relaxation,
+  Cahn–Hilliard) moves the share as a share of the gap, which keeps Σ c·h;
+  with the share standing for the bead too, Cahn–Hilliard in the trough
+  added 0.3% of the oil in a third of a second (and with it held still
+  there, its faces with the dish's edge rows took 0.12% away). So the
+  oil's volume is Σ c·h + B, which checks read (lab.mixBead), and the
+  share in the trough is the oil's share of what stands there, never past
+  full. Inside the dish nothing changes: the column is the gap, as the
+  solve makes it.
 */
 function mixVolumed(src: string): string {
   return src
     .replace('@group(0) @binding(8) var<storage, read> mob: array<f32>;',
       `@group(0) @binding(8) var<storage, read> mob: array<f32>;
-@group(0) @binding(9) var<storage, read> mixGap: array<f32>;
+@group(0) @binding(9) var<storage, read_write> mixGap: array<f32>;
 fn mixGapAt(q: vec2i, n: i32, t: f32) -> f32 {
   let qc = clamp(q, vec2i(0), vec2i(n - 1));
   return mix(max(mixGap[qc.x + qc.y * n], 0.004), max(textureLoad(sq, qc, 0).r, 0.004), t) / A.b.w;
+}
+// The liquid's own flux through the face a → a + e this substep, in rest gaps: the oil's with a share of 1.
+fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
+  let b = a + e;
+  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return 0.0; }
+  let ve = thinFaceVel(a, e, n);
+  let hf0 = 0.5 * (mixGapAt(a, n, A.a.y * sub[0]) + mixGapAt(b, n, A.a.y * sub[0]));
+  let hf1 = 0.5 * (tfGap(a) + tfGap(b));
+  return hf0 * clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
 }`)
     .replace('  return vec3f(select(f.r, 0.0, lipHolds(a, e, c, n)), f.g, f.b);',
       `  var rFlux = f.r;
@@ -560,7 +608,23 @@ fn mixGapAt(q: vec2i, n: i32, t: f32) -> f32 {
   }
   return vec3f(select(rFlux, 0.0, lipHolds(a, e, c, n)), f.g, f.b);`)
     .replace('  let m = here.rgb - d;',
-      '  let m = select(here.rgb - d, vec3f((here.r * mixGapAt(p, n, A.a.y * sub[0]) - d.r) / mixGapAt(p, n, (A.a.y + 1.0) * sub[0]), here.g - d.g, here.b - d.b), A.a.z > 0.5);');
+      `  var m = here.rgb - d;
+  if (A.a.z > 0.5) {
+    let h0 = mixGapAt(p, n, A.a.y * sub[0]);
+    let h1 = mixGapAt(p, n, (A.a.y + 1.0) * sub[0]);
+    if (pastOpenRim(p) && arrayLength(&mixGap) >= u32(3 * n * n)) {
+      let k = n * n + p.x + p.y * n;
+      let l0 = h0 + max(mixGap[k], 0.0);
+      let w = wFlux(p, vec2i(1, 0), n) - wFlux(p - vec2i(1, 0), vec2i(1, 0), n) + wFlux(p, vec2i(0, 1), n) - wFlux(p - vec2i(0, 1), vec2i(0, 1), n);
+      let l1 = max(l0 - w, h1);
+      let c1 = (here.r * h0 + mixGap[k + n * n] - d.r) / l1;
+      mixGap[k] = l1 - h1;
+      mixGap[k + n * n] = c1 * (l1 - h1);
+      m.r = c1;
+    } else {
+      m.r = (here.r * h0 - d.r) / h1;
+    }
+  }`);
 }
 KERNELS.mixAdvectSub = mixVolumed(prebuiltFaces(thinFaced(substepped('mixAdvect'), 'mixAdvectSub'), 'mixAdvectSub'));
 // And taking the air, as the colour's carries do (PLAN 15g-8e, 38h-19c): see wgsl/fluid/airCarry.ts.
