@@ -36,8 +36,8 @@
  *      would land elsewhere). The dish's motor is stopped first and the
  *      angle waited on to hold, so the angle read with the cell is the one
  *      the hand was placed with. The camera stays at rest here (zoom 1,
- *      centred, which is also the page's shot before any arrives): a press
- *      on the closeup is owed (PLAN 50d-5e-1d);
+ *      centred, which is also the page's shot before any arrives); line 12
+ *      presses on the closeup;
  *   9. a finger does too: a touch on the canvas, counted into a chord on the
  *      page (`nativeFingers.ts`) and played to the page's pointer, at the
  *      control's cell (before 50d-5e-1 the worker's copy of the events never
@@ -51,34 +51,52 @@
  *      reports (the `shot` carried it across); the control holds the same
  *      relation on the page, which is what says the line's formula is the
  *      pointer's;
- *  12. a poured video reaches the worker's pour: a video on the page (a
+ *  12. the same press on the closeup (PLAN 50d-5e-1d): zoomed 3x and held
+ *      on an aim off the middle, with the dish at line 11's turn, the cell
+ *      the engine holds is the one the camera it reports (its shot, the same
+ *      read either side of the press) puts under the pixel, counted from the
+ *      picture's corner in the desk's letterbox (the handle's `drawnRect`), by
+ *      the pointer's arithmetic written out (`cellUnder`); the camera at rest would put it
+ *      more than four cells away, so the zoom and the aim are seen to move
+ *      the hand. In the worker that proves the page placed the hand with the
+ *      engine's shot; the control proves the formula is the pointer's;
+ *  13. a poured video reaches the worker's pour: a video on the page (a
  *      canvas's stream, a moving bar on a changing colour) handed to the
  *      wall's `pourVideo` as the desks hand theirs, and the plate's frames
  *      that poured it (`pourReads`, read in the engine's own global) rise by
  *      two or more; `stopPourVideo` lets go of it. On the page the plate reads
  *      the video itself; in the worker the page sends its frames as bitmaps
  *      (PLAN 50d-5e-2), so the line also asks that frames arrived;
- *  13. the film reaches the worker's projector: the fixture loop played by
+ *  14. the film reaches the worker's projector: the fixture loop played by
  *      the wall's `loadFilmUrl`, its frames arrive at the video's own size and
  *      the draw copies them up (a frame not fresh when the next came), and
  *      `clearFilm` turns the film off there too. The control: the page's
  *      plate holds the film as a `file` and lets it go;
- *  14. a poured still (`injectImage`, half of it opaque, half at alpha 13
+ *  15. a poured still (`injectImage`, half of it opaque, half at alpha 13
  *      to 252) arrives as the engine is handed it: the same size, the alpha
  *      and the opaque colour to the byte, and under alpha the colour times
  *      the alpha within a level (the worker draws the bitmap into a 2D canvas
  *      and reads it back; a canvas keeps colour premultiplied);
- *  15. the mark (`loadMark`, a 128×32 canvas) arrives at that size, with the
+ *  16. the mark (`loadMark`, a 128×32 canvas) arrives at that size, with the
  *      aspect the page gave (4);
- *  16. with the engine's own animation frames held (its global's
+ *  17. with the engine's own animation frames held (its global's
  *      `requestAnimationFrame` answering nothing), the plate draws at most
  *      the frame already asked for in a span, then draws on the projector's
  *      frame ask, the page's `window.__chromaglassFrame`, called four times a
  *      second for the same span, two frames or more and more than it drew
  *      free (PLAN 50d-5e-3; the page's own plate offers the same ask, which
  *      the control's half proves the method on);
- *  17. no page error and no fault from the worker;
- *  18. under the page load `npm run offthread` uses (a 14.3 ms task ten times
+ *  18. the ear's own port (PLAN 50d-5e-6): on a page of its own, the engine
+ *      in a worker and the simulated band playing, over ten seconds the
+ *      kicks that reached the worker on the port the page lent the ear's
+ *      AudioWorklet are the kicks the page's ear heard (±1), at least the
+ *      band's 20 less two, under 25 ms old at the median on arrival; and
+ *      the page's `ear` messages, the way every kick came before (ten a
+ *      second, published for the desks), brought under half of them or
+ *      took over twice as long. The control is the page's own ear in the
+ *      same run.
+ *  19. no page error and no fault from the worker;
+ *  20. under the page load `npm run offthread` uses (a 14.3 ms task ten times
  *      a second), the worker's frames start at most a quarter as late at the
  *      95th percentile as the page's own. Judged only where the control draws
  *      twenty frames a second or more: software WebGPU (a cloud session, with
@@ -112,6 +130,19 @@ const until = async (fn, ms, every = 1000) => {
     if (v || Date.now() > by) return v;
     await new Promise((r) => setTimeout(r, every));
   }
+};
+/*
+  The cell a pixel of the drawn picture is on, the camera and the turn given:
+  lib/pointerPlate.ts's `pointerOnPlate` for one plate, the dishes gathered
+  (the closeup gathers them) and no edge band (it is off past 1x), written out
+  so the line checks the page's arithmetic rather than calling it.
+*/
+const cellUnder = (px, py, w, h, shot, grid) => {
+  const cxp = px - w / 2, cyp = -(py - h / 2);
+  const scale = Math.max(w, h) * 1.5 / grid, z = Math.max(0.0001, shot.zoom);
+  const c = Math.cos(-shot.a), sn = Math.sin(-shot.a);
+  const rx = cxp * c - cyp * sn, ry = cxp * sn + cyp * c;
+  return { x: Math.floor(rx / (scale * z) + shot.cx * grid), y: Math.floor(ry / (scale * z) + shot.cy * grid) };
 };
 const p95 = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] : NaN; };
 
@@ -303,6 +334,72 @@ async function phase(browser, worker) {
   }
 
   /*
+    The closeup (PLAN 50d-5e-1d, see line 12). Zoomed three times and held on
+    an aim off the middle, the camera let come in by frames asked four a
+    second (software WebGPU's own come once in half a minute), until two
+    readings of the engine's shot a second apart agree. Then the press of
+    line 8 again, with the dish still at the turn line 11 left it (run after
+    the pictures' lines, so their frames are the plate's own as before): the cell the
+    engine holds must be the one the camera it reports puts under that pixel,
+    by the pointer's own arithmetic (lib/pointerPlate.ts, written out in
+    `cellUnder`), the shot read on both sides of the press and the same. A page
+    that placed the hand with the camera at rest (the shot it starts with,
+    before any arrives) lands a long way off, which the line asks too, so the
+    zoom and the aim are seen to move the hand and not only the picture. The
+    page sends the hand with the last shot it was sent, which may lag the
+    engine's by its own frame: a press that missed is let go and pressed
+    again, for up to two minutes.
+  */
+  await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 3, macroCamera: 'hold', macroAimX: 0.3, macroAimY: 0.7, macroChase: 1, macroSync: 0 }));
+  const shotOf = () => report(() => {
+    const d = globalThis.chromaglassDebug?.();
+    const s = d?.shot;
+    return s ? { cx: s.cx, cy: s.cy, zoom: s.zoom, a: d.rotation?.current?.[0] ?? 0 } : null;
+  });
+  const sameShot = (p, q) => !!p && !!q && Math.abs(p.cx - q.cx) < 1e-5 && Math.abs(p.cy - q.cy) < 1e-5 && Math.abs(p.zoom - q.zoom) < 1e-5 && Math.abs(p.a - q.a) < 1e-6;
+  const ask = async (n) => { for (let i = 0; i < n; i++) { await page.evaluate(() => window.__chromaglassFrame?.()); await page.waitForTimeout(250); } };
+  let before = null;
+  out.closeShot = await until(async () => {
+    await ask(4);
+    const s = await shotOf();
+    const settled = sameShot(before, s) && s.zoom > 2 ? s : null;
+    before = s;
+    return settled;
+  }, 180_000, 0);
+  out.close = null;
+  out.closeTries = 0;
+  await until(async () => {
+    out.closeTries++;
+    /*
+      Where the picture is drawn, read with each press: the desk shows the
+      wall's plate in its preview hole, letterboxed inside the canvas's box
+      (`objectFit: contain`), so the pixel is counted from the picture's
+      corner, as the pointer counts it. The letterbox is the wall handle's
+      `drawnRect` (the pointer's own map, which lines 8 and 9 hold to the
+      control's cell); what this line asks of it is the camera.
+    */
+    const at = await page.evaluate(() => { const r = window.chromaglassWall?.()?.drawnRect?.(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; });
+    if (!at || !(at.width > 0)) return null;
+    const px = at.width * 0.3, py = at.height * 0.35;
+    const s1 = await shotOf();
+    await page.mouse.move(at.x + px, at.y + py);
+    await page.mouse.down();
+    const p = await until(() => report(() => { const q = globalThis.chromaglassDebug?.()?.pointer?.(); return q?.down ? q : null; }), 30_000, 300);
+    const s2 = await shotOf();
+    await page.mouse.up();
+    await let_go();
+    await page.waitForTimeout(600);
+    if (!p || !s1 || !sameShot(s1, s2)) return null;
+    const want = cellUnder(px, py, at.width, at.height, s1, p.grid);
+    const rest = cellUnder(px, py, at.width, at.height, { cx: 0.5, cy: 0.5, zoom: 1, a: s1.a }, p.grid);
+    out.close = { shot: s1, got: { x: p.x, y: p.y }, want, rest, off: Math.max(Math.abs(p.x - want.x), Math.abs(p.y - want.y)), box: [at.x, at.y, at.width, at.height].map(Math.round), was: [box.x, box.y, box.width, box.height].map(Math.round) };
+    return out.close.off <= 1 || null;
+  }, 120_000, 2000);
+  // Back to the whole plate, and the engine's shot seen there, before the frame ask's lines.
+  await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 1 }));
+  out.closeOff = await until(async () => { await ask(2); const s = await shotOf(); return s && s.zoom === 1 ? s : null; }, 60_000, 0);
+
+  /*
     The frame ask (PLAN 50d-5e-3). The engine's own frames held, then a span
     with no ask and a span with four a second, each long enough for four of
     the frames it drew a second before where that is under half a minute (a
@@ -327,11 +424,49 @@ async function phase(browser, worker) {
   return out;
 }
 
+/*
+  The ear's own port (PLAN 50d-5e-6, line 18), on a page of its own with the
+  engine in a worker and the simulated band playing (122 bpm, on the ear's
+  AudioWorklet as the microphone is). Counted over EAR_S seconds once the
+  port has brought two kicks: the kicks the page's ear heard (`__onsets`, the
+  page's own reading of the worklet), the kicks that reached the worker on the
+  port, and those that reached it in the page's `ear` messages (the way they
+  all came before), with how old each was on arrival (`__cgEarPort` in the
+  worker's global, `engine/workerEar.ts`).
+*/
+const EAR_S = 10;
+async function earPhase(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  const engines = [];
+  page.on('pageerror', (e) => errors.push(`ear page: ${String(e).slice(0, 200)}`));
+  page.on('worker', (w) => { if (/\/assets\/worker-[^/]*\.js$/.test(w.url())) engines.push(w); });
+  await page.addInitScript(() => sessionStorage.setItem('chromaglass-audio-source', 'simulated'));
+  await page.goto(`http://localhost:${PORT}/?${QUERY}&engine=worker`, { waitUntil: 'load' });
+  const port = () => (engines[0] ? engines[0].evaluate(() => globalThis.__cgEarPort?.() ?? null) : Promise.resolve(null));
+  const heard = () => page.evaluate(() => (typeof window.__onsets === 'function' ? window.__onsets().kick.length : null));
+  const started = await until(async () => { const p = await port(); return p && p.port.n >= 2 ? p : null; }, BOOT_MS, 1000);
+  const k0 = await heard(), p0 = await port();
+  await page.waitForTimeout(EAR_S * 1000);
+  const k1 = await heard(), p1 = await port();
+  await page.close();
+  const tail = (t0, t1) => (t0 && t1 ? t1.ages.slice(-Math.min(t1.ages.length, t1.n - t0.n)) : []);
+  return {
+    errors, started: !!started, engines: engines.length,
+    heard: k0 !== null && k1 !== null ? k1 - k0 : null,
+    port: p1 ? p1.port.n - p0.port.n : null, portAges: tail(p0?.port, p1?.port),
+    page: p1 ? p1.page.n - p0.page.n : null, pageAges: tail(p0?.page, p1?.page),
+    live: !!p1?.live, room: !!p1?.room,
+  };
+}
+const median = (xs) => { const v = [...xs].sort((a, b) => a - b); return v.length ? v[v.length >> 1] : NaN; };
+
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
 const stopServer = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 try {
   await untilServing(PORT, { child: server });
-  const browser = await launchChromium(chromium, { present: true });
+  // No gesture starts the ear's audio in a check (line 20's simulated band).
+  const browser = await launchChromium(chromium, { present: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const c = await phase(browser, false);
     line('control: on the page the plate draws, and no engine worker starts',
@@ -377,6 +512,12 @@ try {
       wallNear && wallMapped, `page ${c.wall ? `${c.wall.x.toFixed(4)},${c.wall.y.toFixed(4)}` : 'none'}; worker ${w.wall ? `${w.wall.x.toFixed(4)},${w.wall.y.toFixed(4)}` : 'none'}`);
     line('the page maps a hand with the worker\'s turn (its shot)',
       !!c.turned && !!w.turned, `control ${c.turned ? `a ${c.turned.a.toFixed(3)}, off ${c.turned.err.toExponential(1)}` : 'no match'}; worker ${w.turned ? `a ${w.turned.a.toFixed(3)}, off ${w.turned.err.toExponential(1)}` : 'no match'}`);
+    const closeOk = (r) => !!r && r.off <= 1 && r.shot.zoom > 2 && Math.hypot(r.shot.cx - 0.5, r.shot.cy - 0.5) > 0.05
+      && Math.hypot(r.rest.x - r.want.x, r.rest.y - r.want.y) > 4;
+    const closeSaid = (r, tries) => (r ? `zoom ${r.shot.zoom.toFixed(2)} at ${r.shot.cx.toFixed(3)},${r.shot.cy.toFixed(3)} turn ${r.shot.a.toFixed(3)}: cell ${r.got.x},${r.got.y}, the camera's ${r.want.x},${r.want.y}, at rest ${r.rest.x},${r.rest.y} (${tries} presses; the picture ${r.box.join(' ')} in the canvas's box ${r.was.join(' ')})` : `no press read (${tries} presses)`);
+    line('a press on the closeup (3x, aimed off the middle) lands where the engine\'s camera puts it, not where the camera at rest would (the control: the page\'s)',
+      closeOk(c.close) && closeOk(w.close) && !!c.closeOff && !!w.closeOff,
+      `page ${closeSaid(c.close, c.closeTries)}; worker ${closeSaid(w.close, w.closeTries)}; back at 1x ${!!c.closeOff}/${!!w.closeOff}`);
 
     const vid = (v) => (v ? `${v.pourReads} pours${v.got ? `, ${v.got.pour} frames sent` : ''}` : 'none');
     line('a poured video reaches the worker\'s pour and lets go when stopped (the control: the page\'s)',
@@ -422,7 +563,14 @@ try {
     line('with its own frames held the plate draws only on the projector\'s frame ask (the control: the page\'s)',
       asks(w.asked) && asks(c.asked), `page ${askLine(c.asked)}; worker ${askLine(w.asked)}`);
 
-    const errors = [...c.errors, ...w.errors];
+    const e = await earPhase(browser);
+    const ms = (xs) => (xs.length ? `median ${median(xs).toFixed(1)} ms, 95th ${p95(xs).toFixed(1)} ms` : 'none');
+    line('the ear\'s own port: in a worker the worklet\'s kicks reach the engine from the audio thread, every kick the page\'s ear heard, sooner than the page\'s ear messages bring them',
+      e.started && e.live && !e.room && e.heard >= Math.floor(EAR_S * 122 / 60) - 2 && Math.abs(e.port - e.heard) <= 1
+        && e.portAges.length > 0 && median(e.portAges) < 25 && (e.page < e.heard / 2 || median(e.portAges) < median(e.pageAges) / 2),
+      `over ${EAR_S} s the page's ear heard ${e.heard ?? 'none'} kicks; the port brought ${e.port ?? 'none'} (${ms(e.portAges)}); the page's ear messages ${e.page ?? 'none'} (${ms(e.pageAges)}); port hearing ${e.live}`);
+
+    const errors = [...c.errors, ...w.errors, ...e.errors];
     line('no page error and no fault from the worker', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
 
     if (c.late && w.late) {

@@ -46,7 +46,7 @@
  */
 
 import { EarHopReader } from './earHopReader.ts';
-import { EAR_WORKLET_NAME } from './earHop.ts';
+import { EAR_WORKLET_NAME, type EarWorkletOrder } from './earHop.ts';
 
 /* The AudioWorkletGlobalScope, which TypeScript's DOM library does not describe. */
 declare const sampleRate: number;
@@ -60,16 +60,36 @@ declare function registerProcessor(name: string, ctor: new () => AudioWorkletPro
 class EarProcessor extends AudioWorkletProcessor {
   private readonly reader = new EarHopReader(sampleRate);
   private stopped = false;
+  /*
+    A second port the page lent (PLAN 50d-5e-6): the other end is the
+    engine's, in its worker, so each reading reaches the plate from this
+    thread with no stop on the page's, whose queue holds it behind whatever
+    the page is doing (a desk's render, a video frame's copy) and which until
+    now passed the ear on ten times a second. The same message goes to both:
+    the page still needs it (the meters, the patch bay's hits, the beat
+    clock), and the engine's own reader stamps it on the same clock. One
+    port at a time; a new lend closes the last.
+  */
+  private lent: MessagePort | null = null;
+  private room = false;
 
   constructor() {
     super();
-    this.port.onmessage = (e: MessageEvent) => { if (e.data === 'stop') this.stopped = true; };
+    this.port.onmessage = (e: MessageEvent<EarWorkletOrder>) => {
+      const o = e.data;
+      if (o === 'stop') { this.stopped = true; this.lent?.close(); this.lent = null; return; }
+      if ('lend' in o) { this.lent?.close(); this.lent = o.lend; return; }
+      if ('room' in o) this.room = o.room;
+    };
   }
 
   process(inputs: Float32Array[][]): boolean {
     if (this.stopped) return false;
     const msg = inputs[0] ? this.reader.push(inputs[0], currentFrame) : null;
-    if (msg) this.port.postMessage(msg);
+    if (msg) {
+      this.port.postMessage(msg);
+      if (this.lent) { msg.room = this.room; this.lent.postMessage(msg); }
+    }
     return true;
   }
 }

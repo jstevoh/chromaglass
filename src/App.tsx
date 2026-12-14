@@ -2053,7 +2053,7 @@ export default function App() {
       <LiquidVisualizer
         ref={wallEngineRef}
         onBackLookCleared={backLookCleared}
-        audioData={null} hear={hear} heardNews={earOwn.subscribe}
+        audioData={null} hear={hear} heardNews={earOwn.subscribe} earPorts={ear.earPorts}
         settings={walled ? wallSettings : effectiveSettings} ride={ridePlate.wall}
         seedCount={wallLook ? wallLook.seedCount : seedCount} spinFlick={wallLook ? wallLook.spinFlick : spinFlick}
         selectedLiquid={selectedLiquid} activeLayer={activeLayer}
@@ -2075,12 +2075,10 @@ export default function App() {
         onMagnetInHand={magnetInHand}
         onFerrofluidPoured={ferrofluidPoured}
         onEngineStatus={(next) => {
-          // The live reading goes in a ref (the settings panel polls it while
-          // open); the shell only re-renders when the engine itself changed.
+          // The live reading goes in a ref (the settings panel polls it while open); the shell only re-renders when the engine itself changed.
           engineStatusRef.current = next;
-          // Compared against what was last set, for the reason the tempo
-          // label is: this arrives once a second, and an updater handing back
-          // the old value still renders the App (PLAN.md §14f).
+          // Compared against what was last set, for the reason the tempo label is: this arrives once a second,
+          // and an updater handing back the old value still renders the App (PLAN.md §14f).
           const shown = shownEngineStatus.current;
           if (shown && shown.label === next.label && shown.steppedDown === next.steppedDown && shown.gpuUnavailable === next.gpuUnavailable) return;
           shownEngineStatus.current = next;

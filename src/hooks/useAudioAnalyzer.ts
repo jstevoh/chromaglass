@@ -87,6 +87,16 @@ export interface Ear {
    */
   onReading: (fn: (a: AudioData) => void) => () => void;
   /**
+   * A port for the ear on the audio clock to post its readings to as well
+   * (PLAN 50d-5e-6: the wall's engine in a worker, which then hears the hits
+   * from the audio thread, not from this page's thread ten times a second).
+   * `make` is asked for a fresh port each time a worklet starts (a port is
+   * transferred, so a restarted ear needs a new one) and at once if one is
+   * running; null from it lends nothing. Returns the unsubscribe, which takes
+   * the port back.
+   */
+  earPorts: (make: () => MessagePort | null) => () => void;
+  /**
    * Listening, but nothing is arriving: the audio context is suspended or
    * interrupted (a phone call on iOS, a page that has not been touched yet),
    * or no reading has landed for half a second. The desk and the phone say so,
@@ -155,6 +165,8 @@ export function useAudioAnalyzer(
   /** The ear on the audio clock (lib/earWorklet.ts, PLAN 54i-3), once it has started; null reads on frames. */
   const workletRef = useRef<EarWorklet | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
+  /** Who wants the worklet's readings on a port of their own (`earPorts`), each asked for one as a worklet starts. */
+  const portMakersRef = useRef(new Set<() => MessagePort | null>());
   // Live trims are read from refs inside the analysis loop: rebuilding the
   // AudioContext every time a slider moves would glitch the audio and throw
   // away the room calibration mid-song.
@@ -259,7 +271,10 @@ export function useAudioAnalyzer(
       */
       if (!new URLSearchParams(window.location.search).has('earframes')) {
         void EarWorklet.start(audioContext, source, handSounds, () => paramsRef.current.hearsRoom).then((w) => {
-          if (earRef.current === ear) workletRef.current = w; else w?.stop();
+          if (earRef.current === ear) {
+            workletRef.current = w;
+            if (w) for (const make of portMakersRef.current) { const port = make(); if (port) w.lend(port); }
+          } else w?.stop();
         });
       }
       // Kick onsets this ear reported, for `npm run clicks` beside what it swallowed.
@@ -484,5 +499,20 @@ export function useAudioAnalyzer(
     return () => { set.delete(fn); };
   }, []);
 
-  return { view: earView.view, live: liveRef, onReading, deaf: deaf && isActive, debug };
+  const earPorts = useCallback((make: () => MessagePort | null) => {
+    portMakersRef.current.add(make);
+    const w = workletRef.current;
+    const port = w ? make() : null;
+    if (w && port) w.lend(port);
+    return () => {
+      portMakersRef.current.delete(make);
+      // The worklet holds one lent port: taken back, and lent again to whoever else asked (one plate does today).
+      const cur = workletRef.current;
+      if (!cur) return;
+      cur.lend(null);
+      for (const m of portMakersRef.current) { const p = m(); if (p) cur.lend(p); }
+    };
+  }, []);
+
+  return { view: earView.view, live: liveRef, onReading, earPorts, deaf: deaf && isActive, debug };
 }

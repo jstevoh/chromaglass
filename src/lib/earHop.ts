@@ -27,7 +27,25 @@ export interface EarWorkletMessage {
   t: number;
   /** Hops run so far. */
   hops: number;
+  /**
+   * Whether the ear hears the room (a microphone that also hears the
+   * operator's hand on the glass), as the page last told the worklet. Only
+   * on the lent port's copy (PLAN 50d-5e-6): the operator's own clicks are
+   * taken out on the page, where the gestures are marked, so a reader with
+   * no marks (the engine's worker) leaves a room's readings to the page's.
+   */
+  room?: boolean;
 }
+
+/**
+ * What the page tells the worklet (`earWorkletNode.ts`): stop; lend a port
+ * that each reading is posted to as well (an engine in a worker, PLAN
+ * 50d-5e-6), or take it back (`null`); whether the ear hears the room.
+ */
+export type EarWorkletOrder = 'stop' | { lend: MessagePort | null } | { room: boolean };
+
+/** How long the worklet may say nothing, with its context running, before the frame-read ear takes over (and a lent port's reader goes back to the page's readings). */
+export const EAR_WORKLET_STALE_S = 0.25;
 
 export const EAR_RENDER_QUANTUM = 128;
 export const EAR_HOP_S = 0.005;
