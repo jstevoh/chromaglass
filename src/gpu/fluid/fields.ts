@@ -326,10 +326,12 @@ export class FluidFields extends FluidCore {
    * The gap the oil has seen, made zero (unprimed) the first time, then each
    * trough cell's bead (the liquid stood past its gap) and the oil in it
    * (mixVolumed in wgsl/fluid.ts, PLAN 47p-7c-2w-d-3e), read by lab.mixBead.
+   * COPY_DST for clearMixBead's write: without it the write failed validation
+   * and a cleared mix kept its beads' oil (`npm run droplaw`'s first line, 2w-d-3h).
    */
   protected ensureMixGap(): GPUBuffer {
     if (!this.mixGap) {
-      this.mixGap = this.disposer.track(this.device.createBuffer({ label: 'mix gap seen', size: Math.max(16, 3 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.mixGap = this.disposer.track(this.device.createBuffer({ label: 'mix gap seen', size: Math.max(16, 3 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
     }
     return this.mixGap;
   }

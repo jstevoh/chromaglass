@@ -632,7 +632,8 @@ What keeps it there is 19ap-1.
   **b** (12-13, one run each, cloud Node): `npm run eargc`'s 50c-7d-4d line "render branches"
   read 1355–1358 B a frame (bar 800) in 3 of 14 runs on 7f15533 and 605–623 B in the other 11, the
   same ~750 B jump each time, so it is intermittent, not a step: what allocates on some runs
-  is open (the window 821aa17..7f15533 holds only #1562, which does not touch makeTick).- **19ak-57. Main's lab parts cut at 25 minutes again** (plan run 12-13 10:17 PM, main 5376616).
+  is open (the window 821aa17..7f15533 holds only #1562, which does not touch makeTick).
+- **19ak-57. Main's lab parts cut at 25 minutes again** (plan run 12-13 10:17 PM, main 5376616).
   ~~**a** the parts~~ **shipped**: 7 to 10 of the 28 `lab` parts were cancelled at the job's bound
   on every finished main deploy from 12-09 to 12-14 (not 7f15533..a42afb7: 7f15533's own run
   lost seven). Not one commit and not the runners: per-check times read from six deploys' logs
@@ -658,10 +659,18 @@ What keeps it there is 19ap-1.
   **b open, one-run lines to read on the next finished run:** `garden` 4 "the walls hold" is
   not new: 0.229 on 12-09, 0.257 on 12-10 and 12-11, 0.251 since 12-12 (19ak-40g, 19ak-38d-2e: the bar or reference is the owner's),
   hidden behind the cut until now; the macOS tools shard's `moving` "with the music through most
-  of it — sound in 0 of 1 seconds" (5376616 only, window 77b3b08..5376616); fifth's "mix gap
-  seen" buffer without COPY_DST (WebGPU error in 5376616's fifth log), 19ak-53's family (a
+  of it — sound in 0 of 1 seconds" (5376616 only, window 77b3b08..5376616); ~~fifth's "mix gap
+  seen" buffer without COPY_DST~~ (fixed by 47p-7c-2w-d-3h's PR, #1575: `ensureMixGap` adds COPY_DST) (WebGPU error in 5376616's fifth log), 19ak-53's family (a
   buffer cleared that was made without COPY_DST) on a buffer 19ak-53 did not touch.
   **c open, the Mac's `open`:** neonmix ("Cyberpunk Neon's neons stay apart", joined 12-12)
   takes 10.5 minutes on the owner's Mac and is red, which took open from 15.6 minutes
   (12-09) past its 25; with renders moved, open runs about 23.6, past the Mac's 18-minute room.
   A sixth Mac shard or a cheaper neonmix; the Mac lanes are the owner's (mac-lanes.json).
+- **19ak-58.** (2026-12-14, found by 47p-7c-2w-d-3h) `npm run pinch`'s last line, "the dish makes
+  and loses no oil (its total within 0.1%)", fails on main on the cloud (Dawn, 5376616): 17940.2 →
+  17868.1 cells' worth, −0.40%, with the other five lines green, and every variant 2w-d-3h tried
+  read the same (−0.40 to −0.48%), so it is not the capillary step. Not traced. pinch sums Σ c̃,
+  the oil's area; since #1544 the conserved total is the volume, Σ c·h over the rest gap, and
+  since #1569 (2w-d-3e) the oil a trough's bead holds (B, `lab.mixBead()`) is apart from c, which
+  oilkept and classichand count and pinch does not. Next: run pinch on a42afb7's parent to see if
+  #1569 made it, and read its total as oilkept reads its volume (Σ c·h/rest + Σ B).
