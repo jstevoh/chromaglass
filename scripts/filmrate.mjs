@@ -180,10 +180,13 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   The control's lab: capCurve's film laid as a thread is (KIND_SLOW, the
   thread's width), its pull whole, as before #1549: the one line that gives
   a film its own kind (47p-7c-2w-d-3f-d), and so the line the control proves
-  the check can see. Fails loudly if the line moved.
+  the check can see. Fails loudly if the line moved. Since the edge vote
+  (47p-7c-2w-d-3h (g)) the line also carries the vote's four non-film kinds
+  (slowed or whole, each read wide or thin); the control keeps them and
+  drops only the film's own, so a film still lands as KIND_SLOW.
 */
-const FILM_LINE = 'let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, film);';
-const FILM_AS_THREAD = 'let kind = select(${KIND_SLOW}, ${KIND_WIDE}, wide);';
+const FILM_LINE = 'let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film);';
+const FILM_AS_THREAD = 'let kind = select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole);';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',

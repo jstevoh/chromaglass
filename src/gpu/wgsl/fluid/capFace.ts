@@ -306,6 +306,51 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   says how): filmrate 3.80 → 7.44 (1.96, the window's end 1.75), none
   capped; control 3.69 → 11.20 (3.04) (PLAN 47p-7c-2w-d-3f-d-2).
 
+  One law to an edge, by a vote (PLAN 47p-7c-2w-d-3h, entry (g)). On
+  1024² at sixty (S 241) Classic's fastest carry face climbed past 40
+  cells a step on Dawn, capped, where 512² sits near two. Read cell by cell
+  (kind, σκ and laid P round the fastest face) the cause at every layer
+  was one law's cells inside another's edge: a few cells read thin (a
+  body's tip, a dip, a drop under two gaps across) slowed to a thread's
+  share, 0.0056 at 1024², beside cells of the same body pulling whole. A
+  patch of a law spreads only among its own cells, so a small one is
+  spread over itself alone and its P is the drive's noise (+130 to +450
+  beside the body's −10), and where the law changes half way along one
+  edge the faces there carry the jump. So past VOTE_S_LEAST the law is the
+  edge's: capVote sums, round every cell, the edges' weight w within
+  VOTE_REACH (a box, along x there and along y in capFace) and that of
+  cells whose own read is thin, and capFace leaves the vote in its field's
+  w for the next step (1.5 slowed, 1 whole, 1.25 with no edge near, where
+  the cell's own read decides, as on a first step). An edge is slowed
+  only where VOTE_SLOW of the weight round it is thin: a thread on its own
+  (pinch's) with its beads is, and its beads stay slowed; a tip, a dip or
+  a small drop beside a wide body is pulled whole with it and read as the
+  body is (curvMid, on the body's law), its kind KIND_WIDE_THIN so the
+  vote still counts it thin (a body's cell among threads, KIND_SLOW_BODY).
+  A thread's own cells (narrower than the gap, tw.x not 0) vote too: kept
+  slowed whatever the vote, a lone thread cell or two inside a wide edge
+  was where filmrate's fastest face sat at thirty on 512² (σκ −150 beside
+  the body's +80 to +120), 2.96 → 7.14 (2.42, past its 2.4); voted with
+  the edge, the probe's peak at thirty fell from 7.1 to 3.5 and 1024²'s
+  from 30 to 28. (When the vote ran at every S, threads voting whole failed
+  substeps on 256²; under VOTE_S_LEAST they no longer vote.) A film keeps what capPull
+  leaves it and its walk along its edge (the films' account above). And
+  the vote runs only past VOTE_S_LEAST: under it the thread's share is a
+  tenth or more, and there the vote cost classicdish (384², S 12.7) its
+  held water (14 of 18 and 14 of 16 drops, main 18 and 16; the water a
+  mottled web, spread 17.7 levels, main 2.3): a thin ring of oil round a
+  held drop reads as a ribbon, and voted whole with its cell lets the
+  drop go. Under it every cell's own read decides, to the bit.
+  Measured on Dawn (software Vulkan, Classic, the fastest face a step):
+  1024² 12 9.5 15 14 17 26 23 29 35, none capped (without the vote 12 23
+  23 25 39 33 31 42 49, capped from the fifth); filmrate (512²) 3.08 →
+  6.53, 2.12 times (without, on the same box, 3.60 → 8.38, 2.33). Tried: a majority in a 33-cell box,
+  15 → 45 capped (the patches grew to the box's size); 85% there, 15 → 30.
+  Why a box and not the body itself: a body's own extent (its connected
+  oil) takes a labelling of every body each step, as many passes as a
+  body is long; the box is two passes, and a thread is narrow and long,
+  so the cells round it are its own and its beads'.
+
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
   step: the current round three still drops crept up from step 20 to
@@ -391,6 +436,20 @@ const KIND_NONE = '0.875';
   its edge's normal, so the spread can walk along the edge from any film cell (filmWalk) without reading c̃ again.
 */
 const KIND_FILM = '2.0';
+// A cell whose own read is a body's, on an edge last step's vote slowed (VOTE_SLOW), and one whose own read is a
+// bead's, a ribbon's or a tip's on an edge the vote pulls whole: each of its law (ofLaw), its own read told apart.
+const KIND_SLOW_BODY = '0.745';
+const KIND_WIDE_THIN = '0.995';
+/**
+ * How far round a cell the vote reads the edges' own kinds, each way (a box), as a share of the grid: a 32nd, 32
+ * cells at 1024² and 8 at 256², about three of the dish's gaps on every grid (PLAN 47p-7c-2w-d-3h, entry (g)).
+ */
+export const VOTE_REACH = 1 / 32;
+const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
+/** The share of the edges' weight round a cell, of cells whose own read is thin, past which its law is slowed. */
+export const VOTE_SLOW = 0.85;
+/** The least capFaces' S (cells³ a step, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
+export const VOTE_S_LEAST = 16;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -478,7 +537,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     its edge's angle for a film whose pull is whole; ½ for a pull
     the cells lay (none on the open gap), −1 past the rim.
     A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
-    A.b = (1 with last step's history, the slowed pull's spread).
+    A.b = (1 with last step's history, the slowed pull's spread, S for the vote).
 
     The waist's pull taken back (PLAN 38e-2), here since the pull is: the
     blur reads two drops a film apart as one body with a waist, whose
@@ -540,9 +599,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), wide);
+  // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
+  // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
+  // with no vote the cell's own read. A cell of a whole edge is read as the body's (curvMid, no 2/w − 2/h).
+  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
+  let slowed = select(select(!wide, false, vote < 1.1), true, vote > 1.4);
+  let whole = !film && !slowed;
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
-  var k = capPull(tw, k0);
+  // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
+  var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
   // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge
   // with every other film cell's and its drop's open edge's (FILM_WALK; the films' account above CAP_REACH).
@@ -556,9 +622,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  let kind = select(select(${KIND_SLOW}, ${KIND_WIDE}, wide), ${KIND_FILM} + edgeAngle, film);
+  let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film);
   textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
+}`,
+  // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells
+  // whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law they were laid on.
+  capVote: `${HEAD}${ON_FACES}
+@group(0) @binding(2) var curve: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  var v = vec2f(0.0);
+  let r = ${VOTE_CELLS};
+  for (var i = -r; i <= r; i++) {
+    let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
+    if (!onFaces(c.w)) { continue; }
+    let thin = abs(c.w - ${KIND_SLOW}) < 0.002 || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
+    v += vec2f(select(0.0, c.z, thin), c.z);
+  }
+  textureStore(dst, p, vec4f(v, 0.0, 0.0));
 }`,
   /*
     The spread along x (capFace takes it along y): a Gaussian of each law's
@@ -628,7 +712,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(5) var soft: texture_2d<f32>;
 @group(0) @binding(6) var rimPhi: texture_2d<f32>;
 @group(0) @binding(7) var prevF: texture_2d<f32>;
-@group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(8) var voteX: texture_2d<f32>;
+@group(0) @binding(9) var dst: texture_storage_2d<rgba32float, write>;
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
 fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
@@ -664,6 +749,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
   k = select(0.0, k, abs(k) < 1e30);
-  textureStore(dst, p, vec4f(k, soft0, held, 1.0));
+  // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is thin reads.
+  var v = vec2f(0.0);
+  let r = ${VOTE_CELLS};
+  for (var j = -r; j <= r; j++) { v += textureLoad(voteX, clampP(p + vec2i(0, j), n), 0).xy; }
+  let vote = select(1.25, select(1.0, 1.5, v.x > ${VOTE_SLOW} * v.y), v.y > 1e-12);
+  textureStore(dst, p, vec4f(k, soft0, held, vote));
 }`,
 };
