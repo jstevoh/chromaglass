@@ -553,7 +553,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `tickFixedClock` 93 → 13 B a call, which is the newer V8 the Mac app's Electron runs.
   One change in kind: a live pump fires due timers in array order, which swap-pop
   reorders after a clear (the fixed clock's order is by due, key and seq, unchanged).
-- **50c-7d-11. The run's clock from its host.** Shipped 2026-12-12 (#1527). `run.ts` still asks the window's (or a
+- **50c-7d-11. The run's clock from its host (shipped 2026-12-12, #1527).** `run.ts` still asks the window's (or a
   worker's) `requestAnimationFrame` for the next frame. The Mac's Dawn helper has none: its
   frames come from the display link the native app owns (13-native-6b). Take the scheduler
   (ask, cancel) as a ref with `requestAnimationFrame` the page's default, so the helper
