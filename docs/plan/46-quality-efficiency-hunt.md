@@ -238,7 +238,18 @@ again ten times a second for three meters and a percentage.
   the plate, which is every moment of a show, so there is nothing left to save and the
   carry stays on every thin step. PR #888 closed citing this.
 - **46t · Checks 46f and 46g still owe** (S each; the check-skeptic's read of the PR,
-  2026-11-13; Claude's to write, nobody builds on them until they are). (1) Nothing holds
+  2026-11-13; shipped 2026-12-14, each line green on main and red on a planted fault:
+  (1) `npm run renders` holds Settings → Sound's room readout alive on the laptop and the
+  phone, its text and bar read every frame through Recalibrate room's three seconds, 10.0
+  to 10.7 moves a second against a floor of 5, 0.0 with the readout frozen (the band alone
+  moves it 1.0 to 3.0 a second, too few for a floor); the overlay's meters went with the
+  overlay (49c-2), so their half is void; (2) `npm run liquidsgpu` pours a drop of body beside dye under one push,
+  and its centre travels with the dye's within 30% on the open plate, the pressed carry and
+  the thin gap: 8.45/8.24, 8.60/8.61, 9.92/9.89 cells, 0.00 on each with the liquids'
+  carry skipped; (3) `npm run encode` counts the pressed plate's branch, 4 more dispatches
+  with a liquid poured (2 with it skipped); (4) `renders`' work counter counts a mount, a
+  leaf remounted on every reading reads 100.9 a second (main's counter: 11.0, green)).
+  What was asked: (1) Nothing holds
   the overlay's three meters or the Sound section's room readout alive: `renders` holds the
   desk's percentage and the clock, and a meter that froze would be green. A band page with
   the desk down counting moves of `[data-testid="ear-meters"]`, and one with Settings open
@@ -249,6 +260,13 @@ again ten times a second for three meters and a percentage.
   30% of the flow's travel. (3) The pressed plate's branch of `carryLiquids` (oil bodies on
   the open plate) is stepped by no count. (4) `renders`' work counter does not count a
   mount, so a leaf that remounted on every reading would cost work and count as none.
+
+- **46t-1 · The room readout renders ten times a second for two changes** (S; found
+  2026-12-14 by 46t's line): `RoomReadout` (`src/components/settings/SoundSection.tsx`)
+  selects the calibration object from the ear's view, a new object on every reading, so it
+  renders on all ten readings a second while the band moves its text and bar 1.0 to 3.0 times. One
+  leaf, only while Settings is open on Sound, so cheap; select the rounded floor, peak,
+  state and progress instead, and `renders`' work line there can ask about two a second.
 
 - **46u · The lean display is one byte off the whole one for two looks on the owner's Mac**
   (S; found 2026-11-21 by the 48c PR): `npm run leandisplay` on an M-series Mac reads
