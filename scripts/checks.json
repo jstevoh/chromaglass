@@ -5206,6 +5206,25 @@
       ]
     },
     {
+      "name": "An oil drop's edge waves die away at Classic's tension at the 1024² grid's stiffness",
+      "shard": "plate",
+      "run": "npm run capwave",
+      "timeout": 25,
+      "why": [
+        "PLAN 47p-7c-2w-d-3g: the spread along the edge that holds the oil's capillary",
+        "step was two passes, each among cells of one kind, and the pass along y skipped",
+        "the cells beside a slanted band, so on a slant the spread was a few cells wide,",
+        "not the width the step needs. At S 241 (Classic's tension on 1024² at sixty)",
+        "one round drop's short waves grew three to four times a step and its fastest",
+        "carry face went from 0.3 to 12 cells a step. Run on 512² at 8/60 s a step (the",
+        "same S, an eighth of the cost), a drop of R 120 laid with a wave of 16 round",
+        "must lose it (under a quarter in eight steps), no other wave may",
+        "pass half a cell in 24 steps, the fastest face must stay under two cells a",
+        "step, and the spread cut as before must fail. About twenty minutes on",
+        "software WebGPU, seconds on Metal."
+      ]
+    },
+    {
       "name": "A drop of oil rounds and stretches by the Hele-Shaw law at every size",
       "shard": "plate",
       "run": "npm run droplaw",
