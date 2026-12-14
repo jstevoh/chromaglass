@@ -2583,29 +2583,27 @@
     {
       "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
       "shard": "lab16",
-      "run": "npm run domesurface -- --owed=bead,cap",
+      "run": "npm run domesurface",
       "minutes": 0.8,
       "timeout": 5,
       "why": [
         "PLAN 52-4a (scripts/domesurface.mjs): a bead's oil is its pancake's volume in the",
         "gap, flat on both glasses with a round rim; a bubble smaller than the gap is a",
         "sphere (its middle 2r, at half its radius the chord). The solver's oil, a wide",
-        "bubble's air and the beads' picture are the controls. Both owed until 52-4a is",
-        "built. About a minute."
+        "bubble's air and the beads' picture are the controls. About a minute."
       ]
     },
     {
       "name": "Drops that touch wait for their film to drain, as R squared, then join",
       "shard": "lab28",
-      "run": "npm run filmwait -- --owed=join",
+      "run": "npm run filmwait",
       "minutes": 11.5,
       "timeout": 20,
       "why": [
         "PLAN 47z-3 (scripts/filmwait.mjs): two pairs of oil drops, one twice the other's",
         "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
         "at once (the control), the small pair waits, and both join within 22 s, the wait",
-        "four times as long for twice the radius within 30%. Owed: the clock (#1377)",
-        "runs out but the large pair never joins. About nine minutes; its own shard."
+        "four times as long for twice the radius within 30%. About nine minutes on SwiftShader; its own shard."
       ]
     },
     {
@@ -2678,14 +2676,16 @@
       "name": "Surface height advects conservatively and levels by thin-film lubrication (SwiftShader)",
       "shard": "lab4",
       "run": "npm run surfaceheight",
-      "minutes": 8.2,
+      "minutes": 9,
       "why": [
         "Free-surface and oil-layer height h on the solver grid (PLAN 31s-1,",
         "src/gpu/surfaceHeight.ts, scripts/surfaceheight.mjs): still oil lens",
         "meniscus matches sqrt(sigma / (rho g)) within 10%; cosine ripples decay on",
         "tau = 3 mu / (h0^3 (sigma k^4 + rho g k^2)) within 15% at two wavenumbers",
         "across 256^2 and 384^2 at 60 Hz and 30 Hz; total h is kept to 0.1% over",
-        "600 steps with flow running."
+        "600 steps with flow running; on a thin gap (PLAN 52-13a-2c) the oil is carried",
+        "on the solve's own faces (carryFaces), keeping h, moving with the pushes, and",
+        "unlike a control lab whose surface carry never reads them."
       ]
     },
     {

@@ -918,16 +918,30 @@ export class FluidCore {
     args: GPUBuffer,
     size = this.N,
   ): void {
-    const pipe = this.pipeline(name, dst0.format);
+    this.runTo(pass, name, [dst0, dst1], reads, args, size);
+  }
+
+  /** A dispatch writing every texture of dsts, bound in order after its reads (run2's two; capSpread's three). */
+  protected runTo(
+    pass: GPUComputePassEncoder,
+    name: string,
+    dsts: GPUTexture[],
+    reads: (GPUTexture | GPUSampler)[],
+    args: GPUBuffer,
+    size = this.N,
+  ): void {
+    const pipe = this.pipeline(name, dsts[0].format);
     if (!pipe) return;
-    let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, pipe), dst0), dst1), args);
+    let at = this.groupAt(this.groupRoot, pipe);
+    for (const d of dsts) at = this.groupAt(at, d);
+    at = this.groupAt(at, args);
     for (let i = 0; i < reads.length; i++) at = this.groupAt(at, reads[i]);
     let group = at.group;
     if (!group) {
       group = bindGroup(this.device, pipe, [
         this.sim, args,
         ...reads.filter((r) => r instanceof GPUTexture) as GPUTexture[],
-        dst0, dst1,
+        ...dsts,
         ...reads.filter((r) => !(r instanceof GPUTexture)) as GPUSampler[],
       ]);
       at.group = group;

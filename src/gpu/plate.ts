@@ -527,7 +527,10 @@ export class WebGPUPlate {
     }));
     device.queue.writeTexture({ texture: this.blankSpecies }, new Float32Array(4), { bytesPerRow: 16 }, [1, 1]);
     this.surface = new PlateSurface(device, this.pipelines, this.disposer, {
-      derived: this.blank, view: this.blankU, height: this.blankSpecies, air: this.blank, eta: this.blankStore, soap: this.blankStore,
+      derived: this.blank, view: this.blankU, height: this.blankSpecies, air: this.blank,
+      eta: this.blankStore, soap: this.blankStore,
+      airGeo: this.blankList, beadArgs: this.blankBeadArgs, beadList: this.blankBeads,
+      beadTiles: this.blankList, beadTex: this.blank,
     });
   }
 
@@ -900,6 +903,8 @@ export class WebGPUPlate {
     if (!surfaced) this.surface.drop();
     else {
       const n = Math.min(2, fields.length);
+      const beadList = this.beads.list;
+      const beadTex = this.source('beads');
       for (let i = 0; i < n; i++) {
         const s = this.surface.sources[i], f = fields[i];
         s.derived = this.layers[i].derived;
@@ -908,8 +913,13 @@ export class WebGPUPlate {
         s.air = f.air ?? this.blank;
         s.eta = (i === 0 && f.faraday?.eta) || this.blankStore;
         s.soap = (i === 0 && f.soapFilm?.h) || this.blankStore;
+        s.airGeo = (i === 0 && f.airGeo?.data) || this.blankList;
+        s.beadArgs = (i === 0 && beadList?.args) || this.blankBeadArgs;
+        s.beadList = (i === 0 && beadList?.beads) || this.blankBeads;
+        s.beadTiles = (i === 0 && beadList?.tiles) || this.blankList;
+        s.beadTex = i === 0 ? beadTex : this.blank;
       }
-      this.surfaceBuf = this.surface.write(encoder, n);
+      this.surfaceBuf = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'));
     }
 
     /*

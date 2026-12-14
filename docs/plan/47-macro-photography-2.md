@@ -666,11 +666,35 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       (capFaces' S, measured 3.77 at 256², 12.7 at 384², 30.2 at 512² at sixty, 60.3 at 512² at
       thirty) and is slowed to that S past it, never below a thread's share. classicdish seed 1
       18 of 18 drops, web 2.36, ring 97.3%, 13/13; filmrate 3.77 → 7.90 (2.10; at 32 it read
-      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. **2w-d-3f-d**
-      (`V1`, physics, a shortcut said so): past S 16 (512² at sixty and up, Oil Tension raised)
-      a film's pull is still slowed for the step, not the liquid; give a film its whole pull at
-      any S (its own implicit relaxation along the edge, so the two edges two cells apart are
-      not spread into each other). Owed: **2w-d-3f-b** (`V1`,
+      2.77), control 3.84 capped; substeps median 3, largest 15; filmhold 35 → 33. ~~**2w-d-3f-d**~~
+      shipped (12-13): past S 16 (512² at sixty and up, Oil Tension raised) a film's pull was
+      slowed for the step, not the liquid. Now a film keeps its whole pull at every S and is
+      spread along its edge only: its kind (KIND_FILM) carries the angle of its edge, and
+      capSpread walks the edge each way (FILM_WALK, turning with it), gathering at the body's
+      width, so the film's other edge two or three cells across is never read; FILM_S_MOST is
+      gone. filmrate 4.06 → 9.50 (2.34, the window's end 2.23), none capped, control 3.84 capped;
+      substeps median 3, largest 13; filmhold 35 → 33; pinch 6/6; classicdish seed 1 at 384²
+      18 of 18 drops, ring 97.2%, web 2.64 (12/13: the web line's control asks dark6 === 0
+      exactly and reads a hair over, as on main; its bar is its own thread's, 12-13). At 512²
+      (classicdish seed 1, `CLASSICDISH_N=512`, 12-14) it holds 11 of 41 drops where main before
+      it holds 13 of 41 and the walk with main's pull share (×0.53) 12 of 41, the bare dish 2:
+      all three red on the 75% bar, so the walk is not what loses them; and its water web reads
+      2.28 levels where main's reads 10.30 (red, bar 10). Opened **2w-d-3f-e** below.
+      ~~**2w-d-3f-d-2**~~ shipped (12-14, with 3f-d): merged on 3g's main (each law's spread read
+      whole) the walk read filmrate 2.61 (3.87 → 10.08; main 1.76, bar 2.4). The fastest faces at
+      thirty sat where one drop's edge changed kind: a lone thread's cell (its oil, read along its
+      own normal, a bead) in a patch of film, and a film running into its drop's open edge. The walk
+      stopped at both and a wide body's spread took no film's, so the cells beside each cut were
+      spread from one side only, too narrow for the whole pull. Now every film cell walks (its pull
+      whole or a thread's), the walk runs on through its drop's wide cells, and the wide law takes
+      the films' pull: filmrate 3.80 → 7.44 (1.96, window's end 1.75), control 3.04; capwave all
+      ok; substeps median 3, largest 13. Every film cell on the walk alone read 2.36 (end 2.44);
+      a film's pull whole even where its oil reads as a thread 2.57.
+      **2w-d-3f-e** (`V1`, open) water drops laid in Classic's cells hold at 384² (18 of 18) but
+      not at 512² (11–13 of 41 on main and since 3f-d alike): find what lets a held drop go on the
+      finer grid (a drop of the same plate size is more cells across, so its tension pull per
+      step and its film's squeeze read differently), not a bar for 512².
+      Owed: **2w-d-3f-b** (`V1`,
       Mac) a plugged-in MacBook Pro `npm run toprung -- --looks classic` read past a 60 → 30
       drop on 512², the fastest face under the cap. Also open: **2w-d-2** (a shortcut, said so in the PR) the plan is read back a step to three
       late, so a press whose need jumps past the encoded reserve is carried in those substeps for
@@ -746,28 +770,23 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the 2w-d-3g thread tried only on the 512² ×8 stand-in that (a)'s thread found is not 1024²),
       with ribbons whole as (b) and films as 2w-d-3f-d (#1574) has them; measure 1024² first
       (probe3, ~4 min for 6 steps), then filmrate, substeps, pinch.
-      (g) The law per edge, by a vote (2026-12-14, thread "Pick each oil body's edge rule once", this
-      PR): capVote sums round each cell, in a box a 32nd of the grid each way (32 cells at 1024², 8
-      at 256²), the edges' weight w and that of cells whose own read is thin; capFace leaves the vote
-      in the faces field's w and next step's capCurve slows an edge only where 85% of that weight is
-      thin (a thread with its beads), else pulls it whole and reads it as the body (curvMid, the
-      body's law). Real threads (tw.x ≠ 0) stay slowed whatever the vote (whole, substeps at 256²
-      climbed from the fourth press, median 5, largest 33); a film keeps its own narrow spread while
-      its pull is whole (S ≤ FILM_S_MOST: voted into the body, substeps median 9, largest 25) and
-      takes the vote past it, a slowed one's take-back slowed with its pull. The vote runs only past
-      FILM_S_MOST: under it classicdish (384², S 12.7) lost held drops (14/18, 14/16; main 18, 16)
-      and its water went a mottled web (spread 17.7, 15.0; main 2.3, 1.9; bar 10), so there every
-      cell's own read decides as before, to the bit (probe at 256² and 384²: 12 steps equal to
-      main's). Dawn, Classic: 1024² 7.4
-      13 15 14 16 11 10 14 20 17, none capped (main 9 → 59, capped); 512² 1.2 → 3.0 → 1.3 (main 1.2
-      → 3.3); substeps 13/13 (median 7, largest 15). Tried: majority vote in a 33-cell box, 15 → 45
-      capped; at 85%, 15 → 30; the take-back's order alone, 7.4 → 37 capped. 1024² is no longer
-      capped but holds at 10–20, not the law's 2–8 (one law everywhere reads 1.7–3.4 but fails
-      pinch). Left, so 3h stays open: the vote's edges (a box's threshold crossing still splits one
-      body's edge, and the faces there carry the jump), the threads kept slowed inside wide bodies
-      (~9,000 cells at 1024²), and a vote by the body itself (its connected oil) rather than a box.
-      Then measure on the MacBook Pro's 1024² rung, and classicdish at 512² once 3f-e lets it
-      read (the vote runs there; held drops by a thin ring of oil not read as a film are its risk).
+      (g) The law per edge, by a vote (2026-12-14, thread "Pick each oil body's edge rule once", PR
+      #1590, on top of 3f-d's film walk #1586): capVote sums round each cell, in a box a 32nd of the
+      grid each way (32 cells at 1024², 8 at 256²), the edges' weight w and that of cells whose own
+      read is thin; capFace leaves the vote in the faces field's w, and next step's capCurve slows an
+      edge only where 85% of that weight is thin (a thread with its beads), else pulls it whole and
+      reads it as the body (curvMid, the body's law). A thread's own cells (tw.x ≠ 0) stay slowed
+      (voted whole, substeps at 256² climbed from the fourth press, median 5, largest 33); films are
+      as 3f-d has them. Only past VOTE_S_LEAST (S 16): under it classicdish (384²) lost held drops
+      (14/18, 14/16; main 18, 16) and its water went a mottled web (spread 17.7; main 2.3), so there
+      every cell's own read decides, to the bit. Dawn, Classic: 1024² 12 9.5 19 24 20 29 29 30 29,
+      none capped (main 12 23 23 25 39 33 31 42 49, capped from the fifth); 512² 1.2 → 2.0 (main 1.2
+      → 3.7 → 2.7). Tried: a majority in a 33-cell box, 15 → 45 capped; 85% there, 15 → 30. Left,
+      so 3h stays open: 1024² at 20–30 is not the law's 2–8 (one law everywhere reads 1.7–3.4 but
+      fails pinch); the vote's edges (a box's threshold crossing still splits one body's edge); the
+      thin cells voted whole grow (13k → 45k over 9 steps at 1024²); a vote by the body itself
+      (its connected oil) rather than a box; then the MacBook Pro's 1024² rung, and classicdish at
+      512² once 3f-e lets it read (the vote runs there).
       Fixed on the way (#1575): the trough bead's buffer (#1569) lacked COPY_DST, so clearMixBead's
       write was refused (droplaw's first line red) and a cleared mix kept its beads' oil.
       The item as found:
