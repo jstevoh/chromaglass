@@ -2640,6 +2640,32 @@
       ]
     },
     {
+      "name": "Under Light Physical a highlight out of focus is the iris's shape at its full light",
+      "shard": "lab38",
+      "run": "npm run irisbokeh -- --owed=iris",
+      "minutes": 1.2,
+      "timeout": 10,
+      "why": [
+        "PLAN 52-9c (scripts/irisbokeh.mjs): a dot 4 mm off the plane in focus, read in light",
+        "from the camera's own target; its 6-fold moment says hexagon or disc. The control reads",
+        "a hexagon and a disc drawn in focus; a round iris stays round and the light is kept,",
+        "held always. The Standard's six blades owed until 52-9c is built. About a minute."
+      ]
+    },
+    {
+      "name": "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
+      "shard": "lab38",
+      "run": "npm run classiclens -- --owed=fringe,falloff",
+      "minutes": 1.6,
+      "timeout": 10,
+      "why": [
+        "PLAN 52-9d and 52-9e (scripts/classiclens.mjs): lateral colour as 0.35/V_eff of the",
+        "height and light by cos^4 of the angle off the axis, read in light; the Standard 50 mm",
+        "on both laws is the control and Light Classic's old fringe and vignette are held.",
+        "fringe (52-9d) and falloff (52-9e) owed until built. About a minute and a half."
+      ]
+    },
+    {
       "name": "Faraday waves stand up from the liquid's physics (SwiftShader): riding the flow, and the plate draws it",
       "shard": "lab17",
       "run": "npm run faraday -- --part=ride,draw",

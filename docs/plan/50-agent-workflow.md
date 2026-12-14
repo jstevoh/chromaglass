@@ -741,3 +741,16 @@ more gates: a check that can no longer fail is worse than none, because it reads
     --owed=classic` (the lab, 40 s; the Standard camera on the law as its control). Writing
     52-13n's found a bug and not only a gap: the live fields send the oil's layer as the
     liquid's top. Still open in 50r-2: 52-9b to 52-9d (47z-3, 52-10 and 52-4a in 50r-2a).
+  - **50r-3** *The camera's iris, fringe and fall-off (2026-12-14, this PR).* The feed found no
+    launch item it could hand Antigravity from 09:00Z to 20:34Z on 12-14 (open 0, next none):
+    50r's checks were all briefed. Three more rows red on main, in `checks.json` (lab38) as
+    owed lines with pass marks in their items: 52-9c `npm run irisbokeh -- --owed=iris`, 52-9d
+    `npm run classiclens -- --owed=fringe` (the lateral half) and 52-9e, new, `--owed=falloff`
+    (the Classic camera's cos⁴θ under Physical). Both read in light from the camera's own
+    target; each has the Standard 50 mm on its law as the control. Looked at and not written:
+    52-9b (the camera knows no velocity or shutter time: a design first, written into the
+    item), the rays' rows 52-13g, 52-13o and 52-13t (Metal tracer on the Mac: not
+    Antigravity's), 53-19, 53-20 and 53-22 (Air hours above 0 in §53's table, or gated on a
+    basis study), 47z-2c (its build waits on 53-16's drops surviving), 52-4c (the camera's
+    refraction through the surface: the next one, a known answer δ = (1 − 1/n)·h·tanα over a
+    laid wedge) and 52-2f (a look's resting Light, not a law).
