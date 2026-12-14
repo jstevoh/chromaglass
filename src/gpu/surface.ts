@@ -23,11 +23,18 @@ export interface SurfaceSources {
   air: GPUTexture;
   eta: GPUBuffer;
   soap: GPUBuffer;
+  airGeo: GPUBuffer;
+  beadArgs: GPUBuffer;
+  beadList: GPUBuffer;
+  beadTiles: GPUBuffer;
+  beadTex: GPUTexture;
 }
 
 export class PlateSurface {
   private readonly args: GPUBuffer[] = [];
-  private readonly argU32 = new Uint32Array(4);
+  private readonly argData = new ArrayBuffer(16);
+  private readonly argU32 = new Uint32Array(this.argData);
+  private readonly argF32 = new Float32Array(this.argData);
   private n = 0;
   private buf: GPUBuffer | null = null;
 
@@ -73,7 +80,7 @@ export class PlateSurface {
     this.n = 0;
   }
 
-  private argsFor(layer: number, n: number): GPUBuffer {
+  private argsFor(layer: number, n: number, beads: number, bubbles: number): GPUBuffer {
     while (this.args.length <= layer) {
       this.args.push(this.disposer.track(this.device.createBuffer({
         label: `plate surface args ${this.args.length}`, size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -81,7 +88,9 @@ export class PlateSurface {
     }
     this.argU32[0] = n;
     this.argU32[1] = layer;
-    this.device.queue.writeBuffer(this.args[layer], 0, this.argU32);
+    this.argF32[2] = layer === 0 ? beads : 0;
+    this.argF32[3] = layer === 0 ? bubbles : 0;
+    this.device.queue.writeBuffer(this.args[layer], 0, this.argData);
     return this.args[layer];
   }
 
@@ -91,7 +100,7 @@ export class PlateSurface {
    * Null when the pipeline is not built yet: the display then finds no
    * surface tag at binding 27 and draws Classic's geometry.
    */
-  write(encoder: GPUCommandEncoder, count: number): GPUBuffer | null {
+  write(encoder: GPUCommandEncoder, count: number, beads = 0, bubbles = 0): GPUBuffer | null {
     if (count < 1) return null;
     const layers = this.sources;
     const pipe = this.pipelines.computePipeline('surfaceWrite', SURFACE_KERNEL);
@@ -102,7 +111,10 @@ export class PlateSurface {
     pass.setPipeline(pipe);
     for (let i = 0; i < Math.min(2, count); i++) {
       const s = layers[i];
-      pass.setBindGroup(0, groupOf(this.device, pipe, [this.argsFor(i, n), s.derived, s.view, s.height, s.air, s.eta, s.soap, out]));
+      pass.setBindGroup(0, groupOf(this.device, pipe, [
+        this.argsFor(i, n, beads, bubbles), s.derived, s.view, s.height, s.air, s.eta, s.soap, out,
+        s.airGeo, s.beadArgs, s.beadList, s.beadTiles, s.beadTex,
+      ]));
       pass.dispatchWorkgroups(Math.ceil(n / SURFACE_GROUP), Math.ceil(n / SURFACE_GROUP));
     }
     pass.end();

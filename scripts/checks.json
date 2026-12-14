@@ -2583,29 +2583,27 @@
     {
       "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
       "shard": "lab16",
-      "run": "npm run domesurface -- --owed=bead,cap",
+      "run": "npm run domesurface",
       "minutes": 0.8,
       "timeout": 5,
       "why": [
         "PLAN 52-4a (scripts/domesurface.mjs): a bead's oil is its pancake's volume in the",
         "gap, flat on both glasses with a round rim; a bubble smaller than the gap is a",
         "sphere (its middle 2r, at half its radius the chord). The solver's oil, a wide",
-        "bubble's air and the beads' picture are the controls. Both owed until 52-4a is",
-        "built. About a minute."
+        "bubble's air and the beads' picture are the controls. About a minute."
       ]
     },
     {
       "name": "Drops that touch wait for their film to drain, as R squared, then join",
       "shard": "lab28",
-      "run": "npm run filmwait -- --owed=join",
+      "run": "npm run filmwait",
       "minutes": 11.5,
       "timeout": 20,
       "why": [
         "PLAN 47z-3 (scripts/filmwait.mjs): two pairs of oil drops, one twice the other's",
         "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
         "at once (the control), the small pair waits, and both join within 22 s, the wait",
-        "four times as long for twice the radius within 30%. Owed: the clock (#1377)",
-        "runs out but the large pair never joins. About nine minutes; its own shard."
+        "four times as long for twice the radius within 30%. About nine minutes on SwiftShader; its own shard."
       ]
     },
     {

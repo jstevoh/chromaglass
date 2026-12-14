@@ -104,7 +104,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   var beadShift = vec2f(0.0);
   if (U.beads > 0.001) {
     drop = dropLens(fuvSurf, dropCam);
-    if (drop.z >= 0.0) { beadShift = drop.xy * clamp(U.beads * 3.0, 0.0, 1.0); fuv0 += beadShift; }
+    if (drop.z >= 0.0 && !surfOn()) { beadShift = drop.xy * clamp(U.beads * 3.0, 0.0, 1.0); fuv0 += beadShift; }
   }
   // A screen pixel in plate units, for the ferrofluid's and oil's edges
   // (crispInterface), outside any branch: a derivative reads across the
