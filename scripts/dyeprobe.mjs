@@ -1,6 +1,19 @@
-// node scripts/cgprobe.mjs --seconds=480 --sim=768 --evolve=1 --out=<dir> [--dist=<built dir>] [--port=4377]
-// Clock Glass rendered as tvloops renders it (silent, seed 1102, Evolve as asked), small, with
-// the solver's oil read every 20 s of wall time: bodies, oil volume, carry Courant, Evolve's dials.
+// `npm run dyeprobe -- --seconds=480 --sim=768 --evolve=1 --out=<dir> [--dist=<built dir>] [--mode=live]
+//   [--set=key:value,...] [--patch='<json>'] [--look=clock-glass] [--seed=1102]`
+//
+// A probe, not a check: it prints numbers and judges nothing (PLAN 12-tv-loops-5s, 5t, 5u). On a Mac's
+// Metal (the cloud's software WebGPU runs a minute of this in hours). Clock Glass rendered as `npm run
+// tvloops` renders it (silent, seed 1102, Evolve as asked), small, or run live with --mode=live, with
+// the solver read every 20 s of wall time: bodies, oil volume, carry Courant, Evolve's dials, and each
+// liquid's colour (dye.so and dye.sw: the oil's and the water's absorbance summed per channel; dye.oil
+// and dye.water: per cell, how dark (the least-absorbed channel's absorbance, median and 90th centile)
+// and, for the oil, how many hues it still holds (1 = one hue everywhere)). From the moment the plate
+// runs it tallies every colour a hand lays and in which liquid (dye.tally.water, .oil), every volume
+// pour's species, and how often each method of the plate and its first solver is called (a render
+// replaces that solver: its gpu.* counts stop there). --set and --patch apply settings once the plate
+// runs and are read back at every reading (patched). Found with it, 2026-12-15: the water's
+// blue-absorbing dye climbs nine times in eight minutes of a render with no hand laying any, and not
+// on the live plate (5u).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
