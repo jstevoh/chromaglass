@@ -5470,6 +5470,21 @@
       ]
     },
     {
+      "name": "Oil drops on a curved glass go to its deep middle",
+      "shard": "plate",
+      "run": "npm run domedrift",
+      "timeout": 30,
+      "why": [
+        "PLAN 12-tv-loops-5b: Clock Glass left to Evolve broke into ever smaller",
+        "dark holes, each a drop sitting where it landed. The meniscus across the",
+        "gap is 2/h, less where the gap is deeper, so on a dome a drop is pushed",
+        "to the middle and meets the others (domeCurve). At 256² a drop on Plate",
+        "Shape 0.6 goes in, on -0.6 out, between flat glasses it stays put; two",
+        "drops on one radius close; no oil made or lost. About forty minutes on",
+        "software WebGPU at the full 600 steps."
+      ]
+    },
+    {
       "name": "Oil threads bead at the Rayleigh–Plateau wavelength",
       "shard": "plate",
       "run": "npm run pinch",
