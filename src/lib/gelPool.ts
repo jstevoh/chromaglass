@@ -47,6 +47,19 @@
  * ring's gel holds the least (gelPlace), as a person adds stock where the
  * dish has gone thin, not on a pool already there.
  *
+ * How much (12-tv-loops-5n-d). Soaked in, the flashes were gone, but the
+ * second film was the dimmest of the three (2026-12-15, the MacBook Pro, 768:
+ * light over minutes 7 to 20 averaged 41 against the untended dish's 55,
+ * least minute 0.78 of the first; 12 % of the frame near black against 0 %).
+ * The hand added stock about once a minute whatever the dish held, so the gel
+ * kept more indicator than it was ever made with, and under the lamp more
+ * dye is less light (Beer and Lambert). A dish has the indicator it was made
+ * with; what an artist adds back is what has been lost. So the hand adds
+ * stock only while the dish holds under GEL_ROOM of what the seed laid
+ * (`fill`, the plate's mean dye against the look's target, 1 = as laid), and
+ * stops soaking once it holds as much as it was laid with. Fresh colour then
+ * replaces what fades rather than piling on it.
+ *
  * What is still a shortcut. The wash forms because the dish turns and mixes,
  * which is the look's, and because every look's dye fades uniformly (the
  * regulator's named fade, PLAN 18g, 12-tv-loops-5k); a gel's indicator does
@@ -70,6 +83,13 @@ export const GEL_SOAK_S = 12;
 export const GEL_SOAK_EVERY_S = 0.25;
 /** How many places on the ring the hand weighs before it adds stock to the thinnest. */
 export const GEL_PLACES = 12;
+
+/** The share of the seed's dye under which the dish is given stock (fill, 1 = as laid). */
+export const GEL_ROOM = 0.85;
+
+/** Whether a dish holding `fill` of what its seed laid is given a fresh pool, and whether a pool soaking in goes on. */
+export const gelFeeds = (fill: number): boolean => fill < GEL_ROOM;
+export const gelSoaks = (fill: number): boolean => fill < 1;
 
 /** What a pool is laid into: the plate's own `addDensity` (dye in grid cells), and its size in cells. */
 export interface GelDish {

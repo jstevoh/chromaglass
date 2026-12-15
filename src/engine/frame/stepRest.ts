@@ -42,7 +42,7 @@ import { discHeat, type Disc } from '../../lib/areaDisc';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { REST_X, REST_Y } from '../../lib/handTilt';
 import { LAVA_DYE } from '../../lib/oilLay';
-import { GEL_POOL_PEAK, GEL_POOL_R, GEL_SOAK_EVERY_S, GEL_SOAK_S, GEL_SOAK_TAU_S, gelPlace, layGelPool } from '../../lib/gelPool';
+import { GEL_POOL_PEAK, GEL_POOL_R, GEL_SOAK_EVERY_S, GEL_SOAK_S, GEL_SOAK_TAU_S, gelFeeds, gelPlace, gelSoaks, layGelPool } from '../../lib/gelPool';
 import { pickArea, pointInArea, type PlateArea } from '../../lib/plateAreas';
 import {
   RestingHand, restDish, BLOT_FROM, BLOT_KEEP, BLOT_R, FEED_DROP_SHARE, HEAT_AMOUNT, HEAT_FLOOR, HEAT_R,
@@ -175,10 +175,12 @@ export function makeStepRest(refs: StepRefs) {
     if (n.begun) autoEventsRef.current.rested++;
     if (n.begun === 'feed') {
       if (reaction) {
-        // A reaction's gel is fed one pool of its own stock where the ring is thinnest, soaked in below (no blot: a gel's indicator is in the gel, not on it).
-        gelPlace(af.readDensity, GRID_SIZE, DICE.rest.float(), at);
-        soak.x = at.x; soak.y = at.y; soak.c = harmonyColor(harmonyOf(0), DICE.rest);
-        soak.left = GEL_SOAK_S; soak.since = GEL_SOAK_EVERY_S;
+        // A reaction's gel is fed one pool of its own stock where the ring is thinnest, soaked in below (no blot: a gel's indicator is in the gel, not on it), and only while it holds less than it was laid with (lib/gelPool.ts GEL_ROOM).
+        if (gelFeeds(fill)) {
+          gelPlace(af.readDensity, GRID_SIZE, DICE.rest.float(), at);
+          soak.x = at.x; soak.y = at.y; soak.c = harmonyColor(harmonyOf(0), DICE.rest);
+          soak.left = GEL_SOAK_S; soak.since = GEL_SOAK_EVERY_S;
+        }
       } else {
         feed.area = feedPlace(areasOf(0), at);
         feed.x = at.x; feed.y = at.y;
@@ -188,7 +190,7 @@ export function makeStepRest(refs: StepRefs) {
       }
     }
     // The pool soaking in: each quarter second a share 1 - e^(-dt/tau) of what each cell lacks of the stock (lib/gelPool.ts).
-    if (!reaction) soak.left = 0;
+    if (!reaction || !gelSoaks(fill)) soak.left = 0;
     if (soak.left > 0) {
       soak.left -= simStepS; soak.since += simStepS;
       if (soak.since >= GEL_SOAK_EVERY_S) {

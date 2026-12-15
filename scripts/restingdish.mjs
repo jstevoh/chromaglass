@@ -64,6 +64,11 @@
  *     finds the one thin place on a ring otherwise full. Controls: the old
  *     instant pool on a dish at the stock's strength doubles its peak in one
  *     step and fails both the cap and the jump lines.
+ *   - **Only what was lost** (5n-d: soaked in, the second film was the
+ *     dimmest, light 41 against the untended dish's 55 over minutes 7 to 20,
+ *     the gel holding more than it was made with): a fresh pool only while the
+ *     dish holds under GEL_ROOM (0.85) of what its seed laid, and a soak stops
+ *     once it holds as much (stepRest read as code, gelFeeds/gelSoaks held).
  *
  * The film's lines (`--film`, for the Mac's renders; the controls run in CI):
  * per minute, the mean grey and saturation (ffmpeg signalstats YAVG, SATAVG)
@@ -85,7 +90,7 @@ import {
   REST_EVERY_MAX_S, FEED_DROPS, FEED_DROP_GAP_S, HEAT_HOLD_S, TILT_TIP, TILT_IN_S, TILT_OUT_S,
 } from '../src/lib/restingDish.ts';
 import { makeHandTilt, tipPlate, REST_X, REST_Y } from '../src/lib/handTilt.ts';
-import { layGelPool, gelRingPoint, gelPlace, GEL_POOL_R, GEL_POOL_PEAK, GEL_RING_X, GEL_RING_Y, GEL_SOAK_TAU_S, GEL_SOAK_S, GEL_SOAK_EVERY_S } from '../src/lib/gelPool.ts';
+import { layGelPool, gelRingPoint, gelPlace, gelFeeds, gelSoaks, GEL_ROOM, GEL_POOL_R, GEL_POOL_PEAK, GEL_RING_X, GEL_RING_Y, GEL_SOAK_TAU_S, GEL_SOAK_S, GEL_SOAK_EVERY_S } from '../src/lib/gelPool.ts';
 import { GRID_SCALE, GRID_SIZE } from '../src/sim/constants.ts';
 
 /*
@@ -266,9 +271,11 @@ function plan() {
   // 12-tv-loops-5n: and it is fed, with one pool of its own stock on the seed's ring.
   check('a reaction\'s dish is fed (only the wax lamp\'s feed is taken off) with one pool of the seed\'s stock on the seed\'s ring',
     /if \(wax\) dish\.feed = false;/.test(src) && !/wax \|\| reaction\) dish\.feed/.test(src)
-    && /if \(reaction\) \{\s*gelPlace\(af\.readDensity, GRID_SIZE, DICE\.rest\.float\(\), at\);\s*soak\.x = at\.x; soak\.y = at\.y; soak\.c = harmonyColor\(harmonyOf\(0\), DICE\.rest\);\s*soak\.left = GEL_SOAK_S;/.test(src)
+    // 5n-d: only while the dish holds less than its seed laid, and the soak stops once it holds as much.
+    && /if \(reaction\) \{[^}]*?if \(gelFeeds\(fill\)\) \{\s*gelPlace\(af\.readDensity, GRID_SIZE, DICE\.rest\.float\(\), at\);\s*soak\.x = at\.x; soak\.y = at\.y; soak\.c = harmonyColor\(harmonyOf\(0\), DICE\.rest\);\s*soak\.left = GEL_SOAK_S;/.test(src)
     // 5n-c: soaked in toward the stock against the plate's own readback, a share 1 - e^(-dt/tau) a quarter second, never in one step.
     && /layGelPool\(af, soak\.x, soak\.y, soak\.c, GEL_POOL_R, GEL_POOL_PEAK, af\.readDensity, 1 - Math\.exp\(-soak\.since \/ GEL_SOAK_TAU_S\)\);/.test(src)
+    && /if \(!reaction \|\| !gelSoaks\(fill\)\) soak\.left = 0;/.test(src)
     && (src.match(/layGelPool\(/g) ?? []).length === 1);
   const fs = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
   const clockSeed = fs.slice(fs.indexOf("case 'chemical-clock':"), fs.indexOf("case 'lava-lamp':"));
@@ -346,6 +353,10 @@ function gelPool() {
     `largest ${whole.jump.toFixed(4)} (bar ${(GEL_POOL_PEAK / 12).toFixed(4)})`);
   check('the soak control: the old instant pool on a gel at the stock\'s strength fails the cap and the jump lines', !cap(instantOnFull) && !calm(instantOnFull),
     `max ${instantOnFull.max.toFixed(2)}, jump ${instantOnFull.jump.toFixed(2)}`);
+  // 5n-d: stock only into a dish holding less than its seed laid (the second film's gel kept more than it was made with and was the dimmest).
+  check('the gel is given stock only under GEL_ROOM (0.85) of what its seed laid, and a soak stops once it holds as much as laid',
+    GEL_ROOM === 0.85 && gelFeeds(0.5) && gelFeeds(0.84) && !gelFeeds(0.85) && !gelFeeds(1.2) && !gelFeeds(NaN)
+    && gelSoaks(0.99) && !gelSoaks(1) && !gelSoaks(NaN), `room ${GEL_ROOM}`);
   // The thinnest place: a ring held at the stock everywhere but one place.
   const ringHeld = new Float32Array(N * N).fill(1.2), hole = { x: 0, y: 0 }, got = { x: 0, y: 0 };
   gelRingPoint((0.25 + 7 / 12) * Math.PI * 2, N, hole);
