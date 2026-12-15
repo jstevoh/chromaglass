@@ -117,6 +117,12 @@
  * 0.288 against the 0.280 a factor of two allows), silicone 0.826. They pass
  * by erasing faster; the "moved" lines stay owed.
  *
+ * And a poured liquid goes where the flow goes (PLAN 46t): 46g carries the
+ * liquids' fields only once one is poured, and nothing asked that the field
+ * then moves. A drop of body beside a disc of dye under one push, on each
+ * of carryLiquids' three branches (the open plate, the open plate with Oil
+ * Bodies, the thin gap), and the body's centre travels with the dye's.
+ *
  * No canvas, so it runs on any adapter that computes: a Mac's Metal, a
  * Linux box's software WebGPU anywhere else (PW_WEBGPU=1).
  */
@@ -203,6 +209,9 @@ try {
     const dyeAt = (d, i, j) => d[(i + j * L) * 4 + 3];
     const within = (d, cx, cy, rad) => { let s = 0; for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) if (Math.hypot(i - cx, j - cy) <= rad) s += dyeAt(d, i, j); return s; };
     const total = (d) => { let s = 0; for (let k = 0; k < L * L; k++) s += d[k * 4 + 3]; return s; };
+    /** A field's centre in cells, and its total, from `get(i, j)`'s positive values. */
+    const centre = (get) => { let s = 0, x = 0, y = 0; for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const a = get(i, j); if (a <= 0) continue; s += a; x += a * i; y += a * j; } return { x: x / s, y: y / s, s }; };
+    const TRAVEL_AT = 0.35, TRAVEL_STEPS = 30, TRAVEL_PUSH = 2.5;
     const spread = (d) => {
       let s = 0, mx = 0, my = 0;
       for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const a = dyeAt(d, i, j); if (a <= 0) continue; s += a; mx += a * i; my += a * j; }
@@ -337,7 +346,46 @@ try {
       for (let k = 0; k < L * L; k++) { const a = d2[k * 4 + 3]; w += a; vx += a * v[k * 4]; vy += a * v[k * 4 + 1]; }
       old[g ? 'glycerine' : 'plain'] = Math.hypot(vx, vy) / w;
     }
-    return { every, still, empty: { diff, top }, old, adapter: lab.adapter() };
+    /*
+      PLAN 46t (2) and (3): the poured liquid goes where the flow goes. 46g
+      carries the liquids' two fields only once one is poured, and `npm run
+      encode` holds that the carry's passes are made and bind the liquids'
+      textures; nothing asked that the field then moves. A drop of glycerine
+      body and a disc of dye laid on the same spot, the same steady push
+      across the middle of the plate every step (`lab.vel`, the push
+      `npm run dispersion` uses), and after STEPS steps the body's centre
+      against the dye's. The dye is the flow's tracer here: it rides the same
+      forced velocity through its own carry, held by its own checks, so the
+      two centres are two readings of one flow's travel, whatever the
+      projection makes of the push in a round dish. Body, because it is the
+      liquid with the least force of its own: none on a thin gap (liquidForces
+      leaves it to the species' viscosity), a drag on the old plate that
+      slows the dye under it as much as the body.
+      Three plates, one for each branch of carryLiquids: the open plate
+      (MacCormack, 'mac'), the open plate with Oil Bodies on over a pool of
+      oil ('pressed', the branch the oil's colour takes, which encode's plate
+      never reaches), and the thin gap ('thin', where every look opens).
+      Measured 2026-12-14 on SwiftShader, 30 steps of 2.5: the dye travelled
+      8.3, 8.6 and 9.9 cells and the body 8.5, 8.6 and 9.9; with the pressed
+      branch skipped in an altered copy its body moved 0.00 cells.
+    */
+    const travel = {};
+    for (const plate of ['open', 'pressed', 'thin']) {
+      await lab.create(N, L);
+      const over = plate === 'thin' ? THIN : plate === 'pressed' ? { thinGap: 0, oilTension: 0.9, oilBodies: 1 } : { thinGap: 0 };
+      if (plate === 'pressed') lab.solver().addMix(0.5, 0.5, 0.45, { oil: 1 });
+      lab.dyeDisc(TRAVEL_AT, 0.5, 6 / L, [1, 0, 0], 1);
+      lab.flush();
+      drop(TRAVEL_AT, 0.5, 6 / L, { body: 1 });
+      lab.flush();
+      const body = async () => { const f = await liquidField(); return centre((i, j) => f(i + j * L, 1)); };
+      const dye = async () => { const d = await lab.field('dye'); return centre((i, j) => dyeAt(d, i, j)); };
+      const b0 = await body(), d0 = await dye();
+      for (let k = 0; k < TRAVEL_STEPS; k++) { lab.vel(0.5, 0.5, 0.45, [TRAVEL_PUSH, 0, 0, 0]); lab.flush(); await lab.step(1, over); }
+      const b1 = await body(), d1 = await dye();
+      travel[plate] = { dye: d1.x - d0.x, body: b1.x - b0.x, across: b1.y - b0.y, laid: b0.s, kept: b1.s };
+    }
+    return { every, still, empty: { diff, top }, old, travel, adapter: lab.adapter() };
   });
 } finally { await close(); }
 
@@ -412,6 +460,22 @@ for (const [mode, m] of [['every step', r.every], ['a still plate', r.still]]) {
 const og = r.old.glycerine / r.old.plain;
 check('glycerine on the old plate, every step: crawls where the plate flows', og < 0.7,
   `${og.toFixed(4)} of the colour's speed (${r.old.glycerine.toFixed(5)} against ${r.old.plain.toFixed(5)})`, { value: og });
+/*
+  PLAN 46t (2), (3): the body's centre travels as far as the dye's, within
+  TRAVEL_SHARE of the dye's travel, on each branch of carryLiquids; and the
+  flow ran (the dye moved TRAVEL_FLOOR cells or more) and the pour landed
+  (its total over TRAVEL_LAID), so a still plate or a pour that never reached the
+  field cannot pass as "both stayed put".
+*/
+// TRAVEL_LAID: the drop lays 33.9 in the downsampled field (2026-12-14); a pour that mostly missed is not a pour.
+const TRAVEL_SHARE = 0.3, TRAVEL_FLOOR = 4, TRAVEL_LAID = 15;
+for (const [plate, said] of [['open', 'the open plate (MacCormack)'], ['pressed', 'the open plate with Oil Bodies (the pressed carry)'], ['thin', 'the thin gap']]) {
+  const t = r.travel[plate];
+  check(`a poured liquid travels as far as the flow on ${said}`,
+    t.laid > TRAVEL_LAID && t.dye >= TRAVEL_FLOOR && Math.abs(t.body - t.dye) <= TRAVEL_SHARE * t.dye,
+    `its centre moved ${t.body.toFixed(2)} cells against the dye's ${t.dye.toFixed(2)} (within ${TRAVEL_SHARE * 100}%, the dye at least ${TRAVEL_FLOOR}), ${t.across.toFixed(2)} across; ${t.laid.toFixed(1)} of body laid, ${t.kept.toFixed(1)} after`,
+    { value: t.body });
+}
 check('no GPU errors', gpuErrors.length === 0, gpuErrors[0] ?? '');
 
 const failed = checks.filter((c) => c.failed);

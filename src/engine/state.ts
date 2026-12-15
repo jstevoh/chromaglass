@@ -490,7 +490,7 @@ export function makeEngineState() {
     another. Two integers make the difference between "the plate moved" and
     "evolving thinned it twice and drew a finger through it once".
   */
-  const autoEventsRef = box({ thinned: 0, stroked: 0, poured: 0, palettes: 0, kept: 0 });
+  const autoEventsRef = box({ thinned: 0, stroked: 0, poured: 0, palettes: 0, kept: 0, rested: 0 });
   /*
     A finger the automation is drawing, over frames rather than in one.
 

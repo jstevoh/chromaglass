@@ -37,6 +37,8 @@ interface LiquidVisualizerProps {
   hear?: () => AudioData | null;
   /** The ear's view's `subscribe`: a call at each reading it publishes (PLAN.md 46f). */
   heardNews?: (fn: () => void) => () => void;
+  /** The ear on the audio clock's port lending (`useAudioAnalyzer`'s `earPorts`): a worker's plate hears the hits on a port of its own (PLAN 50d-5e-6). */
+  earPorts?: (make: () => MessagePort | null) => () => void;
   settings: VisualizerSettings;
   /**
    * The settings now, with a MIDI fader's moves that React has not rendered
@@ -209,7 +211,7 @@ export type { LiquidVisualizerHandle, PlateSnapshot };
 
 
 export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>(({
-  audioData, hear, heardNews, settings, ride, seedCount = 0, spinFlick, selectedLiquid, frame = null, draft = false, hidden = false, onAim, onPinchZoom, toolAmount = 1,
+  audioData, hear, heardNews, earPorts, settings, ride, seedCount = 0, spinFlick, selectedLiquid, frame = null, draft = false, hidden = false, onAim, onPinchZoom, toolAmount = 1,
   activeLayer = 0, clearTrigger = 0, drainTrigger = 0, activeTool = 'dropper',
   isAutomated = false, isActive = true, sceneRef, filmSenseRef, onManualGesture, onEngineStatus, onBackLookCleared,
   output = DEFAULT_OUTPUT, tempoRef, soundBindings, onSoundTrigger, onMagnetInHand, onFerrofluidPoured,
@@ -272,8 +274,8 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const inWorker = useState(() => engineInWorker(draft))[0];
   const emitBox = useRef<Emit | null>(null);
   // The props the worker's page side reads when it needs them (kept only with a worker: a render on the page makes nothing more).
-  const propsRef = useRef<Pick<LiquidVisualizerProps, 'settings' | 'ride' | 'sceneRef' | 'filmSenseRef' | 'tempoRef' | 'onAim' | 'onPinchZoom'> | null>(null);
-  if (inWorker) propsRef.current = { settings, ride, sceneRef, filmSenseRef, tempoRef, onAim, onPinchZoom };
+  const propsRef = useRef<Pick<LiquidVisualizerProps, 'settings' | 'ride' | 'sceneRef' | 'filmSenseRef' | 'tempoRef' | 'onAim' | 'onPinchZoom' | 'earPorts'> | null>(null);
+  if (inWorker) propsRef.current = { settings, ride, sceneRef, filmSenseRef, tempoRef, onAim, onPinchZoom, earPorts };
   // The film's page parts: its `<video>`, the captures and the stop (components/plateFilm.ts, PLAN 50d-5d-1); a worker's plate is sent its frames (50d-5e-2).
   const film = useState(() => pageFilm(state))[0];
   const stopFilm = film.stop;
@@ -283,6 +285,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     scene: () => propsRef.current!.sceneRef?.current,
     film: () => propsRef.current!.filmSenseRef?.current,
     tempo: () => propsRef.current!.tempoRef?.current,
+    earPorts: () => propsRef.current!.earPorts,
   }, {
     emit: (m) => emitBox.current?.(m),
     failure: (f) => setGpuFailure(f),

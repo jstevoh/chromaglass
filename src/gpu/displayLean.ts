@@ -39,6 +39,7 @@
 
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
+import { stripDeadWgsl } from './wgslStrip';
 
 /**
  * One optional effect of the display: the uniform test the shader makes,
@@ -136,8 +137,25 @@ const READS: readonly Read[] = GATES.map(({ test }) => {
  * compiler drops the branch.
  */
 export function leanDisplayWgsl(code: string, mask: number): string {
-  return mask === WHOLE_DISPLAY ? code : leanDisplayWgslCounted(code, mask).code;
+  if (mask === WHOLE_DISPLAY) return code;
+  const key = `${mask}\n${code.length}`;
+  const hit = leanTexts.get(key);
+  if (hit && hit.from === code) return hit.text;
+  // The `false`s written, then what they leave unreachable taken out of the
+  // text the compiler reads (PLAN 50e-3, `wgslStrip.ts`): the branches were
+  // compiled out already, but the browser still parsed and checked them,
+  // 99.8% of the whole display's bytes in every lean one.
+  const text = stripDeadWgsl(leanDisplayWgslCounted(code, mask).code);
+  leanTexts.set(key, { from: code, text });
+  return text;
 }
+
+/*
+  Each lean text made once a mask: the recipe is asked for its text by the
+  pipeline cache, by `layoutFromWgsl` and by the vertex and fragment stages,
+  and the strip reads the whole display's 377 KB each time (about 10 ms).
+*/
+const leanTexts = new Map<string, { from: string; text: string }>();
 
 /** The same, with how many places each test left out was written `false` (`npm run leandisplay`). */
 export function leanDisplayWgslCounted(code: string, mask: number): { code: string; found: { test: string; places: number }[] } {

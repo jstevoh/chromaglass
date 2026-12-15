@@ -37,6 +37,14 @@
  * new app. A pre-release and never "latest": the Mac app's updater reads
  * releases/latest (desktop/updates.js).
  *
+ * Made again 2026-12-14 (12-tv-loops-5) on the MacBook Pro at 768² (`TVLOOPS_SIM`).
+ * Aurora Borealis and Velvet Underground were better and replaced their November files
+ * on the release (kept as `<id>-2026-11.mp4`); the other four keep November's: the
+ * Chemical Clock now fades to a dim haze with nothing heard, Clock Glass breaks into
+ * small holes over the half hour, and Jellyfish Bloom and the Lava Lamp failed the judge
+ * (PLAN 12-tv-loops-5a to 5d). The seeds are unchanged, so each remake is the same film
+ * the app draws today.
+ *
  * Pure data: read by the TV apps' own copies (12-tv-loops-2) and by the
  * script that makes and judges the films.
  */

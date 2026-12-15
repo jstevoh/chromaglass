@@ -30,6 +30,14 @@
  *     1.3 at thirty and under 0.75 at 120. Confinement, the fourth, adds 4 %
  *     to a hand's flow at the dial's top, too little to hold a ratio to.
  *
+ *   - and the plate's own pace at full Speed (46e-7e): the step's `dt` may be
+ *     at most `dtCeiling` a step, which until 46e-7e was sixty's 0.05 at
+ *     thirty too, so past Speed 0.125 a plate stepping at thirty ran half as
+ *     far a second as at sixty. One oil drop on Classic's thin gap under a
+ *     held push, Speed 0.3 (the dial's top): how far its middle goes in a
+ *     second at thirty, against sixty, within 5 %; and the old ceiling at
+ *     thirty, which read 0.50, under 0.6.
+ *
  * The plate's clock is set to real seconds each step, as the app's is: the
  * lab's own adds a sixtieth a step, so Vibration's pattern turned at half
  * speed at thirty (the first run read 1.065 and 0.850 on it).
@@ -52,7 +60,7 @@ const out = 'node_modules/.cache/pushrate-stepping.mjs';
 await build({ entryPoints: ['src/sim/stepping.ts'], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning' });
 globalThis.GPUTextureUsage = { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 globalThis.GPUBufferUsage = { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
-const { perSecond, stepShare, SIM_STEP } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { perSecond, stepShare, dtCeiling, SIM_STEP } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 
 // A step's parameters at sixty, the dials under test off; `dt` is the default look's order of size.
 const BASE = { dt: 0.02, damping: 0.985, currentDamp: 0.985, vorticity: 0, vibIntensity: 0, vibFrequency: 0.5, drip: 0, turbScale: 0, advection: 1 };
@@ -124,6 +132,45 @@ try {
       a60 > 0 && Math.abs(a30 / a60 - 1) <= bar && Math.abs(a120 / a60 - 1) <= bar && s30 / a60 > 1.3 && s120 / a60 < 0.75,
       `added ${(a60).toExponential(2)} at 60; 30/60 ${(a30 / a60).toFixed(3)}, 120/60 ${(a120 / a60).toFixed(3)}; times the share (before 46e-7b) 30/60 ${(s30 / a60).toFixed(3)}, 120/60 ${(s120 / a60).toFixed(3)}`);
   }
+
+  /*
+    5. Full Speed at thirty (46e-7e). One drop of oil at the middle of
+    Classic's thin gap, a push held over the whole plate (sized by stepShare,
+    as a hand's), for one second, at Speed 0.3: `dt` as the step derives it
+    (Speed × 0.2 × the step's sixtieths, under the shipped `dtCeiling`).
+    Where the oil's middle went, in cells. Measured on SwiftShader at 64²
+    (2026-12-14): the drop's middle 1.0937 cells at sixty, thirty 1.000 of
+    it; sixty's ceiling at thirty 0.500 of it, main's thirty before 46e-7e.
+    A carry that ignored `dt` would read 1 on both;
+    a push the drag took at once would read 0 on all three, so sixty's must
+    be a fifth of a cell or more. `dt` is worked out here from the shipped
+    ceiling; that the step itself reads `dtCeiling` is `npm run halfstep`'s,
+    through FluidSimulation's own step.
+  */
+  const SPEED = 0.3;
+  const dtAt = (rate, ceiling = dtCeiling(1 / rate)) => Math.min(SPEED * 0.2 * (1 / rate) / SIM_STEP, ceiling);
+  const drift = (rate, dt) => page.evaluate(async ({ rate, dt, push, base }) => {
+    const N = 64;
+    await lab.create(N, N);
+    const s = lab.solver(), over = { ...lab.look('classic').settings, ...base, thinGap: 1, turbScale: 0, dt };
+    lab.setTime(0);
+    s.addMix(0.5, 0.5, 0.08, { oil: 1 });
+    await lab.step(1, over);
+    // A cell that is not a number is a plate the longer step broke, never a slower one: the line throws rather than average round it.
+    const middle = async () => { const m = await s.readField('mix'); let w = 0, x = 0; for (let i = 0; i < N * N; i++) { if (!Number.isFinite(m[i * 4])) throw new Error(`pushrate: oil cell ${i} not a number at ${rate} steps a second, dt ${dt}`); w += m[i * 4]; x += m[i * 4] * ((i % N) + 0.5); } return w > 0 ? x / w : NaN; };
+    const x0 = await middle();
+    for (let k = 0; k < rate; k++) {
+      lab.setTime((k + 1) / rate - 1 / 60);
+      lab.vel(0.5, 0.5, 0.9, [push, 0, 0, 0]);
+      lab.flush(dt, { add: true });
+      await lab.step(1, over, true);
+    }
+    return (await middle()) - x0;
+  }, { rate, dt, push: HAND * stepShare(1 / rate), base: shipped({ ...BASE, thinGap: 1, dt }, rate) });
+  const d60 = await drift(60, dtAt(60)), d30 = await drift(30, dtAt(30)), dOld = await drift(30, dtAt(30, 0.05));
+  check('at Speed 0.3 an oil drop on a thin gap goes as far a second at thirty as at sixty (within 5 %), and under sixty\'s ceiling at thirty it does not (46e-7e)',
+    d60 >= 0.2 && Math.abs(d30 / d60 - 1) <= 0.05 && dOld / d60 < 0.6,
+    `dt ${dtAt(60)} at 60, ${dtAt(30)} at 30; the drop's middle ${d60.toFixed(4)} cells at 60, 30/60 ${(d30 / d60).toFixed(3)}; sixty's ceiling at thirty (before 46e-7e) ${(dOld / d60).toFixed(3)}`);
 } finally {
   await close();
 }

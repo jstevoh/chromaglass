@@ -62,6 +62,7 @@ import { makeDropQueue, dropsLive } from '../lib/dropImpact';
 import { besideStep } from '../gpu/besidePlate';
 import { mixWait } from './mixWait';
 import { rimCount, rimMask } from '../lib/rimMask';
+import { gelRingPoint, layGelPool } from '../lib/gelPool';
 import { captureSimSnapshot, restoreSimSnapshot, restoreReadbackArrays, copySeedArrays, applySeedArrays, zeroSimArrays, type SimStateSnapshot } from './plateSnapshot';
 
 /** Held to 0..1, absent as 0 (the params builder's dials and a score of others). */
@@ -1922,17 +1923,13 @@ export class FluidSimulation {
       }
 
       case 'chemical-clock': {
-        // Translucent indicator pools (seedMean ~0.68 <= 0.75 budget, spaced
-        // apart with exposure 0.58 so Beer-Lambert transmission stays bright at
-        // 8 s while the oscillating clock reorganises its colour histogram >=6
-        // times/min, PLAN 28i-2).
+        // Indicator pools at the gel's own strength, the resting hand's too (lib/gelPool.ts, PLAN 28i-2).
+        const p = { x: 0, y: 0 };
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2;
-          const c = col(i);
-          const x = cx + Math.cos(a) * S * 0.24;
-          const y = cy + Math.sin(a) * S * 0.20;
-          this.splatBlob(x, y, 12, 1.55, c.r, c.g, c.b);
-          this.addVelocity(Math.floor(x), Math.floor(y), -Math.sin(a) * 0.10, Math.cos(a) * 0.10);
+          gelRingPoint(a, S, p);
+          layGelPool(this, p.x, p.y, col(i));
+          this.addVelocity(Math.floor(p.x), Math.floor(p.y), -Math.sin(a) * 0.10, Math.cos(a) * 0.10);
         }
         break;
       }

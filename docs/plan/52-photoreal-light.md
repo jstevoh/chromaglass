@@ -579,31 +579,59 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   physical camera types already do most of it (31f-3: `cocScale` from `thinLensCocRadiusPx`,
   the cat's eye, Petzval; 31f-4 and `npm run lenstypes` 4: cos⁴ on the fast lens; 38q-1b and
   52-2c: glare as the aperture's power law). What is left is the default camera and motion.
-  - **52-9a. The Classic camera's defocus by the thin lens under Light Physical.** Classic
-    (Lens Type 0, every look's default) blurs a disc of `abs(h − focus) · aperture · 9` px
-    whatever the framing, plus `length(rad) · aperture · 1.2` toward the corners at any depth
-    (`src/gpu/wgsl/camera.ts`, `U.lensMode < 0.5`). Under Physical it is to be its own lens's
-    (`lib/lens.ts`'s `classic`, 50 mm f/4 on 36 mm, the Aperture dial setting N as on every
-    physical type, the shot's zoom its m), as the physical types are; Light Classic keeps it
-    bit for bit. *Check: `npm run thinlens`, red on main, in `checks.json` as
-    `--owed=classic`; the build takes the id out.* Pass mark, under Physical with the Classic
-    camera at 768 (dots on the floor, Focus the defocus, each within 15% or 0.75 px): 4 mm at
-    zoom 1 blurs 1.22 px, 4 mm at zoom 2 4.04 px, 2 and 4 mm at zoom 4 5.98 and 11.96 px, 4 mm
-    at zoom 8 31.5 px, and at the Aperture dial's 0.5 (f/4) 4 mm at zoom 2 2.02 px; the plane
-    in focus as sharp in the corner as the middle within 0.5 px. Held always: the
-    Standard camera on the same law (the control; main 8.91 and 16.97 px against 8.55 and
-    17.09, 2.21 against 1.75) and Light Classic's old blur over 8 px at both zooms. Main
-    (SwiftShader): 10.08 px at every zoom, 5.33 at the dial's half; the corner 1.41 px in focus. The lab hands the camera the shot's
-    zoom (`cameraZoom`), as the painter does.
   - **52-9b. Motion blur from the shutter.** A turntable turning at ω carries a point r from its
     axis ω·r·t across the frame in a shutter open t: the cleanest known answer for a check (an
     arc that long, none on the axis, its length doubling with the shutter angle). Then the
-    flow's own velocity through the same shutter. Check owed.
+    flow's own velocity through the same shutter. Check owed, and a design first (found
+    writing 52-9c's check, 2026-12-14): the camera draws one moment and knows no velocity.
+    The check wants the shutter's time (a frame's share of the refresh, or a Shutter
+    setting) and the liquid's speed in plate pixels a second handed to the camera (the
+    solver's velocity or, for the turntable alone, Auto Spin's ω); until those are named
+    the lab cannot lay a known motion and read its arc, so it is not briefed.
   - **52-9c. Iris-shaped bokeh in HDR** (47d): a highlight past the lamp out of focus is the
-    aperture's polygon at its full light, not a clipped disc. Check owed.
+    aperture's polygon at its full light, not a clipped disc. Every lens type carries its
+    blade count (`bladeCount` in lib/lens.ts: 6 on the Standard and the Classic camera, 9 on
+    the macro, 8 on the tilt-shift, 0 on the round ones) and nothing reads it: the physical
+    types' defocus gathers `DISC48`, a round scatter. *Check (2026-12-14, PLAN 50r-3): `npm
+    run irisbokeh`, red on main, in `checks.json` as `--owed=iris`; the build takes the id
+    out.* Pass mark, read in light from the camera's own target (`readScene`): the Standard
+    50 mm's dot 4 mm out of focus at zoom 4 (a 17 px circle) has a 6-fold moment within 25%
+    of a hexagon's drawn in focus (0.179 to 0.298; the hexagon 0.239, law 0.242; main 0.049)
+    and is filled, over 0.7 of a hexagon its size lit at half its mean level (main 0.55: the
+    moment alone reads a hexagon's outline as high as the hexagon, and six corner taps at
+    0.97). Held always: a round iris (Petzval) stays under 0.1 and the defocused dot keeps the
+    in-focus dot's light within 5% (main -1.0%). The HDR half is not checked: the slide's
+    white is the lamp's (peak 0.92 in light), so a highlight past the lamp wants a glint or a
+    caustic as its source. Found writing it: the cat's eye
+    (`useCatseye`) turns each tap into the pixel's radial frame, so a polygon laid before it
+    spins with the pixel and reads round (0.008); laid after it, 48 taps pushed onto a
+    hexagon read 0.130 and four turned copies of them (192 taps) 0.178, just short: the
+    kernel has to fill the polygon, not scatter in it.
   - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
-    in place of `rad · 0.0035 · chromatic`. Check owed.
+    in place of `rad · 0.0035 · chromatic`. *Check for the lateral half (2026-12-14, PLAN
+    50r-3): `npm run classiclens`, red on main, in `checks.json` as `--owed=fringe`; the build
+    takes the id out.* Pass mark, dots at 0.2 and 0.4 of the frame read in light: the blue's
+    radial lead over the red as a share of the height, Δr/r = 0.35 / V_eff (V 58, the
+    Standard's dispersion scale; `effectiveAbbeV`), 0.0121 at Chromatic 1 at both heights and
+    0.0060 at 0.5, each within 15% (main 0.0014 and 0.0028, growing as the height's square).
+    Held always: the Standard on its law (0.0140 at both, law 0.0140) and Light Classic's old
+    fringe. Read in light, not in the finished 8 bits: the finish's shoulder flattens a
+    white dot's core and read there the Standard came back 0.0136 and 0.0145. Axial colour
+    (each colour in focus at its own depth) has no check yet: the physical types do not draw
+    it either, and a singlet's f/V focus shift would put red and blue 19 mm apart at the dish's
+    framing, so which glass (an achromat's secondary spectrum or a singlet's) is a choice to
+    make with the check.
+  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical** (found writing
+    52-9d's check, 2026-12-14): the Classic camera draws a fixed 0.6 vignette by
+    `smoothstep(0.45, 1.15, length(rad) · 1.3)` whatever the light, flat out to 0.35 of the
+    frame and then too steep; a lens's natural fall-off is cos⁴θ (the physical types draw it,
+    `cos4Power`). *Check: `npm run classiclens`, red on main, `--owed=falloff`.* Pass mark, a
+    white slide read in light: at 0.3 of the frame, the middle of an edge and the corner
+    within 3% of 0.913, 0.792 and 0.643 (50 mm on 36 mm, at each patch's own height, 6 px
+    inside the frame; main 0.996, 0.875, 0.557). Held: the Standard's cos⁴θ times its cat's
+    eye (0.787, 0.618, 0.444 against 0.790, 0.619, 0.445) and Light Classic's old vignette. The Classic camera's `pupilVignette` is 0, so
+    under Physical the Vignette it showed is cos⁴θ alone.
 - **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
   *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
@@ -682,7 +710,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
-- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (owed from `52-13a-2b`; shipped 2026-12-14): two lines in `scripts/substeps.mjs` read the thin branch of `surfaceAdvect` itself (the whole `let f = carryFaces[...]; ve = ...` assignment, nothing setting `ve` again after the off-thin `else`, `surfaceAdvectOn` reading only the kept Courant numbers) and refuse five made copies of the kernel that do what the old path did (branch never taken, load kept but the velocity texture read, load kept and thrown away, `ve` reset after the branch, the load only in a comment). Part (d) of `scripts/surfaceheight.mjs` runs a thin-gap plate (128², 120 steps) on today's kernel and on a control lab whose thin branch is never taken: h kept within 0.1% in both (`0.000002%`), the oil's centroid carried `+0.0598` of the plate in both (a carry that reads the faces and drops them moves `+0.002`), and the two differ by `0.261%` of h (band 0.03% to 2%). The skeptic's first finding (a check that only asked "differs from the control" passed a zero-face carry at 62%) is why the centroid and the upper bound are there. **Open 52-13a-2d:** the control is the velocity-texture path, not the pre-52-13a-2b Rhie-Chow rebuild from `hsP`, `sq` and `mob` (that code is gone); a thin-gap run on a solve with a pressure-driven face the texture cannot see (a pinched film) would tell the two rebuilds apart.
 - **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the

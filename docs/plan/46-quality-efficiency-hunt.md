@@ -83,13 +83,42 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
 - **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
   refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
   a miss counted in the opening. Costs no picture and no step; find which frame it is.
-- **46e-7e · Found (46e-7b, 2026-12-09): thirty's dt ceiling.** `dtCeiling` keeps a step's dt at
-  0.05 at thirty as at sixty, so past Speed 0.125 (the dial goes to 0.3) a plate stepping at
-  thirty runs at that ceiling, half as far a second as at sixty, and dries at that pace. No
-  shipped look comes near it (the fastest, Lacing Run, steps 0.037 at thirty); a performer
-  turning Speed up on the Air does. Raising it is a Courant question for the thin gap's carries
-  (CARRY_COURANT, CARRY_SUBSTEPS; 53-2 steps the grid down when they cap): measure `carrycap`
-  on Speed 0.3 at thirty before and after.
+- **46e-7e · Shipped (#1600, 2026-12-14): thirty's dt ceiling.** `dtCeiling` kept a step's dt
+  at 0.05 at thirty as at sixty, so past Speed 0.125 (the dial goes to 0.3) a plate stepping at
+  thirty ran at that ceiling, half as far a second as at sixty, and dried at that pace. Now the
+  ceiling is 0.05 a sixtieth (`0.05 × stepShare`: 0.1 a step at thirty), so full Speed is the same
+  pace a second at 30, 60 and 120. The guard is the one 53-2 built: every thin-gap carry is
+  substepped to its fastest face up to the grid's cap, and a capped step steps the grid down, not
+  the rate (`npm run carrycap` 16/16; the governor already priced thirty at twice sixty's cells a
+  step). Measured on the lab (SwiftShader): one oil drop on Classic's thin gap under a held push at
+  Speed 0.3 went 0.500 as far a second at thirty as at sixty, now 1.000 (`npm run pushrate` line 5,
+  red on the old ceiling); `halfstep` holds dt at thirty twice sixty's on every look, the fast one
+  at the ceiling too, and `toolrate` holds Speed's share on all 50 (Speed 0.2 and 0.4 were the two
+  off). What it costs, read on the lab's rocked Classic plate at Speed 0.3 (`substeps`' plate, SwiftShader,
+  one second each; the fastest face's cells a step, against the carries' cap of 13.2 cells, 33
+  substeps): at 128² sixty 0.9, thirty 0.8 before and 4.3 after (11 substeps, nothing capped); at
+  256² sixty 5.1, thirty 7.6 before, 16.4 after (29 of 30 steps capped, 14 clamped); at 384² sixty
+  11.9, thirty 14.8 before (3 of 30 capped already), 32.9 after (every step capped and clamped). No
+  cell went non-finite on any. So on a plate driven that hard the Air at thirty and full Speed now
+  steps its grid down (53-2) where it used to halve the pace: the guard the item named. The
+  better answer is 46e-7e-3.
+- **46e-7e-3 · Found (46e-7e): the carries' cap a distance a sixtieth, not a step.** 47p-7c-2w-d
+  made the cap a distance on the plate (3.4% of it a step) because the CFL condition is about how
+  far the liquid goes a step over a cell's width. The same reasoning says the cap belongs to a
+  length of time: a step at thirty is two sixtieths, so it needs twice the substeps for the same
+  liquid, and twice the substeps at half the steps is sixty's carrying a second, not more. Then the
+  Air at thirty and full Speed would carry at its grid instead of stepping it down. It changes the
+  governor's carry rule (`CarryWatch.capAt` takes the rate; carrycap's line 2, "the rung goes, not
+  the rate", reads otherwise) and the substep buffers' size (`substepCap`, `phaseInd`), and the
+  stepping frame's cost at thirty under a hard press (`framecost`): its own PR.
+- **46e-7e-4 · Found (46e-7e): `pushrate` line 1 is red on main.** A hand held on a thin gap moves
+  the liquid 1.311 as fast a second at 120 as at sixty (bar 10%; thirty 0.956), on main ae9d075
+  and on 46e-7e's branch alike (the step's ceiling is not reached on that line: dt 0.02). 46e-7b
+  read it within 10% on 2026-12-09; bisect which solver change since moved the 120 Hz hand.
+- **46e-7e-2 · Found (46e-7e): the Air's own read of full Speed at thirty.** The lab says the
+  carries stay under the cap at 128² and cap from 256² on a rocked Classic plate; the Air at 384² thirty with Speed 0.3 on
+  Classic and Lava Pop (`npm run carrycap`'s governor log, `framecost`) is owed: whether the
+  doubled Courant there costs the grid a rung (53-2's guard) and how often.
 - **46e-7f · Found (46e-7b, 2026-12-09): a hand's push on the old plate.** Off a thin gap a
   velocity lasts the step it is laid in, so a hand's push there is a speed, not momentum: sized
   by the step's share it flows 1.79 of sixty's at thirty and 0.60 at 120 (the lab, 46e-7b's
@@ -238,7 +267,18 @@ again ten times a second for three meters and a percentage.
   the plate, which is every moment of a show, so there is nothing left to save and the
   carry stays on every thin step. PR #888 closed citing this.
 - **46t · Checks 46f and 46g still owe** (S each; the check-skeptic's read of the PR,
-  2026-11-13; Claude's to write, nobody builds on them until they are). (1) Nothing holds
+  2026-11-13; shipped 2026-12-14, each line green on main and red on a planted fault:
+  (1) `npm run renders` holds Settings → Sound's room readout alive on the laptop and the
+  phone, its text and bar read every frame through Recalibrate room's three seconds, 10.0
+  to 10.7 moves a second against a floor of 5, 0.0 with the readout frozen (the band alone
+  moves it 1.0 to 3.0 a second, too few for a floor); the overlay's meters went with the
+  overlay (49c-2), so their half is void; (2) `npm run liquidsgpu` pours a drop of body beside dye under one push,
+  and its centre travels with the dye's within 30% on the open plate, the pressed carry and
+  the thin gap: 8.45/8.24, 8.60/8.61, 9.92/9.89 cells, 0.00 on each with the liquids'
+  carry skipped; (3) `npm run encode` counts the pressed plate's branch, 4 more dispatches
+  with a liquid poured (2 with it skipped); (4) `renders`' work counter counts a mount, a
+  leaf remounted on every reading reads 100.9 a second (main's counter: 11.0, green)).
+  What was asked: (1) Nothing holds
   the overlay's three meters or the Sound section's room readout alive: `renders` holds the
   desk's percentage and the clock, and a meter that froze would be green. A band page with
   the desk down counting moves of `[data-testid="ear-meters"]`, and one with Settings open
@@ -249,6 +289,13 @@ again ten times a second for three meters and a percentage.
   30% of the flow's travel. (3) The pressed plate's branch of `carryLiquids` (oil bodies on
   the open plate) is stepped by no count. (4) `renders`' work counter does not count a
   mount, so a leaf that remounted on every reading would cost work and count as none.
+
+- **46t-1 · The room readout renders ten times a second for two changes** (S; found
+  2026-12-14 by 46t's line): `RoomReadout` (`src/components/settings/SoundSection.tsx`)
+  selects the calibration object from the ear's view, a new object on every reading, so it
+  renders on all ten readings a second while the band moves its text and bar 1.0 to 3.0 times. One
+  leaf, only while Settings is open on Sound, so cheap; select the rounded floor, peak,
+  state and progress instead, and `renders`' work line there can ask about two a second.
 
 - **46u · The lean display is one byte off the whole one for two looks on the owner's Mac**
   (S; found 2026-11-21 by the 48c PR): `npm run leandisplay` on an M-series Mac reads
