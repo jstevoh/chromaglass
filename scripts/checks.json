@@ -2692,14 +2692,14 @@
     {
       "name": "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
       "shard": "lab38",
-      "run": "npm run classiclens -- --owed=fringe,falloff",
+      "run": "npm run classiclens",
       "minutes": 1.6,
       "timeout": 10,
       "why": [
         "PLAN 52-9d and 52-9e (scripts/classiclens.mjs): lateral colour as 0.35/V_eff of the",
         "height and light by cos^4 of the angle off the axis, read in light; the Standard 50 mm",
         "on both laws is the control and Light Classic's old fringe and vignette are held.",
-        "fringe (52-9d) and falloff (52-9e) owed until built. About a minute and a half."
+        "About a minute and a half."
       ]
     },
     {

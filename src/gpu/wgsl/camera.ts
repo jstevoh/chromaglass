@@ -168,6 +168,24 @@ fn glareWeight(m: i32) -> f32 {
   return w[m];
 }
 
+// Lateral chromatic shift from the glass's Abbe number (PLAN 31f-1, 52-9d).
+fn physicalCa(uvRef: vec2f, off: vec2f) -> vec2f {
+  let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
+  return (uvRef - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
+}
+
+// Relative illumination in display units: cos^p(theta) times cat's-eye pupil overlap (PLAN 31f-1, 52-9e).
+fn physicalVig(theta: f32, sPupil: f32) -> f32 {
+  let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
+  var pupil = 1.0;
+  if (sPupil > 0.0 && sPupil < 1.0) {
+    pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;
+  } else if (sPupil >= 1.0) {
+    pupil = 0.0;
+  }
+  return pow(max(0.0, cosTerm * pupil), 1.0 / 2.2);
+}
+
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let uv = in.uv;
   let aspect = U.resolution.x / max(1.0, U.resolution.y);
@@ -185,15 +203,18 @@ fn glareWeight(m: i32) -> f32 {
     let h = a.z;
     let bub = a.w;
 
-    // ── Refraction ──────────────────────────────────────────────────
+    // ── Refraction, lateral colour, fall-off & depth of field ───────
+    // Under Light = Physical, Classic uses its glass's Abbe lateral colour
+    // (52-9d), cos⁴θ fall-off (52-9e), and thin-lens circle of confusion
+    // (52-9a: 50 mm f/4 on 36 mm, flat field, aux.z in mm, 48-tap disc) while
+    // keeping Light Classic bit for bit.
     let off = n * (h * 0.028 + bub * 0.045) * U.refraction * ax;
-    let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
-
-    // ── Depth of field ──────────────────────────────────────────────
-    // Under Light = Physical, Classic blurs by its thin-lens circle of
-    // confusion (50 mm f/4 on 36 mm, flat field, aux.z in millimetres and
-    // 48-tap disc) while keeping Light Classic bit for bit (PLAN 52-9a).
     if (physicalOn()) {
+      let ca = physicalCa(uv, off);
+      let sensorMmPerRad = U.sensorWidthMm / max(aspect, 1.0);
+      let theta = atan(length(rad * sensorMmPerRad) / max(1.0, U.focalLengthMm));
+      vig = physicalVig(theta, 0.0);
+
       let zMm = h * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
       let coc = abs(zMm - U.focus) * U.cocScale;
       let r = coc / U.resolution.y;
@@ -209,6 +230,7 @@ fn glareWeight(m: i32) -> f32 {
         col = lightOut(col / 48.0);
       }
     } else {
+      let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
       var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
       coc *= 1.0 - bub * 0.5;
       let r = coc / U.resolution.y;
@@ -252,8 +274,7 @@ fn glareWeight(m: i32) -> f32 {
     let bub = a.w;
 
     let off = n * (a.z * 0.028 + bub * 0.045) * U.refraction * ax;
-    let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
-    let ca = (uvScene - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
+    let ca = physicalCa(uvScene, off);
 
     // Depth of field: thin-lens or Scheimpflug tilted focal plane, plus Petzval field curvature.
     let radMm = pUndist * fMm;
@@ -346,14 +367,7 @@ fn glareWeight(m: i32) -> f32 {
     }
 
     // Relative illumination in linear light: cos^p(theta) times cat's-eye pupil overlap.
-    let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
-    var pupil = 1.0;
-    if (sPupil > 0.0 && sPupil < 1.0) {
-      pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;
-    } else if (sPupil >= 1.0) {
-      pupil = 0.0;
-    }
-    vig = pow(max(0.0, cosTerm * pupil), 1.0 / 2.2);
+    vig = physicalVig(theta, sPupil);
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
