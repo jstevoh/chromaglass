@@ -99,6 +99,9 @@ function countingPlate(rate, thin) {
   const n = { dye: 0, heat: 0, push: 0, pours: 0, volume: 0, liquid: 0, injects: 0, injected: 0, blows: 0, thins: 0, strokeCells: 0 };
   const plate = {
     size: N, dtSeconds: 1 / rate, dt: realDt(rate), thinGap: thin, boilHolds: [],
+    // A drop asks the dish whose dye its liquid carries (ownDye, PLAN 12-tv-loops-5s); this dish is not
+    // dyed apart, so each drop keeps the colour it was handed and only the rate is read here.
+    seeds: { dyedApart: null },
     seedMean: null, meanDensity: 0, seedBudget: undefined, dropFingering: 0, dropHeight: 1, drops: makeDropQueue(), rng: stream('toolrate.plate'), n,
     gpu: thin ? { pour: (_x, _y, _r, share) => { n.pours++; n.volume += share; }, pourReady: () => true, coverMetres: undefined } : null,
     // The bottle's liquid a second: what `deposit` is handed times the seconds it stands for.
