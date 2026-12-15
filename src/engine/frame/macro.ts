@@ -35,7 +35,8 @@
  */
 import { frameSway } from '../../lib/plateRock';
 import type { MacroShot } from '../../lib/macroCamera';
-import { FILM_BIN_SCALE, FILM_BINS, GRID_SIZE, macroAmountOf, macroZoomOf } from '../../sim/constants';
+import { GRID_SIZE, macroAmountOf, macroZoomOf } from '../../sim/constants';
+import { filmGainOf, filmLevels } from '../../sim/filmExposure';
 import type { VisualizerSettings } from '../../types';
 import type { ClockRefs } from '../clocks';
 import type { PointerRefs } from '../pointer';
@@ -163,28 +164,9 @@ export function makeMacro(refs: MacroRefs) {
     // rather than pumping.
     if ((macroOn || (currentSettings.exposure ?? 0) > 0.001) && fluidsRef.current.length > 0) {
       const f0 = fluidsRef.current[activeLayerRef.current] ?? fluidsRef.current[0];
-      const bins = filmHistRef.current;
-      bins.fill(0);
-      let samples = 0;
-      for (let j = 1; j < GRID_SIZE - 1; j += 3) {
-        for (let i = 1; i < GRID_SIZE - 1; i += 3) {
-          const d = f0.readDensity[i + j * GRID_SIZE];
-          const b = d <= 0 ? 0 : Math.min(FILM_BINS - 1, (d * FILM_BIN_SCALE) | 0);
-          bins[b]++;
-          samples++;
-        }
-      }
-      // Walk down from the densest bin to the paint/ground split and to a
-      // near-peak level, and derive the exposure from the two.
-      const paintCount = samples * 0.14;
-      const peakCount = samples * 0.03;
-      let acc = 0, levelBin = 0, peakBin = FILM_BINS - 1;
-      for (let b = FILM_BINS - 1; b >= 0; b--) {
-        acc += bins[b];
-        if (acc >= peakCount && peakBin === FILM_BINS - 1) peakBin = b;
-        if (acc >= paintCount) { levelBin = b; break; }
-      }
-      let level = levelBin / FILM_BIN_SCALE;
+      // The histogram's walk is sim/filmExposure.ts's, which the lab reads too (`npm run gelpool`).
+      const read = filmLevels(f0.readDensity, GRID_SIZE, filmHistRef.current);
+      let level = read.level;
       /*
         Never above what is in the frame.
 
@@ -211,12 +193,11 @@ export function makeMacro(refs: MacroRefs) {
         }
         if (n > 0) level = Math.min(level, 0.6 * inView / n);
       }
-      // Floor the spread: a nearly flat histogram would otherwise produce a
-      // huge gain and a hard-edged, binary-looking frame.
-      const peak = Math.max(level + 0.35, peakBin / FILM_BIN_SCALE);
+      // filmGainOf floors the spread: a nearly flat histogram would otherwise
+      // produce a huge gain and a hard-edged, binary-looking frame.
       const slew = 1 - Math.exp(-2.5 * Math.min(0.25, realDt));
       filmLevelRef.current += (level - filmLevelRef.current) * slew;
-      filmGainRef.current += (3.2 / (peak - level) - filmGainRef.current) * slew;
+      filmGainRef.current += (filmGainOf(level, read.peakBin) - filmGainRef.current) * slew;
     }
     view.macroOn = macroOn;
     view.macroAmount = macroAmount;
