@@ -4,7 +4,7 @@
  * 12-tv-loops-5n-e), measured on the lab: the real solver and plate shader,
  * Chemical Clock's own settings, one pool laid on a plate, no Mac.
  *
- *   npm run gelpool -- --owed=exposure      (as scripts/checks.json runs it until 5n-g)
+ *   npm run gelpool
  *
  * What was reported. Left alone, the dish's turn stirs Chemical Clock's six
  * pools into one purple wash by minute 4 to 6. Three ways of feeding it a
@@ -64,9 +64,14 @@
  *   3. owed (exposure): laid whole, read with the gain the wash alone had
  *      (the frames before the slew), the same
  *
- * Owed lines print as owed while they miss and fail once they pass, so the
- * PR that builds 5n-g takes "exposure" out of --owed in scripts/checks.json
- * and never edits a line or a bar.
+ * Owed lines print as owed while they miss and fail once they pass. Lines 2
+ * and 3 were owed (exposure) until 5n-g made the Exposure the iris, a gain on
+ * the plate's light (irisGain, gpu/wgsl/plate/shared.ts): settled 1.05 to
+ * 1.08 of what Beer and Lambert keep (the red 21 before), laid whole 1.03 to
+ * 1.07 (14.6). A first try that only dropped the gain, the iris written
+ * as a depth taken off the dye, still read the red 17 times deeper: the
+ * plate lays dye as opacity over the lamp, so a depth off the wash moves the
+ * wash and the pool by different amounts of light.
  */
 import { openLab } from './lab.mjs';
 
