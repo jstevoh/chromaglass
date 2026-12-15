@@ -389,6 +389,19 @@ export const LENS_SPECS: Record<LensTypeId, LensSpec> = {
   tilt_shift: CAMERA_LENS_SPECS.tilt_shift,
 };
 
+/**
+ * Physical optical specification for `'classic'` under Light = Physical
+ * (PLAN 52-9d, 52-9e): 50 mm f/4 on 36 mm full-frame, V_d 58 with Standard's
+ * dispersionScale 0.35, cos⁴θ relative illumination with no mechanical cat's-eye
+ * vignetting (`pupilVignette: 0`). Light Classic keeps `LENS_SPECS.classic` bit for bit.
+ */
+const CLASSIC_PHYSICAL_SPEC: LensSpec = {
+  ...LENS_SPECS.classic,
+  legacy: false,
+  cos4Power: 4,
+  dispersionScale: 0.35,
+};
+
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const fin = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
@@ -739,6 +752,11 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const lightModel = view.light ?? 0;
 
   if (spec.legacy) {
+    // Under Light Physical, Classic draws its glass's lateral colour (52-9d)
+    // and cos⁴θ fall-off (52-9e), while keeping lensMode 0 until 52-9a and 52-2c
+    // move its defocus and bloom onto the physical branch. Under Light Classic
+    // every uniform stays identical bit for bit.
+    const physicalClassic = lightModel > 0.001;
     return {
       resolution: [width, height],
       time: view.time,
@@ -755,15 +773,19 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       lightModel,
       lensMode: 0,
       mapping: 0,
-      focalLengthMm: spec.focalLengthMm,
-      sensorWidthMm: spec.sensorWidthMm,
+      focalLengthMm: CLASSIC_PHYSICAL_SPEC.focalLengthMm,
+      sensorWidthMm: CLASSIC_PHYSICAL_SPEC.sensorWidthMm,
       cocScale: 0,
       k1: 0,
       k2: 0,
-      abbeV: spec.abbeV,
-      caScale: 0,
+      abbeV: physicalClassic
+        ? Math.min(1e6, effectiveAbbeV(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV))
+        : spec.abbeV,
+      caScale: physicalClassic
+        ? abbeLateralShift(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV, CLASSIC_PHYSICAL_SPEC.dispersionScale)
+        : 0,
       pupilVignette: 0,
-      cos4Power: 0,
+      cos4Power: physicalClassic ? CLASSIC_PHYSICAL_SPEC.cos4Power : 0,
       sensorEdgeTan: 1,
       anamorphicSqueeze: 1,
       petzvalScale: 0,

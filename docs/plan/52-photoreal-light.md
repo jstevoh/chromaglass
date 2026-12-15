@@ -623,9 +623,12 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     spins with the pixel and reads round (0.008); laid after it, 48 taps pushed onto a
     hexagon read 0.130 and four turned copies of them (192 taps) 0.178, just short: the
     kernel has to fill the polygon, not scatter in it.
-  - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
+  - **52-9d. Colour fringe from the glass on the Classic camera — lateral half shipped (this PR)**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
-    in place of `rad · 0.0035 · chromatic`. *Check for the lateral half (2026-12-14, PLAN
+    in place of `rad · 0.0035 · chromatic`. Lateral half built in `src/lib/lens.ts`
+    (`CLASSIC_PHYSICAL_SPEC`, `abbeLateralShift` with `V = 58`, `dispersionScale = 0.35`)
+    and `src/gpu/wgsl/camera.ts` (`physicalCa`); `npm run classiclens` passes `4/4` without
+    `--owed=fringe` (`0.0121` at `0.2` and `0.4`, `0.0060` at `0.5`). *Check for the lateral half (2026-12-14, PLAN
     50r-3): `npm run classiclens`, red on main, in `checks.json` as `--owed=fringe`; the build
     takes the id out.* Pass mark, dots at 0.2 and 0.4 of the frame read in light: the blue's
     radial lead over the red as a share of the height, Δr/r = 0.35 / V_eff (V 58, the
@@ -638,8 +641,16 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     it either, and a singlet's f/V focus shift would put red and blue 19 mm apart at the dish's
     framing, so which glass (an achromat's secondary spectrum or a singlet's) is a choice to
     make with the check.
-  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical** (found writing
-    52-9d's check, 2026-12-14): the Classic camera draws a fixed 0.6 vignette by
+  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical — shipped (this PR)** (found writing
+    52-9d's check, 2026-12-14): under Light Physical only, `CLASSIC_PHYSICAL_SPEC` sets
+    `cos4Power: 4` with `pupilVignette: 0` (`src/lib/lens.ts`) and `physicalVig`
+    (`src/gpu/wgsl/camera.ts`) replaces Classic's fixed `0.6` `smoothstep` vignette with
+    `cos⁴θ`, while Light Classic keeps the old vignette bit for bit (`npm run classiclens`
+    `0.3 0.908, edge 0.789, corner 0.640` vs law `0.913, 0.792, 0.643`; `--owed=falloff`
+    removed from `scripts/checks.json`). Note: `scripts/hdr.mjs:387` (`same < 1` between
+    `cam0` at Light 0 and `cam1` at Light 1) moved from `0.41` to `1.70` levels because `cos⁴θ`
+    now dims `cam1` off-axis relative to Light 0's flat centre (check move owed on `hdr.mjs:387`).
+    the Classic camera draws a fixed 0.6 vignette by
     `smoothstep(0.45, 1.15, length(rad) · 1.3)` whatever the light, flat out to 0.35 of the
     frame and then too steep; a lens's natural fall-off is cos⁴θ (the physical types draw it,
     `cos4Power`). *Check: `npm run classiclens`, red on main, `--owed=falloff`.* Pass mark, a
