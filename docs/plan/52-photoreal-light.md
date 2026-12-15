@@ -981,6 +981,13 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   between cells with Plateau borders where three meet; that is 52-13g's clipped spheres,
   and it is the half of the owner's foam film the rays cannot draw yet. Take 52-13j first
   (the specks, cheapest win for reelreader's numbers), then 52-13g with the walls as films.
+  *Briefed (2026-12-15, PLAN 50r-4):* its first step, 52-13j's specks, has had its red check
+  since 50r-2b and never went to Antigravity: `npm run raycontract -- --owed=specks` is node only
+  (the page's encoder and `raysFrame`, read back from the bytes), and a speck is one more sphere
+  in the list `RayFields.swift` already reads, so the build is the page's alone. Hand brief 2750
+  (52-13j-specks). Owed after it lands: a Claude run of `npm run raytrace` line 7 on the Mac with a
+  body that carries specks. The walls (52-13g's clipped spheres, films between cells) are the
+  tracer's, in Metal: no check a cloud agent can turn green, so not briefed.
 - **52-13p. The denoiser judged on a moving plate** (found by 52-13d): line 6 of `npm run
   raytrace` judges the denoiser on a still plate only, and 52-13i found its history making
   a still plate worse. With motion now handed over, a line that moves a scene by a known
@@ -1003,6 +1010,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   the ring's light into the lens, traced at one path a pixel with the denoiser off on
   `still`. Line 7 of `npm run raytrace` reads dark field only for "lit, but little":
   a line for the dye under it, and one for the edge, come with this.
+  *Not briefable (looked at again 2026-12-15, PLAN 50r-4):* the whole build is the tracer's
+  lamp (`trace.msl`, Metal) and its finish's metering (`rayTone`'s fixed dark-field share),
+  and its pass mark is a picture only the Mac's tracer can draw (the dye's colourfulness under
+  the rays' dark field against the plate's, and the dish edge's grain). The page's part would be
+  one number in the body (the bright field kept beside the ring), too little to brief alone, and
+  which number is itself a design call: the plate's own Dark Field dial (`fieldLight` keeps 1 − d
+  of the bulb) or a diffuser's spill inside the cone. A Claude thread on the Mac writes the two
+  raytrace lines and builds it; mac: mbp (ray tracing).
 - **52-13u. A film of the rays that moves** (found by 52-13d's film): `scripts/rayfilm.mjs`
   stirs the lab's dye with a ring of twelve pushes and twenty steps, and reelreader read
   the plate film as frozen after 0.4 s and the ray films at a flow speed of 0.2 against

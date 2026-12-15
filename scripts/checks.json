@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2658,6 +2658,22 @@
         "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
         "at once (the control), the small pair waits, and both join within 22 s, the wait",
         "four times as long for twice the radius within 30%. About nine minutes on SwiftShader; its own shard."
+      ]
+    },
+    {
+      "name": "A drop inside another drop keeps the water ring between them on a still plate",
+      "shard": "lab39",
+      "run": "npm run compounddrop -- --owed=ring,dark",
+      "minutes": 13,
+      "timeout": 25,
+      "why": [
+        "PLAN 47z-1d (scripts/compounddrop.mjs): a compound drop as the Splodascope lays one",
+        "(a drop of one oil in a hole of water in a drop of another) on a still 192-square thin",
+        "gap under the look's Film Hold: nothing presses the two together, so the ring of water",
+        "stays open to 40 s and where the oils meet is no darker than the darkest liquid. Film",
+        "Hold 0 closes it within 4 s (the control). Both lines owed until 47z-1d is built: main",
+        "closes the ring at about 28 s, and the water in it reads darker than the open water (0.22 of",
+        "white to 0.55) while it is still open. About thirteen minutes on SwiftShader; its own part."
       ]
     },
     {
