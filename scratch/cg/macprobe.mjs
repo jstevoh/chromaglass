@@ -64,11 +64,20 @@ const read = async () => page.evaluate(async (KEYS) => {
   }
   // Water pockets: cells under 0.5 not joined to the biggest water region (holes in the oil).
   sizes.sort((a, b) => b - a);
+  // Each liquid's colour, summed per channel, and each found in the other liquid (Oil Bodies keeps them apart).
+  let dye = null;
+  try {
+    const D = await g.readField('dye', 'gpu'), O = await g.readField('oilDye', 'gpu');
+    const so = [0, 0, 0], sw = [0, 0, 0], wInOil = [0, 0, 0], oInWater = [0, 0, 0];
+    for (let i = 0; i < n * n; i++) { const f = c[i * 4]; for (let ch = 0; ch < 3; ch++) { const t = Math.max(D[i * 4 + ch], 0), o = Math.min(Math.max(O[i * 4 + ch], 0), t), w = t - o; so[ch] += o; sw[ch] += w; if (f > 0.9) wInOil[ch] += w; if (f < 0.1) oInWater[ch] += o; } }
+    const r = (a) => a.map((v) => +v.toFixed(0));
+    dye = { so: r(so), sw: r(sw), wInOil: r(wInOil), oInWater: r(oInWater) };
+  } catch (e) { dye = { err: String(e).slice(0, 120) }; }
   const car = await g.readCarry?.();
   const s = window.chromaglassCastState?.().settings ?? {};
   const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
   return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
-    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dials };
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
 }, KEYS);
 const t0 = Date.now();
 try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
