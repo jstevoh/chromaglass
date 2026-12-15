@@ -23,15 +23,54 @@ import { SURFACE_KERNELS } from '../src/gpu/wgsl/surfaceHeight';
 import { CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL } from '../src/gpu/wgsl/caustic';
 import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
+import { displayGateTests, displayMayMask, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
+import { PRESETS } from '../src/presets';
+import { DEFAULT_SETTINGS } from '../src/types';
 
 /** The closeup's fine dye (PLAN 47a): carried, averaged and turned into detail, built behind the show. */
 const FINE_KERNELS: Record<string, string> = { advect: FINE_ADVECT_WGSL, reduce: FINE_REDUCE_WGSL, detail: FINE_DETAIL_WGSL };
 
 const FORMATS: Record<string, string> = {};
-(window as unknown as { runWgsl: () => Promise<string[]> }).runWgsl = async () => {
+let leanCount = 0;
+/*
+  `npm run wgsl -- --time` (PLAN 50e-3): what the strip saves a compile, not a
+  check. Classic's lean display with only its tests written false, against
+  the same stripped, and the whole one: the module (the browser's parse and
+  type check) and then a render pipeline from it, four rounds interleaved,
+  each text made unique by a trailing comment so no cache answers.
+  Measured 2026-12-14 on the cloud's software WebGPU: module 91-146 ms
+  unstripped against 51-67 stripped, pipeline 2.65-3.03 s against
+  2.35-2.55 s (the whole display 7.3-8.1 s).
+*/
+async function timeStrip(device: GPUDevice): Promise<string[]> {
+  const out: string[] = [];
+  const whole = plateWgsl(DISPLAY_MAIN);
+  const classic = PRESETS.find((p) => p.id === 'classic');
+  const mask = displayMayMask({ ...DEFAULT_SETTINGS, ...classic?.settings });
+  const texts: Record<string, string> = { whole, unstripped: leanDisplayWgslCounted(whole, mask).code, stripped: leanDisplayWgsl(whole, mask) };
+  for (let r = 0; r < 4; r++) {
+    for (const [k, code] of Object.entries(texts)) {
+      const unique = `${code}\n// ${r} ${k} ${Math.random()}\n`;
+      let t = performance.now();
+      const module = device.createShaderModule({ code: unique });
+      await module.getCompilationInfo();
+      const parse = performance.now() - t;
+      t = performance.now();
+      await device.createRenderPipelineAsync({
+        layout: 'auto', primitive: { topology: 'triangle-list' },
+        vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+      });
+      out.push(`lean displays: time ${r} ${k} ${(code.length / 1000).toFixed(1)} KB, module ${parse.toFixed(0)} ms, pipeline ${(performance.now() - t).toFixed(0)} ms`);
+    }
+  }
+  return out;
+}
+
+(window as unknown as { runWgsl: (time?: boolean) => Promise<string[]> }).runWgsl = async (time = false) => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
+  if (time) return timeStrip(device);
   const out: string[] = [];
   const check = async (label: string, code: string) => {
     const m = device.createShaderModule({ code, label });
@@ -43,6 +82,26 @@ const FORMATS: Record<string, string> = {};
   for (const name of Object.keys(KERNELS)) await check(`fluid.${name}`, kernel(name, FORMATS[name] ?? 'rgba16float'));
   await check('plate.display', plateWgsl(DISPLAY_MAIN));
   await check('plate.derive', DERIVE_WGSL);
+  /*
+    The lean displays (PLAN 14v-12, 50e-3): the text with the tests a look
+    cannot reach written false and what that leaves unreachable stripped
+    (src/gpu/wgslStrip.ts), a different program text from the whole one.
+    Every shipped look's, the one with every gate out, and each gate alone,
+    so a strip that cut a function something still calls, or left an `else`
+    with no `if`, is an error here in seconds rather than a blank plate.
+  */
+  const whole = plateWgsl(DISPLAY_MAIN);
+  const masks = new Set<number>([0]);
+  displayGateTests().forEach((_t, i) => masks.add(1 << i));
+  for (const p of PRESETS) masks.add(displayMayMask({ ...DEFAULT_SETTINGS, ...p.settings }));
+  let least = Infinity, most = 0;
+  for (const m of masks) {
+    const code = leanDisplayWgsl(whole, m);
+    least = Math.min(least, code.length); most = Math.max(most, code.length);
+    await check(`plate.display lean ${m}`, code);
+  }
+  out.push(`lean displays: ${masks.size} compiled, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`);
+  leanCount = masks.size;
   // The standing layer's film (PLAN §9t), built behind the show.
   const film = standingKernels(SPIKES_WGSL);
   for (const [name, code] of Object.entries(film)) await check(`standing.${name}`, code);
@@ -80,6 +139,6 @@ const FORMATS: Record<string, string> = {};
   // The projector's head lens and prism (PLAN 31f-2), built behind the show: it runs only off Classic,
   // so no harness that draws the default plate ever compiles it.
   await check('projector.lens', PROJECTOR_LENS_WGSL);
-  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1} shaders`);
+  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
   return out;
 };

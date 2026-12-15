@@ -259,3 +259,20 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   against `foldWgsl` `subgroupAdd` in a scratch harness); `npm run wgsl` (`285 shaders`),
   `npm run gpufeat` (`0 of 262144 differ`), `npm run heldpress` (`12/12`, thick-gap `|Γ|/∮|u|`
   `8.88e-6 -> 4.09e-6`), `npm run foldzero` (`43/43`).
+- ~~**52-9a. The Classic camera's defocus by the thin lens under Light Physical.**~~ — **Shipped, #1612.** Classic
+  (Lens Type 0, every look's default) blurs a disc of `abs(h − focus) · aperture · 9` px
+  whatever the framing, plus `length(rad) · aperture · 1.2` toward the corners at any depth
+  (`src/gpu/wgsl/camera.ts`, `U.lensMode < 0.5`). Under Physical it is to be its own lens's
+  (`lib/lens.ts`'s `classic`, 50 mm f/4 on 36 mm, the Aperture dial setting N as on every
+  physical type, the shot's zoom its m), as the physical types are; Light Classic keeps it
+  bit for bit. *Check: `npm run thinlens`, red on main, in `checks.json` as
+  `--owed=classic`; the build takes the id out.* Pass mark, under Physical with the Classic
+  camera at 768 (dots on the floor, Focus the defocus, each within 15% or 0.75 px): 4 mm at
+  zoom 1 blurs 1.22 px, 4 mm at zoom 2 4.04 px, 2 and 4 mm at zoom 4 5.98 and 11.96 px, 4 mm
+  at zoom 8 31.5 px, and at the Aperture dial's 0.5 (f/4) 4 mm at zoom 2 2.02 px; the plane
+  in focus as sharp in the corner as the middle within 0.5 px. Held always: the
+  Standard camera on the same law (the control; main 8.91 and 16.97 px against 8.55 and
+  17.09, 2.21 against 1.75) and Light Classic's old blur over 8 px at both zooms. Main
+  (SwiftShader): 10.08 px at every zoom, 5.33 at the dial's half; the corner 1.41 px in focus. The lab hands the camera the shot's
+  zoom (`cameraZoom`), as the painter does.
+- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (shipped 2026-12-14, #1591; it was owed by `52-13a-2b`): two lines in `scripts/substeps.mjs` read the thin branch of `surfaceAdvect` itself (the whole `let f = carryFaces[...]; ve = ...` assignment, nothing setting `ve` again after the off-thin `else`, `surfaceAdvectOn` reading only the kept Courant numbers) and refuse five made copies of the kernel that do what the old path did (branch never taken, load kept but the velocity texture read, load kept and thrown away, `ve` reset after the branch, the load only in a comment). Part (d) of `scripts/surfaceheight.mjs` runs a thin-gap plate (128², 120 steps) on today's kernel and on a control lab whose thin branch is never taken: h kept within 0.1% in both (`0.000002%`), the oil's centroid carried `+0.0598` of the plate in both (a carry that reads the faces and drops them moves `+0.002`), and the two differ by `0.261%` of h (band 0.03% to 2%). The skeptic's first finding (a check that only asked "differs from the control" passed a zero-face carry at 62%) is why the centroid and the upper bound are there. **Open 52-13a-2d:** the control is the velocity-texture path, not the pre-52-13a-2b Rhie-Chow rebuild from `hsP`, `sq` and `mob` (that code is gone); a thin-gap run on a solve with a pressure-driven face the texture cannot see (a pinched film) would tell the two rebuilds apart.

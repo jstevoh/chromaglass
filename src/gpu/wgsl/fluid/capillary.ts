@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { OPEN_RIM, DISH_GAP_FIELD_UV } from '../../../lib/turntable';
+import { OPEN_RIM, DISH_GAP_FIELD_UV, DISH_REST_GAP, DISH_GAP_RANGE } from '../../../lib/turntable';
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
@@ -307,6 +307,49 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
   if (w >= h) { return vec2f(0.0, 0.0); }
   return vec2f(2.0 / max(w, ${THREAD_CELLS.toFixed(1)}) - 2.0 / h, 0.0);
 }
+/*
+  The meniscus across the gap on a curved glass (PLAN 12-tv-loops-5b).
+
+  What was reported (the owner's half-hour TV film, 2026-12-14): Clock Glass,
+  left to Evolve for half an hour, broke into ever smaller dark holes where a
+  real clock-glass dish gathers its oil into a few large bodies. Measured on
+  the owner's MacBook at 768² (scratch probe, every 20 s): 14 bodies at the
+  start, 34 to 68 from minute 8 on, most of them under a few hundred cells,
+  each one a drop Evolve's hand had let go of, sitting where it landed.
+
+  Why a real one gathers. The oil does not wet the glass; the water does. So
+  every edge of a body is a meniscus bent across the gap, of curvature 2/h,
+  and the oil stands at σ·2/h above the water for that alone. Between flat
+  glasses h is the same everywhere, so that pressure is the same all round
+  every body and moves nothing, which is why THREAD above takes it off. A
+  clock glass is not flat: the gap is deepest in the middle and thinnest at
+  the rim (Plate Shape, \`plateCurve\`, the rest dome gapRest lays; Clock Glass
+  sets 0.6, a gap about 1.6 times the cover's in the middle and 0.4 times at
+  the rim). A drop on such a gap is at higher pressure on its rim side than
+  on its middle side, so the water pushes it inward until it meets the
+  others in the deep middle and merges: a non-wetting drop in a wedge
+  migrates toward the wide end (Reyssat, J. Fluid Mech. 748, 2014;
+  Dangla, Kayi and Baroud, PNAS 110, 2013, the same force made by etched
+  steps). With the term gone it had no reason to move.
+
+  So every edge's curvature gains 2/h_rest − 2/h_cover, the dome's part of
+  the meniscus, read at the point given (the edge's middle in capCurve, as
+  its own curvature is). Against the cover's gap, so the flat dish's 2/h
+  stays off and a flat look (every look but those with a Plate Shape) adds
+  exactly zero: the same float divided the same way on both sides. Only the
+  rest dome, not the live gap a press makes: a press thins the gap and would
+  push the oil out from under it by the same law, but that changes every
+  pressed look and is its own item (PLAN 12-tv-loops-5q).
+*/
+fn domeCurve(q: vec2f, n: f32) -> f32 {
+  if (S.thinGap < 0.5 || S.plateCurve == 0.0) { return 0.0; }
+  let d = (q + vec2f(0.5)) / n - vec2f(0.5);
+  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
+  let rest = clamp(S.cover - ${DISH_REST_GAP} * S.plateCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
+  let flat = clamp(S.cover, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
+  let cells = ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
+  return 2.0 / (rest * cells) - 2.0 / (flat * cells);
+}
 // σ κ ∇c̃. The normal's divergence by central differences of the normals
 // themselves, not a second derivative of c: that is the step that keeps the
 // grid out of it. And the thread's own curvature across the gap (above),
@@ -328,8 +371,9 @@ fn capPull(tw: vec2f, kappa: f32) -> f32 {
 fn capillaryAt(p: vec2i, n: f32, own: bool) -> vec2f {
   let g = grad(p, n);
   let tw = threadCurve(p, g, n);
-  if (atFaces(tw)) { return select(capPull(tw, curvature(p, n)) * g, vec2f(0.0), own); }
-  var f = capPull(tw, curvature(p, n)) * g;
+  let dome = A.a.x * domeCurve(vec2f(p), n);
+  if (atFaces(tw)) { return select((capPull(tw, curvature(p, n)) + dome) * g, vec2f(0.0), own); }
+  var f = (capPull(tw, curvature(p, n)) + dome) * g;
   let l = length(f);
   if (l > abs(A.a.y)) { f *= abs(A.a.y) / l; }
   return f;

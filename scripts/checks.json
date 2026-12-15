@@ -872,6 +872,18 @@
       ]
     },
     {
+      "name": "Resting dish",
+      "shard": "sound2",
+      "run": "npm run restingdish",
+      "why": [
+        "Evolve's hand on a dish resting with nothing heard (PLAN 12-tv-loops-5g): no move",
+        "while a song is heard; a move every 24 s give or take at Evolve Speed 0.25 (75 at",
+        "0, 12 at 3); fed, reagent, heat and tip only where the dish takes them; a feed three",
+        "drops, the heat gun ten seconds, a tip eased in and out and set down when sound",
+        "comes; no setting, sound or frame touched; and the film reader's controls."
+      ]
+    },
+    {
       "name": "Slow Evolve",
       "shard": "sound2",
       "run": "npm run slowevolve",
@@ -925,7 +937,32 @@
         "audio line, a body seeked a second late the joint line, a still",
         "picture the moving line, a fade to black or to",
         "a flat grey the light line, a short loop the length line, and the",
-        "crossfaded loop passes all six. Needs ffmpeg (installed above)."
+        "crossfaded loop passes all seven. Needs ffmpeg (installed above).",
+        "Dim from its first sixth on, a loop passes the median-held light",
+        "line and fails the first-minute line on its light (12-tv-loops-5e):",
+        "the blind spot that passed Chemical Clock's December remake, shown;",
+        "greyed from its first sixth on, it fails that line on its colour."
+      ]
+    },
+    {
+      "name": "The half-hour picture check: its marks",
+      "shard": "sound2",
+      "run": "npm run halfhour -- --controls",
+      "why": [
+        "The half-hour check (PLAN 12-tv-loops-5f) renders each launch look",
+        "for 31 minutes on a Mac and holds every minute's light, colour,",
+        "pattern and motion to the look's first minute after its warm-up",
+        "(scripts/halfhourmarks.mjs). This shows the marks, on eight-minute",
+        "colour films made here, every line asserted in every case: a fade",
+        "fails light, colour and pattern; a grey-out keeping its light fails",
+        "only colour; a flat patch fails pattern and colour; a fifth of the",
+        "pace fails only motion, on waves and on a texture that changes",
+        "wholly in two seconds; a steady film and one that breathes pass; a",
+        "black film fails all four, a grey one colour, a still one motion",
+        "(nothing to hold is not a pass); a film dim from its first minute",
+        "passes against itself and fails against the steady film it would",
+        "replace; a film cut short and a reference too short to say anything",
+        "are refused. Needs ffmpeg (installed above)."
       ]
     },
     {
@@ -2626,7 +2663,7 @@
     {
       "name": "Under Light Physical every camera's defocus is the thin lens's",
       "shard": "lab4",
-      "run": "npm run thinlens -- --owed=classic",
+      "run": "npm run thinlens",
       "minutes": 1,
       "timeout": 10,
       "why": [
@@ -5430,6 +5467,21 @@
         "(Rayleigh–Plateau, its curvature across the gap) and a ribbon wider",
         "than the gap holds (confinement); no oil made or lost. About seven",
         "minutes on software WebGPU."
+      ]
+    },
+    {
+      "name": "Oil drops on a curved glass go to its deep middle",
+      "shard": "plate",
+      "run": "npm run domedrift",
+      "timeout": 30,
+      "why": [
+        "PLAN 12-tv-loops-5b: Clock Glass left to Evolve broke into ever smaller",
+        "dark holes, each a drop sitting where it landed. The meniscus across the",
+        "gap is 2/h, less where the gap is deeper, so on a dome a drop is pushed",
+        "to the middle and meets the others (domeCurve). At 256² a drop on Plate",
+        "Shape 0.6 goes in, on -0.6 out, between flat glasses it stays put; two",
+        "drops on one radius close; no oil made or lost. 600 steps on the Mac;",
+        "about twenty minutes on software WebGPU at its least, 150."
       ]
     },
     {

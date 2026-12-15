@@ -579,22 +579,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   physical camera types already do most of it (31f-3: `cocScale` from `thinLensCocRadiusPx`,
   the cat's eye, Petzval; 31f-4 and `npm run lenstypes` 4: cos⁴ on the fast lens; 38q-1b and
   52-2c: glare as the aperture's power law). What is left is the default camera and motion.
-  - **52-9a. The Classic camera's defocus by the thin lens under Light Physical.** Classic
-    (Lens Type 0, every look's default) blurs a disc of `abs(h − focus) · aperture · 9` px
-    whatever the framing, plus `length(rad) · aperture · 1.2` toward the corners at any depth
-    (`src/gpu/wgsl/camera.ts`, `U.lensMode < 0.5`). Under Physical it is to be its own lens's
-    (`lib/lens.ts`'s `classic`, 50 mm f/4 on 36 mm, the Aperture dial setting N as on every
-    physical type, the shot's zoom its m), as the physical types are; Light Classic keeps it
-    bit for bit. *Check: `npm run thinlens`, red on main, in `checks.json` as
-    `--owed=classic`; the build takes the id out.* Pass mark, under Physical with the Classic
-    camera at 768 (dots on the floor, Focus the defocus, each within 15% or 0.75 px): 4 mm at
-    zoom 1 blurs 1.22 px, 4 mm at zoom 2 4.04 px, 2 and 4 mm at zoom 4 5.98 and 11.96 px, 4 mm
-    at zoom 8 31.5 px, and at the Aperture dial's 0.5 (f/4) 4 mm at zoom 2 2.02 px; the plane
-    in focus as sharp in the corner as the middle within 0.5 px. Held always: the
-    Standard camera on the same law (the control; main 8.91 and 16.97 px against 8.55 and
-    17.09, 2.21 against 1.75) and Light Classic's old blur over 8 px at both zooms. Main
-    (SwiftShader): 10.08 px at every zoom, 5.33 at the dial's half; the corner 1.41 px in focus. The lab hands the camera the shot's
-    zoom (`cameraZoom`), as the painter does.
   - **52-9b. Motion blur from the shutter.** A turntable turning at ω carries a point r from its
     axis ω·r·t across the frame in a shutter open t: the cleanest known answer for a check (an
     arc that long, none on the axis, its length doubling with the shutter angle). Then the
@@ -623,7 +607,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     spins with the pixel and reads round (0.008); laid after it, 48 taps pushed onto a
     hexagon read 0.130 and four turned copies of them (192 taps) 0.178, just short: the
     kernel has to fill the polygon, not scatter in it.
-  - **52-9d. Colour fringe from the glass on the Classic camera — lateral half shipped (this PR)**: lateral and axial colour
+  - **52-9d. Colour fringe from the glass on the Classic camera — lateral half shipped (#1610)**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
     in place of `rad · 0.0035 · chromatic`. Lateral half built in `src/lib/lens.ts`
     (`CLASSIC_PHYSICAL_SPEC`, `abbeLateralShift` with `V = 58`, `dispersionScale = 0.35`)
@@ -641,7 +625,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     it either, and a singlet's f/V focus shift would put red and blue 19 mm apart at the dish's
     framing, so which glass (an achromat's secondary spectrum or a singlet's) is a choice to
     make with the check.
-  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical — shipped (this PR)** (found writing
+  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical — shipped (#1610)** (found writing
     52-9d's check, 2026-12-14): under Light Physical only, `CLASSIC_PHYSICAL_SPEC` sets
     `cos4Power: 4` with `pupilVignette: 0` (`src/lib/lens.ts`) and `physicalVig`
     (`src/gpu/wgsl/camera.ts`) replaces Classic's fixed `0.6` `smoothstep` vignette with
@@ -737,7 +721,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   `docs/webgpu-plan.md` read 8.7 to 17 ms on the same machine. Profile surfaceHeight, advect
   dye, mix and carry heat stage by stage (`npm run stages`), find what grew, then fuse
   dispatches where stages run back to back. Portable: the web, the phone and both Macs gain.
-- **52-13a-2c. Check that `surfaceAdvect` reads `carryFaces` and conserves `h` on a thin gap** (shipped 2026-12-14, #1591; it was owed by `52-13a-2b`): two lines in `scripts/substeps.mjs` read the thin branch of `surfaceAdvect` itself (the whole `let f = carryFaces[...]; ve = ...` assignment, nothing setting `ve` again after the off-thin `else`, `surfaceAdvectOn` reading only the kept Courant numbers) and refuse five made copies of the kernel that do what the old path did (branch never taken, load kept but the velocity texture read, load kept and thrown away, `ve` reset after the branch, the load only in a comment). Part (d) of `scripts/surfaceheight.mjs` runs a thin-gap plate (128², 120 steps) on today's kernel and on a control lab whose thin branch is never taken: h kept within 0.1% in both (`0.000002%`), the oil's centroid carried `+0.0598` of the plate in both (a carry that reads the faces and drops them moves `+0.002`), and the two differ by `0.261%` of h (band 0.03% to 2%). The skeptic's first finding (a check that only asked "differs from the control" passed a zero-face carry at 62%) is why the centroid and the upper bound are there. **Open 52-13a-2d:** the control is the velocity-texture path, not the pre-52-13a-2b Rhie-Chow rebuild from `hsP`, `sq` and `mob` (that code is gone); a thin-gap run on a solve with a pressure-driven face the texture cannot see (a pinched film) would tell the two rebuilds apart.
 - **52-13a-5. The Air's GPU counters for a 768² step** (thread "Speed up the solver's
   substeps"): a Metal System Trace of `npm run stages`, before and after 52-13a-1, to say
   whether the carries are bound by loads, bandwidth or latency before any fusion (B in the

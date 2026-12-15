@@ -30,6 +30,7 @@
 
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_GAP_RANGE, DISH_METRES } from './turntable';
 import { IRIS_BLADES, SENSOR_METRES } from './glint';
+import { physicalLight } from './lightModel';
 import {
   type FocusSettings,
   LENS_HEIGHT_M,
@@ -750,20 +751,38 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const aperture = clamp01(view.aperture);
   const bloom = clamp01(view.bloom);
   const lightModel = view.light ?? 0;
+  const physical = physicalLight({ lightModel });
+  const maxRes = Math.max(1, width, height);
+  const zoom = Math.max(1, fin(view.zoom, 1));
+  const focusMm = clamp01(view.focus) * AUX_HEIGHT_MAX_MM;
+
+  // Explicit `fNumber` sets the aperture stop directly; otherwise `aperture` dial scales the spec's f-number
+  // (`aperture = 0` closes DoF to 0, `aperture = 0.5` is the spec's nominal fNumber, `1.0` opens 1 stop brighter).
+  const explicitStop = typeof view.fNumber === 'number' && Number.isFinite(view.fNumber) && view.fNumber > 0;
+  const fNumber = explicitStop
+    ? Math.max(0.5, view.fNumber!)
+    : spec.fNumber / Math.max(0.1, 2 * Math.max(0.05, aperture));
+  const dofActive = explicitStop || aperture > 0.001;
+  const cocScale = (!spec.legacy || physical) && dofActive
+    ? thinLensCocRadiusPx(1, 0, fNumber, zoom, maxRes, spec.sensorWidthMm, spec.minMagnification ?? 0)
+    : 0;
 
   if (spec.legacy) {
-    // Under Light Physical, Classic draws its glass's lateral colour (52-9d)
-    // and cos⁴θ fall-off (52-9e), while keeping lensMode 0 until 52-9a and 52-2c
-    // move its defocus and bloom onto the physical branch. Under Light Classic
-    // every uniform stays identical bit for bit.
-    const physicalClassic = lightModel > 0.001;
+    /*
+      Under Light = Physical, Classic keeps `lensMode: 0` so its bloom (52-2c)
+      and grain (52-10) stay on their own paths until each item ships, while
+      thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ fall-off
+      (52-9e) read `CLASSIC_PHYSICAL_SPEC` (`50 mm f/4` on `36 mm`, `V = 58`,
+      `dispersionScale = 0.35`, `cos4Power = 4`, `pupilVignette = 0`). Light
+      Classic keeps the legacy uniforms bit for bit.
+    */
     return {
       resolution: [width, height],
       time: view.time,
       amount,
       refraction,
       chromatic: clamp01(chromatic),
-      focus: clamp01(view.focus),
+      focus: physical ? focusMm : clamp01(view.focus),
       aperture,
       bloom,
       filmic: 1,
@@ -775,17 +794,17 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       mapping: 0,
       focalLengthMm: CLASSIC_PHYSICAL_SPEC.focalLengthMm,
       sensorWidthMm: CLASSIC_PHYSICAL_SPEC.sensorWidthMm,
-      cocScale: 0,
+      cocScale,
       k1: 0,
       k2: 0,
-      abbeV: physicalClassic
+      abbeV: physical
         ? Math.min(1e6, effectiveAbbeV(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV))
         : spec.abbeV,
-      caScale: physicalClassic
+      caScale: physical
         ? abbeLateralShift(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV, CLASSIC_PHYSICAL_SPEC.dispersionScale)
         : 0,
       pupilVignette: 0,
-      cos4Power: physicalClassic ? CLASSIC_PHYSICAL_SPEC.cos4Power : 0,
+      cos4Power: physical ? CLASSIC_PHYSICAL_SPEC.cos4Power : 0,
       sensorEdgeTan: 1,
       anamorphicSqueeze: 1,
       petzvalScale: 0,
@@ -795,27 +814,13 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       scheimpflugSo: spec.focalLengthMm,
       scheimpflugM: 1,
       scheimpflugStop: 0,
-      magnification: 1,
-      fNumber: spec.fNumber,
+      magnification: physical ? effectiveMagnification(spec, zoom) : 1,
+      fNumber: physical ? fNumber : spec.fNumber,
     };
   }
 
-  const maxRes = Math.max(1, width, height);
   const aspect = width / Math.max(1, height);
-  const zoom = Math.max(1, fin(view.zoom, 1));
-  const focusMm = clamp01(view.focus) * AUX_HEIGHT_MAX_MM;
   const magnification = effectiveMagnification(spec, zoom);
-
-  // Explicit `fNumber` sets the aperture stop directly; otherwise `aperture` dial scales the spec's f-number
-  // (`aperture = 0` closes DoF to 0, `aperture = 0.5` is the spec's nominal fNumber, `1.0` opens 1 stop brighter).
-  const explicitStop = typeof view.fNumber === 'number' && Number.isFinite(view.fNumber) && view.fNumber > 0;
-  const fNumber = explicitStop
-    ? Math.max(0.5, view.fNumber!)
-    : spec.fNumber / Math.max(0.1, 2 * Math.max(0.05, aperture));
-  const dofActive = explicitStop || aperture > 0.001;
-  const cocScale = dofActive
-    ? thinLensCocRadiusPx(1, 0, fNumber, zoom, maxRes, spec.sensorWidthMm, spec.minMagnification ?? 0)
-    : 0;
 
   const distScale = Math.max(0, fin(view.distortion, 1));
   const vigScale = Math.max(0, fin(view.vignette, 1));

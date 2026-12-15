@@ -61,6 +61,12 @@ fn sampleScene(uv: vec2f) -> vec3f {
   return tex2(scene, uv).rgb;
 }
 
+fn loadScene(uv: vec2f, dims: vec2i) -> vec3f {
+  let ip = vec2i(floor(uv * vec2f(dims)));
+  if (any(ip < vec2i(0)) || any(ip >= dims)) { return vec3f(0.0); }
+  return textureLoad(scene, ip, 0).rgb;
+}
+
 fn lensUndistortNorm(p: vec2f) -> vec2f {
   let rd = length(p);
   if (rd < 1e-6 || (U.k1 == 0.0 && U.k2 == 0.0)) { return p; }
@@ -188,36 +194,51 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
     let h = a.z;
     let bub = a.w;
 
-    // ── Refraction & lateral colour ─────────────────────────────────
-    // Under Light Physical the Classic camera uses its glass's Abbe lateral
-    // colour (PLAN 52-9d) and cos⁴θ light fall-off (PLAN 52-9e); Light Classic
-    // stays bit-for-bit on the legacy paths.
+    // ── Refraction, lateral colour, fall-off & depth of field ───────
+    // Under Light = Physical, Classic uses its glass's Abbe lateral colour
+    // (52-9d), cos⁴θ fall-off (52-9e), and thin-lens circle of confusion
+    // (52-9a: 50 mm f/4 on 36 mm, flat field, aux.z in mm, 48-tap disc) while
+    // keeping Light Classic bit for bit.
     let off = n * (h * 0.028 + bub * 0.045) * U.refraction * ax;
-    var ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
     if (physicalOn()) {
-      ca = physicalCa(uv, off);
+      let ca = physicalCa(uv, off);
       let sensorMmPerRad = U.sensorWidthMm / max(aspect, 1.0);
       let theta = atan(length(rad * sensorMmPerRad) / max(1.0, U.focalLengthMm));
       vig = physicalVig(theta, 0.0);
-    }
 
-    // ── Depth of field ──────────────────────────────────────────────
-    var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
-    coc *= 1.0 - bub * 0.5;
-    let r = coc / U.resolution.y;
-
-    if (coc < 0.6) {
-      col = vec3f(tex2(scene, uv + off + ca).r, tex2(scene, uv + off).g, tex2(scene, uv + off - ca).b);
-    } else {
-      // A defocused pixel is the mean of the light round it (PLAN 38p, plateLight.ts). lightIn and
-      // lightOut are that decode and encode on Classic and nothing on Physical, where the scene is
-      // light already (physicalLight.ts, PLAN 52-2).
-      col = vec3f(0.0);
-      for (var i = 0; i < 12; i++) {
-        let o = DISC[i] * r * ax;
-        col += lightIn(vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b));
+      let zMm = h * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
+      let coc = abs(zMm - U.focus) * U.cocScale;
+      let r = coc / U.resolution.y;
+      if (coc < 0.35) {
+        col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
+      } else {
+        col = vec3f(0.0);
+        let dims = vec2i(textureDimensions(scene));
+        for (var i = 0; i < 48; i++) {
+          let o = DISC48[i] * r * ax;
+          col += lightIn(vec3f(loadScene(uv + off + ca + o, dims).r, loadScene(uv + off + o, dims).g, loadScene(uv + off - ca + o, dims).b));
+        }
+        col = lightOut(col / 48.0);
       }
-      col = lightOut(col / 12.0);
+    } else {
+      let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
+      var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
+      coc *= 1.0 - bub * 0.5;
+      let r = coc / U.resolution.y;
+
+      if (coc < 0.6) {
+        col = vec3f(tex2(scene, uv + off + ca).r, tex2(scene, uv + off).g, tex2(scene, uv + off - ca).b);
+      } else {
+        // A defocused pixel is the mean of the light round it (PLAN 38p, plateLight.ts). lightIn and
+        // lightOut are that decode and encode on Classic and nothing on Physical, where the scene is
+        // light already (physicalLight.ts, PLAN 52-2).
+        col = vec3f(0.0);
+        for (var i = 0; i < 12; i++) {
+          let o = DISC[i] * r * ax;
+          col += lightIn(vec3f(tex2(scene, uv + off + ca + o).r, tex2(scene, uv + off + o).g, tex2(scene, uv + off - ca + o).b));
+        }
+        col = lightOut(col / 12.0);
+      }
     }
   } else {
     // ── Physical lens mapping & Brown-Conrady distortion (PLAN 31f-1, 31f-3) ─

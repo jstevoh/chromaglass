@@ -197,7 +197,8 @@ function bloomOf(cords, masters, kicks = 40, hit = 0.8) {
     return out;
   };
   // The calls that lay colour, and which argument carries the share for each.
-  const LAYERS = { autoInject: (g) => g[9] ?? '', addDensity: (g) => g[2] ?? '' };
+  // dropBottle(sim, x, y, amount, r, g, b, dye, …): a real drop's colour, its share the eighth (Evolve's resting hand, PLAN 12-tv-loops-5g).
+  const LAYERS = { autoInject: (g) => g[9] ?? '', addDensity: (g) => g[2] ?? '', dropBottle: (g) => g[7] ?? '' };
   const callAround = (at) => {
     let best = null;
     for (const name of Object.keys(LAYERS)) {
@@ -231,7 +232,7 @@ function bloomOf(cords, masters, kicks = 40, hit = 0.8) {
   }
   for (const { name, open, close, v, area } of calls.values()) {
     const share = LAYERS[name](argsOf(open, close));
-    const ok = name === 'autoInject' ? share === `musicDyeIn(${area})` : new RegExp(`\\* musicDyeIn\\(${area}\\)$`).test(share);
+    const ok = name === 'autoInject' || name === 'dropBottle' ? share === `musicDyeIn(${area})` : new RegExp(`\\* musicDyeIn\\(${area}\\)$`).test(share);
     if (!ok) misses.push(`${name} of ${v}: the share is '${share.slice(0, 60)}'`);
   }
   check('every pour of an area\'s colour in the frame loop carries musicDyeIn of that area, in the argument that lays the colour',
