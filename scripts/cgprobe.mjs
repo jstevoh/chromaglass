@@ -44,6 +44,10 @@ await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LO
 for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); if (e && /gpu|webgpu/i.test(String(e))) break; }
 await untilRunning(page);
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
+// --set=key:value,key:value applies settings once the plate runs (live mode: a render may lay the look afresh).
+const SET = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
+if (Object.keys(SET).length) await page.evaluate((p) => window.chromaglassSettings?.(p), SET);
+say({ set: SET });
 say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
 
 // Tally every colour a hand lays after the seed: which liquid it was laid as (addDensity = the water's
