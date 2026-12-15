@@ -683,3 +683,28 @@ What keeps it there is 19ap-1.
   #1356's Logo Reveal), open in its successor (#1582 → #1593), or a plan item naming its branch
   (12-07's #1181, #1202, #1203, #1205; 12-12's #1451, #1459). Nothing lost. #1578 (52-10) sent
   back to 52-10 with its branch and what is left, and closed (rule (c)).
+- **19ak-61. Main's three reds at e329863** (plan run 12-14 10:17 PM; dispatch run 49468638050).
+  None started that night; dated by every finished run back to 12-05 and bisected in the cloud.
+  - **a. `litstage` "no body pixels to measure"**, red since Foam Light was added (11-28, #1086,
+    reproduced at that commit): 36a-3. Foam Light is Dark Field 1, and a dye that only absorbs on a
+    level plate has no light to take away under dark field, so its dyed and empty frames are the
+    same byte for byte (at Dark Field 0 the same look draws the pools as a 65% body, 86 apart). The
+    throw also left the 15 looks after it unmeasured. Built: a dark-field look that draws none of
+    the pools is read by its own line, c7 (none drawn with the ring on, c4's bars with the bulb
+    back), not by c4-c6; bars as written. Cloud 7/7 on 47 looks. Waits on the owner's card (a
+    change to what the check reads); the dark-field looks' own lit-stage question is 36a-4.
+  - **b. `nolight` line 13 (the shadowgraph's strength)**, 1.37 against a bar of 1.33. Bisected:
+    green at a6f4651 (oil 305.3), red from a2a0604 (31s-2f, #1077), which made the cloud trace as
+    the Mac does (1.38 there): the cloud's 1.30 was SwiftShader's snapping (31s-2h). Cause: the
+    line predicts the oil's lens as 0.8 of its index step, the oil's share of the column, which
+    stopped being its lens at 31s-1 (#1035): the path now reads the oil's real height (1.5 mm seed,
+    levelled), 0.0823 rest gaps in its middle against 0.110. Built: the prediction reads each
+    lens's own path step (`readPath` at the NEAR shots; the pour's must be its index step 0.1416,
+    it is), 1.72; the cloud reads 1.03 of it, 16/16; bar kept. Waits on the owner's card.
+    Ruled out on the way (31s-2h's first lead): each wall texel lit by its triangles' overlap area
+    instead of one centre point moved both lenses together (pour 538, oil 302, still 1.38),
+    `npm run caustics` 10/10 with the ripple 1.0% off its law (2.4% before); not kept, about three
+    times the trace's fragments for no change here.
+  - **c. lab33 `smear` at its 20-minute timeout**: 19 min 31 s green at 18d4110, at the bound from
+    9ba157f. A check at its bound, not a red line; #1588 (19ak-57 a-3) gives it 24 alone in lab33,
+    so not touched here.

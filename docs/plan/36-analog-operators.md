@@ -56,7 +56,7 @@ button, making it look good. Every item here is held to those.
     has to handle moiré before it ships, and the bars stay as the check wrote them, with no
     looser bar for the moiré looks. `src/gpu/wgsl/plate.ts` is over 100 KB on main and
     must not grow (`npm run sizes`): the new code stays in its own modules.
-  - **36a-3. Open, the owner's call: `npm run litstage` cannot read Foam Light** (found
+  - **36a-3. Built, the owner's call (19ak-61): `npm run litstage` cannot read Foam Light** (found
     2026-12-05, thread "Fix main's red phone and browser checks"). Main's `browser` part is
     red on it: "litstage: no body pixels to measure". The check lays nine dye pools and
     measures each look's bodies against the same look with no dye. Foam Light draws its
@@ -68,7 +68,15 @@ button, making it look good. Every item here is held to those.
     47b-12 on 12-05. The fix is a change to the check's input, so it waits for the owner:
     measure a look that draws no dye on bodies of its own kind (the foam laid by the lab's
     `addPhase`, the walls as bodies), or leave such looks out of the dye-body lines and say
-    so. The bars stay as written either way.
+    so. The bars stay as written either way. 19ak-61 built the second with teeth: line c7 asks a
+    dark-field look that draws none of the pools to draw them not at all with the ring on, and as
+    c4 asks with Dark Field 0 (Foam Light: 0 bytes moved; 65% body, 86 apart at 0), cloud 7/7 on
+    47 looks; on the owner's card in thread "Fix tonight's new reds on main".
+  - **36a-4. Open: Lit stage on a dark-field look** (found by 19ak-61). Foam Light's picture is
+    light the ring bends in, on black, which a lit room's floor lifts most of all; 36a's grade
+    draws the dye thicker and the dye is not what it shows. What it should do there (the ring's
+    light raised against the floor, or nothing) and its measure (the lit walls against the black
+    between them, on the lab's laid foam) are the build's to write with the check.
 - **36b. Span the wall** (*proposed*, L, the Mac app). *The pain:* "The light show, as
   originally performed had no effect on large audiences" (Joshua White); "there wasn't any
   money to rent the extra projectors I knew I'd need to make a difference in that big
