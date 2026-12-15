@@ -1207,6 +1207,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (
             <Slider label="Soap Breakdown" field="soapBreakdown" step={0.01} value={value('soapBreakdown') as number | undefined} {...sliderProps} connected={connected} />
           )}
+          {/* Alcohol Bursts (PLAN 42n-1): alcohol's pull on the tension, and its evaporation; 1 is real. */}
+          <Slider label="Alcohol Bursts" field="alcoholBurst" step={0.05} value={value('alcoholBurst') as number | undefined} {...sliderProps} connected={connected} />
 
           {/* Song titles in a live set (PLAN 37x-10), the phone's Title switch. */}
           <div className="mb-6">

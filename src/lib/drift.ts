@@ -164,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.
   'soapBreakdown',
+  // Alcohol Bursts (PLAN 42n-1): 0 on every look; a wander would start alcohol pulling the tension on a look that never asked.
+  'alcoholBurst',
   // Dry Time (PLAN RM-F): 0 keeps the clear carrier wet; Evolve must not dry a look's plate by itself.
   'dryTime',
   // How much of a burst each kick throws (Kick Bloom): the owner's hand, as

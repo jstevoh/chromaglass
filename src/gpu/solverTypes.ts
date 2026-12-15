@@ -128,6 +128,8 @@ export interface GpuStepParams {
   surfactantFlow?: number;
   /** First-order surfactant loss dial (0..1, 0 = none; soapBreakdownRate in soap.ts). */
   soapBreakdown?: number;
+  /** Alcohol Bursts (0..2, 1 the real mixture's pull; PLAN 42n-1, fluid/alcohol.ts): 0 lays no ethanol for it and runs nothing. */
+  alcoholBurst?: number;
   /** Dye makes the liquid heavier and heat lighter: buoyancy in the plate. */
   solutalBuoyancy?: number;
   /** How far the plate stands up (0 flat on the projector, 1 upright). */
