@@ -1,9 +1,18 @@
 /**
  * A pool of indicator in Chemical Clock's gel, at the gel's own strength: the
- * one shape both the look's seed (sim/fluidSimulation.ts, its 'chemical-clock'
- * lay) and the resting hand (engine/frame/stepRest.ts, PLAN 12-tv-loops-5n)
- * lay, so fresh colour on a resting dish is exactly the colour the dish began
- * with.
+ * shape the look's seed lays (sim/fluidSimulation.ts, its 'chemical-clock'
+ * lay), and the resting hand's feed for the gel as it was tried (PLAN
+ * 12-tv-loops-5n to 5n-d) and taken back (below, "Taken back"): the soak and
+ * the room stay here, held by `npm run restingdish`, for 5n-e.
+ *
+ * Taken back (2026-12-15). Four 20-minute films on the MacBook Pro at 768,
+ * untended / laid whole / soaked in / only what was lost: mean light over
+ * minutes 7-20 55 / 44 / 41 / 44, near black 0 / 15 / 12 / 11 %, least
+ * minute light 0.93 / 0.75 / 0.78 / 0.75 (bar 0.8). Every fresh pool went
+ * near black as it soaked into the wash, whatever the dish held, so the
+ * pool itself reads wrong under this lamp, by its strength or by its colour
+ * over the wash's; stepRest no longer feeds a reaction's dish until 5n-e
+ * measures which on the lab.
  *
  * What was reported. Left with no music, Chemical Clock's coloured pools are
  * stirred by the dish's turn (Rotation 0.22) into one purple wash by minute 4
