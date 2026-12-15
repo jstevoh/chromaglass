@@ -44,3 +44,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `scripts/checks.json` (`npm run mixpace` `5/5`: `D = 3.31e-9 m²/s`, `30: 0.997`, `384²: 1.000`;
   `relax` left `65.94%` at `256²/60`, `65.94%` at `30`, `65.43%` at `384²`; `acid` 0-floor
   control `0.00e+0 m²/s`).
+- **53-2e** Shipped 2026-12-15: `npm run onepress` (lab, open part). The gap's push alone is the
+  squeeze film to 0.2%; the dish handed the kick too, 1.28-1.47× on the down stroke, 65-91% off
+  over press and release (owed to 1b). Step 1's lab answer: pushed twice. 1b: AG brief 2760.
