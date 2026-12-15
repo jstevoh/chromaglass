@@ -49,8 +49,9 @@
  *     one pool of the seed's own shape (lib/gelPool.ts): laid on a recorder
  *     dish, its centre cell holds exactly the seed's peak (1.55) and no cell
  *     more, its sum the Gaussian's inside 2.6 sigma to 1 % and nothing past
- *     it; the seed calls the same function on the same ring, and
- *     stepRest feeds a reaction's dish with it and never with the dropper.
+ *     it; the seed calls the same function on the same ring. (stepRest fed
+ *     a reaction's dish with it from 5n to 5n-d and no longer does: every
+ *     pool went near black on the MacBook Pro's films; 5n-e.)
  *     The control: a pool at a dropper's drop (KEEP_FULL_DROP x 0.8 = 8)
  *     fails the strength line.
  *   - **Soaked in, never on top** (5n-c: the first pool landed in one step
@@ -258,25 +259,17 @@ function plan() {
   const bad = [...stray, ...settingWrites, ...fieldWrites, ...tiltSlots, ...sound];
   check('stepRest writes no setting, reads no sound, reaches no ref but its own, tips only its own slots, writes no solver field', bad.length === 0 && refs.length >= 6,
     bad.length ? bad.join(', ') : `${refs.length} refs, all its own`);
-  const tools = ['dropBottle', 'thinPatch', 'discHeat', 'pourLiquid', 'addOilDensity', 'stepKeepFull', 'layGelPool'].filter((t) => new RegExp(`\\b${t}\\(`).test(src));
-  check('every move through a physical tool, each called (drop, blot, heat, reagent, wax, Keep Full, gel pool)', tools.length === 7, tools.join(', '));
+  const tools = ['dropBottle', 'thinPatch', 'discHeat', 'pourLiquid', 'addOilDensity', 'stepKeepFull'].filter((t) => new RegExp(`\\b${t}\\(`).test(src));
+  check('every move through a physical tool, each called (drop, blot, heat, reagent, wax, Keep Full)', tools.length === 6, tools.join(', '));
   const stepSrc = readFileSync('src/engine/frame/step.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('the frame calls the hand every solver step, after Evolve\'s', /evolveStep\(now, currentSettings, simStepS\);\s*restStep\(now, currentSettings, simStepS\);/.test(stepSrc) && /makeStepRest\(refs\)/.test(stepSrc));
-  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax\) dish\.feed = false;/.test(src));
+  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax \|\| reaction\) dish\.feed = false;/.test(src));
   // A reaction's still gel keeps a dropper's drop where it fell, at full strength, and through the lamp that reads black (the MacBook Pro's renders, 2026-12-14): its dish gets no dropper, neither the feed nor the minding.
-  check('a reaction\'s dish (every place a reagent\'s) gets no dropper: no dropper drop of the feed, no minding',
+  // A reaction's still gel keeps a dropper's drop where it fell, at full strength, and through the lamp that reads black (2026-12-14); and every pool of its own stock tried as its feed (5n to 5n-d, lib/gelPool.ts) went near black as it soaked into the wash (2026-12-15, four films): its dish is not fed and not minded until 5n-e finds a pool that reads as colour.
+  check('a reaction\'s dish (every place a reagent\'s) is not fed and not minded: no dropper, no gel pool',
     /const reaction = !!areas && areas\.length > 0 && areas\.every\(reagentArea\);/.test(src)
-    && /if \(n\.drop && !wax && !reaction\) \{/.test(src)
-    && /\} else if \(!s\.keepFull && !clear && !reaction\) \{/.test(src));
-  // 12-tv-loops-5n: and it is fed, with one pool of its own stock on the seed's ring.
-  check('a reaction\'s dish is fed (only the wax lamp\'s feed is taken off) with one pool of the seed\'s stock on the seed\'s ring',
-    /if \(wax\) dish\.feed = false;/.test(src) && !/wax \|\| reaction\) dish\.feed/.test(src)
-    // 5n-d: only while the dish holds less than its seed laid, and the soak stops once it holds as much.
-    && /if \(reaction\) \{[^}]*?if \(gelFeeds\(fill\)\) \{\s*gelPlace\(af\.readDensity, GRID_SIZE, DICE\.rest\.float\(\), at\);\s*soak\.x = at\.x; soak\.y = at\.y; soak\.c = harmonyColor\(harmonyOf\(0\), DICE\.rest\);\s*soak\.left = GEL_SOAK_S;/.test(src)
-    // 5n-c: soaked in toward the stock against the plate's own readback, a share 1 - e^(-dt/tau) a quarter second, never in one step.
-    && /layGelPool\(af, soak\.x, soak\.y, soak\.c, GEL_POOL_R, GEL_POOL_PEAK, af\.readDensity, 1 - Math\.exp\(-soak\.since \/ GEL_SOAK_TAU_S\)\);/.test(src)
-    && /if \(!reaction \|\| !gelSoaks\(fill\)\) soak\.left = 0;/.test(src)
-    && (src.match(/layGelPool\(/g) ?? []).length === 1);
+    && /if \(wax \|\| reaction\) dish\.feed = false;/.test(src)
+    && /\} else if \(!s\.keepFull && !clear && !reaction\) \{/.test(src) && !/layGelPool\(/.test(src));
   const fs = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
   const clockSeed = fs.slice(fs.indexOf("case 'chemical-clock':"), fs.indexOf("case 'lava-lamp':"));
   check('the look\'s seed lays its six pools with the same function on the same ring',
