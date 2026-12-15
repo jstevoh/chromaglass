@@ -736,6 +736,8 @@ What keeps it there is 19ap-1.
     ring on, dye drawn at Dark Field 0) was built and offered; **the owner chose (card, 12-15) to
     measure Foam Light on bodies of its own kind, its foam walls**: 36a-3, its own thread. Stays
     red until then; nothing of c7 is on main (its first commit is on this PR's branch history).
+    **Shipped with 36a-3** (2026-12-15): Foam Light measured on its laid foam, litstage `--controls`
+    6/6 on 48 looks.
   - **b. `nolight` line 13 (the shadowgraph's strength)**, 1.37 against a bar of 1.33. Bisected:
     green at a6f4651 (oil 305.3), red from a2a0604 (31s-2f, #1077), which made the cloud trace as
     the Mac does (1.38 there): the cloud's 1.30 was SwiftShader's snapping (31s-2h). Cause: the
