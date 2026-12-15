@@ -61,6 +61,15 @@ fn sampleScene(uv: vec2f) -> vec3f {
   return tex2(scene, uv).rgb;
 }
 
+fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f) -> vec3f {
+  let o = tap * stepScale;
+  return lightIn(vec3f(
+    sampleScene(uvScene + off + ca + o).r,
+    sampleScene(uvScene + off + o).g,
+    sampleScene(uvScene + off - ca + o).b,
+  ));
+}
+
 fn lensUndistortNorm(p: vec2f) -> vec2f {
   let rd = length(p);
   if (rd < 1e-6 || (U.k1 == 0.0 && U.k2 == 0.0)) { return p; }
@@ -250,21 +259,61 @@ fn glareWeight(m: i32) -> f32 {
       let aT = sqrt(max(0.0, 1.0 - sShape * sShape));
       let er = select(vec2f(1.0, 0.0), rad / radLen, radLen > 1e-5);
       let et = vec2f(-er.y, er.x);
+      let stepScale = squeeze * r * ax;
+      let blades = i32(round(U.bladeCount));
       col = vec3f(0.0);
       var wSum = 0.0;
-      for (var i = 0; i < 48; i++) {
-        var tap = DISC48[i];
-        var accept = true;
-        if (useCatseye) {
-          let ur = tap.x * aR;
-          let ut = tap.y * aT;
-          accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
-          tap = er * ur + et * ut;
+      if (blades >= 3) {
+        // Partition the regular N-gon into N sectors and each sector into M^2 equal
+        // sub-triangles, sampling their centroids in fixed screen orientation after
+        // the radial cat's-eye check (so the polygon does not spin with er) to fill
+        // the iris cleanly in linear light.
+        let mGrid = clamp(i32(ceil(coc * 0.35)), 3, 11);
+        let invM = 1.0 / f32(mGrid);
+        let dAng = 6.28318530718 / f32(blades);
+        for (var s = 0; s < blades; s++) {
+          let a0 = f32(s) * dAng;
+          let a1 = a0 + dAng;
+          let v0 = vec2f(cos(a0), sin(a0));
+          let v1 = vec2f(cos(a1), sin(a1));
+          for (var i = 0; i < mGrid; i++) {
+            for (var j = 0; j < mGrid - i; j++) {
+              for (var t = 0; t < 2; t++) {
+                if (t == 1 && i + j > mGrid - 2) { break; }
+                let sub = select(1.0 / 3.0, 2.0 / 3.0, t == 1);
+                let tap = v0 * ((f32(i) + sub) * invM) + v1 * ((f32(j) + sub) * invM);
+                var accept = true;
+                if (useCatseye) {
+                  let ur = dot(tap, er);
+                  let ut = dot(tap, et);
+                  accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
+                }
+                if (accept) {
+                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+                  wSum += 1.0;
+                }
+              }
+            }
+          }
         }
-        if (accept) {
-          let o = tap * squeeze * r * ax;
-          col += lightIn(vec3f(sampleScene(uvScene + off + ca + o).r, sampleScene(uvScene + off + o).g, sampleScene(uvScene + off - ca + o).b));
-          wSum += 1.0;
+        if (wSum < 0.5) {
+          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0));
+          wSum = 1.0;
+        }
+      } else {
+        for (var i = 0; i < 48; i++) {
+          var tap = DISC48[i];
+          var accept = true;
+          if (useCatseye) {
+            let ur = tap.x * aR;
+            let ut = tap.y * aT;
+            accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
+            tap = er * ur + et * ut;
+          }
+          if (accept) {
+            col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+            wSum += 1.0;
+          }
         }
       }
       col = lightOut(col / max(wSum, 1.0));

@@ -722,6 +722,8 @@ export interface CameraLensUniforms {
   scheimpflugSo: number;
   scheimpflugM: number;
   scheimpflugStop: number;
+  /** Iris blade count (0 = round, >= 3 = N-sided polygon bokeh). */
+  bladeCount: number;
   /** Effective optical magnification `m` (informational for checks and readouts). */
   magnification: number;
   /** Effective f-number used (informational for checks and readouts). */
@@ -737,6 +739,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const aperture = clamp01(view.aperture);
   const bloom = clamp01(view.bloom);
   const lightModel = view.light ?? 0;
+  const bladeCount = Math.max(0, Math.round(fin(spec.bladeCount, 0)));
 
   if (spec.legacy) {
     return {
@@ -773,6 +776,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       scheimpflugSo: spec.focalLengthMm,
       scheimpflugM: 1,
       scheimpflugStop: 0,
+      bladeCount,
       magnification: 1,
       fNumber: spec.fNumber,
     };
@@ -842,6 +846,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
     scheimpflugSo: f * (1 + 1 / Math.max(1e-4, magnification)),
     scheimpflugM: magnification,
     scheimpflugStop: dofActive ? fNumber : 0,
+    bladeCount,
     magnification,
     fNumber,
   };

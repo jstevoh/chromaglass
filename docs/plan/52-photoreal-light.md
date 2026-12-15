@@ -604,7 +604,13 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     setting) and the liquid's speed in plate pixels a second handed to the camera (the
     solver's velocity or, for the turntable alone, Auto Spin's ω); until those are named
     the lab cannot lay a known motion and read its arc, so it is not briefed.
-  - **52-9c. Iris-shaped bokeh in HDR** (47d): a highlight past the lamp out of focus is the
+  - **52-9c. Iris-shaped bokeh in HDR** (47d) — **shipped (this PR):** physical camera defocus
+    in `src/gpu/wgsl/camera.ts` now reads each lens type's `bladeCount` (`src/lib/lens.ts`,
+    `src/gpu/wgsl/cameraFields.ts`, `src/gpu/camera.ts`; `0` stays round `DISC48`) and gathers
+    over `N` sectors × `M²` sub-triangle centroids (`M = clamp(ceil(coc * 0.35), 3, 11)`) in
+    screen orientation after the radial cat's-eye check, averaged in linear light (`lightIn`).
+    `npm run irisbokeh` passes `4/4` without `--owed=iris` (`0.230` vs `0.235`, fill `0.924`);
+    `--owed=iris` removed from `scripts/checks.json`. Original note: a highlight past the lamp out of focus is the
     aperture's polygon at its full light, not a clipped disc. Every lens type carries its
     blade count (`bladeCount` in lib/lens.ts: 6 on the Standard and the Classic camera, 9 on
     the macro, 8 on the tilt-shift, 0 on the round ones) and nothing reads it: the physical
