@@ -522,6 +522,22 @@ after 12-tv-hls (below).
     0.13) and the two it held up as good keep at least 0.74 on every line. Controls in
     `checks.json` (`npm run halfhour -- --controls`, 53 lines on made-up colour films).
     Owed: the run itself on the MacBook Pro under maclock (about an evening), its table here.
+    **First full run, 2026-12-14/15, MacBook Pro at 768², main c2e0d53 (Classic silent
+    a91d9752): 4 of 20 films keep their first minute.** Passing: Soap Film (silent, motion
+    0.80; music, motion 0.61), Ferro Paint silent (colour 0.82), Velvet Underground music
+    (colour 0.61). Failing, worst lines: Classic silent pattern 0.45 (min 21), music light
+    0.58 / pattern 0.48 / motion 0.55; Chemical Clock silent pattern 0.27 (light 0.59,
+    colour 0.57), music pattern 0.15 (min 4); Lava Lamp silent pattern 0.23 / motion 0.15,
+    music pattern 0.26 / motion 0.25; Clock Glass silent colour 0.19 (min 10), music colour
+    0.40; Aurora Borealis silent colour 0.47 / pattern 0.43, music colour 0.52 / pattern
+    0.53; Jellyfish Bloom silent colour 0.41, music colour 0.38; Velvet Underground silent
+    light 0.26 / colour 0.15 / pattern 0.12; Oil & Water silent colour 0.39 / pattern 0.36,
+    music colour 0.26 / pattern 0.44; Ferro Paint music colour 0.55. Renders 12 to 108 min a
+    film. Music does not save a look: 9 of 10 looks fail to music too, mostly on colour
+    (dyes mixing to one colour) and pattern (going flat), so 5g (Evolve feeding the dish)
+    is needed with sound as well as without. Numbers and strips on the MacBook Pro in
+    `~/cg-scratch/halfhour/out/` (`halfhour.json`). Each look's fix is re-read with
+    `npm run halfhour -- --looks=<look>`.
     First MacBook Pro look (2026-12-14, 768²): Classic silent fails, its pattern 0.45 of its
     first minute at minute 21 (light, colour, motion kept); its music film closed the page
     as it began, the 82 MB song WAV sent through Playwright's pipe as base64. **Fixed same

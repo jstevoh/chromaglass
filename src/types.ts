@@ -1048,7 +1048,7 @@ export interface VisualizerSettings {
   */
   ledFade: number; gelFade: number; lumiaFade: number; frontFade: number;
   backFade: number; filmFade: number; markFade: number;
-  exposure: number;           // plate-wide film exposure: dye below the plate's own histogram floor renders as bare glass (ink on white)
+  exposure: number;           // on the lamp ground the iris, a gain on the plate's light (irisGain, gpu/wgsl/plate/shared.ts, PLAN 12-tv-loops-5n-g); on black, dye below the plate's histogram floor reads as bare glass
   lampWarmth: number;         // halogen grade: the lamp's colour temperature, 0 = 6500 K, 1 = 5100 K (the old end), 3.75 = a 3200 K halogen; with a soft vignette
   transmission?: number;      // light through the dye: thin pale, thick deep (0 = the flat glow)
   layerScaleVariety: number;  // the second layer is viewed magnified with its own slow drift, so one frame carries two scales

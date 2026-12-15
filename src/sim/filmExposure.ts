@@ -1,18 +1,19 @@
 /**
- * The plate's film level and gain (the Exposure setting, and every macro
- * close-up): read once a frame from the dye the CPU holds (engine/frame/
- * macro.ts) and handed to the plate shader, where dye under the level reads
- * as bare ground and the density above it is stretched by the gain
- * (`exposed`, gpu/wgsl/plate/shared.ts).
+ * The plate's film level and gain: read once a frame from the dye the CPU
+ * holds (engine/frame/macro.ts) and handed to the plate shader. The level is
+ * where the plate's densest seventh begins. A macro close-up reads dye under
+ * it as bare ground and stretches what is above by the gain (`dyeDepth`,
+ * gpu/wgsl/plate/shared.ts); the Exposure dial opens the iris by its share of
+ * the plain depth at the level (`irisGain`, the same file), a gain on the
+ * plate's light that never reaches the dye.
  *
  * Moved here unchanged from the frame (PLAN 12-tv-loops-5n-e), so the lab
  * reads a plate's level the way the app does: `npm run gelpool` found that
- * this stretch, not the pool's strength or its colour, is what turns Chemical
- * Clock's fresh pools near black on its wash. On a flat wash the level sits
- * at the wash and the gap to the near-peak is under its floor, so the gain is
- * at its ceiling, 3.2 / 0.35 = 9.1: a fresh pool's every unit above the wash
- * is read as nine. A camera's exposure scales light; this scales dye, which
- * Beer and Lambert never do, and it is PLAN 12-tv-loops-5n-g to replace it.
+ * the Exposure's old stretch, (density - level) × gain with the gain at its
+ * ceiling 3.2 / 0.35 = 9.1 on a flat wash, is what turned Chemical Clock's
+ * fresh pools near black on its wash: every unit a pool added read as nine.
+ * A camera's exposure scales light, which keeps the ratio of a pool to its
+ * surround the dye made; 12-tv-loops-5n-g made the dial that.
  */
 import { FILM_BIN_SCALE, FILM_BINS } from './constants';
 
