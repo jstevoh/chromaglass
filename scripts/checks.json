@@ -2666,7 +2666,7 @@
     {
       "name": "A drop inside another drop keeps the water ring between them on a still plate",
       "shard": "lab39",
-      "run": "npm run compounddrop -- --owed=ring,dark",
+      "run": "npm run compounddrop -- --owed=dark",
       "minutes": 13,
       "timeout": 25,
       "why": [
