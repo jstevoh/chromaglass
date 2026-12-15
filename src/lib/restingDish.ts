@@ -115,7 +115,7 @@ export const HEAT_FLOOR = 0.8;
  * oil that stays, and a lamp minded hard for an hour would fill with wax. So
  * a piece a minute at most and only once the lamp has lost two fifths of its
  * colour: about one lamp's worth of small bodies over half an hour at the
- * fade the TV loop showed. PLAN 12-tv-loops-5i keeps the wax's colour in
+ * fade the TV loop showed. PLAN 12-tv-loops-5l keeps the wax's colour in
  * the wax, after which this rarely fires.
  */
 export const WAX_R = 0.055;
