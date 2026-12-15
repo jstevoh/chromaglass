@@ -37,7 +37,8 @@
  *
  * What the forces asked of a cell is u* less the velocity the cell was left
  * at, the mean of its two faces rounded as the half float the velocity is
- * stored in (quantizeToF16), so a cell nothing pushed asks exactly nothing
+ * stored in (halfStored, halfStore.ts, PLAN 46e-7e-5; quantizeToF16 flushed a
+ * subnormal the store keeps), so a cell nothing pushed asks exactly nothing
  * and the face carries itself unchanged. Anything that changed the cells'
  * velocities between two solves (the viscosity stage, a ferrofluid's
  * momentum, the decay, a regrid laying a new grid's flow, a wipe) is a
@@ -50,6 +51,8 @@
  * holds, and `npm run fingerflow` reads the same stroke.
  */
 
+import { halfStored } from './halfStore';
+
 /** starFace(q, ax, n): M·u* through cell q's east (ax 0) or north (ax 1) face. Needs `vel` (u*), `mob`, `flow`. */
 export const FACE_STAR = /* wgsl */ `
 fn fsIn(q: vec2i, n: i32) -> bool { return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n; }
@@ -60,9 +63,10 @@ fn fsFlow(q: vec2i, ax: i32, n: i32) -> f32 {
   let f = flow[q.x + q.y * n];
   return select(f.y, f.x, ax == 0);
 }
-// What this step asked of cell q on the axis: u* less the velocity it was left at, as stored.
+${halfStored('fsHalf')}
+// What this step asked of cell q on the axis: u* less the velocity it was left at, as stored (halfStore.ts).
 fn fsAsk(q: vec2i, ax: i32, n: i32) -> f32 {
-  let left = quantizeToF16(0.5 * (fsFlow(q, ax, n) + fsFlow(q - fsAxis(ax), ax, n)));
+  let left = fsHalf(0.5 * (fsFlow(q, ax, n) + fsFlow(q - fsAxis(ax), ax, n)));
   let u = textureLoad(vel, q, 0).xy;
   return select(u.y, u.x, ax == 0) - left;
 }

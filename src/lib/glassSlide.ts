@@ -43,6 +43,14 @@ export const GLASS_TRAVEL = 3;
 /**
  * The cover glass's per-step slide along `angleDeg` (degrees from +x, PLAN 38u-17).
  * Zero at rest; steady direction `(cos θ, sin θ)` unless a hand or cord turns it.
+ *
+ * `dt` is a sixtieth's share of the step's (the step's dt over its `stepShare`,
+ * PLAN 46e-7e-7), not the step's own. The slide is a speed in the flow's
+ * units (thinProject drags the liquid toward it) and the step's dt turns a
+ * speed into distance, so sized by the step's whole dt the glass went twice
+ * as far a second at thirty (twice the speed, over twice the dt) and half as
+ * far at 120. A speed is held at every step rate, as the solver's own pushes
+ * are (PLAN 46e-7b); sixty's slide is unchanged.
  */
 export function glassSmearVec(smear: number, angleDeg: number, dt: number, out?: [number, number]): [number, number] {
   const g = Number.isFinite(smear) && smear > 0 ? smear : 0;

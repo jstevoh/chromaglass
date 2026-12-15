@@ -2710,17 +2710,17 @@ export class FluidSimulation {
       Hold Apart (PLAN 18d-6): how hard two waters that differ only in
       their dye hold apart, 0 to 1. 0 is real and every look's default: two
       dyes in one water are one liquid and mix as dyes do. The solver turns
-      the dial into the stress it scales (gpu/fluid/constants.ts,
+      the dial into its stress (gpu/fluid/constants.ts,
       holdApartPull). Polarity and Blob Surface Tension were the two dials
       that sized the push it replaces (their product, about 0.02 in every
-      look); both settings are gone with it, and a saved look that still
-      carries them reads as 0 here.
+      look); both settings are gone with it, and a saved look carrying
+      them reads 0.
     */
     const holdApart = c01(settings.holdApart ?? 0);
 
     let smearX = 0, smearY = 0;
     if (settings.glassSmear > 0) {
-      const sm = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt, SMEAR_SCRATCH);
+      const sm = glassSmearVec(settings.glassSmear, settings.glassSmearAngle ?? 0, dt / stepShare(this.dtSeconds), SMEAR_SCRATCH);
       smearX = sm[0]; smearY = sm[1];
     }
 

@@ -9,6 +9,7 @@
  */
 
 import { HEAD, W } from './shared';
+import { halfStored } from '../halfStore';
 import { PLIC_DISTANCE_WGSL } from '../thinFace';
 import { EDGE_CURVATURE_WGSL } from './edgeCurvature';
 import { AIR_LOOK_BOIL } from '../air';
@@ -196,9 +197,10 @@ fn tfFlow(q: vec2i, ax: i32, n: i32) -> f32 {
   let f = flow[q.x + q.y * n];
   return select(f.y, f.x, ax == 0);
 }
+${halfStored('tfHalf')}
 fn tfCell(q: vec2i, ax: i32, n: i32) -> f32 {
   let back = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
-  return quantizeToF16(0.5 * (tfFlow(q, ax, n) + tfFlow(q - back, ax, n)));
+  return tfHalf(0.5 * (tfFlow(q, ax, n) + tfFlow(q - back, ax, n)));
 }
 fn tfGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.b.w; }
 fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {
@@ -300,9 +302,10 @@ fn flowAt(q: vec2i, ax: i32, n: i32) -> f32 {
   let f = flow[q.x + q.y * n];
   return select(f.y, f.x, ax == 0);
 }
+${halfStored('cfHalf')}
 fn cellFromFlow(q: vec2i, ax: i32, n: i32) -> f32 {
   let back = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
-  return quantizeToF16(0.5 * (flowAt(q, ax, n) + flowAt(q - back, ax, n)));
+  return cfHalf(0.5 * (flowAt(q, ax, n) + flowAt(q - back, ax, n)));
 }
 fn sqGap(q: vec2i) -> f32 { return max(textureLoad(sq, q, 0).r, 0.004) / A.a.z; }
 fn liquidCell(q: vec2i, n: i32) -> bool { return inside(q, n) && mob[q.x + q.y * n] > 0.0; }
