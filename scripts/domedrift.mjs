@@ -30,8 +30,12 @@
  *      every hundred steps at least (the outer one is pushed harder, the
  *      dome's slope growing outward), until they meet; between flat glasses
  *      they hold their distance.
- *   5. Every dish makes and loses no oil: Σ c, what the solver keeps, within
- *      0.5% (main: to the last place).
+ *   5. Every dish makes and loses no oil: its volume, Σ c·h over the rest
+ *      gap, within 0.5% (a drop going into a deeper gap draws its footprint
+ *      in, as it should).
+ *
+ * The dome is laid first (SETTLE steps with no oil): the lab's gap starts at
+ * the cover's.
  *
  * DOMEDRIFT_STEPS (default 600) sets the run; the bars scale with it.
  *   And any GPU validation error fails the run.
@@ -48,6 +52,7 @@ const check = (name, ok, detail = '') => {
 
 const N = 256;
 const STEPS = Number(process.env.DOMEDRIFT_STEPS ?? 600);
+const SETTLE = 150;
 // Bars per hundred steps (the cloud runs 150 to keep inside its ten minutes; the Mac shard the full 600).
 const DRIFT_LEAST = 1.5 * STEPS / 100;
 const CLOSE_LEAST = 0.6 * STEPS / 100;
@@ -58,10 +63,13 @@ page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text(
 
 async function run(curve, drops) {
   const t0 = Date.now();
-  const r = await page.evaluate(async ({ N, STEPS, curve, drops }) => {
+  const r = await page.evaluate(async ({ N, STEPS, SETTLE, curve, drops }) => {
     const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, oilTension: 0.9, oilBodies: 0, diff: 0, plateCurve: curve };
     await lab.create(N, N);
+    // The dome first: the lab's gap starts at the cover's and opens to the rest dome over about 150
+    // steps, and oil laid before that is read over one gap and kept over another (its Σ c·h rose 30%).
     lab.solver().layOil(() => 0);
+    for (let s = 0; s < SETTLE; s += 50) await lab.step(50, T);
     lab.solver().layOil((x, y, n) => {
       let c = 0;
       for (const d of drops) {
@@ -73,16 +81,16 @@ async function run(curve, drops) {
     const read = async () => {
       const mx = await lab.chemistry('mix'), n = mx.n, d = mx.data;
       /*
-        The oil's own count, Σ c, the share of each cell's column that is oil:
-        what the solver keeps. (Σ c·h, the volume over the live gap, is not
-        kept by any version of it: the lab's gap opens from the cover's to
-        the dome's over the run, and a drop's Σ c·h on main rose 30% with no
-        drift at all, its Σ c to the last place. That the oil's column should
-        thin where the gap opens under it is its own item, PLAN
-        12-tv-loops-5r.)
+        The oil's volume, Σ c·h over the rest gap, as \`npm run pinch\` and
+        \`npm run oilkept\` read it: the solver keeps c·h (mixVolumed), so a
+        drop going into a deeper gap draws in its footprint, Σ c, which is
+        printed beside it.
       */
-      let total = 0;
-      for (let k = 0; k < n * n; k++) total += Math.max(0, d[k * 4]);
+      const sq = await lab.squeeze();
+      if (!sq) throw new Error("domedrift: no squeeze to read the oil's volume by");
+      const hAt = (k) => { const i = k % n, j = (k - i) / n; return sq.gap[Math.min(sq.n - 1, Math.floor((i + 0.5) * sq.n / n)) + Math.min(sq.n - 1, Math.floor((j + 0.5) * sq.n / n)) * sq.n] / 0.03; };
+      let total = 0, area = 0;
+      for (let k = 0; k < n * n; k++) { const c = Math.max(0, d[k * 4]); area += c; total += c * hAt(k); }
       // The bodies: 4-connected cells over half oil, each with its oil-weighted middle.
       const seen = new Uint8Array(n * n);
       const bodies = [];
@@ -104,13 +112,13 @@ async function run(curve, drops) {
         }
         if (cells >= 4) bodies.push({ x: sx / w / n, y: sy / w / n, cells });
       }
-      return { total, bodies };
+      return { total, area, bodies };
     };
     const a = await read();
     for (let s = 0; s < STEPS; s += 50) await lab.step(Math.min(50, STEPS - s), T);
     const b = await read();
     return { a, b, n: N };
-  }, { N, STEPS, curve, drops });
+  }, { N, STEPS, SETTLE, curve, drops });
   console.log(`  Plate Shape ${curve}, ${drops.length} drop(s): ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   return r;
 }
@@ -141,7 +149,7 @@ console.log(`domedrift: ${N}², ${STEPS} steps; from the middle, cells: dome ${f
 const apart = (r) => r.bodies.length < 2 ? 0 : Math.hypot(r.bodies[0].x - r.bodies[1].x, r.bodies[0].y - r.bodies[1].y) * N;
 const closeDome = apart(res.pairDome.a) - apart(res.pairDome.b), closeFlat = apart(res.pairFlat.a) - apart(res.pairFlat.b);
 console.log(`  pair, middles apart: dome ${apart(res.pairDome.a).toFixed(1)} → ${apart(res.pairDome.b).toFixed(1)} (${res.pairDome.b.bodies.length} bodies), flat ${apart(res.pairFlat.a).toFixed(1)} → ${apart(res.pairFlat.b).toFixed(1)} (${res.pairFlat.b.bodies.length})`);
-for (const [k, r] of Object.entries(res)) console.log(`  ${k}: oil Σ c ${r.a.total.toFixed(1)} → ${r.b.total.toFixed(1)}`);
+for (const [k, r] of Object.entries(res)) console.log(`  ${k}: volume ${r.a.total.toFixed(1)} → ${r.b.total.toFixed(1)}, footprint Σ c ${r.a.area.toFixed(1)} → ${r.b.area.toFixed(1)}`);
 check('1. on a dome (Plate Shape 0.6) the drop goes in toward the deep middle', dIn >= DRIFT_LEAST, `${dIn.toFixed(2)} cells in (at least ${DRIFT_LEAST.toFixed(1)})`);
 check('2. between flat glasses it stays put', dFlat < STILL_MOST, `${dFlat.toFixed(2)} cells (under ${STILL_MOST})`);
 check('3. on a bowl (Plate Shape −0.6) it goes out toward the deep rim', dOut >= DRIFT_LEAST, `${dOut.toFixed(2)} cells out (at least ${DRIFT_LEAST.toFixed(1)})`);

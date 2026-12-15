@@ -438,11 +438,6 @@ after 12-tv-hls (below).
     only, so flat looks stay bit for bit. A press thins the gap under it and by the same law
     should push the oil out from under it (2/h of the live gap, `sq`); that changes every
     pressed look and wants its own measure against the press checks (classicdish, filmrate).
-  - **12-tv-loops-5r: the oil's column on a gap that opens.** The mix is the oil's share of
-    each cell's column, and the solver keeps Σ c; where the gap opens under a drop (a dome
-    settling, a lift) its volume Σ c·h grows with it (`npm run domedrift` on main: +30% in 150
-    steps while the dome laid itself, no drift). A drop going into a deeper gap should spread
-    thinner and draw in its outline, not keep its footprint.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
