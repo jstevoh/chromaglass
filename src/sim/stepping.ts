@@ -191,30 +191,35 @@ export const resolveSimResolution = (setting: SimResolution | undefined, governo
 export const SIM_STEP = 1 / 60;
 
 /**
- * A step's share of a sixtieth of a second, never above one: one at sixty and
- * at thirty steps a second, a half at 120 (PLAN 46e-4).
+ * The most a solver step's `dt` may be (FluidSimulation's step): 0.05 a
+ * sixtieth of a second, so 0.05 a step at sixty, half that at 120 (46e-4)
+ * and twice it at thirty (46e-7e). Full Speed is then the same pace a second
+ * at every step rate: Speed 0.25 and above runs at it, at 30, 60 and 120.
  *
- * On a 120 Hz screen the governor may ask for 120 steps a second
- * (lib/governor.ts, `SIXTY`). The solver's `dt` follows the step, so the
- * liquid travels as far a second. Never above one, because what reads it now
- * is a ceiling: the step's `dt` may be at most 0.05 a sixtieth, a Courant
- * bound on how far a step may carry (`dtCeiling`), and a step at thirty may
- * not carry twice as far as one at sixty however long it is. No look in the
- * app reaches it at thirty (the fastest, Lacing Run, steps 0.037 there),
- * though the Speed dial can (46e-7e). What a step lays or
- * pushes, a share of a second, is `stepShare` (46e-7b).
+ * Until 46e-7e thirty kept sixty's 0.05 a step (a share of a sixtieth never
+ * above one, `fineShare`), on the reasoning that a step at thirty may not
+ * carry twice as far as one at sixty however long it is. So a plate stepping
+ * at thirty past Speed 0.125 ran at that ceiling, half as far a second as at
+ * sixty, and dried at that pace (the evaporation follows `dt`): the Air,
+ * which steps at thirty whenever the governor is under its band, slowed the
+ * liquid exactly when a performer turned Speed up. Measured on the lab's
+ * GPU solver (`npm run pushrate`, its line 5): one oil drop under a
+ * held push went 0.50 as far in a second at thirty as at sixty, and 1.00
+ * with this.
+ *
+ * Why twice is safe, and where it is not. The ceiling was a Courant bound,
+ * and on a thin gap every carry is substepped to its fastest face (carryPlan,
+ * CARRY_COURANT 0.4 of a cell a substep, up to `carrySubstepsAt` of them);
+ * past that the step is capped, and since 53-2 the governor hears the cap
+ * and steps the grid down rather than the rate (`npm run carrycap`). The
+ * governor already prices thirty as twice sixty's cells a step, which was
+ * true below Speed 0.125 and is now true above it. Off a thin gap
+ * (WebGL, a look with Thin Gap off: none ships) the old plate advects
+ * semi-Lagrangian, which a longer step does not unsettle, only blurs. And
+ * below thirty (`?steps=20`, a diagnostic) it is held at thirty's,
+ * `stepShare`'s own two.
  */
-export const fineShare = (dtSeconds: number): number =>
-  Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(1, dtSeconds / SIM_STEP) : 1;
-
-/**
- * The most a solver step's `dt` may be (FluidSimulation's step): 0.05 a step
- * at sixty, half that at 120 (46e-4), and sixty's 0.05 at thirty, where a
- * step is two sixtieths, so a look past Speed 0.125 (the dial goes to 0.3) runs there at
- * that ceiling, half as far a second as at sixty (PLAN 46e-7e, a Courant
- * question for the thin gap's carries, which substep to it).
- */
-export const dtCeiling = (dtSeconds: number): number => 0.05 * fineShare(dtSeconds);
+export const dtCeiling = (dtSeconds: number): number => 0.05 * stepShare(dtSeconds);
 
 /**
  * A step's share of a sixtieth of a second, for what it lays and pushes: one
@@ -309,7 +314,7 @@ export function dueCount(clock: number, seconds: number, stepSeconds: number): n
  * Evolve's drop and the chemistry's deposit size themselves by `dt / 0.05`,
  * which was the look's Speed when every step was a sixtieth. But `dt`
  * follows the step (`dt = Speed × 0.2 × dt/SIM_STEP`, its ceiling
- * 0.05 × fineShare), so at 120 the same Speed read half: an Evolve drop,
+ * 0.05 × stepShare), so at 120 the same Speed read half: an Evolve drop,
  * rolled per second now, was half the dye at 120, and the chemistry's
  * deposit, already a frame's sixtieths, was halved again. Over the step's
  * own share it is Speed's again. At thirty it read twice the Speed, and

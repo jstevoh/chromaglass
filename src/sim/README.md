@@ -55,8 +55,8 @@ the component.
 - `spraySplatter.ts`: real-volume pouring helpers `layVolumeDisc`, `laySpray`, `laySplatter`, `layStreak`, `layPour`, and `streamMomentum` (jug/stream horizontal impact momentum aimed by hand drag, PLAN 18a-20), replacing curl-free radial velocity kicks with volume sources and log-normal `dropRadius` droplets (PLAN 18c-3b, 18k).
 - `stepping.ts`: the step's pinned grid, timings, `?prepare=0`, `?debug` (`DEBUG_PAGE`) and recovery switches,
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
-  `fineShare` and `dtCeiling` (a step's share of a sixtieth never above one, and the most a step's
-  dt may be: 0.05 at sixty and thirty, half at 120), `stepShare` (the share for what a step lays
+  `dtCeiling` (the most a step's dt may be: 0.05 a sixtieth, so 0.05 at sixty, 0.1 at thirty,
+  half at 120; full Speed the same pace a second at every rate, PLAN 46e-7e), `stepShare` (the share for what a step lays
   and a hand pushes: two at thirty, PLAN 46e-7b) and `perSecond` (the step's dampings held per
   second at every rate; the solver's own pushes held as the speeds it reads them as, 46e-7b;
   `npm run halfstep`, `npm run pushrate`), and the frame loop's own laws a second (PLAN 46e-7,
