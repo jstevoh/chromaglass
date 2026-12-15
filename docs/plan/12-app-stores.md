@@ -536,6 +536,18 @@ after 12-tv-hls (below).
     tilt, heat. Evolve now only glides dials and turns the palette. Give it the artist's
     physical moves (a drop of fresh dye or oil, a slow tilt, lamp heat) at a calm pace
     when the music is silent, so the liquid is fed the way a real one is, not repainted.
+  - **12-tv-loops-5m: Lava Lamp remade, Jellyfish Bloom kept** (2026-12-15). Both rendered on
+    the MacBook Pro at 768 on main e329863 (the resting hand, 5g). Lava Lamp passes all seven
+    lines (first-minute least: light 1.02, colour 0.94, pattern 0.74 at minute 26, motion 0.75
+    at 28) and keeps its dark-red wax the half hour; November's wax is gone by minute 15. On the
+    release as `lava-lamp.mp4` since 10:47 AM PST (November kept as `lava-lamp-2026-11.mp4`). Jellyfish Bloom fails line 7 on colour (0.50 at minute
+    25), uploaded only as `test-fail-5m-jellyfish-bloom.mp4`. Renders took 30 min each, not 20.
+  - **12-tv-loops-5v: Jellyfish Bloom fills the dish.** The 5m render is colour wall to wall
+    from its first minute (magenta and violet, no dark water between plumes) and a flat soft
+    blue from about minute 20; November's loop is dark water with bright plumes. The judge's
+    lines cannot see a full dish (they hold each minute to the first). Find what fills it (the
+    look's seed, Keep Full's top-up, the resting feed's blot rule) and give the judge a line for
+    the share of dark water a look starts with, before the loop is remade.
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
