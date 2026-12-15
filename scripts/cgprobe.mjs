@@ -61,6 +61,23 @@ await page.evaluate(() => {
   const ad = f.addDensity.bind(f), ao = f.addOilDensity.bind(f);
   f.addOilDensity = (x, y, a, r = 1, g = 1, b = 1) => { inOil++; try { return ao(x, y, a, r, g, b); } finally { inOil--; } };
   f.addDensity = (x, y, a, r = 1, g = 1, b = 1) => { const t = inOil ? T.oil : T.water; const k = key(r, g, b); t[k] = +((t[k] ?? 0) + a).toFixed(3); return ad(x, y, a, r, g, b); };
+  // A census of every method the plate and its solver are asked for (render against live).
+  const C = T.calls = {};
+  const wrapAll = (obj, tag) => {
+    const seen = new Set();
+    for (let pr = obj; pr && pr !== Object.prototype; pr = Object.getPrototypeOf(pr)) {
+      for (const name of Object.getOwnPropertyNames(pr)) {
+        if (seen.has(name) || name === 'constructor' || /^(read|addDensity|addOilDensity|pour)$/.test(name)) continue;
+        seen.add(name);
+        const d = Object.getOwnPropertyDescriptor(pr, name);
+        if (!d || typeof d.value !== 'function') continue;
+        const fn = d.value, key = `${tag}.${name}`;
+        try { obj[name] = function (...a) { C[key] = (C[key] ?? 0) + 1; return fn.apply(this, a); }; } catch { /* frozen */ }
+      }
+    }
+  };
+  wrapAll(f, 'sim');
+  if (f.gpu) wrapAll(f.gpu, 'gpu');
   const gp = f.gpu;
   if (gp?.pour) { const p = gp.pour.bind(gp); gp.pour = (...a) => { const sp = a[4]; const k = sp == null ? 'none' : (typeof sp === 'object' ? JSON.stringify(sp).slice(0, 60) : String(sp)); T.pours[k] = +((T.pours[k] ?? 0) + (+a[3] || 0)).toFixed(4); return p(...a); }; }
 });
