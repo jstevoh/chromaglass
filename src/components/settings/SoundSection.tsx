@@ -21,27 +21,39 @@ import { useEarView, type EarView } from '../../hooks/useEarView';
 /*
   The room calibration's readout, a component of its own so it alone renders
   as the room is heard (hooks/useEarView.ts, PLAN.md 46f). The calibration is
-  a new object on every reading, so whoever reads it renders ten times a
-  second: it was a prop from App(), which rendered the whole shell for it.
+  a new object on every reading, so selecting the whole object renders ten
+  times a second even while the band holds steady and the rounded dB and bar
+  only move 1 to 3 times a second (PLAN.md 46t-1). Selecting each displayed
+  primitive lets React skip renders whenever what is shown has not changed,
+  while still updating on every reading during the 3 s recalibration bar fill.
 */
-const roomOf = (a: AudioData | null) => a?.calibration ?? null;
+const roomStateOf = (a: AudioData | null) => {
+  const c = a?.calibration;
+  return !c ? null : c.calibrating ? 'Listening to the room' : c.signal ? 'Calibrated' : 'Room is quiet';
+};
+const roomFloorOf = (a: AudioData | null) => (a?.calibration ? a.calibration.floorDb.toFixed(0) : '');
+const roomPeakOf = (a: AudioData | null) => (a?.calibration ? a.calibration.peakDb.toFixed(0) : '');
+const roomPctOf = (a: AudioData | null) => (a?.calibration ? Math.round(a.calibration.progress * 100) : 0);
+
 function RoomReadout({ view }: { view: EarView }) {
-  const calibration = useEarView(view, roomOf);
-  if (!calibration) return <span className="text-[12px] text-dim">Waiting for audio</span>;
+  const state = useEarView(view, roomStateOf);
+  const floor = useEarView(view, roomFloorOf);
+  const peak = useEarView(view, roomPeakOf);
+  const pct = useEarView(view, roomPctOf);
+  if (!state) return <span className="text-[12px] text-dim">Waiting for audio</span>;
+  const calibrating = state === 'Listening to the room';
   return (
     <>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[12px] text-muted">
-          {calibration.calibrating ? 'Listening to the room' : calibration.signal ? 'Calibrated' : 'Room is quiet'}
-        </span>
+        <span className="text-[12px] text-muted">{state}</span>
         <span className="text-[12px] font-mono text-dim">
-          {calibration.floorDb.toFixed(0)} → {calibration.peakDb.toFixed(0)} dB
+          {floor} → {peak} dB
         </span>
       </div>
       <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${calibration.calibrating ? 'bg-white/60' : 'bg-emerald-400/80'}`}
-          style={{ width: `${Math.round(calibration.progress * 100)}%` }}
+          className={`h-full rounded-full transition-all ${calibrating ? 'bg-white/60' : 'bg-emerald-400/80'}`}
+          style={{ width: `${pct}%` }}
         />
       </div>
     </>
