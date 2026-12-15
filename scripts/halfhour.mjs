@@ -239,12 +239,22 @@ function known() {
 
 // ─── the run (a Mac) ─────────────────────────────────────────────────────────
 
-/** The film's sound, at the render's length: silence, or the song from its start, mono at 22 kHz. */
-function soundFor(mode, seconds) {
-  const file = path.join(OUT, `${mode}.wav`);
+/**
+ * The film's sound, at the render's length (silence, or the song from its
+ * start, mono at 22 kHz), written into the built site so the page fetches it
+ * from the preview server. Not through Playwright's route: a fulfilled body
+ * crosses the protocol pipe as base64, and the music's 82 MB WAV (110 MB as
+ * base64) closed the page as the first music film began on the MacBook Pro
+ * (2026-12-14), as sitefilms' songs over 400 s did (77 MB WAVs, 2026-11-21).
+ * The silent WAV at 8 kHz (30 MB) had passed only by being small.
+ */
+function soundFor(dist, mode, seconds) {
+  const dir = path.join(dist, '__halfhour');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${mode}.wav`);
   if (mode === 'silent') ff(['-f', 'lavfi', '-i', `anullsrc=r=8000:cl=mono`, '-t', String(seconds), '-c:a', 'pcm_s16le', file]);
   else ff(['-stream_loop', '-1', '-i', SONG, '-t', String(seconds), '-ac', '1', '-ar', '22050', '-c:a', 'pcm_s16le', file]);
-  return fs.readFileSync(file);
+  return `/__halfhour/${mode}.wav`;
 }
 
 async function run() {
@@ -260,6 +270,9 @@ async function run() {
     stdio: ['ignore', 'ignore', 'inherit'],
     env: { ...process.env, VITE_FIREBASE_API_KEY: '', VITE_FIREBASE_AUTH_DOMAIN: '', VITE_FIREBASE_PROJECT_ID: '', VITE_FIREBASE_APP_ID: '', VITE_FIREBASE_HOSTED_SITE: '' },
   });
+  // The sounds go in after the build (which empties it) and before the server starts, so it serves them.
+  const seconds = WARM_S + READ_S + 2;
+  const sounds = Object.fromEntries(MODES.map((m) => [m, soundFor(DIST, m, seconds)]));
   const server = spawn('./node_modules/.bin/vite', ['preview', '--outDir', DIST, '--port', String(PORT), '--strictPort'], { detached: true, stdio: ['ignore', 'ignore', 'inherit'] });
   const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
   process.on('exit', stop);
@@ -267,8 +280,6 @@ async function run() {
   await new Promise((r) => setTimeout(r, 2500));
   await untilFlowerFree({ dist: DIST });
   const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
-  const seconds = WARM_S + READ_S + 2;
-  const sounds = Object.fromEntries(MODES.map((m) => [m, soundFor(m, seconds)]));
   const reportPath = path.join(OUT, 'halfhour.json');
   const report = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath, 'utf8')) : {};
   const sha = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
@@ -304,7 +315,6 @@ async function run() {
         };
       };
     });
-    await page.route('**/__halfhour/sound.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: sounds[mode] }));
     const seed = 1201 + LAUNCH_LOOKS.indexOf(look);
     await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${look}&seed=${seed}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
     let engine = null;
@@ -322,11 +332,13 @@ async function run() {
     const solver = await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine}${d.rung ? ` · rung ${d.rung}` : ''}` : 'no debug hook'; });
     console.log(`halfhour: ${id}: rendering ${seconds} s at ${FW}x${FH}, ${FPS} fps, seed ${seed}, Evolve on, solver ${solver}${SIM ? ` (asked ${SIM}²)` : ''}…`);
     const tick = setInterval(() => console.log(`  ${id}: ${(written / 1e6).toFixed(0)} MB written, ${((Date.now() - t0) / 60000).toFixed(1)} min`), 120000);
-    const r = await page.evaluate(async ({ w, h, fps, seed }) => {
-      const song = await (await fetch('/__halfhour/sound.wav')).arrayBuffer();
+    const r = await page.evaluate(async ({ w, h, fps, seed, url }) => {
+      const res = await fetch(url);
+      if (!res.ok) return { phase: 'error', message: `the sound ${url} answered ${res.status}` };
+      const song = await res.arrayBuffer();
       const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
       return { phase: x.phase, message: x.message };
-    }, { w: FW, h: FH, fps: FPS, seed });
+    }, { w: FW, h: FH, fps: FPS, seed, url: sounds[mode] });
     clearInterval(tick);
     await page.close();
     const renderMin = (Date.now() - t0) / 60000;
