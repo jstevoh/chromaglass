@@ -2663,7 +2663,7 @@
     {
       "name": "Under Light Physical every camera's defocus is the thin lens's",
       "shard": "lab4",
-      "run": "npm run thinlens -- --owed=classic",
+      "run": "npm run thinlens",
       "minutes": 1,
       "timeout": 10,
       "why": [
