@@ -127,9 +127,27 @@ export function makeStepRest(refs: StepRefs) {
     const target = dyeLookTarget(af.seedMean, s.dyeBudget ?? 0.85, af.seedBudget);
     const fill = af.meanDensity / Math.max(0.06, target);
     const wax = (s.oilBodies ?? 0) >= 0.5 && (s.plateUpright ?? 0) > 0.001;
+    /*
+      A reaction's dish: every place the look touches is a reagent's
+      (Chemical Clock's three activator places), and its colour is the
+      indicator laid once in a still gel under the lamp. The first renders
+      of the resting hand (the owner's MacBook Pro, 2026-12-14, 20 minutes
+      at 768) showed what a dropper does there: the gel (Global Speed 0.027,
+      Thick) never carries a drop off, so each sat where it fell at a
+      dropper's strength, and through the lamp (light through dye, Beer and
+      Lambert) a pool that strong is near black: hard-edged black discs, and
+      the whole plate's grey fell to 35-38 by minute 16 where the untended
+      dish read 57-63. A person tending a reaction doses its reagent and
+      warms it; they do not drip concentrate into the gel. So a reaction's
+      dish gets the reagent and the gun only, and no dropper (feed or
+      minding). Laying fresh indicator at the gel's own strength is PLAN
+      12-tv-loops-5n.
+    */
+    const areas = areasOf(0);
+    const reaction = !!areas && areas.length > 0 && areas.every(reagentArea);
     const dish = restDish(s, clear, dishNow);
     // A lamp's wax is minded below (sparingly, WAX_LOW), never fed as a move: the gun and the lamp's own cycle work what is there.
-    if (wax) dish.feed = false;
+    if (wax || reaction) dish.feed = false;
     const n = hand.step(simStepS, evolveLoudRef.current, s.automateRate ?? 0.12, dish, DICE.rest);
     tilt[REST_X] = n.tiltX; tilt[REST_Y] = n.tiltY;
     if (hand.restS <= 0) return;
@@ -142,7 +160,7 @@ export function makeStepRest(refs: StepRefs) {
         layWax(af, at.x, at.y, WAX_R, PALETTE_RGB[harmonyOf(0)[0] ?? 0] ?? { r: 1, g: 0.2, b: 0.2 });
         autoEventsRef.current.kept++;
       }
-    } else if (!s.keepFull && !clear) {
+    } else if (!s.keepFull && !clear && !reaction) {
       autoEventsRef.current.kept += stepKeepFull(keepFullRef.current, fluidsRef.current, now, s);
     }
 
