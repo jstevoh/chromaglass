@@ -637,10 +637,11 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     (`src/gpu/wgsl/camera.ts`) replaces Classic's fixed `0.6` `smoothstep` vignette with
     `cos⁴θ`, while Light Classic keeps the old vignette bit for bit (`npm run classiclens`
     `0.3 0.908, edge 0.789, corner 0.640` vs law `0.913, 0.792, 0.643`; `--owed=falloff`
-    removed from `scripts/checks.json`). Note: `scripts/hdr.mjs:387` (`same < 1` between
-    `cam0` at Light 0 and `cam1` at Light 1) moved from `0.41` to `1.70` levels because `cos⁴θ`
-    now dims `cam1` off-axis relative to Light 0's flat centre (check move owed on `hdr.mjs:387`).
-    the Classic camera draws a fixed 0.6 vignette by
+    removed from `scripts/checks.json`). `npm run hdr` line 10 compared the two lights'
+    pictures under a bloom with the lens's fall-off in, which no longer is one curve on both
+    (`same` 0.41 → 1.71 levels, red); the lab's `chain: { falloff: false }` now takes it out of
+    both for the bloom's sums (0.39, bloom 2.12 times Classic's) and the highlight-past-the-lamp
+    half reads a picture with it in (143 of 167, as before). Found: the Classic camera draws a fixed 0.6 vignette by
     `smoothstep(0.45, 1.15, length(rad) · 1.3)` whatever the light, flat out to 0.35 of the
     frame and then too steep; a lens's natural fall-off is cos⁴θ (the physical types draw it,
     `cos4Power`). *Check: `npm run classiclens`, red on main, `--owed=falloff`.* Pass mark, a

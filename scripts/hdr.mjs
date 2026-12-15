@@ -296,8 +296,10 @@ try {
       out[`lamp${m}`] = await R({ lightModel: m });
       out[`side${m}`] = await R({ sideLight: 1, lightModel: m });
       out[`chain${m}`] = await R({ sideLight: 1, lightModel: m }, { chain: true });
-      out[`cam${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false } });
-      out[`bloom${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 1 }, { chain: { sensor: false } });
+      out[`cam${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false, falloff: false } });
+      out[`bloom${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 1 }, { chain: { sensor: false, falloff: false } });
+      // With the lens's fall-off in, as the app draws it: line 10's highlights past the lamp are read here.
+      if (m === 1) out.lit1 = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false } });
       out[`film${m}`] = await R({ thinFilm: 1, sideLight: LENS_ON, lightModel: m });
       out[`stock${m}`] = await R({ thinFilm: 1, sideLight: LENS_ON, lightModel: m, stock: 1 }, { chain: true });
     }
@@ -361,7 +363,16 @@ try {
       sums in different units, so both are drawn with it out (the lab's
       `sensor: false`, a control the app never draws); `same` says the two
       pictures without bloom then agree where the sum is taken, so the
-      difference in the sums is the bloom's alone.
+      difference in the sums is the bloom's alone. The lens's fall-off is
+      out of both as well (`falloff: false`): since PLAN 52-9e the Classic
+      camera falls off by cos⁴θ under Physical and by its old curve under
+      Light Classic, which put the pictures under the bloom 1.71 levels apart
+      (main had 0.41, one curve on both) though the bloom had not moved.
+      The fall-off multiplies the light after the bloom is added, so taking
+      it out of both leaves each bloom whole, where with it in, Physical's
+      darker corners shrank its own sum. Whether a highlight is still past
+      the lamp is read with the fall-off in (`lit1`), the picture the app
+      draws, so that half asks what it asked before.
     */
     const lin = (v) => (v / 255) ** 2.2;
     const cut = new Set(hot);
@@ -381,7 +392,7 @@ try {
       same += Math.abs(shots.cam0[i + k] - shots.cam1[i + k]);
     }
     same /= Math.max(1, near.length * 3);
-    const kept = hot.map((i) => top(shots.cam1, i));
+    const kept = hot.map((i) => top(shots.lit1, i));
     const past = kept.filter((v) => v > LAMP_LEVEL + 2).length;
     check("through the camera a highlight is still brighter than the lamp, and spreads more bloom than Classic's 8-bit scene could",
       near.length >= 100 && same < 1 && g0 > 0 && g1 > 1.5 * g0 && past >= 30,
