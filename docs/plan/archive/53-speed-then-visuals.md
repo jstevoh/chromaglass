@@ -33,3 +33,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 ## Stage A. Fix the flow, and see where we are (days; set by the Air's queue)
 
 - ~~**53-6c** *(found running `npm run film`, 2026-12-06; S)*~~ — **Shipped (#1539, 2026-12-12)**: added `--external:reelreader` to `"film"`, `"showreel"`, `"pacing"`, and `"gig"` in `package.json` so `watchweights.mjs`'s dynamic `import('./watch.mjs')` resolves inside `node_modules/reelreader/scripts/` (`watchweights` in bundle `34 → 0`; `npm run pacing` `56 passed`).
+- ~~**53-3c** The mix's other per-step numbers: acidity diffuses 0.04 in cell units a step and
+  mixRelax runs PHASE_RELAX passes a step, neither in seconds or metres. Pace them as 53-3 did.
+  *Check: `npm run mixpace` (50r-1), red, owed `acid,relax`; pass marks in its header.*~~ —
+  **Shipped (#1609, 2026-12-15):** `mixAcidStep` (`MIX_ACID_D = 3.3e-9 m²/s`) and
+  `mixRelaxPlan` (`MIX_RELAX_STEP = PHASE_RELAX * 0.24` at `384²`/60 Hz, scaled by
+  `s * (n / 384)²` with `MIX_RELAX_MAX_K = 0.24` up to `MIX_RELAX_SUBSTEPS = 48`) in
+  `src/gpu/fluid/phase.ts`, wired through `stepMixStage` (`src/gpu/fluid/filmDrain.ts`) and
+  `A.b.w` in `mixUpdate` (`src/gpu/wgsl/fluid/oil.ts`); `--owed=acid,relax` removed from
+  `scripts/checks.json` (`npm run mixpace` `5/5`: `D = 3.31e-9 m²/s`, `30: 0.997`, `384²: 1.000`;
+  `relax` left `65.94%` at `256²/60`, `65.94%` at `30`, `65.43%` at `384²`; `acid` 0-floor
+  control `0.00e+0 m²/s`).

@@ -96,7 +96,7 @@ try {
     const N = GRID;
     const base = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3, meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99 };
     const PHYSICS = ['buoyancy', 'phaseSharp', 'magnetX', 'magnetY', 'magnetHeight', 'magnetStrength', 'oilTension', 'oilBodies',
-      'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'clearFilm', 'surfactantFlow', 'soapBreakdown', 'solutalBuoyancy',
+      'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'clearFilm', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy',
       'doubleDiffusion', 'bzReaction', 'liesegang'];
     const gates = lab.displayGates();
     const bitsOf = (m) => gates.filter((_, i) => m & (1 << i)).length;

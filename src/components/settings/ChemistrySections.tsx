@@ -292,6 +292,16 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ soapBreakdown: v })}
           settingKey="soapBreakdown"
         />
+        {/* Alcohol's own pull on the tension, and its evaporation (PLAN 42n-1): 1 is real alcohol. */}
+        <Slider
+          label="Alcohol Bursts"
+          value={settings.alcoholBurst ?? 0}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ alcoholBurst: v })}
+          settingKey="alcoholBurst"
+        />
         {/*
           A clear oil film against the glass that tears into lace (PLAN §20b):
           how thick it is laid. Thin tears at once over the dish's dust, thick

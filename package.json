@@ -500,6 +500,7 @@
     "soap": "PW_WEBGPU=1 node scripts/soap.mjs",
     "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",
+    "alcohol": "PW_WEBGPU=1 node scripts/alcohol.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
     "logomelt": "PW_WEBGPU=1 node scripts/logomelt.mjs",
     "logoreveal": "PW_WEBGPU=1 node scripts/logoreveal.mjs",

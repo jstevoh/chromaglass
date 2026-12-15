@@ -35,6 +35,7 @@ import {
   DYE_WEIGHT,
   LIQUID_DENSITY,
   NU_REF,
+  PHASE_RELAX,
   PLATE_METRES,
   REST_GAP_METRES,
   SPIN_OIL_LIGHT,
@@ -229,6 +230,60 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
   out[0] = subs;
   out[1] = m;
   out[2] = due > 0 ? (subs * m) / due : 1;
+  return out;
+}
+
+/*
+  Acidity diffusion and oil packing relaxation paced in real seconds and
+  metres (PLAN 53-3c, `npm run mixpace`).
+
+  What was wrong. Both sat per step and per cell in `stepMixStage`:
+  - Acidity (`mix.b`) diffused by a literal `0.04` cells² a solver step
+    (D ≈ 1.46e-6 m²/s at 256² and 60 Hz, several hundred times faster than real
+    acid/base mutual diffusion in water, and scaling inversely with rate and
+    n²). Converted to cells² a step as `MIX_ACID_D * s / dx²` (matching
+    `SOAP_D` in `soap.ts`, using HCl's mutual diffusion 3.3e-9 m²/s; acetic
+    acid is 1.2e-9, NaOH 2.1e-9, the bare proton 9.3e-9), it spreads at the
+    same physical rate on every grid and step rate, capped at 0.24 under the
+    five-point explicit limit 0.25.
+  - Oil packing relaxation (`mixUpdate` with `A.b.z > 0.5`) ran `PHASE_RELAX`
+    (6) passes of `0.24` per face regardless of step duration or grid size,
+    so overfill (`c > 1`) cleared half as fast in seconds at 30 Hz as at 60 Hz
+    and covered (256/384)² as much area at 384². Anchored to today's
+    `PHASE_RELAX * 0.24` at `PHASE_CH_GRID` (384²) and 60 Hz (keeping 384²/60
+    bit for bit, as `mixCHPlan` and `soapPlan` do) and scaled by `s * 60` and
+    `(n / 384)²`, with substeps of at most `MIX_RELAX_MAX_K` (0.24) up to
+    `MIX_RELAX_SUBSTEPS` (48, covering 768² at 30 Hz without clamping), excess
+    oil relaxes at the same rate in real seconds across rungs.
+*/
+/** Mutual diffusivity of acid/base in water, m²/s (HCl 3.3e-9; acetic 1.2e-9, NaOH 2.1e-9, H+ 9.3e-9). */
+export const MIX_ACID_D = 3.3e-9;
+/** Explicit 5-point stability cap per acidity pass in `mixUpdate`. */
+export const MIX_ACID_MAX_K = 0.24;
+/** Excess-diffusion cells² per solver step at 384² and 60 Hz (PHASE_RELAX passes of 0.24). */
+export const MIX_RELAX_STEP = PHASE_RELAX * 0.24;
+/** Maximum face share per packing-relaxation pass, matching `mixUpdate`'s explicit 0.24 limit. */
+export const MIX_RELAX_MAX_K = 0.24;
+/** Cap on packing-relaxation passes per step (48 covers 768² at 30 Hz). */
+export const MIX_RELAX_SUBSTEPS = 48;
+
+/** Acidity diffusion `D * s / dx²` in cells² for one solver step, capped under the explicit limit. */
+export function mixAcidStep(seconds: number | undefined, n: number): number {
+  const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
+  const dx = PLATE_METRES / Math.max(1, n);
+  return Math.min(MIX_ACID_MAX_K, (MIX_ACID_D * s) / (dx * dx));
+}
+
+/** Oil packing relaxation passes `[0]`, per-pass face share `[1]` and real-time share `[2]` into `out` (no allocation). */
+export function mixRelaxPlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
+  const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
+  const ratio = Math.max(1, n) / PHASE_CH_GRID;
+  const due = MIX_RELAX_STEP * (s * 60) * ratio * ratio;
+  const subs = due > 0 ? Math.max(1, Math.min(MIX_RELAX_SUBSTEPS, Math.ceil(due / MIX_RELAX_MAX_K - 1e-9))) : 0;
+  const k = subs > 0 ? Math.min(MIX_RELAX_MAX_K, due / subs) : 0;
+  out[0] = subs;
+  out[1] = k;
+  out[2] = due > 0 ? (subs * k) / due : 1;
   return out;
 }
 
