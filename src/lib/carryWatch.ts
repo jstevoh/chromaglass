@@ -29,7 +29,13 @@
  *   the grid goes instead;
  * - a rung is not climbed to where the carries would cap at its grid.
  *
- * And the cap is a distance on the plate (PLAN 47p-7c-2w-d): the solver's
+ * And the cap is a distance on the plate (PLAN 47p-7c-2w-d), and a length
+ * of time (PLAN 46e-7e-3, `capRate`): a step at thirty has twice sixty's.
+ * Before the second, the same liquid capped at thirty where it fitted at
+ * sixty, which is what made halving the rate the wrong move under a press;
+ * with it, halving the rate asks the carries nothing more a second.
+ *
+ * The first: the solver's
  * most substeps grow with its grid above 384² (`carrySubstepsAt`), as the
  * Courant condition says the substeps a liquid needs do, so a press that
  * fits on 384² fits on 768². Before, the cap was 13.2 cells on every grid,
@@ -67,6 +73,17 @@ export interface CarryReading {
    * as it was before.
    */
   capGrid?: number;
+  /**
+   * The step rate the cap is a step at (60, `CARRY_RATE`, PLAN 46e-7e-3):
+   * the solver's most substeps are a length of time, a sixtieth's times the
+   * step's share of one, so a step at thirty, two sixtieths, has twice the
+   * cap, and the same liquid fits at thirty as at sixty. Above it a step
+   * keeps the rate's own cap (a share of one, never less), and below
+   * thirty twice it (`carryShareOf`). Left out, the cap is the same a step
+   * at every rate, as it was before: halving the rate then doubles the
+   * cells a step against the same cap.
+   */
+  capRate?: number;
   /** The fastest face the layers' solvers have carried, and where (PLAN 47p-7c-2w-d-3); absent where a renderer does not say. */
   where?: CarryPlace | null;
 }
@@ -108,6 +125,7 @@ export class CarryWatch {
   private fresh = 0;
   private cap = Number.POSITIVE_INFINITY;
   private capGrid = Number.POSITIVE_INFINITY;
+  private capRate = 0;
   private seenCapped = 0;
   private seenClamped = 0;
   private heardAt: number | null = null;
@@ -124,7 +142,7 @@ export class CarryWatch {
     this.heardAt = now;
     if (Number.isFinite(r.speed) && r.speed > this.peak) this.peak = r.speed;
     if (r.where && (!this.where || r.where.courant / r.where.grid > this.where.courant / this.where.grid)) this.where = { ...r.where };
-    if (r.cap > 0) { this.cap = r.cap; this.capGrid = r.capGrid && r.capGrid > 0 ? r.capGrid : Number.POSITIVE_INFINITY; }
+    if (r.cap > 0) { this.cap = r.cap; this.capGrid = r.capGrid && r.capGrid > 0 ? r.capGrid : Number.POSITIVE_INFINITY; this.capRate = r.capRate && r.capRate > 0 ? r.capRate : 0; }
     /*
       A fall in the sum is a layer gone (removed, its Thin Gap off, or a
       solver made again at a new grid): nothing new was capped, so the new
@@ -142,7 +160,7 @@ export class CarryWatch {
 
   /** Everything heard, from a governor rebuilt for a new ladder (`QualityGovernor.carry`): the plate did not change. */
   copyFrom(o: CarryWatch): void {
-    this.peak = o.peak; this.where = o.where; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap; this.capGrid = o.capGrid;
+    this.peak = o.peak; this.where = o.where; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap; this.capGrid = o.capGrid; this.capRate = o.capRate;
     this.seenCapped = o.seenCapped; this.seenClamped = o.seenClamped; this.heardAt = o.heardAt;
   }
 
@@ -161,15 +179,19 @@ export class CarryWatch {
   /**
    * The cells a step the most substeps carry on `grid` (PLAN 47p-7c-2w-d):
    * the cap heard on `capGrid` and below, in proportion to the grid above
-   * it. The solver rounds its count up to odd, so this is at or a little
-   * under what it carries: a rung is never taken on room it does not have.
+   * it; and at `rate`, where the reading says the cap is a length of time
+   * (`capRate`, PLAN 46e-7e-3), times the step's share of the cap's step,
+   * held to [1, 2] as the solver holds it (`carryShareOf`). The solver
+   * rounds its count up to odd, so this is at or a little under what it
+   * carries: a rung is never taken on room it does not have.
    */
-  capAt(grid: number): number {
-    return this.cap * Math.max(1, grid / this.capGrid);
+  capAt(grid: number, rate?: number): number {
+    const share = this.capRate > 0 && rate !== undefined && rate > 0 ? Math.min(2, Math.max(1, this.capRate / rate)) : 1;
+    return this.cap * Math.max(1, grid / this.capGrid) * share;
   }
 
-  /** Whether the carries would keep up on `grid` at `rate`: the peak's cells a step there under `CARRY_FIT` of that grid's cap. */
+  /** Whether the carries would keep up on `grid` at `rate`: the peak's cells a step there under `CARRY_FIT` of that grid's cap at that rate. */
   fits(grid: number, rate: number): boolean {
-    return this.cellsAt(grid, rate) <= CARRY_FIT * this.capAt(grid);
+    return this.cellsAt(grid, rate) <= CARRY_FIT * this.capAt(grid, rate);
   }
 }

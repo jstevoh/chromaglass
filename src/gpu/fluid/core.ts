@@ -21,18 +21,31 @@ import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { RowUploads } from '../../lib/deltaRows';
-import { carrySubstepsAt, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
+import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
 
 export class FluidCore {
   readonly N: number;
   readonly L: number;
-  /** The most substeps the thin gap's carries take on this grid, and their pairs after the first (carrySubstepsAt, PLAN 47p-7c-2w-d). */
+  /** The most substeps the thin gap's carries take on this grid in a sixtieth of a second (carrySubstepsAt, PLAN 47p-7c-2w-d): the cap the governor hears. */
   readonly substepCap: number;
+  /**
+   * The most any step takes on this grid, a step at thirty's (twice a
+   * sixtieth's, PLAN 46e-7e-3), and its pairs after the first: what the
+   * carries' buffers, the pairs' indirect slots and the kernels' names are
+   * made for, once a solver.
+   */
+  readonly substepMost: number;
   readonly substepPairs: number;
-  /** The pairs this step encodes, of `substepPairs` (carryPairsFor; chosen at the head of each step from what the carries last asked, reads.ts). */
+  /** This step's most (`substepCap` times the step's share of a sixtieth, `stepCap`), what carryPlan counts a capped step against. */
+  protected capNow: number;
+  /** The pairs this step encodes, of `capNow`'s (carryPairsFor; chosen at the head of each step from what the carries last asked, reads.ts). */
   protected pairsNow = CARRY_PAIRS;
   /** The substeps this step's carries can take at the most: the first, and the pairs encoded. */
   get substepsNow(): number { return 1 + 2 * this.pairsNow; }
+  /** The step's most substeps from its real seconds (PLAN 46e-7e-3): a sixtieth's cap times its share of one, twice at thirty, sixty's above it. */
+  protected stepCap(seconds: number | undefined): void {
+    this.capNow = carrySubstepsAt(this.N, carryShareOf(seconds));
+  }
   protected readonly M: number;
   protected readonly disposer = new Disposer();
   protected readonly pipelines: PipelineCache;
@@ -634,7 +647,9 @@ export class FluidCore {
     this.N = physicalSize;
     this.L = logicalSize;
     this.substepCap = carrySubstepsAt(physicalSize);
-    this.substepPairs = (this.substepCap - 1) / 2;
+    this.substepMost = carrySubstepsAt(physicalSize, CARRY_SHARE_MOST);
+    this.substepPairs = (this.substepMost - 1) / 2;
+    this.capNow = this.substepCap;
     this.M = Math.max(32, Math.round(physicalSize / 2));
     this.pipelines = PipelineCache.for(device, 'fluid');
     this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps);
