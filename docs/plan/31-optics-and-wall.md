@@ -235,7 +235,7 @@ lens-shaped drop, no shadow beside it.*
   `oplPupilLoss` turns rest gaps per texel into plate widths by `DISH_REST_GAP * logicalGrid`,
   which is a rest gap of 0.03 plate widths (6 mm); since 38r the gap is 2 mm
   (`DISH_GAP_METRES`), as the trace uses. Fold into 31s-2b, or fix alone with the in-focus films.
-- **31s-2h. `npm run nolight` line 13 reads the pour 1.38 of the oil's predicted strength on the
+- **31s-2h. Shipped (19ak-61, the owner's card): `npm run nolight` line 13 reads the pour 1.38 of the oil's predicted strength on the
   Mac** (S, found building 31s-2f; bar 1.33). Red on the owner's Mac on main (1.38) and with
   31s-2f (1.39); the cloud read 1.30 only because SwiftShader's sixteenth-texel grid snapped the
   oil's barely moved corners back to rest, where every texel centre sits on its cell's diagonal and
@@ -246,7 +246,11 @@ lens-shaped drop, no shadow beside it.*
   light by area (what the wall truly receives) rather than one centre's, and at whether the
   prediction (each lens as strong as its index step) holds for a pancake of oil against a dome.
   Not the path's precision: with 31s-2g's f32 path the cloud reads 1.37 as before (515 against
-  291), so the half's rounding was never in it.
+  291), so the half's rounding was never in it. 19ak-61 (2026-12-15): not the point sample either
+  (each texel lit by its triangles' overlap area: pour 538, oil 302, 1.38); the second lead was it.
+  The prediction took the oil as 0.8 of its index step, and since 31s-1 the oil's path is its real
+  height, 0.0823 rest gaps in its middle against 0.110: read from each lens's own path, 1.72, the
+  pour reads 1.03 of it. Shipped in 19ak-61's PR, the owner's choice on a card (12-15).
 - **31s-3. The other sparse stencils.** Still reading the plate at a stride: the camera's
   camLap (an 8-tap max, plateTransmit.ts), lacing() (a 4-tap cross at 3 cells, 33c), the
   lamp's lampBendAt and defocusShadow's reads of the derived layer, and blurAlpha (3x3). (The

@@ -69,8 +69,10 @@
  *        oil (its turnover inside POUR_LINEAR of its radius, its sharp edge
  *        dark both sides), and brightens nothing in focus. And as strong a lens as the
  *        oil's for its index step: the two drops are the same size, so the
- *        summed |ln T| each makes just off focus goes as glycerine's 0.142
- *        over water to the oil's 0.8 of 0.137 (1.29), within a quarter. The
+ *        summed |ln T| each makes just off focus goes as each one's step of
+ *        optical path as the derive pass writes it (glycerine's whole 0.142
+ *        over water; the oil's real height since 31s-1, about 0.083), within
+ *        a quarter (until 19ak-61 the oil was taken as 0.8 of 0.137). The
  *        dye's shadowgraph and the oil's were drawn apart, the dye's only
  *        where the dye itself sloped and the oil's from the oil alone, so on
  *        main the pour drew its lens only where the wash happened to slope:
@@ -280,19 +282,23 @@ try {
     const s = lab.solver();
     out.waterFocus = await shot({ projectorFocus: 0.5 });
     out.water8 = await shot({ projectorFocus: 0.8 });
-    out.waterNear = await shot({ projectorFocus: NEAR });
+    out.waterNear = await shot({ projectorFocus: NEAR }, { readPath: true });
+    out.waterPath = (({ n, w }) => ({ n, w: Array.from(w) }))(lab.path());
     out.waterFar = await shot({ projectorFocus: 1 - NEAR });
     s.addMix(OIL.x, OIL.y, OIL.r, { oil: 0.8 });
     await lab.step(1);
     out.oilFocus = await shot({ projectorFocus: 0.5 });
     out.oil8 = await shot({ projectorFocus: 0.8 });
-    out.oilNear = await shot({ projectorFocus: NEAR });
+    out.oilNear = await shot({ projectorFocus: NEAR }, { readPath: true });
+    out.oilPath = (({ n, w }) => ({ n, w: Array.from(w) }))(lab.path());
+    out.oilHeight = await lab.surfaceHeight();
     out.oilFar = await shot({ projectorFocus: 1 - NEAR });
     // A clear pour, no dye in it, onto the wash away from the oil and the pools: glycerine, n 1.4746.
     lab.addSpecies(POUR.x, POUR.y, POUR.r, 50, 'glycerine', false);
     out.pourFocus = await shot({ projectorFocus: 0.5 });
     out.pour8 = await shot({ projectorFocus: 0.8 });
-    out.pourNear = await shot({ projectorFocus: NEAR });
+    out.pourNear = await shot({ projectorFocus: NEAR }, { readPath: true });
+    out.pourPath = (({ n, w }) => ({ n, w: Array.from(w) }))(lab.path());
     out.pourFar = await shot({ projectorFocus: 1 - NEAR });
     return out;
   }, { N, SIZE, OIL, POUR, DARK, NEAR });
@@ -630,12 +636,68 @@ const oilThere = up8 > 20 && down8 > 20;
   };
   const sPour = strength(r.pourNear, r.oilNear, r.pourFocus, r.oilFocus, POUR), sOil = strength(r.oilNear, r.waterNear, r.oilFocus, r.waterFocus, OIL);
   const d = compare(r.pourFocus, r.oilFocus, inPour);
-  // What the optics predict: each lens as strong as its index step (glycerine 1.4746, the oil 0.8 of 1.47, over water's 1.333).
-  const expect = (1.4746 - 1.333) / (0.8 * (1.47 - 1.333));
+  /*
+    What the optics predict: each lens as strong as its own step of optical
+    path, as the derive pass writes it (the trace's own input, read back at
+    the NEAR shots), in its middle: the mean path over the inner half of its
+    radius, less the plate's under it. Until 19ak-61 the oil's step was taken
+    as 0.8 of its index step (Δn 0.137 over 0.8 of the gap, the oil's share
+    of the column when this line was written), which stopped being the oil's
+    lens at 31s-1 (#1035, 11-27): since then the path reads the oil's real
+    height, seeded at 1.5 mm (SURFACE_OIL_SEED_METRES) and levelled by
+    lubrication, and its middle sits at 0.082-0.085 rest gaps where 0.8 of
+    the index step is 0.110. The glycerine column fills the gap, so its step
+    is its whole index step, 1.4746 - 1.333 = 0.142, which the read must
+    find (the step is checked against it below). The prediction moved from
+    1.29 to 1.72, and the cloud reads the pour 1.03 of it (515 against 291,
+    as before); the bar, within a quarter, is the line's as written.
+    The cloud read 1.30 against the old prediction only while SwiftShader's
+    snapping drew the oil's lens 5% strong (31s-2h), and 1.37 since 31s-2f
+    (#1077) traced it as the Mac does (1.38).
+  */
+  const stepOf = (a, b, o) => {
+    const { n } = a; let sum = 0, k = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (Math.hypot((x + 0.5) / n - o.x, (y + 0.5) / n - o.y) > 0.5 * o.r) continue;
+      sum += a.w[y * n + x] - b.w[y * n + x]; k++;
+    }
+    return k ? sum / k : NaN;
+  };
+  const stepPour = stepOf(r.pourPath, r.oilPath, POUR), stepOil = stepOf(r.oilPath, r.waterPath, OIL);
+  const GLY_STEP = 1.4746 - 1.333;
+  /*
+    And the oil's step held to something the trace does not read: its
+    height as the surface solver holds it (31s-1, metres), over the same
+    inner half, times the oil's index step over the rest gap. Without it
+    a fault that scaled only the oil's path (a wrong Δn, the height read at
+    the wrong scale, a layer lost) would move its light and its prediction
+    together and the ratio would hold (the check-skeptic's review).
+  */
+  const OIL_DN = 1.47 - 1.333, GAP_M = 0.002;
+  const hOil = stepOf({ n: r.oilHeight.n, w: r.oilHeight.data }, { n: r.oilHeight.n, w: new Array(r.oilHeight.data.length).fill(0) }, OIL);
+  const stepOilH = OIL_DN * hOil / GAP_M;
+  /*
+    What the ratio stands in for, printed beside it: just off focus the
+    strength is about Δz times the summed |∇²path|, which follows the rims'
+    slopes, not the plateaus' heights, and a levelled cap and a poured column
+    have different rims. The plateau ratio is the line's prediction (it held
+    to 1.03 when written); this is the diagnostic that shows a rim moving.
+  */
+  const lapOf = (a, b, o) => {
+    const { n } = a, at = (x, y) => a.w[y * n + x] - b.w[y * n + x]; let sum = 0;
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+      if (Math.hypot((x + 0.5) / n - o.x, (y + 0.5) / n - o.y) > o.r * 1.3 + 0.07) continue;
+      sum += Math.abs(at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1) - 4 * at(x, y));
+    }
+    return sum;
+  };
+  const lapRatio = lapOf(r.pourPath, r.oilPath, POUR) / lapOf(r.oilPath, r.waterPath, OIL);
+  const expect = stepPour / stepOil;
   const ratio = sPour / Math.max(1, sOil) / expect;
-  check(`13. one shadowgraph for the whole column: a clear pour with no dye is a lens out of focus (brighter and darker at 0.8; the other way either side of the middle, over 90% inside ${POUR_LINEAR} of its radius; nowhere brighter both sides), as strong as the oil's for its index step (within a quarter), and in focus brightens nothing (by over ${SLACK})`,
-    up > 20 && down > 20 && seen > 20 && turn / seen > 0.9 && brightBoth === 0 && ratio > 0.75 && ratio < 1 / 0.75 && d.over <= SLACK,
-    `${up} px brighter, ${down} darker at 0.8 (the oil's ${up8 + down8}); summed |ln T| at ${NEAR} ${sPour.toFixed(1)} against the oil's ${sOil.toFixed(1)}, ${ratio.toFixed(2)} of the ${expect.toFixed(2)} the index steps predict; ${turn} of ${seen} inside ${POUR_LINEAR} R turn over, ${brightBoth} px brighter both sides, ${darkBoth} darker both (its edge); in focus brightest by ${d.over} levels`);
+  check(`13. one shadowgraph for the whole column: a clear pour with no dye is a lens out of focus (brighter and darker at 0.8; the other way either side of the middle, over 90% inside ${POUR_LINEAR} of its radius; nowhere brighter both sides), as strong as the oil's for its step of path (within a quarter), and in focus brightens nothing (by over ${SLACK})`,
+    up > 20 && down > 20 && seen > 20 && turn / seen > 0.9 && brightBoth === 0 && ratio > 0.75 && ratio < 1 / 0.75 && d.over <= SLACK
+      && Math.abs(stepPour / GLY_STEP - 1) < 0.02 && stepOil > 0.02 && Math.abs(stepOil / stepOilH - 1) < 0.05,
+    `${up} px brighter, ${down} darker at 0.8 (the oil's ${up8 + down8}); summed |ln T| at ${NEAR} ${sPour.toFixed(1)} against the oil's ${sOil.toFixed(1)}, ${ratio.toFixed(2)} of the ${expect.toFixed(2)} their path steps predict (the pour's ${stepPour.toFixed(4)} rest gaps, its index step ${GLY_STEP.toFixed(4)}; the oil's ${stepOil.toFixed(4)}, its height's ${stepOilH.toFixed(4)} (${(hOil * 1000).toFixed(2)} mm); summed |∇²path| ${lapRatio.toFixed(2)}); ${turn} of ${seen} inside ${POUR_LINEAR} R turn over, ${brightBoth} px brighter both sides, ${darkBoth} darker both (its edge); in focus brightest by ${d.over} levels`);
 }
 
 /*
