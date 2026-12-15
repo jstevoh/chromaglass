@@ -214,6 +214,8 @@ const JND = 2.3, FIELD_MAX = 1, MOVED_MAX = 0.01;
   some of the pools is measured as every other look.
 */
 const DARK_FIELD = 0.5;
+/** c7: the least of a dark-field frame's brightest green, and the share of it that must differ from bright field. */
+const DARK_LIT = 40, DARK_APART = 0.5;
 /** The looks that lean on near-black, which the floor must be seen to cost (with nothing done, 47-51% at 10%). */
 const BLACK = ['velvet-underground', 'cell-bloom', 'lace-run'];
 
@@ -367,6 +369,21 @@ const bodyOf = (dyed, empty) => {
   for (let i = 0; i < body.length; i++) if (dE(A, B, i) > BODY_DE) body[i] = 1;
   return { A, body, n: body.reduce((s, v) => s + v, 0) };
 };
+/** b3's and b2's reads, which need no body: the plain lab at 0 against the control at 1, and the plain lab at 1 against it. */
+const againstControl = (id, r) => {
+  const dyed0 = r['dyed:0'], c = ctl.out[id]?.['dyed:1'];
+  let worst = c && c.length === dyed0.length ? 0 : NaN;
+  if (worst === 0) for (let k = 0; k < c.length; k++) if (k % 4 !== 3) worst = Math.max(worst, Math.abs(c[k] - dyed0[k]));
+  // And the plain lab at 1 is not the control at 1: the marks hold the grade, not nothing.
+  const lit = r['dyed:1'];
+  return { zero: worst, reaches: !!(c && lit && lit.length === c.length && lit.some((v, k) => v !== c[k])) };
+};
+/*
+  The brightest of a picture's green channel, and the share of its pixels
+  another picture differs from it in (by over 2 levels in any channel).
+*/
+const top = (px) => { let m = 0; for (let k = 1; k < px.length; k += 4) m = Math.max(m, px[k]); return m; };
+const share = (a, b) => { let n = 0; for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - b[k]) > 2 || Math.abs(a[k + 1] - b[k + 1]) > 2 || Math.abs(a[k + 2] - b[k + 2]) > 2) n++; return n / (a.length / 4); };
 /** c7's looks: dark field on, the pools drawn not at all; and how each draws them with the bulb back. */
 const blind = [];
 for (const id of got.ids) {
@@ -378,8 +395,18 @@ for (const id of got.ids) {
     const differ = dyed0.some((v, k) => k % 4 !== 3 && v !== empty0[k]);
     const lit = r['dyedBright:0'] && r['emptyBright:0'] ? bodyOf(r['dyedBright:0'], r['emptyBright:0']) : null;
     const bright = lit?.n ? measure(r['dyedBright:0'], r['emptyBright:0'], 0, lit.body) : null;
-    blind.push({ id, differ, body: lit ? lit.n / P : 0, contrast: bright?.contrast ?? 0 });
-    console.log(`  ${id.padEnd(20)} dark field: the pools drawn ${differ ? 'in some byte' : 'not at all'}; at Dark Field 0 body ${(100 * (lit ? lit.n / P : 0)).toFixed(0)}%  dark ${(bright?.contrast ?? 0).toFixed(1)}  (c7)`);
+    /*
+      And the dark field drew a picture of its own: a dark-field draw that
+      came out black, or one that never took the ring, would draw the pools
+      not at all too. So its frame must hold light the ring bent in (green
+      DARK_LIT or more somewhere: Foam Light's rim and meniscus reach 163) and
+      differ from the same plate in bright field over most of the frame.
+    */
+    const ringLit = top(empty0), apart = r['emptyBright:0'] ? share(empty0, r['emptyBright:0']) : 0;
+    const again = r['again:0'];
+    const same = again?.length === dyed0.length && again.every((v, k) => v === dyed0[k]);
+    blind.push({ id, differ, same, ringLit, apart, body: lit ? lit.n / P : 0, contrast: bright?.contrast ?? 0, ...(ctl ? againstControl(id, r) : {}) });
+    console.log(`  ${id.padEnd(20)} dark field: the pools drawn ${differ ? 'in some byte' : 'not at all'}, its brightest ${ringLit}, ${(100 * apart).toFixed(0)}% apart from bright field; at Dark Field 0 body ${(100 * (lit ? lit.n / P : 0)).toFixed(0)}%  dark ${(bright?.contrast ?? 0).toFixed(1)}  (c7)`);
     continue;
   }
   const dark = measure(dyed0, empty0, 0, body);
@@ -401,15 +428,7 @@ for (const id of got.ids) {
       row[`moved${f}`] = moved / P;
     }
   }
-  if (ctl) {
-    const c = ctl.out[id]?.['dyed:1'];
-    let worst = c && c.length === dyed0.length ? 0 : NaN;
-    if (worst === 0) for (let k = 0; k < c.length; k++) if (k % 4 !== 3) worst = Math.max(worst, Math.abs(c[k] - dyed0[k]));
-    row.zero = worst;
-    // And the plain lab at 1 is not the control at 1: the marks hold the grade, not nothing.
-    const lit = r['dyed:1'];
-    row.reaches = !!(c && lit && lit.length === c.length && lit.some((v, k) => v !== c[k]));
-  }
+  if (ctl) Object.assign(row, againstControl(id, r));
   rows.push(row);
   const pc = (v) => (100 * v).toFixed(0).padStart(3);
   console.log(`  ${id.padEnd(20)} body ${pc(row.body)}%  dark ${dark.contrast.toFixed(1).padStart(5)}  ` +
@@ -462,10 +481,10 @@ check('c2. the lab drew on the CPU rasteriser', cpu(got.drew) && (!ctl || cpu(ct
 }
 
 {
-  const bad = blind.filter((b) => b.differ || !(b.body > MIN_BODY && b.contrast > MIN_DARK));
-  check(`c7. a dark-field look (Dark Field ${DARK_FIELD}+) that draws none of the pools draws them not at all, byte for byte, and with the bulb back (Dark Field 0) has dye to measure as c4 asks (${blind.length} such)`,
+  const bad = blind.filter((b) => b.differ || !b.same || b.ringLit < DARK_LIT || !(b.apart > DARK_APART) || !(b.body > MIN_BODY && b.contrast > MIN_DARK));
+  check(`c7. a dark-field look (Dark Field ${DARK_FIELD}+) that draws none of the pools draws them not at all, byte for byte, drawn twice the same, its ring lighting something (green ${DARK_LIT}+) on a frame over ${pc(DARK_APART)} apart from bright field's, and with the bulb back (Dark Field 0) has dye to measure as c4 asks (${blind.length} such)`,
     !bad.length,
-    blind.length ? blind.map((b) => `${b.id}: ${b.differ ? 'drawn in some byte' : 'none drawn'}, at 0 body ${pc(b.body)} ${b.contrast.toFixed(0)} apart`).join('; ') : 'none');
+    blind.length ? blind.map((b) => `${b.id}: ${b.differ ? 'drawn in some byte' : 'none drawn'}, ${b.same ? 'same twice' : 'differs drawn twice'}, brightest ${b.ringLit}, ${pc(b.apart)} apart; at 0 body ${pc(b.body)} ${b.contrast.toFixed(0)} apart`).join('; ') : 'none');
 }
 if (CONTROLS_ONLY) {
   console.log('SKIP  36a\'s own lines (--controls): they wait for the build');
@@ -488,14 +507,14 @@ if (CONTROLS_ONLY) {
       bad.length ? `not so: ${bad.map(([w]) => w).join('; ')}${got.carries.length ? ` (${got.carries.join(', ')})` : ''}` : 'outputConfig.ts');
   }
   {
-    const same = rows.filter((r) => !r.reaches);
+    const same = rows.concat(blind).filter((r) => !r.reaches);
     check('b2. the control is another program: the grade\'s marked lines are taken out of it, and at 1 every look draws differently without them',
       stripped > 0 && ctlJs !== plain.js && rows.length > 0 && !same.length,
       `${stripped} marked block${stripped === 1 ? '' : 's'} taken out${same.length ? `; the same at 1 without them: ${same.map((r) => r.id).join(', ')}` : ''}`);
   }
   {
-    const off = rows.filter((r) => r.zero !== 0);
-    check(`b3. at 0 every look is the plate without the grade, byte for byte (against the control at 1; ${rows.length} looks)`,
+    const off = rows.concat(blind).filter((r) => r.zero !== 0);
+    check(`b3. at 0 every look is the plate without the grade, byte for byte (against the control at 1; ${rows.length + blind.length} looks)`,
       !off.length && rows.length > 0, off.length ? `different: ${off.map((r) => `${r.id} ${r.zero}`).join(', ')}` : 'none different');
   }
   for (const f of [...FLOORS].reverse()) {

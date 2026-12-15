@@ -291,6 +291,7 @@ try {
     out.oil8 = await shot({ projectorFocus: 0.8 });
     out.oilNear = await shot({ projectorFocus: NEAR }, { readPath: true });
     out.oilPath = (({ n, w }) => ({ n, w: Array.from(w) }))(lab.path());
+    out.oilHeight = await lab.surfaceHeight();
     out.oilFar = await shot({ projectorFocus: 1 - NEAR });
     // A clear pour, no dye in it, onto the wash away from the oil and the pools: glycerine, n 1.4746.
     lab.addSpecies(POUR.x, POUR.y, POUR.r, 50, 'glycerine', false);
@@ -664,12 +665,39 @@ const oilThere = up8 > 20 && down8 > 20;
   };
   const stepPour = stepOf(r.pourPath, r.oilPath, POUR), stepOil = stepOf(r.oilPath, r.waterPath, OIL);
   const GLY_STEP = 1.4746 - 1.333;
+  /*
+    And the oil's step held to something the trace does not read: its
+    height as the surface solver holds it (31s-1, metres), over the same
+    inner half, times the oil's index step over the rest gap. Without it
+    a fault that scaled only the oil's path (a wrong Δn, the height read at
+    the wrong scale, a layer lost) would move its light and its prediction
+    together and the ratio would hold (the check-skeptic's review).
+  */
+  const OIL_DN = 1.47 - 1.333, GAP_M = 0.002;
+  const hOil = stepOf({ n: r.oilHeight.n, w: r.oilHeight.data }, { n: r.oilHeight.n, w: new Array(r.oilHeight.data.length).fill(0) }, OIL);
+  const stepOilH = OIL_DN * hOil / GAP_M;
+  /*
+    What the ratio stands in for, printed beside it: just off focus the
+    strength is about Δz times the summed |∇²path|, which follows the rims'
+    slopes, not the plateaus' heights, and a levelled cap and a poured column
+    have different rims. The plateau ratio is the line's prediction (it held
+    to 1.03 when written); this is the diagnostic that shows a rim moving.
+  */
+  const lapOf = (a, b, o) => {
+    const { n } = a, at = (x, y) => a.w[y * n + x] - b.w[y * n + x]; let sum = 0;
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+      if (Math.hypot((x + 0.5) / n - o.x, (y + 0.5) / n - o.y) > o.r * 1.3 + 0.07) continue;
+      sum += Math.abs(at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1) - 4 * at(x, y));
+    }
+    return sum;
+  };
+  const lapRatio = lapOf(r.pourPath, r.oilPath, POUR) / lapOf(r.oilPath, r.waterPath, OIL);
   const expect = stepPour / stepOil;
   const ratio = sPour / Math.max(1, sOil) / expect;
   check(`13. one shadowgraph for the whole column: a clear pour with no dye is a lens out of focus (brighter and darker at 0.8; the other way either side of the middle, over 90% inside ${POUR_LINEAR} of its radius; nowhere brighter both sides), as strong as the oil's for its step of path (within a quarter), and in focus brightens nothing (by over ${SLACK})`,
     up > 20 && down > 20 && seen > 20 && turn / seen > 0.9 && brightBoth === 0 && ratio > 0.75 && ratio < 1 / 0.75 && d.over <= SLACK
-      && Math.abs(stepPour / GLY_STEP - 1) < 0.02 && stepOil > 0.02,
-    `${up} px brighter, ${down} darker at 0.8 (the oil's ${up8 + down8}); summed |ln T| at ${NEAR} ${sPour.toFixed(1)} against the oil's ${sOil.toFixed(1)}, ${ratio.toFixed(2)} of the ${expect.toFixed(2)} their path steps predict (the pour's ${stepPour.toFixed(4)} rest gaps, its index step ${GLY_STEP.toFixed(4)}; the oil's ${stepOil.toFixed(4)}); ${turn} of ${seen} inside ${POUR_LINEAR} R turn over, ${brightBoth} px brighter both sides, ${darkBoth} darker both (its edge); in focus brightest by ${d.over} levels`);
+      && Math.abs(stepPour / GLY_STEP - 1) < 0.02 && stepOil > 0.02 && Math.abs(stepOil / stepOilH - 1) < 0.05,
+    `${up} px brighter, ${down} darker at 0.8 (the oil's ${up8 + down8}); summed |ln T| at ${NEAR} ${sPour.toFixed(1)} against the oil's ${sOil.toFixed(1)}, ${ratio.toFixed(2)} of the ${expect.toFixed(2)} their path steps predict (the pour's ${stepPour.toFixed(4)} rest gaps, its index step ${GLY_STEP.toFixed(4)}; the oil's ${stepOil.toFixed(4)}, its height's ${stepOilH.toFixed(4)} (${(hOil * 1000).toFixed(2)} mm); summed |∇²path| ${lapRatio.toFixed(2)}); ${turn} of ${seen} inside ${POUR_LINEAR} R turn over, ${brightBoth} px brighter both sides, ${darkBoth} darker both (its edge); in focus brightest by ${d.over} levels`);
 }
 
 /*
