@@ -97,7 +97,7 @@ const gate = /if \(isActiveRef\.current && drainFrameRef\.current === 0\) \{[^}]
   but only while the Keep Full switch is off, so the two never run it on the
   same step. Two calls, the switch's and the resting hand's, and no third.
 */
-const resting = /\} else if \(!s\.keepFull && !clear\) \{\s*autoEventsRef\.current\.kept \+= stepKeepFull\(/.test(viz);
+const resting = /\} else if \(!s\.keepFull && !clear && !reaction\) \{\s*autoEventsRef\.current\.kept \+= stepKeepFull\(/.test(viz);
 check('the visualizer steps it only with Keep Full on, playing and not draining, or from Evolve\'s resting hand with the switch off (never both)',
   gate.test(viz) && resting && (viz.match(/stepKeepFull\(/g) ?? []).length === 2);
 const mod = readFileSync('src/sim/keepFull.ts', 'utf8');

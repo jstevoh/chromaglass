@@ -232,7 +232,12 @@ function plan() {
   check('every move through a physical tool, each called (drop, blot, heat, reagent, wax, Keep Full)', tools.length === 6, tools.join(', '));
   const stepSrc = readFileSync('src/engine/frame/step.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('the frame calls the hand every solver step, after Evolve\'s', /evolveStep\(now, currentSettings, simStepS\);\s*restStep\(now, currentSettings, simStepS\);/.test(stepSrc) && /makeStepRest\(refs\)/.test(stepSrc));
-  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax\) dish\.feed = false;/.test(src));
+  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax \|\| reaction\) dish\.feed = false;/.test(src));
+  // A reaction's still gel keeps a dropper's drop where it fell, at full strength, and through the lamp that reads black (the MacBook Pro's renders, 2026-12-14): its dish gets no dropper, neither the feed nor the minding.
+  check('a reaction\'s dish (every place a reagent\'s) gets no dropper: no feed, no minding',
+    /const reaction = !!areas && areas\.length > 0 && areas\.every\(reagentArea\);/.test(src)
+    && /if \(wax \|\| reaction\) dish\.feed = false;/.test(src)
+    && /\} else if \(!s\.keepFull && !clear && !reaction\) \{/.test(src));
 }
 
 // ─── the film ────────────────────────────────────────────────────────────────
