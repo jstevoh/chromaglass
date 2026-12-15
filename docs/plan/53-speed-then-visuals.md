@@ -140,9 +140,6 @@ New items from steps 2 and 3 (2026-11-29):
   3. *0.05 s step cap (`src/sim/fluidSimulation.ts` `this.dt = ... Math.min(Math.max(wantDt, DT_FLOOR), 0.05 * fineShare(this.dtSeconds))`):* `fineShare(1/30) = 1`, so above Speed 0.125 a 30 Hz step caps at `dt = 0.05`; `npm run halfstep` (`9/9`) leaves 30 Hz `dt` unchecked (`46e-7`), `regStepScale` in `fluidSimulation.ts` normalises by `fineShare(this.dtSeconds)`, and lifting `dt` to `0.10` at 30 Hz doubles `stepDisplacement` (and carry substeps) while the governor still drops the rate first, so it needs `46e-7` / `53-2b` checks and real-GPU verification together with the cost model.
 - **53-3b** Film one oil look before and after 53-3 at 512² on the Air (the looks un-mix 4/3 as
   much a step there now, 2× at 768²).
-- **53-3c** The mix's other per-step numbers: acidity diffuses 0.04 in cell units a step and
-  mixRelax runs PHASE_RELAX passes a step, neither in seconds or metres. Pace them as 53-3 did.
-  *Check: `npm run mixpace` (50r-1), red, owed `acid,relax`; pass marks in its header.*
 - **53-3d** Real oil does not ripen in a show (it barely dissolves in water). The oil's
   Cahn-Hilliard still moves oil between drops through the water at a rate that falls with the
   grid; a degenerate mobility, 4c(1-c), as the ferrofluid's (29c, `npm run ferrorest`) would stop

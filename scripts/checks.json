@@ -3177,14 +3177,13 @@
     {
       "name": "The mix's acidity and its oil's packing in real seconds and metres",
       "shard": "lab35",
-      "run": "npm run mixpace -- --owed=acid,relax",
+      "run": "npm run mixpace",
       "minutes": 5,
       "timeout": 10,
       "why": [
         "PLAN 53-3c (scripts/mixpace.mjs): acidity diffuses by Fick at a real acid's D",
         "and the same at 30 steps a second and at 384²; oil packed past full relaxes in",
-        "real seconds. Both owed: printed as owed while the per-step literals are in",
-        "stepMixStage; the build takes each id out of --owed. About four minutes.",
+        "real seconds. About four minutes.",
         "In lab35 since 19ak-57 (2026-12-14), out of lab14: after glow and soapheap in lab14 it never",
         "finished on main."
       ]
