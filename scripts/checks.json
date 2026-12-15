@@ -2679,14 +2679,14 @@
     {
       "name": "Under Light Physical a highlight out of focus is the iris's shape at its full light",
       "shard": "lab38",
-      "run": "npm run irisbokeh -- --owed=iris",
+      "run": "npm run irisbokeh",
       "minutes": 1.2,
       "timeout": 10,
       "why": [
         "PLAN 52-9c (scripts/irisbokeh.mjs): a dot 4 mm off the plane in focus, read in light",
         "from the camera's own target; its 6-fold moment says hexagon or disc. The control reads",
         "a hexagon and a disc drawn in focus; a round iris stays round and the light is kept,",
-        "held always. The Standard's six blades owed until 52-9c is built. About a minute."
+        "held always. About a minute."
       ]
     },
     {
@@ -3177,14 +3177,13 @@
     {
       "name": "The mix's acidity and its oil's packing in real seconds and metres",
       "shard": "lab35",
-      "run": "npm run mixpace -- --owed=acid,relax",
+      "run": "npm run mixpace",
       "minutes": 5,
       "timeout": 10,
       "why": [
         "PLAN 53-3c (scripts/mixpace.mjs): acidity diffuses by Fick at a real acid's D",
         "and the same at 30 steps a second and at 384²; oil packed past full relaxes in",
-        "real seconds. Both owed: printed as owed while the per-step literals are in",
-        "stepMixStage; the build takes each id out of --owed. About four minutes.",
+        "real seconds. About four minutes.",
         "In lab35 since 19ak-57 (2026-12-14), out of lab14: after glow and soapheap in lab14 it never",
         "finished on main."
       ]

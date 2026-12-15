@@ -19,6 +19,7 @@ export const CAMERA_FIELDS: Field[] = [
   { name: 'amount', type: 'f32', note: 'the camera as a whole, 0..1 (0 = pass-through)' },
   { name: 'anamorphicSqueeze', type: 'f32', note: 'horizontal pupil squeeze factor (1.0 round, 2.0 anamorphic)' },
   { name: 'aperture', type: 'f32', note: 'how fast things go soft away from the focal plane' },
+  { name: 'bladeCount', type: 'f32', note: 'iris blade count (0 = round, >= 3 = N-sided polygon bokeh)' },
   { name: 'bloom', type: 'f32', note: 'glow around the highlights' },
   { name: 'caScale', type: 'f32', note: 'lateral chromatic magnification ratio from 1/V (0 when achromatic)' },
   { name: 'chromatic', type: 'f32', note: 'colour fringing at refracting edges and the frame’s corners' },

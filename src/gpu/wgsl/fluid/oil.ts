@@ -481,9 +481,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    The mix's own packing relaxation (`A.b.z > 0.5`) and evolution (`A.b.z <= 0.5`).
-    Packing relaxation keeps oil within 0..1 across neighbours (same pressure as
-    phaseRelax). Evolution runs Cahn–Hilliard, soap diffusion/decay, and acidity.
+    The mix's own packing relaxation (`A.b.z > 0.5`, face share `A.b.w` or 0.24
+    when left at 0) and evolution (`A.b.z <= 0.5`). Packing relaxation keeps
+    oil within 0..1 across neighbours (same pressure as phaseRelax). Evolution
+    runs Cahn–Hilliard, soap diffusion/decay, and acidity.
   */
   mixUpdate: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -495,10 +496,10 @@ fn bad(p: vec2i, n: i32) -> vec2f {
   let c = textureLoad(src, p, 0).r;
   return vec2f(max(c - 1.0, 0.0) + min(c, 0.0), 1.0);
 }
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
+fn pair(a: f32, b: vec2f, k: f32) -> f32 { return select(0.0, k * (a - b.x), b.y > 0.5); }
 // Not across the open rim (RIM_SIDE): the share is the oil's own packing, not a flow.
-fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
-  return select(pair(a, bad(p + e, n)), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
+fn pairN(a: f32, p: vec2i, e: vec2i, n: i32, k: f32) -> f32 {
+  return select(pair(a, bad(p + e, n), k), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
 }
 // A neighbour across the open rim reads as this cell: no flux through that face (RIM_SIDE).
 fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
@@ -511,9 +512,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = mm4(p, n);
   if (A.b.z > 0.5) {
     let ni = i32(n);
+    let k = select(0.24, A.b.w, A.b.w > 0.0);
     let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
-    let out = pairN(e, p, vec2i(1, 0), ni) + pairN(e, p, vec2i(-1, 0), ni)
-            + pairN(e, p, vec2i(0, 1), ni) + pairN(e, p, vec2i(0, -1), ni);
+    let out = pairN(e, p, vec2i(1, 0), ni, k) + pairN(e, p, vec2i(-1, 0), ni, k)
+            + pairN(e, p, vec2i(0, 1), ni, k) + pairN(e, p, vec2i(0, -1), ni, k);
     let outVal = vec4f(m.r - out, m.gba);
     textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
     return;
