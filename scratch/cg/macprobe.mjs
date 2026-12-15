@@ -40,14 +40,18 @@ await page.addInitScript(() => {
 });
 const silence = (() => { const n = 8000 * (SECONDS + 2), b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
 await page.route('**/__probe/silence.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: silence }));
-await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}`, { waitUntil: 'load' });
+await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}`, { waitUntil: 'load' });
 for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); if (e && /gpu|webgpu/i.test(String(e))) break; }
 await untilRunning(page);
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
 say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
 const KEYS = ['oilTension', 'oilBodies', 'filmHold', 'platePressure', 'plateCurve', 'turbulenceScale', 'globalSpeed', 'advection', 'surge', 'gooeyEffect', 'fingering', 'evaporationRate', 'buoyancy', 'centerGravity', 'rotationSpeed', 'dyeBudget', 'bubbles', 'airVelocity', 'depthDrag', 'damping', 'diffusionRate'];
 const read = async () => page.evaluate(async (KEYS) => {
-  const d = window.chromaglassDebug?.(); const g = d?.fluids?.[0]?.gpu; if (!g) return { none: true };
+  const d = window.chromaglassDebug?.(); const g = d?.fluids?.find?.((f) => f?.gpu)?.gpu;
+  const s0 = window.chromaglassCastState?.().settings ?? {};
+  const dials0 = Object.fromEntries(KEYS.map((k) => [k, typeof s0[k] === 'number' ? +s0[k].toFixed(4) : s0[k]]));
+  const sv = d?.solver?.();
+  if (!g) return { noGpu: true, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs, dials: dials0 };
   const m = await g.readChemistry('mix'); const n = m.n, c = m.data;
   let oil = 0, inside = 0, edge = 0;
   const lab = new Int32Array(n * n).fill(-1), sizes = [], st = [];
@@ -67,15 +71,26 @@ const read = async () => page.evaluate(async (KEYS) => {
     biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dials };
 }, KEYS);
 const t0 = Date.now();
-say({ wall: 0, ...(await read()) });
+try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
 const ticker = setInterval(async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } }, 20000);
-const r = await page.evaluate(async ({ w, h, fps, seed }) => {
-  const song = await (await fetch('/__probe/silence.wav')).arrayBuffer();
-  const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
-  return { phase: x.phase, message: x.message };
-}, { w: W, h: H, fps: FPS, seed: SEED });
+let r = null;
+if (opt('mode', 'render') === 'render') {
+  r = await page.evaluate(async ({ w, h, fps, seed }) => {
+    const song = await (await fetch('/__probe/silence.wav')).arrayBuffer();
+    const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
+    return { phase: x.phase, message: x.message };
+  }, { w: W, h: H, fps: FPS, seed: SEED });
+} else {
+  // Live: the plate runs on its own clock as at a show; a picture a minute.
+  for (let k = 0; k * 60 < SECONDS; k++) {
+    await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+    await page.waitForTimeout(60000);
+  }
+  await page.screenshot({ path: path.join(OUT, `min${String(Math.ceil(SECONDS / 60)).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+}
 clearInterval(ticker);
-say({ done: r, minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
+say({ done: r ?? 'live', minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
+try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2', '-frames:v', '1', path.join(OUT, 'sheet-live.jpg')]); } catch { /* no ffmpeg */ }
 // One frame a minute of film, tiled, for the eye.
 try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`, '-frames:v', '1', path.join(OUT, 'sheet.jpg')]); } catch { /* no ffmpeg */ }
 await browser.close(); stop(); log.end(); process.exit(0);
