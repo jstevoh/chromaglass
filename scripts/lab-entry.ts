@@ -50,6 +50,8 @@ import { Disposer, PipelineCache } from '../src/gpu/kit';
 import { makeDropQueue, queueDrop, stepDrops, dropsLive, dropSchedule, dropImpact } from '../src/lib/dropImpact';
 import { fingerCarry, blowCarry, blowDye, blowOil, BLOW_RADIUS, BLOW_STRENGTH, remoteBlowRadius } from '../src/lib/handCarry';
 import { optionalFeatures, shaderCaps } from '../src/gpu/shaderCaps';
+import { filmGainOf, filmLevels } from '../src/sim/filmExposure';
+import { FILM_BINS } from '../src/sim/constants';
 
 export const BASE: GpuStepParams = {
   dt: 0.004, visc: 0.5, nu: 0.00005, diff: 0.0001, buoyancy: 0, gravity: 0, tiltX: 0, tiltY: 0,
@@ -598,6 +600,11 @@ const api = {
   lookIds() { return PRESETS.map(p => p.id); },
   /** A palette colour as the app lays it: the dye's absorbance per unit (lib/dye.ts). */
   dyeOf(rgb: [number, number, number]) { return dyeAbsorbances(...rgb); },
+  /** The film level and gain the app's frame settles on for a dye grid (`density`, size × size, one amount a cell), as sim/filmExposure.ts reads it (`npm run gelpool`). */
+  filmExposure(density: ArrayLike<number>, size: number) {
+    const r = filmLevels(density, size, new Uint32Array(FILM_BINS));
+    return { level: r.level, gain: filmGainOf(r.level, r.peakBin) };
+  },
   /** The palette, and each look's dyes with how many of them are on its plate at once (presetPlate.ts). */
   palette() {
     return {

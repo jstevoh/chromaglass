@@ -5505,6 +5505,20 @@
       ]
     },
     {
+      "name": "A fresh gel pool keeps its contrast on Chemical Clock's wash",
+      "shard": "plate",
+      "run": "npm run gelpool -- --owed=exposure",
+      "timeout": 10,
+      "why": [
+        "PLAN 12-tv-loops-5n-e: every fresh pool fed to Chemical Clock's wash went",
+        "near black on the owner's films. On the lab, one pool at 0.4 in each of the",
+        "look's dyes and a yellow, on a clear dish and on the wash: under Beer and",
+        "Lambert each keeps its optical depth in a band (the control); under the",
+        "look's Exposure, whose film gain sits at its 9.1 ceiling on a flat wash, the",
+        "red, blue and yellow read 9 to 21 times deeper. Owed (exposure) until 5n-g."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",

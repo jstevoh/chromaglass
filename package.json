@@ -273,6 +273,7 @@
     "beads": "node scripts/beads.mjs",
     "pinch": "node scripts/pinch.mjs",
     "domedrift": "node scripts/domedrift.mjs",
+    "gelpool": "node scripts/gelpool.mjs",
     "droplaw": "node scripts/droplaw.mjs",
     "capwave": "node scripts/capwave.mjs",
     "rings": "node scripts/rings.mjs",
