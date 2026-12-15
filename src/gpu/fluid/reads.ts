@@ -491,7 +491,7 @@ export class FluidReads extends FluidInputs {
   */
   private pairsPeak = 0;
   protected choosePairs(): void {
-    this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, this.substepPairs) : CARRY_PAIRS;
+    this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2) : CARRY_PAIRS;
   }
 
   // ── What the CPU reads ────────────────────────────────────────────
