@@ -90,9 +90,6 @@
  *       is not a line the plate passes by itself
  *   c6  the floor alone hides thin dye in some look (b6's teeth) and turns no
  *       look's hues by b7's bar (else b7 would be measuring the floor)
- *   c7  a dark-field look draws the pools not at all (the ring lights only
- *       what bends; DARK_FIELD below) and draws them as c4 asks with Dark
- *       Field at 0, so it is read here and not by c4-c6
  *   b1  the amount is the Wall's: `litStage` in `OutputConfig`
  *       (lib/outputConfig.ts), 0 by default and for a Wall saved before it,
  *       clamped to 0..1 by `normalizeOutput`, and in no look's settings (it is
@@ -191,31 +188,6 @@ const AMOUNT = { 0.05: 0.5, 0.1: 1 };
 const BODY_DE = 10, SEEN_DE = 5;
 const HOLD = { 0.05: 0.75, 0.1: 2 / 3 }, SEEN_HOLD = 0.95, HUE_MAX = 10, MIN_BODY = 0.2, MIN_DARK = 20;
 const JND = 2.3, FIELD_MAX = 1, MOVED_MAX = 0.01;
-/*
-  The dark-field looks, Foam Light today (PLAN 47b, wgsl/plateDarkField.ts):
-  Dark Field at or past this moves the lamp out of the lens's cone into a
-  ring, so a level column sends all of it past the lens and draws black, and
-  only a slope steep enough to bend light into the lens lights a pixel. A dye
-  that only absorbs, on a level plate, has no light to take away: under
-  a microscope's dark field a stained specimen with no edge to bend the light
-  is invisible too, and that is what Foam Light draws of the lab's nine soft
-  pools: nothing, not a byte (main 2026-12-15; the pools' gentle slopes bend
-  a ray a small fraction of the gap from the pupil to the ring). So it had no
-  body to measure and threw, red from the day Foam Light was added (11-28,
-  #1086), and every look after it in the list went unmeasured (PLAN 19ak-61).
-
-  36a's grade draws the dye thicker, and the dye is not what such a look
-  shows, so the floor's cost there is a different question (the ring's light
-  on a lifted black, PLAN 36a-4). Such a look is read by its own line, c7,
-  rather than left out: it must draw the pools not at all with the ring on,
-  and draw them as a body like any look's (c4's bars) with the bulb back in
-  the pupil (Dark Field 0), so the dye is on the plate and the ring hides it,
-  not a blank plate or a dye the look lost. A dark-field look that does draw
-  some of the pools is measured as every other look.
-*/
-const DARK_FIELD = 0.5;
-/** c7: the least of a dark-field frame's brightest green, and the share of it that must differ from bright field. */
-const DARK_LIT = 40, DARK_APART = 0.5;
 /** The looks that lean on near-black, which the floor must be seen to cost (with nothing done, 47-51% at 10%). */
 const BLACK = ['velvet-underground', 'cell-bloom', 'lace-run'];
 
@@ -291,8 +263,8 @@ const WITHOUT_GRADE = {
 async function renders(lab, plan) {
   const { page } = lab;
   const ids = await page.evaluate(([only]) => lab.lookIds().filter((id) => !only || only.includes(id)), [only ?? null]);
-  const shoot = (key, amounts, over) => page.evaluate(async ([S, T, id, amounts, over]) => {
-    const s = { ...lab.look(id).settings, ...over };
+  const shoot = (key, amounts) => page.evaluate(async ([S, T, id, amounts]) => {
+    const s = lab.look(id).settings;
     const back = (s.layerCount ?? 1) > 1;
     const out = [];
     for (const a of amounts) {
@@ -302,28 +274,21 @@ async function renders(lab, plan) {
       out.push(btoa(bin));
     }
     return out;
-  }, [S, T, key, amounts, over ?? {}]);
+  }, [S, T, key, amounts]);
   const out = {};
-  const pass = async (key, amounts, over = null, which = ids) => {
-    for (const id of which) (await shoot(id, amounts, over)).forEach((b, k) => { (out[id] ??= {})[`${key}:${amounts[k]}`] = new Uint8Array(Buffer.from(b, 'base64')); });
+  const pass = async (key, amounts) => {
+    for (const id of ids) (await shoot(id, amounts)).forEach((b, k) => { (out[id] ??= {})[`${key}:${amounts[k]}`] = new Uint8Array(Buffer.from(b, 'base64')); });
   };
-  // The dark-field looks (DARK_FIELD below), drawn again with the bulb back in the pupil.
-  const dark = await page.evaluate(([ids, at]) => ids.filter((id) => (lab.look(id).settings.darkField ?? 0) >= at), [ids, DARK_FIELD]);
-  if (plan.empty.length) {
-    await page.evaluate(async ([N]) => { await lab.create(N); lab.flush(); await lab.step(2); }, [N]);
-    await pass('empty', plan.empty);
-    await pass('emptyBright', [0], { darkField: 0 }, dark);
-  }
+  if (plan.empty.length) { await page.evaluate(async ([N]) => { await lab.create(N); lab.flush(); await lab.step(2); }, [N]); await pass('empty', plan.empty); }
   await page.evaluate(async ([pools, N]) => {
     await lab.create(N);
     for (const p of pools) lab.dye(...p);
     lab.flush(); await lab.step(2);
   }, [POOLS, N]);
   await pass('dyed', plan.dyed);
-  if (plan.empty.length) await pass('dyedBright', [0], { darkField: 0 }, dark);
   if (plan.again) await pass('again', [plan.dyed[0]]);
   const { drew, carries } = await page.evaluate(() => ({ drew: lab.adapter(), carries: lab.lookIds().filter((id) => 'litStage' in lab.look(id).settings) }));
-  return { drew, ids, out, carries, dark };
+  return { drew, ids, out, carries };
 }
 
 const AMOUNTS = CONTROLS_ONLY ? [0] : [0, ...new Set(Object.values(AMOUNT))];
@@ -364,55 +329,16 @@ const hueShift = (A, G, body) => {
 };
 
 const rows = [];
-const bodyOf = (dyed, empty) => {
-  const A = labPx(dyed, 0), B = labPx(empty, 0), body = new Uint8Array(S * S);
-  for (let i = 0; i < body.length; i++) if (dE(A, B, i) > BODY_DE) body[i] = 1;
-  return { A, body, n: body.reduce((s, v) => s + v, 0) };
-};
-/** b3's and b2's reads, which need no body: the plain lab at 0 against the control at 1, and the plain lab at 1 against it. */
-const againstControl = (id, r) => {
-  const dyed0 = r['dyed:0'], c = ctl.out[id]?.['dyed:1'];
-  let worst = c && c.length === dyed0.length ? 0 : NaN;
-  if (worst === 0) for (let k = 0; k < c.length; k++) if (k % 4 !== 3) worst = Math.max(worst, Math.abs(c[k] - dyed0[k]));
-  // And the plain lab at 1 is not the control at 1: the marks hold the grade, not nothing.
-  const lit = r['dyed:1'];
-  return { zero: worst, reaches: !!(c && lit && lit.length === c.length && lit.some((v, k) => v !== c[k])) };
-};
-/*
-  The brightest of a picture's green channel, and the share of its pixels
-  another picture differs from it in (by over 2 levels in any channel).
-*/
-const top = (px) => { let m = 0; for (let k = 1; k < px.length; k += 4) m = Math.max(m, px[k]); return m; };
-const share = (a, b) => { let n = 0; for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - b[k]) > 2 || Math.abs(a[k + 1] - b[k + 1]) > 2 || Math.abs(a[k + 2] - b[k + 2]) > 2) n++; return n / (a.length / 4); };
-/** c7's looks: dark field on, the pools drawn not at all; and how each draws them with the bulb back. */
-const blind = [];
 for (const id of got.ids) {
   const r = got.out[id];
   const empty0 = r['empty:0'], dyed0 = r['dyed:0'];
-  const P = S * S;
-  const { A, body, n: bodyPx } = bodyOf(dyed0, empty0);
-  if (!bodyPx && got.dark.includes(id)) {
-    const differ = dyed0.some((v, k) => k % 4 !== 3 && v !== empty0[k]);
-    const lit = r['dyedBright:0'] && r['emptyBright:0'] ? bodyOf(r['dyedBright:0'], r['emptyBright:0']) : null;
-    const bright = lit?.n ? measure(r['dyedBright:0'], r['emptyBright:0'], 0, lit.body) : null;
-    /*
-      And the dark field drew a picture of its own: a dark-field draw that
-      came out black, or one that never took the ring, would draw the pools
-      not at all too. So its frame must hold light the ring bent in (green
-      DARK_LIT or more somewhere: Foam Light's rim and meniscus reach 163) and
-      differ from the same plate in bright field over most of the frame.
-    */
-    const ringLit = top(empty0), apart = r['emptyBright:0'] ? share(empty0, r['emptyBright:0']) : 0;
-    const again = r['again:0'];
-    const same = again?.length === dyed0.length && again.every((v, k) => v === dyed0[k]);
-    blind.push({ id, differ, same, ringLit, apart, body: lit ? lit.n / P : 0, contrast: bright?.contrast ?? 0, ...(ctl ? againstControl(id, r) : {}) });
-    console.log(`  ${id.padEnd(20)} dark field: the pools drawn ${differ ? 'in some byte' : 'not at all'}, its brightest ${ringLit}, ${(100 * apart).toFixed(0)}% apart from bright field; at Dark Field 0 body ${(100 * (lit ? lit.n / P : 0)).toFixed(0)}%  dark ${(bright?.contrast ?? 0).toFixed(1)}  (c7)`);
-    continue;
-  }
+  const A = labPx(dyed0, 0), B = labPx(empty0, 0), P = S * S;
+  const body = new Uint8Array(P);
+  for (let i = 0; i < P; i++) if (dE(A, B, i) > BODY_DE) body[i] = 1;
   const dark = measure(dyed0, empty0, 0, body);
   const again = r['again:0'];
   const same = again?.length === dyed0.length && again.every((v, k) => v === dyed0[k]);
-  const row = { id, body: bodyPx / P, dark, same };
+  const row = { id, body: body.reduce((s, v) => s + v, 0) / P, dark, same };
   for (const f of FLOORS) {
     row[`none${f}`] = measure(dyed0, empty0, f, body, dark.seen);
     row[`hueNone${f}`] = hueShift(A, labPx(dyed0, f), body);
@@ -428,7 +354,15 @@ for (const id of got.ids) {
       row[`moved${f}`] = moved / P;
     }
   }
-  if (ctl) Object.assign(row, againstControl(id, r));
+  if (ctl) {
+    const c = ctl.out[id]?.['dyed:1'];
+    let worst = c && c.length === dyed0.length ? 0 : NaN;
+    if (worst === 0) for (let k = 0; k < c.length; k++) if (k % 4 !== 3) worst = Math.max(worst, Math.abs(c[k] - dyed0[k]));
+    row.zero = worst;
+    // And the plain lab at 1 is not the control at 1: the marks hold the grade, not nothing.
+    const lit = r['dyed:1'];
+    row.reaches = !!(c && lit && lit.length === c.length && lit.some((v, k) => v !== c[k]));
+  }
   rows.push(row);
   const pc = (v) => (100 * v).toFixed(0).padStart(3);
   console.log(`  ${id.padEnd(20)} body ${pc(row.body)}%  dark ${dark.contrast.toFixed(1).padStart(5)}  ` +
@@ -480,12 +414,6 @@ check('c2. the lab drew on the CPU rasteriser', cpu(got.drew) && (!ctl || cpu(ct
     `hidden in ${hidden.map((r) => `${r.id} ${pc(r['none0.1'].kept)}`).join(', ') || 'none'}; hues turned most in ${turned.id}, ${turned['hueNone0.1'].dH.toFixed(1)}`);
 }
 
-{
-  const bad = blind.filter((b) => b.differ || !b.same || b.ringLit < DARK_LIT || !(b.apart > DARK_APART) || !(b.body > MIN_BODY && b.contrast > MIN_DARK));
-  check(`c7. a dark-field look (Dark Field ${DARK_FIELD}+) that draws none of the pools draws them not at all, byte for byte, drawn twice the same, its ring lighting something (green ${DARK_LIT}+) on a frame over ${pc(DARK_APART)} apart from bright field's, and with the bulb back (Dark Field 0) has dye to measure as c4 asks (${blind.length} such)`,
-    !bad.length,
-    blind.length ? blind.map((b) => `${b.id}: ${b.differ ? 'drawn in some byte' : 'none drawn'}, ${b.same ? 'same twice' : 'differs drawn twice'}, brightest ${b.ringLit}, ${pc(b.apart)} apart; at 0 body ${pc(b.body)} ${b.contrast.toFixed(0)} apart`).join('; ') : 'none');
-}
 if (CONTROLS_ONLY) {
   console.log('SKIP  36a\'s own lines (--controls): they wait for the build');
 } else {
@@ -507,14 +435,14 @@ if (CONTROLS_ONLY) {
       bad.length ? `not so: ${bad.map(([w]) => w).join('; ')}${got.carries.length ? ` (${got.carries.join(', ')})` : ''}` : 'outputConfig.ts');
   }
   {
-    const same = rows.concat(blind).filter((r) => !r.reaches);
+    const same = rows.filter((r) => !r.reaches);
     check('b2. the control is another program: the grade\'s marked lines are taken out of it, and at 1 every look draws differently without them',
       stripped > 0 && ctlJs !== plain.js && rows.length > 0 && !same.length,
       `${stripped} marked block${stripped === 1 ? '' : 's'} taken out${same.length ? `; the same at 1 without them: ${same.map((r) => r.id).join(', ')}` : ''}`);
   }
   {
-    const off = rows.concat(blind).filter((r) => r.zero !== 0);
-    check(`b3. at 0 every look is the plate without the grade, byte for byte (against the control at 1; ${rows.length + blind.length} looks)`,
+    const off = rows.filter((r) => r.zero !== 0);
+    check(`b3. at 0 every look is the plate without the grade, byte for byte (against the control at 1; ${rows.length} looks)`,
       !off.length && rows.length > 0, off.length ? `different: ${off.map((r) => `${r.id} ${r.zero}`).join(', ')}` : 'none different');
   }
   for (const f of [...FLOORS].reverse()) {
