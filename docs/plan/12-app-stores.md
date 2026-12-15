@@ -438,6 +438,16 @@ after 12-tv-hls (below).
     only, so flat looks stay bit for bit. A press thins the gap under it and by the same law
     should push the oil out from under it (2/h of the live gap, `sq`); that changes every
     pressed look and wants its own measure against the press checks (classicdish, filmrate).
+  - **12-tv-loops-5t: Clock Glass's gathered oil reads as one black body.** With the dome's
+    pull (5b) the MacBook Pro's 10 minutes at 768 held 9 bodies from minute 8 where main held
+    42, but they gather into one large body in the middle that renders black for most of the
+    film (the bodies were black from minute 2 to 3 on main and in November's film too). The
+    oil carries five of the look's colours (red, amber, cobalt, coral, teal), and its share
+    reads about [126k, 216k, 273k], high in every channel: dyed oils that merge mix their
+    dyes, subtractively, toward black. Find whether the merged oil should stay that dark (a
+    real dish's oils are dyed one colour per bottle, and merged bodies blend slowly) or
+    whether the oil's own evening-out (bodyPartition's inside rate) or the seed's colours
+    darken it faster than real.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the

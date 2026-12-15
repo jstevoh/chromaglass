@@ -19,8 +19,7 @@
  * 2/h off every wide body, right between flat glasses and wrong on a dome, so
  * on main nothing moved the drops.
  *
- *   1. One drop of radius 8 a quarter of the way out (0.25 of the dish from
- *      the middle), on Plate Shape 0.6 (Clock Glass's): its middle moves in
+ *   1. One drop of radius 8 half way out from the middle to the rim, on Plate Shape 0.6 (Clock Glass's): its middle moves in
  *      by at least 1.5 cells every hundred steps (main: 0.00).
  *   2. The same drop between flat glasses (Plate Shape 0) moves less than
  *      half a cell: the term is exactly zero there.
@@ -40,7 +39,8 @@
  * DOMEDRIFT_STEPS (default 600) sets the run; the bars scale with it.
  *   And any GPU validation error fails the run.
  *
- * A few minutes on software WebGPU (PW_WEBGPU=1); no canvas.
+ * About twenty minutes on software WebGPU at DOMEDRIFT_STEPS=150, the least it
+ * takes (the bars scale with it); the Mac's plate shard runs the default 600.
  */
 import { openLab } from './lab.mjs';
 
@@ -52,6 +52,8 @@ const check = (name, ok, detail = '') => {
 
 const N = 256;
 const STEPS = Number(process.env.DOMEDRIFT_STEPS ?? 600);
+// Below 150 steps every bar is a few cells' worth of nothing (at 0 they are 0 and pass on 0).
+if (!Number.isFinite(STEPS) || STEPS < 150) throw new Error(`domedrift: DOMEDRIFT_STEPS ${STEPS} is under 150`);
 const SETTLE = 150;
 // Bars per hundred steps (the cloud runs 150 to keep inside its ten minutes; the Mac shard the full 600).
 const DRIFT_LEAST = 1.5 * STEPS / 100;
@@ -112,7 +114,9 @@ async function run(curve, drops) {
         }
         if (cells >= 4) bodies.push({ x: sx / w / n, y: sy / w / n, cells });
       }
-      return { total, area, bodies };
+      // The live gap after the dome was laid: the middle's over the drop's ring (x 0.75), the depth the drop goes toward.
+      const g = (u, v) => sq.gap[Math.min(sq.n - 1, Math.floor(u * sq.n)) + Math.min(sq.n - 1, Math.floor(v * sq.n)) * sq.n];
+      return { total, area, bodies, deeper: g(0.5, 0.5) / g(0.75, 0.5) };
     };
     const a = await read();
     for (let s = 0; s < STEPS; s += 50) await lab.step(Math.min(50, STEPS - s), T);
@@ -127,7 +131,10 @@ const one = [{ x: 0.75, y: 0.5, r: 8 }];
 // Two drops on one radius, 17 cells apart edge to edge: the outer one is pushed in harder (the dome's slope grows with the radius), so on a dome they close.
 const two = [{ x: 0.62, y: 0.5, r: 8 }, { x: 0.75, y: 0.5, r: 8 }];
 const fromMiddle = (b) => Math.hypot(b.x - 0.5, b.y - 0.5) * N;
-const mainBody = (r) => r.bodies.slice().sort((p, q) => q.cells - p.cells)[0];
+const bySize = (r) => r.bodies.slice().sort((p, q) => q.cells - p.cells);
+const mainBody = (r) => bySize(r)[0];
+// A drop read whole: the main body at the end holds most of what the dish held as one (not a fragment's middle).
+const whole = (r) => mainBody(r.b) && mainBody(r.b).cells >= 0.9 * mainBody(r.a).cells * (r.b.area / r.a.area);
 const kept = (r) => Math.abs(r.b.total / r.a.total - 1);
 let res;
 try {
@@ -145,16 +152,25 @@ try {
 const moved = (r) => fromMiddle(mainBody(r.a)) - fromMiddle(mainBody(r.b));
 const dIn = moved(res.dome), dFlat = Math.hypot((mainBody(res.flat.b).x - mainBody(res.flat.a).x) * N, (mainBody(res.flat.b).y - mainBody(res.flat.a).y) * N), dOut = -moved(res.bowl);
 console.log(`domedrift: ${N}², ${STEPS} steps; from the middle, cells: dome ${fromMiddle(mainBody(res.dome.a)).toFixed(1)} → ${fromMiddle(mainBody(res.dome.b)).toFixed(1)}, flat ${fromMiddle(mainBody(res.flat.a)).toFixed(1)} → ${fromMiddle(mainBody(res.flat.b)).toFixed(1)}, bowl ${fromMiddle(mainBody(res.bowl.a)).toFixed(1)} → ${fromMiddle(mainBody(res.bowl.b)).toFixed(1)}`);
-// The pair's gap: between the two bodies' middles, or 0 once they are one.
-const apart = (r) => r.bodies.length < 2 ? 0 : Math.hypot(r.bodies[0].x - r.bodies[1].x, r.bodies[0].y - r.bodies[1].y) * N;
+// The pair's gap, between the two largest bodies' middles. Once they are one body, 0, but only if that body holds
+// nine tenths of the pair's footprint and its middle lies between where the two were: a drop lost or broken is no meeting.
+const apart = (r) => bySize(r).length >= 2 ? Math.hypot(bySize(r)[0].x - bySize(r)[1].x, bySize(r)[0].y - bySize(r)[1].y) * N : 0;
+const met = (r) => {
+  if (r.b.bodies.length !== 1) return true;
+  const [p, q] = bySize(r.a), m = r.b.bodies[0];
+  return m.cells >= 0.9 * (p.cells + q.cells) * (r.b.area / r.a.area) && m.x > Math.min(p.x, q.x) && m.x < Math.max(p.x, q.x);
+};
 const closeDome = apart(res.pairDome.a) - apart(res.pairDome.b), closeFlat = apart(res.pairFlat.a) - apart(res.pairFlat.b);
 console.log(`  pair, middles apart: dome ${apart(res.pairDome.a).toFixed(1)} → ${apart(res.pairDome.b).toFixed(1)} (${res.pairDome.b.bodies.length} bodies), flat ${apart(res.pairFlat.a).toFixed(1)} → ${apart(res.pairFlat.b).toFixed(1)} (${res.pairFlat.b.bodies.length})`);
 for (const [k, r] of Object.entries(res)) console.log(`  ${k}: volume ${r.a.total.toFixed(1)} → ${r.b.total.toFixed(1)}, footprint Σ c ${r.a.area.toFixed(1)} → ${r.b.area.toFixed(1)}`);
-check('1. on a dome (Plate Shape 0.6) the drop goes in toward the deep middle', dIn >= DRIFT_LEAST, `${dIn.toFixed(2)} cells in (at least ${DRIFT_LEAST.toFixed(1)})`);
+check('0. the dome is laid: its gap deeper in the middle than at the drop (Plate Shape 0.6), shallower on the bowl (−0.6), the same between flat glasses',
+  res.dome.a.deeper > 1.1 && res.bowl.a.deeper < 0.9 && Math.abs(res.flat.a.deeper - 1) < 0.01,
+  `middle over the drop's ring: dome ${res.dome.a.deeper.toFixed(2)}, bowl ${res.bowl.a.deeper.toFixed(2)}, flat ${res.flat.a.deeper.toFixed(2)}`);
+check('1. on a dome (Plate Shape 0.6) the drop goes in toward the deep middle', dIn >= DRIFT_LEAST && whole(res.dome), `${dIn.toFixed(2)} cells in (at least ${DRIFT_LEAST.toFixed(1)})`);
 check('2. between flat glasses it stays put', dFlat < STILL_MOST, `${dFlat.toFixed(2)} cells (under ${STILL_MOST})`);
-check('3. on a bowl (Plate Shape −0.6) it goes out toward the deep rim', dOut >= DRIFT_LEAST, `${dOut.toFixed(2)} cells out (at least ${DRIFT_LEAST.toFixed(1)})`);
+check('3. on a bowl (Plate Shape −0.6) it goes out toward the deep rim', dOut >= DRIFT_LEAST && whole(res.bowl), `${dOut.toFixed(2)} cells out (at least ${DRIFT_LEAST.toFixed(1)})`);
 check('4. two drops on one radius of the dome close on each other; between flat glasses they hold their distance',
-  closeDome >= CLOSE_LEAST && Math.abs(closeFlat) < STILL_MOST && res.pairFlat.b.bodies.length === 2,
+  closeDome >= CLOSE_LEAST && met(res.pairDome) && bySize(res.pairDome.b).length >= 1 && Math.abs(closeFlat) < STILL_MOST && res.pairFlat.b.bodies.length === 2,
   `dome ${closeDome.toFixed(2)} cells closer (at least ${CLOSE_LEAST.toFixed(1)}), flat ${closeFlat.toFixed(2)} (under ${STILL_MOST})`);
 const worst = Math.max(...Object.values(res).map(kept));
 check('5. no oil made or lost', worst < 0.005, `worst ${(worst * 100).toFixed(2)}%`);
