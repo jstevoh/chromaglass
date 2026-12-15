@@ -457,6 +457,11 @@ after 12-tv-hls (below).
     0.13) and the two it held up as good keep at least 0.74 on every line. Controls in
     `checks.json` (`npm run halfhour -- --controls`, 53 lines on made-up colour films).
     Owed: the run itself on the MacBook Pro under maclock (about an evening), its table here.
+    First MacBook Pro look (2026-12-14, 768²): Classic silent fails, its pattern 0.45 of its
+    first minute at minute 21 (light, colour, motion kept); its music film closed the page
+    as it began, the 82 MB song WAV sent through Playwright's pipe as base64. **Fixed same
+    day:** the sounds are files in the built site the page fetches (a 1,862 s WAV served and
+    decoded whole in cloud Chromium).
     Blind spot, by design: a look already wrong in its first minute after warm-up passes against
     itself; the TV loops hold to the file they replace (`--against`), the launch looks to
     nothing yet.
