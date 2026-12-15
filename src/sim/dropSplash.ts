@@ -89,6 +89,40 @@ function pouring(sim: FluidSimulation): boolean {
   return sim.thinGap && !!sim.gpu?.pour && (sim.gpu.pourReady?.() ?? true);
 }
 
+/*
+  Each dye in the liquid it dissolves in (PLAN 12-tv-loops-5s).
+
+  What was reported: Clock Glass left to Evolve turned its purple water
+  maroon, then brown, over the half hour. Its oils are dyed red, amber,
+  cobalt, coral and teal and its water purple, and the hands that keep a
+  dish going (Keep Full's dropper, the resting hand's feed, Evolve's drops)
+  drew their colour from the whole palette and dropped it as water: five
+  drops in six put an oil's colour into the water, where with the purple it
+  stacks, as filters do, toward brown. A dish's dyes do not go where they
+  will. The oils are coloured with oil-soluble dyes (Oil Red O, the Sudans)
+  and the water with water-soluble ones (food dyes, the acid dyes), and
+  each stays in its own liquid: the partition of a food dye into a mineral
+  oil, or of a Sudan into water, is a part in thousands or less. So an
+  artist's dropper of water carries the water's colour, and a bottle of oil
+  one of the oils'. That is how the look is laid (lib/oilLay.ts: the first
+  dye the water's, the rest each a body's), and how a hand's drop now goes
+  in: a drop of water in the water's dye, a drop of oil (a bottle whose
+  liquid will not mix with water, polarity −1) in its own colour when that
+  is one of the oils', else in one of theirs, picked by where it lands so
+  no dice are drawn. On a look whose oil and water are not dyed apart
+  (seeds.dyedApart null) nothing changes.
+*/
+type Rgb = { r: number; g: number; b: number };
+const same = (a: Rgb, r: number, g: number, b: number) => Math.abs(a.r - r) + Math.abs(a.g - g) + Math.abs(a.b - b) < 0.02;
+/** The colour a drop of `what` (water when left out) at (x, y) carries on this dish, or null to keep (r, g, b). */
+export function ownDye(sim: FluidSimulation, x: number, y: number, r: number, g: number, b: number, what?: LiquidDeposit): Rgb | null {
+  const apart = sim.seeds.dyedApart;
+  if (!apart) return null;
+  if ((what?.polarity ?? 0) > -0.5) return same(apart.water, r, g, b) ? null : apart.water;
+  for (const c of apart.oils) if (same(c, r, g, b)) return null;
+  return apart.oils[Math.abs(Math.round(x) * 7 + Math.round(y) * 13) % apart.oils.length];
+}
+
 /**
  * A drop of `amount` at the cell (x, y), of colour (r, g, b), `dye` the share
  * of it that is colour. `volume` false for a drop that brings none (a fresh
@@ -96,6 +130,8 @@ function pouring(sim: FluidSimulation): boolean {
  * True when the drop was queued to come in as volume.
  */
 export function layDrop(sim: FluidSimulation, x: number, y: number, amount: number, r: number, g: number, b: number, dye: number, volume: boolean, what?: LiquidDeposit): boolean {
+  const own = dye > 0 ? ownDye(sim, x, y, r, g, b, what) : null;
+  if (own) { r = own.r; g = own.g; b = own.b; }
   const k = GRID_SCALE;
   const h = Math.max(0, Math.min(2, sim.dropHeight));
   // The crater it presses grows as the square root of the height (the speed

@@ -1394,15 +1394,51 @@ export const DISPLACE_PUSH = 0.18;
 /*
   Oil Bodies at full (bodyPartition): how fast each colour is evened out
   through its own liquid across an edge, a pass; how much of the colour
-  stranded in the wrong liquid, deep in it, is handed over a pass; how fast
-  the oil's colour evens out inside a body; and passes a step. The first is
-  a diffusion's rate and stays at or under a quarter; each exchange is held
-  besides to a fifth of what the giver has.
+  stranded in the wrong liquid, deep in it, is handed over a pass; and
+  passes a step. The first is a diffusion's rate and stays at or under a
+  quarter; each exchange is held besides to a fifth of what the giver has.
+  How fast the oil's colour evens out inside a body is the dye's own
+  diffusion in the oil (bodyInside, below).
 */
 export const BODY_EVEN = 0.2;
 export const BODY_HAND = 0.1;
-export const BODY_INSIDE = 0.02;
 export const BODY_PASSES = 2;
+/*
+  How fast a dye spreads through the oil it is dissolved in, m²/s
+  (bodyPartition's inside rate, PLAN 12-tv-loops-5t).
+
+  What was reported: Clock Glass's oil bodies gather in the dish's deep
+  middle (12-tv-loops-5b) and read as one big black body for most of a
+  half hour; its five oils are dyed red, amber, cobalt, coral and teal, and
+  merged bodies took on one colour, every channel absorbed, which through a
+  lamp is black. Dyes mixed in one oil do darken that way (the dye is kept
+  as absorbance, and two filters stacked pass only what both pass), so the
+  question was how fast a merged body should become one colour.
+
+  The answer was a fixed rate, 0.02 of the concentration step a pass, two
+  passes a step: 0.04 cells² a step, a diffusion coefficient of about
+  4e-8 m²/s at 768² and sixty steps a second, which levels a body ninety
+  cells across within the half hour. A dye in an oil does not move like
+  that. Its molecules diffuse by Stokes and Einstein, D = kT / (6π η r):
+  an oil-soluble dye (Oil Red O, the Sudans; a molecular weight near 400
+  and a radius near half a nanometre) in the plate's light mineral oil
+  (OIL_NU, 5e-5 m²/s, about 860 kg/m³, so η = 0.043 Pa·s) at a room's
+  20 °C gives 4.05e-21 / (6π · 0.043 · 5e-10) = 1.0e-11 m²/s, four
+  thousand times slower. In a show's half hour that carries a colour
+  sqrt(2Dt) = 0.2 mm, under a cell at any grid the plate runs: two oils
+  that merge keep their colours side by side, marbled by the flow that
+  stirs them, as a real dish's merged oils do for hours. What mixes them
+  is the stirring, and the carry does that.
+
+  The water's own dye diffuses at its own real rate (D_MOLECULAR, scaled
+  by Diffusion Rate); the oil's is not on that dial, since nothing a
+  performer does changes how fast a dye moves through an oil.
+*/
+export const OIL_DYE_DIFFUSION = 1.0e-11;
+/** bodyPartition's inside rate, cells² a pass: the oil dye's own diffusion over a step of `dt` seconds on a grid of `n2` cells. */
+export function bodyInside(dt: number, n2: number): number {
+  return (OIL_DYE_DIFFUSION / (PLATE_METRES * PLATE_METRES)) * dt * n2 / BODY_PASSES;
+}
 /*
   How strongly colour astray from its liquid is steered back (bodyPartition):
   the gain on the blurred oil's step across a face, so that any step at all
