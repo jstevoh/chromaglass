@@ -1,0 +1,105 @@
+// node scratch/cg/macprobe.mjs --seconds=480 --sim=768 --evolve=1 --out=<dir> [--dist=<built dir>] [--port=4377]
+// Clock Glass rendered as tvloops renders it (silent, seed 1102, Evolve as asked), small, with
+// the solver's oil read every 20 s of wall time: bodies, oil volume, carry Courant, Evolve's dials.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+const opt = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
+const SECONDS = Number(opt('seconds', 480)), SIM = Number(opt('sim', 768)), EVOLVE = opt('evolve', '1') === '1';
+const OUT = path.resolve(opt('out', `scratch/cgprobe-${Date.now()}`)), PORT = Number(opt('port', 4377));
+const LOOK = opt('look', 'clock-glass'), SEED = Number(opt('seed', 1102)), W = 640, H = 360, FPS = 30;
+fs.mkdirSync(OUT, { recursive: true });
+const log = fs.createWriteStream(path.join(OUT, 'probe.jsonl'));
+const say = (o) => { const s = JSON.stringify(o); console.log(s); log.write(s + '\n'); };
+let DIST = opt('dist');
+if (!DIST) {
+  DIST = path.join(OUT, 'dist');
+  execFileSync('npx', ['vite', 'build', '--outDir', DIST, '--emptyOutDir'], { stdio: ['ignore', 'ignore', 'inherit'],
+    env: { ...process.env, VITE_FIREBASE_API_KEY: '', VITE_FIREBASE_AUTH_DOMAIN: '', VITE_FIREBASE_PROJECT_ID: '', VITE_FIREBASE_APP_ID: '', VITE_FIREBASE_HOSTED_SITE: '' } });
+}
+const server = spawn('./node_modules/.bin/vite', ['preview', '--outDir', DIST, '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
+const stop = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
+process.on('exit', stop);
+await new Promise((r) => setTimeout(r, 2500));
+const { chromium } = await import('playwright');
+const { launchChromium } = await import('../../scripts/chromium.mjs');
+const { AUTOPLAY, untilRunning } = await import('../../scripts/recorder.mjs');
+const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+page.on('pageerror', (e) => say({ pageerror: e.message.slice(0, 200) }));
+const raw = path.join(OUT, 'film.mp4');
+let fd = null, written = 0, closed = false;
+await page.exposeFunction('__pOpen', () => { fd = fs.openSync(raw, 'w'); });
+await page.exposeFunction('__pWrite', (p, b64) => { const b = Buffer.from(b64, 'base64'); fs.writeSync(fd, b, 0, b.length, p); written += b.length; });
+await page.exposeFunction('__pClose', () => { fs.closeSync(fd); closed = true; });
+await page.addInitScript(() => {
+  const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  window.showSaveFilePicker = async (o) => { await window.__pOpen(); return { name: o?.suggestedName ?? 'f.mp4', remove: async () => {},
+    createWritable: async () => ({ write: async (p) => { const d = p.data instanceof Uint8Array ? p.data : new Uint8Array(p.data.buffer ?? p.data, p.data.byteOffset ?? 0, p.data.byteLength); await window.__pWrite(p.position, b64(d)); },
+      close: async () => window.__pClose(), abort: async () => window.__pClose() }) }; };
+});
+const silence = (() => { const n = 8000 * (SECONDS + 2), b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
+await page.route('**/__probe/silence.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: silence }));
+await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}`, { waitUntil: 'load' });
+for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); if (e && /gpu|webgpu/i.test(String(e))) break; }
+await untilRunning(page);
+if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
+say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
+const KEYS = ['oilTension', 'oilBodies', 'filmHold', 'platePressure', 'plateCurve', 'turbulenceScale', 'globalSpeed', 'advection', 'surge', 'gooeyEffect', 'fingering', 'evaporationRate', 'buoyancy', 'centerGravity', 'rotationSpeed', 'dyeBudget', 'bubbles', 'airVelocity', 'depthDrag', 'damping', 'diffusionRate'];
+const read = async () => page.evaluate(async (KEYS) => {
+  const d = window.chromaglassDebug?.(); const g = d?.fluids?.find?.((f) => f?.gpu)?.gpu;
+  const s0 = window.chromaglassCastState?.().settings ?? {};
+  const dials0 = Object.fromEntries(KEYS.map((k) => [k, typeof s0[k] === 'number' ? +s0[k].toFixed(4) : s0[k]]));
+  const sv = d?.solver?.();
+  if (!g) return { noGpu: true, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs, dials: dials0 };
+  const m = await g.readChemistry('mix'); const n = m.n, c = m.data;
+  let oil = 0, inside = 0, edge = 0;
+  const lab = new Int32Array(n * n).fill(-1), sizes = [], st = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = x + y * n, v = c[i * 4]; if (Math.hypot((x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5) < 0.5) { inside++; oil += v; } if (v > 0.1 && v < 0.9) edge++; }
+  for (let i = 0; i < n * n; i++) {
+    if (lab[i] >= 0 || !(c[i * 4] > 0.5)) continue; const id = sizes.length; let k = 0; st.push(i); lab[i] = id;
+    while (st.length) { const j = st.pop(); k++; const x = j % n, y = (j / n) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= n || Y >= n) continue; const q = X + Y * n; if (lab[q] < 0 && c[q * 4] > 0.5) { lab[q] = id; st.push(q); } } }
+    sizes.push(k);
+  }
+  // Water pockets: cells under 0.5 not joined to the biggest water region (holes in the oil).
+  sizes.sort((a, b) => b - a);
+  // Each liquid's colour, summed per channel, and each found in the other liquid (Oil Bodies keeps them apart).
+  let dye = null;
+  try {
+    const D = await g.readField('dye', 'gpu'), O = await g.readField('oilDye', 'gpu');
+    const so = [0, 0, 0], sw = [0, 0, 0], wInOil = [0, 0, 0], oInWater = [0, 0, 0];
+    for (let i = 0; i < n * n; i++) { const f = c[i * 4]; for (let ch = 0; ch < 3; ch++) { const t = Math.max(D[i * 4 + ch], 0), o = Math.min(Math.max(O[i * 4 + ch], 0), t), w = t - o; so[ch] += o; sw[ch] += w; if (f > 0.9) wInOil[ch] += w; if (f < 0.1) oInWater[ch] += o; } }
+    const r = (a) => a.map((v) => +v.toFixed(0));
+    dye = { so: r(so), sw: r(sw), wInOil: r(wInOil), oInWater: r(oInWater) };
+  } catch (e) { dye = { err: String(e).slice(0, 120) }; }
+  const car = await g.readCarry?.();
+  const s = window.chromaglassCastState?.().settings ?? {};
+  const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
+  return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
+}, KEYS);
+const t0 = Date.now();
+try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
+const ticker = setInterval(async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } }, 20000);
+let r = null;
+if (opt('mode', 'render') === 'render') {
+  r = await page.evaluate(async ({ w, h, fps, seed }) => {
+    const song = await (await fetch('/__probe/silence.wav')).arrayBuffer();
+    const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
+    return { phase: x.phase, message: x.message };
+  }, { w: W, h: H, fps: FPS, seed: SEED });
+} else {
+  // Live: the plate runs on its own clock as at a show; a picture a minute.
+  for (let k = 0; k * 60 < SECONDS; k++) {
+    await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+    await page.waitForTimeout(60000);
+  }
+  await page.screenshot({ path: path.join(OUT, `min${String(Math.ceil(SECONDS / 60)).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+}
+clearInterval(ticker);
+say({ done: r ?? 'live', minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
+try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2', '-frames:v', '1', path.join(OUT, 'sheet-live.jpg')]); } catch { /* no ffmpeg */ }
+// One frame a minute of film, tiled, for the eye.
+try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`, '-frames:v', '1', path.join(OUT, 'sheet.jpg')]); } catch { /* no ffmpeg */ }
+await browser.close(); stop(); log.end(); process.exit(0);
