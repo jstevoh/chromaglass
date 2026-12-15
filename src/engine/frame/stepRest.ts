@@ -18,8 +18,9 @@
  *     is in the wax, and a dropper of dye would colour the clear liquid round
  *     it, so the lamp is minded with wax.
  *   - **The artist's moves**, one at a time: a feed of fresh colour (blotted
- *     in where the dish is full), a drop of reagent on a reaction, a heat gun
- *     under a standing plate's floor, a tip of a flat one.
+ *     in where the dish is full; on a reaction's gel one pool of the stock it
+ *     was laid from, lib/gelPool.ts), a drop of reagent on a reaction, a heat
+ *     gun under a standing plate's floor, a tip of a flat one.
  *
  * Lava Lamp's wax. The lamp's colour is the wax's own (Oil Bodies; lib/
  * oilLay.ts LAVA_DYE), and in the TV loop of 2026-12-14 it went from crimson
@@ -41,6 +42,7 @@ import { discHeat, type Disc } from '../../lib/areaDisc';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { REST_X, REST_Y } from '../../lib/handTilt';
 import { LAVA_DYE } from '../../lib/oilLay';
+import { gelRingPoint, layGelPool } from '../../lib/gelPool';
 import { pickArea, pointInArea, type PlateArea } from '../../lib/plateAreas';
 import {
   RestingHand, restDish, BLOT_FROM, BLOT_KEEP, BLOT_R, FEED_DROP_SHARE, HEAT_AMOUNT, HEAT_FLOOR, HEAT_R,
@@ -141,13 +143,17 @@ export function makeStepRest(refs: StepRefs) {
       warms it; they do not drip concentrate into the gel. So a reaction's
       dish gets the reagent and the gun only, and no dropper (feed or
       minding). Laying fresh indicator at the gel's own strength is PLAN
-      12-tv-loops-5n.
+      12-tv-loops-5n, and it is the reaction's feed (below): one pool of
+      the stock the dish was laid from, the seed's own Gaussian at the
+      seed's own peak on the seed's ring (lib/gelPool.ts says why), so the
+      dish's turn has fresh colour to stir into swirls where it had only
+      its wash.
     */
     const areas = areasOf(0);
     const reaction = !!areas && areas.length > 0 && areas.every(reagentArea);
     const dish = restDish(s, clear, dishNow);
     // A lamp's wax is minded below (sparingly, WAX_LOW), never fed as a move: the gun and the lamp's own cycle work what is there.
-    if (wax || reaction) dish.feed = false;
+    if (wax) dish.feed = false;
     const n = hand.step(simStepS, evolveLoudRef.current, s.automateRate ?? 0.12, dish, DICE.rest);
     tilt[REST_X] = n.tiltX; tilt[REST_Y] = n.tiltY;
     if (hand.restS <= 0) return;
@@ -166,7 +172,11 @@ export function makeStepRest(refs: StepRefs) {
 
     if (n.begun) autoEventsRef.current.rested++;
     if (n.begun === 'feed') {
-      {
+      if (reaction) {
+        // A reaction's gel is fed one pool of its own stock, soaked in (no blot: a gel's indicator is in the gel, not on it).
+        gelRingPoint(DICE.rest.angle(), GRID_SIZE, at);
+        layGelPool(af, at.x, at.y, harmonyColor(harmonyOf(0), DICE.rest));
+      } else {
         feed.area = feedPlace(areasOf(0), at);
         feed.x = at.x; feed.y = at.y;
         if (!feed.area) feed.rgb = harmonyColor(harmonyOf(0), DICE.rest);
@@ -174,7 +184,7 @@ export function makeStepRest(refs: StepRefs) {
         if (fill >= BLOT_FROM) af.thinPatch(feed.x, feed.y, BLOT_R * GRID_SIZE, BLOT_KEEP);
       }
     }
-    if (n.drop && !wax) {
+    if (n.drop && !wax && !reaction) {
       /*
         The area's dye and bottle, and its share of colour as every pour of
         an area's colour carries it (`musicDyeIn`: none in a reagent's place;

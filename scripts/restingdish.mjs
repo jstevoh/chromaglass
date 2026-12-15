@@ -43,6 +43,17 @@
  *     nothing from the frame's sound (`currentAudioData`, energy, treble,
  *     centroid), and every move through the plate's physical tools.
  *
+ *   - **A reaction's gel fed its own stock** (12-tv-loops-5n). Chemical Clock's
+ *     pools are stirred into one wash by minute 4 to 6, and a dropper's drop
+ *     in its still gel reads black through the lamp (#1605). So its feed is
+ *     one pool of the seed's own shape (lib/gelPool.ts): laid on a recorder
+ *     dish, its centre cell holds exactly the seed's peak (1.55) and no cell
+ *     more, its sum the Gaussian's inside 2.6 sigma to 1 % and nothing past
+ *     it; the seed calls the same function on the same ring, and
+ *     stepRest feeds a reaction's dish with it and never with the dropper.
+ *     The control: a pool at a dropper's drop (KEEP_FULL_DROP x 0.8 = 8)
+ *     fails the strength line.
+ *
  * The film's lines (`--film`, for the Mac's renders; the controls run in CI):
  * per minute, the mean grey and saturation (ffmpeg signalstats YAVG, SATAVG)
  * and the motion between frames a second apart (YDIF), each held to the
@@ -63,6 +74,8 @@ import {
   REST_EVERY_MAX_S, FEED_DROPS, FEED_DROP_GAP_S, HEAT_HOLD_S, TILT_TIP, TILT_IN_S, TILT_OUT_S,
 } from '../src/lib/restingDish.ts';
 import { makeHandTilt, tipPlate, REST_X, REST_Y } from '../src/lib/handTilt.ts';
+import { layGelPool, gelRingPoint, GEL_POOL_R, GEL_POOL_PEAK, GEL_RING_X, GEL_RING_Y } from '../src/lib/gelPool.ts';
+import { GRID_SCALE, GRID_SIZE } from '../src/sim/constants.ts';
 
 /*
   The floor under the first minute: grey 35 and saturation 15 of 255. The
@@ -104,6 +117,7 @@ if (film) {
   readFilm(film, Number(arg('warm') ?? 30));
 } else {
   plan();
+  gelPool();
   controls();
 }
 console.log(failed ? `\n${failed} failed` : '\nall passed');
@@ -228,16 +242,61 @@ function plan() {
   const bad = [...stray, ...settingWrites, ...fieldWrites, ...tiltSlots, ...sound];
   check('stepRest writes no setting, reads no sound, reaches no ref but its own, tips only its own slots, writes no solver field', bad.length === 0 && refs.length >= 6,
     bad.length ? bad.join(', ') : `${refs.length} refs, all its own`);
-  const tools = ['dropBottle', 'thinPatch', 'discHeat', 'pourLiquid', 'addOilDensity', 'stepKeepFull'].filter((t) => new RegExp(`\\b${t}\\(`).test(src));
-  check('every move through a physical tool, each called (drop, blot, heat, reagent, wax, Keep Full)', tools.length === 6, tools.join(', '));
+  const tools = ['dropBottle', 'thinPatch', 'discHeat', 'pourLiquid', 'addOilDensity', 'stepKeepFull', 'layGelPool'].filter((t) => new RegExp(`\\b${t}\\(`).test(src));
+  check('every move through a physical tool, each called (drop, blot, heat, reagent, wax, Keep Full, gel pool)', tools.length === 7, tools.join(', '));
   const stepSrc = readFileSync('src/engine/frame/step.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('the frame calls the hand every solver step, after Evolve\'s', /evolveStep\(now, currentSettings, simStepS\);\s*restStep\(now, currentSettings, simStepS\);/.test(stepSrc) && /makeStepRest\(refs\)/.test(stepSrc));
-  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax \|\| reaction\) dish\.feed = false;/.test(src));
+  check('a wax lamp is never fed dye as a move (its wax is minded instead)', /if \(wax\) dish\.feed = false;/.test(src));
   // A reaction's still gel keeps a dropper's drop where it fell, at full strength, and through the lamp that reads black (the MacBook Pro's renders, 2026-12-14): its dish gets no dropper, neither the feed nor the minding.
-  check('a reaction\'s dish (every place a reagent\'s) gets no dropper: no feed, no minding',
+  check('a reaction\'s dish (every place a reagent\'s) gets no dropper: no dropper drop of the feed, no minding',
     /const reaction = !!areas && areas\.length > 0 && areas\.every\(reagentArea\);/.test(src)
-    && /if \(wax \|\| reaction\) dish\.feed = false;/.test(src)
+    && /if \(n\.drop && !wax && !reaction\) \{/.test(src)
     && /\} else if \(!s\.keepFull && !clear && !reaction\) \{/.test(src));
+  // 12-tv-loops-5n: and it is fed, with one pool of its own stock on the seed's ring.
+  check('a reaction\'s dish is fed (only the wax lamp\'s feed is taken off) with one pool of the seed\'s stock on the seed\'s ring',
+    /if \(wax\) dish\.feed = false;/.test(src) && !/wax \|\| reaction\) dish\.feed/.test(src)
+    && /if \(reaction\) \{\s*gelRingPoint\(DICE\.rest\.angle\(\), GRID_SIZE, at\);\s*layGelPool\(af, at\.x, at\.y, harmonyColor\(harmonyOf\(0\), DICE\.rest\)\);/.test(src));
+  const fs = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
+  const clockSeed = fs.slice(fs.indexOf("case 'chemical-clock':"), fs.indexOf("case 'lava-lamp':"));
+  check('the look\'s seed lays its six pools with the same function on the same ring',
+    /for \(let i = 0; i < 6; i\+\+\)/.test(clockSeed) && /gelRingPoint\(a, S, p\);/.test(clockSeed) && /layGelPool\(this, p\.x, p\.y, col\(i\)\);/.test(clockSeed)
+    && !/splatBlob/.test(clockSeed));
+}
+
+// ─── the gel's pool (12-tv-loops-5n) ─────────────────────────────────────────
+
+/** A pool laid on a recorder dish: its peak, its sum, and its reach in cells from (cx, cy). */
+function poolOn(cx, cy, peak) {
+  const cells = new Map();
+  const dish = { size: GRID_SIZE, addDensity: (x, y, a) => cells.set(`${x},${y}`, (cells.get(`${x},${y}`) ?? 0) + a) };
+  const laid = layGelPool(dish, cx, cy, { r: 1, g: 0.2, b: 0.2 }, GEL_POOL_R, peak);
+  let max = 0, sum = 0, reach = 0;
+  for (const [k, a] of cells) {
+    const [x, y] = k.split(',').map(Number);
+    max = Math.max(max, a); sum += a; reach = Math.max(reach, Math.hypot(x - Math.floor(cx), y - Math.floor(cy)));
+  }
+  return { max, sum, laid, reach, centre: cells.get(`${Math.floor(cx)},${Math.floor(cy)}`) ?? 0 };
+}
+
+function gelPool() {
+  const sigma = GEL_POOL_R * GRID_SCALE;
+  const at = { x: 0, y: 0 };
+  gelRingPoint(0, GRID_SIZE, at);
+  const p = poolOn(at.x, at.y, GEL_POOL_PEAK);
+  // The Gaussian's whole, 2 pi sigma^2 x peak, less what lies past the window's 2.6 sigma (a share e^(-2.6^2/2), 3.4 %).
+  const gauss = 2 * Math.PI * sigma * sigma * GEL_POOL_PEAK * (1 - Math.exp(-2.6 * 2.6 / 2));
+  const strength = (q) => Math.abs(q.centre - GEL_POOL_PEAK) < 1e-9 && q.max <= GEL_POOL_PEAK + 1e-9;
+  check('the gel\'s pool: its centre holds the seed\'s peak and no cell more', strength(p), `centre ${p.centre.toFixed(4)}, max ${p.max.toFixed(4)} (peak ${GEL_POOL_PEAK})`);
+  check('the gel\'s pool: its sum is the Gaussian\'s inside 2.6 sigma to 1 %, none past it, and what it returns is what it laid',
+    Math.abs(p.sum / gauss - 1) < 0.01 && p.reach <= Math.ceil(2.6 * sigma) && Math.abs(p.laid - p.sum) < 1e-6,
+    `sum ${p.sum.toFixed(1)} against ${gauss.toFixed(1)} (sigma ${sigma} cells), reach ${p.reach.toFixed(1)} cells`);
+  const ring = [0, Math.PI / 2, Math.PI].map((a) => { const o = { x: 0, y: 0 }; gelRingPoint(a, GRID_SIZE, o); return o; });
+  check('the seed\'s ring: 0.24 of the plate across and 0.20 down from its centre',
+    Math.abs(ring[0].x - GRID_SIZE * (0.5 + GEL_RING_X)) < 1e-9 && Math.abs(ring[1].y - GRID_SIZE * (0.5 + GEL_RING_Y)) < 1e-9 && Math.abs(ring[2].x - GRID_SIZE * (0.5 - GEL_RING_X)) < 1e-9
+    && GEL_RING_X === 0.24 && GEL_RING_Y === 0.2, ring.map((o) => `${o.x.toFixed(1)},${o.y.toFixed(1)}`).join(' '));
+  // The control: a pool at a dropper drop's strength (KEEP_FULL_DROP 10 x FEED_DROP_SHARE 0.8), the black discs of #1605.
+  const drop = poolOn(at.x, at.y, 8);
+  check('the gel\'s pool control: one at a dropper drop\'s strength (8) fails the strength line', !strength(drop), `centre ${drop.centre.toFixed(2)}`);
 }
 
 // ─── the film ────────────────────────────────────────────────────────────────
