@@ -53,6 +53,17 @@
  *     stepRest feeds a reaction's dish with it and never with the dropper.
  *     The control: a pool at a dropper's drop (KEEP_FULL_DROP x 0.8 = 8)
  *     fails the strength line.
+ *   - **Soaked in, never on top** (5n-c: the first pool landed in one step
+ *     on the wash and a fifth of the frame went black in one frame, about
+ *     once a minute, on the MacBook Pro). On a made dish whose readback is
+ *     what was laid (and on one that reads four shares late): a cell already
+ *     at the stock's strength takes nothing; an empty dish reaches 1 - e^(-1)
+ *     of the stock's sum in one tau and 95 % by GEL_SOAK_S; no cell ever
+ *     passes the stock's own peak (2 % with the late readback); no quarter
+ *     second lays more than a twelfth of the peak at any cell; and gelPlace
+ *     finds the one thin place on a ring otherwise full. Controls: the old
+ *     instant pool on a dish at the stock's strength doubles its peak in one
+ *     step and fails both the cap and the jump lines.
  *
  * The film's lines (`--film`, for the Mac's renders; the controls run in CI):
  * per minute, the mean grey and saturation (ffmpeg signalstats YAVG, SATAVG)
@@ -74,7 +85,7 @@ import {
   REST_EVERY_MAX_S, FEED_DROPS, FEED_DROP_GAP_S, HEAT_HOLD_S, TILT_TIP, TILT_IN_S, TILT_OUT_S,
 } from '../src/lib/restingDish.ts';
 import { makeHandTilt, tipPlate, REST_X, REST_Y } from '../src/lib/handTilt.ts';
-import { layGelPool, gelRingPoint, GEL_POOL_R, GEL_POOL_PEAK, GEL_RING_X, GEL_RING_Y } from '../src/lib/gelPool.ts';
+import { layGelPool, gelRingPoint, gelPlace, GEL_POOL_R, GEL_POOL_PEAK, GEL_RING_X, GEL_RING_Y, GEL_SOAK_TAU_S, GEL_SOAK_S, GEL_SOAK_EVERY_S } from '../src/lib/gelPool.ts';
 import { GRID_SCALE, GRID_SIZE } from '../src/sim/constants.ts';
 
 /*
@@ -255,7 +266,10 @@ function plan() {
   // 12-tv-loops-5n: and it is fed, with one pool of its own stock on the seed's ring.
   check('a reaction\'s dish is fed (only the wax lamp\'s feed is taken off) with one pool of the seed\'s stock on the seed\'s ring',
     /if \(wax\) dish\.feed = false;/.test(src) && !/wax \|\| reaction\) dish\.feed/.test(src)
-    && /if \(reaction\) \{\s*gelRingPoint\(DICE\.rest\.angle\(\), GRID_SIZE, at\);\s*layGelPool\(af, at\.x, at\.y, harmonyColor\(harmonyOf\(0\), DICE\.rest\)\);/.test(src));
+    && /if \(reaction\) \{\s*gelPlace\(af\.readDensity, GRID_SIZE, DICE\.rest\.float\(\), at\);\s*soak\.x = at\.x; soak\.y = at\.y; soak\.c = harmonyColor\(harmonyOf\(0\), DICE\.rest\);\s*soak\.left = GEL_SOAK_S;/.test(src)
+    // 5n-c: soaked in toward the stock against the plate's own readback, a share 1 - e^(-dt/tau) a quarter second, never in one step.
+    && /layGelPool\(af, soak\.x, soak\.y, soak\.c, GEL_POOL_R, GEL_POOL_PEAK, af\.readDensity, 1 - Math\.exp\(-soak\.since \/ GEL_SOAK_TAU_S\)\);/.test(src)
+    && (src.match(/layGelPool\(/g) ?? []).length === 1);
   const fs = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
   const clockSeed = fs.slice(fs.indexOf("case 'chemical-clock':"), fs.indexOf("case 'lava-lamp':"));
   check('the look\'s seed lays its six pools with the same function on the same ring',
@@ -297,6 +311,48 @@ function gelPool() {
   // The control: a pool at a dropper drop's strength (KEEP_FULL_DROP 10 x FEED_DROP_SHARE 0.8), the black discs of #1605.
   const drop = poolOn(at.x, at.y, 8);
   check('the gel\'s pool control: one at a dropper drop\'s strength (8) fails the strength line', !strength(drop), `centre ${drop.centre.toFixed(2)}`);
+
+  // 5n-c: soaked in toward the stock, a share a quarter second, against a readback `lag` shares late.
+  const N = GRID_SIZE, full = poolOn(at.x, at.y, GEL_POOL_PEAK).sum;
+  const soakOn = (start, seconds, lag = 0, instant = false) => {
+    const d = Float32Array.from(start), seen = Float32Array.from(start), hist = [];
+    const dish = { size: N, addDensity: (x, y, a) => { d[x + y * N] += a; } };
+    let laid = 0, jump = 0, max = 0;
+    const steps = Math.round(seconds / GEL_SOAK_EVERY_S);
+    for (let k = 0; k < (instant ? 1 : steps); k++) {
+      const before = Float32Array.from(d);
+      laid += instant ? layGelPool(dish, at.x, at.y, { r: 1, g: 0.2, b: 0.2 })
+        : layGelPool(dish, at.x, at.y, { r: 1, g: 0.2, b: 0.2 }, GEL_POOL_R, GEL_POOL_PEAK, seen, 1 - Math.exp(-GEL_SOAK_EVERY_S / GEL_SOAK_TAU_S));
+      for (let i = 0; i < d.length; i++) jump = Math.max(jump, d[i] - before[i]);
+      hist.push(Float32Array.from(d));
+      seen.set(hist[Math.max(0, hist.length - 1 - lag)]);
+    }
+    for (let i = 0; i < d.length; i++) max = Math.max(max, d[i]);
+    return { laid, jump, max };
+  };
+  const empty = new Float32Array(N * N);
+  const stocked = new Float32Array(N * N);
+  layGelPool({ size: N, addDensity: (x, y, a) => { stocked[x + y * N] += a; } }, at.x, at.y, { r: 1, g: 1, b: 1 });
+  const tau = soakOn(empty, GEL_SOAK_TAU_S), whole = soakOn(empty, GEL_SOAK_S), late = soakOn(empty, GEL_SOAK_S, 4);
+  const onFull = soakOn(stocked, GEL_SOAK_S), instantOnFull = soakOn(stocked, 0, 0, true);
+  check('the soak: a gel already at the stock\'s strength takes nothing', onFull.laid < 1e-6, `laid ${onFull.laid.toExponential(2)}`);
+  check('the soak: an empty gel reaches 1 - e^-1 of the stock in one tau and 95 % by its end',
+    Math.abs(tau.laid / full - (1 - Math.exp(-1))) < 0.01 && whole.laid / full >= 0.95 && whole.laid / full <= 1 + 1e-9,
+    `${(tau.laid / full).toFixed(3)} at ${GEL_SOAK_TAU_S} s, ${(whole.laid / full).toFixed(3)} at ${GEL_SOAK_S} s`);
+  const cap = (q) => q.max <= GEL_POOL_PEAK * 1.02, calm = (q) => q.jump <= GEL_POOL_PEAK / 12;
+  check('the soak: no cell passes the stock\'s peak, even with the readback four shares late', whole.max <= GEL_POOL_PEAK + 1e-6 && cap(late),
+    `max ${whole.max.toFixed(4)}, late ${late.max.toFixed(4)} (peak ${GEL_POOL_PEAK})`);
+  check('the soak: no quarter second lays more than a twelfth of the peak at a cell (no frame goes dark at once)', calm(whole) && calm(late),
+    `largest ${whole.jump.toFixed(4)} (bar ${(GEL_POOL_PEAK / 12).toFixed(4)})`);
+  check('the soak control: the old instant pool on a gel at the stock\'s strength fails the cap and the jump lines', !cap(instantOnFull) && !calm(instantOnFull),
+    `max ${instantOnFull.max.toFixed(2)}, jump ${instantOnFull.jump.toFixed(2)}`);
+  // The thinnest place: a ring held at the stock everywhere but one place.
+  const ringHeld = new Float32Array(N * N).fill(1.2), hole = { x: 0, y: 0 }, got = { x: 0, y: 0 };
+  gelRingPoint((0.25 + 7 / 12) * Math.PI * 2, N, hole);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x - hole.x, y - hole.y) < 20) ringHeld[x + y * N] = 0.1;
+  const thin = gelPlace(ringHeld, N, 0.25, got);
+  check('gelPlace: of the ring\'s places it picks the one thin place', Math.hypot(got.x - hole.x, got.y - hole.y) < 1e-6 && thin < 0.2,
+    `at ${got.x.toFixed(1)},${got.y.toFixed(1)} (hole ${hole.x.toFixed(1)},${hole.y.toFixed(1)}), holds ${thin.toFixed(2)}`);
 }
 
 // ─── the film ────────────────────────────────────────────────────────────────
