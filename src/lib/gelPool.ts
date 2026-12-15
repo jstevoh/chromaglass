@@ -14,6 +14,13 @@
  * over the wash's; stepRest no longer feeds a reaction's dish until 5n-e
  * measures which on the lab.
  *
+ * What the lab found (5n-e, `npm run gelpool`): neither, first. Under Beer
+ * and Lambert a pool keeps its contrast on the wash in every colour; the
+ * look's Exposure stretches dye above the plate's film level by a gain that
+ * sits at its ceiling (9.1) on a flat wash, so a fresh pool reads about nine
+ * times its strength (sim/filmExposure.ts). The feed waits on 5n-g, an
+ * exposure of the light rather than of the dye, and its dyes on 5n-h.
+ *
  * What was reported. Left with no music, Chemical Clock's coloured pools are
  * stirred by the dish's turn (Rotation 0.22) into one purple wash by minute 4
  * to 6, and from then on all that reads is the blue of its reaction's waves
