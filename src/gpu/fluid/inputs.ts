@@ -870,7 +870,9 @@ export class FluidInputs extends FluidPasses {
         starts at the first pour that brings oil: alcohol alone clouds
         nothing, and a plate with no anise on it carries nothing for it (an
         alcohol pour made before any anise is therefore not remembered, PLAN
-        48s-2). Once it is there, alcohol poured on a cloud is ethanol the
+        48s-2), unless Alcohol Bursts is up (PLAN 42n-1), when any ethanol
+        starts it, since that ethanol lowers the tension and evaporates
+        (fluid/alcohol.ts). Once it is there, alcohol poured on a cloud is ethanol the
         cloud dissolves in, and a liquid with neither that is laid in a
         column's place (no push: speciesSplat replaces that share of the
         column) takes the same share of the ethanol and the oil out with it.
@@ -878,7 +880,7 @@ export class FluidInputs extends FluidPasses {
         is not drawn with the species as it was before it.
       */
       const ethanol = sp.ethanol ?? 0, anise = sp.anise ?? 0;
-      if (anise > 0 || (this.solventLive && (ethanol > 0 || !push))) {
+      if (anise > 0 || (ethanol > 0 && this.alcoholOn) || (this.solventLive && (ethanol > 0 || !push))) {
         const v = (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent'));
         if (!this.solventLive) for (const t of [v.a, v.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
         this.run(pass, 'speciesSplat', v.write, [v.read, this.squeeze.read], this.arg('solvent splat', [x, y, radius, take, ethanol, anise, 0, push ? 1 : 0]));

@@ -99,7 +99,7 @@ const RHO_UV = 0.5 * DISH.DISH_GAP_FIELD_UV * DISH.DISH_REST_GAP;
   renames it makes the control throw rather than quietly build the fixed
   shader twice.
 */
-// The projector's line as it is now (38h-18): each of the four supersamples
+// The projector's line as it is now (38h-18): each of the eight supersamples (19ak-59)
 // inside the rim is the meniscus traced (wgsl/bubbleOptics.ts). The control
 // puts the 2026-10 donut back in its place: the dye's normalised hue mixed in
 // at 41 to 77 per cent over the liquid read outside the rim (that read is the

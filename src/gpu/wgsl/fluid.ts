@@ -20,6 +20,7 @@ import { SEAL_KERNELS } from './fluid/seal';
 import { AIR_EDGE_WGSL_KERNELS } from './fluid/airEdge';
 import { STIR_KERNELS } from './fluid/stir';
 import { OUZO_KERNELS } from './fluid/ouzo';
+import { ALCOHOL_KERNELS } from './fluid/alcohol';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
@@ -63,6 +64,8 @@ export const KERNELS: Record<string, string> = {
   ...STIR_KERNELS,
   // Anise oil out of solution where its alcohol is watered down (PLAN 48s): see wgsl/fluid/ouzo.ts.
   ...OUZO_KERNELS,
+  // Alcohol on the surface: its evaporation and the tension it leaves (PLAN 42n-1): see wgsl/fluid/alcohol.ts.
+  ...ALCOHOL_KERNELS,
   // A metal salt in water glass grows a solid the flow goes round (PLAN 48t): see wgsl/fluid/garden.ts.
   ...GARDEN_KERNELS,
   // Clear carrier wetting/drying, Harkins oil spreading, and pairwise Flory-Huggins phases (RM-D, RM-F): see wgsl/fluid/wet.ts.

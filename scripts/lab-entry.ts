@@ -1097,8 +1097,15 @@ const api = {
         `sensor: false` takes the camera's own roll-off (ACES, Classic's
         alone) out, a control the app never draws: with it the light a bloom
         adds can be read off Classic's picture in the units Physical's is in.
+        `falloff: false` takes the lens's fall-off out as well (Classic's
+        Vignette, Physical's cos⁴θ), another control the app never draws. The
+        two paths no longer share one: under Physical the Classic camera falls
+        off by cos⁴θ (PLAN 52-9e) and under Light Classic by its old curve, so
+        with both in, the pictures under a bloom differ by the lenses' light
+        and not the bloom's. Both multiply the light after the bloom is added,
+        so with both out the bloom is read as the bloom alone.
       */
-      chain?: boolean | { sensor: boolean };
+      chain?: boolean | { sensor: boolean; falloff?: boolean };
       /*
         Read the camera's own target back as numbers (PLAN 52-10, for `npm
         run sensornoise`): what the camera hands the chain, in light, before
@@ -1222,6 +1229,7 @@ const api = {
         const st = view.settings;
         fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens, zoom: cam.cameraZoom }, size, size);
         if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
+        if (typeof cam.chain === 'object' && cam.chain.falloff === false) { camera.pack.set('vignette', 0); camera.pack.set('cos4Power', 0); }
         camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
         if (cam.readScene) {
           if (post.pictureFormat !== 'rgba16float') throw new Error(`lab.render: readScene reads rgba16float, the chain's picture is ${post.pictureFormat}`);

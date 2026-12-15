@@ -54,6 +54,27 @@
  *    grid (the reading without `capGrid`), the same presses hold it at
  *    512²: the before, as the owner's MacBook Pro showed it.
  *
+ * 9. And the cap is a length of time (PLAN 46e-7e-3). A step at thirty is two
+ *    sixtieths, so the same liquid needs twice the substeps; the solver's
+ *    most is a sixtieth's times the step's share of one (`carrySubstepsAt(n,
+ *    share)`: 67 on 384² at thirty, 89 on 512², odd, sixty's at 120), and
+ *    the watch's cap at a rate (`capAt(grid, rate)`, with the reading's
+ *    `capRate`) is at or under what that many carry. Then line 2's frames
+ *    and press (11 cells a step on 512² at sixty, 22 at thirty) heard with
+ *    the cap a length of time: thirty fits it, so the slow frames halve the
+ *    rate, as the control does, and the grid is kept. A press that does not
+ *    fit a second at sixty's cap (18 cells on 512²) still gives up the rung,
+ *    not the rate. And the wiring: the renderer hands `capRate`, the step
+ *    takes its cap from its seconds before it chooses its pairs, and the
+ *    buffers are made for thirty's most.
+ *
+ * Lines 1 to 8 hear the cap as it was before 46e-7e-3, the same a step at
+ * every rate (the reading without `capRate`): the rule they hold, the rung
+ * goes and not the rate where half the rate would cap, is the governor's
+ * for any cap that does not grow with the step's length, and they read as
+ * they always did. With the reading the renderer now hands, line 2's and
+ * 3's presses fit at thirty, so neither applies to them (line 9).
+ *
  * The readings below carry `capGrid` as the renderer hands it, so lines 1
  * to 4 hear the cap that grows with the grid: their presses are the same
  * multiples of the cap on the grids they are judged on as before it grew
@@ -66,7 +87,7 @@
 import { readFileSync } from 'node:fs';
 import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
 import { CarryWatch, CARRY_FIT, PEAK_HALF_S } from '../src/lib/carryWatch';
-import { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, CARRY_GRID, carrySubstepsAt, carryPairsFor } from '../src/gpu/fluid/constants';
+import { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, CARRY_GRID, CARRY_RATE, carrySubstepsAt, carryPairsFor, carryShareOf } from '../src/gpu/fluid/constants';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -107,9 +128,13 @@ const slow = () => ({ s: 0.028, gpu: 14 });
 let k = 0;
 const missing = () => (++k % 5 === 0 ? { s: 2 / HZ, gpu: 12, steps: 2 } : { s: 1 / HZ, gpu: 12 });
 
-/** A reading as the renderer hands it: counts that only rise, the fastest face's speed. */
-function reader() {
-  const r = { speed: 0, capped: 0, clamped: 0, cap: CAP, capGrid: CARRY_GRID };
+/**
+ * A reading as the renderer handed it before 46e-7e-3: counts that only rise,
+ * the fastest face's speed, the cap a step at every rate. `perSecond` adds
+ * the step rate the cap is a step at, as the renderer hands it now (line 9).
+ */
+function reader(perSecond = false) {
+  const r = { speed: 0, capped: 0, clamped: 0, cap: CAP, capGrid: CARRY_GRID, ...(perSecond ? { capRate: CARRY_RATE } : {}) };
   return r;
 }
 
@@ -277,7 +302,8 @@ function reader() {
   check('the renderer\'s reading carries the grid the cap grows from, the carry plan takes this solver\'s substeps and pairs, and its buffer is sized for them',
     /cap: CARRY_COURANT \* CARRY_SUBSTEPS, capGrid: CARRY_GRID/.test(start)
       // The plan's dispatch is fields.ts's runCarryPlan since PLAN 47p-7c-2w-d-3, its last number the rest gap it reads the fastest face's gap against.
-      && fields.includes("[CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, REST_GAP]")
+      // A.b.y the step's own most since PLAN 46e-7e-3 (capNow, a sixtieth's times the step's share; line 9), A.b.z the pairs the buffers hold.
+      && fields.includes("[CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.capNow, this.substepPairs, REST_GAP]")
       && passes.includes('this.runCarryPlan(pass);')
       && carryTs.includes('let at = 3u * u32(A.b.z);') && carryTs.includes('sub[5] += select(0.0, 1.0, ceil(c / A.a.x) > A.a.y);')
       && /this\.choosePairs\(\);/.test(step)
@@ -327,6 +353,52 @@ function reader() {
   check('Classic\'s press (8 cells a step on 384²) heard for a minute: the governor climbs to 768² and holds it; with the flat cap it is held at 512² (the before)',
     up && g.rung.grid === 768 && !g.moveLog.some((x) => x.why === 'carry') && flat.rung.grid === 512,
     `climbed ${up ? `at ${up.at.toFixed(1)} s` : 'never'}, ends ${g.rung.grid}²; ${g.carries.cellsAt(768, 60).toFixed(1)} cells a step on 768² against ${(CARRY_FIT * g.carries.capAt(768)).toFixed(2)}; flat cap ends ${flat.rung.grid}² (${(CARRY_FIT * CAP).toFixed(2)})`);
+}
+
+// 9. The cap as a length of time (PLAN 46e-7e-3).
+{
+  const w = new CarryWatch();
+  w.hear({ speed: 0, capped: 0, clamped: 0, cap: CAP, capGrid: CARRY_GRID, capRate: CARRY_RATE }, 0);
+  const rows = [];
+  let ok = true;
+  for (let g = 64; g <= 1536; g += 32) {
+    const n60 = carrySubstepsAt(g), n30 = carrySubstepsAt(g, carryShareOf(1 / 30)), n120 = carrySubstepsAt(g, carryShareOf(1 / 120));
+    // Thirty's odd, never more than twice sixty's and one (each rounds up to odd on its own: thirty's can be up to three under twice sixty's, or one over), at or over the watch's cap at thirty and within a pair of it; 120's sixty's.
+    const c30 = CARRY_COURANT * n30;
+    if (n30 % 2 !== 1 || n30 > 2 * n60 + 1 || c30 + 1e-9 < w.capAt(g, 30) || c30 - w.capAt(g, 30) > 2 * CARRY_COURANT + 1e-9 || n120 !== n60
+      || Math.abs(w.capAt(g, 30) - 2 * w.capAt(g, 60)) > 1e-9 || w.capAt(g, 120) !== w.capAt(g, 60) || w.capAt(g, 20) !== w.capAt(g, 30)) ok = false;
+    if ([256, 384, 512, 768, 1024].includes(g)) rows.push(`${g}² ${n60}/${n30} (watch ${w.capAt(g, 60).toFixed(1)}/${w.capAt(g, 30).toFixed(1)})`);
+  }
+  check('the most substeps are a sixtieth\'s times the step\'s share: twice at thirty (to an odd count), sixty\'s at 120, and the watch\'s cap at a rate at or under what they carry, within a pair',
+    ok && carrySubstepsAt(384, 2) === 67 && carrySubstepsAt(512, 2) === 89 && carryShareOf(undefined) === 1 && carryShareOf(1 / 20) === 2, `sixty/thirty: ${rows.join('; ')}`);
+
+  // Line 2's frames and press, the cap a length of time: thirty fits it, so the rate goes first, as the control's.
+  const slowAt = (cells, perSecond) => {
+    const g = new QualityGovernor(LADDER, 1, 0);
+    const r = reader(perSecond);
+    run(g, 0, 3, onTime, () => { r.speed = speedFor(cells, 512, 60); return r; });
+    run(g, 3, 3, slow, () => { r.speed = speedFor(cells, 512, 60); return r; });
+    return g.moveLog[0];
+  };
+  const fit = slowAt(11, true), over = slowAt(18, true), before = slowAt(11, false);
+  const say = (m) => m ? `${m.why} to rung ${m.rung} (${LADDER[m.rung].grid}²) at ${m.stepRate}` : 'no move';
+  check('slow frames at 512² with a press that fits a second at sixty\'s cap (11 cells a step, 22 at thirty) halve the rate and keep the grid; one that does not (18) gives up the rung, not the rate',
+    fit && fit.stepRate === 30 && fit.rung === 1 && over && over.stepRate === 60 && over.rung > 1 && before && before.stepRate === 60 && before.rung > 1,
+    `11 cells: ${say(fit)}; 18 cells: ${say(over)}; 11 with the cap a step (before 46e-7e-3): ${say(before)}`);
+
+  const start = readFileSync('src/engine/start.ts', 'utf8');
+  const step = readFileSync('src/gpu/fluid.ts', 'utf8');
+  const core = readFileSync('src/gpu/fluid/core.ts', 'utf8');
+  const reads = readFileSync('src/gpu/fluid/reads.ts', 'utf8');
+  const fields = readFileSync('src/gpu/fluid/fields.ts', 'utf8');
+  check('the renderer hands the cap\'s rate, the step takes its cap from its seconds before it chooses its pairs, and the buffers are made for thirty\'s most',
+    /capGrid: CARRY_GRID, capRate: CARRY_RATE/.test(start)
+      && /this\.stepCap\(p\.magnetSeconds\);\s*this\.choosePairs\(\);/.test(step)
+      && core.includes('this.capNow = carrySubstepsAt(this.N, carryShareOf(seconds));')
+      && core.includes('this.substepMost = carrySubstepsAt(physicalSize, CARRY_SHARE_MOST);') && core.includes('this.substepPairs = (this.substepMost - 1) / 2;')
+      && reads.includes('carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2)')
+      && fields.includes("label: 'phase substeps', size: 12 * this.substepMost"),
+    'a reading with no capRate, a step that plans against a sixtieth\'s cap at thirty, or a buffer sized for sixty');
 }
 
 console.log(`  the cap ${CAP.toFixed(1)} cells a step up to ${CARRY_GRID}², in proportion above it, a move taken under ${CARRY_FIT} of it; rates ${STEP_RATES.join('/')}`);

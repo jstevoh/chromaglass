@@ -67,6 +67,15 @@ fn loadScene(uv: vec2f, dims: vec2i) -> vec3f {
   return textureLoad(scene, ip, 0).rgb;
 }
 
+fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f) -> vec3f {
+  let o = tap * stepScale;
+  return lightIn(vec3f(
+    sampleScene(uvScene + off + ca + o).r,
+    sampleScene(uvScene + off + o).g,
+    sampleScene(uvScene + off - ca + o).b,
+  ));
+}
+
 fn lensUndistortNorm(p: vec2f) -> vec2f {
   let rd = length(p);
   if (rd < 1e-6 || (U.k1 == 0.0 && U.k2 == 0.0)) { return p; }
@@ -159,6 +168,24 @@ fn glareWeight(m: i32) -> f32 {
   return w[m];
 }
 
+// Lateral chromatic shift from the glass's Abbe number (PLAN 31f-1, 52-9d).
+fn physicalCa(uvRef: vec2f, off: vec2f) -> vec2f {
+  let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
+  return (uvRef - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
+}
+
+// Relative illumination in display units: cos^p(theta) times cat's-eye pupil overlap (PLAN 31f-1, 52-9e).
+fn physicalVig(theta: f32, sPupil: f32) -> f32 {
+  let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
+  var pupil = 1.0;
+  if (sPupil > 0.0 && sPupil < 1.0) {
+    pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;
+  } else if (sPupil >= 1.0) {
+    pupil = 0.0;
+  }
+  return pow(max(0.0, cosTerm * pupil), 1.0 / 2.2);
+}
+
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let uv = in.uv;
   let aspect = U.resolution.x / max(1.0, U.resolution.y);
@@ -176,15 +203,18 @@ fn glareWeight(m: i32) -> f32 {
     let h = a.z;
     let bub = a.w;
 
-    // ── Refraction ──────────────────────────────────────────────────
+    // ── Refraction, lateral colour, fall-off & depth of field ───────
+    // Under Light = Physical, Classic uses its glass's Abbe lateral colour
+    // (52-9d), cos⁴θ fall-off (52-9e), and thin-lens circle of confusion
+    // (52-9a: 50 mm f/4 on 36 mm, flat field, aux.z in mm, 48-tap disc) while
+    // keeping Light Classic bit for bit.
     let off = n * (h * 0.028 + bub * 0.045) * U.refraction * ax;
-    let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
-
-    // ── Depth of field ──────────────────────────────────────────────
-    // Under Light = Physical, Classic blurs by its thin-lens circle of
-    // confusion (50 mm f/4 on 36 mm, flat field, aux.z in millimetres and
-    // 48-tap disc) while keeping Light Classic bit for bit (PLAN 52-9a).
     if (physicalOn()) {
+      let ca = physicalCa(uv, off);
+      let sensorMmPerRad = U.sensorWidthMm / max(aspect, 1.0);
+      let theta = atan(length(rad * sensorMmPerRad) / max(1.0, U.focalLengthMm));
+      vig = physicalVig(theta, 0.0);
+
       let zMm = h * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
       let coc = abs(zMm - U.focus) * U.cocScale;
       let r = coc / U.resolution.y;
@@ -200,6 +230,7 @@ fn glareWeight(m: i32) -> f32 {
         col = lightOut(col / 48.0);
       }
     } else {
+      let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
       var coc = abs(h - U.focus) * U.aperture * 9.0 + length(rad) * U.aperture * 1.2;
       coc *= 1.0 - bub * 0.5;
       let r = coc / U.resolution.y;
@@ -243,8 +274,7 @@ fn glareWeight(m: i32) -> f32 {
     let bub = a.w;
 
     let off = n * (a.z * 0.028 + bub * 0.045) * U.refraction * ax;
-    let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
-    let ca = (uvScene - 0.5) * (0.5 * U.caScale) + off * (3.0 * disp);
+    let ca = physicalCa(uvScene, off);
 
     // Depth of field: thin-lens or Scheimpflug tilted focal plane, plus Petzval field curvature.
     let radMm = pUndist * fMm;
@@ -276,35 +306,68 @@ fn glareWeight(m: i32) -> f32 {
       let aT = sqrt(max(0.0, 1.0 - sShape * sShape));
       let er = select(vec2f(1.0, 0.0), rad / radLen, radLen > 1e-5);
       let et = vec2f(-er.y, er.x);
+      let stepScale = squeeze * r * ax;
+      let blades = i32(round(U.bladeCount));
       col = vec3f(0.0);
       var wSum = 0.0;
-      for (var i = 0; i < 48; i++) {
-        var tap = DISC48[i];
-        var accept = true;
-        if (useCatseye) {
-          let ur = tap.x * aR;
-          let ut = tap.y * aT;
-          accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
-          tap = er * ur + et * ut;
+      if (blades >= 3) {
+        // Partition the regular N-gon into N sectors and each sector into M^2 equal
+        // sub-triangles, sampling their centroids in fixed screen orientation after
+        // the radial cat's-eye check (so the polygon does not spin with er) to fill
+        // the iris cleanly in linear light.
+        let mGrid = clamp(i32(ceil(coc * 0.35)), 3, 11);
+        let invM = 1.0 / f32(mGrid);
+        let dAng = 6.28318530718 / f32(blades);
+        for (var s = 0; s < blades; s++) {
+          let a0 = f32(s) * dAng;
+          let a1 = a0 + dAng;
+          let v0 = vec2f(cos(a0), sin(a0));
+          let v1 = vec2f(cos(a1), sin(a1));
+          for (var i = 0; i < mGrid; i++) {
+            for (var j = 0; j < mGrid - i; j++) {
+              for (var t = 0; t < 2; t++) {
+                if (t == 1 && i + j > mGrid - 2) { break; }
+                let sub = select(1.0 / 3.0, 2.0 / 3.0, t == 1);
+                let tap = v0 * ((f32(i) + sub) * invM) + v1 * ((f32(j) + sub) * invM);
+                var accept = true;
+                if (useCatseye) {
+                  let ur = dot(tap, er);
+                  let ut = dot(tap, et);
+                  accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
+                }
+                if (accept) {
+                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+                  wSum += 1.0;
+                }
+              }
+            }
+          }
         }
-        if (accept) {
-          let o = tap * squeeze * r * ax;
-          col += lightIn(vec3f(sampleScene(uvScene + off + ca + o).r, sampleScene(uvScene + off + o).g, sampleScene(uvScene + off - ca + o).b));
-          wSum += 1.0;
+        if (wSum < 0.5) {
+          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0));
+          wSum = 1.0;
+        }
+      } else {
+        for (var i = 0; i < 48; i++) {
+          var tap = DISC48[i];
+          var accept = true;
+          if (useCatseye) {
+            let ur = tap.x * aR;
+            let ut = tap.y * aT;
+            accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
+            tap = er * ur + et * ut;
+          }
+          if (accept) {
+            col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+            wSum += 1.0;
+          }
         }
       }
       col = lightOut(col / max(wSum, 1.0));
     }
 
     // Relative illumination in linear light: cos^p(theta) times cat's-eye pupil overlap.
-    let cosTerm = select(1.0, pow(max(0.0, cos(theta)), U.cos4Power), U.cos4Power > 0.0);
-    var pupil = 1.0;
-    if (sPupil > 0.0 && sPupil < 1.0) {
-      pupil = (acos(sPupil) - sPupil * sqrt(1.0 - sPupil * sPupil)) * 0.636619772;
-    } else if (sPupil >= 1.0) {
-      pupil = 0.0;
-    }
-    vig = pow(max(0.0, cosTerm * pupil), 1.0 / 2.2);
+    vig = physicalVig(theta, sPupil);
   }
 
   // ── Bloom ───────────────────────────────────────────────────────

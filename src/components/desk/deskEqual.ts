@@ -122,7 +122,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   ...AUDIO_INPUT_EMBED_KEYS,
   ...PATCHES_EMBED_KEYS,
   ...ROOM_EMBED_KEYS,
-  'soapBreakdown', 'dryTime', 'filmRing',
+  'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',

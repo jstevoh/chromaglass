@@ -229,7 +229,7 @@ export class FluidFields extends FluidCore {
   protected runCarryPlan(pass: GPUComputePassEncoder): void {
     const pipe = this.thinPipe('carryPlan');
     if (!pipe) return;
-    const args = this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.substepCap, this.substepPairs, REST_GAP]);
+    const args = this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.capNow, this.substepPairs, REST_GAP]);
     const oil = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
     const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry plan'), args), this.squeeze.read), oil);
     at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil]);
@@ -765,7 +765,7 @@ export class FluidFields extends FluidCore {
       this.carryInd = this.disposer.track(this.device.createBuffer({ label: 'carry pairs', size: 12 * (this.substepPairs + 1), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.carrySub = this.disposer.track(this.device.createBuffer({ label: 'carry substeps', size: CARRY_SUB_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
       this.carryFaces = this.disposer.track(this.device.createBuffer({ label: 'carry faces', size: Math.max(16, 4 * this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
-      this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * this.substepCap, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
+      this.phaseInd = this.disposer.track(this.device.createBuffer({ label: 'phase substeps', size: 12 * this.substepMost, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT }));
       this.phaseSub = this.disposer.track(this.device.createBuffer({ label: 'phase share', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     }
     return this.hsPrev;

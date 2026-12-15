@@ -173,7 +173,7 @@ export class FluidReads extends FluidInputs {
   }
 
   /** Read any RGBA32 or rgba16float texture back whole as floats at its native `n × n` grid. */
-  private async readTextureRgba(tex: GPUTexture, label: string): Promise<{ n: number; data: Float32Array }> {
+  protected async readTextureRgba(tex: GPUTexture, label: string): Promise<{ n: number; data: Float32Array }> {
     const n = tex.width;
     // The reaction's and velocity fields may be half floats (rgba16float); RGBA32 is 16 bytes/texel, half is 8.
     if (tex.format !== RGBA32) {
@@ -491,7 +491,7 @@ export class FluidReads extends FluidInputs {
   */
   private pairsPeak = 0;
   protected choosePairs(): void {
-    this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, this.substepPairs) : CARRY_PAIRS;
+    this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2) : CARRY_PAIRS;
   }
 
   // ── What the CPU reads ────────────────────────────────────────────

@@ -230,6 +230,7 @@ const SECTION_OF: Record<string, string> = {
   oilWeight: 'oil',
   oilThickness: 'oil',
   soapBreakdown: 'oil',
+  alcoholBurst: 'oil',
   clearFilm: 'oil',
   clearFilmDye: 'oil',
   thinGap: 'squish',
