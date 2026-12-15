@@ -7,6 +7,7 @@
 import { SPIKE_PITCH, SPIKES_WGSL } from '../spikes';
 import { FILM_H0 } from '../standing';
 import { DISH_GAP_FIELD_UV, OPEN_RIM } from '../../../lib/turntable';
+import { halfStored } from '../halfStore';
 
 /**
  * What every pass gets: the grid, the step, and the forces. One buffer,
@@ -303,7 +304,7 @@ fn packedAt(x: i32, y: i32, n: i32) -> f32 {
   so each is laid onto the face as the mean of its two cells' change, h·Δu,
   over the face's gap; Δu is the ridden cell's velocity less the one
   hsGradient left, which is the mean of its faces rounded as the half float
-  it was stored in (quantizeToF16), so on a step with none of those the
+  it was stored in (halfStored, ../halfStore.ts; quantizeToF16 until PLAN 46e-7e-5), so on a step with none of those the
   change is exactly nothing and the face is exactly the solve's.
 
   What the carries had before PLAN 15b: the two cells' velocities filtered
@@ -332,10 +333,11 @@ fn tfFlow(q: vec2i, ax: i32, n: i32) -> f32 {
 }
 // The solve's P at a cell (zero past the open rim), which hsGradient keeps beside its faces.
 fn tfP(q: vec2i, n: i32) -> f32 { return flow[clamp(q.x, 0, n - 1) + clamp(q.y, 0, n - 1) * n].z; }
-// The cell's velocity on the axis as hsGradient stored it: the mean of its two faces, as a half float.
+${halfStored('tfHalf')}
+// The cell's velocity on the axis as hsGradient stored it: the mean of its two faces, as a half float (halfStore.ts, PLAN 46e-7e-5).
 fn tfCell(q: vec2i, ax: i32, n: i32) -> f32 {
   let back = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
-  return quantizeToF16(0.5 * (tfFlow(q, ax, n) + tfFlow(q - back, ax, n)));
+  return tfHalf(0.5 * (tfFlow(q, ax, n) + tfFlow(q - back, ax, n)));
 }
 // The velocity through the face a → a + e, both cells inside the grid.
 fn thinFaceVel(a: vec2i, e: vec2i, n: i32) -> f32 {

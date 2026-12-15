@@ -290,13 +290,14 @@ fn decodeBodyLiquid(d: vec4f) -> BodyDecode {
   let unit = exp(-d.rgb * norm);
   let lt = lightThrough(unit, d.a);
   let darkness = 1.0 - max(lt.r, max(lt.g, lt.b));
-  let exposed = max(0.0, d.a - U.filmLevel) * U.filmGain;
   let m = clamp(U.macroOn, 0.0, 1.0);
   let body = clamp(U.colourBody, 0.0, 1.0);
-  let depth = mix(mix(d.a * 2.8, exposed, U.exposure), exposed, m) * gapScale * (1.0 + 3.0 * body);
+  // The same depth as decodeFluid's (dyeDepth, plate/shared.ts: the Exposure is the iris).
+  let raw = dyeDepth(d.a);
+  let depth = raw * gapScale * (1.0 + 3.0 * body);
   var through = vec3f(1.0);
   if (U.lampGround > 0.001) { through = lampThrough(unit, depth); }
-  let thickness = mix(mix(d.a * 2.8, exposed, U.exposure), exposed, m) * (1.0 + darkness * 1.7) * gapScale * (1.0 + 3.0 * body);
+  let thickness = raw * (1.0 + darkness * 1.7) * gapScale * (1.0 + 3.0 * body);
   let alpha = min(mix(0.95, 0.995, m), 1.0 - exp(-thickness));
   var ltBody = lt;
   if (body > 0.001) {

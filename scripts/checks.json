@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2165,7 +2165,10 @@
         "not beside it in `lab`: the lab part already runs 23-24 of its 25",
         "minutes on a slow runner, and this PR's lab part was cancelled at",
         "the limit twice with this check in it (2026-10-27). About a minute",
-        "here, three to four in full: the build's PR weighs where it fits."
+        "here, three to four in full: the build's PR weighs where it fits.",
+        "Foam Light, whose dark field draws no dye, is measured on its own",
+        "laid foam against the plate with none (36a-3, the owner's choice,",
+        "2026-12-15), and c4 holds that the pools give it too little."
       ]
     },
     {
@@ -2658,6 +2661,22 @@
         "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
         "at once (the control), the small pair waits, and both join within 22 s, the wait",
         "four times as long for twice the radius within 30%. About nine minutes on SwiftShader; its own shard."
+      ]
+    },
+    {
+      "name": "A drop inside another drop keeps the water ring between them on a still plate",
+      "shard": "lab39",
+      "run": "npm run compounddrop -- --owed=ring,dark",
+      "minutes": 13,
+      "timeout": 25,
+      "why": [
+        "PLAN 47z-1d (scripts/compounddrop.mjs): a compound drop as the Splodascope lays one",
+        "(a drop of one oil in a hole of water in a drop of another) on a still 192-square thin",
+        "gap under the look's Film Hold: nothing presses the two together, so the ring of water",
+        "stays open to 40 s and where the oils meet is no darker than the darkest liquid. Film",
+        "Hold 0 closes it within 4 s (the control). Both lines owed until 47z-1d is built: main",
+        "closes the ring at about 28 s, and the water in it reads darker than the open water (0.22 of",
+        "white to 0.55) while it is still open. About thirteen minutes on SwiftShader; its own part."
       ]
     },
     {
@@ -5502,6 +5521,21 @@
       ]
     },
     {
+      "name": "A fresh gel pool keeps its contrast on Chemical Clock's wash",
+      "shard": "plate",
+      "run": "npm run gelpool",
+      "timeout": 10,
+      "why": [
+        "PLAN 12-tv-loops-5n-e: every fresh pool fed to Chemical Clock's wash went",
+        "near black on the owner's films. On the lab, one pool at 0.4 in each of the",
+        "look's dyes and a yellow, on a clear dish and on the wash: under Beer and",
+        "Lambert each keeps its optical depth in a band (the control); under the",
+        "look's Exposure, whose film gain sits at its 9.1 ceiling on a flat wash, the",
+        "red, blue and yellow read 9 to 21 times deeper. 5n-g made the Exposure the",
+        "iris, a gain on the plate's light: 1.03 to 1.08 of what Beer and Lambert keep."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",
@@ -5637,6 +5671,36 @@
         "PLAN 53-2: no carry capped or clamped on that plate, and one step forced",
         "past the cap counted once as capped and once as clamped, both by readCarry",
         "and by the readback the governor hears every frame (carryHeard)."
+      ]
+    },
+    {
+      "name": "The glass's slide asks the carries the same a second at thirty as at sixty",
+      "shard": "lab30",
+      "run": "npm run driftrate",
+      "minutes": 5,
+      "timeout": 12,
+      "why": [
+        "PLAN 46e-7e-7: the whole cells of the glass's drift are taken out of the",
+        "carries up to DRIFT_MOST a sixtieth, sixteen in a step at thirty (it was",
+        "eight a step at every rate, and a step at thirty asked 3.1 to 3.6 times",
+        "sixty's fastest face on the rocked, pressed Classic plate); the app's",
+        "slide is a speed held at every rate. On the lab at 128² thirty asks twice",
+        "sixty's within 10 %; the control, the most a step at every rate, past 2.5."
+      ]
+    },
+    {
+      "name": "What the thin gap stores and what it reads back as stored are one number",
+      "shard": "lab38",
+      "run": "npm run halfstore",
+      "minutes": 2.5,
+      "timeout": 8,
+      "why": [
+        "PLAN 46e-7e-5: a velocity halfStored rounds survives a half float's store",
+        "and load bit for bit on this adapter; hsGradient stores through it and every",
+        "kernel that reads back a cell's stored velocity rounds the same way (it was",
+        "quantizeToF16, which flushes subnormals the store keeps); and on the lab a",
+        "slow push moves the same share as a fast one and comes to rest when let go,",
+        "where main's pair (the control) moved 3.7 times its share and kept moving."
       ]
     },
     {

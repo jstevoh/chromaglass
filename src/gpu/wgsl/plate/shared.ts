@@ -311,6 +311,85 @@ fn blurAlpha(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32) -> f32 {
   return result;
 }
 
+/*
+  How deep a density of dye reads, before the darkness, the gap and Colour
+  Body scale it: what decodeFluid, the oil's decode (plateInterface.ts) and
+  the film's read (plateThinFilm.ts) all start from, so the three agree.
+
+  On the lamp ground the Exposure dial no longer reaches the dye (PLAN
+  12-tv-loops-5n-g): it is the iris, a gain on the whole picture's light
+  (irisGain, laid in the display pass). It was a stretch here, (density - film level) × film gain,
+  and every fresh pool fed to Chemical Clock's purple wash went near black
+  on the owner's films; npm run gelpool found that stretch read a pool on
+  the wash 9 to 21 times deeper than Beer and Lambert give it on the same
+  plate. Taking only the gain out, so the dial subtracted a depth (the iris
+  written in depth), was tried and still read the red 17 times deeper: the
+  plate lays dye as a layer of opacity over the lamp, not as a product of
+  filters, so a depth taken off the wash moves the wash and the pool by
+  different amounts of light. A gain on the finished light multiplies both.
+
+  On a black ground (dye drawn as light, Lamp Ground 0) the dial still
+  stretches as it did: there the stretch is what darkens the space between
+  Velvet Underground's and Aurora Borealis's cells (PLAN 28i-2), and a gain
+  on light would only brighten them, 5 to 11 times on the lab. What a
+  camera does there is a black point in light (a sensor's black level),
+  PLAN 12-tv-loops-5n-j. Mixed by Lamp Ground's share, as the fader mixes
+  its two grounds.
+
+  The close-up (macroOn) keeps its level and gain: a frame zoomed onto a
+  small subject is exposed and printed for it, the gain the slope of the
+  print's curve (a film's gamma) held to the subject in view. Whether that
+  slope should be a stock's own rather than the subject's is PLAN
+  12-tv-loops-5n-i.
+*/
+fn dyeDepth(td: f32) -> f32 {
+  let exposed = max(0.0, td - U.filmLevel) * U.filmGain;
+  let onBlack = mix(td * 2.8, exposed, U.exposure);
+  let plain = mix(onBlack, td * 2.8, clamp(U.lampGround, 0.0, 1.0));
+  return mix(plain, exposed, clamp(U.macroOn, 0.0, 1.0));
+}
+
+/*
+  The Exposure dial: the camera's iris, or an eye adapted to the room, on
+  the plate's light (PLAN 12-tv-loops-5n-g). A lens or an eye multiplies the
+  light that reaches it, out = gain × light, so the ratio of a pool's light
+  to its surround's, the contrast the dye made, is the one Beer and Lambert
+  give, whatever the gain (Weber's law is that ratio, and the reason a print
+  reads the same in a dim room as a bright one); what is brighter than white
+  clips, as an over-exposed frame does, or rolls off the stock's shoulder on
+  Physical. The dial opens the iris by its share of the depth the decode
+  gives the plate's film level (where the plate's densest seventh begins,
+  read off the plate each frame, sim/filmExposure.ts), so the gain follows
+  the dish's wash as the eye's adaptation does, slewed with the level.
+
+  Which depth is a meter's choice, and any choice keeps every ratio. A
+  camera meters for a mid grey; this meters for a mid-dark dye: the plain
+  2.8 × density, times decodeFluid's darkness factor (1 + 1.7 × darkness)
+  at a darkness of a half, IRIS_DEPTH = 2.8 × 1.85. Chosen on the lab (six
+  lamp-ground looks with an Exposure, the same nine pools on a wash at a
+  film level of 0.44): the plain depth alone (2.8) left them a mean of 0.43
+  natural-log units darker than the stretch had them, Turing Print by 1.07;
+  the darkest dye's (2.8 × 2.7) 0.34 brighter; this one 0.02 darker (Turing
+  Print 0.46 darker, its ground no longer bleached; Microscopic Chaos and
+  Lava Lamp 0.24 brighter), every look's colourfulness up. Up to
+  IRIS_STOPS stops: more than that is a white frame, not a picture.
+
+  Only on the lamp ground (transmitted light, where the ratio is Beer and
+  Lambert's), by its share as Lamp Ground fades; dye drawn as light on black
+  keeps the stretch for now (dyeDepth, PLAN 12-tv-loops-5n-j). In display
+  values (the 1 / 2.2 power), where the display pass composes, so the gain
+  is of light. The close-up's own exposure (dyeDepth) stands in for it as
+  macroOn rises, so a close-up is exposed once, not twice. At Exposure 0 the
+  pass does not multiply (the same bytes as before).
+*/
+const IRIS_STOPS = 4.0;
+const IRIS_DEPTH = 5.18;
+fn irisGain() -> f32 {
+  let depth = IRIS_DEPTH * clamp(U.exposure, 0.0, 1.0) * max(U.filmLevel, 0.0)
+    * clamp(U.lampGround, 0.0, 1.0) * (1.0 - clamp(U.macroOn, 0.0, 1.0));
+  return pow(min(exp(depth), exp2(IRIS_STOPS)), 1.0 / 2.2);
+}
+
 fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) -> vec4f {
   dyeThrough = vec3f(1.0);
   let raw = textureBicubic(t, fuv);
@@ -332,7 +411,7 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
   let lt = lightThrough(unit, absTotalDensity);
 
   let darkness = 1.0 - max(lt.r, max(lt.g, lt.b));
-  let exposed = max(0.0, totalDensity - U.filmLevel) * U.filmGain;
+  let depth = dyeDepth(totalDensity);
   let m = clamp(U.macroOn, 0.0, 1.0);
   /*
     Colour Body: dye that reads as a solid body of colour rather than a
@@ -341,12 +420,12 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
     itself, not a paler one. At 0 this is the dye as it always was.
   */
   let body = clamp(U.colourBody, 0.0, 1.0);
-  let amount = mix(mix(totalDensity * 2.8, exposed, U.exposure), exposed, m) * gapScale * (1.0 + 3.0 * body);
+  let amount = depth * gapScale * (1.0 + 3.0 * body);
   if (U.lampGround > 0.001 || U.glow > 0.001) { dyeThrough = lampThrough(unit, amount); }
   // Written out as it always was, not as amount × the fudge: the same
   // product in another order can round a byte apart, and at Lamp Ground 0
   // the picture is today's to the byte (npm run lamp).
-  let thickness = mix(mix(totalDensity * 2.8, exposed, U.exposure), exposed, m) * (1.0 + darkness * 1.7) * gapScale * (1.0 + 3.0 * body);
+  let thickness = depth * (1.0 + darkness * 1.7) * gapScale * (1.0 + 3.0 * body);
   var alpha = 1.0 - exp(-thickness);
   alpha = min(mix(0.95, 0.995, m), alpha);
   var ltBody = lt;

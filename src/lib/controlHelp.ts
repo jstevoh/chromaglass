@@ -100,7 +100,7 @@ export const CONTROL_HELP: Record<string, string> = {
   iridescence: 'Thin-film colour round bubbles: the camera sees the film\'s reflected rainbow, the projected plate the paler colours it lets through.',
   lampWarmth: 'The lamp\'s colour: neutral 6500 K down to a 3200 K halogen, with a soft vignette. Warmer is dimmer; lift Exposure.',
   transmission: 'How light passes through the dye: thin pale, thick deep. Zero is a flat glow.',
-  exposure: 'Plate-wide exposure. Dye thinner than the plate\'s own floor reads as bare glass.',
+  exposure: 'On the lamp, the camera\'s iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass.',
   lumia: 'Slow folded sheets of light, in the manner of Wilfred\'s lumia, with no beat and no dye.',
   gelWheel: 'A rotating four-colour gel over the lamp.',
   gelSpeed: 'How many turns a minute the gel wheel makes.',

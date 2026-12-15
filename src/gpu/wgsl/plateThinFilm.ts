@@ -68,13 +68,13 @@ fn bsplineAlpha(t: texture_2d<f32>, uv: vec2f) -> f32 {
 
 /*
   The dye's depth as decodeFluid makes it from a density, before the
-  darkness and the gap scale it: the plain amount, or past Exposure and the
-  closeup the amount over Film Level. Written as decodeFluid writes it, so
-  the ratio below is of the same quantity the film's opacity came from.
+  darkness and the gap scale it: the plain amount, opened by the Exposure's
+  iris, or the closeup's amount over Film Level. decodeFluid's own function
+  (dyeDepth, plate/shared.ts), so the ratio below is of the same quantity the
+  film's opacity came from.
 */
 fn filmDepthOf(td: f32) -> f32 {
-  let exposed = max(0.0, td - U.filmLevel) * U.filmGain;
-  return mix(mix(td * 2.8, exposed, U.exposure), exposed, clamp(U.macroOn, 0.0, 1.0));
+  return dyeDepth(td);
 }
 
 /*

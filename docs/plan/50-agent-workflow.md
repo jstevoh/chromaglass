@@ -784,3 +784,14 @@ more gates: a check that can no longer fail is worse than none, because it reads
     basis study), 47z-2c (its build waits on 53-16's drops surviving), 52-4c (the camera's
     refraction through the surface: the next one, a known answer δ = (1 − 1/n)·h·tanα over a
     laid wedge) and 52-2f (a look's resting Light, not a law).
+  - **50r-4** *A compound drop's ring, and the rays' specks (2026-12-15, this PR).* Every
+    Antigravity PR had landed by 08:25Z and its lane had nothing with a pass mark. The plan run
+    named four: 52-13t, 52-13o, 53-2d and 47z-1d. One new red check: 47z-1d `npm run
+    compounddrop -- --owed=ring,dark` (its own lab part, lab39: a drop of one oil in a ring of
+    water in another, on a still plate, closes the ring at about 28 s under the look's Film Hold;
+    Film Hold 0 the control). 52-13o's first step is 52-13j, whose node check (`raycontract
+    --owed=specks`, 50r-2b) was written and never briefed: briefed now, the page's build alone. Not
+    written, each with its reason in its item: 53-2d (`npm run substeps` is green on main again,
+    median 3 against the bar's 7; its 768² question is the Air's, and step 1b's squeeze-film check
+    is a new item, 53-2e), 52-13t (the tracer's lamp in Metal; its pass mark is a Mac picture).
+    Hand briefs 2740 (47z-1d) and 2750 (52-13j) in the project's plan-feed-2026-12-15 folder.

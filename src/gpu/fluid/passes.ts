@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, DRIFT_MOST, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
@@ -1482,7 +1482,9 @@ export class FluidPasses extends FluidFields {
     const kdt = 12 * nu / (hc * hc) * seconds;
     this.glassFlow = [(this.glassFlow[0] + kdt * glassX) / (1 + kdt), (this.glassFlow[1] + kdt * glassY) / (1 + kdt)];
     this.glassCells = [this.glassFlow[0] * disp * this.N, this.glassFlow[1] * disp * this.N];
-    const whole = (c: number) => Math.max(-DRIFT_MOST, Math.min(DRIFT_MOST, Math.round(c)));
+    // A distance a sixtieth (PLAN 46e-7e-7): sixteen whole cells in a step at thirty, eight at sixty and 120.
+    const most = driftMostOf(seconds);
+    const whole = (c: number) => Math.max(-most, Math.min(most, Math.round(c)));
     const [wx, wy] = [whole(this.glassCells[0]), whole(this.glassCells[1])];
     const frac = (c: number, w: number) => Math.max(-0.5, Math.min(0.5, c - w));
     const on = Math.max(Math.abs(this.glassCells[0]), Math.abs(this.glassCells[1])) >= DRIFT_LEAST;

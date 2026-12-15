@@ -39,3 +39,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   142 s peaking 108.7 °C, `fan` 85.8 °C with 0.000 steam, `steam` 1.01x displaced and 1.00x
   arriving beyond the ring, `writes` 1.00 kept). One check-skeptic pass; its
   six findings are in the check.
+- **36a-3. Shipped (2026-12-15, thread "Measure Foam Light by its lit foam walls"): `npm run litstage` measures Foam Light on its own laid foam.**
+  `FOAM` in `scripts/litstage.mjs`: the foam laid as the app lays it (foamSeeds and foamCell,
+  seedPreset's `foam-cells` case, on the app's 384²) against the same plate with no foam, the bars
+  as written; c4 also holds that the exception is earned (a look on `FOAM` whose pools give it a
+  fifth of the frame 20 apart fails: Foam Cells there fails, 49% and 86). `--controls` 6/6 on 48
+  looks (was a throw at Foam Light). What its bodies turned out to be: the whole foam, not the walls
+  alone. With no foam the plate is black (the specks are its satellites); with the foam the walls
+  are lit and so is every cell, the azure ground seen through its clear dome, so the foam covers
+  98% of the frame, 39.8 apart in the dark room, and keeps 67% at a 5% wash and 55% at 10% with
+  nothing done (under both bars: 36a-4's to answer). On the pools: 0% of the frame. The history:
+  Open, the owner chose foam walls as bodies (12-15): `npm run litstage` could not read Foam Light (found
+  2026-12-05, thread "Fix main's red phone and browser checks"). Main's `browser` part is
+  red on it: "litstage: no body pixels to measure". The check lays nine dye pools and
+  measures each look's bodies against the same look with no dye. Foam Light draws its
+  picture from the foam's own surface under dark field (Foam Optics 1, PLAN 47b-12, #1127,
+  2026-11-29): dye-free cells, so the dye never reaches a pixel and the dyed and empty
+  frames are byte for byte the same. The check throws, as written (a plate with no bodies
+  must not pass), and the throw stops the other looks' lines too. Not a 12-05 regression:
+  the `browser` part is cancelled by newer merges on most deploys and first finished after
+  47b-12 on 12-05. The fix is a change to the check's input, so it waits for the owner:
+  measure a look that draws no dye on bodies of its own kind (the foam laid by the lab's
+  `addPhase`, the walls as bodies), or leave such looks out of the dye-body lines and say
+  so. The bars stay as written either way. 19ak-61 built the second with teeth (a line c7: the
+  pools drawn not at all with the ring on, and as c4 asks with Dark Field 0); **the owner chose the
+  first** (card, 2026-12-15, thread "Fix tonight's new reds on main"): lay foam in the lab (Foam
+  Light's own `addPhase` foam or the foam it lays) and read the lit walls as its bodies against the
+  black between them on a lifted floor. A thread of its own; litstage stays red until it lands.

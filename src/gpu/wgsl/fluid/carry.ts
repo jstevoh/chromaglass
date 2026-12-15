@@ -856,7 +856,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
   /*
     A carried field moved with the glass's drift, A.a.xy cells (whole cells,
-    each at most 8 either way) and A.a.zw more (a fraction, at most half a
+    each at most DRIFT_MOST a sixtieth either way, 8 at sixty, 16 at thirty) and A.a.zw more (a fraction, at most half a
     cell either way): what driftOff took out of the flow.
 
     The whole cells are a shift, which is exact: nothing is interpolated,
