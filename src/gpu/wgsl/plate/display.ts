@@ -56,6 +56,9 @@ export const DISPLAY_MAIN = /* wgsl */ `${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WG
     outColor = outColor * inside * shade * (1.0 - 0.85 * rim);  // a dark wall, not a glow: see the rims above
   }
 
+  // ── The Exposure: the iris on the plate's light (irisGain, plate/shared.ts) ──
+  if (U.exposure > 0.001 && U.lampGround > 0.001) { outColor *= irisGain(); }
+
   // ── Saturation grade ──────────────────────────────────────────────
   outColor = gradeOut(outColor, U.saturation);
 
