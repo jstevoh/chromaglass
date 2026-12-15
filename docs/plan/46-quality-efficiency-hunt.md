@@ -126,19 +126,31 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   What it costs: a step at thirty under a hard press can run up to twice a sixtieth's substeps, the
   same carrying a second as sixty; the governor already prices a step's measured time. Owed:
   `framecost` at thirty on a Mac (Mac only) and the Air's own read (46e-7e-2).
-- **46e-7e-7 · Found (46e-7e-3): a step at thirty asks more than twice sixty's cells on a hard plate.**
+- **46e-7e-7 · Shipped (this PR): a step at thirty asked more than twice sixty's cells on a hard plate.**
   On the lab's rocked, pressed Classic plate at Speed 0.3 (dt 0.05 at sixty, 0.1 at thirty) the fastest
   face over one second was 7.0 cells a step at 256² sixty and 25.5 at thirty (3.6 times), 14.8 and 48.9
   at 384² (3.3 times). A flow the same a second would ask twice. So either the press and the rock lay
   more a second at thirty than at sixty, or the solve's fastest face grows with the step's length (a
   step that is not yet the same flow a second, as `pushrate` holds for a hand); read the face's parts
   (carryPeak's step, solve, u*) at both rates before 46e-7e-2 reads the Air.
+  Found: neither the press nor the solve. That probe's plate slides its glass (smearX 8, the flow's
+  units), and the whole cells of the glass's drift are taken out of the carries by a shift
+  (driftCells, driftShift) up to DRIFT_MOST, which was eight cells a step at every rate. The slide
+  is 5.7 cells a sixtieth on 128² and 11.4 on 256², so a step at thirty (twice the slide) left all
+  past 8.5 in the carries. Without the slide thirty asked 1.93 times sixty's at 128²; with it 3.55.
+  Fix: DRIFT_MOST is a sixtieth's and a step takes its share (`driftMostOf`, the carries' own
+  share rule, 16 at thirty), the CFL bound read in time. And the app sized the slide by the step's
+  whole dt (`glassSmearVec(…, dt)`): a speed in the flow's units, so twice as fast a second at
+  thirty and half at 120; it takes a sixtieth's share of the dt now, sixty unchanged. Lab after,
+  fastest face mean a step over one second, sixty → thirty: 128² 1.56 → 2.95 (1.90x, was 5.54,
+  3.55x), 256² 5.85 → 11.86 (2.03x, was 19.84, 3.39x; the largest 6.97 → 13.69, 1.96x, was 21.7).
+  `npm run driftrate` 3/3, its control (the most a step at every rate) 3.56x.
 - **46e-7e-6 · Found (46e-7e-3): carrycap lines 2 and 3 hear the cap as it was.** Their press (11
   cells on 512² at sixty) caps at thirty only with a cap a step at every rate, which the renderer
   no longer hands; the rule they hold is still the governor's, read for such a cap. Rewrite them on
   a press that does not fit a second (line 9 has one, 18 cells), or retire them for line 9: the
   owner's call (a check's input).
-- **46e-7e-4 · Found (46e-7e), cause found (46e-7e-3's PR): `pushrate` line 1 is red on main.** A hand held on a thin gap moves
+- **46e-7e-4 · Shipped (this PR, with 46e-7e-5): `pushrate` line 1 was red on main.** A hand held on a thin gap moves
   the liquid 1.311 as fast a second at 120 as at sixty (bar 10%; thirty 0.956), on main ae9d075
   and on 46e-7e's branch alike (the step's ceiling is not reached on that line: dt 0.02). 46e-7b
   read it within 10% on 2026-12-09. Bisected on the lab (SwiftShader, line 1 alone, 128²) over the
@@ -155,11 +167,38 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   velocity (SwiftShader's own conversion to a half) while this one keeps it, so line 1 reads the
   lab's rounding, not the hand. Fix, the owner's call (a check's input): line 1's hand at 0.1, out of
   the subnormal range, or keep 0.01 and first make every velocity store agree on subnormals (46e-7e-5).
-- **46e-7e-5 · Found (46e-7e-4): do the solver's half-float velocity stores agree below 6.1e-5?** On
+- **46e-7e-5 · Shipped (this PR): do the solver's half-float velocity stores agree below 6.1e-5?** On
   the lab the Jacobi store keeps a subnormal velocity since 38w-19a; whether the rest (advect,
   project, the thin gap's drive) flush it on SwiftShader, and whether Metal keeps them all, is
   unmeasured. A slow flow's tail (a liquid coming to rest) lives there. Read it on the lab with a
   field of known subnormals through each kernel, and once on a Mac.
+  Found on the lab (SwiftShader, a row of known half floats through a load, a store, a linear
+  sample, f32 arithmetic and quantizeToF16): every load, sample and store keeps a subnormal as its
+  nearest (ties to even); quantizeToF16 alone flushes it. So the stores agree; what did not was the
+  thin gap's read-back. hsGradient stores each cell's velocity (the mean of its two faces) with a
+  plain store, and the forces' ask (FACE_STAR's fsAsk), the ride laid on a face (THIN_FACE's
+  tfCell) and the air edge's (cellFromFlow) took the cell's velocity less that mean "as stored",
+  worked out with quantizeToF16: under 6.1e-5 the store kept it and the read-back said zero, so a
+  slow cell nothing pushed asked its whole velocity again every step, twice as often a second at
+  120. 46e-7e-4's "likeliest reading" was backwards: before 38w-19a the viscosity's store flushed
+  too and hid it. Fix (`src/gpu/wgsl/halfStore.ts`): the store is handed its nearest half float
+  already, which any adapter's conversion keeps exactly, and every read-back rounds the same way.
+  Lab after: a slow push (1e-5 a step) moves 0.978 the share of a fast one (1e-2), main 3.72, and
+  20 steps after letting go both are at rest, main still moving 0.36 (slow) and 0.049 (fast) of the
+  held flow: a liquid never came to rest. `pushrate` line 1 with its hand unchanged: 30/60 0.995,
+  120/60 1.002 (main 0.956, 1.311), so the hand's size no longer needs the owner's call.
+  `npm run halfstore` 3/3, its control (main's store and read-back) fails line 3.
+- **46e-7e-5b · Found (46e-7e-5): the Mac's half of halfstore.** On Metal a store rounds toward
+  zero (pressure.ts's jacobi note), so there the old read-back could differ by a step of the half
+  float at any size, not only below 6.1e-5. With the store handed an exact half the two agree on
+  any adapter; `npm run halfstore` line 1 on the Air's Metal (and a before/after of a slow flow
+  coming to rest there) is owed.
+- **46e-7e-8 · Found (46e-7e-7): the glass's drift taken out is a fixed count of cells on every
+  grid.** DRIFT_MOST is eight cells a sixtieth on 128² and on 768² alike, while the carries' cap
+  grows with the grid (47p-7c-2w-d): the same slide is 2.8 cells a sixtieth on 64² and 17 on
+  384² (substeps' plate), so past 384² most of a slide rides in substeps it need not. The shift
+  is exact and costs a wall cell s cells' gather; read whether a most in plate widths (8 cells of
+  128² a sixtieth, so 24 on 384²) moves the governor's rung on a sliding look before changing it.
 
 - **46e-7e-2 · Found (46e-7e): the Air's own read of full Speed at thirty.** The lab says the
   carries stay under the cap at 128² and cap from 256² on a rocked Classic plate; the Air at 384² thirty with Speed 0.3 on

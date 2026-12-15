@@ -260,8 +260,21 @@ export const CARRY_SUB_BYTES = 128;
   by (driftCells): driftShift gathers that many cells into the one against
   the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8
   what is left rides as flow, in substeps.
+
+  Eight a sixtieth of a second, so a distance in a length of time, as the
+  carries' own cap is (`carrySubstepsAt`, PLAN 46e-7e-3): a step at thirty
+  is two sixtieths and the glass goes twice as far in it, so it takes out
+  sixteen (`driftMostOf`). Held at eight a step at every rate, a slide that
+  fit a sixtieth left its excess over eight in the carries at thirty: on
+  the lab's rocked, pressed Classic plate with the glass sliding 5.7 cells a
+  sixtieth on 128², thirty's fastest face asked 3.5 times sixty's a step,
+  not twice (PLAN 46e-7e-7), and the excess was all the slide's.
 */
 export const DRIFT_MOST = 8;
+/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries: DRIFT_MOST a sixtieth times the step's share (`carryShareOf`, [1, 2]). */
+export function driftMostOf(seconds: number | undefined): number {
+  return Math.round(DRIFT_MOST * carryShareOf(seconds));
+}
 /*
   And the least, in cells a step, worth taking out: below it the drift costs
   the carries nothing (a fifth of a cell is half their 0.4), and taking it

@@ -93,6 +93,7 @@ import { WATER_NU, GLYCERINE_LN_NU, THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL
 import { thinWarmKernels } from './thinWarm';
 import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
+import { halfStored } from './halfStore';
 import { CAP_FACE_FLUX } from './fluid/capFace';
 
 /**
@@ -1298,6 +1299,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(9) var<storage, read_write> flow: array<vec4f>;
 @group(0) @binding(10) var<storage, read> wetJump: array<f32>;
 ${THIN_FACE_WGSL}
+${halfStored('hgHalf')}
 fn pAt(x: i32, y: i32, n: i32) -> f32 {
   if (mob[x + y * n] < 0.0) { return 0.0; }
   return pr[hsPacked(x, y, n)];
@@ -1349,7 +1351,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let north = faceVel(q, 1, n);
   let u = 0.5 * vec2f(east + faceVel(q - vec2i(1, 0), 0, n), north + faceVel(q - vec2i(0, 1), 1, n));
   flow[q.x + q.y * n] = vec4f(east, north, pi, 0.0);
-  textureStore(dst, q, safeVel(vec4f(u, v.z, v.w)));
+  // Already a half float (halfStore.ts), so the store keeps it exactly and the faces' kernels read back the same number on any adapter.
+  textureStore(dst, q, safeVel(vec4f(hgHalf(u.x), hgHalf(u.y), v.z, v.w)));
   let h = hsGap(textureLoad(sq, q, 0).r, A.a.x);
   /*
     The pressure the rest of the step sees. bodyAdvect, phaseAdvect and
