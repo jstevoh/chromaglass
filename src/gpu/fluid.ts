@@ -54,6 +54,7 @@ import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
+import { FluidAlcohol } from './fluid/alcohol';
 import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
@@ -64,7 +65,7 @@ import { OPEN_RIM } from '../lib/turntable';
 export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, OIL_DYE_DIFFUSION, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
-export class WebGPUFluid extends FluidFilmDrain {
+export class WebGPUFluid extends FluidAlcohol {
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -274,6 +275,7 @@ export class WebGPUFluid extends FluidFilmDrain {
       // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
       ['mixFilm', [VEL], open.filmHold],
       ...FluidFilmDrain.filmDrainBuilds(open.filmHold),
+      ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
       ['depositChem', [dye], open.chemistry],
@@ -1195,17 +1197,11 @@ export class WebGPUFluid extends FluidFilmDrain {
       reading the same soap the dye was moved by. In metres and seconds, in
       as many substeps as the grid and the step need (soapPlan, PLAN 38c).
     */
-    const sp = soapPlan(soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown);
-    const soapRim = thin ? OPEN_RIM : 0;
-    stage('marangoni', (pass) => {
-      const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], sp[3], soapRim, sp[7], 0, 0]);
-      const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], sp[3], soapRim, 0, 0, 0]);
-      for (let s2 = 0; s2 < sp[0]; s2++) {
-        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, mix!.read], k); this.dye.swap(); }
-        this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, mix!.read], kMix);
-        mix!.swap();
-      }
-    }, !!mix && this.mixLive && soap > 0.001);
+    // With alcohol on the plate (PLAN 42n-1, fluid/alcohol.ts) it evaporates first, and the flow runs at full with both pulls in its drive.
+    const alc = this.alcoholDial(p, thin);
+    const sp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown);
+    stage('evaporate', (pass) => this.evaporateAlcohol(pass, breath, p.magnetSeconds), alc > 0);
+    stage('marangoni', (pass) => this.surfaceFlow(pass, sp, soap, alc, thin ? OPEN_RIM : 0), (!!mix && this.mixLive && soap > 0.001) || alc > 0);
 
     /*
       Where air is, dye is not (H6 · A).
@@ -1422,7 +1418,7 @@ export class WebGPUFluid extends FluidFilmDrain {
       so a plate asking for it gets an empty mix to read.
     */
     stage('mix', (pass) => {
-      if (this.mixLive) this.stepMixStage(pass, p, mix!, disp, thin, sealed, oil, sp, soapRim, this.mixNums);
+      if (this.mixLive) this.stepMixStage(pass, p, mix!, disp, thin, sealed, oil, sp, thin ? OPEN_RIM : 0, this.mixNums);
     }, !!mix && this.mixLive);
 
     /*

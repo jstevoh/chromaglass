@@ -390,6 +390,19 @@ export const LENS_SPECS: Record<LensTypeId, LensSpec> = {
   tilt_shift: CAMERA_LENS_SPECS.tilt_shift,
 };
 
+/**
+ * Physical optical specification for `'classic'` under Light = Physical
+ * (PLAN 52-9d, 52-9e): 50 mm f/4 on 36 mm full-frame, V_d 58 with Standard's
+ * dispersionScale 0.35, cos⁴θ relative illumination with no mechanical cat's-eye
+ * vignetting (`pupilVignette: 0`). Light Classic keeps `LENS_SPECS.classic` bit for bit.
+ */
+const CLASSIC_PHYSICAL_SPEC: LensSpec = {
+  ...LENS_SPECS.classic,
+  legacy: false,
+  cos4Power: 4,
+  dispersionScale: 0.35,
+};
+
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const fin = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
@@ -723,6 +736,8 @@ export interface CameraLensUniforms {
   scheimpflugSo: number;
   scheimpflugM: number;
   scheimpflugStop: number;
+  /** Iris blade count (0 = round, >= 3 = N-sided polygon bokeh). */
+  bladeCount: number;
   /** Effective optical magnification `m` (informational for checks and readouts). */
   magnification: number;
   /** Effective f-number used (informational for checks and readouts). */
@@ -738,6 +753,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const aperture = clamp01(view.aperture);
   const bloom = clamp01(view.bloom);
   const lightModel = view.light ?? 0;
+  const bladeCount = Math.max(0, Math.round(fin(spec.bladeCount, 0)));
   const physical = physicalLight({ lightModel });
   const maxRes = Math.max(1, width, height);
   const zoom = Math.max(1, fin(view.zoom, 1));
@@ -756,11 +772,12 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
 
   if (spec.legacy) {
     /*
-      Under Light = Physical, Classic keeps `lensMode: 0` so its bloom (52-2c),
-      lateral colour (52-9d), fall-off (52-9e) and grain (52-10) stay on their
-      own paths until each item ships, while depth of field reads the thin-lens
-      `cocScale` and millimetre `focus` of `classic` (PLAN 52-9a). Light Classic
-      keeps the legacy 0..1 focus and 0 `cocScale` bit for bit.
+      Under Light = Physical, Classic keeps `lensMode: 0` so its bloom (52-2c)
+      and grain (52-10) stay on their own paths until each item ships, while
+      thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ fall-off
+      (52-9e) read `CLASSIC_PHYSICAL_SPEC` (`50 mm f/4` on `36 mm`, `V = 58`,
+      `dispersionScale = 0.35`, `cos4Power = 4`, `pupilVignette = 0`). Light
+      Classic keeps the legacy uniforms bit for bit.
     */
     return {
       resolution: [width, height],
@@ -778,15 +795,19 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       lightModel,
       lensMode: 0,
       mapping: 0,
-      focalLengthMm: spec.focalLengthMm,
-      sensorWidthMm: spec.sensorWidthMm,
+      focalLengthMm: CLASSIC_PHYSICAL_SPEC.focalLengthMm,
+      sensorWidthMm: CLASSIC_PHYSICAL_SPEC.sensorWidthMm,
       cocScale,
       k1: 0,
       k2: 0,
-      abbeV: spec.abbeV,
-      caScale: 0,
+      abbeV: physical
+        ? Math.min(1e6, effectiveAbbeV(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV))
+        : spec.abbeV,
+      caScale: physical
+        ? abbeLateralShift(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV, CLASSIC_PHYSICAL_SPEC.dispersionScale)
+        : 0,
       pupilVignette: 0,
-      cos4Power: 0,
+      cos4Power: physical ? CLASSIC_PHYSICAL_SPEC.cos4Power : 0,
       sensorEdgeTan: 1,
       anamorphicSqueeze: 1,
       petzvalScale: 0,
@@ -796,6 +817,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       scheimpflugSo: spec.focalLengthMm,
       scheimpflugM: 1,
       scheimpflugStop: 0,
+      bladeCount,
       magnification: physical ? effectiveMagnification(spec, zoom) : 1,
       fNumber: physical ? fNumber : spec.fNumber,
     };
@@ -851,6 +873,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
     scheimpflugSo: f * (1 + 1 / Math.max(1e-4, magnification)),
     scheimpflugM: magnification,
     scheimpflugStop: dofActive ? fNumber : 0,
+    bladeCount,
     magnification,
     fNumber,
   };

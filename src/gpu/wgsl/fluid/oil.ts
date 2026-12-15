@@ -449,8 +449,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     while u·H·dt is under a quarter of a cell², so the dye takes its own
     passes per soap substep (soapPlan's [6], SOAP_EXCHANGE_METRES).
 
+    What drives it is bound in .g of `mix`: the mix itself, or with alcohol
+    on the plate the tension both pull it down by (tensionDrive in
+    alcohol.ts, PLAN 42n-1), which is the same number where there is no
+    alcohol. The soap's own spread then carries the soap's monolayer (its
+    own .g, upwind, at most 1), never the drive.
+
     A.a.x = k (face speed per unit of θ across it, in cells a substep);
     A.a.y = 1 when what is moved is the mix itself (the soap's own spread);
+    2 when it is the ouzo's solvent field, whose ethanol is carried as the
+    dye is, a column through the layer's depth, its exchange read from the
+    ethanol (.g) where the dye's is read from its density (.a);
     A.a.z = the face speed's cap, cells a substep; A.a.w = the self-spread's
     cap, cells² a substep (both from metres and seconds, soapPlan);
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
@@ -475,12 +484,15 @@ fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   // stable only below a quarter of the difference a face (a checkerboard
   // grows past it). At full k it ran near two: the soap flipped between
   // neighbouring cells every step and carried the dye into a lattice of dots.
-  if (A.a.y > 0.5) {
-    let up = select(gm(b, n), gm(a, n), c >= 0.0);
+  if (A.a.y > 0.5 && A.a.y < 1.5) {
+    let up = min(select(textureLoad(src, b, 0).g, textureLoad(src, a, 0).g, c >= 0.0), 1.0);
     f.g = clamp(c * up, -A.a.w * abs(dg), A.a.w * abs(dg));
   } else {
-    let ra = max(textureLoad(src, a, 0).a, 0.0);
-    let rb = max(textureLoad(src, b, 0).a, 0.0);
+    // The dye's column is its density (.a); the alcohol's, its ethanol (.g, mode 2).
+    let sa = textureLoad(src, a, 0);
+    let sb = textureLoad(src, b, 0);
+    let ra = max(select(sa.a, sa.g, A.a.y > 1.5), 0.0);
+    let rb = max(select(sb.a, sb.g, A.a.y > 1.5), 0.0);
     let giver = select(rb, ra, c >= 0.0);
     let taker = select(ra, rb, c >= 0.0);
     f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);
@@ -498,9 +510,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    The mix's own packing relaxation (`A.b.z > 0.5`) and evolution (`A.b.z <= 0.5`).
-    Packing relaxation keeps oil within 0..1 across neighbours (same pressure as
-    phaseRelax). Evolution runs Cahn–Hilliard, soap diffusion/decay, and acidity.
+    The mix's own packing relaxation (`A.b.z > 0.5`, face share `A.b.w` or 0.24
+    when left at 0) and evolution (`A.b.z <= 0.5`). Packing relaxation keeps
+    oil within 0..1 across neighbours (same pressure as phaseRelax). Evolution
+    runs Cahn–Hilliard, soap diffusion/decay, and acidity.
   */
   mixUpdate: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -512,10 +525,10 @@ fn bad(p: vec2i, n: i32) -> vec2f {
   let c = textureLoad(src, p, 0).r;
   return vec2f(max(c - 1.0, 0.0) + min(c, 0.0), 1.0);
 }
-fn pair(a: f32, b: vec2f) -> f32 { return select(0.0, 0.24 * (a - b.x), b.y > 0.5); }
+fn pair(a: f32, b: vec2f, k: f32) -> f32 { return select(0.0, k * (a - b.x), b.y > 0.5); }
 // Not across the open rim (RIM_SIDE): the share is the oil's own packing, not a flow.
-fn pairN(a: f32, p: vec2i, e: vec2i, n: i32) -> f32 {
-  return select(pair(a, bad(p + e, n)), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
+fn pairN(a: f32, p: vec2i, e: vec2i, n: i32, k: f32) -> f32 {
+  return select(pair(a, bad(p + e, n), k), 0.0, rimSide(p, f32(n)) != rimSide(p + e, f32(n)));
 }
 // A neighbour across the open rim reads as this cell: no flux through that face (RIM_SIDE).
 fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
@@ -528,9 +541,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = mm4(p, n);
   if (A.b.z > 0.5) {
     let ni = i32(n);
+    let k = select(0.24, A.b.w, A.b.w > 0.0);
     let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
-    let out = pairN(e, p, vec2i(1, 0), ni) + pairN(e, p, vec2i(-1, 0), ni)
-            + pairN(e, p, vec2i(0, 1), ni) + pairN(e, p, vec2i(0, -1), ni);
+    let out = pairN(e, p, vec2i(1, 0), ni, k) + pairN(e, p, vec2i(-1, 0), ni, k)
+            + pairN(e, p, vec2i(0, 1), ni, k) + pairN(e, p, vec2i(0, -1), ni, k);
     let outVal = vec4f(m.r - out, m.gba);
     textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
     return;

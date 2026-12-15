@@ -290,13 +290,6 @@ again ten times a second for three meters and a percentage.
   the open plate) is stepped by no count. (4) `renders`' work counter does not count a
   mount, so a leaf that remounted on every reading would cost work and count as none.
 
-- **46t-1 · The room readout renders ten times a second for two changes** (S; found
-  2026-12-14 by 46t's line): `RoomReadout` (`src/components/settings/SoundSection.tsx`)
-  selects the calibration object from the ear's view, a new object on every reading, so it
-  renders on all ten readings a second while the band moves its text and bar 1.0 to 3.0 times. One
-  leaf, only while Settings is open on Sound, so cheap; select the rounded floor, peak,
-  state and progress instead, and `renders`' work line there can ask about two a second.
-
 - **46u · The lean display is one byte off the whole one for two looks on the owner's Mac**
   (S; found 2026-11-21 by the 48c PR): `npm run leandisplay` on an M-series Mac reads
   `comet (plate)` and `saffron-lace (plate)` 1 of 102400 bytes from the whole display, on

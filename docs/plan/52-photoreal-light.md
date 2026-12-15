@@ -588,7 +588,13 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     setting) and the liquid's speed in plate pixels a second handed to the camera (the
     solver's velocity or, for the turntable alone, Auto Spin's ω); until those are named
     the lab cannot lay a known motion and read its arc, so it is not briefed.
-  - **52-9c. Iris-shaped bokeh in HDR** (47d): a highlight past the lamp out of focus is the
+  - **52-9c. Iris-shaped bokeh in HDR** (47d) — **shipped (#1608):** physical camera defocus
+    in `src/gpu/wgsl/camera.ts` now reads each lens type's `bladeCount` (`src/lib/lens.ts`,
+    `src/gpu/wgsl/cameraFields.ts`, `src/gpu/camera.ts`; `0` stays round `DISC48`) and gathers
+    over `N` sectors × `M²` sub-triangle centroids (`M = clamp(ceil(coc * 0.35), 3, 11)`) in
+    screen orientation after the radial cat's-eye check, averaged in linear light (`lightIn`).
+    `npm run irisbokeh` passes `4/4` without `--owed=iris` (`0.230` vs `0.235`, fill `0.924`);
+    `--owed=iris` removed from `scripts/checks.json`. Original note: a highlight past the lamp out of focus is the
     aperture's polygon at its full light, not a clipped disc. Every lens type carries its
     blade count (`bladeCount` in lib/lens.ts: 6 on the Standard and the Classic camera, 9 on
     the macro, 8 on the tilt-shift, 0 on the round ones) and nothing reads it: the physical
@@ -607,9 +613,12 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     spins with the pixel and reads round (0.008); laid after it, 48 taps pushed onto a
     hexagon read 0.130 and four turned copies of them (192 taps) 0.178, just short: the
     kernel has to fill the polygon, not scatter in it.
-  - **52-9d. Colour fringe from the glass on the Classic camera**: lateral and axial colour
+  - **52-9d. Colour fringe from the glass on the Classic camera — lateral half shipped (#1610)**: lateral and axial colour
     from its Abbe number under Physical, as the physical types draw it (`caScale`, `abbeV`),
-    in place of `rad · 0.0035 · chromatic`. *Check for the lateral half (2026-12-14, PLAN
+    in place of `rad · 0.0035 · chromatic`. Lateral half built in `src/lib/lens.ts`
+    (`CLASSIC_PHYSICAL_SPEC`, `abbeLateralShift` with `V = 58`, `dispersionScale = 0.35`)
+    and `src/gpu/wgsl/camera.ts` (`physicalCa`); `npm run classiclens` passes `4/4` without
+    `--owed=fringe` (`0.0121` at `0.2` and `0.4`, `0.0060` at `0.5`). *Check for the lateral half (2026-12-14, PLAN
     50r-3): `npm run classiclens`, red on main, in `checks.json` as `--owed=fringe`; the build
     takes the id out.* Pass mark, dots at 0.2 and 0.4 of the frame read in light: the blue's
     radial lead over the red as a share of the height, Δr/r = 0.35 / V_eff (V 58, the
@@ -622,8 +631,17 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     it either, and a singlet's f/V focus shift would put red and blue 19 mm apart at the dish's
     framing, so which glass (an achromat's secondary spectrum or a singlet's) is a choice to
     make with the check.
-  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical** (found writing
-    52-9d's check, 2026-12-14): the Classic camera draws a fixed 0.6 vignette by
+  - **52-9e. The Classic camera's light falls off by cos⁴θ under Physical — shipped (#1610)** (found writing
+    52-9d's check, 2026-12-14): under Light Physical only, `CLASSIC_PHYSICAL_SPEC` sets
+    `cos4Power: 4` with `pupilVignette: 0` (`src/lib/lens.ts`) and `physicalVig`
+    (`src/gpu/wgsl/camera.ts`) replaces Classic's fixed `0.6` `smoothstep` vignette with
+    `cos⁴θ`, while Light Classic keeps the old vignette bit for bit (`npm run classiclens`
+    `0.3 0.908, edge 0.789, corner 0.640` vs law `0.913, 0.792, 0.643`; `--owed=falloff`
+    removed from `scripts/checks.json`). `npm run hdr` line 10 compared the two lights'
+    pictures under a bloom with the lens's fall-off in, which no longer is one curve on both
+    (`same` 0.41 → 1.71 levels, red); the lab's `chain: { falloff: false }` now takes it out of
+    both for the bloom's sums (0.39, bloom 2.12 times Classic's) and the highlight-past-the-lamp
+    half reads a picture with it in (143 of 167, as before). Found: the Classic camera draws a fixed 0.6 vignette by
     `smoothstep(0.45, 1.15, length(rad) · 1.3)` whatever the light, flat out to 0.35 of the
     frame and then too steep; a lens's natural fall-off is cos⁴θ (the physical types draw it,
     `cos4Power`). *Check: `npm run classiclens`, red on main, `--owed=falloff`.* Pass mark, a

@@ -42,7 +42,7 @@ import { discHeat, type Disc } from '../../lib/areaDisc';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { REST_X, REST_Y } from '../../lib/handTilt';
 import { LAVA_DYE } from '../../lib/oilLay';
-import { gelRingPoint, layGelPool } from '../../lib/gelPool';
+import { GEL_POOL_PEAK, GEL_POOL_R, GEL_SOAK_EVERY_S, GEL_SOAK_S, GEL_SOAK_TAU_S, gelFeeds, gelPlace, gelSoaks, layGelPool } from '../../lib/gelPool';
 import { pickArea, pointInArea, type PlateArea } from '../../lib/plateAreas';
 import {
   RestingHand, restDish, BLOT_FROM, BLOT_KEEP, BLOT_R, FEED_DROP_SHARE, HEAT_AMOUNT, HEAT_FLOOR, HEAT_R,
@@ -76,6 +76,8 @@ export function makeStepRest(refs: StepRefs) {
   /** The heat gun's place, kept while it is held. */
   const gun: At = { x: 0, y: 0 };
   let waxAt = -1e9;
+  /** A reaction's pool soaking in: its place, its colour, its seconds left and since its last share. */
+  const soak = { x: 0, y: 0, c: { r: 1, g: 1, b: 1 }, left: 0, since: 0 };
   const dishNow = restDish({ bzReaction: 0, plateUpright: 0 }, false);
 
   /** The lowest point of a standing plate near its floor, jittered along it, in grid cells (the solver's `downhill`, turned by the dish). */
@@ -173,15 +175,27 @@ export function makeStepRest(refs: StepRefs) {
     if (n.begun) autoEventsRef.current.rested++;
     if (n.begun === 'feed') {
       if (reaction) {
-        // A reaction's gel is fed one pool of its own stock, soaked in (no blot: a gel's indicator is in the gel, not on it).
-        gelRingPoint(DICE.rest.angle(), GRID_SIZE, at);
-        layGelPool(af, at.x, at.y, harmonyColor(harmonyOf(0), DICE.rest));
+        // A reaction's gel is fed one pool of its own stock where the ring is thinnest, soaked in below (no blot: a gel's indicator is in the gel, not on it), and only while it holds less than it was laid with (lib/gelPool.ts GEL_ROOM).
+        if (gelFeeds(fill)) {
+          gelPlace(af.readDensity, GRID_SIZE, DICE.rest.float(), at);
+          soak.x = at.x; soak.y = at.y; soak.c = harmonyColor(harmonyOf(0), DICE.rest);
+          soak.left = GEL_SOAK_S; soak.since = GEL_SOAK_EVERY_S;
+        }
       } else {
         feed.area = feedPlace(areasOf(0), at);
         feed.x = at.x; feed.y = at.y;
         if (!feed.area) feed.rgb = harmonyColor(harmonyOf(0), DICE.rest);
         // Into a full dish the tissue first, so the fresh colour has room and is seen as itself.
         if (fill >= BLOT_FROM) af.thinPatch(feed.x, feed.y, BLOT_R * GRID_SIZE, BLOT_KEEP);
+      }
+    }
+    // The pool soaking in: each quarter second a share 1 - e^(-dt/tau) of what each cell lacks of the stock (lib/gelPool.ts).
+    if (!reaction || !gelSoaks(fill)) soak.left = 0;
+    if (soak.left > 0) {
+      soak.left -= simStepS; soak.since += simStepS;
+      if (soak.since >= GEL_SOAK_EVERY_S) {
+        layGelPool(af, soak.x, soak.y, soak.c, GEL_POOL_R, GEL_POOL_PEAK, af.readDensity, 1 - Math.exp(-soak.since / GEL_SOAK_TAU_S));
+        soak.since = 0;
       }
     }
     if (n.drop && !wax && !reaction) {
