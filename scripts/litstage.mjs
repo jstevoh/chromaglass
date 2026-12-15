@@ -84,7 +84,9 @@
  *       means the grade and not the lab
  *   c4  every look has dye to measure (bodies over a fifth of the frame and
  *       20 apart from the field in the dark room), so no look passes on an
- *       empty plate
+ *       empty plate. Foam Light (FOAM, below) is measured on its own laid
+ *       foam instead, the dye being what its dark field cannot show, and
+ *       only while the pools give it too little to measure (36a-3)
  *   c5  the floor costs what 36a says: with nothing done, over half the looks
  *       fall under the 10% bar, the near-black ones (BLACK) among them, so b4
  *       is not a line the plate passes by itself
@@ -190,6 +192,33 @@ const HOLD = { 0.05: 0.75, 0.1: 2 / 3 }, SEEN_HOLD = 0.95, HUE_MAX = 10, MIN_BOD
 const JND = 2.3, FIELD_MAX = 1, MOVED_MAX = 0.01;
 /** The looks that lean on near-black, which the floor must be seen to cost (with nothing done, 47-51% at 10%). */
 const BLACK = ['velvet-underground', 'cell-bloom', 'lace-run'];
+/*
+  The looks measured on their own foam rather than on the pools (PLAN 36a-3,
+  the owner's choice, 2026-12-15). Foam Light draws its picture from the
+  foam's own surface under dark field (Foam Optics, 47b-12): the light the
+  ring sends in at a slant, bent into the lens by the liquid walls between
+  clear cells, on the black where nothing bends it. Dye only absorbs, and a
+  dark field shows only what bends light, so the nine pools never reach a
+  pixel: its pools frame and its empty frame are the same bytes, and the
+  check had nothing to measure ("no body pixels"). Its bodies are its walls,
+  so it is measured on them: the foam laid as the app lays it (oilLay.ts,
+  seedPreset's 'foam-cells' case, which Foam Light shares), against the same
+  plate with no foam. The bars are the same bars.
+
+  What its bodies turn out to be: the whole foam, not the walls alone. With
+  no foam the plate is black (a flat layer bends nothing; the specks are the
+  look's satellites, its tiny bubbles). With the foam, the walls are lit and
+  so is every cell, the azure ground seen through its clear dome, so the foam
+  covers the frame and is 40 apart from the black in the dark room. That is
+  what a lit room's floor washes out, which is 36a's question.
+
+  On the app's own grid, 384² (as `npm run foamlight` lays it): the cells are
+  FOAM_CELL grid cells across whatever the plate's size, so on the pools'
+  128² Foam Light's macro lens showed three of them, and on 384² a frame of
+  foam. The empty plate it is measured against is drawn on the same grid.
+*/
+const FOAM = ['foam-light'];
+const NF = 384;
 
 // ---- colour: bytes as a projector shows them, light added, seen by an eye adapted to the room's white
 const LIN = Float64Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -276,8 +305,8 @@ async function renders(lab, plan) {
     return out;
   }, [S, T, key, amounts]);
   const out = {};
-  const pass = async (key, amounts) => {
-    for (const id of ids) (await shoot(id, amounts)).forEach((b, k) => { (out[id] ??= {})[`${key}:${amounts[k]}`] = new Uint8Array(Buffer.from(b, 'base64')); });
+  const pass = async (key, amounts, list = ids) => {
+    for (const id of list) (await shoot(id, amounts)).forEach((b, k) => { (out[id] ??= {})[`${key}:${amounts[k]}`] = new Uint8Array(Buffer.from(b, 'base64')); });
   };
   if (plan.empty.length) { await page.evaluate(async ([N]) => { await lab.create(N); lab.flush(); await lab.step(2); }, [N]); await pass('empty', plan.empty); }
   await page.evaluate(async ([pools, N]) => {
@@ -287,6 +316,32 @@ async function renders(lab, plan) {
   }, [POOLS, N]);
   await pass('dyed', plan.dyed);
   if (plan.again) await pass('again', [plan.dyed[0]]);
+  /*
+    The looks that draw their own foam (FOAM, above): the plate empty and the
+    foam laid on it as the app lays it, on the foam's own grid, then each of
+    their frames taken from the foam in place of the pools. The pools' frames
+    are kept beside them (`pools-dyed:`, `pools-empty:`), for c4 to ask that the exception is
+    earned: that the pools give the look nothing to measure.
+  */
+  const own = ids.filter((id) => FOAM.includes(id));
+  if (own.length) {
+    for (const id of own) for (const k of Object.keys(out[id])) out[id][`pools-${k}`] = out[id][k];
+    if (plan.empty.length) {
+      await page.evaluate(async ([NF]) => { await lab.create(NF); lab.flush(); await lab.step(2); }, [NF]);
+      await pass('empty', plan.empty, own);
+    }
+    // Each look on the foam its own palette lays (the seeds' colours are drawn from its dyes).
+    for (const id of own) {
+      await page.evaluate(async ([NF, look]) => {
+        await lab.create(NF);
+        const seeds = lab.foamSeeds(7, lab.look(look).dyes.length, NF);
+        lab.solver().layOil((x, y, m) => lab.foamCell(x, y, m, seeds).oil);
+        lab.flush(); await lab.step(2);
+      }, [NF, id]);
+      await pass('dyed', plan.dyed, [id]);
+      if (plan.again) await pass('again', [plan.dyed[0]], [id]);
+    }
+  }
   const { drew, carries } = await page.evaluate(() => ({ drew: lab.adapter(), carries: lab.lookIds().filter((id) => 'litStage' in lab.look(id).settings) }));
   return { drew, ids, out, carries };
 }
@@ -339,6 +394,13 @@ for (const id of got.ids) {
   const again = r['again:0'];
   const same = again?.length === dyed0.length && again.every((v, k) => v === dyed0[k]);
   const row = { id, body: body.reduce((s, v) => s + v, 0) / P, dark, same };
+  // A look measured on its own foam: what the pools gave it (c4 asks that this is too little to measure).
+  if (r['pools-dyed:0']) {
+    const pa = labPx(r['pools-dyed:0'], 0), pb = labPx(r['pools-empty:0'], 0);
+    let n = 0, t = 0;
+    for (let i = 0; i < P; i++) { const d = dE(pa, pb, i); if (d > BODY_DE) { n++; t += d; } }
+    row.pools = { body: n / P, contrast: n ? t / n : 0 };
+  }
   for (const f of FLOORS) {
     row[`none${f}`] = measure(dyed0, empty0, f, body, dark.seen);
     row[`hueNone${f}`] = hueShift(A, labPx(dyed0, f), body);
@@ -365,7 +427,7 @@ for (const id of got.ids) {
   }
   rows.push(row);
   const pc = (v) => (100 * v).toFixed(0).padStart(3);
-  console.log(`  ${id.padEnd(20)} body ${pc(row.body)}%  dark ${dark.contrast.toFixed(1).padStart(5)}  ` +
+  console.log(`  ${id.padEnd(20)}${row.pools ? ' (its foam)' : ''} body ${pc(row.body)}%  dark ${dark.contrast.toFixed(1).padStart(5)}  ` +
     FLOORS.map((f) => `${f * 100}%: ${pc(row[`none${f}`].contrast / dark.contrast)}%${row[`lit${f}`] ? ` lit ${pc(row[`lit${f}`].contrast / dark.contrast)}% kept ${pc(row[`none${f}`].kept)}/${pc(row[`lit${f}`].kept)}% ΔH ${row[`hueNone${f}`].dH.toFixed(1)}/${row[`hue${f}`].dH.toFixed(1)} C ${row[`hueNone${f}`].chroma.toFixed(0)}/${row[`hue${f}`].chroma.toFixed(0)} field ${row[`field${f}`].toFixed(1)}` : ''}`).join('  ') + (ctl ? `  zero ${row.zero}` : ''));
 }
 
@@ -392,11 +454,26 @@ check('c2. the lab drew on the CPU rasteriser', cpu(got.drew) && (!ctl || cpu(ct
   check(`c3. every look drawn twice is the same picture, byte for byte (${rows.length} looks)`,
     rows.length > 0 && !differ.length, differ.length ? `differ: ${differ.map((r) => r.id).join(', ')}` : '');
 }
+/*
+  c4 holds the looks measured on their foam (FOAM) to the same bodies and
+  more: the exception has to be earned. Each one's pools must give it too
+  little to measure by this same line (under a fifth of the frame or under
+  20 apart), so a look that comes to draw the dye goes back on the pools with
+  the others, and FOAM cannot become a way round a look's thin dye. And every
+  look in FOAM is drawn (the run is not `LITSTAGE_ONLY` without it), so the
+  list cannot name a look that is gone.
+*/
 {
   const thin = rows.filter((r) => !(r.body > MIN_BODY && r.dark.contrast > MIN_DARK));
-  check(`c4. every look has dye to measure: bodies over ${pc(MIN_BODY)} of the frame, ${MIN_DARK} apart from the field in the dark room (${rows.length} looks)`,
-    rows.length >= (only ? 1 : 30) && !thin.length,
-    thin.length ? `too little: ${thin.map((r) => `${r.id} ${pc(r.body)} ${r.dark.contrast.toFixed(0)}`).join(', ')}` : `least ${worst(rows, (r) => r.dark.contrast).id} ${worst(rows, (r) => r.dark.contrast).dark.contrast.toFixed(0)}`);
+  const unearned = rows.filter((r) => r.pools && r.pools.body > MIN_BODY && r.pools.contrast > MIN_DARK);
+  const gone = only ? [] : FOAM.filter((id) => !rows.some((r) => r.id === id && r.pools));
+  const foam = rows.filter((r) => r.pools);
+  check(`c4. every look has dye to measure: bodies over ${pc(MIN_BODY)} of the frame, ${MIN_DARK} apart from the field in the dark room (${rows.length} looks; ${foam.map((r) => r.id).join(', ') || 'none'} on its own foam, which the pools give too little)`,
+    rows.length >= (only ? 1 : 30) && !thin.length && !unearned.length && !gone.length,
+    [thin.length ? `too little: ${thin.map((r) => `${r.id} ${pc(r.body)} ${r.dark.contrast.toFixed(0)}`).join(', ')}` : `least ${worst(rows, (r) => r.dark.contrast).id} ${worst(rows, (r) => r.dark.contrast).dark.contrast.toFixed(0)}`,
+      ...foam.map((r) => `${r.id} on the pools ${pc(r.pools.body)} ${r.pools.contrast.toFixed(0)}`),
+      unearned.length ? `the pools are enough for: ${unearned.map((r) => r.id).join(', ')} (measure it on them)` : '',
+      gone.length ? `no such look drawn: ${gone.join(', ')}` : ''].filter(Boolean).join('; '));
 }
 {
   const under = rows.filter((r) => ratio(r, 'none0.1') < HOLD[0.1]);
