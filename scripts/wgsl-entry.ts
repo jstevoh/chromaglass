@@ -24,6 +24,7 @@ import { CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL } from '../src/gpu/wgsl/caustic';
 import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
+import { stripDeadWgsl } from '../src/gpu/wgslStrip';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -36,29 +37,67 @@ let leanCount = 0;
   `npm run wgsl -- --time` (PLAN 50e-3): what the strip saves a compile, not a
   check. Classic's lean display with only its tests written false, against
   the same stripped, and the whole one: the module (the browser's parse and
-  type check) and then a render pipeline from it, four rounds interleaved,
-  each text made unique by a trailing comment so no cache answers.
+  type check) and then a render pipeline from it, four rounds interleaved.
   Measured 2026-12-14 on the cloud's software WebGPU: module 91-146 ms
   unstripped against 51-67 stripped, pipeline 2.65-3.03 s against
   2.35-2.55 s (the whole display 7.3-8.1 s).
+
+  Each round's text is made unique twice (PLAN 50e-4). A trailing comment
+  beats the browser's own cache, which is keyed on the WGSL; but on a Mac the
+  WGSL becomes Metal source, comments gone and names renamed, and Apple's
+  compiler keeps its own cache of what it has built, across processes and
+  across runs. A comment alone would let rounds 1-3 (and every round of a
+  second run) be answered from that cache, and the Mac would look fast for
+  the wrong reason. Measured on the Air 2026-12-15: main's comment-only
+  timing built every round after the first in 14-27 ms; salted, every round
+  is a real build (whole 2.09-2.31 s, Classic lean stripped 1.00-1.08 s).
+  So the fragment's last line also takes `max` with a
+  number no other round uses: it survives into the Metal source as a
+  literal and changes nothing drawn (no alpha is a million below zero). It
+  goes on the colour, the one output with a target here, as an output with
+  no target is dropped before Metal sees it, and the salt with it.
+
+  The strip itself is timed too, cold, from the whole text each round, as
+  the opening pays it once a mask (`leanDisplayWgsl` caches after): the
+  50e-3 note said 10-27 ms of the main thread on the cloud, and this says
+  what a Mac pays.
 */
-async function timeStrip(device: GPUDevice): Promise<string[]> {
+function unique(code: string, r: number, k: string): string {
+  const salt = 1 + Math.floor(Math.random() * 1e6);
+  const fs = code.indexOf('@fragment fn fs(');
+  const at = code.indexOf('\n  return result;\n}', fs);
+  if (fs < 0 || at < 0) throw new Error('display fs: no `return result;` to make the round unique');
+  return `${code.slice(0, at)}\n  result.color.a = max(result.color.a, -${salt}.0);${code.slice(at)}\n// ${r} ${k} ${salt}\n`;
+}
+
+async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string[]> {
   const out: string[] = [];
+  const info = adapter.info;
+  out.push(`lean displays: adapter ${info?.vendor || '?'} ${info?.architecture || '?'} ${info?.description || ''}`.trim());
   const whole = plateWgsl(DISPLAY_MAIN);
   const classic = PRESETS.find((p) => p.id === 'classic');
   const mask = displayMayMask({ ...DEFAULT_SETTINGS, ...classic?.settings });
+  for (let r = 0; r < 4; r++) {
+    let t = performance.now();
+    const unstripped = leanDisplayWgslCounted(whole, mask).code;
+    const written = performance.now() - t;
+    t = performance.now();
+    stripDeadWgsl(unstripped);
+    out.push(`lean displays: time ${r} strip, falses ${written.toFixed(1)} ms, strip ${(performance.now() - t).toFixed(1)} ms`);
+  }
   const texts: Record<string, string> = { whole, unstripped: leanDisplayWgslCounted(whole, mask).code, stripped: leanDisplayWgsl(whole, mask) };
   for (let r = 0; r < 4; r++) {
     for (const [k, code] of Object.entries(texts)) {
-      const unique = `${code}\n// ${r} ${k} ${Math.random()}\n`;
+      const text = unique(code, r, k);
       let t = performance.now();
-      const module = device.createShaderModule({ code: unique });
+      const module = device.createShaderModule({ code: text });
       await module.getCompilationInfo();
       const parse = performance.now() - t;
       t = performance.now();
       await device.createRenderPipelineAsync({
         layout: 'auto', primitive: { topology: 'triangle-list' },
-        vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+        vertex: { module, entryPoint: 'vs' },
+        fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
       });
       out.push(`lean displays: time ${r} ${k} ${(code.length / 1000).toFixed(1)} KB, module ${parse.toFixed(0)} ms, pipeline ${(performance.now() - t).toFixed(0)} ms`);
     }
@@ -70,7 +109,7 @@ async function timeStrip(device: GPUDevice): Promise<string[]> {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
-  if (time) return timeStrip(device);
+  if (time) return timeStrip(adapter, device);
   const out: string[] = [];
   const check = async (label: string, code: string) => {
     const m = device.createShaderModule({ code, label });
