@@ -37,6 +37,7 @@
  *      refreshes themselves are the Mac's to read (PLAN 47p-7c-2w-e-5a,
  *      the Record-button row at two pixels).
  */
+import { readFileSync } from 'node:fs';
 import { replayAt } from './rungs-120.mjs';
 import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
 import { TakeFrames, holdTakeFrames, tapTakeFrame, takeFramesWanted, takeAskers } from '../src/lib/takeFrame';
@@ -100,12 +101,28 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     return n;
   };
   const plateOwn = askedBy(false, true), copied = askedBy(true, true), webkit = askedBy(true, false);
-  check('19ak-62a: a take asks its track at each kept image whether or not it paints a copy: the plate\'s own canvas (a landscape paid take) 60 frames asked in a second at sixty and none off the frame task; a copy (the free site, a 9:16 clip) 60 painted and asked, and its three off-frame asks paint and ask; where the track cannot be asked (WebKit) the copy is painted and nothing asked',
+  /*
+    And that useRecorder asks with them as they are meant (its hook is not in
+    this bundle, so its wiring is read from its source, comments stripped):
+    the in-frame asker to TakeFrames, the off-frame one for the first ask and
+    the [300, 900] timers, and no requestFrame of its own. Checked against the
+    three wrong wirings (TakeFrames given the off-frame asker, the timers given
+    the in-frame one, the old single asker put back): each fails here.
+  */
+  const rec = readFileSync('src/hooks/useRecorder.ts', 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const wired = rec.match(/const \{ inFrame: (\w+), offFrame: (\w+) \} = takeAskers\(paintAgain, track, asked\)/);
+  const offCalls = wired ? (rec.match(new RegExp(`\\b${wired[2]}\\(\\)`, 'g')) ?? []).length : 0;
+  const recWired = !!wired && new RegExp(`new TakeFrames\\(fps, ${wired[1]}\\)`).test(rec)
+    && offCalls === 2 && !/requestFrame\??\.?\(/.test(rec);
+  check('19ak-62a: a take asks its track at each kept image whether or not it paints a copy: the plate\'s own canvas (a landscape paid take) 60 frames asked in a second at sixty and none off the frame task; a copy (the free site, a 9:16 clip) 60 painted and asked, and its three off-frame asks paint and ask; askers that cannot ask the track (WebKit\'s) paint the copy and ask nothing; and useRecorder hands TakeFrames the in-frame asker, its first ask and two timers the off-frame one, and asks no frame of its own',
     plateOwn.frames === 60 && plateOwn.offFrames === 0 && plateOwn.paints === 0
       && copied.frames === 60 && copied.paints === 60 && copied.offFrames === 3 && copied.offPaints === 3
-      && webkit.frames === 0 && webkit.offFrames === 0 && webkit.paints === 60 && webkit.offPaints === 3,
+      && webkit.frames === 0 && webkit.offFrames === 0 && webkit.paints === 60 && webkit.offPaints === 3
+      && recWired,
     [['plate\'s own', plateOwn], ['copy', copied], ['not asked', webkit]]
-      .map(([k, r]) => `${k}: ${r.frames} asked, ${r.paints} painted in the frame task; off it ${r.offFrames} asked, ${r.offPaints} painted`).join('; '));
+      .map(([k, r]) => `${k}: ${r.frames} asked, ${r.paints} painted in the frame task; off it ${r.offFrames} asked, ${r.offPaints} painted`).join('; ')
+      + `; useRecorder ${wired ? `takeAskers as ${wired[1]}/${wired[2]}, ${offCalls} off-frame asks` : 'not using takeAskers'}`);
 
   // ── 2. Galaxy records a minute at two pixels ──
   const { rungs: retina } = ladderAt('local', 'strong', 2);
