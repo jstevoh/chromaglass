@@ -56,19 +56,15 @@ button, making it look good. Every item here is held to those.
     has to handle moiré before it ships, and the bars stay as the check wrote them, with no
     looser bar for the moiré looks. `src/gpu/wgsl/plate.ts` is over 100 KB on main and
     must not grow (`npm run sizes`): the new code stays in its own modules.
-  - **36a-3. Open, the owner's call: `npm run litstage` cannot read Foam Light** (found
-    2026-12-05, thread "Fix main's red phone and browser checks"). Main's `browser` part is
-    red on it: "litstage: no body pixels to measure". The check lays nine dye pools and
-    measures each look's bodies against the same look with no dye. Foam Light draws its
-    picture from the foam's own surface under dark field (Foam Optics 1, PLAN 47b-12, #1127,
-    2026-11-29): dye-free cells, so the dye never reaches a pixel and the dyed and empty
-    frames are byte for byte the same. The check throws, as written (a plate with no bodies
-    must not pass), and the throw stops the other looks' lines too. Not a 12-05 regression:
-    the `browser` part is cancelled by newer merges on most deploys and first finished after
-    47b-12 on 12-05. The fix is a change to the check's input, so it waits for the owner:
-    measure a look that draws no dye on bodies of its own kind (the foam laid by the lab's
-    `addPhase`, the walls as bodies), or leave such looks out of the dye-body lines and say
-    so. The bars stay as written either way.
+  - **36a-4. Open: Lit stage on a dark-field look** (found by 19ak-61). Foam Light's picture is
+    light the ring bends in, on black, which a lit room's floor lifts most of all; 36a's grade
+    draws the dye thicker and the dye is not what it shows. What it should do there (the ring's
+    light raised against the floor, or nothing) and its measure (the lit walls against the black
+    between them, on the lab's laid foam) are the build's to write with the check. Since 36a-3 the
+    check reads Foam Light on its laid foam, so b4 and b5 will hold it to the bars like every look:
+    with nothing done it keeps 55% at 10% and 67% at 5%, and its cells are lit too (the azure
+    ground through the domes), so a grade there lifts the whole foam against the black plate, not
+    the walls against the cells.
 - **36b. Span the wall** (*proposed*, L, the Mac app). *The pain:* "The light show, as
   originally performed had no effect on large audiences" (Joshua White); "there wasn't any
   money to rent the extra projectors I knew I'd need to make a difference in that big

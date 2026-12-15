@@ -2176,7 +2176,10 @@
         "not beside it in `lab`: the lab part already runs 23-24 of its 25",
         "minutes on a slow runner, and this PR's lab part was cancelled at",
         "the limit twice with this check in it (2026-10-27). About a minute",
-        "here, three to four in full: the build's PR weighs where it fits."
+        "here, three to four in full: the build's PR weighs where it fits.",
+        "Foam Light, whose dark field draws no dye, is measured on its own",
+        "laid foam against the plate with none (36a-3, the owner's choice,",
+        "2026-12-15), and c4 holds that the pools give it too little."
       ]
     },
     {
@@ -5648,6 +5651,36 @@
         "PLAN 53-2: no carry capped or clamped on that plate, and one step forced",
         "past the cap counted once as capped and once as clamped, both by readCarry",
         "and by the readback the governor hears every frame (carryHeard)."
+      ]
+    },
+    {
+      "name": "The glass's slide asks the carries the same a second at thirty as at sixty",
+      "shard": "lab30",
+      "run": "npm run driftrate",
+      "minutes": 5,
+      "timeout": 12,
+      "why": [
+        "PLAN 46e-7e-7: the whole cells of the glass's drift are taken out of the",
+        "carries up to DRIFT_MOST a sixtieth, sixteen in a step at thirty (it was",
+        "eight a step at every rate, and a step at thirty asked 3.1 to 3.6 times",
+        "sixty's fastest face on the rocked, pressed Classic plate); the app's",
+        "slide is a speed held at every rate. On the lab at 128² thirty asks twice",
+        "sixty's within 10 %; the control, the most a step at every rate, past 2.5."
+      ]
+    },
+    {
+      "name": "What the thin gap stores and what it reads back as stored are one number",
+      "shard": "lab38",
+      "run": "npm run halfstore",
+      "minutes": 2.5,
+      "timeout": 8,
+      "why": [
+        "PLAN 46e-7e-5: a velocity halfStored rounds survives a half float's store",
+        "and load bit for bit on this adapter; hsGradient stores through it and every",
+        "kernel that reads back a cell's stored velocity rounds the same way (it was",
+        "quantizeToF16, which flushes subnormals the store keeps); and on the lab a",
+        "slow push moves the same share as a fast one and comes to rest when let go,",
+        "where main's pair (the control) moved 3.7 times its share and kept moving."
       ]
     },
     {

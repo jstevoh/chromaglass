@@ -18,9 +18,8 @@
  *     is in the wax, and a dropper of dye would colour the clear liquid round
  *     it, so the lamp is minded with wax.
  *   - **The artist's moves**, one at a time: a feed of fresh colour (blotted
- *     in where the dish is full; on a reaction's gel one pool of the stock it
- *     was laid from, lib/gelPool.ts), a drop of reagent on a reaction, a heat
- *     gun under a standing plate's floor, a tip of a flat one.
+ *     in where the dish is full), a drop of reagent on a reaction, a heat gun
+ *     under a standing plate's floor, a tip of a flat one.
  *
  * Lava Lamp's wax. The lamp's colour is the wax's own (Oil Bodies; lib/
  * oilLay.ts LAVA_DYE), and in the TV loop of 2026-12-14 it went from crimson
@@ -42,7 +41,6 @@ import { discHeat, type Disc } from '../../lib/areaDisc';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { REST_X, REST_Y } from '../../lib/handTilt';
 import { LAVA_DYE } from '../../lib/oilLay';
-import { GEL_POOL_PEAK, GEL_POOL_R, GEL_SOAK_EVERY_S, GEL_SOAK_S, GEL_SOAK_TAU_S, gelFeeds, gelPlace, gelSoaks, layGelPool } from '../../lib/gelPool';
 import { pickArea, pointInArea, type PlateArea } from '../../lib/plateAreas';
 import {
   RestingHand, restDish, BLOT_FROM, BLOT_KEEP, BLOT_R, FEED_DROP_SHARE, HEAT_AMOUNT, HEAT_FLOOR, HEAT_R,
@@ -76,8 +74,6 @@ export function makeStepRest(refs: StepRefs) {
   /** The heat gun's place, kept while it is held. */
   const gun: At = { x: 0, y: 0 };
   let waxAt = -1e9;
-  /** A reaction's pool soaking in: its place, its colour, its seconds left and since its last share. */
-  const soak = { x: 0, y: 0, c: { r: 1, g: 1, b: 1 }, left: 0, since: 0 };
   const dishNow = restDish({ bzReaction: 0, plateUpright: 0 }, false);
 
   /** The lowest point of a standing plate near its floor, jittered along it, in grid cells (the solver's `downhill`, turned by the dish). */
@@ -145,17 +141,26 @@ export function makeStepRest(refs: StepRefs) {
       warms it; they do not drip concentrate into the gel. So a reaction's
       dish gets the reagent and the gun only, and no dropper (feed or
       minding). Laying fresh indicator at the gel's own strength is PLAN
-      12-tv-loops-5n, and it is the reaction's feed (below): one pool of
-      the stock the dish was laid from, the seed's own Gaussian at the
-      seed's own peak on the seed's ring (lib/gelPool.ts says why), so the
-      dish's turn has fresh colour to stir into swirls where it had only
-      its wash.
+      12-tv-loops-5n.
+
+      Tried and taken back (12-tv-loops-5n to 5n-d, 2026-12-15): a pool of
+      the seed's own stock as the reaction's feed, laid whole (#1606), then
+      soaked in toward the stock's strength at the ring's thinnest place
+      (#1617), then only while the dish held under 0.85 of its seed (#1618),
+      the shape and the soak in lib/gelPool.ts. Filmed for 20 minutes each on
+      the MacBook Pro at 768 against this untended dish, every one was worse
+      where it counts: untended / whole / soaked / only-what-was-lost, mean
+      light over minutes 7-20 55 / 44 / 41 / 44, near black 0 / 15 / 12 /
+      11 %, least minute light 0.93 / 0.75 / 0.78 / 0.75. Each fresh pool
+      went near black as it soaked into the wash, whatever the dish held, so
+      the pool itself is wrong for this lamp, its strength or its colour on
+      the wash; 5n-e measures which on the lab before any hand goes back.
     */
     const areas = areasOf(0);
     const reaction = !!areas && areas.length > 0 && areas.every(reagentArea);
     const dish = restDish(s, clear, dishNow);
     // A lamp's wax is minded below (sparingly, WAX_LOW), never fed as a move: the gun and the lamp's own cycle work what is there.
-    if (wax) dish.feed = false;
+    if (wax || reaction) dish.feed = false;
     const n = hand.step(simStepS, evolveLoudRef.current, s.automateRate ?? 0.12, dish, DICE.rest);
     tilt[REST_X] = n.tiltX; tilt[REST_Y] = n.tiltY;
     if (hand.restS <= 0) return;
@@ -174,14 +179,7 @@ export function makeStepRest(refs: StepRefs) {
 
     if (n.begun) autoEventsRef.current.rested++;
     if (n.begun === 'feed') {
-      if (reaction) {
-        // A reaction's gel is fed one pool of its own stock where the ring is thinnest, soaked in below (no blot: a gel's indicator is in the gel, not on it), and only while it holds less than it was laid with (lib/gelPool.ts GEL_ROOM).
-        if (gelFeeds(fill)) {
-          gelPlace(af.readDensity, GRID_SIZE, DICE.rest.float(), at);
-          soak.x = at.x; soak.y = at.y; soak.c = harmonyColor(harmonyOf(0), DICE.rest);
-          soak.left = GEL_SOAK_S; soak.since = GEL_SOAK_EVERY_S;
-        }
-      } else {
+      {
         feed.area = feedPlace(areasOf(0), at);
         feed.x = at.x; feed.y = at.y;
         if (!feed.area) feed.rgb = harmonyColor(harmonyOf(0), DICE.rest);
@@ -189,16 +187,7 @@ export function makeStepRest(refs: StepRefs) {
         if (fill >= BLOT_FROM) af.thinPatch(feed.x, feed.y, BLOT_R * GRID_SIZE, BLOT_KEEP);
       }
     }
-    // The pool soaking in: each quarter second a share 1 - e^(-dt/tau) of what each cell lacks of the stock (lib/gelPool.ts).
-    if (!reaction || !gelSoaks(fill)) soak.left = 0;
-    if (soak.left > 0) {
-      soak.left -= simStepS; soak.since += simStepS;
-      if (soak.since >= GEL_SOAK_EVERY_S) {
-        layGelPool(af, soak.x, soak.y, soak.c, GEL_POOL_R, GEL_POOL_PEAK, af.readDensity, 1 - Math.exp(-soak.since / GEL_SOAK_TAU_S));
-        soak.since = 0;
-      }
-    }
-    if (n.drop && !wax && !reaction) {
+    if (n.drop && !wax) {
       /*
         The area's dye and bottle, and its share of colour as every pour of
         an area's colour carries it (`musicDyeIn`: none in a reagent's place;

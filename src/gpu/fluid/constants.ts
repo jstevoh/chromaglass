@@ -174,8 +174,43 @@ export const CARRY_PAIRS = (CARRY_SUBSTEPS - 1) / 2;
   prices every other part of a finer grid.
 */
 export const CARRY_GRID = 384;
-export function carrySubstepsAt(n: number): number {
-  return Math.max(CARRY_SUBSTEPS, Math.ceil(CARRY_SUBSTEPS * n / CARRY_GRID) | 1);
+/*
+  And the cap is a length of time, a sixtieth of a second (PLAN 46e-7e-3).
+
+  What was wrong. The same Courant condition that makes the cap a distance
+  on the plate makes it a distance a length of time: the substeps a step
+  needs are the fastest face's speed times the step's seconds over the
+  cell's width. A step at thirty is two sixtieths, so the same liquid needs
+  twice the substeps of a step at sixty, and the cap was the same count a
+  step at every rate. Since 46e-7e lets a step at thirty be twice sixty's
+  `dt` (full Speed the same pace a second at 30, 60 and 120), a plate driven
+  hard at thirty capped where the same plate at sixty did not: on the lab's
+  rocked Classic plate at Speed 0.3, 16.4 cells a step at 256² and 32.9 at
+  384² against 13.2, every step capped, and the governor, told a capped
+  carry is colour left behind (53-2), stepped the Air's grid down for a
+  carry that sixty's cap carries whole in the same second.
+
+  So the most substeps are a sixtieth's, times the step's share of a
+  sixtieth: twice at thirty, which is sixty's substeps a second, not more.
+  The GPU does the same carrying a second at thirty as at sixty, in half the
+  steps. Above sixty a step keeps sixty's cap (a share of one, never less):
+  a smaller cap there saves nothing a quiet step spends, since a step only
+  runs the substeps its fastest face asks (carryPlan). Held at two, as
+  `stepShare` holds the rest of a step (sim/stepping.ts), because the
+  governor never steps slower than thirty (STEP_RATES) and a solver sizes
+  its buffers for that once (`carrySubstepsAt(n, CARRY_SHARE_MOST)`,
+  core.ts).
+*/
+export const CARRY_RATE = 60;
+export const CARRY_SHARE_MOST = 2;
+/** A step of `seconds` as a share of the cap's sixtieth, held to [1, CARRY_SHARE_MOST]; a step of no known length is a sixtieth. */
+export function carryShareOf(seconds: number | undefined): number {
+  return seconds !== undefined && Number.isFinite(seconds) && seconds > 0 ? Math.min(CARRY_SHARE_MOST, Math.max(1, seconds * CARRY_RATE)) : 1;
+}
+/** The most substeps a step of `share` sixtieths takes on a grid of `n` (odd): CARRY_SUBSTEPS a sixtieth on CARRY_GRID and below, in proportion to the grid above it and to the step's share. */
+export function carrySubstepsAt(n: number, share = 1): number {
+  const s = Math.min(CARRY_SHARE_MOST, Math.max(1, Number.isFinite(share) ? share : 1));
+  return Math.max(CARRY_SUBSTEPS, Math.ceil(CARRY_SUBSTEPS * Math.max(n, CARRY_GRID) * s / CARRY_GRID) | 1);
 }
 /*
   The pairs a step encodes, of the solver's most (PLAN 47p-7c-2w-d).
@@ -225,8 +260,21 @@ export const CARRY_SUB_BYTES = 128;
   by (driftCells): driftShift gathers that many cells into the one against
   the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8
   what is left rides as flow, in substeps.
+
+  Eight a sixtieth of a second, so a distance in a length of time, as the
+  carries' own cap is (`carrySubstepsAt`, PLAN 46e-7e-3): a step at thirty
+  is two sixtieths and the glass goes twice as far in it, so it takes out
+  sixteen (`driftMostOf`). Held at eight a step at every rate, a slide that
+  fit a sixtieth left its excess over eight in the carries at thirty: on
+  the lab's rocked, pressed Classic plate with the glass sliding 5.7 cells a
+  sixtieth on 128², thirty's fastest face asked 3.5 times sixty's a step,
+  not twice (PLAN 46e-7e-7), and the excess was all the slide's.
 */
 export const DRIFT_MOST = 8;
+/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries: DRIFT_MOST a sixtieth times the step's share (`carryShareOf`, [1, 2]). */
+export function driftMostOf(seconds: number | undefined): number {
+  return Math.round(DRIFT_MOST * carryShareOf(seconds));
+}
 /*
   And the least, in cells a step, worth taking out: below it the drift costs
   the carries nothing (a fifth of a cell is half their 0.4), and taking it

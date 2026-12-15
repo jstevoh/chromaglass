@@ -62,7 +62,7 @@ import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
-export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, DISPLACE_INSIDE } from './fluid/constants';
+export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID, CARRY_RATE, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
 export class WebGPUFluid extends FluidAlcohol {
@@ -482,7 +482,8 @@ export class WebGPUFluid extends FluidAlcohol {
   /** One solver step. Call applyDeltas first when there is anything to add. */
   step(p: GpuStepParams, deltasApplied: boolean): void {
     const N = this.N;
-    // The carries' pairs this step encodes, from what the last steps asked (carryPairsFor, PLAN 47p-7c-2w-d).
+    // The step's most substeps, a sixtieth's times its share of one (PLAN 46e-7e-3), then the pairs it encodes of them, from what the last steps asked (carryPairsFor, PLAN 47p-7c-2w-d).
+    this.stepCap(p.magnetSeconds);
     this.choosePairs();
     // Set by the thin gap's stage, when the glass drifts the film (driftCells).
     this.riding = false;
