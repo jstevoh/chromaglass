@@ -48,7 +48,10 @@ let leanCount = 0;
   compiler keeps its own cache of what it has built, across processes and
   across runs. A comment alone would let rounds 1-3 (and every round of a
   second run) be answered from that cache, and the Mac would look fast for
-  the wrong reason. So the fragment's last line also takes `max` with a
+  the wrong reason. Measured on the Air 2026-12-15: main's comment-only
+  timing built every round after the first in 14-27 ms; salted, every round
+  is a real build (whole 2.09-2.31 s, Classic lean stripped 1.00-1.08 s).
+  So the fragment's last line also takes `max` with a
   number no other round uses: it survives into the Metal source as a
   literal and changes nothing drawn (no alpha is a million below zero). It
   goes on the colour, the one output with a target here, as an output with
