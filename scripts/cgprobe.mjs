@@ -46,8 +46,9 @@ await untilRunning(page);
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
 // --set=key:value,key:value applies settings once the plate runs (live mode: a render may lay the look afresh).
 const SET = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
-if (Object.keys(SET).length) await page.evaluate((p) => window.chromaglassSettings?.(p), SET);
-say({ set: SET });
+const PATCH = { ...SET, ...JSON.parse(opt('patch', '{}')) };
+if (Object.keys(PATCH).length) await page.evaluate((p) => { window.__cgPatch = p; window.chromaglassSettings?.(p); }, PATCH);
+say({ set: PATCH });
 say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
 
 // Tally every colour a hand lays after the seed: which liquid it was laid as (addDensity = the water's
@@ -126,9 +127,10 @@ const read = async () => page.evaluate(async (KEYS) => {
   } catch (e) { dye = { err: String(e).slice(0, 120) }; }
   const car = await g.readCarry?.();
   const s = window.chromaglassCastState?.().settings ?? {};
+  const patched = Object.fromEntries(Object.keys(window.__cgPatch ?? {}).map((k) => [k, s[k]]));
   const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
   return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
-    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, patched, dye, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
 }, KEYS);
 const t0 = Date.now();
 try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
