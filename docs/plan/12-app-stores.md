@@ -423,6 +423,38 @@ after 12-tv-hls (below).
     440 s in 4.3 min, pattern 22.7 of 23.8), but the half hour turned dark brown and broke
     into many small holes, and took 145 min where the others took 11 to 29. Looks like the
     oil films' runaway at high grids (47p-7c-2w-d-3h) setting in after many minutes.
+    **Measured and fixed in part (2026-12-15).** The December film was rendered before
+    #1586, #1590 and #1593; on main (a90b948) at 768 on the MacBook Pro the half hour renders
+    in 47 min at a steady pace and the worm pattern is gone (the slowness was 3h). Left:
+    14 bodies at the start, 34 to 68 from minute 8 (most a few hundred cells: Evolve's drops,
+    each sitting where it landed), and the water turning brown from minute 9 (the oil lost
+    37% of its colour by minute 16 and the water gained ch2-heavy dye). Evolve off for 8 min:
+    10 to 20 bodies, the water purple. The holes: on a curved glass the meniscus across the
+    gap (2/h) pushes a non-wetting drop to the deep middle, where it meets the others; the
+    solver took the 2/h off every wide body, right on flat glass and wrong on a dome, so no
+    drop moved. `domeCurve` (capillary.ts) gives every edge 2/h_rest − 2/h_cover, exactly zero
+    on flat glasses; `npm run domedrift`. The brown: 5s.
+  - **12-tv-loops-5q: the live gap's part of the meniscus.** `domeCurve` reads the rest dome
+    only, so flat looks stay bit for bit. A press thins the gap under it and by the same law
+    should push the oil out from under it (2/h of the live gap, `sq`); that changes every
+    pressed look and wants its own measure against the press checks (classicdish, filmrate).
+  - **12-tv-loops-5t: Clock Glass's gathered oil reads as one black body.** With the dome's
+    pull (5b) the MacBook Pro's 10 minutes at 768 held 9 bodies from minute 8 where main held
+    42, but they gather into one large body in the middle that renders black for most of the
+    film (the bodies were black from minute 2 to 3 on main and in November's film too). The
+    oil carries five of the look's colours (red, amber, cobalt, coral, teal), and its share
+    reads about [126k, 216k, 273k], high in every channel: dyed oils that merge mix their
+    dyes, subtractively, toward black. Find whether the merged oil should stay that dark (a
+    real dish's oils are dyed one colour per bottle, and merged bodies blend slowly) or
+    whether the oil's own evening-out (bodyPartition's inside rate) or the seed's colours
+    darken it faster than real.
+  - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
+    of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
+    channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
+    syrup's own tints (pale yellow, gold) laid as the water's dye by `pourLiquid` (a dyed oil's
+    colour is in the oil, `addOilDensity`); Evolve's, Keep Full's and the resting hand's colour
+    drops drawing the oil's colours into the water; small bodies dissolving and handing their
+    colour to the water. Measure each on the MacBook Pro before changing a hand.
   - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
     pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
   - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:
