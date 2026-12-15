@@ -149,7 +149,7 @@ export interface DebugRefs {
   lampRef: Box<{ x: number; y: number; x2: number; y2: number }>;
   settingsRef: Box<VisualizerSettings>;
   livePresetRef: Box<string>;
-  autoEventsRef: Box<{ thinned: number; stroked: number; poured: number; palettes: number; kept: number }>;
+  autoEventsRef: Box<{ thinned: number; stroked: number; poured: number; palettes: number; kept: number; rested: number }>;
   flashRef: Box<FlashGuard>;
   // Not refs: the effect's consts, the palette, and the component's functions.
   tier: EngineStatus['tier'];

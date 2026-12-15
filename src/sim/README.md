@@ -37,7 +37,7 @@ the component.
 
 - `beadStep.ts`: `stepPlateBeads` (oil bead stepping and live gap/liquid wiring, moved out of `LiquidVisualizer.tsx`, PLAN 18i-2, 19ai-10).
 - `constants.ts`: the grid, the macro zoom, Turing's drift, the currents' gains.
-- `dice.ts`: `DICE` (seeded randomness; `keep` is Keep Full's, PLAN 18a-22), the palette window.
+- `dice.ts`: `DICE` (seeded randomness; `keep` is Keep Full's, PLAN 18a-22; `rest` is Evolve's hand on a resting dish, PLAN 12-tv-loops-5g), the palette window.
 - `dropSplash.ts`: `layDrop` (a colour drop: on a thin gap its volume and dye queued through lib/dropImpact.ts, else the stamp; its crater, and satellites only past Cossali's K using the falling liquid's own ρ, σ, μ and live `coverMetres` gap, splitting drop dye and volume across central drop and satellites; a last `what` carries the bottle's liquid into every pour, PLAN 18c-13), `dropBottle` (a hand's drop from a bottle: `layDrop` with its liquid, and the bottle's deposit told the volume came already), `layStream` (a stream held on the plate: one held share a step with its colour laid at the strength of a column of the same drop, `dropColumnDye`; the stamp when nothing pours) and `stepPlateDrops` (the drops on their way in, a step at a time), PLAN 18c-2, 18c-3, 18c-10, 18c-13; moved out of `fluidSimulation.ts` with its old `splash()`. `FluidSimulation.autoInject` takes a last `volume` (false for a fresh plate's lay and a bottle whose own pour brought it) and the sim holds `drops`.
 - `fluidSimulation.ts`: `FluidSimulation`.
 - `pump.ts`: a look's own syringe pump (PLAN 48t-5): `LOOK_PUMPS` (Chemical Garden's salt at 0.25 mL/s), `pumpRun`, `pumpSpot` (a sunflower of needles from the middle, the reverse runs into the last salt's), `stepPump` (one solver step of the needle's stream through `layStream`, called from `engine/frame/step.ts` beside Keep Full, Evolve on or off), `PUMP_REVERSE`, `PUMP_REACH`, `PUMP_SPOTS`.
@@ -55,8 +55,8 @@ the component.
 - `spraySplatter.ts`: real-volume pouring helpers `layVolumeDisc`, `laySpray`, `laySplatter`, `layStreak`, `layPour`, and `streamMomentum` (jug/stream horizontal impact momentum aimed by hand drag, PLAN 18a-20), replacing curl-free radial velocity kicks with volume sources and log-normal `dropRadius` droplets (PLAN 18c-3b, 18k).
 - `stepping.ts`: the step's pinned grid, timings, `?prepare=0`, `?debug` (`DEBUG_PAGE`) and recovery switches,
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
-  `fineShare` and `dtCeiling` (a step's share of a sixtieth never above one, and the most a step's
-  dt may be: 0.05 at sixty and thirty, half at 120), `stepShare` (the share for what a step lays
+  `dtCeiling` (the most a step's dt may be: 0.05 a sixtieth, so 0.05 at sixty, 0.1 at thirty,
+  half at 120; full Speed the same pace a second at every rate, PLAN 46e-7e), `stepShare` (the share for what a step lays
   and a hand pushes: two at thirty, PLAN 46e-7b) and `perSecond` (the step's dampings held per
   second at every rate; the solver's own pushes held as the speeds it reads them as, 46e-7b;
   `npm run halfstep`, `npm run pushrate`), and the frame loop's own laws a second (PLAN 46e-7,

@@ -32,8 +32,9 @@
  * thin gap (`npm run pushrate`). So, for every look in the app:
  *
  *   1. at thirty (46e-7b) one step is two at sixty: a factor squared, the
- *      evaporation squared, `dt` doubled under its ceiling of 0.05 a step,
- *      which thirty keeps as sixty's (`fineShare`, 46e-7e), and confinement,
+ *      evaporation squared, `dt` doubled, its ceiling too (0.1 a step,
+ *      `dtCeiling`, 46e-7e: sixty's 0.05 until then, so a look past Speed
+ *      0.125 ran half as far a second at thirty), and confinement,
  *      Vibration and Rain Drip the same speed as at sixty;
  *   2. at 120, two steps' worth is one step at sixty: a factor squared, a
  *      `dt` doubled, the evaporation squared, to a part in 10⁹; and the
@@ -114,13 +115,18 @@ check('every look derived a step at 30, 60 and 120 steps a second', at.length > 
     for (const k of FACTORS) if (!near(r.p60[k] ** 2, r.p30[k])) off.push(`${r.id}: ${k} ${r.p60[k]}² at 60 against ${r.p30[k]} at 30`);
     for (const k of PUSHES) if (!near(r.p60[k], r.p30[k])) off.push(`${r.id}: ${k} ${r.p60[k]} at 60 against ${r.p30[k]} at 30`);
   }
-  const dtOff = at.filter((r) => !near(Math.min(0.05, r.p60.dt * 2), r.p30.dt)).map((r) => `${r.id}: dt 2×${r.p60.dt} (at most 0.05) against ${r.p30.dt}`);
-  const atCeiling = at.filter((r) => near(r.p30.dt, 0.05)).map((r) => r.id);
-  // The evaporation is a share of the plate's own time (dt over DT_FULL), so a look at thirty's dt ceiling dries at the pace it flows there, half a second's (46e-7e): held where dt is.
-  const evapOff = seeded.filter((r) => !near(r.p30.dt, 0.05) && !near(r.p60.evapFactor ** 2, r.p30.evapFactor)).map((r) => `${r.id}: evaporation ${r.p60.evapFactor}² against ${r.p30.evapFactor}`);
-  check('at thirty one step is two at sixty: the dampings squared, the evaporation squared, dt doubled under its ceiling, and confinement, Vibration and Rain Drip the same speed',
-    // Only the fast stand-in may sit at thirty's ceiling: a shipped look there would be skipped by the evaporation's line, so it fails instead.
-    off.length + dtOff.length + evapOff.length === 0 && atCeiling.every((id) => id === 'Speed 0.4'), [...off, ...dtOff, ...evapOff].slice(0, 4).join('; ') || `${at.length} looks, ${FACTORS.length + PUSHES.length} parameters each; dt at thirty's ceiling (46e-7e): ${atCeiling.join(', ') || 'none'}`);
+  // dt doubled on every look, the fast ones at the ceiling too (46e-7e): a step at thirty is two sixtieths of the plate's own time, so it goes as far and dries as fast a second.
+  const dtOff = at.filter((r) => !near(r.p60.dt * 2, r.p30.dt)).map((r) => `${r.id}: dt 2×${r.p60.dt} against ${r.p30.dt}`);
+  const atCeiling = at.filter((r) => near(r.p60.dt, 0.05)).map((r) => r.id);
+  const fast = at.find((r) => r.id === 'Speed 0.4');
+  const evapOff = seeded.filter((r) => !near(r.p60.evapFactor ** 2, r.p30.evapFactor)).map((r) => `${r.id}: evaporation ${r.p60.evapFactor}² against ${r.p30.evapFactor}`);
+  check('at thirty one step is two at sixty: the dampings squared, the evaporation squared, dt doubled (at full Speed too), and confinement, Vibration and Rain Drip the same speed',
+    // The fast stand-in must sit at sixty's ceiling, or the doubled ceiling at thirty is never read.
+    off.length + dtOff.length + evapOff.length === 0 && atCeiling.includes('Speed 0.4'),
+    [...off, ...dtOff, ...evapOff].slice(0, 4).join('; ') || `${at.length} looks, ${FACTORS.length + PUSHES.length} parameters each; at full Speed's ceiling (46e-7e) ${atCeiling.join(', ')}: dt ${fast.p60.dt} at 60, ${fast.p30.dt} at 30`);
+  // And the line read on the ceiling before 46e-7e (sixty's 0.05 at thirty), for the record: the fast look's dt at thirty must be over it.
+  check('control: at full Speed thirty\'s step is over sixty\'s 0.05, the ceiling it was held at before 46e-7e (half as far a second)',
+    fast.p30.dt > 0.05 + 1e-9, `Speed 0.4 at 30: dt ${fast.p30.dt}`);
 }
 {
   const off = [];

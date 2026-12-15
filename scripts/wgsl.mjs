@@ -3,6 +3,7 @@
  * Every solver kernel and the plate's display shader, compiled.
  *
  *   npm run wgsl
+ *   npm run wgsl -- --time   what the lean display's strip saves a compile (PLAN 50e-3)
  *
  * A WGSL error is otherwise found by the first harness that builds the
  * pipeline, on a runner with a GPU that presents, ten minutes in. Compiling
@@ -34,9 +35,13 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://localhost:${port}/`);
   await page.waitForFunction(() => typeof window.runWgsl === 'function');
-  const lines = await page.evaluate(() => window.runWgsl());
+  // `--time`: what the lean display's strip saves a compile (PLAN 50e-3), printed, judged by nobody.
+  const time = process.argv.includes('--time');
+  const lines = await page.evaluate((t) => window.runWgsl(t), time);
   for (const l of lines) console.log(l);
-  failed = lines.length !== 1 || !lines[0].startsWith('checked');
+  // A pass is the count and the lean displays' bytes, and nothing else: any other line is a compile error.
+  const said = (l) => l.startsWith('checked') || l.startsWith('lean displays:');
+  failed = time ? !lines.every(said) : !lines.some((l) => l.startsWith('checked')) || !lines.every(said);
 } finally {
   await browser.close();
   server.close();

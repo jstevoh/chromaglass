@@ -474,6 +474,12 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/stepEvolve.ts`: `makeStepEvolve(refs)` returns `(now, currentSettings)`: Evolve,
   the slow hand, while the show is automated: its floods, drops and breaths, thinning and
   strokes, on Evolve's own dice. 13 KB.
+- `frame/stepRest.ts`: `makeStepRest(refs)` returns `(now, currentSettings, simStepS)`: Evolve's
+  hand on a dish resting with nothing heard (PLAN 12-tv-loops-5g, `lib/restingDish.ts`): Keep
+  Full's dropper minding it (fresh wax on a wax lamp), and one move at a time, a feed of fresh
+  colour (blotted in where the dish is full), a drop of reagent, a heat gun under a standing
+  plate's floor, a tip of a flat one (`handTilt`'s `REST_X`, `REST_Y`), on `DICE.rest`. Counts
+  its moves in `autoEvents.rested`. `npm run restingdish`.
 - `frame/stepHandover.ts`: `makeStepHandover(refs)` returns `()`: a look handing over on
   the front plate, the back plate taking a look of its own, and the seed trigger. 11 KB.
 - `frame/stepMusic.ts`: `makeStepMusic(refs)` returns `(simStep, simStepS, currentSettings,

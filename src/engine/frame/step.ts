@@ -88,6 +88,7 @@ import type { VisualizerSettings } from '../../types';
 import type { StepRefs } from './stepRefs';
 import { makeStepHands } from './stepHands';
 import { makeStepEvolve } from './stepEvolve';
+import { makeStepRest } from './stepRest';
 import { makeStepHandover } from './stepHandover';
 import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
@@ -111,6 +112,7 @@ export function makeStep(refs: StepRefs) {
   // The loop's parts, made once here with the same refs and called below where each stood (PLAN 50c-7c).
   const handsStep = makeStepHands(refs);
   const evolveStep = makeStepEvolve(refs);
+  const restStep = makeStepRest(refs);
   const handoverStep = makeStepHandover(refs);
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
@@ -166,6 +168,8 @@ export function makeStep(refs: StepRefs) {
 
       // Evolve, the slow hand: its drops and breaths, floods, thinning and strokes (`stepEvolve.ts`).
       evolveStep(now, currentSettings, simStepS);
+      // And its hand on a dish resting with nothing heard: minding it, a feed, a reagent, a heat gun, a tip (`stepRest.ts`, PLAN 12-tv-loops-5g).
+      restStep(now, currentSettings, simStepS);
 
       // The hue journey: a set drifts its colours over minutes (sim/hueJourney.ts). And Keep Full (sim/keepFull.ts, PLAN 18a-22).
       if (isActiveRef.current && drainFrameRef.current === 0) {

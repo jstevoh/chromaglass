@@ -91,7 +91,15 @@ check('control: a dose that always pours, and one that never does, both fail', a
 // 5. The wiring.
 const viz = frameLoopSource();   // Keep Full's call is in src/engine/frame/step.ts since PLAN 50c-7b
 const gate = /if \(isActiveRef\.current && drainFrameRef\.current === 0\) \{[^}]*\}\s*if \(currentSettings\.keepFull\) autoEventsRef\.current\.kept \+= stepKeepFull\(/;
-check('the visualizer steps it only with Keep Full on, playing and not draining', gate.test(viz) && (viz.match(/stepKeepFull\(/g) ?? []).length === 1);
+/*
+  And one more hand may run it: Evolve's on a dish resting with nothing heard
+  (engine/frame/stepRest.ts, PLAN 12-tv-loops-5g), a person minding the dish,
+  but only while the Keep Full switch is off, so the two never run it on the
+  same step. Two calls, the switch's and the resting hand's, and no third.
+*/
+const resting = /\} else if \(!s\.keepFull && !clear && !reaction\) \{\s*autoEventsRef\.current\.kept \+= stepKeepFull\(/.test(viz);
+check('the visualizer steps it only with Keep Full on, playing and not draining, or from Evolve\'s resting hand with the switch off (never both)',
+  gate.test(viz) && resting && (viz.match(/stepKeepFull\(/g) ?? []).length === 2);
 const mod = readFileSync('src/sim/keepFull.ts', 'utf8');
 const hands = mod.slice(mod.indexOf('export function keepFullHands'), mod.indexOf('const tryAim'));
 // Keep Full's hand is made once with the palette (src/engine/palette.ts, PLAN 50d-5d): `box(` where the component had `useRef(`.
