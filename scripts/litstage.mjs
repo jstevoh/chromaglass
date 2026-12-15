@@ -468,7 +468,7 @@ check('c2. the lab drew on the CPU rasteriser', cpu(got.drew) && (!ctl || cpu(ct
   const unearned = rows.filter((r) => r.pools && r.pools.body > MIN_BODY && r.pools.contrast > MIN_DARK);
   const gone = only ? [] : FOAM.filter((id) => !rows.some((r) => r.id === id && r.pools));
   const foam = rows.filter((r) => r.pools);
-  check(`c4. every look has dye to measure: bodies over ${pc(MIN_BODY)} of the frame, ${MIN_DARK} apart from the field in the dark room (${rows.length} looks; ${foam.map((r) => r.id).join(', ') || 'none'} on its own foam, which the pools give too little)`,
+  check(`c4. every look has dye to measure: bodies over ${pc(MIN_BODY)} of the frame, ${MIN_DARK} apart from the field in the dark room (${rows.length} looks${foam.length ? `; ${foam.map((r) => r.id).join(', ')} on its own foam, which the pools give too little` : ''})`,
     rows.length >= (only ? 1 : 30) && !thin.length && !unearned.length && !gone.length,
     [thin.length ? `too little: ${thin.map((r) => `${r.id} ${pc(r.body)} ${r.dark.contrast.toFixed(0)}`).join(', ')}` : `least ${worst(rows, (r) => r.dark.contrast).id} ${worst(rows, (r) => r.dark.contrast).dark.contrast.toFixed(0)}`,
       ...foam.map((r) => `${r.id} on the pools ${pc(r.pools.body)} ${r.pools.contrast.toFixed(0)}`),
