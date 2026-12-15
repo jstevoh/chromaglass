@@ -87,6 +87,7 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('scheimpflugSo', u.scheimpflugSo);
   pack.set('scheimpflugM', u.scheimpflugM);
   pack.set('scheimpflugStop', u.scheimpflugStop);
+  pack.set('bladeCount', u.bladeCount);
 }
 
 const GLARE_FORMAT: GPUTextureFormat = 'rgba16float';
