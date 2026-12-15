@@ -102,3 +102,33 @@ export function canAskFrames(): boolean {
   const chromium = !!(globalThis as { navigator?: { userAgentData?: unknown } }).navigator?.userAgentData;
   return !!T && typeof (T.prototype as { requestFrame?: unknown }).requestFrame === 'function' && chromium;
 }
+
+/** What a take asks for its frames with: `inFrame` from the frame task (`TakeFrames.keep`), `offFrame` from a timer. */
+export interface TakeAskers {
+  inFrame: () => void;
+  offFrame: () => void;
+}
+
+/**
+ * The take's two askers (PLAN 19ak-62a). In the frame task, after the
+ * plate's draw, either canvas is readable: the take's own copy is painted,
+ * where it has one (the free site's marked video, a 9:16 clip), and the
+ * track is asked. Off the frame task, the first frame and the two timers in
+ * useRecorder, only a canvas of our own is readable: the plate's WebGPU
+ * canvas asked from a timer is read on no draw, so it is left to the frame
+ * task and nothing is asked.
+ *
+ * From 47p-7c-2w-e-5 (#1529) these were one function that returned before
+ * asking the track whenever there was no copy. A landscape take of a paid
+ * plate has none, so in Chromium (the Electron app's included) its track
+ * was asked for no frame: the Mac's `moving` take was 0.1 s of 30 on every
+ * run from 12-12 to 12-15. `npm run rungs` line 19ak-62a holds both cases.
+ */
+export function takeAskers(
+  paint: (() => void) | null,
+  track: { requestFrame?: () => void } | undefined,
+  asked: boolean,
+): TakeAskers {
+  const inFrame = () => { paint?.(); if (asked) track?.requestFrame?.(); };
+  return { inFrame, offFrame: () => { if (paint) inFrame(); } };
+}

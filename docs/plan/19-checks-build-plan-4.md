@@ -754,3 +754,59 @@ What keeps it there is 19ap-1.
   - **c. lab33 `smear` at its 20-minute timeout**: 19 min 31 s green at 18d4110, at the bound from
     9ba157f. A check at its bound, not a red line; #1588 (19ak-57 a-3) gives it 24 alone in lab33,
     so not touched here.
+- **19ak-62. Main's reds at 6342749** (plan run 12-15 1:17 PM; deploy run 49632706569, the first in
+  days with all five Mac shards finished). Every red dated against every finished shard run back
+  to 12-05 (537 runs; a Mac shard that failed with no check named had waited out another job on
+  the Mac and ran nothing, so it says nothing). Not lab2 (its own thread).
+  - **a. Shipped: a landscape Record-button take in Chromium had no picture** (tools `moving`,
+    "the take is as long as the show was recorded — 0.1 s of 30", red on every run since
+    fe315bb..2cb9ce1, 12-12). 47p-7c-2w-e-5 (#1529) makes a Chromium take with `captureStream(0)`
+    and asks its track for a frame per image; its one asker returned before asking whenever the
+    take had no copy canvas, and only the free site's marked video and a 9:16 clip have one, so
+    every landscape paid take, the Electron app's included, asked for no frame. Now two askers
+    (lib/takeFrame.ts `takeAskers`): in the frame task the track is always asked, off it only a
+    copy. `npm run rungs` line 19ak-62a (0 asked on the old asker, 60 a second on the new). The
+    cloud's software browser records no take of any kind (the 9:16 control too), so the film
+    itself is read by main's next tools shard. The jitter control's "gap at 2.998 s" in the same
+    shard records the same way: read it again then.
+  - **b. Shipped: dropwindow 10 named the resting dish's feed drop** (fifth, red from 1e3b05e): a
+    source pin counting the hand's `dropBottle` calls found four. The fourth is 12-tv-loops-5g's
+    feed (#1603, stepRest.ts), a dropper's drop of the area's bottle with its liquid: a right
+    path, so the pin names it (4 calls, 4 with the liquid, 1 the feed's). 13/13 in the cloud.
+  - **c. Shipped: lab bounds.** alcohol (42n-1) at its 9-minute bound on four of main's first nine
+    runs, 5.9 to 8.7 green: its own part lab40, minutes 9.8 (the slow tier's), timeout 14; lab32
+    was 21 minutes against PART_ROOM 18 with it. logoreveal (lab31, alone) 7.7 to 14.1 green and
+    at 16 on three of nine: timeout 22. inktitle's minutes 8.4 → 9.1 (read 9.05).
+  - **d. Open: filmhold "the hold makes and loses no oil"** 9377.2 → 9038.8 (-3.6%; -0.1% at
+    fcd393f), the same on two runs, first red at 1e3b05e; the lay's start moved 9377.6 → 9377.2
+    too. 27 merges in the range; the oil ones are 53-3c (#1609, fd7d7fb), 12-tv-loops-5b (#1611,
+    e2b8b87), 46e-7e (#1600), 46e-7e-3 (#1615), 46e-7e-5/7 (#1622). The cloud takes over eight
+    minutes a run (see e for the bisect).
+  - **e. Open: regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
+    green at 0ccbce0 (12-09), red from 2c05799 (12-14), the open shard unrun between. Suspects:
+    the trough's bead buffer (47p-7c-2w-d-3e #1569, 3e-c #1583, #1575), oil a grid move does not
+    carry or carries twice. Bisect on the MacBook Pro under maclock (one Mac run each).
+  - **f. Open: fifth `renders` App renders 0.7 a second against 0.5** (laptop and phone), red
+    from 9ba157f (52-4a, #1581, the one merge in the range); the renders are state #212's
+    `steppedDown false→true`: the governor steps down in the window. Read whether 52-4a's surface
+    write costs the Mac a rung, or the line should not count the governor's own step.
+  - **g. Open: plate oilride `--plate=air` "past a bubble"** 98.5% against its 98.5% bar, red from
+    fcd393f (0cf211f..fcd393f: 47p-7c-2w-d-3h #1590, 38w-7 #1593); its sibling at the thin plate
+    (98.6 vs 99.0) is red since 12-05 (52-13a-7).
+  - **h. Open: show `engineworker` "a quarter as late"** red on every Mac run since the check came
+    with 50d-5e (efd0c24, 12-13): page 10.3 ms against worker 5.7 at the 95th. Born red on the
+    Mac: 50d's to read (the worker is behind `?engine=worker`).
+  - **Known, not new** (red through 12-05..12-15, or a flake, by check title): open "The show
+    opens without stopping" (11 pipelines built on a frame) and "The grain inside the dye" (Foam
+    Light too few pixels); tools "Every tool does what it says" (Blow), "Draw shows the wall"
+    (its control, 2 of 45 runs), "The jitter run finds a dropped frame"; fifth "No grating over
+    the dye", "The rim holds the oil" (38e-2d), "Depth reaches the flow", "The album's plate
+    carries" (19ak-59b), "The rhythm plate presses on the kick"; plate "Every layer's one real
+    surface", "Oil and water as bodies", "The air lens", "The forces are forces", "The oil's
+    colour rides the oil" (52-13a-7), "The wind is air on the film"; show "A drop lands only
+    where it is dropped", both Lava Lamp lines, "The plate's frame on its own thread" (53-13-4);
+    lab34 backfoam (19ak-42d); lab20 garden (19ak-40g); lab33 smear (19ak-61c), 21 to 22 minutes
+    green against the job's 25: **i. open**, split it; 768² Zalesak alone is 11 of them, and the
+    512 → 768 order line needs both grids in one part.
+  - Machines: a, f, g, h read the same on the Air and the MacBook Pro; d has run only on the
+    Air and e only on the MacBook Pro since they went red.
