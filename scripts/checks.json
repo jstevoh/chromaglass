@@ -872,6 +872,18 @@
       ]
     },
     {
+      "name": "Resting dish",
+      "shard": "sound2",
+      "run": "npm run restingdish",
+      "why": [
+        "Evolve's hand on a dish resting with nothing heard (PLAN 12-tv-loops-5g): no move",
+        "while a song is heard; a move every 24 s give or take at Evolve Speed 0.25 (75 at",
+        "0, 12 at 3); fed, reagent, heat and tip only where the dish takes them; a feed three",
+        "drops, the heat gun ten seconds, a tip eased in and out and set down when sound",
+        "comes; no setting, sound or frame touched; and the film reader's controls."
+      ]
+    },
+    {
       "name": "Slow Evolve",
       "shard": "sound2",
       "run": "npm run slowevolve",
