@@ -417,6 +417,13 @@ export class FluidCore {
   */
   protected solvent: PingPong | null = null;
   protected solventLive = false;
+  /**
+   * Whether the last step had Alcohol Bursts up (PLAN 42n-1, fluid/alcohol.ts):
+   * then a pour of a bottle with ethanol in it lays the ethanol in the solvent
+   * field even with no anise oil on the plate, so it can lower the tension
+   * and evaporate. Off, alcohol is laid only where an ouzo needs it, as before.
+   */
+  protected alcoholOn = false;
   protected cloudView: GPUTexture | null = null;
   protected cloudFresh = false;
   /** Clear carrier wetness mask (`0` = bare dry glass, `1` = clear wet carrier; PLAN RM-F). */

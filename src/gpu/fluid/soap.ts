@@ -72,6 +72,13 @@
  */
 import { PLATE_METRES, REST_GAP_METRES } from './constants';
 
+/**
+ * How far a full monolayer of soap pulls the surface tension under clean
+ * water's, N/m: the Δσ the header's real K is written for, and the unit the
+ * Marangoni flow is driven in. Alcohol's pull is written in it too
+ * (wgsl/fluid/alcohol.ts tensionDrive, PLAN 42n-1).
+ */
+export const SOAP_DROP = 0.035;
 /** A surfactant monomer's diffusivity in water, m²/s (SDS about 7.7e-10; dish soap's mixed ones 4–8e-10). */
 export const SOAP_D = 5e-10;
 /** The grid the soap's pull and caps were tuned on: on it, at 60 Hz, they are the old per-cell numbers exactly. */

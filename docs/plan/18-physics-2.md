@@ -75,7 +75,9 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   species.
 - **18d-5** Soap and alcohol into the GPU's surfactant with a σ(Γ) law (the bottles now
   carry σ). Delete the CPU Marangoni force and the dye multiply, and give alcohol its burst
-  and evaporation. Its description still says it "rises through water".
+  and evaporation. Its description still says it "rises through water". (Alcohol's burst and
+  evaporation are 42n-1's, behind Alcohol Bursts, through the solvent field's ethanol and the
+  soap's Marangoni flow; the CPU's force and multiply are still here.)
 - **18d-6a** Hold Apart is a tension and no more. Past real it rounds pools and draws streaks
   back, and the colours still blend across their edge at the rate the flow and the grid blend
   them: nothing un-mixes. The whole law for two liquids that will not quite mix is the

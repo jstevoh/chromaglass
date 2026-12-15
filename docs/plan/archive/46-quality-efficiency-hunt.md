@@ -314,3 +314,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (155 B a dispatch) before, 24.4 to 26.3 KB (130 to 139 B) after, over 193 dispatches; the
   plate the same bits as main's (dye and velocity after 60 thin steps with oil, ferrofluid and
   a drop). Left: about 7.7 KB outside JS (the encoder, the pass and their descriptors) and:
+- ~~**46t-1 · The room readout renders ten times a second for two changes**~~ **shipped (#1614, 2026-12-15)** (S; found
+  2026-12-14 by 46t's line): `RoomReadout` (`src/components/settings/SoundSection.tsx`)
+  now selects the displayed primitives (`roomStateOf`, `roomFloorOf`, `roomPeakOf`, `roomPctOf`)
+  via `useEarView` instead of the whole `RoomCalibration` object, dropping its renders from
+  `10.0/s` (`×30`) to `1.0–2.0/s` (`×3–6`) while the band plays and keeping `9.7–10.0/s`
+  updates while `Recalibrate room` fills the bar (`npm run renders`). Also scoped `drawsEngine`
+  in `src/components/SettingsPanel.tsx` to `keep('simulation') && shown('simulation')`, which
+  stopped the hidden Simulation poll from re-rendering all 30 sections (`~1,144/s`) on a live
+  GPU when Settings is open on Sound (`Settings on Sound` work: `1161.3/s → 11.0–12.0/s`
+  laptop, `1154.0/s → 1.0–2.0/s` phone). `ROOM_CEILING` (`12`) in `scripts/renders.mjs` stays
+  unchanged because the learning phase shares it.

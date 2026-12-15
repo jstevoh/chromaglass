@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2100,7 +2100,7 @@
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab30",
       "run": "npm run bubbleoptics",
-      "minutes": 9.5,
+      "minutes": 10.6,
       "why": [
         "The owner, 2026-12-10: the bubbles are 'two colour grey white things that",
         "are pixelated' (PLAN 38h-18, scripts/bubbleoptics.mjs). The projected bubble",
@@ -2621,7 +2621,7 @@
       "name": "The oil beads' domes and the bubbles' caps are in the one surface, in metres",
       "shard": "lab16",
       "run": "npm run domesurface",
-      "minutes": 0.8,
+      "minutes": 1,
       "timeout": 5,
       "why": [
         "PLAN 52-4a (scripts/domesurface.mjs): a bead's oil is its pancake's volume in the",
@@ -2662,9 +2662,9 @@
     },
     {
       "name": "Under Light Physical every camera's defocus is the thin lens's",
-      "shard": "lab4",
+      "shard": "lab38",
       "run": "npm run thinlens",
-      "minutes": 1,
+      "minutes": 1.4,
       "timeout": 10,
       "why": [
         "PLAN 52-9a (scripts/thinlens.mjs): a slide of dots on the floor, the Focus dial",
@@ -2673,33 +2673,34 @@
         "camera on the law (the control) and Light Classic's old blur held always. The",
         "Classic lines owed until 52-9a is built. About a minute.",
         "In lab4 since 19ak-57 (2026-12-14), out of lab16: lab16 added to 18.1 once 50r-2a's three checks",
-        "joined faraday's top."
+        "joined faraday's top.",
+        "In lab38 beside cellround since 19ak-59 (2026-12-14): at its measured 1.4 minutes lab4 (with surfaceheight at 9) came to 18.2."
       ]
     },
     {
       "name": "Under Light Physical a highlight out of focus is the iris's shape at its full light",
       "shard": "lab38",
-      "run": "npm run irisbokeh -- --owed=iris",
+      "run": "npm run irisbokeh",
       "minutes": 1.2,
       "timeout": 10,
       "why": [
         "PLAN 52-9c (scripts/irisbokeh.mjs): a dot 4 mm off the plane in focus, read in light",
         "from the camera's own target; its 6-fold moment says hexagon or disc. The control reads",
         "a hexagon and a disc drawn in focus; a round iris stays round and the light is kept,",
-        "held always. The Standard's six blades owed until 52-9c is built. About a minute."
+        "held always. About a minute."
       ]
     },
     {
       "name": "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
       "shard": "lab38",
-      "run": "npm run classiclens -- --owed=fringe,falloff",
+      "run": "npm run classiclens",
       "minutes": 1.6,
       "timeout": 10,
       "why": [
         "PLAN 52-9d and 52-9e (scripts/classiclens.mjs): lateral colour as 0.35/V_eff of the",
         "height and light by cos^4 of the angle off the axis, read in light; the Standard 50 mm",
         "on both laws is the control and Light Classic's old fringe and vignette are held.",
-        "fringe (52-9d) and falloff (52-9e) owed until built. About a minute and a half."
+        "About a minute and a half."
       ]
     },
     {
@@ -2801,7 +2802,7 @@
     },
     {
       "name": "Dark field and Rheinberg light",
-      "shard": "lab31",
+      "shard": "lab37",
       "run": "npm run darkfield",
       "minutes": 8,
       "timeout": 12,
@@ -2816,7 +2817,8 @@
         "plate to the byte with the ring's dials moved; Foam Cells' middles go black and its lit",
         "pixels sit on the bright-field picture's edges; a bubble's middle is black and its wall",
         "a ring with the inner gel nearer the middle, the order swapping with the hues.",
-        "In lab31 since 19ak-57 (2026-12-14), out of lab9: lab9 added to 24.6 on the slow runner."
+        "In lab31 since 19ak-57 (2026-12-14), out of lab9: lab9 added to 24.6 on the slow runner.",
+        "In lab37 beside soapheap since 19ak-59 (2026-12-14): the logo reveal needs lab31 to itself."
       ]
     },
     {
@@ -2839,13 +2841,15 @@
       "name": "Foam Light's cords keep the foam",
       "shard": "lab26",
       "run": "npm run foamlight -- --part=cords",
-      "minutes": 16.8,
-      "timeout": 20,
+      "minutes": 19.1,
+      "timeout": 24,
       "why": [
         "PLAN 47z-9 (presetsFoam.ts), foamlight's E apart from its plate (PLAN 19ak-40c): the",
         "wall's law and the looks' quiet cords again, then Foam Light at 256² stepped six seconds",
         "with each of its own cords at full depth keeps nine in ten of the cells it kept without",
-        "them, and the cords moved the oil (the two runs' fields differ)."
+        "them, and the cords moved the oil (the two runs' fields differ).",
+        "Main took 19.1 minutes on deploy 49263054522 (19ak-59), past the 16.8 measured for",
+        "19ak-57 and one from its 20-minute timeout: alone in lab26, the timeout goes to 24."
       ]
     },
     {
@@ -2866,7 +2870,7 @@
       "name": "Satellite bubbles: C's population at 384² and its control without the push",
       "shard": "lab25",
       "run": "npm run satellites -- --part=population",
-      "minutes": 21.5,
+      "minutes": 25,
       "timeout": 25,
       "why": [
         "PLAN 47b-8 (lib/satellites.ts, gpu/satellites.ts, gpu/wgsl/satellites.ts), after the owner's",
@@ -2886,7 +2890,7 @@
       "name": "Satellite bubbles: A's laws, B, the cell and the pocket taking specks, D and E",
       "shard": "lab32",
       "run": "npm run satellites -- --part=rest",
-      "minutes": 4,
+      "minutes": 3.1,
       "timeout": 8,
       "why": [
         "PLAN 47b-8 (lib/satellites.ts, gpu/satellites.ts, gpu/wgsl/satellites.ts), after the owner's",
@@ -2906,7 +2910,7 @@
       "name": "The back foam a layer down",
       "shard": "lab34",
       "run": "npm run backfoam",
-      "minutes": 15,
+      "minutes": 13,
       "timeout": 20,
       "why": [
         "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
@@ -3080,7 +3084,7 @@
       "name": "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers",
       "shard": "lab3",
       "run": "npm run airedge",
-      "minutes": 21,
+      "minutes": 25,
       "why": [
         "Written before the build (PLAN 38r-16; scripts/airedge.mjs): a lift past",
         "the rim's bead draws air in at the rim only once the bead is empty, the",
@@ -3157,10 +3161,10 @@
     },
     {
       "name": "Soap never heaps a dissolved dye",
-      "shard": "lab30",
+      "shard": "lab37",
       "run": "npm run soapheap",
-      "minutes": 8,
-      "timeout": 8,
+      "minutes": 10,
+      "timeout": 12,
       "why": [
         "Acid Trip's comb (PLAN 34a-9e, scripts/soapheap.mjs): the soap's surface flow",
         "heaped the dissolved dye into lines 3-6x as dense as poured, and on a tipped",
@@ -3171,20 +3175,23 @@
         "colour onto the poorer band, and the old flux fails 1 and 2. In lab14 beside",
         "glow alone: lab15's timeouts already add to 28 of its 25 minutes.",
         "In lab30 since 19ak-57 (2026-12-14), out of lab14: beside glow (20.8 on the slow runner) it was",
-        "cut at 25 on three of six deploys and mixpace after it never ran."
+        "cut at 25 on three of six deploys and mixpace after it never ran.",
+        "In lab37 with a 12-minute timeout since 19ak-59 (2026-12-14): on main's GitHub runners it",
+        "took 5.9 and 7.2 minutes green and ran into its 8-minute timeout on four of six deploys",
+        "(12-13 to 12-14, every one stopped mid-run, never a hang at one line), so the timeout sat",
+        "inside its own spread; beside bubbleoptics (10.6) a 12-minute soapheap would fill lab30."
       ]
     },
     {
       "name": "The mix's acidity and its oil's packing in real seconds and metres",
       "shard": "lab35",
-      "run": "npm run mixpace -- --owed=acid,relax",
-      "minutes": 5,
+      "run": "npm run mixpace",
+      "minutes": 5.5,
       "timeout": 10,
       "why": [
         "PLAN 53-3c (scripts/mixpace.mjs): acidity diffuses by Fick at a real acid's D",
         "and the same at 30 steps a second and at 384²; oil packed past full relaxes in",
-        "real seconds. Both owed: printed as owed while the per-step literals are in",
-        "stepMixStage; the build takes each id out of --owed. About four minutes.",
+        "real seconds. About four minutes.",
         "In lab35 since 19ak-57 (2026-12-14), out of lab14: after glow and soapheap in lab14 it never",
         "finished on main."
       ]
@@ -3347,6 +3354,23 @@
       ]
     },
     {
+      "name": "Alcohol lowers the tension and evaporates, faster under a Blow",
+      "shard": "lab32",
+      "run": "npm run alcohol",
+      "minutes": 5.3,
+      "timeout": 9,
+      "why": [
+        "Alcohol Bursts (PLAN 42n-1, scripts/alcohol.mjs): the measured ethanol-water tension",
+        "table met at its points and in the GPU's tension drive to a thousandth at five strengths;",
+        "still air's mass-transfer coefficient inside the measured range and a firm breath thirty",
+        "times it or more; the plate's ethanol lost at rest as exp(-kt/(K h)) per real second within",
+        "3% at two step lengths, and under a held Blow ten times the rest's and within a tenth of the",
+        "law for the breath's own stress; a drop blows its colour outward at 1 and lays nothing at 0;",
+        "the setting 0 on every look. The lab alone, about five minutes on SwiftShader, in lab32",
+        "(its lightest shard when it was added, 2026-12-14)."
+      ]
+    },
+    {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
       "shard": "lab6",
       "run": "npm run inktitle -- --thin",
@@ -3392,8 +3416,8 @@
       "name": "The Logo Reveal holds a logo, then rods drawn through it on a kick carry it off",
       "shard": "lab31",
       "run": "npm run logoreveal",
-      "minutes": 10,
-      "timeout": 10,
+      "minutes": 14,
+      "timeout": 16,
       "why": [
         "PLAN 37x-12 (scripts/logoreveal.mjs): a client's logo poured as ink on a thick pad,",
         "held a number of beats, then let go on the next kick by rods drawn through it. A",
@@ -3405,7 +3429,12 @@
         "show's action, the MIDI pad and the wiring. Two arms of about 7 s of plate, about",
         "four minutes on SwiftShader's fast tier; in lab6 beside logomelt.",
         "In lab31 since 19ak-57 (2026-12-14), out of lab6: lab6 added to 25.4 (red at its 10-minute",
-        "timeout since 12-11), so ndigrab after it was cut."
+        "timeout since 12-11), so ndigrab after it was cut.",
+        "Timeout 10 -> 16 and lab31 alone since 19ak-59 (2026-12-14): its lab half took 8.2 and 8.9",
+        "minutes green on 12-11 and ran into the 10-minute timeout on every finished deploy from",
+        "12-13, never at one line: in the cloud (4 cores, beside two other lab checks) it ran",
+        "to the end in about 19 minutes, every lab line green. The 14 is a reading to replace with",
+        "main's next finished run (19ak-57 a-2)."
       ]
     },
     {
@@ -3495,7 +3524,7 @@
       "name": "Licensing and tiers",
       "shard": "lab13",
       "run": "npm run tiers",
-      "minutes": 2.3,
+      "minutes": 2.4,
       "why": [
         "Licensing and tiers (PLAN.md 23.2, 23.4, 23.5, 23.6, 23.11,",
         "scripts/tiers.mjs): offline Ed25519 signature verification, 2-machine",
@@ -3596,8 +3625,8 @@
       "name": "The carry's smear on LeVeque's swirl and Zalesak's slotted disc (53-4)",
       "shard": "lab33",
       "run": "npm run smear",
-      "minutes": 12,
-      "timeout": 20,
+      "minutes": 24,
+      "timeout": 24,
       "why": [
         "PLAN 53-4 (scripts/smear.mjs): measures numerical smear through the plate's",
         "real thin-gap carry (carryPlan + multi-substep cornered bodyAdvect, hsMob",
@@ -3609,7 +3638,10 @@
         "skipping the carry's MC slope limiter (let s = vec4f(0.0) in carry.ts)",
         "loses more contrast and widens the edge on both patterns at 256².",
         "In lab33 since 19ak-57 (2026-12-14), out of lab8: it joined lab8 with no room and was cut at 25",
-        "on every deploy from 12-09 to 12-14, never finishing."
+        "on every deploy from 12-09 to 12-14, never finishing.",
+        "Minutes from main (19ak-57 a-2, 2026-12-14): 19.5 on deploy 49263054522, a run whose",
+        "other lab checks took 0.80 of their slowest-runner minutes, so about 24 on the slow",
+        "runner; alone in lab33, its timeout 20 -> 24 inside the job's 25 (19ak-57 a-3)."
       ]
     },
     {
@@ -4760,7 +4792,7 @@
       "name": "The chemical garden grows fingered walls and keeps its metal: the look's garden with plain water, no garden and the governor's move",
       "shard": "lab20",
       "run": "npm run garden -- --part=grow",
-      "minutes": 9,
+      "minutes": 5.4,
       "timeout": 15,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
@@ -4782,7 +4814,7 @@
       "name": "The chemical garden grows fingered walls and keeps its metal: the four control builds",
       "shard": "lab36",
       "run": "npm run garden -- --part=fail",
-      "minutes": 15,
+      "minutes": 10.4,
       "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
@@ -4803,7 +4835,7 @@
       "name": "The chemical garden grows fingered walls and keeps its metal: the slow pour, the tear and the pump",
       "shard": "lab20",
       "run": "npm run garden -- --part=pour",
-      "minutes": 7.5,
+      "minutes": 6,
       "timeout": 12,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
@@ -5593,7 +5625,7 @@
       "name": "The carries read each face once a step, and a step asks no more carrying",
       "shard": "lab7",
       "run": "npm run substeps",
-      "minutes": 3.6,
+      "minutes": 3.8,
       "timeout": 15,
       "why": [
         "PLAN 52-13a-1, 52-13a-4: every carry in the step's planned substeps reads",
@@ -5724,7 +5756,7 @@
     },
     {
       "name": "The finish for an HDR, P3 screen",
-      "shard": "lab33",
+      "shard": "lab30",
       "run": "npm run hdrscreen",
       "minutes": 0.5,
       "why": [
@@ -5738,7 +5770,8 @@
         "while direct, standard while copied. And the native app's Metal projector",
         "draws a half-float frame into the wall's BGRA bytes, clamped at white,",
         "texel by texel (13-native-1f). Under a minute on a software adapter.",
-        "In lab33 since 19ak-57 (2026-12-14), out of lab8: after smear in lab8 it never ran on main."
+        "In lab33 since 19ak-57 (2026-12-14), out of lab8: after smear in lab8 it never ran on main.",
+        "In lab30 beside bubbleoptics since 19ak-59 (2026-12-14): smear has lab33 to itself."
       ]
     },
     {

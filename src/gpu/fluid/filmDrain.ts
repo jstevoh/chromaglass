@@ -8,8 +8,8 @@
 import type { GpuStepParams } from '../solverTypes';
 import type { PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
-import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, PHASE_RELAX, R32, REST_GAP, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
-import { mixCHPlan } from './phase';
+import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { mixAcidStep, mixCHPlan, mixRelaxPlan } from './phase';
 import { FluidFilmCarry } from './filmCarry';
 
 /**
@@ -32,6 +32,8 @@ export const FILM_HEAL_SECONDS = 1.5;
 export const FILM_RUPTURE_PULL = 2.0;
 
 export class FluidFilmDrain extends FluidFilmCarry {
+  private readonly relaxNums = new Float64Array(3);
+
   static filmDrainBuilds(filmHold: boolean): [string, GPUTextureFormat[], boolean][] {
     return [
       ['filmDrainAdvect', [R32], filmHold],
@@ -99,12 +101,15 @@ export class FluidFilmDrain extends FluidFilmCarry {
       this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
       m.swap();
     }
-    for (let k = 0; k < PHASE_RELAX; k++) {
-      this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, 0]));
+    const relax = mixRelaxPlan(p.magnetSeconds, this.N, this.relaxNums);
+    const relaxArgs = relax[0] > 0 ? this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, relax[1]]) : null;
+    for (let k = 0; k < relax[0]; k++) {
+      this.run(pass, 'mixUpdate', m.write, [m.read], relaxArgs!);
       m.swap();
     }
     this.stepFilmDrain(pass, p, thin);
     const ch = mixCHPlan(p.magnetSeconds, this.N, mixNums);
+    const acid = mixAcidStep(p.magnetSeconds, this.N);
     const subs = oil > 0 ? Math.max(1, ch[0]) : 1;
     const none = this.arg('none', [0, 0, 0, 0]);
     const film = oil > 0 ? this.arg('mix mu', [FILM_MU * Math.max(0, Math.min(1, p.filmHold ?? 0)), 0, 0, 0]) : none;
@@ -113,7 +118,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       this.run(pass, 'mixMu', m.write, [m.read, drain], film);
       m.swap();
       this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-        ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, 0.04, sp[5], +sealed])
+        ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, acid, sp[5], +sealed])
         : this.arg('mix update oil', [ch[1], 0, 0, 0, 1, +sealed]));
       m.swap();
     }
