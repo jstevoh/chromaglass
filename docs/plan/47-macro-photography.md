@@ -628,6 +628,34 @@ The physics, in the order to build (each its own thread and PR):
     at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
     (180 steps) so the two oils become one phase and multiply. Still blocked on 47z-3's drainage
     films or a second oil phase (`47z-1b` keeps the gap clean while water remains).
+    *Check (2026-12-15, PLAN 50r-4): `npm run compounddrop`, red on main, in `checks.json` as
+    `--owed=ring,dark`.* 47z-3's drainage clock (#1587) is in since that measurement and slows the
+    collapse but does not stop it: a compound drop laid as `splodascopeDiscs` lays one (host 0.11
+    of the plate, its hole 0.055 set 0.02 off its middle, the inner drop SPLOD_GAP smaller), 192²,
+    the look's oil, Film Hold 1 and Thickness, thirty steps a second, nothing stirring and no bowed
+    glass, keeps its ring of water for ten seconds (the ring's fullest point 0.14) and then closes
+    it: a neck of oil past a half from 28 s, 0.96 by 36 s. Nothing presses the two drops
+    together, so no film drains (Reynolds' squeeze film needs a squeeze), and a ring of water four
+    cells wide is far thicker than any film that ruptures: on a still plate the ring stays. And the
+    darkness is there before the ring closes: drawn with the look's settings (the boundary line and
+    the edge relief off, as `npm run dropcolour` draws), the ring's water reads 0.22 of white in
+    deep cobalt (11, 126, 254) at 10 s, while open, against the open water's 0.55 laid at the same
+    wash, the host's 0.47 and the inner drop's 0.71 (0.18 against 0.46 at 40 s). Water between two oil rims a few cells apart is drawn
+    two and a half times darker than water anywhere else: its dye has crowded into less water, or
+    each rim's share hands the water's colour over twice. **Pass mark:** `npm run compounddrop`
+    with no `--owed` passes every line: (ring) under the look's Film Hold the ring has no point of
+    oil past 0.5 at any read to 40 s, both drops keeping their oil (main: a neck from 28 s, 0.96 at
+    its fullest); (dark) at 40 s
+    and at 10 s, each with the ring still open (its emptiest point under 0.1), the darkest pixel of
+    the ring's band all round is at least 0.6 of the darkest of the three liquids' own luminance
+    (main 0.47 at 10 s), the light through one liquid or the other,
+    side by side, as 47z-1's pack draws a single drop's edge. Held always: the plate is the one
+    measured; with Film Hold 0 (the control) the ring closes within 4 s; Σ oil kept to 0.5%. The
+    likely road for the ring is the one 53-3d audited: what moves oil into a still film of water is
+    the mix's own Cahn-Hilliard flux (oil ripening through water, which real oil does not do), not
+    the drainage; read that before adding a hold. For the dark, read the water's dye amount a cell
+    across the ring against the open water's first: a concentration that rose is the carry's or
+    the share's, a picture that darkened at the same amount is the pack's (packDyeBodies).
 - **47z-2. Drops of every size, from a stir.** A real oil layer stirred or swirled breaks into
   a crowd: a drop sheared past the critical capillary number stretches and splits, its pieces
   split again until each is under the critical size, so the sizes spread over a decade or

@@ -279,6 +279,7 @@
     "vortexrings": "node --experimental-strip-types scripts/vortexrings.mjs",
     "filmhold": "node scripts/filmhold.mjs",
     "dropcolour": "node scripts/dropcolour.mjs",
+    "compounddrop": "node scripts/compounddrop.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",
     "foam": "node scripts/foam.mjs",
     "microscope": "node scripts/microscope.mjs",
