@@ -41,7 +41,7 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=specks,oil,wall",
+      "run": "npm run raycontract -- --owed=oil,wall",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",

@@ -200,6 +200,8 @@ export interface RayFieldsInput {
   travel: number;
   /** The bubble list as the plate is handed it: x, y in plate uv, r as a share of the dish, one spare, four floats a bubble. */
   bubbles: { packed: Float32Array; count: number };
+  /** The glint pass's satellite buffer read back whole (eight floats a speck: `Sat` in gpu/wgsl/satellites.ts), or null. */
+  satellites?: Float32Array | null;
   dyeStrength: number;
   /** The finish's dials; left out, no tail is written and the app finishes at a dimmer of 1 and the knee at the lamp. */
   finish?: RayFinishInput;
@@ -208,6 +210,18 @@ export interface RayFieldsInput {
   dish?: number;
   depth?: number;
   sentAt?: number;
+}
+
+function writeSphere(body: Float32Array, o: number, u: number, v: number, r: number, dish: number, depth: number): number {
+  body[o++] = (u - 0.5) * dish;
+  body[o++] = (v - 0.5) * dish;
+  body[o++] = bubbleCentreZ(r, depth);
+  body[o++] = r;
+  body[o++] = FILM_TOP_NM;
+  body[o++] = FILM_WATERLINE_NM;
+  body[o++] = FILM_IOR;
+  body[o++] = 0;
+  return o;
 }
 
 /**
@@ -222,15 +236,23 @@ export interface RayFieldsInput {
  *
  * then heights (side² f32, metres), the dye (side² × 4 f32, absorbance a
  * metre), the motion (side² × 2 f32, plate uv the liquid there moved since
- * the last fields) and the spheres (8 f32 each: centre x, y, z and radius in
- * metres, the film at the crown and the waterline in nm, its index, and the
- * medium inside, 0 for air), and, when `finish` is given, its tail
+ * the last fields) and the spheres (the bubble list followed by any live
+ * satellite specks, 8 f32 each: centre x, y, z and radius in metres, the
+ * film at the crown and the waterline in nm, its index, and the medium
+ * inside, 0 for air), and, when `finish` is given, its tail
  * (RAY_FINISH_MAGIC above).
  */
 export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   const dish = f.dish ?? DISH_METRES, depth = f.depth ?? DISH_GAP_METRES;
   const hs = f.heights ? f.heights.side : 0, ds = f.dye.side, ms = f.vel ? f.vel.side : 0, n = Math.max(0, f.bubbles.count);
-  const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + n * 8;
+  const sat = f.satellites;
+  const satSlots = sat ? Math.floor(sat.length / 8) : 0;
+  let liveSpecks = 0;
+  for (let i = 0; i < satSlots; i++) {
+    if (sat![i * 8 + 5] >= 0.5) liveSpecks++;
+  }
+  const spheres = n + liveSpecks;
+  const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + spheres * 8;
   const tail = f.finish ? RAY_FINISH_BYTES : 0;
   const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail);
   const head = new DataView(out.buffer, 0, RAY_FIELDS_HEADER);
@@ -239,7 +261,7 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   head.setUint32(8, hs, true);
   head.setUint32(12, ds, true);
   head.setUint32(16, ms, true);
-  head.setUint32(20, n, true);
+  head.setUint32(20, spheres, true);
   head.setUint32(24, RAY_LAMPS.indexOf(f.lamp), true);
   head.setFloat32(32, dish, true);
   head.setFloat32(36, depth, true);
@@ -267,12 +289,13 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   }
   const p = f.bubbles.packed;
   for (let i = 0; i < n; i++) {
-    const r = Math.max(0, p[i * 4 + 2]) * dish;
-    body[o++] = (p[i * 4] - 0.5) * dish;
-    body[o++] = (p[i * 4 + 1] - 0.5) * dish;
-    body[o++] = bubbleCentreZ(r, depth);
-    body[o++] = r;
-    body[o++] = FILM_TOP_NM; body[o++] = FILM_WATERLINE_NM; body[o++] = FILM_IOR; body[o++] = 0;
+    o = writeSphere(body, o, p[i * 4], p[i * 4 + 1], Math.max(0, p[i * 4 + 2]) * dish, dish, depth);
+  }
+  // Satellite specks (PLAN 52-13j): each live speck is already a sphere of air in metres (not a share of the dish).
+  for (let i = 0; i < satSlots; i++) {
+    const k = i * 8;
+    if (sat![k + 5] < 0.5) continue;
+    o = writeSphere(body, o, sat![k], sat![k + 1], Math.max(0, sat![k + 2]), dish, depth);
   }
   if (f.finish) {
     const at = RAY_FIELDS_HEADER + floats * 4, t = new DataView(out.buffer, at, RAY_FINISH_BYTES);
