@@ -913,7 +913,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
   `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
   frame time is trusted on any Mac.
-- **52-13j. The solver's satellites as spheres.** The scene has the bubble list's 67 and
+- ~~**52-13j. The solver's satellites as spheres.**~~ **shipped (this PR):** `encodeRayFields` (`src/lib/rays.ts`) takes `satellites` (`Float32Array`, eight floats a speck, `Sat`), writes each live speck after the bubble list at `(x - 0.5) * dish`, `(y - 0.5) * dish`, `bubbleCentreZ(r, depth)` and its own radius in metres with the bubble film constants, and sets the header sphere count to bubbles + live specks; `PlateSatellites.read` / `PlateGlint.readSatellites` (`src/gpu/satellites.ts`, `src/gpu/glint.ts`) read the buffer back on frames `raysFrame` (`src/engine/frame/rays.ts`, called from `src/engine/frame/draw.ts`) sends. `npm run raycontract -- --owed=oil,wall` passes lines 1, 2 and 4b (128 bubbles + 8192 live specks = 8320 under `RayRenderer.maxSpheres` 16384); Mac `npm run raytrace` line 7 with a body carrying specks stays owed. The scene has the bubble list's 67 and
   none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
   is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
   holds 16384 spheres and a speck is only a small one: read the buffer back in
@@ -981,7 +981,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   between cells with Plateau borders where three meet; that is 52-13g's clipped spheres,
   and it is the half of the owner's foam film the rays cannot draw yet. Take 52-13j first
   (the specks, cheapest win for reelreader's numbers), then 52-13g with the walls as films.
-  *Briefed (2026-12-15, PLAN 50r-4):* its first step, 52-13j's specks, has had its red check
+  *Briefed (2026-12-15, PLAN 50r-4):* its first step, 52-13j's specks (**shipped (this PR)**), has had its red check
   since 50r-2b and never went to Antigravity: `npm run raycontract -- --owed=specks` is node only
   (the page's encoder and `raysFrame`, read back from the bytes), and a speck is one more sphere
   in the list `RayFields.swift` already reads, so the build is the page's alone. Hand brief 2750

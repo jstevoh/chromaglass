@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -41,7 +41,7 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=specks,oil,wall",
+      "run": "npm run raycontract -- --owed=oil,wall",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",
@@ -3346,7 +3346,7 @@
       "name": "A song's title painted as ink, then swept away",
       "shard": "lab32",
       "run": "npm run inktitle",
-      "minutes": 8.4,
+      "minutes": 9.1,
       "timeout": 14,
       "why": [
         "The Live Show's ink titles (PLAN 37x-10, scripts/inktitle.mjs), written ahead",
@@ -3374,10 +3374,10 @@
     },
     {
       "name": "Alcohol lowers the tension and evaporates, faster under a Blow",
-      "shard": "lab32",
+      "shard": "lab40",
       "run": "npm run alcohol",
-      "minutes": 5.3,
-      "timeout": 9,
+      "minutes": 9.8,
+      "timeout": 14,
       "why": [
         "Alcohol Bursts (PLAN 42n-1, scripts/alcohol.mjs): the measured ethanol-water tension",
         "table met at its points and in the GPU's tension drive to a thousandth at five strengths;",
@@ -3386,7 +3386,11 @@
         "3% at two step lengths, and under a held Blow ten times the rest's and within a tenth of the",
         "law for the breath's own stress; a drop blows its colour outward at 1 and lays nothing at 0;",
         "the setting 0 on every look. The lab alone, about five minutes on SwiftShader, in lab32",
-        "(its lightest shard when it was added, 2026-12-14)."
+        "(its lightest shard when it was added, 2026-12-14). In lab40, its own part, since 19ak-62",
+        "(2026-12-15): main's first nine runs read it 5.9 to 8.7 min on the fast tier and stopped it",
+        "at its 9-minute bound on four (the slow tier, where inktitle beside it read 8.3 to 9.1), so",
+        "its minutes are the slow tier's, 5.9 x 1.65 = 9.8, and lab32 (3.1 + 9.1 + 9.8) was over",
+        "PART_ROOM's 18."
       ]
     },
     {
@@ -3435,8 +3439,8 @@
       "name": "The Logo Reveal holds a logo, then rods drawn through it on a kick carry it off",
       "shard": "lab31",
       "run": "npm run logoreveal",
-      "minutes": 14,
-      "timeout": 16,
+      "minutes": 17,
+      "timeout": 22,
       "why": [
         "PLAN 37x-12 (scripts/logoreveal.mjs): a client's logo poured as ink on a thick pad,",
         "held a number of beats, then let go on the next kick by rods drawn through it. A",
@@ -3453,7 +3457,10 @@
         "minutes green on 12-11 and ran into the 10-minute timeout on every finished deploy from",
         "12-13, never at one line: in the cloud (4 cores, beside two other lab checks) it ran",
         "to the end in about 19 minutes, every lab line green. The 14 is a reading to replace with",
-        "main's next finished run (19ak-57 a-2)."
+        "main's next finished run (19ak-57 a-2).",
+        "Timeout 16 -> 22, minutes 17, since 19ak-62 (2026-12-15): on main from 2ae613e to 4c4e8bb it",
+        "read 7.7, 9.5, 10.6, 13.9, 14.1 and 14.0 green and was stopped at 16 on three of nine, never at",
+        "a line. 22 is the job's 25 less a runner's setup and a margin; past that it is split (19ak-62)."
       ]
     },
     {
@@ -5694,7 +5701,7 @@
       "name": "The glass's slide asks the carries the same a second at thirty as at sixty",
       "shard": "lab30",
       "run": "npm run driftrate",
-      "minutes": 5,
+      "minutes": 6,
       "timeout": 12,
       "why": [
         "PLAN 46e-7e-7: the whole cells of the glass's drift are taken out of the",
@@ -5702,7 +5709,13 @@
         "eight a step at every rate, and a step at thirty asked 3.1 to 3.6 times",
         "sixty's fastest face on the rocked, pressed Classic plate); the app's",
         "slide is a speed held at every rate. On the lab at 128² thirty asks twice",
-        "sixty's within 10 %; the control, the most a step at every rate, past 2.5."
+        "sixty's within 10 %; the control, the most a step at every rate, past 2.5.",
+        "PLAN 46e-7e-8: and the most is a distance on the plate, eight cells of",
+        "128² a sixtieth (24 on 384², 64 on 1024²), not eight cells on every grid:",
+        "on the lab at 256² with the glass at 11.4 cells a sixtieth the whole",
+        "drift is taken out and the fastest face asks less than the control (the",
+        "most eight cells on every grid) by at least half the excess it left in",
+        "the carries."
       ]
     },
     {

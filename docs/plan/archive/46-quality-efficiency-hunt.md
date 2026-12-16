@@ -325,3 +325,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   GPU when Settings is open on Sound (`Settings on Sound` work: `1161.3/s → 11.0–12.0/s`
   laptop, `1154.0/s → 1.0–2.0/s` phone). `ROOM_CEILING` (`12`) in `scripts/renders.mjs` stays
   unchanged because the learning phase shares it.
+
+## Items
+
+- **46e-7e-8 · Found (46e-7e-7): the drift's most a count of cells (shipped, this PR).**
+  The glass's drift taken out was a fixed count of cells on every grid: DRIFT_MOST was eight cells a sixtieth on 128² and on 768² alike, while
+  the carries' cap grows with the grid (47p-7c-2w-d), so past 384² most of a slide rode in substeps
+  it need not. Now a distance on the plate (`driftMostOf(seconds, n)`, `DRIFT_GRID` 128): eight
+  cells of 128² a sixtieth, so 24 on 384², 32 on 512², 48 on 768², 64 on 1024², twice at thirty;
+  never less than eight cells. Measured first on the lab's rocked, pressed Classic plate (sixty,
+  40 steps, SwiftShader): at 384² with the glass at 17 cells a sixtieth (driftrate's slide) every
+  step sat at the 33 substeps' cap (12 capped, which the governor answers with a rung, 53-2) →
+  14 substeps, none capped, the step 31 % quicker; at 512² with the slide the dials reach at their
+  top (Glass Smear 3 at full Speed with Frame Sway's full rock, 11.8 cells) 19.5 → 12.3 substeps,
+  the step 16 % quicker; at 384² with that slide (8.8 cells) 9.4 → 9.1. The slide itself is the
+  same: a dye disc on 384² went 189.05 → 188.95 cells in 12 steps (the glass 190.9), every amount
+  kept, its spread 9.60 → 9.61. Where it reaches a look: no look's own dial (Glass Smear ≤ 0.9,
+  Frame Sway seated) drifts past eight cells below 1024², so no rung moves at a look's dials; the
+  dial's top and Frame Sway's rock reach it from 384² up, and a 1024² top rung under them most.
+  `npm run driftrate` line 4 (256², the whole 11.4 cells taken out, the face 5.67 → 3.55 against
+  the control's eight cells on every grid).

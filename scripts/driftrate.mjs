@@ -28,6 +28,17 @@
  *      thirty within 10 %, the whole drift taken out at both. Control: the
  *      same lab built with DRIFT_MOST a step at every rate (main before this),
  *      which must read past 2.5 (it read 3.55, SwiftShader, 2026-12-15).
+ *   4. And the most is a distance on the plate, not a count of cells (PLAN
+ *      46e-7e-8): eight cells of 128² a sixtieth, a sixteenth of the plate,
+ *      so 16 on 256², 24 on 384², 64 on 1024². The lab at 256², sixty, the
+ *      same plate with the glass at 11.4 cells a sixtieth: the whole drift
+ *      is taken out, and the carries' fastest face asks less than the
+ *      control's, the same lab with the most eight cells on every grid (main
+ *      before this, which takes out eight and a half and leaves the rest in
+ *      the carries), by at least half that excess (it read 5.67 against 3.55,
+ *      2.12 of an excess of 2.93, SwiftShader, 2026-12-16). Half, not all:
+ *      the fastest face is the slide's excess plus the plate's own flow, and
+ *      where that flow runs against the slide the two partly cancel.
  *
  * No canvas, so it runs on any adapter that computes.
  */
@@ -41,19 +52,21 @@ const check = (n, ok, d = '') => { checks.push(!!ok); console.log(` ${ok ? 'ok  
 
 const out = 'node_modules/.cache/driftrate-node.mjs';
 await build({
-  stdin: { contents: "export { driftMostOf, DRIFT_MOST } from './src/gpu/fluid/constants'; export { glassSmearVec } from './src/lib/glassSlide'; export { stepShare, dtCeiling } from './src/sim/stepping';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export { driftMostOf, DRIFT_MOST, DRIFT_GRID } from './src/gpu/fluid/constants'; export { glassSmearVec } from './src/lib/glassSlide'; export { stepShare, dtCeiling } from './src/sim/stepping';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
-const { driftMostOf, DRIFT_MOST, glassSmearVec, stepShare, dtCeiling } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { driftMostOf, DRIFT_MOST, DRIFT_GRID, glassSmearVec, stepShare, dtCeiling } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 
 // 1. The most, and where it is read.
 const passes = readFileSync('src/gpu/fluid/passes.ts', 'utf8');
 const most = [driftMostOf(1 / 60), driftMostOf(1 / 30), driftMostOf(1 / 120), driftMostOf(undefined)];
-check('the glass\'s drift taken out of the carries is DRIFT_MOST a sixtieth times the step\'s share, and thinProject clamps by it',
-  DRIFT_MOST === 8 && most.join() === '8,16,8,8' && /const most = driftMostOf\(seconds\);\s*\n\s*const whole = \(c: number\) => Math\.max\(-most, Math\.min\(most, Math\.round\(c\)\)\);/.test(passes),
-  `${most[0]} at sixty, ${most[1]} at thirty, ${most[2]} at 120, ${most[3]} for a step of no known length`);
+const grids = [64, 128, 256, 384, 512, 768, 1024].map((n) => driftMostOf(1 / 60, n));
+check('the glass\'s drift taken out of the carries is DRIFT_MOST cells of DRIFT_GRID² a sixtieth, in proportion on finer grids, times the step\'s share, and thinProject clamps by it on its own grid',
+  DRIFT_MOST === 8 && DRIFT_GRID === 128 && most.join() === '8,16,8,8' && grids.join() === '8,8,16,24,32,48,64' && driftMostOf(1 / 30, 1024) === 128
+    && /const most = driftMostOf\(seconds, this\.N\);\s*\n\s*const whole = \(c: number\) => Math\.max\(-most, Math\.min\(most, Math\.round\(c\)\)\);/.test(passes),
+  `${most[0]} at sixty, ${most[1]} at thirty, ${most[2]} at 120, ${most[3]} for a step of no known length; a sixtieth on 64² to 1024²: ${grids.join(', ')}`);
 
 // 2. The slide as FluidSimulation sizes it.
 const sim = readFileSync('src/sim/fluidSimulation.ts', 'utf8');
@@ -70,7 +83,7 @@ check('the app sizes the glass\'s slide by a sixtieth\'s share of the step\'s dt
 
 // 3. The lab's plate, then the control.
 const N = 128;
-const face = (page, rate) => page.evaluate(async ({ N, rate }) => {
+const face = (page, rate, N = 128, steps = rate) => page.evaluate(async ({ N, rate, steps }) => {
   const share = 60 / rate, secs = 1 / rate;
   const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, dt: 0.05 * share, magnetSeconds: secs };
   await lab.create(N, N);
@@ -83,7 +96,7 @@ const face = (page, rate) => page.evaluate(async ({ N, rate }) => {
   lab.addDye(d); lab.flush();
   let seedA = 3; const rndA = () => (seedA = seedA * 16807 % 2147483647) / 2147483647;
   let sum = 0, glass = 0, drift = 0;
-  for (let k = 0; k < rate; k++) {
+  for (let k = 0; k < steps; k++) {
     const t = k / rate;
     // A press every sixth of a second, the rock's turn every three, in real seconds; the glass's slide a speed (smearX, the flow's units), the same at both rates.
     if (k % Math.round(10 / share) === 0) lab.sheetPress(0.3 + 0.4 * rndA(), 0.3 + 0.4 * rndA(), 0.6, 1e-6);
@@ -93,34 +106,55 @@ const face = (page, rate) => page.evaluate(async ({ N, rate }) => {
     const c = await s.readCarry();
     sum += c.courant; glass = c.glass[0]; drift = c.drift[0];
   }
-  return { mean: sum / rate, glass, drift };
-}, { N, rate });
+  return { mean: sum / steps, glass, drift };
+}, { N, rate, steps });
 
 const ratio = async (page) => {
   const a = await face(page, 60), b = await face(page, 30);
   return { r: b.mean / a.mean, a, b };
 };
-let now;
+// Line 4's plate: 256², sixty, a third of a second.
+const FINE = 256, FINE_STEPS = 20;
+let now, fine;
 {
   const { page, close } = await openLab();
-  try { now = await ratio(page); } finally { await close(); }
+  try { now = await ratio(page); fine = await face(page, 60, FINE, FINE_STEPS); } finally { await close(); }
 }
 let was;
 {
   const plugins = [{ name: 'drift-most-a-step', setup(b) {
     b.onLoad({ filter: /gpu[\\/]fluid[\\/]passes\.ts$/ }, (a) => {
-      const src = readFileSync(a.path, 'utf8'), from = 'const most = driftMostOf(seconds);';
+      const src = readFileSync(a.path, 'utf8'), from = 'const most = driftMostOf(seconds, this.N);';
       if (src.split(from).length !== 2) throw new Error('driftrate: thinProject\'s most not found once; name it here');
-      return { loader: 'ts', contents: src.replace(from, 'const most = driftMostOf(1 / 60);') };
+      return { loader: 'ts', contents: src.replace(from, 'const most = driftMostOf(1 / 60, this.N);') };
     });
   } }];
   const { page, close } = await openLab({ plugins, tag: 'driftstep' });
   try { was = await ratio(page); } finally { await close(); }
 }
+// Line 4's control: the most eight cells on every grid (main before PLAN 46e-7e-8).
+let fineWas;
+{
+  const plugins = [{ name: 'drift-most-cells', setup(b) {
+    b.onLoad({ filter: /gpu[\\/]fluid[\\/]passes\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8'), from = 'const most = driftMostOf(seconds, this.N);';
+      if (src.split(from).length !== 2) throw new Error('driftrate: thinProject\'s most not found once; name it here');
+      return { loader: 'ts', contents: src.replace(from, 'const most = driftMostOf(seconds);') };
+    });
+  } }];
+  const { page, close } = await openLab({ plugins, tag: 'driftcells' });
+  try { fineWas = await face(page, 60, FINE, FINE_STEPS); } finally { await close(); }
+}
 const say = (x) => `fastest face ${x.a.mean.toFixed(2)} cells a step at sixty, ${x.b.mean.toFixed(2)} at thirty (${x.r.toFixed(2)}x); glass ${x.a.glass.toFixed(2)} / ${x.b.glass.toFixed(2)} cells a step, taken out ${x.a.drift.toFixed(2)} / ${x.b.drift.toFixed(2)}`;
 check('on the rocked, pressed plate with the glass sliding, a step at thirty asks the carries twice sixty\'s (within 10 %), and with the drift\'s most a step at every rate (the control) it asks past 2.5 times',
   Math.abs(now.r / 2 - 1) <= 0.1 && Math.abs(now.b.glass / now.a.glass / 2 - 1) <= 0.05 && Math.abs(now.b.drift - now.b.glass) <= 0.5 && was.r > 2.5,
   `${say(now)}; control: ${say(was)}`);
+
+const sayFine = (x) => `fastest face ${x.mean.toFixed(2)} cells a step, glass ${x.glass.toFixed(2)} cells, taken out ${x.drift.toFixed(2)}`;
+const excess = fine.glass - fineWas.drift;
+check(`on ${FINE}² the whole drift is taken out, and the carries' fastest face asks less than with the most eight cells on every grid (the control) by at least half the excess the control leaves in them`,
+  fine.glass > 10 && Math.abs(fine.drift - fine.glass) <= 0.05 && fineWas.drift <= 8.5 + 1e-6 && excess > 2 && fineWas.mean - fine.mean >= 0.5 * excess,
+  `${sayFine(fine)}; control: ${sayFine(fineWas)}; excess ${excess.toFixed(2)} cells, face ${(fineWas.mean - fine.mean).toFixed(2)} less`);
 
 const passed = checks.filter(Boolean).length;
 console.log(`\n${passed}/${checks.length} checks passed`);
