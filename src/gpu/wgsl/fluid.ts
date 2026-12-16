@@ -574,6 +574,17 @@ KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectP
   share in the trough is the oil's share of what stands there, never past
   full. Inside the dish nothing changes: the column is the gap, as the
   solve makes it.
+
+  Only an open dish has a trough (PLAN 19ak-63 d). A sealed bottle (Lava
+  Lamp's, A.a.x as lipHolds reads it) has a wall where the dish has its lip,
+  nothing stands past it and no oil crosses it, so no cell of it keeps a
+  bead. With the bead taken there too, Lava Lamp's cold wax lying on the
+  bottle's floor was destroyed: `npm run lavacycle`'s control with the warm
+  floor taken out held Σc 1094.5 to the cell for 10 s at 16581a7 and fell
+  to 1005.7 at a42afb7 (#1569, this bead), the whole grid's Σc with it (none
+  outside the bottle, none below zero), so the check threw "oil lost from
+  the plate" from 12-13 on, on every Mac and in the cloud. With the bead
+  kept to the open dish it holds 1094.5 again.
 */
 function mixVolumed(src: string): string {
   return src
@@ -615,7 +626,7 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   if (A.a.z > 0.5) {
     let h0 = mixGapAt(p, n, A.a.y * sub[0]);
     let h1 = mixGapAt(p, n, (A.a.y + 1.0) * sub[0]);
-    if (pastOpenRim(p) && arrayLength(&mixGap) >= u32(3 * n * n)) {
+    if (A.a.x < 0.5 && pastOpenRim(p) && arrayLength(&mixGap) >= u32(3 * n * n)) {
       let k = n * n + p.x + p.y * n;
       let l0 = h0 + max(mixGap[k], 0.0);
       let w = wFlux(p, vec2i(1, 0), n) - wFlux(p - vec2i(1, 0), vec2i(1, 0), n) + wFlux(p, vec2i(0, 1), n) - wFlux(p - vec2i(0, 1), vec2i(0, 1), n);
