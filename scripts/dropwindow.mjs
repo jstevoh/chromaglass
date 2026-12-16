@@ -232,9 +232,17 @@ const WINDOW = 0.25, KEEP = 0.02, PUSH = [0.7, 1.3], CALM = 0.15, HOLD = 0.35, O
     autoInject('drop') calls left are the music's drops (no bottle in the
     hand); and no liquid.deposit of the hand's own, which would push the
     volume a second time. A drop path added or renamed fails here loudly.
+
+    And since 12-tv-loops-5g (#1603) a fourth: the resting dish's feed
+    (engine/frame/stepRest.ts), a dropper's drop of the area's bottle at
+    FEED_DROP_SHARE of a full drop, which hands its liquid on like the
+    hand's. The line went red on the Mac's fifth shard at 1e3b05e as "4
+    dropBottle calls" (PLAN 19ak-62): a drop path added, as this pin is
+    for, and a right one, so it is named here rather than counted away.
   */
   const calls = lv.match(/dropBottle\(af,[^;]*;/g) ?? [];
   const handDrops = calls.filter((c) => c.includes('liq?.behaviour')).length;
+  const feedDrops = calls.filter((c) => c.includes('FEED_DROP_SHARE') && c.includes('liq?.behaviour')).length;
   const musicDrops = (lv.match(/autoInject\('drop'/g) ?? []).length, handDeposits = (lv.match(/liquid\.deposit\(/g) ?? []).length;
   /*
     The deposit's half of the double pour lives in two places the plate stub
@@ -250,13 +258,13 @@ const WINDOW = 0.25, KEEP = 0.02, PUSH = [0.7, 1.3], CALM = 0.15, HOLD = 0.35, O
   phase.deposit(96, 96, 4, SYRUP, 1, 1 / 60);
   const simSrc = fs.readFileSync('src/sim/fluidSimulation.ts', 'utf8');
   const guard = /this\.thinGap && g\.pour && push !== false/.test(simSrc);
-  check('10. a bottle\'s drop comes in through the queue with its liquid, its deposit pushes nothing, and the hand\'s three drops are bottle drops',
+  check('10. a bottle\'s drop comes in through the queue with its liquid, its deposit pushes nothing, and the hand\'s three drops and the resting dish\'s feed are bottle drops',
     syrup.n === sch.steps && syrup.sp && Math.abs(syrup.dye / want - 1) < 1e-3 && syrup.push.join() === 'false'
       && ink.n === sch.steps && ink.sp && ink.push.join() === 'false'
       && coldB.n === 0 && coldB.push.join() === 'true' && Math.abs(coldB.dye / want - 1) < 1e-3
-      && calls.length === 3 && handDrops === 3 && musicDrops === 4 && handDeposits === 0 && /layStream\(af,[^;]*liq\?\.behaviour/.test(lv)
+      && calls.length === 4 && handDrops === 4 && feedDrops === 1 && musicDrops === 4 && handDeposits === 0 && /layStream\(af,[^;]*liq\?\.behaviour/.test(lv)
       && forwarded.join() === 'false,true' && guard,
-    `syrup ${syrup.n} pours (schedule ${sch.steps}) carrying its species ${syrup.sp}, dye ${(syrup.dye / want).toFixed(4)} of the stamp's, deposit push ${syrup.push}; ink ${ink.n} pours, push ${ink.push}; with the pour not built, ${coldB.n} queued pours (the deposit pours it: push ${coldB.push}) and the stamp's ${(coldB.dye / want).toFixed(4)}; the hand: ${calls.length} dropBottle calls, ${handDrops} with the bottle's liquid, ${musicDrops} autoInject drops (the music's 4), ${handDeposits} deposits of its own; LiquidPhase forwards push ${forwarded}, the sim's guard ${guard ? 'there' : 'missing'}`);
+    `syrup ${syrup.n} pours (schedule ${sch.steps}) carrying its species ${syrup.sp}, dye ${(syrup.dye / want).toFixed(4)} of the stamp's, deposit push ${syrup.push}; ink ${ink.n} pours, push ${ink.push}; with the pour not built, ${coldB.n} queued pours (the deposit pours it: push ${coldB.push}) and the stamp's ${(coldB.dye / want).toFixed(4)}; the hand and the resting feed: ${calls.length} dropBottle calls (4 wanted), ${handDrops} with the bottle's liquid, ${feedDrops} the feed's, ${musicDrops} autoInject drops (the music's 4), ${handDeposits} deposits of its own; LiquidPhase forwards push ${forwarded}, the sim's guard ${guard ? 'there' : 'missing'}`);
   // The stream: one pour a step at the held share, its colour laid with that volume at the drop's strength.
   const st = plate(0), R = 5, DYE = 0.7, k = 1;
   const laid = D.layStream(st, 96, 96, R, 0.8, DYE, 1, 1, 0.1, 0, SYRUP, k);
