@@ -2886,14 +2886,18 @@
       "name": "Foam Optics",
       "shard": "lab19",
       "run": "npm run foamoptics",
-      "minutes": 15,
-      "timeout": 15,
+      "minutes": 17,
+      "timeout": 22,
       "why": [
         "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
         "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
         "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
         "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
-        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black.",
+        "Timeout 15 -> 22, minutes 17, since 19ak-64 (2026-12-16): alone in lab19, main's 42 finished",
+        "runs from 0cf211f (12-14) to f05739c read the job 8 to 15 minutes green and stopped it at its",
+        "15-minute bound on 10, never at a line, with no trend by merge (the runner tiers, as 19ak-62's",
+        "logoreveal). 22 is the job's 25 less a runner's setup and a margin; past that it is split."
       ]
     },
     {
