@@ -537,6 +537,7 @@
     "enginestate": "esbuild scripts/enginestate.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/enginestate.mjs && node --expose-gc node_modules/.cache/enginestate.mjs",
     "toprung": "node scripts/toprung.mjs",
     "oilkept": "node scripts/oilkept.mjs",
+    "onepress": "node scripts/onepress.mjs",
     "filmrate": "node scripts/filmrate.mjs"
   },
   "dependencies": {

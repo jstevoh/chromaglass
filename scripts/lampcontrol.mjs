@@ -94,6 +94,23 @@ export const BEFORE_LAMP = {
         // is dead in both labs, as it was before the glow.
         edit('decodes through the lamp', /\n([ \t]*)if \(U\.lampGround > 0\.001( \|\| U\.glow > 0\.001)?\) \{ (dyeThrough = [^\n]*\})/g,
           (_, indent, glow, body) => (glow ? `\n${indent}if (U.glow > 0.001) { ${body}` : ''), 1);
+        if (file === 'plate/shared.ts') {
+          // The Exposure as the iris on the lamp (PLAN 12-tv-loops-5n-g, #1627) added two lamp lines here.
+          // The decode's depth fades from the stretch (dye drawn as light on black, the Exposure a level
+          // and a gain on the dye) to the plain Beer-Lambert depth by Lamp Ground's share; before the lamp
+          // there was only the stretch, so `plain` goes back to `onBlack`, the line it was until #1627.
+          // And irisGain, the gain on the lamp's light, goes whole: its one caller (display.ts) is taken
+          // out below, and before the lamp there was no light for an iris to open on. Both are counted,
+          // so a rename makes this throw rather than leave the live line in the control.
+          edit('decode depths faded by the lamp', /let plain = mix\(onBlack, td \* 2\.8, clamp\(U\.lampGround, 0\.0, 1\.0\)\);/g, 'let plain = onBlack;', 1);
+          edit('irises on the lamp', /\nfn irisGain\(\) -> f32 \{[\s\S]*?\n\}/g, '', 1);
+        }
+      } else if (file === 'plate/display.ts') {
+        // The iris itself (12-tv-loops-5n-g): the display pass multiplies the finished light by irisGain on
+        // the lamp ground only. Before the lamp the pass had no such line, and at Lamp Ground 0 the live
+        // line's guard is false, so lampzero still holds the live plate at Lamp Ground 0 to the plate
+        // without it, byte for byte, with an Exposure up or not.
+        edit('irises on the lamp', /\n[ \t]*if \(U\.exposure > 0\.001 && U\.lampGround > 0\.001\) \{ outColor \*= irisGain\(\); \}/g, '', 1);
       } else if (file === 'plate/bubblesDrops.ts') {
         // A dyed drop's own glow fades as the ground turns to the lamp (PLAN 38h-2): before the lamp, it was whole.
         edit('dyed drops through the lamp', / \* \(1\.0 - U\.lampGround\)/g, '', 1);

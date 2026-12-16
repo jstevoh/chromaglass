@@ -221,16 +221,44 @@ function declarations(code: string): Decl[] {
 /** Every `fn` and `const` at module scope that no entry point reaches, taken out (step 3). */
 function dropUnreached(code: string): string {
   const decls = declarations(code);
-  const byName = new Map<string, Decl>();
-  for (const d of decls) if ((d.kind === 'fn' || d.kind === 'const') && d.name) byName.set(d.name, d);
-  const words = (d: Decl): string[] => code.slice(d.start, d.end).match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+  const fnByName = new Map<string, Decl>();
+  const constByName = new Map<string, Decl>();
+  for (const d of decls) {
+    if (d.kind === 'fn' && d.name) fnByName.set(d.name, d);
+    else if (d.kind === 'const' && d.name) constByName.set(d.name, d);
+  }
+  // Ignore `.member` accesses and `struct` field names so a `Plate` field
+  // (such as `ledColor`, `lacing`, `benDay`) never pins a dead `fn` of the
+  // same name; in WGSL a module-scope `fn` is only ever called as `name(`.
+  const refs = (d: Decl): { calls: string[]; names: string[] } => {
+    const span = code.slice(d.start, d.end);
+    const calls: string[] = [];
+    const names: string[] = [];
+    const re = /[A-Za-z_][A-Za-z0-9_]*/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(span))) {
+      let p = m.index - 1;
+      while (p >= 0 && /\s/.test(span[p])) p--;
+      if (p >= 0 && span[p] === '.') continue;
+      const after = skipSpace(span, m.index + m[0].length);
+      if (d.kind === 'struct' && span[after] === ':') continue;
+      if (d.kind !== 'struct' && span[after] === '(') calls.push(m[0]);
+      names.push(m[0]);
+    }
+    return { calls, names };
+  };
   const reached = new Set<Decl>();
   const todo = decls.filter((d) => d.entry || !(d.kind === 'fn' || d.kind === 'const'));
   for (const d of todo) reached.add(d);
   while (todo.length > 0) {
     const d = todo.pop() as Decl;
-    for (const w of words(d)) {
-      const t = byName.get(w);
+    const { calls, names } = refs(d);
+    for (const w of calls) {
+      const t = fnByName.get(w);
+      if (t && !reached.has(t)) { reached.add(t); todo.push(t); }
+    }
+    for (const w of names) {
+      const t = constByName.get(w);
       if (t && !reached.has(t)) { reached.add(t); todo.push(t); }
     }
   }

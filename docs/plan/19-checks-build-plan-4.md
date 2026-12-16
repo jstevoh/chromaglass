@@ -726,6 +726,48 @@ What keeps it there is 19ap-1.
   #1356's Logo Reveal), open in its successor (#1582 → #1593), or a plan item naming its branch
   (12-07's #1181, #1202, #1203, #1205; 12-12's #1451, #1459). Nothing lost. #1578 (52-10) sent
   back to 52-10 with its branch and what is left, and closed (rule (c)).
+- **19ak-63. Main's oil and Lava Pop reds from 47z-1d (#1632)** (plan run 12-15 10:17 PM, main
+  acb119b). Green at 6728099, red from 69ced65: lab21 `oilpace` ("256²/60 lost -0.00% of the small
+  drops' oil", 384²'s loss "0.594 of 256²'s") and lab10 `rimdye` line 2 (the control "1.0x").
+  #1632 made two changes; the lab split them (SwiftShader, `rimdye`): the control at 29.4x with
+  its mobility taken back out and the cap kept, 1.0x with the cap taken out and the mobility kept.
+  **One cause for both: the oil no longer dissolves.** The Cahn-Hilliard step's mobility is now
+  4c(1-c), zero in pure water, which is 53-3d (real oil barely dissolves, so real drops do not
+  ripen), landed by #1632. Both checks were built on the old step's oil dissolved in the water:
+  - **a. `rimdye` shipped**: 18a-23's leak was the oil's colour levelled through the haze of oil
+    the old step bled into the water out to the rim (0.79% of full in the last 0.05 of the radius,
+    measured on the old step). Now the water holds none, so the control's open faces had nothing
+    to level through. The dish is laid in a 0.4% mist of oil (droplets too fine for the grid),
+    which the new step keeps (0.41% still at the rim after 600 steps): 5/5, kept 99.971%, the
+    control 54.55 gone (17.6x); bars unchanged. 0.4% is an input chosen after the runs, and that a
+    stir leaves such a mist is assumed, not measured: owed, a stirred Lava Pop's rim read in the
+    app. Measured at 0, 0.2, 0.4, 0.8 and 3% (scripts/rimdye.mjs has the table): at 0.8%, the old
+    step's own rim haze, line 4 is red (3.88 against 2.90 off, bar 3.73; 11.85 at 3%), so 18a-24 (c).
+    Tried and dropped: a Lava Pop body laid across the rim (the dish lost 1% in both builds, 87
+    with Oil Bodies off: a body at the rim drains whatever the faces do).
+  - **b. `oilpace` stays red (53-3d-1)**: its lab lines measure ripening, which insoluble oil does
+    not do at any grid or rate, so lines 0 and 3 cannot pass and line 2 reads 0 against 0. The
+    pace itself (mixCHPlan's seconds and cells) is still held to the bit by line 1 in node. The
+    lab witness has to be rebuilt on something the degenerate step still does in its own time
+    (**53-3d-1**): a water ring between two oil bodies closing with Film Hold 0 (`compounddrop`
+    line 1 closes it at 3 s), timed at 60 and 30 steps a second and at two grids. Not loosened
+    here. Not a smeared edge either (e).
+  - **c. lab6 `inktitle --thin` at its 16-minute timeout** (acb119b): neither #1632 nor #1633.
+    The same cloud machine, one run each, nothing beside it: 11 min 02 s at 6728099, 11 min 17 s
+    at acb119b, 5/5 both. On CI it took 8 min 38 s at 6342749 and 13 min 40-44 s at 242a74e and
+    f726d78 (the runner tiers 37x-10g's why names), so the slow tier already sat at 13.7 of 16.
+    A check near its bound (19ak-57 a-3), not a red line; its timeout not touched here.
+  - **d. owed: the rest of 53-3d's re-read.** 53-3d's audit (12-06, Metal) found this mobility
+    red in `bodies` (16/17), `oilride --plate=old`, `lavaround` (3/5: the wax's small blobs no
+    longer dissolve, and its own control blinded as `rimdye`'s was) and `lavacycle` (5/7: faint
+    haze clears slower, 53-3i-1). They run on the Mac shards, which were red for other causes
+    before #1632 (19ak-62) and could not tell. Re-read them on the Air first: a Lava Lamp haze is
+    a launch look's picture.
+  - **e. found (53-3j): a soft oil edge spreads into a haze.** A disc laid with an 8-cell ramp
+    (Classic's settings, thin gap, Oil Tension 0.9) sharpens at 256²/60 (mean width 5.3 → 2.4
+    cells in 3 s) but spreads at 256²/30 and 384²/60 (5.3 → 13.8 and 14.7 cells in half a
+    second), with either mobility; with Oil Tension 0 nothing moves. Find which pass spreads it:
+    a show's carries leave soft edges at every rung.
 - **19ak-61. Main's three reds at e329863** (plan run 12-14 10:17 PM; dispatch run 49468638050).
   None started that night; dated by every finished run back to 12-05 and bisected in the cloud.
   - **a. `litstage` "no body pixels to measure"**, red since Foam Light was added (11-28, #1086,

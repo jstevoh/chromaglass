@@ -656,6 +656,18 @@ The physics, in the order to build (each its own thread and PR):
     the drainage; read that before adding a hold. For the dark, read the water's dye amount a cell
     across the ring against the open water's first: a concentration that rose is the carry's or
     the share's, a picture that darkened at the same amount is the pack's (packDyeBodies).
+    *Partial (2026-12-15, `ring` fixed; `dark` blocked on `compounddrop.mjs:197`):* replaced
+    constant Cahn-Hilliard mobility in `mixUpdate` (`src/gpu/wgsl/fluid/oil.ts`) with symmetric
+    face-midpoint degenerate mobility `4m(1-m)` (`cMob`) so the ring stays open (`fullest at most
+    0.046` to 40 s vs main `0.979; a neck from 27 s`; `--owed=ring` removed from `checks.json`),
+    and combined dispersion + astray outflows in `bodyPartition` before the `0.2` per-face cap so
+    dilute water dye cannot go negative and drop `.b`/`.a` to zero (`L = 0.9975` white at 40 s).
+    Remaining `(dark)` blocker at 10 s: `scripts/compounddrop.mjs:197` samples open water at
+    `uv(0.5, 0.35)`, which under `uvToFluid`'s `1.5×` zoom hits `fuv(0.5, 0.40)` inside the
+    yellow host drop (`R_HOST = 0.11`, `L = 0.550..0.559`) rather than open Cobalt water (`L =
+    0.225` at `uv(0.5, 0.15)`), making Cobalt ring water (`0.217..0.236`, `wConc = 0.179`) fail
+    `>= 0.6 * 0.455 = 0.273`; check left unedited per repo rules.
+    The mobility is 53-3d's: it turned `oilpace` and `rimdye`'s control red on main (19ak-63).
 - **47z-2. Drops of every size, from a stir.** A real oil layer stirred or swirled breaks into
   a crowd: a drop sheared past the critical capillary number stretches and splits, its pieces
   split again until each is under the critical size, so the sizes spread over a decade or

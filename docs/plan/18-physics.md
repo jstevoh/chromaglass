@@ -284,9 +284,19 @@ its frame rate live. "Free" means no new passes or texture reads.
       and a disjoining pressure would let the dish move the lens's outline itself.
     - **18a-13h. One press, not two.** A kick's glass presses the thin gap
       (`pressKick`, lib/squish.ts) and the dish (its head) at once, so near the glass
-      the liquid is pushed out twice. The one-press answer: the dish takes the gap's
-      squeeze as its source and the gap's own push goes. Moves what `npm run squeeze`
+      the liquid is pushed out twice. Measured 2026-12-15 (53-2e, `npm run onepress`): the
+      gap's push alone is Stefan's squeeze film to 0.2% (continuity: the volume the gap loses
+      inside R leaves through R's edge, h deep); with the dish handed the kick, 1.28-1.47 times
+      it while the glass closes, and the dish's flow lags the glass and rings on after it is
+      up, which a lid on a film never does. So the one press to keep is the gap's: the dish
+      stops taking the glass as a head where the gap's squeeze carries it (53-1b, briefed to
+      Antigravity as 2760; the check's two owed lines are its bar). Moves what `npm run squeeze`
       measures, so it wanted the owner's eyes on Beat Squeeze first (27f-3; judging skipped 2026-11-29, 54h-2).
+    - **18a-13h-2. The same question for the rhythm sheet's dent** (the kick off the
+      whole-glass looks, kickPress's one radius): the dish's head over the dent beside the
+      gap's squeeze, and its ring past the dent, the part the gap cannot make (lib/slosh.ts
+      shortcut (h)). Check owed (Claude): `npm run onepress`'s two arms at the dent's radius,
+      the law inside the dent and the ring outside it read apart.
     - **18a-13i. A look that tips its dish waits for the dish's kernels in its opening:
       shipped** (2026-10-29; found by the first deploy run on the owner's Mac, `npm run
       startup`). `gpu/opening.ts` has a `slosh` flag read by `WebGPUSlosh.prepare` and
@@ -435,6 +445,10 @@ its frame rate live. "Free" means no new passes or texture reads.
     keeps it (tried here: a mixed ring of the meniscus's volume, π h / 4R of the dish) is the
     model if it ever matters; Oil Bodies' own share past the rim (oilDye, never cleared there)
     would have to be cleared with it, or bodyUnspread raises the dye to it.
+    (c) With oil at the rim Oil Bodies costs the closed dish more than the plate loses without
+    it: in a mist of oil laid through Lava Pop's water (19ak-63), 3.10 against 2.90 in 600 steps
+    at 0.4%, 3.88 at 0.8% (the old step's own rim haze; `rimdye` line 4 red there), 11.85 at 3%. Some path besides the faces 18a-23 closed carries the
+    colour out where the oil touches the rim; find it before a stirred dish runs for an hour.
 ## 18b. The lamp shines through the dye (replaces paint over black)
 **Partly shipped**: Lamp Ground is built (#256) and the looks that go on the lamp are chosen by rule (18b-1, #262); its byte-for-byte line at 0 runs on the CPU rasteriser since 2026-10-11 (`npm run lampzero`, 19z). What is open is below, from 18b-8 on. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
 
