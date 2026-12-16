@@ -251,7 +251,7 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
       while the bodies' edges show a fine serration; a real lamp's wax wets the glass little
       and leaves it. Measure the rim band's share over five minutes and look at the wall's
       contact angle (the oil's potential at the rim, `rimSide`) before tuning.
-    - **27f-9n, open. A lost device mid-show loses the plate's oil.** `dropGpu(true)` on a
+    - **27f-9n, shipped 2026-12-16 by 54r-4 (the liquid kept small every 3 s and laid on the new device; `npm run keepliquid`). A lost device mid-show loses the plate's oil.** `dropGpu(true)` on a
       solver that has spoken keeps the dye (the CPU's arrays, read back) and nothing of the
       chemistry: the mix, the heat and the species live only on the GPU, and a device lost
       without a hand-over has no carry to give the next solver. The plate comes back as its

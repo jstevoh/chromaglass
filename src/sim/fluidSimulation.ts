@@ -426,8 +426,8 @@ export class FluidSimulation {
   private gpuLanded = false;
   private seed: Float32Array[] | null = null;
   private seedOil: Float32Array | null = null;
-    // Kept until first readback for S3 fallback if the solver is swapped before speaking.
-    private carry: SolverCarry | null = null;
+    // Kept until first readback (S3), or laid by the ring (engine/liquidRing.ts).
+    carry: SolverCarry | null = null;
   private carried = false;
   /**
    * Whether the attached solver opened on what the one before it handed

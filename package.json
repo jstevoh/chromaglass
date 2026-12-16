@@ -304,6 +304,7 @@
     "magnetgain": "node scripts/magnetgain.mjs",
     "ferropour": "node scripts/ferropour.mjs",
     "regrid": "node scripts/regrid.mjs",
+    "keepliquid": "node scripts/keepliquid.mjs",
     "pops": "node scripts/pops.mjs",
     "drops": "node scripts/drops.mjs",
     "droplens": "node scripts/droplens.mjs",

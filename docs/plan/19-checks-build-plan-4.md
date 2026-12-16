@@ -796,3 +796,12 @@ What keeps it there is 19ap-1.
   - **c. lab33 `smear` at its 20-minute timeout**: 19 min 31 s green at 18d4110, at the bound from
     9ba157f. A check at its bound, not a red line; #1588 (19ak-57 a-3) gives it 24 alone in lab33,
     so not touched here.
+- **19ak-64. `npm run regrid` line 4 red: every carry laid Cahn–Hilliard's potential as oil**
+  (found 2026-12-16 by 54r-4's thread, shipped in the same PR). Since 47p-7c-2w-d-3e (#1569)
+  `takeOver` lays the carried mix's fourth channel back as the trough's bead oil
+  (`mixBeadLay`), but only a solver with a bead buffer folds bead oil into it (`mixBeadFold`);
+  without one, on the old plate, the channel is the potential `mixMu` makes again, and its
+  positive part went into the oil: 3.020% → 3.107% of the plate at one move, cells off the area
+  mean by 0.53 (SwiftShader, `npm run regrid` 6 of 7). The carry now says whether it folded beads
+  (`FieldCarry.mixBeads`), and only then are they laid: 3.016% → 3.016%. Thin plates (every
+  look) folded and laid as before.

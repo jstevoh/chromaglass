@@ -37,6 +37,7 @@
  */
 import type { Box } from './types';
 import { failGpu, type GpuState } from './gpuState';
+import { ringHeld, ringLay, ringLost, ringReport, type LiquidRing } from './liquidRing';
 import type { Guards } from './guards';
 import type { GovernorFeed } from './governor';
 import { makeDraw } from './frame/draw';
@@ -76,6 +77,8 @@ export interface StartRefs {
   selfHealsRef: Box<number[]>;
   glLostRef: Box<boolean>;
   plateKeptRef: Box<boolean>;
+  /** The liquid kept against a lost device, laid on the next (PLAN 54r-4, liquidRing.ts). */
+  liquidRingRef: Box<LiquidRing>;
   isDraftRef: Box<boolean>;
   isActiveRef: Box<boolean>;
   livePresetRef: Box<string>;
@@ -133,7 +136,7 @@ function screenWhy(stage: WebGPUStage, mask: number): string {
 export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: StartRefs): void {
   const {
     fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
-    glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
+    glLostRef, plateKeptRef, liquidRingRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
     flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
     plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
     healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
@@ -224,7 +227,12 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       eight tries and put up the permanent screen on a loss it would
       otherwise have come back from. The soak's hung-request check found it.
     */
-    gpu.healthyTimer = setTimeout(() => { if (gpu.stage === s) recoveryTriesRef.current = 0; }, 5000);
+    gpu.healthyTimer = setTimeout(() => {
+      if (gpu.stage !== s) return;
+      recoveryTriesRef.current = 0;
+      // And the ring's tries (PLAN 54r-4); the stand-by card off again if the ring put it on.
+      if (ringHeld(liquidRingRef.current)) standBy(liquidRingRef.current, false);
+    }, 5000);
     // A new device is a new chance for the solver, whatever the last one
     // managed; the failure screen's "Try again" relies on it too.
     gpuSupportedRef.current = null;
@@ -320,6 +328,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       // then the plate may be what is broken, and a fresh look is safer.
       const recentHeals = selfHealsRef.current.filter((t) => performance.now() - t < 60_000).length;
       const keep = recentHeals < 2;
+      ringLost(liquidRingRef.current, performance.now(), keep);
       let kept = fluidsRef.current.length > 0;
       for (const fluid of fluidsRef.current) kept = fluid.dropGpu(keep) && kept;
       plateKeptRef.current = keep && kept;
@@ -346,13 +355,24 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     // opens on it — the same plate, a frame or two old (S1). Only when there
     // was nothing to carry, or the stage has been rebuilt twice in a minute,
     // is the look laid again instead.
+    //
+    // Since PLAN 54r-4 the plate comes back whole when it can: the liquid kept
+    // every few seconds (the mix, the ferrofluid, the poured liquids, the
+    // reactions, with the dye and the flow of the same moment) is put on this
+    // device as each layer's carry, which its first solver takes over as it
+    // takes a governor's move; the frame-old dye above is set aside for it.
+    // With nothing kept, the dye alone as before; past three short-lived
+    // tries, the look laid fresh and the stand-by card on the stream.
     if (glLostRef.current) {
-      const kept = plateKeptRef.current;
+      const ring = liquidRingRef.current;
+      const laid = ringLay(ring, s.device, fluidsRef.current, performance.now());
+      const kept = plateKeptRef.current || laid > 0;
       plateKeptRef.current = false;
       if (!kept) layPlateRef.current(livePresetRef.current, true);
+      if (ring.spent && !ring.looping) standBy(ring, true);
       glLostRef.current = false;
       setGlLost(false);
-      crashLog.recovered(`a new device (${s.gpu.label}), ${kept ? 'the plate carried across' : `${livePresetRef.current} laid again`}`);
+      crashLog.recovered(`a new device (${s.gpu.label}), ${laid > 0 ? `the plate carried across with its liquid (${ring.last})` : kept ? 'the plate carried across (its dye alone)' : `${livePresetRef.current} laid again${ring.spent ? ' (the ring\'s tries ran out: stand-by on)' : ''}`}`);
     }
 
     /**
@@ -595,6 +615,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
          * app's own: a new device, a rebuilt stage, the look laid again.
          */
         loseDevice: () => { gpu.stage?.device.destroy(); },
+        /** The liquid kept against a loss (PLAN 54r-4): how many moments, how old, how big, and the last lay. */
+        ring: () => ({ ...ringReport(liquidRingRef.current, performance.now()), opened: fluidsRef.current.map((f) => f.openedOnCarry) }),
         /**
          * The projector's pass: built
          * only when it would change a pixel, so a harness asking whether
@@ -636,4 +658,22 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     };
     startWith(gpuRenderer);
   });
+}
+
+/**
+ * The stand-by card on the live stream, or off (PLAN 54r-0c), for the ring's
+ * tries running out (PLAN 54r-4): the loop the stream shows while the plate is
+ * put right. Loaded when wanted, and only on a page (a worker host has no
+ * stream of its own); a card the operator put on is left as it is
+ * (`standbyOn`), and only the ring's own is taken off.
+ */
+function standBy(ring: LiquidRing, on: boolean): void {
+  if (typeof document === 'undefined') return;
+  void import('../lib/liveShow').then(async (live) => {
+    const { standbyOn } = await import('../lib/liveStandby');
+    if (on && standbyOn()) return;
+    if (on) ring.looping = true;
+    await live.setLiveStandby(on);
+    crashLog.recovered(on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
+  }).catch(() => { /* no stream here: nothing to put on */ });
 }
