@@ -737,11 +737,12 @@ What keeps it there is 19ap-1.
   - **a. `rimdye` shipped**: 18a-23's leak was the oil's colour levelled through the haze of oil
     the old step bled into the water out to the rim (0.79% of full in the last 0.05 of the radius,
     measured on the old step). Now the water holds none, so the control's open faces had nothing
-    to level through. The dish is laid in a 0.4% mist of oil, the droplets a stir leaves too fine
-    for the grid, which the new step keeps (0.41% still at the rim after 600 steps): 5/5, kept
-    99.971%, the control 54.55 gone (17.6x); bars unchanged. Measured at 0, 0.2, 0.4, 0.8 and 3%
-    (scripts/rimdye.mjs has the table): more mist costs the closed dish more with Oil Bodies on
-    than off (3.88 against 2.90 at 0.8%, line 4 red; 11.85 at 3%), so 18a-24 (c).
+    to level through. The dish is laid in a 0.4% mist of oil (droplets too fine for the grid),
+    which the new step keeps (0.41% still at the rim after 600 steps): 5/5, kept 99.971%, the
+    control 54.55 gone (17.6x); bars unchanged. 0.4% is an input chosen after the runs, and that a
+    stir leaves such a mist is assumed, not measured: owed, a stirred Lava Pop's rim read in the
+    app. Measured at 0, 0.2, 0.4, 0.8 and 3% (scripts/rimdye.mjs has the table): at 0.8%, the old
+    step's own rim haze, line 4 is red (3.88 against 2.90 off, bar 3.73; 11.85 at 3%), so 18a-24 (c).
     Tried and dropped: a Lava Pop body laid across the rim (the dish lost 1% in both builds, 87
     with Oil Bodies off: a body at the rim drains whatever the faces do).
   - **b. `oilpace` stays red (53-3d-1)**: its lab lines measure ripening, which insoluble oil does
