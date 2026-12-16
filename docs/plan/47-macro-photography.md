@@ -667,6 +667,7 @@ The physics, in the order to build (each its own thread and PR):
     yellow host drop (`R_HOST = 0.11`, `L = 0.550..0.559`) rather than open Cobalt water (`L =
     0.225` at `uv(0.5, 0.15)`), making Cobalt ring water (`0.217..0.236`, `wConc = 0.179`) fail
     `>= 0.6 * 0.455 = 0.273`; check left unedited per repo rules.
+    The mobility is 53-3d's: it turned `oilpace` and `rimdye`'s control red on main (19ak-63).
 - **47z-2. Drops of every size, from a stir.** A real oil layer stirred or swirled breaks into
   a crowd: a drop sheared past the critical capillary number stretches and splits, its pieces
   split again until each is under the critical size, so the sizes spread over a decade or

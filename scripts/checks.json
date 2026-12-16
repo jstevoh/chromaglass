@@ -4899,7 +4899,10 @@
         "Lava Pop left running (PLAN 18a-23): Oil Bodies' colour levelling read",
         "the cells past the open rim as neighbours, and they are cleared every",
         "step, so the water's colour seeped over the rim and was wiped there;",
-        "it now stops at the rim, as the dye's dispersion and the oil's do."
+        "it now stops at the rim, as the dye's dispersion and the oil's do.",
+        "Since 47z-1d (#1632) the oil does not dissolve into the water, so the dish's",
+        "water is laid with a 0.4% mist of oil, the droplets a stir leaves too fine for",
+        "the grid, or the control has nothing at the rim to level through (PLAN 19ak-63)."
       ]
     },
     {
