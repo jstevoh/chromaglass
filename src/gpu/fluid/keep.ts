@@ -44,7 +44,6 @@
  * the oil no longer is. The plate comes back whole, a few seconds old.
  */
 import type { FieldCarry } from './constants';
-import { bindGroup } from '../kit';
 
 /** The grid the kept liquid is read back at: small enough to read every few seconds, see the header. */
 export const KEEP_GRID = 256;
@@ -96,7 +95,11 @@ export function keepSmall(
   made.push(t);
   const pass = enc.beginComputePass({ label: 'keep small' });
   pass.setPipeline(pipe);
-  pass.setBindGroup(0, bindGroup(device, pipe, [sim, args, src, t]));
+  // Made here rather than by kit's bindGroup: kit sets constants from GPUTextureUsage as it loads, and this module is reached from the engine's state, which must load where WebGPU is not (`npm run enginestate`).
+  pass.setBindGroup(0, device.createBindGroup({
+    layout: pipe.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: sim } }, { binding: 1, resource: { buffer: args } }, { binding: 2, resource: src.createView() }, { binding: 3, resource: t.createView() }],
+  }));
   const w = Math.ceil(at / 8);
   pass.dispatchWorkgroups(w, w);
   pass.end();

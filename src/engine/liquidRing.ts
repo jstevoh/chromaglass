@@ -34,7 +34,7 @@
  * `FADE_MS` (`ringFade`, a factor on the plate's dimmer in present.ts), so a
  * recovery reads as the plate coming back rather than a cut.
  */
-import { WebGPUFluid } from '../gpu/fluid';
+import type { WebGPUFluid } from '../gpu/fluid';
 import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '../gpu/fluid/keep';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 
@@ -103,8 +103,9 @@ export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[],
   if (ring.every <= 0 || now - ring.lastAt < ring.every) return;
   ring.lastAt = now;
   for (let i = 0; i < fluids.length; i++) {
-    const gpu = fluids[i].gpu;
-    if (ring.busy[i] || !(gpu instanceof WebGPUFluid)) continue;
+    // Asked by what it can do, not instanceof: a value import of the solver would load the GPU kit with the engine's state, where WebGPU is not (`npm run enginestate`).
+    const gpu = fluids[i].gpu as Partial<Pick<WebGPUFluid, 'handOver'>> | null;
+    if (ring.busy[i] || typeof gpu?.handOver !== 'function') continue;
     const carry = gpu.handOver(KEEP_GRID);
     if (!carry) continue;
     ring.busy[i] = true;

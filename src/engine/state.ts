@@ -84,7 +84,7 @@ import { showEpochS } from '../lib/showClock';
 import { type VideoPourState } from '../lib/videoFlow';
 import { newInkTitleRun } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
-import { makeLiquidRing } from './liquidRing';
+import { makeLiquidRing } from '../engine/liquidRing';
 import { GRID_SIZE, FILM_BINS } from '../sim/constants';
 import { type DropLaid, freshLaid, type RemoteHoldMap } from '../sim/tools';
 import { type FrameDigest, type SentFrame, type VisualizerRender } from '../sim/frameTypes';

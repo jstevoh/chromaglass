@@ -38,6 +38,7 @@ import {
 } from './liveStream';
 export type { LiveSource } from './liveStream';
 import { setStandby, standbyAudio, standbyOn } from './liveStandby';
+import { handStandby } from './standbyHand';
 
 // --- The Mac app's bridge ------------------------------------------------------
 
@@ -381,6 +382,9 @@ export async function setLiveStandby(on: boolean): Promise<boolean> {
   current?.setAudio(now ? standbyAudio() : deps?.audio() ?? null);
   return now;
 }
+
+// The engine's liquid ring puts the card on when its tries run out (PLAN 54r-4); it cannot import this module (React), so the switch is handed in.
+handStandby({ on: standbyOn, set: setLiveStandby });
 
 /**
  * Which saved destinations a start streams to (PLAN 44j). Without names:

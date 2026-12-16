@@ -55,6 +55,7 @@ import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
 import { prepareShow } from '../gpu/prepare';
 import { openingOf } from '../gpu/opening';
 import type { BubbleField } from '../lib/bubbles';
+import { standbyHand } from '../lib/standbyHand';
 import * as crashLog from '../lib/crashLog';
 import { introQuiet } from '../lib/intro';
 import type { FlashGuard } from '../lib/flashGuard';
@@ -663,17 +664,17 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
 /**
  * The stand-by card on the live stream, or off (PLAN 54r-0c), for the ring's
  * tries running out (PLAN 54r-4): the loop the stream shows while the plate is
- * put right. Loaded when wanted, and only on a page (a worker host has no
- * stream of its own); a card the operator put on is left as it is
- * (`standbyOn`), and only the ring's own is taken off.
+ * put right, through the switch the stream hands in (lib/standbyHand.ts: the
+ * engine bundles without React, so it cannot import the stream; no stream
+ * loaded, or a worker host, means no card to put on). A card the operator put
+ * on is left as it is, and only the ring's own is taken off.
  */
 function standBy(ring: LiquidRing, on: boolean): void {
-  if (typeof document === 'undefined') return;
-  void import('../lib/liveShow').then(async (live) => {
-    const { standbyOn } = await import('../lib/liveStandby');
-    if (on && standbyOn()) return;
-    if (on) ring.looping = true;
-    await live.setLiveStandby(on);
+  const hand = standbyHand();
+  if (!hand) return;
+  if (on && hand.on()) return;
+  if (on) ring.looping = true;
+  void hand.set(on).then(() => {
     crashLog.recovered(on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
-  }).catch(() => { /* no stream here: nothing to put on */ });
+  }).catch(() => { /* the stream could not switch: the plate's recovery goes on */ });
 }
