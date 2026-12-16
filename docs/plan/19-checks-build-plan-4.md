@@ -783,8 +783,11 @@ What keeps it there is 19ap-1.
     - **d-4. `bodies` "the bodies moved the oil as it moves with them off" red at both commits**
       (2.4e-3 → 1.5e-3 a cell, bar 1e-3): older than #1632, 19ak-51 c's.
     - 53-3d's audit predicted `lavaround` 3/5 and `lavacycle` 5/7 with this mobility; neither had
-      measured anything on main since 12-13 (both threw). Their reads on the fix branch: see the
-      PR (the Air's run).
+      measured anything on main since 12-13 (both threw). On the Air at 2aa1f33 (this fix, with
+      #1632's mobility): `lavacycle` 7/7 (highest 0.66 at 19 s, down to 0.15 by 40 s, round again
+      to 0.73; no swelling 0.22 from 40 s, bar 0.25) and `lavaround` 5/5 (Σc 4373 at every reading
+      for two minutes, roundness 0.768 against 0.592). `oilride --plate=old` read twice on Metal,
+      byte for byte the same (98.1%): d-3 is no noise. `bodies` 16/17 as at main.
   - **e. found (53-3j): a soft oil edge spreads into a haze.** A disc laid with an 8-cell ramp
     (Classic's settings, thin gap, Oil Tension 0.9) sharpens at 256²/60 (mean width 5.3 → 2.4
     cells in 3 s) but spreads at 256²/30 and 384²/60 (5.3 → 13.8 and 14.7 cells in half a
