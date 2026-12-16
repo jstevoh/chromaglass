@@ -5701,7 +5701,7 @@
       "name": "The glass's slide asks the carries the same a second at thirty as at sixty",
       "shard": "lab30",
       "run": "npm run driftrate",
-      "minutes": 5,
+      "minutes": 6,
       "timeout": 12,
       "why": [
         "PLAN 46e-7e-7: the whole cells of the glass's drift are taken out of the",
@@ -5709,7 +5709,13 @@
         "eight a step at every rate, and a step at thirty asked 3.1 to 3.6 times",
         "sixty's fastest face on the rocked, pressed Classic plate); the app's",
         "slide is a speed held at every rate. On the lab at 128² thirty asks twice",
-        "sixty's within 10 %; the control, the most a step at every rate, past 2.5."
+        "sixty's within 10 %; the control, the most a step at every rate, past 2.5.",
+        "PLAN 46e-7e-8: and the most is a distance on the plate, eight cells of",
+        "128² a sixtieth (24 on 384², 64 on 1024²), not eight cells on every grid:",
+        "on the lab at 256² with the glass at 11.4 cells a sixtieth the whole",
+        "drift is taken out and the fastest face asks less than the control (the",
+        "most eight cells on every grid) by at least half the excess it left in",
+        "the carries."
       ]
     },
     {
