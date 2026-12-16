@@ -36,6 +36,7 @@ function splatRecipe(device: GPUDevice, format: GPUTextureFormat): RenderRecipe 
 export class PlateSatellites {
   /** Read back by the lab (`npm run satellites`), hence public and COPY_SRC. */
   specks: GPUBuffer | null = null;
+  private count = 0;
   private readonly stepArgs: GPUBuffer;
   private readonly stepData = new Float32Array(4);
 
@@ -60,6 +61,7 @@ export class PlateSatellites {
 
   release(): void {
     if (this.specks) { this.disposer.release(this.specks); this.specks = null; }
+    this.count = 0;
   }
 
   /** Step `count` specks by the frame's displacement and seconds on the lead plate's flow, view and air (a pocket takes the specks it reaches, PLAN 38h-19). */
@@ -69,6 +71,7 @@ export class PlateSatellites {
     }
     const pipe = this.pipelines.computePipeline('satellite step', SAT_STEP_WGSL);
     if (!pipe) return;
+    this.count = Math.min(SATELLITE_MAX, Math.max(0, Math.floor(count)));
     this.stepData[0] = count;
     this.stepData[1] = disp;
     this.stepData[2] = dt;
@@ -79,6 +82,30 @@ export class PlateSatellites {
     cp.setBindGroup(0, groupOf(this.device, pipe, [this.stepArgs, sampler, vel, view, this.specks, air]));
     cp.dispatchWorkgroups(Math.ceil(count / GROUP));
     cp.end();
+  }
+
+  /**
+   * Read the stepped satellite specks buffer back (eight floats a speck: `Sat` in wgsl/satellites.ts),
+   * or null when no specks are active. Used only by `raysFrame` on frames sent to the tracer (PLAN 52-13j).
+   */
+  async read(): Promise<Float32Array | null> {
+    if (!this.specks || this.count <= 0) return null;
+    const size = this.count * SAT_STRIDE;
+    const buf = this.device.createBuffer({
+      label: 'satellites read',
+      size,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    const enc = this.device.createCommandEncoder({ label: 'satellites read' });
+    enc.copyBufferToBuffer(this.specks, 0, buf, 0, size);
+    this.device.queue.submit([enc.finish()]);
+    try {
+      await buf.mapAsync(GPUMapMode.READ);
+      return new Float32Array(buf.getMappedRange().slice(0));
+    } finally {
+      try { buf.unmap(); } catch { /* destroyed under it */ }
+      buf.destroy();
+    }
   }
 
   /** Splat them into an open render pass on the glints' picture. */
