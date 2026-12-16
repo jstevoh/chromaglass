@@ -726,6 +726,48 @@ What keeps it there is 19ap-1.
   #1356's Logo Reveal), open in its successor (#1582 → #1593), or a plan item naming its branch
   (12-07's #1181, #1202, #1203, #1205; 12-12's #1451, #1459). Nothing lost. #1578 (52-10) sent
   back to 52-10 with its branch and what is left, and closed (rule (c)).
+- **19ak-63. Main's oil and Lava Pop reds from 47z-1d (#1632)** (plan run 12-15 10:17 PM, main
+  acb119b). Green at 6728099, red from 69ced65: lab21 `oilpace` ("256²/60 lost -0.00% of the small
+  drops' oil", 384²'s loss "0.594 of 256²'s") and lab10 `rimdye` line 2 (the control "1.0x").
+  #1632 made two changes; the lab split them (SwiftShader, `rimdye`): the control at 29.4x with
+  its mobility taken back out and the cap kept, 1.0x with the cap taken out and the mobility kept.
+  **One cause for both: the oil no longer dissolves.** The Cahn-Hilliard step's mobility is now
+  4c(1-c), zero in pure water, which is 53-3d (real oil barely dissolves, so real drops do not
+  ripen), landed by #1632. Both checks were built on the old step's oil dissolved in the water:
+  - **a. `rimdye` shipped**: 18a-23's leak was the oil's colour levelled through the haze of oil
+    the old step bled into the water out to the rim (0.79% of full in the last 0.05 of the radius,
+    measured on the old step). Now the water holds none, so the control's open faces had nothing
+    to level through. The dish is laid in a 0.4% mist of oil (droplets too fine for the grid),
+    which the new step keeps (0.41% still at the rim after 600 steps): 5/5, kept 99.971%, the
+    control 54.55 gone (17.6x); bars unchanged. 0.4% is an input chosen after the runs, and that a
+    stir leaves such a mist is assumed, not measured: owed, a stirred Lava Pop's rim read in the
+    app. Measured at 0, 0.2, 0.4, 0.8 and 3% (scripts/rimdye.mjs has the table): at 0.8%, the old
+    step's own rim haze, line 4 is red (3.88 against 2.90 off, bar 3.73; 11.85 at 3%), so 18a-24 (c).
+    Tried and dropped: a Lava Pop body laid across the rim (the dish lost 1% in both builds, 87
+    with Oil Bodies off: a body at the rim drains whatever the faces do).
+  - **b. `oilpace` stays red (53-3d-1)**: its lab lines measure ripening, which insoluble oil does
+    not do at any grid or rate, so lines 0 and 3 cannot pass and line 2 reads 0 against 0. The
+    pace itself (mixCHPlan's seconds and cells) is still held to the bit by line 1 in node. The
+    lab witness has to be rebuilt on something the degenerate step still does in its own time
+    (**53-3d-1**): a water ring between two oil bodies closing with Film Hold 0 (`compounddrop`
+    line 1 closes it at 3 s), timed at 60 and 30 steps a second and at two grids. Not loosened
+    here. Not a smeared edge either (e).
+  - **c. lab6 `inktitle --thin` at its 16-minute timeout** (acb119b): neither #1632 nor #1633.
+    The same cloud machine, one run each, nothing beside it: 11 min 02 s at 6728099, 11 min 17 s
+    at acb119b, 5/5 both. On CI it took 8 min 38 s at 6342749 and 13 min 40-44 s at 242a74e and
+    f726d78 (the runner tiers 37x-10g's why names), so the slow tier already sat at 13.7 of 16.
+    A check near its bound (19ak-57 a-3), not a red line; its timeout not touched here.
+  - **d. owed: the rest of 53-3d's re-read.** 53-3d's audit (12-06, Metal) found this mobility
+    red in `bodies` (16/17), `oilride --plate=old`, `lavaround` (3/5: the wax's small blobs no
+    longer dissolve, and its own control blinded as `rimdye`'s was) and `lavacycle` (5/7: faint
+    haze clears slower, 53-3i-1). They run on the Mac shards, which were red for other causes
+    before #1632 (19ak-62) and could not tell. Re-read them on the Air first: a Lava Lamp haze is
+    a launch look's picture.
+  - **e. found (53-3j): a soft oil edge spreads into a haze.** A disc laid with an 8-cell ramp
+    (Classic's settings, thin gap, Oil Tension 0.9) sharpens at 256²/60 (mean width 5.3 → 2.4
+    cells in 3 s) but spreads at 256²/30 and 384²/60 (5.3 → 13.8 and 14.7 cells in half a
+    second), with either mobility; with Oil Tension 0 nothing moves. Find which pass spreads it:
+    a show's carries leave soft edges at every rung.
 - **19ak-61. Main's three reds at e329863** (plan run 12-14 10:17 PM; dispatch run 49468638050).
   None started that night; dated by every finished run back to 12-05 and bisected in the cloud.
   - **a. `litstage` "no body pixels to measure"**, red since Foam Light was added (11-28, #1086,
@@ -754,3 +796,59 @@ What keeps it there is 19ap-1.
   - **c. lab33 `smear` at its 20-minute timeout**: 19 min 31 s green at 18d4110, at the bound from
     9ba157f. A check at its bound, not a red line; #1588 (19ak-57 a-3) gives it 24 alone in lab33,
     so not touched here.
+- **19ak-62. Main's reds at 6342749** (plan run 12-15 1:17 PM; deploy run 49632706569, the first in
+  days with all five Mac shards finished). Every red dated against every finished shard run back
+  to 12-05 (537 runs; a Mac shard that failed with no check named had waited out another job on
+  the Mac and ran nothing, so it says nothing). Not lab2 (its own thread).
+  - **a. Shipped: a landscape Record-button take in Chromium had no picture** (tools `moving`,
+    "the take is as long as the show was recorded — 0.1 s of 30", red on every run since
+    fe315bb..2cb9ce1, 12-12). 47p-7c-2w-e-5 (#1529) makes a Chromium take with `captureStream(0)`
+    and asks its track for a frame per image; its one asker returned before asking whenever the
+    take had no copy canvas, and only the free site's marked video and a 9:16 clip have one, so
+    every landscape paid take, the Electron app's included, asked for no frame. Now two askers
+    (lib/takeFrame.ts `takeAskers`): in the frame task the track is always asked, off it only a
+    copy. `npm run rungs` line 19ak-62a (0 asked on the old asker, 60 a second on the new). The
+    cloud's software browser records no take of any kind (the 9:16 control too), so the film
+    itself is read by main's next tools shard. The jitter control's "gap at 2.998 s" in the same
+    shard records the same way: read it again then.
+  - **b. Shipped: dropwindow 10 named the resting dish's feed drop** (fifth, red from 1e3b05e): a
+    source pin counting the hand's `dropBottle` calls found four. The fourth is 12-tv-loops-5g's
+    feed (#1603, stepRest.ts), a dropper's drop of the area's bottle with its liquid: a right
+    path, so the pin names it (4 calls, 4 with the liquid, 1 the feed's). 13/13 in the cloud.
+  - **c. Shipped: lab bounds.** alcohol (42n-1) at its 9-minute bound on four of main's first nine
+    runs, 5.9 to 8.7 green: its own part lab40, minutes 9.8 (the slow tier's), timeout 14; lab32
+    was 21 minutes against PART_ROOM 18 with it. logoreveal (lab31, alone) 7.7 to 14.1 green and
+    at 16 on three of nine: timeout 22. inktitle's minutes 8.4 → 9.1 (read 9.05).
+  - **d. Open: filmhold "the hold makes and loses no oil"** 9377.2 → 9038.8 (-3.6%; -0.1% at
+    fcd393f), the same on two runs, first red at 1e3b05e; the lay's start moved 9377.6 → 9377.2
+    too. 27 merges in the range; the oil ones are 53-3c (#1609, fd7d7fb), 12-tv-loops-5b (#1611,
+    e2b8b87), 46e-7e (#1600), 46e-7e-3 (#1615), 46e-7e-5/7 (#1622). The cloud takes over eight
+    minutes a run (see e for the bisect).
+  - **e. Open: regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
+    green at 0ccbce0 (12-09), red from 2c05799 (12-14), the open shard unrun between. Suspects:
+    the trough's bead buffer (47p-7c-2w-d-3e #1569, 3e-c #1583, #1575), oil a grid move does not
+    carry or carries twice. Bisect on the MacBook Pro under maclock (one Mac run each).
+  - **f. Open: fifth `renders` App renders 0.7 a second against 0.5** (laptop and phone), red
+    from 9ba157f (52-4a, #1581, the one merge in the range); the renders are state #212's
+    `steppedDown false→true`: the governor steps down in the window. Read whether 52-4a's surface
+    write costs the Mac a rung, or the line should not count the governor's own step.
+  - **g. Open: plate oilride `--plate=air` "past a bubble"** 98.5% against its 98.5% bar, red from
+    fcd393f (0cf211f..fcd393f: 47p-7c-2w-d-3h #1590, 38w-7 #1593); its sibling at the thin plate
+    (98.6 vs 99.0) is red since 12-05 (52-13a-7).
+  - **h. Open: show `engineworker` "a quarter as late"** red on every Mac run since the check came
+    with 50d-5e (efd0c24, 12-13): page 10.3 ms against worker 5.7 at the 95th. Born red on the
+    Mac: 50d's to read (the worker is behind `?engine=worker`).
+  - **Known, not new** (red through 12-05..12-15, or a flake, by check title): open "The show
+    opens without stopping" (11 pipelines built on a frame) and "The grain inside the dye" (Foam
+    Light too few pixels); tools "Every tool does what it says" (Blow), "Draw shows the wall"
+    (its control, 2 of 45 runs), "The jitter run finds a dropped frame"; fifth "No grating over
+    the dye", "The rim holds the oil" (38e-2d), "Depth reaches the flow", "The album's plate
+    carries" (19ak-59b), "The rhythm plate presses on the kick"; plate "Every layer's one real
+    surface", "Oil and water as bodies", "The air lens", "The forces are forces", "The oil's
+    colour rides the oil" (52-13a-7), "The wind is air on the film"; show "A drop lands only
+    where it is dropped", both Lava Lamp lines, "The plate's frame on its own thread" (53-13-4);
+    lab34 backfoam (19ak-42d); lab20 garden (19ak-40g); lab33 smear (19ak-61c), 21 to 22 minutes
+    green against the job's 25: **i. open**, split it; 768² Zalesak alone is 11 of them, and the
+    512 → 768 order line needs both grids in one part.
+  - Machines: a, f, g, h read the same on the Air and the MacBook Pro; d has run only on the
+    Air and e only on the MacBook Pro since they went red.

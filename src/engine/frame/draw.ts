@@ -114,6 +114,7 @@ export function makeDraw(
   const markRectScratch: number[] = [0, 0, 0, 0];
   /** The worker's film frame this plate last copied up (PLAN 50d-5e-2). */
   let filmUp: ImageBitmap | null = null;
+  const readSpecks = () => plate.glint.readSatellites();
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
     front: { settings: null, view: null, ctx: null },
@@ -534,7 +535,7 @@ export function makeDraw(
         width: plate.pack.scalar('resolution', 0), height: plate.pack.scalar('resolution', 1),
         cx: plate.pack.scalar('camCenter', 0), cy: plate.pack.scalar('camCenter', 1),
         zoom: plate.pack.scalar('camZoom'), rotation: plate.pack.scalar('rotation0'), dishSpread: plate.pack.scalar('dishSpread'),
-      }));
+      }), readSpecks);
     }
 
     // ── What the audience just saw ───────────────────────

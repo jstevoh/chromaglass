@@ -226,6 +226,11 @@ export class PlateGlint {
   /** Whether the pass holds anything to let go of. */
   get holding(): boolean { return !!(this.scene || this.glints || this.specks || this.sats.specks); }
 
+  /** Read the stepped satellite specks buffer back whole, or null when no satellites are active (PLAN 52-13j). */
+  readSatellites(): Promise<Float32Array | null> {
+    return this.sats.read();
+  }
+
   /**
    * After the plate has drawn into `sceneView`: step and splat the specks,
    * then the lens pass into `target`. `aux` is the plate's second
@@ -282,6 +287,7 @@ export class PlateGlint {
       }
       // The satellites (PLAN 47b-8) ride the same flow by the same displacement and clock.
       if (sats > 0) this.sats.step(encoder, sats, disp, dt, sampler, vel, view, air);
+      else if (this.sats.specks) this.sats.release();
       const rp = encoder.beginRenderPass({
         label: 'glint splat',
         colorAttachments: [{ view: viewOf(this.glints), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
@@ -297,6 +303,7 @@ export class PlateGlint {
     } else {
       // Glitter off with the side lamp on: the flakes wait where they are (their buffer is small and kept), the
       // full-size glints picture goes, and the clocks start again when Glitter is back.
+      if (this.sats.specks) this.sats.release();
       if (this.glints) { this.disposer.release(this.glints); this.glints = null; }
       this.lastClock = null;
       this.lastTime = null;

@@ -258,8 +258,8 @@ export const CARRY_SUB_BYTES = 128;
 /*
   The most whole cells a step the glass's drift is taken out of the carries
   by (driftCells): driftShift gathers that many cells into the one against
-  the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8
-  what is left rides as flow, in substeps.
+  the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past
+  the most what is left rides as flow, in substeps.
 
   Eight a sixtieth of a second, so a distance in a length of time, as the
   carries' own cap is (`carrySubstepsAt`, PLAN 46e-7e-3): a step at thirty
@@ -269,11 +269,31 @@ export const CARRY_SUB_BYTES = 128;
   the lab's rocked, pressed Classic plate with the glass sliding 5.7 cells a
   sixtieth on 128², thirty's fastest face asked 3.5 times sixty's a step,
   not twice (PLAN 46e-7e-7), and the excess was all the slide's.
+
+  And a distance on the plate, not a count of cells (PLAN 46e-7e-8): eight
+  cells of DRIFT_GRID's 128², a sixteenth of the plate a sixtieth, so 24 on
+  384², 32 on 512², 48 on 768² and 64 on 1024². The glass slides the same
+  plate widths a second on every grid, so on a finer grid it crosses more
+  cells, as the carries' own cap grows with the grid for the same reason
+  (47p-7c-2w-d). Held at eight cells on every grid, the same slide left more
+  of itself in the carries the finer the grid: on the lab's rocked, pressed
+  Classic plate at 384² with the glass at 17 cells a sixtieth (the slide of
+  `npm run driftrate`'s plate), eight and a half were taken out and the carries'
+  fastest face asked 13.3 cells a step, every step at the 33 substeps' cap
+  (12 capped, which the governor answers by giving up the grid, 53-2); taken
+  out whole, 5.2 cells a step and 14 substeps, none capped, and the step
+  31 % quicker on SwiftShader. Below 128² the most stays eight cells (a
+  larger share of a coarse plate, as it was): no grid takes out less than
+  before. The shift is exact whatever its length (a whole-cell move, nothing
+  interpolated) and costs only the wall's cells a gather of what is pushed
+  into them, and only as many as the drift actually moves, not the most.
 */
 export const DRIFT_MOST = 8;
-/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries: DRIFT_MOST a sixtieth times the step's share (`carryShareOf`, [1, 2]). */
-export function driftMostOf(seconds: number | undefined): number {
-  return Math.round(DRIFT_MOST * carryShareOf(seconds));
+export const DRIFT_GRID = 128;
+/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries on a grid of `n`: DRIFT_MOST a sixtieth on DRIFT_GRID and below, in proportion to the grid above it, times the step's share (`carryShareOf`, [1, 2]). */
+export function driftMostOf(seconds: number | undefined, n: number = DRIFT_GRID): number {
+  const g = Number.isFinite(n) ? Math.max(n, DRIFT_GRID) : DRIFT_GRID;
+  return Math.round(DRIFT_MOST * carryShareOf(seconds) * g / DRIFT_GRID);
 }
 /*
   And the least, in cells a step, worth taking out: below it the drift costs

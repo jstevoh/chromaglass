@@ -294,7 +294,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     // A fifth of what the giver holds, at most, to each of four: never more
     // than it has, whatever the concentrations say.
     let gw = edge * (2.0 - h.f - s.f) * 0.5;
-    w += clamp(A.a.x * gw * (s.w / (1.0 - s.f + E) - h.w / (1.0 - h.f + E)), -0.2 * h.w, 0.2 * s.w);
     /*
       The oil's colour is levelled only where the oil itself changes across
       the face (PLAN 12-tv-loops-5t). This exchange is here so a colour
@@ -313,7 +312,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       put them, as two oils' dyes do (OIL_DYE_DIFFUSION, the inside rate).
     */
     let go = edge * (h.f + s.f) * 0.5 * min(1.0, 10.0 * abs(h.f - s.f)) + A.a.z * min(h.f, s.f);
-    o += clamp(A.a.x * go * (s.o / (s.f + E) - h.o / (h.f + E)), -0.2 * h.o, 0.2 * s.o);
     /*
       Colour astray from its liquid drifts back to it, up (the oil's) or
       down (the water's) a wide blur of the oil, a fifth of a cell's colour
@@ -326,11 +324,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       oil's own Cahn–Hilliard flux instead made it worse (1.2% against 0.9%
       at 90 steps). Only a cell with almost none of the liquid (astray) is
       moved, so the colour a rim's tail rightly holds stays. Each face's
-      exchange is the giver's, computed the same from both sides.
+      exchange is the giver's, computed the same from both sides, and combined
+      with dispersion before the 0.2 cap so four faces cannot drain > 0.8 of
+      a cell's colour (otherwise w + o < o drops dilute water dye to zero).
     */
     let up = clamp(A.b.x * (reach(q) - rh), -0.2, 0.2);
-    o += max(-up, 0.0) * s.o * astray(s.f) - max(up, 0.0) * h.o * astray(h.f);
-    w += max(up, 0.0) * s.w * astray(1.0 - s.f) - max(-up, 0.0) * h.w * astray(1.0 - h.f);
+    let dw = A.a.x * gw * (s.w / (1.0 - s.f + E) - h.w / (1.0 - h.f + E))
+      + max(up, 0.0) * s.w * astray(1.0 - s.f) - max(-up, 0.0) * h.w * astray(1.0 - h.f);
+    w += clamp(dw, -0.2 * h.w, 0.2 * s.w);
+    let d_o = A.a.x * go * (s.o / (s.f + E) - h.o / (h.f + E))
+      + max(-up, 0.0) * s.o * astray(s.f) - max(up, 0.0) * h.o * astray(h.f);
+    o += clamp(d_o, -0.2 * h.o, 0.2 * s.o);
   }
   /*
     Handed over only where the whole neighbourhood is the one liquid: next to
@@ -534,6 +538,13 @@ fn pairN(a: f32, p: vec2i, e: vec2i, n: i32, k: f32) -> f32 {
 fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
   return select(mm4(p + e, n), m, rimSide(p, n) != rimSide(clampP(p + e, n), n));
 }
+// Face-midpoint degenerate mobility 4m(1 - m) (PLAN 47z-1d, 53-3d): zero in pure
+// oil or pure water so drops cannot ripen across a water film; symmetric in (p, q)
+// so Cahn–Hilliard still conserves total oil.
+fn cMob(cp: f32, cq: f32) -> f32 {
+  let m = 0.5 * (clamp(cp, 0.0, 1.0) + clamp(cq, 0.0, 1.0));
+  return 4.0 * m * (1.0 - m);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -549,7 +560,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
     return;
   }
-  let lap = mmN(p, vec2i(1, 0), n, m) + mmN(p, vec2i(-1, 0), n, m) + mmN(p, vec2i(0, 1), n, m) + mmN(p, vec2i(0, -1), n, m) - 4.0 * m;
+  let nE = mmN(p, vec2i(1, 0), n, m);
+  let nW = mmN(p, vec2i(-1, 0), n, m);
+  let nN = mmN(p, vec2i(0, 1), n, m);
+  let nS = mmN(p, vec2i(0, -1), n, m);
+  let lap = nE + nW + nN + nS - 4.0 * m;
+  let divJ = cMob(m.r, nE.r) * (nE.a - m.a)
+           + cMob(m.r, nW.r) * (nW.a - m.a)
+           + cMob(m.r, nN.r) * (nN.a - m.a)
+           + cMob(m.r, nS.r) * (nS.a - m.a);
   // Not clamped to 0..1: Cahn–Hilliard overshoots a little either side of an
   // interface and its own double well brings it back, where a clamp would
   // make or destroy oil every step (measured: the oil swung ±30%). The band
@@ -570,7 +589,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // within 0.003%. So both take ±8. Why the carry packs a column past full
   // there at all is PLAN 47p-7c-2w-d-3e.
   let g = vec2f(-8.0, 8.0);
-  let c = clamp(m.r + A.a.x * lap.a, g.x, g.y);
+  let c = clamp(m.r + A.a.x * divJ, g.x, g.y);
   let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
   let s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);
   let a = clamp(m.b + A.a.w * lap.b, -1.0, 1.0);

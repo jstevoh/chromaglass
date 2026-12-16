@@ -60,8 +60,8 @@ fn filmTableAt(t: f32, transmit: bool) -> vec3f {
 // would wash every look out to grey in a minute.
 fn filmColourAt(tR: f32, tP: f32) -> vec3f {
   let rainbow = thinFilmColour(tR);
-  if (U.filmPhysics <= 0.0) { return rainbow; }
-  return mix(rainbow, filmTableAt(tP, false), U.filmPhysics);
+  if (U.filmPhysics > 0.0) { return mix(rainbow, filmTableAt(tP, false), U.filmPhysics); }
+  return rainbow;
 }
 
 

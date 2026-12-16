@@ -99,8 +99,8 @@ var<private> dyeThrough: vec3f = vec3f(1.0);
 fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
   // unit is exp(-a) for one unit of the dye, so unit^amount is exp(-a·amount).
   let rgb = pow(max(unit, vec3f(1e-4)), vec3f(max(amount, 0.0)));
-  if (U.spectral <= 0.001) { return rgb; }
-  return mix(rgb, spectralThrough(unit, max(amount, 0.0)), U.spectral);
+  if (U.spectral > 0.001) { return mix(rgb, spectralThrough(unit, max(amount, 0.0)), U.spectral); }
+  return rgb;
 }
 
 ${LIGHT_WGSL}
@@ -171,14 +171,14 @@ fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }
-  if (U.lampGround <= 0.001) { return painted; }
-  return onWall(mixLight(painted, lampBg * through, U.lampGround));
+  if (U.lampGround > 0.001) { return onWall(mixLight(painted, lampBg * through, U.lampGround)); }
+  return painted;
 }
 
 /* The bare ground, where no plate is: the black one, the lamp, or between. */
 fn groundOf(bg: vec3f) -> vec3f {
-  if (U.lampGround <= 0.001) { return bg; }
-  return onWall(mixLight(bg, lampBg, U.lampGround));
+  if (U.lampGround > 0.001) { return onWall(mixLight(bg, lampBg, U.lampGround)); }
+  return bg;
 }
 
 /*
@@ -271,8 +271,8 @@ fn reliefOf(tintNow: vec3f, tintDecoded: vec3f, aDecoded: f32) -> f32 {
   dye still showing under it.
 */${PH_WGSL}
 fn chemOnGround(c: vec3f, painted: vec3f, tint: vec3f, w: f32) -> vec3f {
-  if (U.lampGround <= 0.001) { return painted; }
-  return mixLight(painted, c * pow(max(tint, vec3f(1e-3)), vec3f(w)), U.lampGround);
+  if (U.lampGround > 0.001) { return mixLight(painted, c * pow(max(tint, vec3f(1e-3)), vec3f(w)), U.lampGround); }
+  return painted;
 }
 `;
 
