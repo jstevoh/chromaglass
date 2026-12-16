@@ -445,6 +445,10 @@ its frame rate live. "Free" means no new passes or texture reads.
     keeps it (tried here: a mixed ring of the meniscus's volume, π h / 4R of the dish) is the
     model if it ever matters; Oil Bodies' own share past the rim (oilDye, never cleared there)
     would have to be cleared with it, or bodyUnspread raises the dye to it.
+    (c) With oil at the rim Oil Bodies costs the closed dish more than the plate loses without
+    it: in a mist of oil laid through Lava Pop's water (19ak-63), 3.10 against 2.90 in 600 steps
+    at 0.4%, 3.88 at 0.8% (the old step's own rim haze; `rimdye` line 4 red there), 11.85 at 3%. Some path besides the faces 18a-23 closed carries the
+    colour out where the oil touches the rim; find it before a stirred dish runs for an hour.
 ## 18b. The lamp shines through the dye (replaces paint over black)
 **Partly shipped**: Lamp Ground is built (#256) and the looks that go on the lamp are chosen by rule (18b-1, #262); its byte-for-byte line at 0 runs on the CPU rasteriser since 2026-10-11 (`npm run lampzero`, 19z). What is open is below, from 18b-8 on. How it was found, built and measured is in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same number.
 
