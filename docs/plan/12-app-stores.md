@@ -447,7 +447,20 @@ after 12-tv-hls (below).
     dyes, subtractively, toward black. Find whether the merged oil should stay that dark (a
     real dish's oils are dyed one colour per bottle, and merged bodies blend slowly) or
     whether the oil's own evening-out (bodyPartition's inside rate) or the seed's colours
-    darken it faster than real.
+    darken it faster than real. **Shipped in part (2026-12-15):** measured on the MacBook Pro
+    (`npm run dyeprobe`, 8 min render at 768, seed 1102), the oil holds one hue everywhere
+    (resultant 0.99 of 1) by 3.3 min of render time with Evolve on and off alike, every cell's
+    least-absorbed channel at absorbance 2 where a single dye leaves one at 0.13: the merged
+    oil really is all five dyes stacked. Two things levelled it faster than any oil does: the
+    inside rate, 0.04 cells² a step, four thousand times a dye's Stokes–Einstein diffusion in
+    the plate's mineral oil (1e-11 m²/s, now `OIL_DYE_DIFFUSION`), and the edge exchange
+    levelling the colour all round a body's rim and through its tail (now only across faces the
+    oil changes over). `npm run oilmarble`: amber and teal stripes three cells wide in one still
+    body keep 86% of their contrast in 120 steps, 11% at the old rate. On the Mac the oil now
+    reaches one hue at 6.3 min, not 3.3, and still ends at it: **open (5t-b)**: what is left is
+    the stirring and the carry's own spreading at Courant 14 to 38 (minmod, bodyAdvect). A real
+    dish's merged oils also go to mud once stirred fine enough; a palette of neighbours in the
+    oil (presetPlate.ts says why) would keep a merged body a colour, the owner's call.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -455,6 +468,26 @@ after 12-tv-hls (below).
     colour is in the oil, `addOilDensity`); Evolve's, Keep Full's and the resting hand's colour
     drops drawing the oil's colours into the water; small bodies dissolving and handing their
     colour to the water. Measure each on the MacBook Pro before changing a hand.
+    **Shipped in part (2026-12-15):** measured (`npm run dyeprobe`, hands tallied): in 8 min
+    Keep Full, the resting feed and Evolve's drops laid 2849 units of colour as water, five in
+    six of it the oils' red, amber, teal, cobalt and coral. A food dye does not dissolve in a
+    mineral oil, nor a Sudan in water, so a hand's drop on a dish dyed apart now carries the
+    water's dye in water and an oil's in oil (`ownDye` in sim/dropSplash.ts, `npm run owndye`);
+    the Mac's tally after: 2849 units, all the water's purple. But the brown is not the hands':
+    an 8-minute render with Evolve off browns as much, with 30 units laid. That is 5u.
+  - **12-tv-loops-5u: a film render makes blue-absorbing dye in Clock Glass's water.** Found
+    with `npm run dyeprobe` on the MacBook Pro (768, seed 1102, silent): in render mode the
+    water's third channel (the absorbance of blue, which turns purple to maroon and brown)
+    climbs from about 13k to 120k–143k in 8 min, Evolve on or off, from about minute 3, while
+    the plate's total in the other two channels holds or falls: dye made, not moved, since the
+    oil lost only 5k of its own. The live plate on the same build, four minutes: no climb
+    (14k to 10k). Off in a render, one at a time: Rotation, Bubbles, Plate Pressure change
+    nothing (ends within 0.1%); the music settings off (scene and audio mappings, Audio
+    Impact) bring it on at under a minute. A render re-lays the look on a new solver at its
+    start and syncs from the GPU every second step, where live syncs every step. Next: hook
+    the render's own solver (the probe's census counts only the first), and look for a clamp
+    that makes dye from a negative in the least-filled channel (bodyPartition's `max(out, 0)`,
+    the carries' floors).
   - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
     pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
   - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:

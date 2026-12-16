@@ -27,6 +27,8 @@ export interface GpuStepParams {
   diff: number;         // dye / heat diffusivity
   /** Lab control for dispersion.mjs; 0 in the app (PLAN 18h / 18h-2). */
   kappaT?: number;
+  /** Lab control for oilmarble.mjs: the oil dye's inside rate a pass, in place of its real diffusion (bodyInside); left out in the app (PLAN 12-tv-loops-5t). */
+  bodyInside?: number;
   buoyancy: number;
   gravity: number;      // centre-gravity strength (already × 0.05)
   tiltX: number;        // plate tilt, applied as a uniform acceleration

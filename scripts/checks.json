@@ -213,6 +213,17 @@
       ]
     },
     {
+      "name": "A hand's drop carries a dye its own liquid dissolves",
+      "shard": "logic",
+      "run": "npm run owndye",
+      "why": [
+        "PLAN 12-tv-loops-5s: Clock Glass's purple water browned under the automatic hands,",
+        "which dropped the oils' colours into the water. On a dish dyed apart a drop of water",
+        "carries the water's dye and a drop of oil an oil's; the control (no rule) fails. Node,",
+        "under a second."
+      ]
+    },
+    {
       "name": "Keep Full tops up a dish left running, and only when it runs low",
       "shard": "logic",
       "run": "npm run keepfull",
@@ -5783,6 +5794,20 @@
         "a bubble and on the old plate, the same start carried both ways for the",
         "last step: the same oil's share and dye to the float's rounding,",
         "every amount kept, and on the thin plate cheaper on the GPU's queue."
+      ]
+    },
+    {
+      "name": "Two oils merged in one body keep their colours apart",
+      "shard": "plate",
+      "run": "npm run oilmarble",
+      "timeout": 30,
+      "why": [
+        "PLAN 12-tv-loops-5t: Clock Glass's gathered oil read as one black body.",
+        "Its oils' colours were levelled inside a body some four thousand times",
+        "faster than a dye diffuses in a mineral oil (Stokes and Einstein). At",
+        "128², a still body laid in amber and teal stripes three cells wide keeps",
+        "them at the dye's real diffusion, the old rate (the control) mixes them,",
+        "and no colour is made or lost."
       ]
     },
     {

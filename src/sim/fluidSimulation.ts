@@ -147,7 +147,7 @@ export class FluidSimulation {
   /** The four dye arrays as they are now (a resize makes new ones). */
   private readonly dye = () => [this.density, this.densityR, this.densityG, this.densityB];
   private readonly owed = new OwedLay(this.dye, () => this.oilAdd, v => { this.oilAdd = v; }, () => this.rng.float());
-  private readonly seeds = new SolverSeeds(this.owed);
+  readonly seeds = new SolverSeeds(this.owed);
   readonly wait = mixWait(() => this.gpu);
   get oilPending(): boolean { return this.wait.pending || this.owed.pending; }
   private handMarkMass = 0;
