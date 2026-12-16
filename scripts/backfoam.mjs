@@ -136,28 +136,32 @@ const scene = async ({ N, SIZE, RACK_KNOB, full }) => {
   const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
   const luma = (p) => { const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; return l; };
   const spread = (l) => { let m = 0; for (const v of l) m += v; m /= l.length; let d = 0; for (const v of l) d += (v - m) ** 2; return Math.sqrt(d / l.length); };
-  // The three that must not move, then Foam Light as it ships (the new path), which must.
-  const held = [await px({ ...s, layerCount: 1 }, plain), await px({ ...s, darkField: 0 }, back), await px({ ...s, darkField: 0, twoProjectors: 1, projFocusB: 0.4 }, back)];
-  const shipped = await px({ ...s, backDepth: 0 }, back);
-  const hashes = held.map(hash), spreads = held.map((p) => spread(luma(p)));
-  // Through the black cells, counted here so the control can be asked the same.
-  const oneL = luma(held[0]), flatL = luma(shipped);
-  let black = 0, lit = 0;
-  for (let i = 0; i < oneL.length; i++) if (oneL[i] < 16) { black++; if (flatL[i] > 40) lit++; }
-  const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black) };
-  if (!full) return base;
-  const lin = (p) => { const l = new Float32Array(SIZE * SIZE * 3); for (let i = 0, j = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) l[j++] = Math.pow(p[i + c] / 255, 2.2); return l; };
-  const one = await px({ ...s, layerCount: 1 }, plain);
-  const shots = {
-    one, flat: await px({ ...s, backDepth: 0 }, back), deep: await px({ ...s }, back),
-    deeper: await px({ ...s, backDepth: Math.min(1, s.backDepth * 1.6) }, back), racked: await px({ ...s, projFocusA: RACK_KNOB }, back),
+  const readLight = async (lm) => {
+    const sl = { ...s, lightModel: lm };
+    // The three that must not move, then Foam Light as it ships (the new path), which must.
+    const held = [await px({ ...sl, layerCount: 1 }, plain), await px({ ...sl, darkField: 0 }, back), await px({ ...sl, darkField: 0, twoProjectors: 1, projFocusB: 0.4 }, back)];
+    const shipped = await px({ ...sl, backDepth: 0 }, back);
+    const hashes = held.map(hash), spreads = held.map((p) => spread(luma(p)));
+    // Through the black cells, counted here so the control can be asked the same.
+    const oneL = luma(held[0]), flatL = luma(shipped);
+    let black = 0, lit = 0;
+    for (let i = 0; i < oneL.length; i++) if (oneL[i] < 16) { black++; if (flatL[i] > 40) lit++; }
+    const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black) };
+    if (!full) return base;
+    const lin = (p) => { const l = new Float32Array(SIZE * SIZE * 3); for (let i = 0, j = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) l[j++] = Math.pow(p[i + c] / 255, 2.2); return l; };
+    const one = await px({ ...sl, layerCount: 1 }, plain);
+    const shots = {
+      one, flat: await px({ ...sl, backDepth: 0 }, back), deep: await px({ ...sl }, back),
+      deeper: await px({ ...sl, backDepth: Math.min(1, sl.backDepth * 1.6) }, back), racked: await px({ ...sl, projFocusA: RACK_KNOB }, back),
+    };
+    const out = { ...base, lum: {}, lin: {} };
+    for (const [k, p] of Object.entries(shots)) {
+      const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
+      out.lum[k] = Array.from(l); out.lin[k] = Array.from(lin(p));
+    }
+    return out;
   };
-  const out = { ...base, lum: {}, lin: {} };
-  for (const [k, p] of Object.entries(shots)) {
-    const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
-    out.lum[k] = Array.from(l); out.lin[k] = Array.from(lin(p));
-  }
-  return out;
+  return { light0: await readLight(0), light1: await readLight(1) };
 };
 
 const { page, close } = await openLab();
@@ -167,16 +171,19 @@ const ctl = await openLab({ plugins: [BEFORE], tag: 'before-backfoam' });
 let before;
 try { before = await ctl.page.evaluate(scene, { N, SIZE, RACK_KNOB, full: false }); } finally { await ctl.close(); }
 
-check('nothing else moves, to the byte: Foam Light on one plate, two plates under the bulb, two projectors with B soft (each a picture, luma spread over 10)',
-  out.hashes.every((h, i) => h === before.hashes[i]) && out.spreads.every((d) => d > 10) && before.spreads.every((d) => d > 10),
-  `${out.hashes.join(', ')} against ${before.hashes.join(', ')}; spreads ${out.spreads.map((d) => d.toFixed(0)).join(', ')}`);
-check('and the control is the plate without the change: Foam Light as it ships differs between them', out.shippedHash !== before.shippedHash,
-  `${out.shippedHash} against ${before.shippedHash}`);
+const backPairs = [['Light 0', out.light0, before.light0], ['Light 1', out.light1, before.light1]];
+for (const [tag, out, before] of backPairs) {
+  check(`[${tag}] nothing else moves, to the byte: Foam Light on one plate, two plates under the bulb, two projectors with B soft (each a picture, luma spread over 10)`,
+    out.hashes.every((h, i) => h === before.hashes[i]) && out.spreads.every((d) => d > 10) && before.spreads.every((d) => d > 10),
+    `${out.hashes.join(', ')} against ${before.hashes.join(', ')}; spreads ${out.spreads.map((d) => d.toFixed(0)).join(', ')}`);
+  check(`[${tag}] and the control is the plate without the change: Foam Light as it ships differs between them`, out.shippedHash !== before.shippedHash,
+    `${out.shippedHash} against ${before.shippedHash}`);
 
-// D: through the black cells, and not in the control, where two clear plates under the ring are two filters on one beam and the cells stay black.
-check(`the back foam glows through the black cells: at least ${THROUGH * 100}% of one plate's near-black lit, under 5% in the control`,
-  out.black > 0.2 && out.through >= THROUGH && before.through < 0.05,
-  `${(100 * out.black).toFixed(1)}% of the frame near black on one plate, ${(100 * out.through).toFixed(1)}% of it lit with the back laid (control ${(100 * before.through).toFixed(1)}%)`);
+  // D: through the black cells, and not in the control, where two clear plates under the ring are two filters on one beam and the cells stay black.
+  check(`[${tag}] the back foam glows through the black cells: at least ${THROUGH * 100}% of one plate's near-black lit, under 5% in the control`,
+    out.black > 0.2 && out.through >= THROUGH && before.through < 0.05,
+    `${(100 * out.black).toFixed(1)}% of the frame near black on one plate, ${(100 * out.through).toFixed(1)}% of it lit with the back laid (control ${(100 * before.through).toFixed(1)}%)`);
+}
 
 // E, F: the lens's law, worked on the CPU from the pictures the plate drew.
 const W = SIZE;
@@ -198,15 +205,15 @@ const box = (src, hx, hy) => boxAlong(boxAlong(src, hx, 0), hy, 1);
 const add = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
 const rel = (a, b) => { let e = 0, n = 0; const m = 20; for (let y = m; y < W - m; y++) for (let x = m; x < W - m; x++) for (let c = 0; c < 3; c++) { const q = (y * W + x) * 3 + c; e += (a[q] - b[q]) ** 2; n += b[q] ** 2; } return Math.sqrt(e / n); };
 const grad = (a) => { let g = 0; for (let y = 0; y < W; y++) for (let x = 0; x + 1 < W; x++) for (let c = 0; c < 3; c++) g += Math.abs(a[(y * W + x + 1) * 3 + c] - a[(y * W + x) * 3 + c]); return g / (W * W * 3); };
-{
-  const one = Float32Array.from(out.lin.one), flat = Float32Array.from(out.lin.flat), deep = Float32Array.from(out.lin.deep);
-  const deeper = Float32Array.from(out.lin.deeper), racked = Float32Array.from(out.lin.racked);
+for (const [tag, o] of [['Light 0', out.light0], ['Light 1', out.light1]]) {
+  const one = Float32Array.from(o.lin.one), flat = Float32Array.from(o.lin.flat), deep = Float32Array.from(o.lin.deep);
+  const deeper = Float32Array.from(o.lin.deeper), racked = Float32Array.from(o.lin.racked);
   const backLight = add(flat, one, -1);
   const b = new Float32Array(4); L.backBoxPx(b, 0, DEPTH, SIZE, 1);
   const lawAt = (k) => rel(add(one, box(backLight, k * b[2], k * b[3])), deep);
   const law = lawAt(1), sharp = rel(flat, deep), all = rel(box(flat, b[2], b[3]), deep);
   const g0 = grad(backLight), g1 = grad(add(deep, one, -1)), g2 = grad(add(deeper, one, -1));
-  check(`the depth is the lens's law: the sharp front plus the back boxed by the lamp's bar, within ${LAW} of either shortcut's error, softer deeper`,
+  check(`[${tag}] the depth is the lens's law: the sharp front plus the back boxed by the lamp's bar, within ${LAW} of either shortcut's error, softer deeper`,
     law <= LAW * Math.min(sharp, all) && g0 > g1 && g1 > g2,
     `box ${b[2].toFixed(2)} × ${b[3].toFixed(2)} px: law ${law.toFixed(3)}, back sharp ${sharp.toFixed(3)}, wall blurred ${all.toFixed(3)}; the back's edges ${g0.toFixed(4)} → ${g1.toFixed(4)} → ${g2.toFixed(4)}`);
   /*
@@ -221,7 +228,7 @@ const grad = (a) => { let g = 0; for (let y = 0; y < W; y++) for (let x = 0; x +
     cells the front adds nothing and the fit lands on the law (k 1.0, 3%
     rms, in the first runs at 30 and 60 mm).
   */
-  const oneL = out.lum.one;
+  const oneL = o.lum.one;
   let cellMask = oneL.map((v) => (v < 16 ? 1 : 0));
   for (let e = 0; e < ERODE; e++) {
     const m = cellMask;
@@ -238,12 +245,12 @@ const grad = (a) => { let g = 0; for (let y = 0; y < W; y++) for (let x = 0; x +
     const d = (x0 - x1) * (x0 - x2) * (x1 - x2), A = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / d, B = (x2 * x2 * (y0 - y1) + x1 * x1 * (y2 - y0) + x0 * x0 * (y1 - y2)) / d;
     if (A > 0) kBest = Math.exp(-B / (2 * A));
   }
-  check(`the box is the law's size: inside the front's black cells the best fit within ${KFIT[0]} to ${KFIT[1]} of backBoxPx's, at most ${FIT_RMS} rms`,
+  check(`[${tag}] the box is the law's size: inside the front's black cells the best fit within ${KFIT[0]} to ${KFIT[1]} of backBoxPx's, at most ${FIT_RMS} rms`,
     cellShare > 0.1 && kBest >= KFIT[0] && kBest <= KFIT[1] && Math.min(...es) <= FIT_RMS,
     `${(100 * cellShare).toFixed(1)}% of the frame inside the cells; best k ${kBest.toFixed(2)}; error at k ${ks.map((k, j) => `${k} ${es[j].toFixed(3)}`).join(', ')}`);
   const a = new Float32Array(4); L.focusBoxPx(a, { projFocusA: RACK_KNOB }, false, SIZE, 1);
   const swapLaw = rel(add(box(one, a[0], a[1]), backLight), racked), unracked = rel(deep, racked), bothSoft = rel(add(box(one, a[0], a[1]), box(backLight, b[2], b[3])), racked);
-  check(`Focus A racked Down by the depth swaps them: the front boxed and the back sharp, within ${LAW} of the unracked picture's error and of both layers soft`,
+  check(`[${tag}] Focus A racked Down by the depth swaps them: the front boxed and the back sharp, within ${LAW} of the unracked picture's error and of both layers soft`,
     swapLaw <= LAW * Math.min(unracked, bothSoft), `Focus A ${RACK_KNOB.toFixed(2)}: law ${swapLaw.toFixed(3)}, unracked ${unracked.toFixed(3)}, both soft ${bothSoft.toFixed(3)}`);
 }
 

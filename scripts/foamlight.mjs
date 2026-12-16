@@ -169,14 +169,20 @@ const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {
   if (look) {
     const s = await lay();
     await lab.step(1, over(s, { meniscus: 0 }), true); await lab.step(119, over(s, { meniscus: 0 }));
-    const off = new Uint8ClampedArray(await lab.render(SIZE, { ...s, meniscus: 0 }, plain));
-    if (!full) return { offHash: hash(off) };
+    const off0 = new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 0, meniscus: 0 }, plain));
+    const off1 = new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 1, meniscus: 0 }, plain));
+    if (!full) return { light0: { offHash: hash(off0) }, light1: { offHash: hash(off1) } };
     // The dial alone, apart from the wall: up on the view the wall never touched (once the derive pass's tap switch, gone since 18e-13).
-    const tapsOnly = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
+    const taps0 = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 0 }, plain)));
+    const taps1 = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 1 }, plain)));
     await lab.step(1, over(s));
-    const on = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s }, plain)));
-    const offL = lum(off);
-    seen = { offHash: hash(off), offLit: share(offL, (v) => v > 40), offBlack: share(offL, (v) => v < 16), tapsLit: share(tapsOnly, (v) => v > 40), onLit: share(on, (v) => v > 40), onBlack: share(on, (v) => v < 16) };
+    const on0 = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 0 }, plain)));
+    const on1 = lum(new Uint8ClampedArray(await lab.render(SIZE, { ...s, lightModel: 1 }, plain)));
+    const pack = (off, tapsOnly, on) => {
+      const offL = lum(off);
+      return { offHash: hash(off), offLit: share(offL, (v) => v > 40), offBlack: share(offL, (v) => v < 16), tapsLit: share(tapsOnly, (v) => v > 40), onLit: share(on, (v) => v > 40), onBlack: share(on, (v) => v < 16) };
+    };
+    seen = { light0: pack(off0, taps0, on0), light1: pack(off1, taps1, on1) };
   }
   if (!kick) return seen;
   /*
@@ -218,10 +224,15 @@ if (look) {
   let before;
   try { before = await ctl.page.evaluate(scene, { N, NK, SECONDS, full: false, cords: [], look: true, kick: false }); } finally { await ctl.close(); }
 
-  check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
-  check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
-  check('and not by the dial elsewhere: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
-  check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
+  const rawCheck = check;
+  const lookPairs = [['Light 0', out.light0, before.light0], ['Light 1', out.light1, before.light1]];
+  for (const [tag, out, before] of lookPairs) {
+    const check = (name, ok, detail = '') => rawCheck(`[${tag}] ${name}`, ok, detail);
+    check('Meniscus 0 is the plate to the byte as before the dial', out.offHash === before.offHash, `${out.offHash} against ${before.offHash}`);
+    check(`Meniscus 1 lights the borders across their width: lit share at least ${LIT_GAIN}× Meniscus 0's`, out.onLit >= LIT_GAIN * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.onLit).toFixed(1)}%`);
+    check('and not by the dial elsewhere: the dial up on the view stepped without the wall gains under 1.05×', out.tapsLit < 1.05 * out.offLit, `${(100 * out.offLit).toFixed(1)}% → ${(100 * out.tapsLit).toFixed(1)}%`);
+    check('the near-black share falls by at least 5 points, into the owner\'s film\'s band, 20% to 60%', out.onBlack <= out.offBlack - 0.05 && out.onBlack >= 0.2 && out.onBlack <= 0.6, `${(100 * out.offBlack).toFixed(1)}% → ${(100 * out.onBlack).toFixed(1)}%`);
+  }
 }
 if (kick) {
   check(`the look's cords keep the foam: at least ${KEPT} of the cells kept without them, ${SECONDS} s, and the cords moved the oil`,
