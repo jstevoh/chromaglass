@@ -1482,8 +1482,8 @@ export class FluidPasses extends FluidFields {
     const kdt = 12 * nu / (hc * hc) * seconds;
     this.glassFlow = [(this.glassFlow[0] + kdt * glassX) / (1 + kdt), (this.glassFlow[1] + kdt * glassY) / (1 + kdt)];
     this.glassCells = [this.glassFlow[0] * disp * this.N, this.glassFlow[1] * disp * this.N];
-    // A distance a sixtieth (PLAN 46e-7e-7): sixteen whole cells in a step at thirty, eight at sixty and 120.
-    const most = driftMostOf(seconds);
+    // A distance on the plate a sixtieth (PLAN 46e-7e-7, 46e-7e-8): eight cells of 128² at sixty and 120, twice at thirty.
+    const most = driftMostOf(seconds, this.N);
     const whole = (c: number) => Math.max(-most, Math.min(most, Math.round(c)));
     const [wx, wy] = [whole(this.glassCells[0]), whole(this.glassCells[1])];
     const frac = (c: number, w: number) => Math.max(-0.5, Math.min(0.5, c - w));
