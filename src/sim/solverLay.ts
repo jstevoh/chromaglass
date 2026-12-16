@@ -119,6 +119,13 @@ export function layClassicOnSolver(
 export class SolverSeeds {
   private readonly owed?: OwedLay;
   constructor(owed?: OwedLay) { this.owed = owed; }
+  /**
+   * The look's dyes by the liquid each dissolves in, as its lay put them: the
+   * water's (its first dye) and the oils' (the rest), on a look whose oil and
+   * water are dyed apart (layOilCrowdPreset); null on any other. A hand's drop
+   * reads it (sim/dropSplash.ts ownDye, PLAN 12-tv-loops-5s).
+   */
+  dyedApart: { water: { r: number; g: number; b: number }; oils: { r: number; g: number; b: number }[] } | null = null;
   private scale: number | null = 1;
   private laid = false;
   /** The dish mean the solver's lays added since `took` last asked (dishSum cannot see them). */
@@ -143,7 +150,7 @@ export class SolverSeeds {
   plain(): boolean { return this.scale === 1; }
 
   /** Clear any plain solver seed when a non-captured look lay begins. */
-  beginLay(): void { if (this.scale !== null) this.plainSeed = null; }
+  beginLay(): void { this.dyedApart = null; if (this.scale !== null) this.plainSeed = null; }
 
   /** Run a capture's lay with no share at once; true when it laid on the solver. */
   capture(lay: () => void): boolean {
@@ -536,6 +543,7 @@ export function layOilCrowdPreset(
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
 ): number {
+  seeds.dyedApart = { water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)) };
   const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea);
   if (g) return g;
   const water = col(0);

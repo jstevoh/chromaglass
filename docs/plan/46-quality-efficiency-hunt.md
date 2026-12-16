@@ -193,12 +193,9 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   float at any size, not only below 6.1e-5. With the store handed an exact half the two agree on
   any adapter; `npm run halfstore` line 1 on the Air's Metal (and a before/after of a slow flow
   coming to rest there) is owed.
-- **46e-7e-8 · Found (46e-7e-7): the glass's drift taken out is a fixed count of cells on every
-  grid.** DRIFT_MOST is eight cells a sixtieth on 128² and on 768² alike, while the carries' cap
-  grows with the grid (47p-7c-2w-d): the same slide is 2.8 cells a sixtieth on 64² and 17 on
-  384² (substeps' plate), so past 384² most of a slide rides in substeps it need not. The shift
-  is exact and costs a wall cell s cells' gather; read whether a most in plate widths (8 cells of
-  128² a sixtieth, so 24 on 384²) moves the governor's rung on a sliding look before changing it.
+- **46e-7e-8b · Found (46e-7e-8): the Air's and MacBook Pro's rung under a slide.** The lab's
+  numbers are SwiftShader's; a read on the MBP at 768² or 1024² with Glass Smear 3 and Frame
+  Sway's rock (`npm run toprung`, the governor's log) of whether the rung now holds is owed.
 
 - **46e-7e-2 · Found (46e-7e): the Air's own read of full Speed at thirty.** The lab says the
   carries stay under the cap at 128² and cap from 256² on a rocked Classic plate; the Air at 384² thirty with Speed 0.3 on

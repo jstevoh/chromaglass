@@ -64,8 +64,17 @@ function travel(clock: number): number {
  * Zoom and closeup, its turn on the turntable and a spread dish, so the rays
  * frame what the plate frames. A function, asked only on the frames fields
  * are sent, so a show with Rays off reads nothing more from the uniforms.
+ *
+ * `specks` reads the glint pass's satellite buffer back whole (PLAN 52-13j),
+ * asked only on the frames fields are sent.
  */
-export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], dimmer: number, framing?: () => RayView): void {
+export function raysFrame(
+  view: FrameView,
+  fluids: readonly FluidSimulation[],
+  dimmer: number,
+  framing?: () => RayView,
+  specks?: () => Promise<Float32Array | null>,
+): void {
   if (!metalProjectorState().open) { lastClock = null; return; }
   const s = view.settings;
   askMetalRays(raysTier(s), raysLamp(s));
@@ -81,8 +90,13 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], d
   const plateView = framing?.();
   const count = Math.max(0, Math.min(view.bubbles.count, Math.floor(view.bubblePack.packed.length / 4)));
   const packed = view.bubblePack.packed.slice(0, count * 4);
-  void Promise.all([solver.readField('dye'), solver.readField('vel'), solver.readSurfaceHeight()])
-    .then(([dye, vel, sh]) => {
+  void Promise.all([
+    solver.readField('dye'),
+    solver.readField('vel'),
+    solver.readSurfaceHeight(),
+    specks ? specks() : null,
+  ])
+    .then(([dye, vel, sh, satellites]) => {
       rayStats.readMs = performance.now() - t0;
       const side = (d: Float32Array, ch: number) => Math.round(Math.sqrt(d.length / ch));
       // A solver with no surface field hands back zeros: that is level liquid, not liquid at the glass.
@@ -93,6 +107,7 @@ export function raysFrame(view: FrameView, fluids: readonly FluidSimulation[], d
         dye: { side: side(dye, 4), data: dye },
         vel: { side: side(vel, 4), data: vel },
         bubbles: { packed, count },
+        satellites,
         sentAt: performance.timeOrigin + performance.now(),
       });
       rayStats.bytes = body.byteLength;

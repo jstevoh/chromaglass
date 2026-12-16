@@ -7,7 +7,7 @@ import {
 import { clipContainer, coverCrop, isPortrait, type ClipShape } from '../lib/clipFrame';
 import { holdSdr } from '../lib/screenRange';
 import { holdEveryRefresh } from '../lib/drawGate';
-import { TakeFrames, holdTakeFrames, canAskFrames } from '../lib/takeFrame';
+import { TakeFrames, holdTakeFrames, canAskFrames, takeAskers } from '../lib/takeFrame';
 import { withTakeDuration } from '../lib/webmDuration';
 
 /**
@@ -399,9 +399,10 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
     // The take's frames: asked for at each image the plate draws (`TakeFrames`, held to `fps`),
     // or, where they cannot be, the gate drawn every refresh for `captureStream(fps)` to keep.
     const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-    // Only a canvas of our own is painted and asked for here, off the frame task: the plate's own
-    // canvas is asked for at each of its draws, and asked from a timer it would be read on no draw.
-    const askFrame = () => { if (!paintAgain) return; paintAgain(); if (asked) track?.requestFrame?.(); };
+    // Two askers: in the frame task either canvas is readable, off it only a copy of our own
+    // (lib/takeFrame.ts `takeAskers`; PLAN 19ak-62a: one asker that skipped the track with no copy
+    // left every landscape paid take in Chromium with no frames from 12-12 to 12-15).
+    const { inFrame: askFrame, offFrame: askOffFrame } = takeAskers(paintAgain, track, asked);
     if (asked) holdTakeFrames(new TakeFrames(fps, askFrame));
     else holdEveryRefresh('recording', true);
     /*
@@ -411,11 +412,11 @@ export function useRecorder(defaults: Partial<RecorderOptions> = {}): Recorder {
       that ends first has audio and no picture. Painted again now, a frame is
       certain from the first moment.
     */
-    askFrame();
+    askOffFrame();
     // And twice more inside the first second, off the animation frame: one painted frame is not
     // always a video track (a recorder that saw a single frame before the stream settled wrote a
     // file with sound and no picture), and these do not wait on the page's frames.
-    for (const ms of [300, 900]) setTimeout(() => { if (recRef.current === rec) askFrame(); }, ms);
+    for (const ms of [300, 900]) setTimeout(() => { if (recRef.current === rec) askOffFrame(); }, ms);
     setRecording(true);
     setSeconds(0);
     beganRef.current = performance.now();

@@ -266,8 +266,8 @@ export const CARRY_SUB_BYTES = 128;
 /*
   The most whole cells a step the glass's drift is taken out of the carries
   by (driftCells): driftShift gathers that many cells into the one against
-  the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past 8
-  what is left rides as flow, in substeps.
+  the wall. Full Plate Rock drifts the film 5 cells a step on 384²; past
+  the most what is left rides as flow, in substeps.
 
   Eight a sixtieth of a second, so a distance in a length of time, as the
   carries' own cap is (`carrySubstepsAt`, PLAN 46e-7e-3): a step at thirty
@@ -277,11 +277,31 @@ export const CARRY_SUB_BYTES = 128;
   the lab's rocked, pressed Classic plate with the glass sliding 5.7 cells a
   sixtieth on 128², thirty's fastest face asked 3.5 times sixty's a step,
   not twice (PLAN 46e-7e-7), and the excess was all the slide's.
+
+  And a distance on the plate, not a count of cells (PLAN 46e-7e-8): eight
+  cells of DRIFT_GRID's 128², a sixteenth of the plate a sixtieth, so 24 on
+  384², 32 on 512², 48 on 768² and 64 on 1024². The glass slides the same
+  plate widths a second on every grid, so on a finer grid it crosses more
+  cells, as the carries' own cap grows with the grid for the same reason
+  (47p-7c-2w-d). Held at eight cells on every grid, the same slide left more
+  of itself in the carries the finer the grid: on the lab's rocked, pressed
+  Classic plate at 384² with the glass at 17 cells a sixtieth (the slide of
+  `npm run driftrate`'s plate), eight and a half were taken out and the carries'
+  fastest face asked 13.3 cells a step, every step at the 33 substeps' cap
+  (12 capped, which the governor answers by giving up the grid, 53-2); taken
+  out whole, 5.2 cells a step and 14 substeps, none capped, and the step
+  31 % quicker on SwiftShader. Below 128² the most stays eight cells (a
+  larger share of a coarse plate, as it was): no grid takes out less than
+  before. The shift is exact whatever its length (a whole-cell move, nothing
+  interpolated) and costs only the wall's cells a gather of what is pushed
+  into them, and only as many as the drift actually moves, not the most.
 */
 export const DRIFT_MOST = 8;
-/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries: DRIFT_MOST a sixtieth times the step's share (`carryShareOf`, [1, 2]). */
-export function driftMostOf(seconds: number | undefined): number {
-  return Math.round(DRIFT_MOST * carryShareOf(seconds));
+export const DRIFT_GRID = 128;
+/** The most whole cells of the glass's drift a step of `seconds` takes out of the carries on a grid of `n`: DRIFT_MOST a sixtieth on DRIFT_GRID and below, in proportion to the grid above it, times the step's share (`carryShareOf`, [1, 2]). */
+export function driftMostOf(seconds: number | undefined, n: number = DRIFT_GRID): number {
+  const g = Number.isFinite(n) ? Math.max(n, DRIFT_GRID) : DRIFT_GRID;
+  return Math.round(DRIFT_MOST * carryShareOf(seconds) * g / DRIFT_GRID);
 }
 /*
   And the least, in cells a step, worth taking out: below it the drift costs
@@ -1450,15 +1470,51 @@ export const DISPLACE_PUSH = 0.18;
 /*
   Oil Bodies at full (bodyPartition): how fast each colour is evened out
   through its own liquid across an edge, a pass; how much of the colour
-  stranded in the wrong liquid, deep in it, is handed over a pass; how fast
-  the oil's colour evens out inside a body; and passes a step. The first is
-  a diffusion's rate and stays at or under a quarter; each exchange is held
-  besides to a fifth of what the giver has.
+  stranded in the wrong liquid, deep in it, is handed over a pass; and
+  passes a step. The first is a diffusion's rate and stays at or under a
+  quarter; each exchange is held besides to a fifth of what the giver has.
+  How fast the oil's colour evens out inside a body is the dye's own
+  diffusion in the oil (bodyInside, below).
 */
 export const BODY_EVEN = 0.2;
 export const BODY_HAND = 0.1;
-export const BODY_INSIDE = 0.02;
 export const BODY_PASSES = 2;
+/*
+  How fast a dye spreads through the oil it is dissolved in, m²/s
+  (bodyPartition's inside rate, PLAN 12-tv-loops-5t).
+
+  What was reported: Clock Glass's oil bodies gather in the dish's deep
+  middle (12-tv-loops-5b) and read as one big black body for most of a
+  half hour; its five oils are dyed red, amber, cobalt, coral and teal, and
+  merged bodies took on one colour, every channel absorbed, which through a
+  lamp is black. Dyes mixed in one oil do darken that way (the dye is kept
+  as absorbance, and two filters stacked pass only what both pass), so the
+  question was how fast a merged body should become one colour.
+
+  The answer was a fixed rate, 0.02 of the concentration step a pass, two
+  passes a step: 0.04 cells² a step, a diffusion coefficient of about
+  4e-8 m²/s at 768² and sixty steps a second, which levels a body ninety
+  cells across within the half hour. A dye in an oil does not move like
+  that. Its molecules diffuse by Stokes and Einstein, D = kT / (6π η r):
+  an oil-soluble dye (Oil Red O, the Sudans; a molecular weight near 400
+  and a radius near half a nanometre) in the plate's light mineral oil
+  (OIL_NU, 5e-5 m²/s, about 860 kg/m³, so η = 0.043 Pa·s) at a room's
+  20 °C gives 4.05e-21 / (6π · 0.043 · 5e-10) = 1.0e-11 m²/s, four
+  thousand times slower. In a show's half hour that carries a colour
+  sqrt(2Dt) = 0.2 mm, under a cell at any grid the plate runs: two oils
+  that merge keep their colours side by side, marbled by the flow that
+  stirs them, as a real dish's merged oils do for hours. What mixes them
+  is the stirring, and the carry does that.
+
+  The water's own dye diffuses at its own real rate (D_MOLECULAR, scaled
+  by Diffusion Rate); the oil's is not on that dial, since nothing a
+  performer does changes how fast a dye moves through an oil.
+*/
+export const OIL_DYE_DIFFUSION = 1.0e-11;
+/** bodyPartition's inside rate, cells² a pass: the oil dye's own diffusion over a step of `dt` seconds on a grid of `n2` cells. */
+export function bodyInside(dt: number, n2: number): number {
+  return (OIL_DYE_DIFFUSION / (PLATE_METRES * PLATE_METRES)) * dt * n2 / BODY_PASSES;
+}
 /*
   How strongly colour astray from its liquid is steered back (bodyPartition):
   the gain on the blurred oil's step across a face, so that any step at all
