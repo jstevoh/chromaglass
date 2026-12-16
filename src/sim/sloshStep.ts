@@ -53,19 +53,27 @@ export function stepPlateSlosh(
   const [hx, hy] = sloshAccel(sloshDial, p.plateUpright ?? 0, p.gravityX ?? 0, p.gravityY ?? 0, extTiltX, extTiltY, ACCEL_H_SCRATCH);
   const [rx, ry] = rockAccel(swingX, swingY, sway, ACCEL_R_SCRATCH);
   const ax = hx + rx, ay = hy + ry;
-  // The kicks' glass, over the radii the gap was pressed with (kickPress: the sheet's one dent, or the glass's three nested discs on a frame-moving look), held and let go as the thin gap's are.
+  /*
+    Only the rhythm sheet's one-radius dent (k.radii.length === 1, PLAN
+    18a-13h-2) is handed to the dish as a pressure head; a whole-glass kick
+    (k.radii.length > 1, KICK_RADII across the dish to the rim) is dropped
+    here as well as in `layKick` (PLAN 53-1b, 18a-13h). Under the whole glass
+    the gap's squeeze solve already drives the liquid out at Stefan's law
+    while the glass moves and stops when it stops, so taking it here as a
+    free-surface head pushes the liquid twice on the down stroke and rings on
+    after the glass is at rest.
+  */
   presses.length = 0;
   let anyPress = false;
   if (dishKicks.length > 0) {
     let write = 0;
     for (let i = 0; i < dishKicks.length; i++) {
       const k = dishKicks[i];
+      if (k.radii.length !== 1) continue;
       const held = glassHeld(k.t, KICK_HOLD, KICK_RELEASE);
-      for (const rad of k.radii) {
-        const depth = k.amount * held;
-        if (depth > 0) anyPress = true;
-        presses.push({ x: k.x, y: k.y, radius: rad / 128, depth });
-      }
+      const depth = k.amount * held;
+      if (depth > 0) anyPress = true;
+      presses.push({ x: k.x, y: k.y, radius: k.radii[0] / 128, depth });
       k.t += dt;
       if (k.t < KICK_HOLD + KICK_RELEASE + dt) dishKicks[write++] = k;
     }
