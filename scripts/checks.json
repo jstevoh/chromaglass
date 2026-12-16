@@ -6259,6 +6259,17 @@
       ]
     },
     {
+      "name": "A lost device comes back as the same liquid",
+      "shard": "open",
+      "run": "npm run keepliquid",
+      "why": [
+        "The liquid kept small every few seconds (PLAN 54r-4) is laid on a new",
+        "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
+        "and dye the same amounts in the same places, where today's recovery",
+        "(the control) had none of the mix or the ferrofluid. Beside regrid."
+      ]
+    },
+    {
       "name": "A grid move keeps the plate moving",
       "shard": "open",
       "run": "npm run gridmove",

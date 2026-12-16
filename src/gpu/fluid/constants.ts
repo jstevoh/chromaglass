@@ -31,6 +31,14 @@ export interface FieldCarry extends SolverCarry {
   readonly vel: GPUTexture | null;
   readonly phase: GPUTexture | null;
   readonly mix: GPUTexture | null;
+  /**
+   * Whether `mix`'s fourth channel is the trough's bead oil (mixBeadFold, a
+   * solver with a bead buffer): only then does `takeOver` lay it back as oil.
+   * Without one it is Cahn–Hilliard's potential, which the next step makes
+   * again, and laying it as oil put ~3% more oil on an old plate at every move
+   * (`npm run regrid` line 4, red from 47p-7c-2w-d-3e until PLAN 54r-4).
+   */
+  readonly mixBeads?: boolean;
   /** Contact film drainage progress (PLAN 47z-3 / 28k-2), carried alongside `mix`. */
   readonly filmDrain?: GPUTexture | null;
   readonly oilDye: GPUTexture | null;

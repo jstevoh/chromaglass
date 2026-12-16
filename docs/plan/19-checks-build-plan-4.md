@@ -862,7 +862,7 @@ What keeps it there is 19ap-1.
     too. 27 merges in the range; the oil ones are 53-3c (#1609, fd7d7fb), 12-tv-loops-5b (#1611,
     e2b8b87), 46e-7e (#1600), 46e-7e-3 (#1615), 46e-7e-5/7 (#1622). The cloud takes over eight
     minutes a run (see e for the bisect).
-  - **e. Open: regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
+  - **e. Shipped 2026-12-16 by 19ak-64 (54r-4's PR): regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
     green at 0ccbce0 (12-09), red from 2c05799 (12-14), the open shard unrun between. Suspects:
     the trough's bead buffer (47p-7c-2w-d-3e #1569, 3e-c #1583, #1575), oil a grid move does not
     carry or carries twice. Bisect on the MacBook Pro under maclock (one Mac run each).
@@ -890,3 +890,12 @@ What keeps it there is 19ap-1.
     512 → 768 order line needs both grids in one part.
   - Machines: a, f, g, h read the same on the Air and the MacBook Pro; d has run only on the
     Air and e only on the MacBook Pro since they went red.
+- **19ak-64. `npm run regrid` line 4 red: every carry laid Cahn–Hilliard's potential as oil**
+  (found 2026-12-16 by 54r-4's thread, shipped in the same PR). Since 47p-7c-2w-d-3e (#1569)
+  `takeOver` lays the carried mix's fourth channel back as the trough's bead oil
+  (`mixBeadLay`), but only a solver with a bead buffer folds bead oil into it (`mixBeadFold`);
+  without one, on the old plate, the channel is the potential `mixMu` makes again, and its
+  positive part went into the oil: 3.020% → 3.107% of the plate at one move, cells off the area
+  mean by 0.53 (SwiftShader, `npm run regrid` 6 of 7). The carry now says whether it folded beads
+  (`FieldCarry.mixBeads`), and only then are they laid: 3.016% → 3.016%. Thin plates (every
+  look) folded and laid as before.
