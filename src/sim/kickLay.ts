@@ -72,11 +72,21 @@ export function layKick(p: KickPlate, x: number, y: number, amount: number, fing
     radii.forEach((r, i) => p.applySquish(x, y, r, amount, fingering, i === 0, 'press', 'kick'));
     p.kickRelease.kick(x, y, radii.map((r) => Math.round(r * GRID_SCALE)), amount, p.thinGap);
   }
-  // And the same glass on the slosh dish (stepSlosh), over the same radii the
-  // gap was pressed with: off the frame-moving looks that is the sheet's one
-  // dent (kickPress), so the dish is pushed down where the plate is and no
-  // wider, and the liquid it moves runs out as a ring and back off the rim.
-  if (p.thinGap && amount > 0) {
+  /*
+    The slosh dish takes only the rhythm sheet's one-radius dent here, never
+    the whole clock glass (radii.length > 1, whose widest disc reaches the rim
+    at OPEN_RIM = 0.5; PLAN 53-1b, 18a-13h). Everywhere the whole glass covers,
+    the thin gap's squeeze solve (GlassPress -> liftStep -> squeezeUpdate)
+    already carries the liquid out at Stefan's squeeze-film law (to 0.2% on
+    `npm run onepress`). A lid closing on a thin film has no free surface and
+    no inertia, so the liquid moves only while the glass moves; handing the
+    whole glass to the shallow-water dish as a pressure head pushed the same
+    liquid out twice on the down stroke (1.28-1.47x the law) and added the
+    dish's lagging return and ring after the glass was up (65-91% off). Off
+    the whole-glass looks (the sheet's one dent, PLAN 18a-13h-2) the dish
+    press is kept as it was until that case is measured.
+  */
+  if (p.thinGap && amount > 0 && radii.length === 1) {
     p.dishKicks.push({ x: (x + 0.5) / p.size, y: (y + 0.5) / p.size, amount, radii: [...radii], t: 0 });
     if (p.dishKicks.length > 2) p.dishKicks.shift();
   }

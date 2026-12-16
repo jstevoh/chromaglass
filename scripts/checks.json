@@ -5032,7 +5032,7 @@
     {
       "name": "One press of the clock glass pushes the liquid out once, at the squeeze film's speed",
       "shard": "open",
-      "run": "npm run onepress -- --owed=press,cycle",
+      "run": "npm run onepress",
       "timeout": 6,
       "why": [
         "PLAN 53-2e (18a-13h; the fix is 53-1b): Classic's kick presses the whole glass and the",
