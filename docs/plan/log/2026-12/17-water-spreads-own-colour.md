@@ -15,7 +15,9 @@ The cause: Oil Bodies spread the whole dye and the oil's share apart and wrote
 difference of the two spread fields is not the water's colour spread, and the clamp kept every
 positive gap. Now the water's share is taken out (`bodyWater`), spread, and the oil's added back
 (`bodyJoin`): the spreading moves the water's dye and makes none. `bodyUnspread` is gone; the
-split and join are built at opening where a look keeps its bodies.
+split and join are built at opening where a look keeps its bodies. The same pass ran on the live plate
+too (Oil Bodies' disperse is not the render's own), so the fix is not the render's alone; the
+brief's suspect, the render's own solver path, was not it.
 
 ## Found
 - **12-tv-loops-5u-b** (S, Claude, open) `decay` (the regulator's fade, the a = 6 cap and the
@@ -24,5 +26,3 @@ split and join are built at opening where a look keeps its bodies.
   balanced pair (about 500 blue a step each way by step 5,500). Scale the oil's share by the
   same factor in the same pass. Overlaps 12-tv-loops-5l (keep the oil's own dye out of the
   fade), which wants the opposite for the fade alone: decide them together.
-- The same pass ran on the live plate too (Oil Bodies' disperse is not the render's own), so
-  the fix is not the render's alone; the brief's suspect, the render's own solver path, was not it.
