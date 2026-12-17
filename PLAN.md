@@ -51,8 +51,8 @@ a buyer's seat, and "Now" was rebuilt around the date. What it says:
   fallback. The pages that
   take the money are made true and buyable before it. 54r-0 is the dated list. It is
   played unlisted, as the full-length rehearsal: **the public launch show is the first one
-  in the native Mac app, with Electron gone, on 2027-01-23** (the owner, 2026-11-29, the
-  date 2026-12-09; 54r-0b), so Gate A is worked from now, beside the rehearsal.
+  in the native Mac app, with Electron gone, on 2027-01-19** (the owner, 2026-11-29, the
+  date 2026-12-17; 54r-0b), so Gate A is worked from now, beside the rehearsal.
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
@@ -164,7 +164,7 @@ Mac app replaces the Electron one as the download.
 "Let's focus on launch critical items for now. I want to especially focus on the visual
 quality of the visuals (no latency/jitter, and really realistic visuals). Other important
 fixes can happen as well, but the visuals are the most important thing." Until the launch
-show (54r-0b, 2027-01-23) is played, the plan is worked from the set below and nothing
+show (54r-0b, 2027-01-19) is played, the plan is worked from the set below and nothing
 else. Why: the plan held about 980 open items, about ten closed a day and about 135 were added
 in eight days, so working it whole would never reach the launch; this cuts it to what the
 launch is judged on.
@@ -235,7 +235,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    unlisted rehearsals, the candidate, the new Mac's bring-up, the dress rehearsals and the
    go or no-go.
 2. **54r-0b: Gate A, so that the launch show plays in the native Mac app on
-   2027-01-23** (L; the owner, 2026-11-29, the date 2026-12-09; the gate by about 01-10). The parity list is written (54n-A, 2026-11-29):
+   2027-01-19** (L; the owner, 2026-11-29, the date 2026-12-17; the gate by about 01-10). The parity list is written (54n-A, 2026-11-29):
    36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed (20 since 54n-8 and 54n-9, 2026-12-05),
    and the gate's date of about 01-03 rechecked against it and held, with two risks named
    there (the page's storage at the hand-over, and signing on macOS 26). Then ~~13-native-5~~ (record and stream: shipped 2026-12-05,
@@ -301,11 +301,14 @@ the launch show to 2027-01-19, with Gate A by about 01-10 and the native rehears
 01-10; the four days go to the Metal plate's go or no-go (13-native-6g, 01-13) and the native
 rehearsals, now 01-14 to 01-20. The owner also offered about a week more for Metal ("we can even
 push by another week"): held in reserve, and asked on 01-13 only if the Metal plate is close.
+**Moved on 2026-12-17** (the owner): the launch show back to **2027-01-19** (it replaces 01-23);
+the native rehearsals are 01-11 to 01-16, Gate A about 01-10, the store's switch 01-12 and the
+Metal plate's go or no-go 01-13, which now falls between the two rehearsals.
 
 **Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
 R's deadline (54r-0), and 54h-8 is answered. The public launch show is the first one in
-the native Mac app, with Electron gone, on 2027-01-23 (the owner, 2026-12-09; it was 01-19 from 12-08 and
+the native Mac app, with Electron gone, on 2027-01-19 (the owner, 2026-12-17; it was 01-19 from 12-08, 01-23 from 12-09 and
 about 01-10, a guess until Gate A's list was written; Gate A stays about 01-10); the show of 2026-12-13 is played unlisted as its
 full-length rehearsal, and Gate A enters "Now" (54r-0b; chosen over waiting for the plate
 on the app's own Metal surface, about March, and over a public show in Electron). The store's move starts the day its migration tools arrive (the
@@ -341,8 +344,8 @@ are in the file named.
 
 | Stage | What | Where | Carries | Starts |
 |---|---|---|---|---|
-| **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is 2026-12-30 (54r-0), the launch show 2027-01-23 (54r-0b) |
-| **M** | *Launch: G (Gate A), N (the Mac app on Metal, 2026-12-08) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), and beside it the plate on the app's own Metal surface (Gate B; plays the launch show only by 13-native-6g on 01-13); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -9 beside it, tier N), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-10, for the launch show of 2027-01-23 (the owner, 2026-12-09) |
+| **R** | *Launch: S.* The show cannot stop | §54r | Wave 1's open items (14s, 14h, 14g, 13-recmem, S15-b, S16, S20, S21, S7), 0.8, S8-on, the flash guard's landing; the UI red team's show safety (55-2 the on-air light, 55-9 quitting asks while the show is out, 55-6 no upgrade card mid-show, 55-20 a GPU loss that talks to the performer, 55-22 an unplugged projector in Electron, 55-40 the show's actions in one group) | now; the rehearsal show is 2026-12-30 (54r-0), the launch show 2027-01-19 (54r-0b) |
+| **M** | *Launch: G (Gate A), N (the Mac app on Metal, 2026-12-08) and P (Stripe); the rest after launch.* The Mac app to Gate A (from now: the launch show plays in it, 54r-0b), and beside it the plate on the app's own Metal surface (Gate B; plays the launch show only by 13-native-6g on 01-13); the store's move; the free phone app | §54n in part 2, §54p | §13 (13-native-4 and -5 and 13.3-7 to Gate A; 13-native-6 to -9 beside it, tier N), 23's payments, 12-ship; the UI red team's Mac app items, checked on the Mac first (55-17 pick the wall's screen, 55-18 a take that cannot be saved says so, 55-19 no update at quit unasked, 55-23 the plate stays up when the helper fails, 55-30 true permission prompts, 55-32 a Help menu) | now; Gate A by about 2027-01-10, for the launch show of 2027-01-19 (the owner, 2026-12-17) |
 | **A** | *Launch: V2.* Fix the flow, and see where we are | §53 steps 1 to 7 | ~~38w-28~~, 18a-13h, 14aa-4 (= H3a), 46d, 52-13a-5, 47a-4 | now for steps 2 and 3; Gate 1 moves behind the show, to about 2026-12-17 to 12-21 (guess) |
 | **I** | *Launch: V1 for 54i-1, 54i-2, 54i-3 and 14k; the rest after launch.* The instrument's timing | §54i | Wave 5's 5-downbeat, 14t, 14e, 14k, 10-go; 17g (Wave 7.4); 36c (§36); the UI red team's performer controls (55-11 cue chips named and hard to fire by mistake, 55-15 status that reads in the dark, 55-16 a desk dimmer; 55-10 the program monitor and a labelled Send to wall in Preview, chosen 2026-12-05) | as "Next in" reaches it |
 | **B** | *Launch: V2.* The step cheap and right | §53 steps 8 to 11 | Wave 4's ~~H2c-1b~~ (shipped 2026-12-07) and ~~H2c-2~~ (closed 2026-12-11: the owner kept the full solve, two V-cycles); §46's 46s and 46e-7; ~~52-13a-2c~~ (shipped 2026-12-14) | after Gate 1 |
@@ -352,7 +355,7 @@ are in the file named.
 | **F** | *Launch: V3.* Light and lens | §53 step 24 | §52 (52-2b to 52-10), 31f, 47j, 38q | as threads free; filmed on the M5 Max |
 | **G** | *After launch.* Liquid open to air | §53 steps 25 to 27 | 18f-2 = 48h, 38r-1, 42d, H1 | after stage B |
 | **H** | *After launch, but §52's rays (V3) and 50h (S).* The studio: rays, a finer dye, long-lived swirls | §53 steps 28 to 29 | 50h (the M5 Max's bring-up), 52-13v (the road and the bar), 52-13b to -13w, 13.8, 47a-2 on | the M5 Max's arrival |
-| **L** | *After launch (the owner's go).* Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show on 2027-01-23 (54r-0b) |
+| **L** | *After launch (the owner's go).* Launch, the stores, marketing | §12, §23, §37, §43 | Wave 7; the UI red team's tier and assistant items (55-21 tier locks from one table, 55-29 the moiré trial and locked looks, 55-28 the performer sees the assistant) | the owner's go; proposed after Gate A and a passing soak, with the launch show on 2027-01-19 (54r-0b) |
 
 Running beside the stages, as before, and after launch unless a tier of the launch focus names the item: the owner's physics queue of 2026-11-27 in its own
 order (its built PRs land first; §53 has the table of which batches a step also carries),
@@ -1025,7 +1028,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | | QA list: what the owner found playing it | [`qa.md`](docs/plan/qa.md) | ~~QA-33b-1~~ (Lens gating & Tank help) **shipped (this PR)**; QA-33b-2 **shipped (#1040)**; QA-33b-5 **shipped (this PR)**; ~~QA-33b-3~~ (Magnet Garden flattened) **shipped (re-carried #1119)**, QA-33b-3b and 3c open | 5 |
 | 53 | Speed, then visuals: one order for the solver and the picture (asked 2026-11-29) | [`53-speed-then-visuals.md`](docs/plan/53-speed-then-visuals.md) | The sizes, the three budgets, stages A to C (steps 53-1 to 53-13b: fix the flow and measure, the step cheap and right, every machine's grid); 53-2 and 53-3 shipped 2026-11-29; 53-5 P1, P2 (`53-5d`), and P4 (`53-5f`) measured 2026-12-06 (53-5e open); 53-5b measured 2026-12-06 (53-5b-2 built 2026-12-09: 11 ms at 60 Hz and sixty steps; 53-5b-3 open); 53-8's scalar state (`52-13a-2`), surface carry (`52-13a-2b`), and ferrofluid faces (`52-13a-6` `phaseFaces`) shipped 2026-12-06 (`52-13a-2c` check shipped 2026-12-14; `52-13a-5` counter trace, and pass fusion / half precision open); 53-13 `fillPlateUniforms` (`46j`) shipped (`53-13-1` shipped (#1278), `53-13-1b` `BandRange.read` shipped, `53-13-1c` `eargc` owed; `53-13-2` shipped (#1289), `53-13-2b` shipped, `53-13-2c` `eargc`/`screenrange` owed; `53-13-3..4` open) | 21 |
 |  | (continued) | [`53-speed-then-visuals-2.md`](docs/plan/53-speed-then-visuals-2.md) | Stages D to H (steps 53-14 to 53-29: the picture, in one order), the slots, the physics queue's table, what was left out | 15 |
-| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, 2026-12-30, dated; moved from 12-13 on 2026-12-08), 54r-0b (the launch show in the native app, 2027-01-23), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
+| 54 | The show cannot stop: the gig, the instrument, the Mac app and selling (asked 2026-11-29) | [`54-gig-instrument-product.md`](docs/plan/54-gig-instrument-product.md) | 54r-0 (the rehearsal show, 2026-12-30, dated; moved from 12-13 on 2026-12-08), 54r-0b (the launch show in the native app, 2027-01-19), 54r-0c (the stand-by card played on the stream by the app, shipped 2026-11-29; 54r-0c-2 open), 54r (Wave 1 back on top), 54i (timing); none started | 17 |
 |  | (continued) | [`54-gig-instrument-product-2.md`](docs/plan/54-gig-instrument-product-2.md) | 54n (the Mac app), 54p (the store's move), 54h (the plan), 54x (ideas); none started | 14 |
 | 55 | The UI red-teamed by a performer and a researcher: show safety, the first visit, the phone, the Mac apps (asked 2026-12-05) | [`55-ui-red-team.md`](docs/plan/55-ui-red-team.md) | 55-2 to 55-46 (55-36 on: where the controls sit, seen on the Mac), ranked and placed beside the work they belong with (stages R, M, I, L, 54i-10 and the line beside the stages); 55-1 not doing and 55-10, 55-33, 55-34 chosen (the owner, 2026-12-05); 55-35 parked | 36 |
 | 56 | Vortex rings: smoke rings in the liquid, a tool on every look then a look of its own (asked 2026-12-06; the owner's go puts it ahead of the launch focus) | [`56-vortex-rings.md`](docs/plan/56-vortex-rings.md) | 56-1a the Rings tool and 56-1b the Vortex Rings look shipped, then **on hold** (the owner, 2026-12-06): 56-1k took the look out of the app (#1267) and the tool too **(this PR)**; 56-1c to 56-1j wait | 8 |

@@ -401,7 +401,7 @@ phone. In this order, one PR each:
 
 **The Mac app on Metal, as much as possible (the owner, 2026-12-08: "I want things running
 locally on metal as much as possible").** Re-planned the same night, with the launch show
-moved to 2027-01-23 (the owner, 2026-12-09) and about a week more offered for Metal, held in
+moved to 2027-01-23 (the owner, 2026-12-09; on 2026-12-17 back to 2027-01-19) and about a week more offered for Metal, held in
 reserve. What was measured first, on the Air (M4), 2026-12-08, by scratch benches that use
 no app code, kept beside the plan's notes (`~/cg-scratch/metal-replan/` on the Air): a chain of
 dependent 5-point sweeps over a square grid, 100 and then 400 dispatches, timed on the GPU's
