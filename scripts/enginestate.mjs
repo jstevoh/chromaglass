@@ -191,6 +191,50 @@ const esopts = {
     `${helpers.length} helpers; harmonyOf(0) is the state's palette: ${readsState}; layPlate('classic') sets its live look: ${laysState}; the lay boxes hold the lays: ${boxed}`);
 
   /*
+    The counters an engine opens with (PLAN 50d-5b-3). Seed, Clear and Drain
+    were props that count up, and the frame acts when a count passes the one
+    it last acted on. A worker's engine is opened on a page that has been
+    counting since it loaded: a show rebuilt after a lost GPU, or a plate
+    remounted mid-set, opens with the desk at three clears, not none. If
+    `open` carried no counts, the worker would count from 0 where the page
+    counts from its props, and every report that sets the two side by side
+    (`npm run draftwall` holds the wall's `clears` against what the desk
+    handed) would read two numbers that never meet. The worker's `open`
+    carries them (`WorkerOpen.counts`, 50d-5e); this holds that it does,
+    end to end, rather than trusting the field's name:
+      - an inbox opened at seeds 3, clears 5, drains 7 starts every box
+        there, with nothing pending (each `last*` equal to its count: a
+        mid-show open must not clear the plate it opened on);
+      - one `clear` command then pends exactly one clear (6 against 5), as
+        the frame reads it, and leaves seeds and drains alone;
+      - the page passes the inbox's counts to the worker's open, the worker's
+        open message carries them, and the worker's host opens its inbox
+        with them (the three source lines, each found once).
+    A line that only built the inbox at zeros (the one above) cannot tell a
+    count carried from a count dropped: zero is what a dropped count reads.
+  */
+  const mid = P.makeInbox({
+    settings: P.DEFAULT_SETTINGS, counts: { seeds: 3, clears: 5, drains: 7 },
+    desk: { activeLayer: 0, selectedLiquid: 'water', activeTool: 'dropper', toolAmount: 1, isActive: true, isAutomated: false, output: null, soundBindings: [] },
+  }, ps);
+  const opened = [mid.seedCountRef.current, mid.clearTriggerRef.current, mid.drainTriggerRef.current,
+    mid.lastSeedCount.current, mid.lastClearTrigger.current, mid.lastDrainTrigger.current].join(',');
+  const tookClear = mid.take({ type: 'command', at: 1, source: 'desk', command: { op: 'clear' } });
+  const afterClear = [mid.seedCountRef.current, mid.clearTriggerRef.current, mid.drainTriggerRef.current,
+    mid.lastClearTrigger.current].join(',');
+  const src = (f) => readFileSync(join(ROOT, f), 'utf8');
+  const once = (text, re) => (text.match(new RegExp(re.source, 'g')) ?? []).length === 1;
+  const wired = {
+    page: once(src('src/components/LiquidVisualizer.tsx'), /counts: \{ seeds: inbox\.seedCountRef\.current, clears: inbox\.clearTriggerRef\.current, drains: inbox\.drainTriggerRef\.current \}/),
+    wire: once(src('src/components/plateWorker.ts'), /counts: at\.counts/),
+    host: once(src('src/engine/workerHost.ts'), /makeInbox\(\{[^}]*counts: open\.counts/),
+  };
+  check('an engine opened mid-show counts Seed, Clear and Drain from the page\'s counts, with nothing pending, and one clear pends one (50d-5b-3)',
+    opened === '3,5,7,3,5,7' && tookClear === true && afterClear === '3,6,7,5' && wired.page && wired.wire && wired.host,
+    `opened at ${opened} (seeds, clears, drains, then the last acted on); after one clear ${afterClear} (seeds, clears, drains, last clear); `
+      + `the page passes them ${wired.page}, the open carries them ${wired.wire}, the worker's host opens with them ${wired.host}`);
+
+  /*
     The handle's acts (PLAN 50d-5d-1): `engine/acts.ts` was the component's
     `useImperativeHandle`, and the app's every ask of the plate (a Go, the
     palette's lock, Undo's snapshot, a stage for a render) is one of them. A

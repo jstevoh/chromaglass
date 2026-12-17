@@ -116,6 +116,23 @@ try {
   });
   const near = (a, b) => Math.abs(a - b) < 1e-9;
 
+  /*
+    Two clears in Live before anything else (PLAN.md 50d-5b-3), so every
+    count this check compares below starts away from zero: the wall's engine,
+    a receiver and the copy Preview opens all count from where the desk's
+    count stands when they open (the copy opens at two, not none). A count
+    that started from 0 where the page's starts from its props reads the
+    same as a carried one only while both are 0, which is all this check
+    ever compared before. The worker's half (`open` carrying the counts) is
+    `npm run enginestate`'s line; this one holds the page's.
+  */
+  const clearsAtLoad = await page.evaluate(() => ({ wall: window.chromaglassDebug().clears, sent: window.chromaglassCastState().castState.clearTrigger }));
+  for (let i = 0; i < 2; i++) { await page.evaluate(() => window.chromaglassAction('clear')); await page.waitForTimeout(250); }
+  const clearsLive = await page.evaluate(() => ({ wall: window.chromaglassDebug().clears, sent: window.chromaglassCastState().castState.clearTrigger }));
+  check('two clears in Live reach the wall\'s engine and a receiver, each counted from where the desk\'s count stood',
+    clearsLive.wall === clearsAtLoad.wall + 2 && clearsLive.sent === clearsAtLoad.sent + 2 && clearsLive.wall === clearsLive.sent,
+    `the wall's engine ${clearsAtLoad.wall} → ${clearsLive.wall}, a receiver ${clearsAtLoad.sent} → ${clearsLive.sent}`);
+
   // Build ships in Preview (desklayout's check); say so here too, rather than measure Live by accident.
   await page.click('[data-testid="plate-mode-segmented-preview"]');
   await page.waitForTimeout(300);
