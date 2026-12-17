@@ -1724,13 +1724,14 @@ export class FluidPasses extends FluidFields {
    * for bit (the previous step's `decayDye` clamped every channel to `+0.0` or
    * above, so `x + (±0.0)` is `x`).
    *
-   * Oil Bodies (`bodies`: `bodiesOn && !bodiesFresh`) stays outside the gate:
-   * `bodyUnspread` (`wgsl/fluid/oil.ts`) writes `max(dye - spread, 0) +
-   * max(kept, 0)`, and because `slump` and `decayDye` at the end of the step
-   * before act on `this.dye` alone and not `this.oilDye`, a cell where `dye`
-   * dropped below `oilDye` is raised back to `oilDye` by that clamp, and a
-   * cell with both above zero computes `(dye - od) + od` in float32, which is
-   * not bit-identical to `dye` across different exponents.
+   * Oil Bodies (`bodies`: `bodiesOn && !bodiesFresh`) spreads the water's own
+   * colour: `bodyWater` takes the water's share out of the dye, `dyeDisperse`
+   * spreads it into `od.write` (free here), `bodyJoin` adds the oil's back.
+   * It used to spread dye and oil's share apart and write `max(dye' - od',
+   * 0) + od`: the cross-term limiter makes `dyeDisperse` non-linear, so
+   * `dye' - od'` is not the water spread, and the clamp kept each positive
+   * gap. In a film render (12-tv-loops-5u, `dyeprobe --ledger`) that refill
+   * outran decay by 18 of 500 blue a step: water blue 19k to 153k in 4 min.
    */
   /**
    * Hold Apart's stress for this step's forcesB (PLAN 18d-6): the dye blurred onto the stress's own grid (four passes
@@ -1758,18 +1759,13 @@ export class FluidPasses extends FluidFields {
 
   protected disperseDye(pass: GPUComputePassEncoder, dm: number, kappaT: number, dispCells: number, dispCap: number, bodies: boolean): void {
     if (!this.disperseWanted(dm, kappaT, dispCells, bodies)) return;
-    this.run(pass, 'dyeDisperse', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read],
-      this.arg('dye disperse', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
+    const od = this.oilDye!, a = this.arg('dye disperse', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]);
+    if (!bodies) { this.run(pass, 'dyeDisperse', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read], a); this.dye.swap(); return; }
+    if (!this.splitReady('bodyJoin', od)) return;
+    this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0]));
+    this.run(pass, 'dyeDisperse', od.write, [this.dye.write, this.velForced, this.squeeze.read], a);
+    this.run(pass, 'bodyJoin', this.dye.write, [od.write, od.read], this.arg('none', [0, 0, 0, 0]));
     this.dye.swap();
-    if (bodies) {
-      const od = this.oilDye!;
-      // od.read keeps the oil's share before dispersing; disperse into od.write, no swap,
-      // so bodyUnspread reads both and od.read stays as it was.
-      this.run(pass, 'dyeDisperse', od.write, [od.read, this.velForced, this.squeeze.read],
-        this.arg('dye disperse oil', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
-      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.write, od.read], this.arg('unspread dye', [0, 0, 0, 0]));
-      this.dye.swap();
-    }
   }
 
   /**

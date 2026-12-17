@@ -203,12 +203,11 @@ export class WebGPUFluid extends FluidAlcohol {
       // The old plate's faces, kept once a step for its held carries (PLAN 19ak-38d-2f).
       ['pressedFaces', [R32], (open.maze || open.oilBodies) && !open.thinGap],
       ['bodyPartition', [dye], open.oilBodies],
-      ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
-      // The dye's two shares in one pass (PLAN 38w-33); the split and join apart only for `npm run splitcarry`.
+      // The dye's two shares in one pass (PLAN 38w-33); the split and join for the water's own spreading (12-tv-loops-5u).
       ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
-      ['bodyWater', [dye], false],
-      ['bodyJoin', [dye], false],
+      ['bodyWater', [dye], open.oilBodies],
+      ['bodyJoin', [dye], open.oilBodies],
       ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
       ['dyePress', [dye], !open.thinGap],
