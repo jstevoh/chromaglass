@@ -483,6 +483,30 @@
       ]
     },
     {
+      "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
+      "shard": "logic",
+      "run": "npm run culprit -- --selftest",
+      "why": [
+        "PLAN.md 50j-3 (scripts/culprit.mjs): a check's state on a deploy is its own ✓/✗/⚠ line in",
+        "its shard's log (a prefix of another check's name is not it; red on another FAIL line is",
+        "green for the line asked; quarantined is not red), the walk skips deploys that did not",
+        "run it, says a runner change and a flake (one tree both ways), and the merges between",
+        "are ranked by what the check reads, with no merge named when none touched it."
+      ]
+    },
+    {
+      "name": "Lines still in place after 30 days are counted per PR, and repairs charged to the lane that broke",
+      "shard": "logic",
+      "run": "npm run lasting -- --selftest",
+      "why": [
+        "PLAN.md 50m-2 (scripts/lasting.mjs): in a made-up history in a temporary repository, a",
+        "PR whose file was split keeps its moved lines, one whose file was rewritten keeps only",
+        "what is left, an untouched one keeps all, prose counts as none; a later fix naming a PR",
+        "is charged to its lane, a re-carry of a closed PR counts in that PR's lane, a closed",
+        "attempt costs one, and a reverted PR does not last whatever blame still gives it."
+      ]
+    },
+    {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
       "run": "npm run ghapi",

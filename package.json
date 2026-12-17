@@ -242,6 +242,8 @@
     "diskfloor": "node scripts/diskfloor.mjs",
     "flakes": "node scripts/flakes.mjs",
     "fingerprints": "node scripts/fingerprints.mjs",
+    "culprit": "node scripts/culprit.mjs",
+    "lasting": "node scripts/lasting.mjs",
     "scorecard": "node scripts/scorecard.mjs",
     "ghapi": "node scripts/ghapi.mjs --selftest",
     "macsetup": "bash scripts/macrunner-setup-test.sh",
