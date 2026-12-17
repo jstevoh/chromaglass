@@ -246,7 +246,7 @@ function selfTest() {
   put('docs/plan/log/2026-12/16-made.md', ['# made', '', 'Ships: 90a-1, 90c-1, 90a-2, 90e', '', 'Story.', '', '## Found',
     '- **90a-2** (S): found and shipped in one PR.', '- **90a-1c** (S, open): a new sibling.', '  wrapped.', '- **90d** (S, open): no family.', '',
     '## Notes', '- **90b**: still open, learned this.', ''].join('\n'));
-  put('docs/plan/needs/90b-air.md', 'Need: mac\nMac: air\nItem: 90b\nRun: npm run made -- --line 2\nWaits: an AG brief\nAdded: 2026-12-16\n\nThe reading.\n');
+  put('docs/plan/needs/90b-air.md', 'Need: mac\nMac: air\nItem: 90b\nRun: npm run gridmove -- --line 2\nWaits: an AG brief\nAdded: 2026-12-16\n\nThe reading.\n');
   put('docs/plan/needs/90a-bad.md', 'Need: mac\nItem: 90z\n');
   const lt = lint(t);
   ok(lt.length === 3 && lt.some((l) => l.includes('90a-bad') && l.includes('Item')) && lt.some((l) => l.includes('Waits')) && lt.some((l) => l.includes('"Run:"')),
@@ -261,14 +261,14 @@ function selfTest() {
   fs.rmSync(path.join(t, 'docs/plan/log/2026-12/15-bad.md'));
   put('docs/plan/log/2026-12/16-a-early.md', '# a\n\nShips: 90a-3\n');
   put('docs/plan/log/2026-12/16-z-late.md', '# z\n\nShips: none\n\n## Found\n- **90a-3** (S): found by a later entry than the one that ships it.\n');
-  put('docs/plan/needs/90a-mbp.md', "Need: mac\nMac: mbp\nItem: 90a\nRun: npm run other\nWaits: x\nAdded: 2026-12-15\n");
+  put('docs/plan/needs/90a-mbp.md', "Need: mac\nMac: mbp\nItem: 90a\nRun: npm run halfhour\nWaits: x\nAdded: 2026-12-15\n");
   put('docs/plan/needs/90a-any.md', "Need: mac\nMac: any\nItem: 90a\nRun: echo 'it''s'\nWaits: x\nAdded: 2026-12-14\n");
   const node = (s, ...a) => execFileSync(process.execPath, [path.join(ROOT, 'scripts', s), ...a], { encoding: 'utf8' });
   const batch = node('needs.mjs', 'batch', '--mac', 'air', '--out', path.join(t, 'out'), '--root', t);
-  ok(batch.includes('npm run made -- --line 2') && batch.includes("echo 'it''s'") && !batch.includes('npm run other')
+  ok(batch.includes('npm run gridmove -- --line 2') && batch.includes("echo 'it''s'") && !batch.includes('npm run halfhour')
     && batch.indexOf('90a-any') < batch.indexOf('90b-air') && batch.trimEnd().endsWith('> "$OUT/DONE"'),
     "the Air's batch takes its own and the any-Mac readings, oldest first, not the MacBook Pro's, and writes DONE last");
-  execFileSync('bash', ['-c', batch.replaceAll('npm run made -- --line 2', 'echo made')]);
+  execFileSync('bash', ['-c', batch.replaceAll('npm run gridmove -- --line 2', 'echo made')]);
   ok(fs.readFileSync(path.join(t, 'out/90b-air.log'), 'utf8').includes('exit 0') && fs.existsSync(path.join(t, 'out/DONE')), 'the batch runs: each reading to its own log with its exit code, then DONE');
   { const d = node('planfold.mjs', '--root', t, '--dry'); ok(/^10 changes \(dry/m.test(d), `planfold --dry on the made tree says what it would do (${d.trim().split('\n').at(-1)})`); };
   const did = fold(t); const after = fs.readFileSync(path.join(t, 'docs/plan/90-made.md'), 'utf8').split('\n');
