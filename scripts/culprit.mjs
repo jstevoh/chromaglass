@@ -1,0 +1,441 @@
+// Which pull request turned a check red on main (PLAN.md 50j-3).
+//
+//   npm run culprit -- --check "<name, or text in its name or command>"
+//   npm run culprit -- --check splitcarry --line "whole dye same both ways"
+//   npm run culprit -- --check "<name>" --run <deploy run id> --back 60 --json
+//   node scripts/culprit.mjs --selftest
+//
+// What was asked (the owner, 2026-12-16, from a paper on scaling teams of
+// agents): a thread sent to fix a red on main should not spend its first hour
+// finding out which merge made it. The paper's teams lost most of their time
+// where work overlapped and nobody knew whose change broke what; ours do the
+// same thing by hand. On 12-16 the plan run's brief for 19ak-64 named reds as
+// "new at c13a98e" from a list of failing jobs, and the thread that took it
+// found nearly all of them predated that day's merges: the list had missed Mac
+// shards that finished after it was written, and two of the "new" lines were
+// only new because the shard had moved from the Air to the MacBook Pro, whose
+// bars differ (scripts/macbars.mjs). Every red-fix thread since 19ak-40 has
+// begun with the same walk through deploy logs. This is that walk.
+//
+// How it reads. A check is one entry of scripts/checks.json, and every shard
+// runs its checks through `checks.mjs --ci`, which prints one line per check:
+// "✓ <name>, 12 s", "✗ <name>, red after 12 s (exit 1)" with its FAIL lines
+// indented under it, or "⚠ <name> …" when it was red only on quarantined
+// lines. So the check's state on a deploy is read from its own line in its
+// own shard's job log, not from the job's conclusion: a shard is red when any
+// of its checks is, and one red neighbour would otherwise make every check in
+// the shard look red on that deploy. A deploy where the line is missing did
+// not run the check (the deploy gate ran only what the merge reached, or the
+// job died before it), and is skipped, neither red nor green.
+//
+// From the newest deploy where the check is red (or the one named with
+// --run), it walks older deploys of main until the check last printed ✓.
+// The oldest red of that unbroken run is where it went red; the green below
+// it is the last good tree. The pull requests merged between the two are the
+// suspects, and each is set against what the check reads: its own scripts and
+// manifest entry, the source files its harnesses import (checks.mjs
+// `checkReads`, the same tracing `npm run quick` selects checks by), and for a
+// check that serves the app, every file the site is built from. A suspect
+// that changed none of those can still be the cause (a shared constant read
+// through a path the trace does not follow, a package bump), so it is listed,
+// last, and never dropped.
+//
+// What it will not do is say a PR broke a check when the evidence points
+// elsewhere, so it says so instead:
+//   - the same commit printed ✓ and ✗ (a re-run, or the last green and the
+//     first red are one tree): a flake, no PR to blame;
+//   - a Mac shard whose first red ran on a different Mac from the last green:
+//     the bars are per Mac, so the change may be the runner, not the code;
+//   - the check was red on earlier deploys too (before its last green): it
+//     flips, and the PR below is a guess until `npm run flakes` says
+//     otherwise.
+//
+// A tool, not a gate: it never fails CI and changes no bar. Its --selftest is
+// a check (logic shard): the log reading, the walk and the ranking on made-up
+// inputs whose answers are known, each with a control that would read
+// otherwise.
+
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { ghCurl, redact } from './ghapi.mjs';
+
+const execFileAsync = promisify(execFile);
+const REPO = process.env.GITHUB_REPOSITORY || 'jstevoh/chromaglass';
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const CACHE = join(tmpdir(), 'chromaglass-culprit-cache');
+
+// ─── Reading one check's state from a job log ────────────────────────────────
+
+const STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
+
+// 'green' | 'red' | 'quarantined' | 'absent'. With `line`, the check counts as
+// red only when one of its indented FAIL lines holds that text, and green when
+// it was red on other lines only, but only when the list is whole: checks.mjs
+// keeps at most MAX_FAILS (20) of a run's FAIL lines, and a check stopped at its
+// timeout or ended by a signal or a crash may print none, so then the line asked
+// about was never read and the deploy reads red, as the check did.
+//
+// The name is matched up to what checks.mjs prints after it (", 12 s", ", 4 min
+// 14 s", ", red after"): 83 of the manifest's names hold ", " themselves, and
+// ten are another's name plus ", …" ("The live stream" and "The live stream,
+// with AAC"), so "<name>, " alone would read a neighbour's line.
+const MAX_FAILS = 20;
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function checkState(log, name, line = null) {
+  const rows = String(log ?? '').split('\n').map((l) => l.replace(STAMP, ''));
+  const head = new RegExp(`^([✓✗⚠]) ${esc(name)}, (?:red after |\\d+ s\\s*$|\\d+ min \\d+ s\\s*$)`);
+  let state = 'absent';
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const mark = r.match(head)?.[1];
+    if (!mark) continue;
+    if (mark === '✓') { state = 'green'; continue; }
+    const fails = [];
+    for (let j = i + 1; j < rows.length && /^\s+[✗⚠] /.test(rows[j]); j++) fails.push(rows[j].trim().slice(2));
+    const whole = fails.length > 0 && fails.length < MAX_FAILS && /\(exit 1\)\s*$|quarantined lines only/.test(r);
+    const hit = line == null || fails.some((f) => f.includes(line)) || !whole;
+    if (mark === '✗') state = hit ? 'red' : 'green';
+    else state = line != null && fails.some((f) => f.includes(line)) ? 'red' : 'quarantined';
+  }
+  return state;
+}
+
+// ─── The walk ────────────────────────────────────────────────────────────────
+
+// `runs` newest first: { id, sha, state, runner, ... }. Finds the red the walk
+// starts from (the newest red, or the run `at`), the oldest red of the unbroken
+// run below it (deploys that did not run the check are skipped), the last green,
+// and how often the check was red in the `look` runs below that green.
+export function redStreak(runs, { at = null, look = 15 } = {}) {
+  // A deploy that did not run the check says nothing; one red only on
+  // quarantined lines never printed ✓, so it cannot be the last green either;
+  // and one whose log could not be read is unknown. All three are stepped over.
+  const ran = runs.filter((r) => r.state === 'red' || r.state === 'green');
+  let i = at == null ? ran.findIndex((r) => r.state === 'red') : ran.findIndex((r) => r.id === at);
+  if (i < 0) return { start: null, ran: ran.length, unread: runs.filter((r) => r.state === 'unread').length };
+  if (ran[i].state !== 'red') return { start: ran[i], notRed: true };
+  const start = ran[i];
+  let first = start;
+  let j = i + 1;
+  for (; j < ran.length && ran[j].state === 'red'; j++) first = ran[j];
+  const green = j < ran.length ? ran[j] : null;
+  const below = green ? ran.slice(j + 1, j + 1 + look) : [];
+  return {
+    start,
+    first,
+    green,
+    streak: j - i,
+    flake: green && green.sha === first.sha,
+    runnerMoved: Boolean(green && first.runner && green.runner && first.runner !== green.runner),
+    before: { red: below.filter((r) => r.state === 'red').length, of: below.length },
+  };
+}
+
+// GitHub's own Macs take a Mac shard when the owner's are busy, under a new
+// name every job ("GitHub Actions 1000076789"): one kind of machine, one bar.
+export const macOf = (name) => (name == null ? null : /^GitHub Actions\b/.test(name) ? 'github-macos' : name);
+
+// ─── Ranking the suspects ────────────────────────────────────────────────────
+
+export const prOf = (subject) => Number(String(subject).match(/\(#(\d+)\)\s*$/)?.[1] ?? 0) || null;
+
+// `commits`: [{ sha, subject, files }]. `reads(file)` true when the check reads
+// the file; `own(file)` true for the check's own scripts and the manifest. The
+// order: changed the check itself, then most files read, then the rest.
+export function rankSuspects(commits, { reads, own, ownEntry = () => false }) {
+  const ranked = commits.map((c) => {
+    const mine = c.files.filter((f) => own(f) || (f === 'scripts/checks.json' && ownEntry(c)));
+    const read = c.files.filter((f) => !mine.includes(f) && reads(f));
+    return { ...c, pr: prOf(c.subject), mine, read, score: (mine.length ? 1000 : 0) + read.length };
+  });
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked;
+}
+
+export function verdict(walk, ranked) {
+  if (!walk.start && !walk.ran) return `the check printed no line on any deploy read${walk.unread ? ` (${walk.unread} logs could not be read)` : ''}: a renamed check, another shard, or widen with --back`;
+  if (!walk.start) return `no red: it ran on ${walk.ran} of the deploys read and printed no ✗ (widen with --back)`;
+  if (walk.notRed) return 'that run did not have it red';
+  if (!walk.green) return `red on every deploy read (${walk.streak}): go further back with --back`;
+  if (walk.flake) return `flake: the same tree ${walk.first.sha.slice(0, 7)} printed ✓ and ✗; no PR to blame (npm run flakes -- --check '…')`;
+  const hit = ranked.filter((r) => r.score > 0);
+  const name = (r) => (r.pr ? `#${r.pr}` : r.sha.slice(0, 7)) + (r.side ? ` (${r.side})` : '');
+  const caveats = [
+    walk.runnerMoved ? `the runner changed ${walk.green.runner} → ${walk.first.runner}: per-Mac bars, read the line on both Macs before blaming a PR` : null,
+    walk.before.red ? `it was also red on ${walk.before.red} of the ${walk.before.of} deploys before its last green: it flips` : null,
+  ].filter(Boolean);
+  const tail = caveats.length ? `; but ${caveats.join('; and ')}` : '';
+  if (ranked.length === 1) return `culprit: ${name(ranked[0])}, the only merge between the last green and the first red${tail}`;
+  if (hit.length === 1) return `culprit: ${name(hit[0])}, the only one of ${ranked.length} merges that changed what the check reads${tail}`;
+  if (hit.length > 1) return `suspects: ${hit.map(name).join(', ')} (${hit.length} of ${ranked.length} merges change what it reads; bisect them, first listed first)${tail}`;
+  return `no merge of the ${ranked.length} changed what the check reads: suspect the runner, a dependency or a flake${tail}`;
+}
+
+// ─── GitHub (REST only, token never on a command line) ───────────────────────
+
+async function api(path, raw = false) {
+  const endpoint = path.startsWith('repos/') ? path : `repos/${REPO}/${path}`;
+  try {
+    const { stdout } = await execFileAsync('gh', ['api', endpoint], { maxBuffer: 1 << 28 });
+    return raw ? stdout : JSON.parse(stdout);
+  } catch (e) {
+    try {
+      const text = await ghCurl(`https://api.github.com/${endpoint}`);
+      return raw ? text : JSON.parse(text);
+    } catch (ce) {
+      throw new Error(redact(`GitHub API failed for ${endpoint}: ${ce.message || e.message}`));
+    }
+  }
+}
+
+async function jobLog(id) {
+  mkdirSync(CACHE, { recursive: true });
+  const f = join(CACHE, `job-${id}.txt`);
+  if (existsSync(f)) return readFileSync(f, 'utf8');
+  const text = await api(`actions/jobs/${id}/logs`, true);
+  writeFileSync(f, text);
+  return text;
+}
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 }).toString();
+const have = (sha) => { try { git('cat-file', '-e', `${sha}^{commit}`); return true; } catch { return false; } };
+
+// The merges on main after `from` up to and including `to`, with their files:
+// from git when both trees are here, else from the compare API (a cloud
+// session's clone is shallow).
+async function mergesBetween(from, to) {
+  if (have(from) && have(to)) {
+    const shas = git('rev-list', '--first-parent', '--reverse', `${from}..${to}`).split('\n').filter(Boolean);
+    return shas.map((sha) => ({
+      sha,
+      subject: git('show', '-s', '--format=%s', sha).trim(),
+      files: git('show', '--name-only', '--no-renames', '--format=', sha).split('\n').filter(Boolean),
+    }));
+  }
+  const cmp = await api(`compare/${from}...${to}`);
+  return pool(cmp.commits ?? [], 4, async (c) => {
+    const full = await api(`commits/${c.sha}`);
+    return { sha: c.sha, subject: c.commit.message.split('\n')[0], files: (full.files ?? []).flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) };
+  });
+}
+
+// ─── The check's reads ───────────────────────────────────────────────────────
+
+async function readsOf(check) {
+  const { loadManifest, checkReads, loadEsbuild, reads, entryFiles, trace } = await import('./checks.mjs');
+  const { shipsToSite } = await import('./reach.mjs');
+  const man = loadManifest();
+  const scripts = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts ?? {};
+  const esbuild = await loadEsbuild();
+  let info = null;
+  if (esbuild) info = (await checkReads({ ...man, checks: [check] }, scripts, esbuild)).get(check);
+  // Without esbuild (no node_modules) the trace of its scripts alone, and
+  // every src/ file counts as read: wider, never narrower.
+  const set = info?.reads ?? new Set([...trace(entryFiles(check.run, scripts)), 'src']);
+  // The manifest is every check's file; a change to it is this check's own
+  // only when its entry changed (ownEntry), never by being in the trace.
+  const ownSet = new Set((info?.files ?? [...set].filter((f) => f.startsWith('scripts/'))).filter((f) => f !== 'scripts/checks.json'));
+  return {
+    // Prose is read by no harness, though a folder the trace names holds its
+    // README; a change to the lock file is a dependency every check runs on.
+    reads: (f) => !/\.md$/.test(f) && (reads(set, f) || (Boolean(info?.app) && shipsToSite(f)) || f === 'package-lock.json'),
+    own: (f) => ownSet.has(f),
+    // A commit changed the check's own entry when the manifest's text for it
+    // differs across that commit.
+    ownEntry: (c) => {
+      try {
+        const body = (t) => JSON.stringify(JSON.parse(t).checks.find((x) => x.name === check.name && x.shard === check.shard) ?? null);
+        return body(git('show', `${c.sha}^:scripts/checks.json`)) !== body(git('show', `${c.sha}:scripts/checks.json`));
+      } catch { return false; } // the tree isn't here (a shallow clone): not known, so not claimed
+    },
+  };
+}
+
+// ─── Main ────────────────────────────────────────────────────────────────────
+
+function pickChecks(text) {
+  const man = JSON.parse(readFileSync(join(ROOT, 'scripts/checks.json'), 'utf8'));
+  const t = text.toLowerCase();
+  const exact = man.checks.filter((c) => c.name.toLowerCase() === t);
+  if (exact.length) return { man, list: exact };
+  const list = man.checks.filter((c) => c.name.toLowerCase().includes(t) || c.run.toLowerCase().includes(t));
+  return { man, list };
+}
+
+async function walkOne(check, man, { at, back, line }) {
+  const mac = man.shards.mac.includes(check.shard);
+  const jobName = `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${check.shard}`;
+  const runs = [];
+  for (let page = 1; runs.length < back && page <= 10; page++) {
+    const res = await api(`actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=100&page=${page}`);
+    const list = res.workflow_runs ?? [];
+    runs.push(...list);
+    if (list.length < 100) break;
+  }
+  let list = runs.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  if (at) { const i = list.findIndex((r) => String(r.id) === String(at)); if (i < 0) throw new Error(`run ${at} is not among the last ${list.length} deploys of main`); list = list.slice(i); }
+  list = list.slice(0, back);
+  const read = await pool(list, 6, async (run) => {
+    const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+    const job = jobs.find((j) => j.name === jobName);
+    const base = { id: run.id, number: run.run_number, sha: run.head_sha, when: run.created_at, runner: mac ? macOf(job?.runner_name) : null };
+    if (!job || job.conclusion === 'skipped' || !job.started_at) return { ...base, state: 'absent' };
+    let log = '';
+    try { log = await jobLog(job.id); } catch { return { ...base, state: 'unread' }; }
+    return { ...base, state: checkState(log, check.name, line) };
+  });
+  const walk = redStreak(read, { at: at ? Number(at) : null });
+  let r = null;
+  const suspects = async (w) => {
+    if (!w.green || w.flake) return [];
+    r ??= await readsOf(check);
+    const ranked = rankSuspects(await mergesBetween(w.green.sha, w.first.sha), r);
+    await pool(ranked.filter((x) => x.pr), 4, async (x) => {
+      try { const p = await api(`pulls/${x.pr}`); x.side = /^antigravity\//.test(p.head.ref) ? 'antigravity' : /^claude\//.test(p.head.ref) ? 'claude' : 'other'; } catch { /* side unknown */ }
+    });
+    return ranked;
+  };
+  const ranked = await suspects(walk);
+  // The Mac shards alternate between the owner's two Macs, and each has its own
+  // bars, so a check deterministic on one and green on the other reads as
+  // "flipping" on main, and its first red is wherever the shard first landed on
+  // the Mac that fails it. On 12-16 that put the blame for splitcarry's red on
+  // #1639, the merge under the first MacBook Pro run; the thread that read it
+  // found #1619, merged earlier, whose runs had all gone to the Air. So when
+  // the runner moved, the same walk again over that one Mac's runs.
+  let same = null;
+  if (walk.runnerMoved) {
+    const mine = read.filter((x) => x.runner === walk.first.runner);
+    const w = redStreak(mine);
+    if (w.start && !w.notRed) { const rk = await suspects(w); same = { runner: walk.first.runner, walk: w, ranked: rk, verdict: verdict({ ...w, runnerMoved: false }, rk) }; }
+  }
+  return { check, jobName, read, walk, ranked, same, verdict: verdict(walk, ranked) };
+}
+
+function print({ check, jobName, read, walk, ranked, same, verdict: v }, pad = '') {
+  const at = (r) => `deploy ${r.number} ${r.sha.slice(0, 7)} ${r.when.slice(0, 16).replace('T', ' ')}Z${r.runner ? ` on ${r.runner}` : ''}`;
+  const console = { log: (t) => globalThis.console.log(`${pad}${t}`) };
+  if (check) console.log(`check   ${check.name} (${jobName})`);
+  if (read) console.log(`read    ${read.length} deploys of main, ${read.filter((r) => r.state === 'absent').length} did not run it`);
+  if (walk.start && !walk.notRed) {
+    console.log(`red     ${at(walk.start)}${walk.streak > 1 ? `, red on ${walk.streak} deploys running` : ''}`);
+    console.log(`first   ${at(walk.first)}`);
+    if (walk.green) console.log(`green   ${at(walk.green)} (last ✓)`);
+  }
+  if (ranked.length) {
+    console.log(`merges  ${ranked.length} between the last green and the first red:`);
+    for (const r of ranked) {
+      const why = r.mine.length ? `changed the check: ${r.mine.join(', ')}` : r.read.length ? `changed ${r.read.length} file${r.read.length > 1 ? 's' : ''} it reads: ${r.read.slice(0, 4).join(', ')}${r.read.length > 4 ? ', …' : ''}` : 'touches nothing it reads';
+      console.log(`  ${r.pr ? `#${r.pr}` : r.sha.slice(0, 7)} ${(r.side ?? '').padEnd(11)} ${why}`);
+    }
+  }
+  console.log(v);
+  if (same) {
+    console.log(`on ${same.runner} alone:`);
+    print({ walk: same.walk, ranked: same.ranked, verdict: same.verdict }, `${pad}  `);
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
+  if (args.includes('--selftest')) return selftest();
+  const text = opt('--check');
+  if (!text) { console.log('usage: npm run culprit -- --check "<name or text>" [--line "<FAIL text>"] [--run <id>] [--back 40] [--json]'); return; }
+  const { man, list } = pickChecks(text);
+  if (!list.length) { console.log(`no check in scripts/checks.json matches "${text}"`); return; }
+  if (list.length > 4) { console.log(`"${text}" matches ${list.length} checks; narrow it:`); for (const c of list) console.log(`  ${c.name} (${c.shard})`); return; }
+  const out = [];
+  for (const c of list) out.push(await walkOne(c, man, { at: opt('--run'), back: Number(opt('--back') ?? 40), line: opt('--line') }));
+  if (args.includes('--json')) {
+    console.log(JSON.stringify(out.map((o) => ({ check: o.check.name, shard: o.check.shard, verdict: o.verdict, start: o.walk.start, first: o.walk.first, green: o.walk.green, runnerMoved: o.walk.runnerMoved, before: o.walk.before, suspects: o.ranked.map(({ sha, pr, side, mine, read }) => ({ sha, pr, side, mine, read })), sameRunner: o.same && { runner: o.same.runner, verdict: o.same.verdict, first: o.same.walk.first, green: o.same.walk.green, suspects: o.same.ranked.map(({ sha, pr, side, mine, read }) => ({ sha, pr, side, mine, read })) } })), null, 2));
+  } else out.forEach((o, i) => { if (i) console.log(''); print(o); });
+}
+
+// ─── Self-test ───────────────────────────────────────────────────────────────
+
+async function selftest() {
+  let bad = 0;
+  const say = (ok, what) => { console.log(`${ok ? ' ok  ' : ' FAIL'} ${what}`); if (!ok) bad++; };
+  const T = '2026-12-16T22:08:24.8607740Z ';
+  const log = [
+    `${T}✓ The physics, 3 s`,
+    `${T}✗ Every layer's one real surface, red after 16 s (exit 1)`,
+    `${T}    ✗ FAIL 2. oil top sits on water — 0.4 against 0.2`,
+    `${T}✓ The flower, 3 s`,
+    `${T}⚠ The rim, red after 4 s on quarantined lines only (2 of 2)`,
+    `${T}    ⚠ FAIL 1. dark band whole [quarantined for 19ak-1 until 2026-12-20]`,
+  ].join('\n');
+  say(checkState(log, 'The physics') === 'green', 'a ✓ line reads green');
+  say(checkState(log, "Every layer's one real surface") === 'red', 'a ✗ line reads red');
+  say(checkState(log, 'The flow') === 'absent', 'control: a check with no line of its own did not run (a prefix of "The flower" is not it)');
+  say(checkState(log, "Every layer's one real surface", 'oil top') === 'red', 'with --line, red when one of its FAIL lines holds the text');
+  say(checkState(log, "Every layer's one real surface", 'bubble') === 'green', 'control: red on another line only reads green for the line asked about');
+  say(checkState(log, 'The rim') === 'quarantined', 'red on quarantined lines only is not red');
+  say(checkState(log, 'The rim', 'dark band') === 'red', 'unless --line asks for the quarantined line');
+  const stopped = `${T}✗ Every layer's one real surface, red after 25 min 00 s (stopped at its 25-minute timeout)`;
+  say(checkState(stopped, "Every layer's one real surface", 'oil top') === 'red', 'with --line, a check stopped at its timeout (no FAIL lines) is red: the line was never read');
+  const twenty = [`${T}✗ Every layer's one real surface, red after 9 s (exit 1)`, ...Array.from({ length: 20 }, (_, k) => `${T}    ✗ FAIL ${k}. other`)].join('\n');
+  say(checkState(twenty, "Every layer's one real surface", 'oil top') === 'red', 'with --line, a list cut at twenty FAIL lines is red: the line may be past the cut');
+  const live = [`${T}✓ The live stream, with AAC, 41 s`, `${T}✗ The live stream, red after 3 s (exit 1)`, `${T}    ✗ FAIL x`].join('\n');
+  say(checkState(live, 'The live stream, with AAC') === 'green' && checkState(live, 'The live stream') === 'red', 'a name that is another\'s plus ", …" reads only its own line');
+  say(checkState(`${T}✓ The live stream, with AAC, 41 s`, 'The live stream') === 'absent', 'control: the longer name\'s ✓ is not the shorter one\'s');
+
+  // Newest first. 9 and 8 red, 7 skipped it, 6 red, 5 green, 4 red, 3..1 green.
+  const R = (id, state, sha = `s${id}`, runner = null) => ({ id, state, sha, runner });
+  const runs = [R(9, 'red'), R(8, 'red'), R(7, 'absent'), R(6, 'red', 's6', 'mac-b'), R(5, 'green', 's5', 'mac-a'), R(4, 'red'), R(3, 'green'), R(2, 'green'), R(1, 'green')];
+  const w = redStreak(runs);
+  say(w.start.id === 9 && w.first.id === 6 && w.green.id === 5, `the walk skips a deploy that did not run it: red from 6 to 9, last green 5 (got ${w.first?.id}→${w.start?.id}, green ${w.green?.id})`);
+  say(w.runnerMoved === true, 'a first red on another Mac than the last green is said');
+  say(w.before.red === 1 && w.before.of === 4, `reds below the last green are counted (1 of 4, got ${w.before.red} of ${w.before.of})`);
+  const w2 = redStreak(runs, { at: 4 });
+  say(w2.first.id === 4 && w2.green.id === 3 && w2.before.red === 0, 'from an older red named with --run, the walk starts there');
+  say(redStreak([R(2, 'red', 'x'), R(1, 'green', 'x')]).flake === true, 'the same tree green and red is a flake');
+  say(redStreak([R(2, 'red', 'y'), R(1, 'green', 'x')]).flake === false, 'control: two trees are not');
+  say(redStreak([R(2, 'green'), R(1, 'green')]).start === null, 'control: no red, no walk');
+  const q = redStreak([R(4, 'red'), R(3, 'quarantined'), R(2, 'red'), R(1, 'green')]);
+  say(q.first?.id === 2 && q.green?.id === 1, `a deploy red only on quarantined lines is no last green (first ${q.first?.id}, green ${q.green?.id})`);
+  const u = redStreak([R(3, 'red'), R(2, 'unread'), R(1, 'green')]);
+  say(u.green?.id === 1 && u.first?.id === 3, 'a log that could not be read is stepped over, not read as green');
+  say(/printed no line on any deploy read \(2 logs could not be read\)/.test(verdict(redStreak([R(2, 'unread'), R(1, 'unread')]), [])), 'every log unread is said, not read as "no red"');
+  say(macOf('GitHub Actions 1000076789') === macOf('GitHub Actions 1000078234') && macOf('owner-mac-b') === 'owner-mac-b', "GitHub's own Macs are one machine, the owner's two are two");
+  say(redStreak([R(2, 'red', 'b', macOf('GitHub Actions 1')), R(1, 'green', 'a', macOf('GitHub Actions 2'))]).runnerMoved === false, 'control: two jobs on GitHub\'s Macs are not a runner change');
+
+  const commits = [
+    { sha: 'a1', subject: 'Docs only (#10)', files: ['PLAN.md'] },
+    { sha: 'b2', subject: 'Oil gate (#11)', files: ['src/gpu/oil.ts', 'src/gpu/x.ts', 'PLAN.md'] },
+    { sha: 'c3', subject: 'Desk tidy (#12)', files: ['src/components/desk/A.tsx'] },
+  ];
+  const reads = (f) => f.startsWith('src/gpu/');
+  const own = (f) => f === 'scripts/splitcarry.mjs';
+  let ranked = rankSuspects(commits, { reads, own });
+  say(ranked[0].pr === 11 && ranked[0].read.length === 2, 'the merge that changed the files the check reads ranks first');
+  const walk = { start: R(3, 'red', 'c3'), first: R(3, 'red', 'c3'), green: R(1, 'green', 'a0'), streak: 1, runnerMoved: false, before: { red: 0, of: 0 } };
+  say(/^culprit: #11,/.test(verdict(walk, ranked)), `one reader among three is named the culprit (${verdict(walk, ranked)})`);
+  ranked = rankSuspects([...commits, { sha: 'd4', subject: 'Check bar (#13)', files: ['scripts/splitcarry.mjs'] }], { reads, own });
+  say(ranked[0].pr === 13 && /^suspects: #13, #11/.test(verdict(walk, ranked)), 'a merge that changed the check itself ranks above one that changed what it reads');
+  ranked = rankSuspects([commits[0], commits[2]], { reads, own });
+  say(/^no merge of the 2/.test(verdict(walk, ranked)), 'control: when no merge changed what it reads, none is named');
+  say(/the runner changed mac-a → mac-b/.test(verdict({ ...walk, runnerMoved: true, green: R(1, 'green', 'a0', 'mac-a'), first: R(3, 'red', 'c3', 'mac-b') }, rankSuspects(commits, { reads, own }))), 'a runner change is carried into the verdict');
+  const fpCheck = JSON.parse(readFileSync(join(ROOT, 'scripts/checks.json'), 'utf8')).checks.find((c) => c.run === 'npm run fingerprints -- --selftest');
+  const real = await readsOf(fpCheck);
+  say(real.own('scripts/fingerprints.mjs') && !real.own('scripts/checks.json'), "a real entry's own script is its own, the shared manifest is not");
+  say(real.reads('scripts/ghapi.mjs') && !real.reads('src/gpu/fluid.ts') && !real.reads('scripts/README.md') && real.reads('package-lock.json'), 'a real entry reads what it imports, not an unrelated source file or prose, and the lock file');
+  say(real.ownEntry({ sha: '0000000000000000000000000000000000000000' }) === false, 'a commit whose tree is not here is not claimed to have changed the entry');
+  say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
+  console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
+  process.exitCode = bad ? 1 : 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
