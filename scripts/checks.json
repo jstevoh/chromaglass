@@ -2993,8 +2993,8 @@
       "name": "The back foam a layer down",
       "shard": "lab34",
       "run": "npm run backfoam",
-      "minutes": 13,
-      "timeout": 20,
+      "minutes": 18,
+      "timeout": 30,
       "why": [
         "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
         "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
@@ -3002,6 +3002,9 @@
         "its depth; nothing else moves to the byte against a control; the back glows through a",
         "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
         "Focus A racked Down by the depth swaps the sharp layer.",
+        "Since 2026-12-17 the law and the swap are read in a third lab with the light at 0.35 of the",
+        "shipped before Classic's grade, under white (half the shipped flat picture clipped, and the",
+        "residual sat beside the clipped pixels), with a line asking that nothing there is white.",
         "In lab34 since 19ak-57 (2026-12-14), out of lab22: beside leandisplay's first half (12.7) it was",
         "cut at 25 on every deploy it was reached."
       ]
