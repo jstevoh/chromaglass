@@ -356,6 +356,7 @@
     "framegroups": "node scripts/framegroups.mjs",
     "framereads": "node scripts/framereads.mjs",
     "submits": "npm run build && node scripts/submits.mjs",
+    "devicecalls": "node scripts/devicecalls.mjs",
     "frameuploads": "node scripts/frameuploads.mjs",
     "videoflow": "node scripts/videoflow.mjs",
     "straw": "node scripts/straw.mjs",

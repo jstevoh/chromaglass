@@ -5294,6 +5294,22 @@
       ]
     },
     {
+      "name": "The post chain and the probe write the GPU only what changed",
+      "shard": "logic",
+      "run": "npm run devicecalls",
+      "why": [
+        "PLAN 53-13-3 (scripts/devicecalls.mjs): the real WebGPUPostChain and",
+        "WebGPUFrameProbe driven for sixty frames on a fake device that keeps the",
+        "bytes each buffer gets. Every submit, the post chain's uniform buffer holds",
+        "what it packed for that frame (stock, seed, film frame, dimmer, the Light",
+        "dial's sign) and the probe's arguments hold the frame's size, gamut and top;",
+        "the post chain writes at most once a frame and neither writes on a frame",
+        "where nothing moved, with a moved dimmer, top and size each seen costing a",
+        "write. Was 88 and 60 writes in the sixty frames, now 30 and 5. Node only,",
+        "under two seconds."
+      ]
+    },
+    {
       "name": "Reaction-diffusion linear-stability growth rates and wavelengths",
       "shard": "logic",
       "run": "npm run rxntheory",
