@@ -62,6 +62,7 @@ import type { EngineStatus } from '../lib/platform';
 import type { PaceSample } from '../lib/scenePacing';
 import type { SceneReading } from '../lib/sceneSense';
 import type { DissolvePlan } from '../lib/focusDissolve';
+import type { ReportCall, ReportArg } from './reportParts';
 
 /** Bumped when a message changes shape; `hello` carries it and the engine refuses another. */
 export const ENGINE_WIRE_VERSION = 1;
@@ -288,8 +289,17 @@ export interface RenderMsg { type: 'render'; id: number; render: RenderAct }
  * once. Across a thread every answer is a message later, so the page asks by
  * id and the engine answers in an `answer`. What the page needs every frame
  * (where the plate is drawn, for the pointer and `wallToPlate`) is pushed in
- * `shot` instead, so no ask sits on a frame's path. `debug` is 50c-2b's half
- * of the report that is asked for across the seam.
+ * `shot` instead, so no ask sits on a frame's path.
+ *
+ * The `?debug` report crosses in two asks, beside 50c-1a's `shot` (PLAN
+ * 50c-2b; the parts are named in `reportParts.ts`). `debug` asks for its
+ * values (a key, or the whole report for an empty one), copied: the live
+ * objects (`governor`, `fluids`, `settings`) come back as what they held when
+ * asked, not as objects a check can write to. `debugCall` asks the engine to
+ * call one of the report's functions by name, its reads (`plateStats`,
+ * `tool`) and its acts (`throwFrames`, `markTest`), with arguments JSON
+ * keeps. What stays on the page (`wallToPlate`, `aimProbe`, `plateAt`,
+ * `pinch`) is never asked for.
  */
 export type Ask =
   | { what: 'kicks' }
@@ -300,7 +310,8 @@ export type Ask =
   | { what: 'describePlate' }
   | { what: 'plateReading'; voices: number }
   | { what: 'digest' }
-  | { what: 'debug'; key: string };
+  | { what: 'debug'; key: string }
+  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] };
 export interface AskMsg { type: 'ask'; id: number; ask: Ask }
 
 /** A clock ping; the engine replies at once with its own time. */
@@ -368,6 +379,7 @@ export type AnswerValue =
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }
+  | { what: 'debugCall'; value: unknown }
   | { what: 'rack'; plan: DissolvePlan }
   | { what: 'pinBack'; pinned: boolean }
   | { what: 'renderBegun'; grid: number; lookId: string; stepRate: number }

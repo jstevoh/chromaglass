@@ -60,6 +60,7 @@ import { makeHands, type Hands } from './hands';
 import { makeWorkerPictures } from './workerPictures';
 import { makeWorkerEar } from './workerEar';
 import { attachDebug } from './debug';
+import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
 import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
 import type { PlateSnapshot } from './handle';
@@ -226,6 +227,18 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
       case 'digest': return { what: 'digest', digest: null };
       // The whole report for an empty key: the page's `chromaglassDebug()` asks for it each time it is called.
       case 'debug': { const d = debugOf(); return { what: 'debug', value: cloneable(a.key ? d?.[a.key] ?? null : d) }; }
+      /*
+        One of the report's functions, called here where the engine is (PLAN
+        50c-2b). The key is checked against the named parts before anything is
+        called, so a page can only call what `reportParts.ts` names a read or
+        an act; one the report has not built yet (no renderer) answers null.
+      */
+      case 'debugCall': {
+        if (!isReportCall(a.key)) throw new Error(`not one of the report's calls: ${String(a.key)}`);
+        const fn = debugOf()?.[a.key];
+        if (typeof fn !== 'function') return { what: 'debugCall', value: null };
+        return { what: 'debugCall', value: cloneable((fn as (...args: unknown[]) => unknown)(...a.args) ?? null) };
+      }
     }
   };
 
