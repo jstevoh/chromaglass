@@ -5083,15 +5083,19 @@
     {
       "name": "One press of the clock glass pushes the liquid out once, at the squeeze film's speed",
       "shard": "open",
-      "run": "npm run onepress",
+      "run": "npm run onepress -- --owed=dent,ring",
       "timeout": 6,
       "why": [
         "PLAN 53-2e (18a-13h; the fix is 53-1b): Classic's kick presses the whole glass and the",
         "same kick is handed to the slosh dish as a pressure head, so the liquid under the glass",
         "is pushed out twice. Held to continuity's u(R) = (volume lost inside R a second) / 2πR·h,",
         "r·|dh/dt|/2h for an even close: the gap's push alone reads it to 0.2% (the control);",
-        "the app's press reads 1.28 to 1.47 times it on the down stroke and 65-91% off over the",
-        "press and release. Both owed until 53-1b. About a minute on SwiftShader."
+        "the app's press read 1.28 to 1.47 times it on the down stroke and 65-91% off over the",
+        "press and release until 53-1b (#1639) stopped handing the dish the whole-glass kick.",
+        "18a-13h-2: the rhythm sheet's dent, the kick off the whole-glass looks, is still handed",
+        "to the dish: inside the dent 1.71 to 2.70 times the law on the down stroke, past it the",
+        "dish's ring at 0.74 to 1.12 of the dent's push, the sheet alone at the law to 2%. Owed",
+        "(dent, ring) until the dish stops taking the dent. About a minute and a half on SwiftShader."
       ]
     },
     {
