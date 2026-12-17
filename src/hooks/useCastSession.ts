@@ -3,6 +3,7 @@ import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { isDesktopApp } from '../lib/platform';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
+import { showWarningElapsed } from '../lib/showWarning';
 
 /**
  * The sender side of casting.
@@ -136,7 +137,11 @@ export function useCastSender(
     const bc = new BroadcastChannel(CAST_CHANNEL);
     bc.onmessage = (e: MessageEvent<CastMessage>) => {
       if (e.data?.type === 'hello') readyRef.current();
-      if (e.data?.type === 'stage') stageRef.current?.({ width: e.data.width, height: e.data.height });
+      if (e.data?.type === 'stage') {
+        stageRef.current?.({ width: e.data.width, height: e.data.height });
+        const elapsedMs = showWarningElapsed();
+        if (elapsedMs !== null) bc.postMessage({ type: 'show-warning', elapsedMs } satisfies CastMessage);
+      }
       // The receiver closing, at the moment it happens rather than whenever
       // the poll next comes round.
       if (e.data?.type === 'goodbye') cleanup();

@@ -8,6 +8,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
 import { isDesktopApp } from '../lib/platform';
+import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
  * The cast receiver: the show on the second screen.
@@ -118,6 +119,11 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
     const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CAST_CHANNEL) : null;
+    if (bc) {
+      bc.onmessage = (e: MessageEvent<CastMessage>) => {
+        if (e.data?.type === 'show-warning') applyShowWarning(e.data.elapsedMs);
+      };
+    }
     let lastW = 0, lastH = 0;
     const stats = statsRef.current;
     // Tell the show window how many pixels this screen has, so it renders
@@ -335,6 +341,7 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
       data-testid="cast-display"
     >
       <canvas ref={canvasRef} className="w-full h-full" id="stage-canvas" />
+      <ShowWarningLayer />
       {gone && (
         <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
           <div className="bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
@@ -383,6 +390,8 @@ function CastReceiver() {
       const img = new window.Image();
       img.onload = () => visualizerRef.current?.loadMark?.(img, img.naturalWidth, img.naturalHeight);
       img.src = msg.dataUrl;
+    } else if (msg.type === 'show-warning') {
+      applyShowWarning(msg.elapsedMs);
     }
   }, []);
 
@@ -507,9 +516,63 @@ function CastReceiver() {
         pressed B, gone before an audience can read anything off the wall.
       */}
       <BlackoutCaption on={(settings.dimmer ?? 1) <= 0.02} />
+      <ShowWarningLayer />
 
       <CastHint isFullscreen={isFullscreen} />
     </div>
+  );
+}
+
+function applyShowWarning(elapsedMs: number | null) {
+  if (elapsedMs === null) { clearShowWarning(); return; }
+  if (typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0) {
+    showShowWarning(performance.now() - elapsedMs);
+  }
+}
+
+/**
+ * The photosensitivity warning over the projector canvas (PLAN 14r-8,
+ * lib/showWarning.ts): drawn on its own 2D layer from the same source as the
+ * desk's caption layer (`songCaptionLayer.ts`), hidden and idle unless up.
+ */
+function ShowWarningLayer() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    let raf = 0;
+    const frame = () => {
+      raf = 0;
+      const warn = showWarningNow();
+      if (!warn) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.style.visibility = 'hidden';
+        return;
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      ctx.clearRect(0, 0, w, h);
+      canvas.style.visibility = 'visible';
+      drawShowWarning(ctx, w, h, warn.lines, warn.alpha);
+      raf = requestAnimationFrame(frame);
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    const off = onShowWarning(kick);
+    kick();
+    return () => { off(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      data-testid="wall-show-warning"
+      className="fixed inset-0 w-full h-full pointer-events-none z-40"
+      style={{ visibility: 'hidden' }}
+    />
   );
 }
 
