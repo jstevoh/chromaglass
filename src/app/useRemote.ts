@@ -49,6 +49,7 @@ import { tvAtHome } from '../components/CastNetworkItems';
 import { setNdiOut } from '../lib/ndiOut';
 import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
+import { showShowWarning } from '../lib/showWarning';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -513,6 +514,7 @@ export function useRemote({
             case 'lucky':         (luckyPlate ?? triggerLucky)(); break;
             case 'rings-fire':    askRingsFire(); break;
             case 'logo-reveal':   askLogoReveal(); break;
+            case 'show-warning':  showShowWarning(); break;
             case 'undo-reset':    restorePlateUndo?.(); break;
             case 'automate-on':   setIsAutomated(true); break;
             case 'automate-off':  setIsAutomated(false); break;

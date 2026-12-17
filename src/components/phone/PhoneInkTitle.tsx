@@ -1,6 +1,7 @@
 import { Slider, SwitchPill } from '../ui';
 import { readSetting } from '../../lib/readout';
 import { askLogoReveal, LOGO_REVEAL_BEATS, LOGO_REVEAL_BEATS_MAX, LOGO_REVEAL_BEATS_MIN } from '../../lib/logoReveal';
+import { showShowWarning } from '../../lib/showWarning';
 import type { VisualizerSettings } from '../../types';
 
 /**
@@ -19,7 +20,7 @@ import type { VisualizerSettings } from '../../types';
  * loaded logo poured as thick ink, held Logo hold's beats, then let go on a
  * kick; the desk's Reveal logo and Logo hold (Settings → Logo & Titles).
  */
-export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 'phone-ink-title', hasMark = false, onReveal = askLogoReveal }: {
+export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 'phone-ink-title', hasMark = false, onReveal = askLogoReveal, onWarn = showShowWarning }: {
   settings: Partial<Pick<VisualizerSettings, 'inkTitle' | 'logoMelt' | 'logoRevealBeats' | 'showWarning'>> | null | undefined;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   disabled?: boolean;
@@ -28,6 +29,8 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
   hasMark?: boolean;
   /** Reveal the logo: on the show's own screen at once, from a remote through its action. */
   onReveal?: () => void;
+  /** Put the photosensitivity warning up now: on the show's own screen at once, from a remote through its action. */
+  onWarn?: () => void;
 }) {
   const beats = settings?.logoRevealBeats ?? LOGO_REVEAL_BEATS;
   const on = !!settings?.inkTitle;
@@ -98,6 +101,19 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
           <span className="text-[12px] text-dim">A photosensitivity warning across the top when the stream or a recording starts</span>
         </span>
         <SwitchPill on={warn} />
+      </button>
+      {/* Putting the warning up on demand (PLAN 14r-8): works whatever Show warning says. */}
+      <button
+        type="button"
+        onClick={() => onWarn()}
+        disabled={disabled}
+        data-testid={`${testId}-warn`}
+        className="min-h-11 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-[13px] text-text-2 active:bg-active disabled:opacity-65"
+      >
+        <span className="flex flex-col">
+          <span className="font-semibold text-text">Warn</span>
+          <span className="text-[12px] text-dim">Put the photosensitivity warning up now for nine seconds</span>
+        </span>
       </button>
     </div>
   );

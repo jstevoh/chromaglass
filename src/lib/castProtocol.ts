@@ -95,4 +95,11 @@ export type CastMessage =
    * loaded and again whenever a receiver says hello, which is the only time it
    * is large; after that the mark costs nothing per frame.
    */
-  | { type: 'mark'; dataUrl: string | null };
+  | { type: 'mark'; dataUrl: string | null }
+  /**
+   * The photosensitivity warning (PLAN 14r-8, lib/showWarning.ts): milliseconds
+   * since it went up, or null when cleared. Sent on the same channel when a
+   * show opens or the performer presses Warn, so the projector window draws
+   * the same card over its canvas without sharing a document.
+   */
+  | { type: 'show-warning'; elapsedMs: number | null };

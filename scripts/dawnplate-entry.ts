@@ -17,13 +17,23 @@
  * same plate shader, laid by the app's own seedPreset, so what this proves,
  * that WGSL written for the page compiles and draws on Dawn outside it and
  * reaches the screen without a copy, holds for the engine when it moves.
+ *
+ * Since 13-native-6b-5 the engine lane's plate (openLook) is stepped by the
+ * app's own FluidSimulation on the lab's solver, so a look moves at the pace
+ * and with the step the app derives for it; the lab still draws. The rest of
+ * the frame loop (cords, hands, bubbles, music, evolve, the back layer) is
+ * still the page's: 13-native-6b-6.
  */
 import './lab-entry';
+import { createNoise2D } from 'simplex-noise';
 import { FluidSimulation } from '../src/sim/fluidSimulation';
-import { setShowSeed } from '../src/lib/rng';
+import { GRID_SIZE } from '../src/sim/constants';
+import { makeRng, restartStreams, setShowSeed, showSeed } from '../src/lib/rng';
+import { magnetsOnPlate } from '../src/gpu/plateUniforms';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS } from '../src/presetPlate';
 import type { VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
-import { stepOver } from './dawnplate-engine';
+import { stepOver, type EngineLane } from './dawnplate-engine';
 // The engine's messages the helper serves (PLAN 13-native-6b-1), for scripts/dawnplate-host.mjs.
 export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnplate-engine';
 
@@ -31,7 +41,7 @@ export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnpla
 type LabApi = {
   create(N: number, L: number): Promise<unknown>;
   look(id: string): { settings: VisualizerSettings };
-  solver(): { addMix(x: number, y: number, r: number, o: { oil: number }): void; device: GPUDevice };
+  solver(): { addMix(x: number, y: number, r: number, o: { oil: number }): void; device: GPUDevice; prepareThinGap(): Promise<void> };
   addDye(d: number[]): void;
   addOilDye(d: number[]): void;
   flush(): void;
@@ -71,7 +81,25 @@ function classicLay(N: number, seed: number) {
   return { mixes, water: water as number[], oil: oil as number[] };
 }
 
-export type PlateRun = { settings: VisualizerSettings; over: Partial<GpuStepParams>; device: GPUDevice; N: number };
+/*
+ * The app's own plate, when the helper plays a look as the app does
+ * (openLook, PLAN 13-native-6b-5): the app's FluidSimulation on the lab's
+ * solver, its noise, its clock, and what the desk last said about the show.
+ */
+export type AppPlate = {
+  sim: FluidSimulation;
+  noise2D: (x: number, y: number) => number;
+  /** The show's clock in seconds, advanced a step at a time and only while the show runs, as tick.ts's is. */
+  time: number;
+  /** Whether the show runs (the desk's isActive): a held plate is drawn and not stepped. */
+  active: boolean;
+  /** The look last laid. */
+  look: string;
+  /** The dyes its seedPreset laid, as it returned them: where the look landed, not only its id. */
+  laid: number[];
+};
+
+export type PlateRun = { settings: VisualizerSettings; over: Partial<GpuStepParams>; device: GPUDevice; N: number; app?: AppPlate };
 
 /*
  * Lays Classic's dish on an N² solver and answers what each frame steps and
@@ -92,6 +120,112 @@ export async function openClassic(N = 512, seed = 5, settings?: VisualizerSettin
 }
 
 /*
+ * A look played as the app plays it (PLAN 13-native-6b-5). openClassic above
+ * lays the app's dish and then steps the lab's solver with the eleven liquid
+ * settings stepOver reads; everything else the app's step derives from the
+ * settings (globalSpeed's timestep, the drift, the stir's cell clock, the
+ * slosh, a look's magnets, the liquids' own step) never reached the helper,
+ * so a setting the page moved that only deriveStep reads moved nothing on the
+ * Mac's plate. Here the app's own FluidSimulation owns the solver, exactly as
+ * src/engine/start.ts and layers.ts build it: the app's grid for the
+ * simulation's CPU side (192), the look laid by its seedPreset with the
+ * show's noise, and each step taken by the same two calls the engine's step
+ * stage makes (src/engine/frame/step.ts): stepLiquid at the dye's rate, then
+ * step(settings, time, noise2D), which derives the GpuStepParams and steps
+ * the solver itself. The plate is drawn from that step (its magnets, its
+ * cell clock, the show's time), so the draw and the step read one state.
+ *
+ * What the app's frame loop adds on top and the helper still leaves out is
+ * in the PR and the plan (13-native-6b-6): the patch bay's cords (the page
+ * sends settings already folded), magnetFor's hands, bubbles, music, the
+ * plates' turning, evolve, the back layer. Those live in the loop's other
+ * stages and arrive when the loop itself runs here.
+ */
+export async function openLook(N = 512, seed = 5, settings?: VisualizerSettings, look = 'classic'): Promise<PlateRun> {
+  const L = lab();
+  await L.create(N, GRID_SIZE);
+  const s = settings ?? L.look(look).settings;
+  setShowSeed(seed);
+  // The page's noise exactly (src/engine/palette.ts): the same seed draws the same field.
+  const noise2D = createNoise2D(makeRng(showSeed(), 'plate.noise').float);
+  const sim = new FluidSimulation(GRID_SIZE, s.diffusionRate, 0.0001, 0.01);
+  sim.layerIndex = 0;
+  const laid = sim.seedPreset(look, noise2D);
+  const sv = L.solver();
+  sim.attachGpu(sv as unknown as Parameters<FluidSimulation['attachGpu']>[0]);
+  /*
+    The thin gap's pipelines built before the first frame, not during it.
+    The solver builds them itself on its first thin step if nobody asked
+    (fluid.ts, prepare), but then that frame waits on a compile the host
+    times as a frame. The lab asks the same way before it steps.
+  */
+  await sv.prepareThinGap();
+  return { settings: s, over: stepOver(s), device: sv.device, N, app: { sim, noise2D, time: 0, active: true, look, laid } };
+}
+
+/*
+ * `steps` of the app's step on an openLook plate: what tick.ts sets on each
+ * plate before it steps (the step's length in seconds, the drop's height and
+ * fingering), then step.ts's two calls. Nothing runs while the show is held,
+ * as in the app, where neither the clock nor the solver moves while the desk
+ * says the show is stopped. All of it is encoded and submitted without a
+ * wait; the one readback a frame (syncFromGpu, as loop.ts does after the
+ * steps) maps asynchronously and lands a frame later, as the page's does.
+ */
+function stepApp(run: PlateRun, steps: number) {
+  const app = run.app!;
+  if (!app.active) return;
+  const { sim, noise2D } = app;
+  const s = run.settings;
+  const dt = 1 / 60;
+  const adv = s.advection ?? 0.45;
+  for (let k = 0; k < steps; k++) {
+    sim.dtSeconds = dt;
+    sim.dropHeight = s.dropHeight ?? 0;
+    sim.dropFingering = s.fingering ?? 0;
+    sim.stepLiquid(dt, sim.dt * adv * (GRID_SIZE - 2));
+    app.time += dt;
+    sim.step(s, app.time, noise2D);
+  }
+  sim.syncFromGpu();
+}
+
+/* What the plate is drawn with besides the settings: on an app plate, the app's own step's state. */
+function camOf(run: PlateRun): Record<string, unknown> {
+  const app = run.app;
+  if (!app) return {};
+  return { time: app.time, cellClock: app.sim.cellClock, magnets: magnetsOnPlate(app.sim.lastStep) };
+}
+
+/*
+ * What the lane holds for the plate, taken between frames (PLAN 13-native-6b-5):
+ * whether the show runs, from the desk, and each look the page laid since the
+ * last frame (a `command` applyPreset). A look is laid as the engine's
+ * applyPreset lays it (src/engine/acts.ts, lay.ts): its extras registered
+ * under its id first, since seedPreset reads them, then the streams restarted
+ * under the look's name, the dish cleared and the look's dish laid. Only the
+ * plate's half: the look's settings come as a `settings` message of their own,
+ * as the page sends them, and the phase (a glide from the old dish) is the
+ * loop's and waits for it.
+ */
+export function takeLane(run: PlateRun, lane: EngineLane) {
+  const app = run.app;
+  if (!app) return;
+  app.active = lane.desk?.isActive !== false;
+  for (const l of lane.takeLooks()) {
+    const id = l.presetId, extras = l.extras;
+    if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[id] = extras.contract;
+    else if (extras && !extras.contract) delete PRESET_CONTRACTS[id];
+    if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[id] = extras.injectStyles;
+    if (extras?.liquids) PRESET_LIQUIDS[id] = extras.liquids;
+    restartStreams(`look:${id}`, 'plate.');
+    app.sim.clearAll();
+    app.laid = app.sim.seedPreset(id, app.noise2D);
+    app.look = id;
+  }
+}
+
+/*
  * One frame: `steps` solver steps, then the plate drawn into `into`. Each half
  * waits for the GPU to finish it, so the two times are the GPU's work plus the
  * submit, the same on both hosts; the host needs the frame finished anyway
@@ -101,11 +235,12 @@ export async function drawFrame(run: PlateRun, size: number, into: () => { textu
   const L = lab();
   const q = run.device.queue;
   const t0 = performance.now();
-  await L.step(steps, run.over, true);
+  if (run.app) stepApp(run, steps);
+  else await L.step(steps, run.over, true);
   await q.onSubmittedWorkDone();
   const t1 = performance.now();
   // Asked for only now: a canvas's texture lasts one task, and the step's wait above is several.
-  await L.render(size, run.settings, { zoom: 1, keepPlate: true, into: into() });
+  await L.render(size, run.settings, { zoom: 1, keepPlate: true, into: into(), ...camOf(run) });
   await q.onSubmittedWorkDone();
   const t2 = performance.now();
   return { stepMs: t1 - t0, drawMs: t2 - t1 };
@@ -133,8 +268,9 @@ export async function drawFrame(run: PlateRun, size: number, into: () => { textu
 export async function submitFrame(run: PlateRun, size: number, into: () => { texture: GPUTexture; format: GPUTextureFormat }, steps = 1) {
   const L = lab();
   const t0 = performance.now();
-  await L.step(steps, run.over, true, false);
-  await L.render(size, run.settings, { zoom: 1, keepPlate: true, into: into() });
+  if (run.app) stepApp(run, steps);
+  else await L.step(steps, run.over, true, false);
+  await L.render(size, run.settings, { zoom: 1, keepPlate: true, into: into(), ...camOf(run) });
   const t1 = performance.now();
   const done = run.device.queue.onSubmittedWorkDone().then(() => performance.now());
   return { encodeMs: t1 - t0, submitted: t1, done };
@@ -142,7 +278,7 @@ export async function submitFrame(run: PlateRun, size: number, into: () => { tex
 
 /** The plate read back once, for a host to see that it drew a look and not a blank (the lab's own readback). */
 export async function readFrame(run: PlateRun, size: number): Promise<number[]> {
-  return (await lab().render(size, run.settings, { zoom: 1 })) as number[];
+  return (await lab().render(size, run.settings, { zoom: 1, ...camOf(run) })) as number[];
 }
 
 /*
@@ -187,4 +323,4 @@ export async function runPage(N: number, size: number, seconds: number, steps = 
   return { grid: N, size, steps, seconds: took, frames, framesPerSecond: frames / took, stepMs: median(stepMs), drawMs: median(drawMs), frameGapMs: median(gaps), format, errors };
 }
 
-(globalThis as unknown as { dawnplate: unknown }).dawnplate = { openClassic, drawFrame, submitFrame, readFrame, runPage };
+(globalThis as unknown as { dawnplate: unknown }).dawnplate = { openClassic, openLook, takeLane, drawFrame, submitFrame, readFrame, runPage };

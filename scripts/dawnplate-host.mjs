@@ -201,6 +201,8 @@ async function handle(m) {
     const s = surfaces[m.draw], i = m.draw, n = ++frame;
     // The surface's old contents are never read (the plate covers every pixel), so it begins uninitialised after its first frame too.
     s.begin(false);
+    // What the engine lane holds for the plate (the show held or running, a look laid), taken between frames (PLAN 13-native-6b-5).
+    if (run.app) plate.takeLane(run, lane);
     const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
     s.end();
     // Not awaited: the next `draw` is taken while the GPU runs this one (see the top of this file).
@@ -262,7 +264,13 @@ async function engineIn(raw) {
        */
       size = m.width;
       const N = plate.gridOf(m.settings);
-      run = await plate.openClassic(N, 5, m.settings);
+      /*
+       * The look as the app plays it (PLAN 13-native-6b-5): the app's own
+       * FluidSimulation lays Classic and derives every step from the whole
+       * look, where 6a's lane above steps the lab's solver with stepOver's
+       * eleven liquid settings.
+       */
+      run = await plate.openLook(N, 5, m.settings);
       run.device.addEventListener('uncapturederror', (e) => say({ type: 'fault', kind: 'gpuError', message: e.error.message.slice(0, 300) }));
       lane.open(m, run);
       await openSurfaces(m.target.ids);
@@ -287,5 +295,17 @@ async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
   const px = await readTexture(run.device, s.texture, size);
-  say({ read: i, size, ...frameStats(px, size), lane: { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, unserved: lane.unserved, over: run.over } });
+  say({ read: i, size, ...frameStats(px, size), lane: { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, unserved: lane.unserved, over: run.over, looks: lane.looksTaken, ...appOf(run) } });
+}
+
+/*
+ * The app's own step as the plate last took it, for a check to see that a
+ * setting the step derives reached it: the timestep, the stir's scale, the
+ * carry, the look laid and the dyes its seedPreset laid, whether the show runs and its clock.
+ */
+function appOf(run) {
+  const app = run.app;
+  if (!app) return {};
+  const p = app.sim.lastStep;
+  return { look: app.look, laid: [...app.laid], active: app.active, time: +app.time.toFixed(4), step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection } : null };
 }
