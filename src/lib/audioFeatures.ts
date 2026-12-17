@@ -52,6 +52,7 @@ import { timbreFromHz } from './harmony.ts';
 import { PulseEar } from './pulseEar.ts';
 import { finePitch, subBinPitch } from './pitchFine.ts';
 import { AnalyserEmulator } from './analyserEmulator.ts';
+import { SortedWindow } from './slidingMedian.ts';
 
 export { ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING, ANALYSER_RATE_HZ, AnalyserEmulator } from './analyserEmulator.ts';
 
@@ -420,35 +421,6 @@ const LOW_MID = SOURCE_NAMES.length;
 
 const toDb = (power: number): number => 10 * Math.log10(power + 1e-30);
 
-/**
- * The k-th smallest of a[0..n), found by partitioning, and the array left
- * partly ordered. A detector asks for the median of its last second of flux
- * every frame, seventeen of them: sorting a copy for it (and sorting the
- * deviations again for their median) made four arrays a detector a frame.
- * The element is the same one the sorted array holds at k, so a threshold
- * is the same number to the bit.
- */
-function select(a: Float64Array, n: number, k: number): number {
-  let lo = 0, hi = n - 1;
-  while (lo < hi) {
-    // Median of three keeps a sorted or flat history (a silent source's) from
-    // partitioning one element at a time.
-    const mid = (lo + hi) >> 1;
-    if (a[mid] < a[lo]) { const t = a[mid]; a[mid] = a[lo]; a[lo] = t; }
-    if (a[hi] < a[lo]) { const t = a[hi]; a[hi] = a[lo]; a[lo] = t; }
-    if (a[hi] < a[mid]) { const t = a[hi]; a[hi] = a[mid]; a[mid] = t; }
-    const pivot = a[mid];
-    let i = lo, j = hi;
-    while (i <= j) {
-      while (a[i] < pivot) i++;
-      while (a[j] > pivot) j--;
-      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
-    }
-    if (k <= j) hi = j; else if (k >= i) lo = i; else return a[k];
-  }
-  return a[k];
-}
-
 /** One source's threshold, refractory period and strength scale. Exported for `npm run eargc`. */
 export class OnsetDetector {
   /**
@@ -460,8 +432,13 @@ export class OnsetDetector {
   private historyAt = new Float64Array(128);
   private head = 0;
   private count = 0;
-  /** The median's working copy, and the deviations' (one scratch for both, selected in place). */
-  private scratch = new Float64Array(128);
+  /**
+   * The same second of flux kept in order, so the median and the MAD are
+   * reads (PLAN 54i-3c). They were a copy of the ring and two partial sorts
+   * of it a frame, and at the audio clock's 190 frames a second that was
+   * about 40% of a hop's cost; see `slidingMedian.ts`.
+   */
+  private window = new SortedWindow();
   /** The threshold the last frame was held to; read by `npm run eargc`, which compares it to the sort's, to the bit, every frame. */
   threshold = 0;
   private lastHit = -Infinity;
@@ -472,7 +449,7 @@ export class OnsetDetector {
   last = 0;
 
   reset(): void {
-    this.head = 0; this.count = 0;
+    this.head = 0; this.count = 0; this.window.clear();
     this.lastHit = -Infinity; this.armed = true;
     this.peak = 0; this.peakAt = 0;
     this.at = null;
@@ -486,29 +463,28 @@ export class OnsetDetector {
       const at = (this.head + i) % cap;
       h[i] = this.history[at]; t[i] = this.historyAt[at];
     }
-    this.history = h; this.historyAt = t; this.scratch = new Float64Array(cap * 2);
+    this.history = h; this.historyAt = t;
     this.head = 0;
   }
 
   /** Is this frame a candidate hit? Also records its flux in the history. */
   candidate(time: number, odf: number, first: boolean, minimum: number): boolean {
-    const n = this.count;
-    const cap = this.history.length;
     let threshold = minimum;
-    if (n > 0) {
-      const w = this.scratch;
-      for (let i = 0; i < n; i++) w[i] = this.history[(this.head + i) % cap];
-      const median = select(w, n, n >> 1);
-      for (let i = 0; i < n; i++) w[i] = Math.abs(this.history[(this.head + i) % cap] - median);
-      threshold += median + ODF_K * select(w, n, n >> 1);
+    if (this.count > 0) {
+      const median = this.window.median();
+      threshold += median + ODF_K * this.window.mad(median);
     }
     this.threshold = threshold;
-    if (this.count === cap) this.grow();
+    if (this.count === this.history.length) this.grow();
     const size = this.history.length;
     const tail = (this.head + this.count) % size;
     this.history[tail] = odf; this.historyAt[tail] = time;
     this.count++;
-    while (time - this.historyAt[this.head] > ODF_WINDOW_S) { this.head = (this.head + 1) % size; this.count--; }
+    this.window.insert(odf);
+    while (time - this.historyAt[this.head] > ODF_WINDOW_S) {
+      this.window.remove(this.history[this.head]);
+      this.head = (this.head + 1) % size; this.count--;
+    }
     if (odf <= threshold) this.armed = true;
     return !first && this.armed && odf > threshold && time - this.lastHit >= REFRACTORY_S;
   }

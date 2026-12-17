@@ -38,10 +38,13 @@
  * frame is doing, and the node itself only has a new block every 128 samples.
  *
  * The cost on the audio thread is one FFT and one `AudioFeatures.update` per
- * hop: about 0.22 ms on one core of the cloud's machines in node, about 4% of
- * the hop (`npm run onsettime` prints it); a phone's core is slower.
- * Most of it is the seventeen detectors' medians over a second of 5 ms
- * frames, three times the frames they had at 60 Hz (PLAN 54i-3c). The module is bundled by Vite (`?worker&url`) into
+ * hop: about 0.17 ms on one core of the cloud's machines in node, about 3% of
+ * the hop (`npm run onsettime` prints it); a phone's core is slower. It was
+ * 0.21 ms until the seventeen detectors kept their second of flux in order
+ * rather than partly sorting a copy of it every hop (PLAN 54i-3c,
+ * `slidingMedian.ts`): they went from about 87 µs a hop to about 5. What is
+ * left is mostly `AudioFeatures.update`'s own loops over the bins, then the
+ * FFT. The module is bundled by Vite (`?worker&url`) into
  * one self-contained file, so it loads with no network, like the ear's tick.
  */
 
