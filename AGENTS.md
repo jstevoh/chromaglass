@@ -38,6 +38,11 @@ already committed, say so on the PR and stop.
 Details in `docs/handoff.md` ("Who takes what", "Small and short-lived", "Ready, review,
 merge"):
 
+- Mark the plan through your PR's own log entry, `docs/plan/log/<yyyy-mm>/<dd>-<slug>.md`
+  (`Ships:`, the story, `## Found`, `## Notes`; `.agents/rules/plan.md`), never by editing
+  `PLAN.md` or a section file: that is what made PRs conflict. A check you need moved or
+  written, or a Mac reading you cannot take, is a file in `docs/plan/needs/` (`Need: check` or
+  `Need: mac`), not a note in the PR body only: the plan runs read that folder first.
 - One plan item per PR, under about 400 changed lines, opened, green and reviewed within
   a day. Merge `main` in once, as the last push before review, not on every new commit
   to `main`.

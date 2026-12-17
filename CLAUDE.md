@@ -85,7 +85,9 @@ run its lab or harness yourself. What a cloud session can and cannot verify is t
 ## Branches, PRs, deploys
 
 - One PR per piece of work, a draft until CI is green. Squash-merge.
-- Every PR updates the plan (`.claude/rules/plan.md`).
+- Every PR updates the plan through its own log entry, `docs/plan/log/<yyyy-mm>/<dd>-<slug>.md`,
+  never by editing `PLAN.md`'s rows or the section files; what it waits on goes in `docs/plan/needs/`
+  (`.claude/rules/plan.md`, 50s, 50t).
 - Every feature ships its phone version in the same PR.
 - Merge as soon as CI is green; the owner does not need to be asked (2026-09-27).
 - After a PR merges, a branch that carries on is restarted from `main`

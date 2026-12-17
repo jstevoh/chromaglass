@@ -10,10 +10,17 @@ closed item lives, whole and with its id unchanged, in
 moved before then are in [`docs/plan-shipped.md`](docs/plan-shipped.md), under the same
 numbers. Find an item from its id, open or closed, with `grep -rn "14ab-4" docs/plan/`.
 
-A PR writes in the section file its work belongs to; marks what it shipped there, where it
-stands (struck through, or `**shipped**` beside its id, as the plan has always written it);
-updates its row in the running order below; and adds what it found along the way as an item
-in the right section. `node scripts/planarchive.mjs` then moves every closed item to the
+Since 2026-12-17 (50s) a PR that ships work does not edit this file or the section files: it
+adds one new file of its own, `docs/plan/log/<yyyy-mm>/<dd>-<slug>.md`, with a `Ships:` line
+naming the ids it finished, its story and numbers, the items it found (`## Found`) and what it
+learned about items that stay open (`## Notes`). Nobody else writes that file, so two PRs in one
+section no longer conflict on its table row or at the end of its file. Once a day the plan run
+folds the log in, in one PR (`npm run planfold`): each shipped item is marked `**Shipped**` where
+it stands, each found item placed after its family, each note dated under its item. What a lane
+is waiting on (a Mac reading, a check Antigravity needs, the owner's call) is one file in
+`docs/plan/needs/` (50t), read first by every plan run (`npm run needs`). The format of both and
+why: [`docs/plan/README.md`](docs/plan/README.md). A PR that changes the plan itself (the launch
+set, an order, a new section) still edits it directly. `node scripts/planarchive.mjs` moves every closed item to the
 archive (`--dry` to look first; it moves nothing twice and refuses a sweep that would lose a
 line), so a PR may run it or leave it for the next sweep. A new section is a new file, named
 here. (The split into files is 19m, 2026-10-29; [`docs/plan/README.md`](docs/plan/README.md)
@@ -894,8 +901,9 @@ and to mark shipped, and the others now point to it.
 
 ## Running order
 
-The batches, and where each stands. This table is the ledger: a PR that ships a step
-updates its row. The order to work in is the order of work above.
+The batches, and where each stands. This table is the ledger. Since 2026-12-17 (50s) a PR
+no longer rewrites its row: what shipped after that date is in `docs/plan/log/`, and the rows
+below say where each batch stood then. The order to work in is the order of work above.
 
 Where each batch stands, as of 2026-09-27:
 
@@ -1073,9 +1081,10 @@ The shipped batches are in `docs/plan-shipped.md` and `docs/plan/archive/`.
   barely there, its top past nature, the physics at the core either way. Bubble Melt
   (38b-2) is the first built to it; an audit of the rest is its own thread.
 - Every feature ships its phone version in the same PR, not after (the owner, 2026-09-27).
-- This plan is kept current: every PR that ships a batch step marks it shipped here,
+- This plan is kept current: every PR that ships a batch step marks it shipped,
   and anything found along the way that should be fixed or added goes in as an item,
-  in the batch it belongs to or a new one (the owner, 2026-09-27).
+  in the batch it belongs to or a new one (the owner, 2026-09-27). Since 2026-12-17 (50s)
+  it does both in its own log entry under `docs/plan/log/`, which the plan run folds in daily.
 - The repository is public, so it names no one: "the owner", not a name, email or
   machine (2026-09-27). Squash-merge commits made on GitHub still carry the merging
   account's email unless that account keeps its email private in GitHub's settings.
