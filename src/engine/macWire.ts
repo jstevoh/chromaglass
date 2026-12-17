@@ -1,0 +1,76 @@
+/**
+ * The page's engine messages as the Mac app carries them to its Dawn helper
+ * (PLAN 13-native-6b-7).
+ *
+ * Until 6b-7 the helper's engine (the worker's own, run in Node on Dawn since
+ * 6b-6, `scripts/dawnplate-app.ts`) heard only what `npm run enginehelper`
+ * typed at it: the Mac app drove 6a's frame lane and nothing opened the
+ * engine lane. Now the page plays its plate on the helper the way it plays
+ * one in a web worker (`components/plateWorker.ts`): the same `send` and
+ * `open`, the same pointer, the same lane, with the worker swapped for a
+ * port that writes each message as one JSON line through the web view's
+ * script message handler to the app, which passes it to the helper.
+ *
+ * The worker's lane carries things no JSON line can, and things that belong
+ * to a canvas on the page; this says which go and why the rest stay home,
+ * once, so the page and the check (`npm run enginewire`) read one answer:
+ *
+ * - `open` goes as the engine's plain `OpenMsg`, its target the app's
+ *   surfaces (the app writes their IOSurface ids in, and makes the plate the
+ *   surfaces' square, as 6a's frame lane did). The worker's extras stay: the
+ *   counts, the page's globals, the canvas's box, the preview's hole and the
+ *   callbacks are a page canvas's, and the helper builds its own
+ *   (`openApp`).
+ * - What draws on the page's canvas stays: `resize` (the helper's plate is
+ *   the surfaces' square, and a window's size would redraw it past them),
+ *   `rect`, `frame`, `calls`, `visibility`, and `draw` (the app's wall asks
+ *   the helper's frames on its own display link).
+ * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
+ *   reaches the helper as `ear` messages instead, ten a second, until 6b-2
+ *   times the hop) and a `picture` by bitmap. Film and pours are 6b-3's
+ *   IOSurface lane, so `film` and `pour` stay too: a film's kind without its
+ *   frames would leave the engine waiting on a picture that never comes.
+ * - `license` stays: the helper reads no page storage.
+ * - Everything else goes as it is, the worker's own `cover`, `tilt` and
+ *   `retry` with it (`MAC_WORKER_WORDS`), which the helper's engine takes as
+ *   the worker does.
+ */
+import type { OpenMsg } from './messages';
+import type { ToWorker } from './workerLane';
+
+/** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
+export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry'] as const;
+
+/** One message for the helper: a JSON-safe line, or why it stays on the page. */
+export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
+
+/** What the page's `post` hands the Mac app for one worker message (see the header). */
+export function wireOf(m: ToWorker): MacWire {
+  switch (m.type) {
+    case 'open': {
+      const open: OpenMsg = {
+        type: 'open', width: m.width, height: m.height, dpr: m.dpr,
+        target: { kind: 'surfaces', ids: [] }, role: m.role, settings: m.settings, desk: m.desk,
+      };
+      return { line: open };
+    }
+    case 'resize': return { drop: 'the helper plate is the app surfaces\' square' };
+    case 'rect': case 'frame': case 'calls': case 'visibility':
+      return { drop: 'a page canvas\'s, not the helper plate\'s' };
+    case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
+    case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };
+    case 'film': case 'pour': return { drop: 'film and pours are the IOSurface lane (13-native-6b-3)' };
+    case 'picture':
+      return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
+    case 'license': return { drop: 'the helper reads no page storage' };
+    case 'cover': case 'tilt': case 'retry':
+    case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
+    case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
+      return { line: m };
+    default: {
+      // A new word on the worker's lane is decided here before it can be sent.
+      const unseen: never = m;
+      return { drop: `no Mac wire for ${(unseen as { type: string }).type}` };
+    }
+  }
+}

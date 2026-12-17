@@ -40,6 +40,8 @@ import { stepOver, type EngineLane } from './dawnplate-engine';
 export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnplate-engine';
 // The app's engine on a canvas facade (PLAN 13-native-6b-6), for the engine lane.
 export { openApp } from './dawnplate-app';
+// The worker's own words the page's plate sends besides the engine shape's (PLAN 13-native-6b-7).
+export { MAC_WORKER_WORDS } from '../src/engine/macWire';
 
 /* The lab's API as lab-entry puts it on the global (window.lab in a page). */
 type LabApi = {

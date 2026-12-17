@@ -304,6 +304,19 @@ const lane = new plate.EngineLane(performance.timeOrigin);
 /* The messages handed to the app's engine, by type, for the readback. */
 const forwarded = {};
 async function engineIn(raw) {
+  /*
+   * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
+   * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
+   * worker's lane, and three of its messages are the worker's and not the
+   * engine shape's (the cover glass's press, the phone's tilt, the sheet's
+   * retry). The app's engine serves them as a worker does, so they go to it;
+   * the shape's reader would refuse them as unknown.
+   */
+  if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
+    forwarded[raw.type] = (forwarded[raw.type] ?? 0) + 1;
+    app.send(raw);
+    return;
+  }
   const m = plate.readEngineIn(raw);
   if (!m) { say({ type: 'fault', kind: 'crash', message: `no engine message of type ${JSON.stringify(raw.type)} in version ${plate.ENGINE_WIRE_VERSION}` }); return; }
   try {
