@@ -32,6 +32,7 @@ export const CONTROL_HELP: Record<string, string> = {
   sensitivity: 'How loud the sound has to be before the plate notices it.',
   bassBoost: 'Gives the low end extra weight, so kicks and bass notes land harder.',
   beatPrediction: 'Fires kicks from the tempo clock a hair early rather than waiting to hear each one. Zero listens only.',
+  inputDelay: 'How long after a pad hit or controller gesture begins it lands: a steady lag the hands learn. 0 lands it on arrival.',
   beatLead: 'How far ahead of a heard beat a predicted kick fires, to make up for the sound\'s trip through the room and the mic.',
 
   // Look
