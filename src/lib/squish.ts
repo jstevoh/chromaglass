@@ -1,5 +1,6 @@
 import { sheetReach, STEFAN_FILM } from './sheet.ts';
 import { DISH_GAP_METRES } from './turntable.ts';
+import { hypot } from './hypot.ts';
 /**
  * A hand on the top glass, and the glass coming back up (PLAN.md §10 step 4,
  * roadmap G in docs/bubbles-plan.md).
@@ -202,7 +203,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
  * spoke's glass has the total curvature of its width, not of its edges.
  */
 export function liftShare(dx: number, dy: number, radius: number, reach: number, sp: Spokes): number {
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
   if (sp.count === 0 || dist >= reach || dist === 0) return 0;
   const { ang, prop } = onSpoke(Math.atan2(dy, dx), sp);
   if (ang <= 0) return 0;
@@ -381,7 +382,7 @@ export class PressLift {
 
   /** Whether (x, y) is this press's place: within its radius of where it was. */
   near(x: number, y: number, radius: number): boolean {
-    return !!this.at && Math.hypot(x - this.at.x, y - this.at.y) < Math.max(radius, this.at.radius);
+    return !!this.at && hypot(x - this.at.x, y - this.at.y) < Math.max(radius, this.at.radius);
   }
 
   /** Whether there is anything left to remember: a press held, or a lift still to run. */
