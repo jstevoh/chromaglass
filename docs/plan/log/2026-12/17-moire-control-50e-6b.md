@@ -1,6 +1,6 @@
 # 50e-6b follow-up: the moire control finds its call again (lab9 red on three deploys)
 
-Ships: 50e-6b (fixes-main)
+Ships: 50e-6b
 
 #1646 moved the moire sheets' call behind a stand-alone `if (U.moireAmount >= 0.001)` and gave the
 product's factor a name (`sheets`), so `scripts/moire.mjs`'s control, which searched for
@@ -10,4 +10,4 @@ to `sheets = vec3f(1.0);`, the same white the old rewrite multiplied by, and sti
 hit. #1646's gate is untouched, and the bars of the check are untouched.
 
 ## Notes
-- The control stays honest only while it counts one hit: a rename or a second call site makes it throw.
+- **50e-6b** The control stays honest only while it counts one hit: a rename or a second call site makes it throw.
