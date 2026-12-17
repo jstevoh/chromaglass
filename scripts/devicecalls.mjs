@@ -58,10 +58,15 @@ const check = (name, ok, detail = '') => {
 };
 
 // ── A device that counts ──────────────────────────────────────────────
-globalThis.GPUTextureUsage = { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
-globalThis.GPUBufferUsage = { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
-globalThis.GPUMapMode = { READ: 1, WRITE: 2 };
-globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+// Set through Object.assign, never `globalThis.X = …`: the typecheck reads JavaScript too (allowJs), and an
+// assignment to globalThis.GPUTexture there declares a second global GPUTexture that every src/gpu file then
+// fails against (four TS errors in kit.ts, groupCache.ts and lab-chain.ts, 2026-12-17).
+Object.assign(globalThis, {
+  GPUTextureUsage: { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 },
+  GPUBufferUsage: { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 },
+  GPUMapMode: { READ: 1, WRITE: 2 },
+  GPUShaderStage: { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 },
+});
 
 const count = { write: 0, group: 0, view: 0 };
 const writesTo = new Map();      // buffer label → writes this frame
@@ -82,9 +87,7 @@ class GPUTexture {
   destroy() {}
 }
 class GPUSampler {}
-globalThis.GPUBuffer = GPUBuffer;
-globalThis.GPUTexture = GPUTexture;
-globalThis.GPUSampler = GPUSampler;
+Object.assign(globalThis, { GPUBuffer, GPUTexture, GPUSampler });
 
 const pass = () => ({ setPipeline() {}, setBindGroup() {}, draw() {}, dispatchWorkgroups() {}, setScissorRect() {}, end() {} });
 const pipeline = (d) => ({ label: d.label, getBindGroupLayout: () => ({}) });

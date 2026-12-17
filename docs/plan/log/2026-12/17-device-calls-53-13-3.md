@@ -23,8 +23,7 @@ frames 0; 12/12. Controls: frame 0 writes both, each moved setting costs its wri
 packed but not written is caught by the byte comparison. Reviewed once by check-skeptic; its five
 gaps (effects path, exact lag, gamut and height alone, empty steady list, shared bundle) are closed.
 
-Not this change: `npm run lint` shows 4 errors (scripts/lab-chain.ts, src/gpu/groupCache.ts,
-src/gpu/kit.ts, GPUBindGroupEntry types) with and without it, at acfaf10; `npm run mixer`'s browser
+Not this change: `npm run mixer`'s browser
 half dies on a page navigation in the cloud browser on main's code too, and its source half (every
 finish uniform packed) passes.
 
