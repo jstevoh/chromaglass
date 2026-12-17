@@ -25,7 +25,10 @@ ran the fast checks on. The `checks` job (every Measure part, every Mac shard) r
 beside it on the same tree as a report; its red turns the run red and `hold.yml`'s
 `Main not held red` status red, but the site is already up, so a red there is a live
 bug to fix. Only the deploy job holds the `firebase-hosting-live` group; the checks hold
-`main-checks-<ref>` and a newer push cancels them. A broken build still publishes
+`main-checks-<ref>`, where a running suite finishes and GitHub keeps only the newest run
+waiting behind it (PLAN.md 50h-9d, 2026-12-17: with merges every 8 to 30 minutes and a
+newer push cancelling, 28 of a day's 40 deploys were cancelled and none went green, so
+`npm run culprit` had nothing to read). A broken build still publishes
 nothing (the build step fails first).
 
 - **Measure** (ubuntu, eight parts side by side, 6–21 min each; GitHub's runners come in

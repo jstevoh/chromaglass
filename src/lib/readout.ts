@@ -53,6 +53,7 @@ const UNITS: Record<string, (v: number) => string> = {
   grainScale: v => `${Math.round(v)}`,
   macroHold:  v => `${v.toFixed(1)}s`,
   beatLead:   v => `${Math.round(v)} ms`,
+  inputDelay: v => `${Math.round(v)} ms`,
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   moireAngle: v => `${signedZero(v, 1).toFixed(1)}°`,

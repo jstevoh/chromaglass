@@ -13,9 +13,12 @@
  * has to rise above median + 3 MADs. It did so by copying the history,
  * sorting it, mapping it to deviations and sorting those, and by `shift()`ing
  * its arrays as the second moved on: four arrays a source a frame, 68 a frame
- * for the ear, at every refresh the page draws. It is now two rings and a
- * partial sort (`select`) that finds the one element a sort would have put at
- * the middle.
+ * for the ear, at every refresh the page draws. It became two rings and a
+ * partial sort (`select`) that found the one element a sort would have put at
+ * the middle, and then (PLAN 54i-3c, when the ear's hop made a second 190
+ * frames) a ring and the same second kept in order (`slidingMedian.ts`), from
+ * which the median is a read and the MAD a binary search over two sorted runs.
+ * The bars below did not move: the definition is still `Sorted`.
  *
  * The feature has two halves, and neither names the new code:
  *
@@ -123,7 +126,7 @@ function disagreements(make, ref, frames, { resetAt = -1 } = {}) {
 for (const hz of [60, 144, 400]) {
   const f = stream(hz, 12, hz);
   const r = disagreements(() => new OnsetDetector(), new Sorted(), f);
-  check(`the ring and the partial sort decide as the sort did, ${hz} refreshes a second`, r.diff === 0 && r.hits > 20, `${r.diff} disagreements over ${f.length} frames, ${r.hits} hits`);
+  check(`the ring and its kept order decide as the sort did, ${hz} refreshes a second`, r.diff === 0 && r.hits > 20, `${r.diff} disagreements over ${f.length} frames, ${r.hits} hits`);
 }
 {
   // 60 -> 144 -> 400 -> 60: the rings fill while the head is somewhere in the middle, then double.

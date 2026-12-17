@@ -173,6 +173,14 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   1 − μ/(1 + 2μ) to first order, g nowhere in it, so a drop's rounding no
   longer pays the spread's 0.87 (R 10) either.
 
+  What one such step a frame still costs is pace (53-3k, `npm run joinpace`).
+  The spread widens with S, which is the step's seconds, so at 30 steps a
+  second a neck's short waves (k 0.6 to 0.8) are damped harder a second than
+  at 60, and two drops 4 cells apart join in 0.93 s against 0.77 s (0.64 s
+  at 120). Sixty's width at thirty joins at 0.80 s but breaks the bound
+  above, and even 1/(1 + μ) is paced by its step, so the cure is the tension
+  implicit in the thin gap's pressure, or stepped at sixty's Δt (53-3k-1).
+
   Exact at rest is exact to what it is given, and two things it was given
   were the diffuse edge's, not the law's. κ carried to the middle still
   read, across an R 40 drop's band, σκ 10 inside its edge and −6 outside

@@ -53,6 +53,8 @@
  * fat stream from a full lane, so the per-stream bar carries the controls.
  */
 import { deepStrictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import {
   ENGINE_IN_TYPES, ENGINE_OUT_TYPES, ENGINE_IN_RATES, ENGINE_OUT_RATES,
   readEngineIn, readEngineOut, wireReading, wireScene, sceneFromWire,
@@ -206,6 +208,125 @@ check('control: the room\'s lattices as decimal JSON break the stream bar', byte
 // Film frames go by reference: the same frame as base64 pixels at the film's rate is the lane the pictures were taken off.
 const filmPixels = { type: 'picture', at: 1, use: 'film', picture: { kind: 'pixels', width: 320, height: 180, rgba: Buffer.alloc(320 * 180 * 4).toString('base64') } };
 check('control: a small film as pixels at its own rate breaks the lane bar many times over', bytes(filmPixels) * ENGINE_IN_RATES.picture > 10 * LANE_BAR, `${(bytes(filmPixels) * ENGINE_IN_RATES.picture / 1048576).toFixed(1)} MB/s`);
+
+// ─── Both hosts carry this set itself ─────────────────────────
+
+/*
+ * The shape is settled when the hosts that serve it carry it, not a copy of
+ * it. Two hosts do today: the web's worker (50d-5e, `?engine=worker`), whose
+ * page and worker say `ToWorker` and `FromWorker` to each other
+ * (`workerLane.ts`), and the Mac helper's engine lane (13-native-6b-1,
+ * `scripts/dawnplate-engine.ts`). Each also has a lane of its own beside the
+ * engine's: the worker's carries the page's globals, the frame ask, the
+ * screen's retry and a few first cuts waiting on a word this set does not
+ * have yet (`cover`, `film`, `pour`: adding a word is the owner's call,
+ * 50d-5e-1b and 50d-5e-2b); the Mac host's is 6a's draw and drawn.
+ *
+ * What drifts there, and what this reads for, from the source with the
+ * typecheck's own parser (no regular expressions over TypeScript):
+ *
+ * - A lane that re-declares an engine message instead of naming the union
+ *   (a `{ type: 'settings', ... }` of its own) would carry a second
+ *   vocabulary that only one host knows, so each host's lane must name
+ *   `EngineIn` and `EngineOut` themselves.
+ * - A side message named like an engine one (a worker message called `ask`
+ *   or `shot`) is read as the engine's by whichever switch sees it first, so
+ *   no side type may share a name with an engine type, either way. (The
+ *   worker's own `tilt` beside the set's `tilt` command is not that: commands
+ *   ride inside `command`, a level down.)
+ * - A worker switch with no case for a type drops that message without a
+ *   word (TypeScript does not require a switch to be exhaustive), so every
+ *   type the worker can be sent has a case: the ones it holds without acting
+ *   on are named in one clause and printed here, so what the worker does not
+ *   serve yet is in the run's output, not found by reading.
+ */
+const nodeRequire = createRequire(import.meta.url);
+const ts = nodeRequire('typescript');
+const parse = (path, text = readFileSync(path, 'utf8')) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+const find = (node, pred) => {
+  let hit;
+  const walk = (n) => { if (hit) return; if (pred(n)) hit = n; else ts.forEachChild(n, walk); };
+  walk(node);
+  return hit;
+};
+/** A union type alias's members: the literal `type` of each object written out in it, and the text of each type it names. */
+const laneOf = (sf, name) => {
+  const decl = find(sf, (n) => ts.isTypeAliasDeclaration(n) && n.name.text === name);
+  if (!decl) return null;
+  const members = ts.isUnionTypeNode(decl.type) ? decl.type.types : [decl.type];
+  const own = [], refs = [];
+  for (const t of members) {
+    if (!ts.isTypeLiteralNode(t)) { refs.push(t.getText(sf).replace(/\s+/g, ' ')); continue; }
+    const p = t.members.find((x) => ts.isPropertySignature(x) && x.name.getText(sf) === 'type');
+    own.push(p?.type && ts.isLiteralTypeNode(p.type) && ts.isStringLiteral(p.type.literal) ? p.type.literal.text : '(no literal type)');
+  }
+  return { own, refs };
+};
+/** The case labels of the first `switch (m.type)` under a node, and the labels whose clause does nothing but return. */
+const switchOf = (node) => {
+  const sw = find(node, (n) => ts.isSwitchStatement(n) && n.expression.getText() === 'm.type');
+  if (!sw) return null;
+  const labels = [], held = [];
+  let run = [];
+  for (const c of sw.caseBlock.clauses) {
+    if (ts.isCaseClause(c) && ts.isStringLiteral(c.expression)) run.push(c.expression.text);
+    if (!c.statements.length) continue;
+    labels.push(...run);
+    const only = c.statements.length === 1 && ts.isReturnStatement(c.statements[0]) && !c.statements[0].expression;
+    if (only) held.push(...run);
+    run = [];
+  }
+  return { labels: [...labels, ...run], held, hasDefault: sw.caseBlock.clauses.some((c) => ts.isDefaultClause(c)) };
+};
+const shadows = (own, engine) => own.filter((t) => engine.includes(t));
+const ENGINE_TYPES = [...ENGINE_IN_TYPES, ...ENGINE_OUT_TYPES];
+
+const laneSf = parse('src/engine/workerLane.ts');
+const toW = laneOf(laneSf, 'ToWorker'), fromW = laneOf(laneSf, 'FromWorker');
+const openDecl = find(laneSf, (n) => ts.isInterfaceDeclaration(n) && n.name.text === 'WorkerOpen');
+const openExtends = openDecl?.heritageClauses?.flatMap((h) => h.types.map((t) => t.getText(laneSf))) ?? [];
+check('the worker\'s lane carries the host-to-engine set itself (EngineIn, its open extended), not a copy',
+  !!toW && toW.refs.includes('Exclude<EngineIn, OpenMsg>') && toW.refs.includes('WorkerOpen') && openExtends.includes('OpenMsg'),
+  toW ? `names ${toW.refs.join(', ')}; WorkerOpen extends ${openExtends.join(', ') || 'nothing'}` : 'no ToWorker in workerLane.ts');
+check('the worker\'s lane carries the engine-to-host set itself (EngineOut), not a copy', !!fromW && fromW.refs.includes('EngineOut'),
+  fromW ? `names ${fromW.refs.join(', ')}` : 'no FromWorker in workerLane.ts');
+const sideTypes = [...(toW?.own ?? []), ...(fromW?.own ?? [])];
+const shadowed = shadows(sideTypes, ENGINE_TYPES);
+check('no message of the worker\'s own lane is named like an engine message, either way', !!toW && !!fromW && !shadowed.length && !sideTypes.includes('(no literal type)'),
+  shadowed.length ? `shadowed: ${shadowed.join(', ')}` : `page → worker ${toW?.own.join(', ')}; worker → page ${fromW?.own.join(', ')}`);
+
+const hostSf = parse('src/engine/workerHost.ts');
+const takeFn = find(hostSf, (n) => ts.isArrowFunction(n) && n.parameters.length === 1 && n.parameters[0].type?.getText(hostSf) === 'ToWorker');
+const workerSwitch = takeFn && switchOf(takeFn);
+const toTypes = [...ENGINE_IN_TYPES, ...(toW?.own ?? [])];
+const unnamed = workerSwitch ? toTypes.filter((t) => !workerSwitch.labels.includes(t)) : toTypes;
+check('the worker\'s switch has a case for every message it can be sent, the engine\'s and its own', !!workerSwitch && !unnamed.length,
+  workerSwitch ? (unnamed.length ? `no case: ${unnamed.join(', ')}` : `${toTypes.length} types`) : 'no (m: ToWorker) => switch (m.type) in workerHost.ts');
+if (workerSwitch) {
+  const servedIn = ENGINE_IN_TYPES.filter((t) => !workerSwitch.held.includes(t));
+  console.log(`  the worker acts on ${servedIn.length} of ${ENGINE_IN_TYPES.length} host-to-engine types; holds without acting: ${workerSwitch.held.join(', ') || 'none'} (open is its door's, worker.ts)`);
+}
+
+const macSf = parse('scripts/dawnplate-engine.ts');
+const macTake = find(macSf, (n) => ts.isMethodDeclaration(n) && n.name.getText(macSf) === 'take');
+const macParam = macTake?.parameters[0]?.type?.getText(macSf).replace(/\s+/g, ' ') ?? '';
+const macSwitch = macTake && switchOf(macTake);
+check('the Mac helper\'s lane takes the host-to-engine set itself (EngineIn), and counts what it does not serve yet',
+  /^Exclude<EngineIn\b/.test(macParam) && !!macSwitch?.hasDefault, `take(m: ${macParam || '?'})`);
+if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens and closes); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
+
+// The readers' controls: each drift above, written into a lane of its own, is caught.
+{
+  const bad = parse('bad.ts', "type ToWorker = Exclude<EngineIn, OpenMsg> | { type: 'cover'; hand: number } | { type: 'settings'; patch: object };");
+  const lane = laneOf(bad, 'ToWorker');
+  check('control: a side lane that re-declares an engine message is read as shadowing it', shadows(lane.own, ENGINE_TYPES).join() === 'settings', lane.own.join(', '));
+  const copy = parse('copy.ts', "type FromWorker = { type: 'shot'; frame: number } | { type: 'store'; write: unknown };");
+  check('control: a lane that copies the set instead of naming it does not carry it', !laneOf(copy, 'FromWorker').refs.includes('EngineOut'));
+  const sw = switchOf(parse('sw.ts', "const f = (m) => { switch (m.type) { case 'settings': go(); return; case 'hello': case 'render': return; } };"));
+  const missing = ENGINE_IN_TYPES.filter((t) => !sw.labels.includes(t));
+  check('control: a switch missing cases is read as missing them, and a held clause as held',
+    missing.includes('desk') && !missing.includes('settings') && sw.held.join() === 'hello,render', `missing ${missing.length}, held ${sw.held.join(', ')}`);
+}
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} enginewire checks pass`);

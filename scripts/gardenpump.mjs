@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Chemical Garden's pump left running keeps the liquid (PLAN 48t-8;
+ * Chemical Garden's pump left running keeps the liquid (PLAN 48t-8, 48t-9;
  * `npm run gardenpump`, the lab, about five minutes on SwiftShader).
  *
  * What was reported. Filmed on the Mac, the look's syringe pump (sim/pump.ts,
@@ -19,8 +19,10 @@
  * the pockets between walls of a thousandfold drag: the net flow out of an
  * open cell boxed in by sealed ones came out at −0.22, a sink, against
  * −0.002 with no walls, so what the pump put in a pocket never came out.
- * lib/garden.ts GARDEN_LN_DRAG says why the walls' drag is now four hundred,
- * where the solve conserves under the pump, and what else was tried.
+ * The walls' drag was held at four hundred, where the plain V-cycles
+ * conserved under the pump (PLAN 48t-8), until the solve took its V-cycles as
+ * the directions of a conjugate gradient (PLAN 48t-9, fluid/thinSolve.ts):
+ * lib/garden.ts GARDEN_LN_DRAG has the numbers, and it is a thousand again.
  *
  * The line. The look's pump run as stepPump runs it (its needles, its runs
  * and rests, the stream's share of a column at the glass's live gap, as
@@ -31,7 +33,9 @@
  * speciesSplat), and nothing in the species, the garden or the flow may be
  * not finite. The walls must have grown (over a hundred sealed columns) and
  * torn, so the line is not read on an empty dish. Its control: the same
- * pump with the old thousandfold drag piles past it inside ten seconds.
+ * pump and the same thousandfold walls, solved by the plain V-cycles
+ * (fluid/thinSolve.ts THIN_KRYLOV off), piles past it inside ten seconds:
+ * what the line holds is the Krylov step's, not the drag's.
  *
  * Its own script, not a line of `npm run garden`: that check is nineteen
  * minutes on a cloud box already, and its shard's job is bounded at
@@ -50,8 +54,9 @@ const LONG_S = 30;
   A column's salt over its own height. The pour lays its share against the
   gap the glass has (speciesSplat's `tall`) and the carry conserves to f32,
   so a dish with no walls reads 1.00 to 1.01 of it at the pump's needle; the
-  thousandfold drag read 4.7 at ten seconds, and 2.0 at five; four hundred
-  reads 1.030 through thirty.
+  thousandfold drag read 4.7 at ten seconds, and 2.0 at five, on the plain
+  V-cycles; four hundred read 1.021 through thirty on them, and a thousand
+  1.006 on the Krylov step with the garden's two cycles more (2.37 without).
 */
 const PILE_TOL = 0.05;
 
@@ -152,14 +157,16 @@ let kept, piled;
   try { kept = await longRun(page, LONG_S * 60); } finally { await close(); }
 }
 {
-  const { page, close } = await openLab({ plugins: [swap('old-drag', 'export const GARDEN_LN_DRAG = Math.log(400);', 'export const GARDEN_LN_DRAG = Math.log(1000);', /src[\\/]lib[\\/]garden\.ts$/)], tag: 'garden-olddrag' });
+  const { page, close } = await openLab({ plugins: [swap('plain-cycles', 'export const THIN_KRYLOV = true;', 'export const THIN_KRYLOV = false;', /src[\\/]gpu[\\/]fluid[\\/]thinSolve\.ts$/)], tag: 'garden-plaincycles' });
   try { piled = await longRun(page, 10 * 60); } finally { await close(); }
 }
 check(`the pump left running ${LONG_S} s keeps the liquid: no column holds more than ${PILE_TOL} over its own height of salt, nothing not finite, the walls grown and torn`,
   kept.worst <= 1 + PILE_TOL && kept.bad === 0 && kept.sealed > 100 && kept.torn > 0.5,
   `worst column ${kept.worst.toFixed(3)} of its height, ${kept.over} reads over ${(1 + PILE_TOL).toFixed(2)}, ${kept.bad} not finite, ${kept.sealed} sealed, torn ${kept.torn.toFixed(2)}`);
-check('control: the old thousandfold drag piles the salt past it in ten seconds', piled.worst > 1 + PILE_TOL && piled.sealed > 100,
-  `worst column ${piled.worst.toFixed(3)} of its height, ${piled.over} reads over, ${piled.sealed} sealed`);
+// The control must pile, not blow up: an infinite column is over the bar too, and a
+// solve that diverged would have passed it while measuring nothing (check-skeptic, 48t-9).
+check('control: the same walls solved by plain V-cycles, without the Krylov step, pile the salt past it in ten seconds, every read finite', piled.worst > 1 + PILE_TOL && piled.bad === 0 && piled.sealed > 100,
+  `worst column ${piled.worst.toFixed(3)} of its height, ${piled.over} reads over, ${piled.bad} not finite, ${piled.sealed} sealed`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

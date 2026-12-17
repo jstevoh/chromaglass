@@ -30,7 +30,8 @@
 // A Mac that is awake but busy (PLAN.md 19ah-9) gets the same move: each of
 // its shards first looks for other work drawing with the Mac's GPU
 // (`scripts/macbusy.sh`, which says why a deploy's checks cannot share it)
-// and fails that step if it does not end within two minutes; the watchdog
+// and fails that step if it does not end within two minutes (a film that
+// maclock holds gets longer, PLAN.md 50h-9e); the watchdog
 // reads that step's failure from the jobs API, starts the deploy again on
 // GitHub's Macs and cancels this run at once, with no fifteen-minute wait.
 //
@@ -39,6 +40,20 @@
 // main in full. Recovering by hand is the same move: "Re-run all jobs" (or
 // Run workflow with `hosted`), never "Re-run failed jobs", which keeps the
 // probe's old answer and sends the shards to the sleeping Mac again.
+//
+// Replaced before it began (PLAN.md 50h-9d, found 2026-12-17). Since the
+// `main-checks` group stopped cancelling a running suite, a run's checks can
+// wait in that group behind an older run's, and a newer merge then replaces
+// them while they wait: GitHub cancels the waiting checks, and no shard of
+// ours is ever made. Nothing above counted that as finished. Run 50132118321
+// shows the shape (when the group still cancelled, a shard-less cancel was
+// rarer but the same): its checks' first jobs were cancelled three seconds
+// after they began, no Mac shard was made, and the watchdog waited out its
+// whole 150 minutes, 18:57Z to 21:27Z, holding a runner and the run open for
+// nothing. So a checks job cancelled, with none of ours still to finish, is
+// `done`; and as a last guard, no job of ours made within NONE_MIN minutes of
+// starting to watch ends the watch too (a run that never makes the shards has
+// nothing on the Mac to move).
 //
 //   node scripts/macwatch.mjs             (in CI: GH_TOKEN, GITHUB_RUN_ID, SHARDS)
 //   node scripts/macwatch.mjs --selftest  (the stall rule against made-up runs)
@@ -50,6 +65,12 @@ import { ghCurl, redact } from './ghapi.mjs';
 const LABEL = 'owner-mac';
 const STALL_MIN = Number(process.env.STALL_MIN || 15);
 const POLL_S = 30;
+// 220: a run's checks may wait in the main-checks group for the whole of an
+// older run's suite (up to about two hours with its Mac shards, and more when
+// a shard waits out a film, 50h-9e) and then need their first jobs before a
+// shard is made. A watch that gave up inside that wait would leave a run whose
+// shards then stalled with nothing to move them (found in review of 50h-9d).
+const NONE_MIN = Number(process.env.NONE_MIN || 220);
 
 /**
  * What the run's jobs say: `stalled` (one of ours queued, none running),
@@ -87,6 +108,14 @@ export function verdict(jobs, shards) {
   const ours = jobs.filter((j) => (j.labels || []).includes(LABEL));
   if (ours.some((j) => freeStep(j)?.conclusion === 'failure' || step(j, STAYED_STEP)?.conclusion === 'failure')) return 'busy';
   if (jobs.some((j) => j.name === SUMMARY && j.status === 'completed')) return 'done';
+  // 50h-9d: this run's checks were cancelled (replaced in the main-checks
+  // group by a newer run, or by hand) with nothing of ours left to finish.
+  const isChecks = (j) => j.name === 'Checks' || j.name.startsWith('Checks / ');
+  // Every checks job finished, too: a sub-job such as "Check changes named"
+  // can time out (cancelled, by its own bound) while the compile that makes
+  // the shards still runs, and that is no reason to stop watching.
+  const checks = jobs.filter(isChecks);
+  if (checks.some((j) => j.conclusion === 'cancelled') && checks.every((j) => j.status === 'completed') && ours.every((j) => j.status === 'completed')) return 'done';
   const waiting = ours.filter((j) => j.status === 'queued' || j.status === 'waiting' || j.status === 'pending');
   if (ours.length >= shards.length && !waiting.length && ours.every((j) => j.status === 'completed')) return 'done';
   if (waiting.length && !ours.some((j) => j.status === 'in_progress')) return 'stalled';
@@ -120,12 +149,21 @@ async function watch() {
   if (!repo || !run || !shards.length) { console.log('no run or no shards on the owner\'s Mac: nothing to watch'); return; }
   const api = `https://api.github.com/repos/${repo}`;
   console.log(`watching run ${run}: ${shards.join(', ')} on the owner's Mac; a stall of ${STALL_MIN} minutes moves the deploy to GitHub's Macs`);
-  let since = null, last = '', busyNext = 0;
+  let since = null, last = '', busyNext = 0, made = false;
+  const began = Date.now();
   for (;;) {
     let v = 'wait';
-    try { v = verdict(await jobs(api, run), shards); } catch (e) { console.log(`::warning::the jobs API did not answer (${String(e.message).split('\n')[0]}); trying again`); }
+    try {
+      const js = await jobs(api, run);
+      made ||= js.some((j) => (j.labels || []).includes(LABEL));
+      v = verdict(js, shards);
+    } catch (e) { console.log(`::warning::the jobs API did not answer (${String(e.message).split('\n')[0]}); trying again`); }
     if (v !== last) { console.log(`${new Date().toISOString()} ${v}`); last = v; }
     if (v === 'done') return;
+    if (!made && Date.now() - began >= NONE_MIN * 60e3) {
+      console.log(`no shard of the owner's Mac was made in ${NONE_MIN} minutes (the checks replaced or never begun): nothing to watch`);
+      return;
+    }
     since = v === 'stalled' ? (since ?? Date.now()) : null;
     if ((v === 'busy' && Date.now() >= busyNext) || (since && Date.now() - since >= STALL_MIN * 60e3)) {
       const code = post(`${api}/actions/workflows/deploy.yml/dispatches`, { ref: 'main', inputs: { hosted: 'true' } });
@@ -177,6 +215,16 @@ function selftest() {
     ['busy, though the summary has finished', [mac('lab', 'completed', 'success'), mac('app1', 'completed', 'success'), mac('app2', 'completed', 'failure'), job(SUMMARY, 'completed')], 'busy'],
     ['all started, the last not yet past its free step', [mac('lab', 'completed', 'success'), mac('app1', 'completed', 'success'), mac('app2', 'in_progress', null)], 'wait'],
     ['all started and past it, two still running', [mac('lab', 'completed', 'success'), mac('app1', 'in_progress', 'success'), mac('app2', 'in_progress', 'success')], 'wait'],
+    // 50h-9d: run 50132118321's jobs as the API listed them, the checks
+    // replaced before any shard was made (child jobs carry no labels).
+    ['the checks replaced before any shard (run 50132118321)', [job('Already checked on its PR', 'completed'), job('Is the owner\'s Mac free', 'completed'), job('Build and deploy', 'completed'), job('Watchdog', 'in_progress'),
+      { ...job('Checks / What the change reaches', 'completed'), conclusion: 'cancelled', labels: [] }, { ...job('Checks / Compiles, before the Mac', 'completed'), conclusion: 'cancelled', labels: [] }], 'done'],
+    ['the checks job itself cancelled while waiting in its group', [job('Watchdog', 'in_progress'), { ...job('Checks', 'completed'), conclusion: 'cancelled' }], 'done'],
+    // The controls: waiting in the group is not done, and a cancelled
+    // checks job with a shard of ours still queued is a stall, not done.
+    ['the checks waiting in their group behind an older run', [job('Watchdog', 'in_progress'), job('Build and deploy', 'completed')], 'wait'],
+    ['a checks sub-job timed out while the compile that makes the shards still runs', [job('Watchdog', 'in_progress'), { ...job('Checks / Check changes named', 'completed'), conclusion: 'cancelled', labels: [] }, { ...job('Checks / Compiles, before the Mac', 'in_progress'), labels: [] }], 'wait'],
+    ['a checks job cancelled, a shard of ours still queued', [{ ...job('Checks / Measure (one)', 'completed'), conclusion: 'cancelled' }, mac('lab', 'completed', 'success'), mac('app1', 'queued'), mac('app2', 'queued')], 'stalled'],
     ['a red check later in a shard is not busy', [mac('lab', 'completed', 'success', 'failure', 'success'), mac('app1', 'in_progress', 'success'), mac('app2', 'queued')], 'wait'],
     // 19ah-9a: busy found between the checks, read from the last step.
     ['a shard stopped mid-way, the Mac busy', [mac('lab', 'completed', 'success', 'failure', 'failure'), mac('app1', 'queued'), mac('app2', 'queued')], 'busy'],

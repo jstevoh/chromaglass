@@ -98,6 +98,17 @@ export function showWarningNow(now = performance.now()): { lines: readonly strin
   return { lines: SHOW_WARNING_LINES, alpha };
 }
 
+/** Milliseconds since the active card went up, or null when no card is showing. */
+export function showWarningElapsed(now = performance.now()): number | null {
+  if (shownAt === null) return null;
+  const ms = now - shownAt;
+  if (!(ms >= 0) || ms >= SHOW_WARNING_MS) {
+    if (ms >= SHOW_WARNING_MS) shownAt = null;
+    return null;
+  }
+  return ms;
+}
+
 /** Told each time the card goes up or is taken down: the screen's layer starts its animation frames on it. */
 export function onShowWarning(fn: () => void): () => void {
   listeners.add(fn);

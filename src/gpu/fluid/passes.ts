@@ -21,7 +21,7 @@ import { THREAD_PULL } from '../wgsl/fluid/capillary';
 // The spread for an S (capSpreadFor), called once in capFaces for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { WARM_GROUPS } from '../wgsl/thinWarm';
+import { GARDEN_CYCLES, thinSolve, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
 import { SoapFilmPlate, SOAP_PLATE_DX, soapLean } from '../soapFilmPlate';
@@ -1528,50 +1528,15 @@ export class FluidPasses extends FluidFields {
         this.hsLevelsOf()[l].coarsen, this.mg[l].n * this.mg[l].n);
     }
     if (tail >= 0 && tail + 1 < this.mg.length) this.hsTail(pass, 1);
-    /*
-      Warm-started: the solve begins from the last step's P, not from zero.
-      It looked as if it began from zero: hsP was cleared under the bind
-      group key 'clear pressure', which the old plate's clear of `press` had
-      already built on `press`, so it zeroed `press` (which hsGradient then
-      overwrites) and left hsP as the last step had it; after a groups.clear()
-      the first caller took the key, and the thin gap went cold. Every number
-      Thin Gap was measured and shipped on came from the warm start, and a
-      cold one does not reach them in hsCycles V-cycles: in `npm run thingap`
-      a press on a 130² grid moved its ring 63% of the way the displaced
-      volume puts it, against 100% warm (128² is 100% either way). A Hele-Shaw
-      cell's pressure changes smoothly from one step to the next, so the last
-      step's is the standard first guess; it is chosen here rather than left
-      to whichever clear ran first (PLAN 18a-12).
-    */
-    /*
-      More V-cycles with air on the plate. A bubble's core takes no part in
-      the solve (hsPrep, PLAN 15g-8d), and the step after one lands, the
-      warm start is the step it pushed its liquid out on: in two cycles the
-      flow round it was left 4% short of conserving the liquid, a ring 4%
-      bright in the colour (`npm run bubbledye`, the bubble put down whole,
-      1.042 against 1.009), in four it is what the plate held. So twice the
-      cycles on the step a bubble lands whole or pops and the step after.
-      A drifting bubble changes the solve a little each step: two cycles
-      left a cell 1.079 of the pool round one, three 1.036, four 1.031, so
-      three while any air is down. Four on every step with air cost the
-      Mac's Bass Drop, whose kicks blow bubbles, its rhythm check's bar
-      (`SQUEEZE_GPU=1` squeeze.mjs: 199 steps in 12 s against 200, where
-      other PRs read 210 to 239).
-    */
-    /*
-      The warm start fitted to this step (wgsl/thinWarm.ts, PLAN 38r-12):
-      at 2 mm the flow dies on the gap's viscous time, under a step, and the
-      last step's P alone was a worse first guess than zero.
-    */
-    const warmRes = this.hsLevelsOf()[0].warm;
-    this.hsRun(pass, 'hsWarm', this.arg4('warm dot', openEdge, 0), warmRes, WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarm', this.arg4('warm fit', 0, 1), warmRes, 64);
-    this.hsRun(pass, 'hsWarm', this.arg4('warm scale', 0, 2), warmRes, this.N * this.N);
+    // The warm start and the V-cycles, as Krylov directions (fluid/thinSolve.ts, PLAN 18a-12, 38r-12, 48t-9).
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
-    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
-    for (let c = 0; c < cycles; c++) this.hsCycle(pass, 0);
+    const walls = !!(this.gardenLive && this.garden);
+    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0) + (walls ? GARDEN_CYCLES : 0);
+    const lv = this.hsLevelsOf()[0];
+    this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
+    thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
     this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
@@ -1602,7 +1567,8 @@ export class FluidPasses extends FluidFields {
    * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
-  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[]; krylov: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsRig?: ThinRig;
 
   private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!, jump = this.wetJumpBuf(), z = this.wetJumpZero, r = this.blank('r');
@@ -1624,6 +1590,7 @@ export class FluidPasses extends FluidFields {
         coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
         // The warm start's three dispatches (thinProject), on level 0's entry only.
         warm: here ? [] : [this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!, jump],
+        krylov: here ? [] : [this.div, this.hsKrylovX!, mob, this.hsP!, this.hsKrylovD!, jump, this.hsKrylovK!],
       });
     }
     return this.hsLevels;

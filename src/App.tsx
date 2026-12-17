@@ -35,7 +35,7 @@ import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
 import { RunLocallyCard } from './components/RunLocallyCard';
-import { ProjectorFillChip } from './components/ProjectorFillChip';
+import { ProjectorChips } from './components/ProjectorChips';
 import { PhoneStage } from './components/phone/PhoneStage';
 import { useLookLists } from './app/useLookLists';
 import { useLookThumbCapture } from './app/useLookThumbCapture';
@@ -107,6 +107,7 @@ import { useHand } from './app/useHand';
 import { useLayerReport } from './app/useLayerReport';
 import { useSetListState } from './app/useSetListState';
 import { usePhoneLayout } from './app/usePhoneLayout';
+import { useCleanScreenTouch } from './app/useCleanScreen';
 import { useWallLook } from './app/useWallLook';
 import { useBlackout } from './app/useBlackout';
 import { useLookFades } from './app/useLookFades';
@@ -296,13 +297,14 @@ export default function App() {
   const stageRef = useRef<{ width: number; height: number } | null>(null);
   /** `setToast` is declared further down; the cast sender needs it up here. */
   const setToastRef = useRef<(m: string) => void>(() => {});
-  const { isCasting, startCast, stopCast, send: castSend, windowFullscreen, fillWindow, fillDismissed, dismissFill } = useCastSender(
+  const cast = useCastSender(
     () => castReadyRef.current(),
     (size) => { stageRef.current = size; wallRef.current?.setStage(size); },
     // A blocked popup used to be silent, so Send to wall did visibly nothing
     // and there was no telling that from the feature being broken.
     (message) => setToastRef.current(message),
   );
+  const { isCasting, startCast, stopCast, send: castSend } = cast;
   const [presetSeq, setPresetSeq] = useState(0);
 
   const updateLiquidColor = useCallback((id: string, color: string) => {
@@ -311,7 +313,7 @@ export default function App() {
   const [isAutomated, setIsAutomated] = useState(false);
   /**
    * Clean screen: nothing on top of the liquid at all — no logo, no chips, no
-   * cursor. For a projected show. Esc (or holding a finger on a touch screen)
+   * cursor. For a projected show. Esc (or a two-finger tap on a touch screen)
    * brings everything back; a hint says so for a few seconds after hiding.
    */
   const [overlaysVisible, setOverlaysVisible] = useState(true);
@@ -320,6 +322,7 @@ export default function App() {
     setOverlaysVisible(false);
     setShowCleanHint(true);
   }, []);
+  const showOverlays = useCallback(() => setOverlaysVisible(true), []);
   useEffect(() => {
     if (!showCleanHint) return;
     const t = setTimeout(() => setShowCleanHint(false), 4000);
@@ -361,33 +364,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [overlaysVisible]);
-  useEffect(() => {
-    // Touch screens have no Esc: a still finger held for a moment brings the
-    // overlays back. Painting is a moving finger, so the two don't collide.
-    if (overlaysVisible) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let origin: { x: number; y: number } | null = null;
-    const cancel = () => { if (timer) clearTimeout(timer); timer = null; origin = null; };
-    const down = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
-      origin = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => setOverlaysVisible(true), 700);
-    };
-    const move = (e: PointerEvent) => {
-      if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) cancel();
-    };
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('pointermove', move, true);
-    window.addEventListener('pointerup', cancel, true);
-    window.addEventListener('pointercancel', cancel, true);
-    return () => {
-      cancel();
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('pointermove', move, true);
-      window.removeEventListener('pointerup', cancel, true);
-      window.removeEventListener('pointercancel', cancel, true);
-    };
-  }, [overlaysVisible]);
+  useCleanScreenTouch(overlaysVisible, showOverlays);
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
   /** The synthesised band, when that is what the show is listening to. */
   const simulatedRef = useRef<SimulatedMusic | null>(null);
@@ -2247,9 +2224,7 @@ export default function App() {
           <button onClick={() => projector.setMode('off')} className="p-1 text-white/30 hover:text-white" aria-label="Dismiss and stop offering" title="Don't offer this (Settings → Wall turns it back on)"><X size={11} /></button>
         </div>
       )}
-      {isCasting && windowFullscreen === false && !fillDismissed && overlaysVisible && (
-        <ProjectorFillChip onFill={fillWindow} onDismiss={dismissFill} />
-      )}
+      {overlaysVisible && <ProjectorChips cast={cast} />}
       {/*
         The zoom chip. Without a desk it hangs at the window's top, under the
         projector's hint. With a desk up it sits at the top of the desk's
@@ -2345,9 +2320,12 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 1.2 } }}
-            className="pointer-events-none absolute bottom-8 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-black/50 px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-white/60 backdrop-blur-xl"
+            data-testid="clean-hint"
+            className="pointer-events-none absolute bottom-8 left-1/2 z-50 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/10 bg-black/50 px-4 py-2 text-center text-[12px] leading-snug text-white/80 backdrop-blur-xl"
           >
-            Esc — or hold a finger down — brings the controls back
+            {phone || (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false))
+              ? 'Two-finger tap brings the controls back'
+              : 'Esc brings the controls back'}
           </motion.div>
         )}
       </AnimatePresence>

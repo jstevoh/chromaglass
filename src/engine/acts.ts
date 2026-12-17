@@ -65,7 +65,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
-  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, performGestureBanked } = plate;
+  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt } = plate;
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
@@ -415,7 +415,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         }
       }
     },
-    applyGesture: (g) => performGestureBanked(g),
+    applyGesture: (g, at) => applyGestureAt(g, at),
     wallToPlate: (u, v, layer, turned = true, reach) => wallPointRef.current?.(u, v, layer ?? activeLayerRef.current, turned, reach) ?? { x: u, y: v },
     takeSnapshot: () => buildPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, {
       livePreset: livePresetRef.current, laidPreset: laidPresetRef.current, harmony: harmonyRef.current,

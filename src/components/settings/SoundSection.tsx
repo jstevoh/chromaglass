@@ -201,6 +201,18 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
         <Info>
           A microphone hears late. Once the clock has locked onto the tempo, kicks fire from it, this many milliseconds ahead of the onset being heard; a breakdown or silence hands back to plain detection.
         </Info>
+        <Slider
+          label="Input Delay"
+          value={settings.inputDelay ?? 0}
+          min={0}
+          max={80}
+          step={5}
+          onChange={(v: number) => onUpdate({ inputDelay: v })}
+          settingKey="inputDelay"
+        />
+        <Info>
+          Lands every pad hit, and every controller and phone gesture, this many milliseconds after it began, timed from a MIDI controller's own clock. The mouse on this screen is not delayed. A steady lag the hands learn, in place of a shorter one that wobbles by a frame; 0 lands it on arrival.
+        </Info>
 
         {/* Somewhere to get the tempo from besides the microphone */}
         {onTap && (

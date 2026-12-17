@@ -51,6 +51,8 @@ export type RemoteAction =
   | 'rings-fire'
   /** The Logo Reveal (PLAN 37x-12): the loaded logo poured as ink, held, then let go on a kick. */
   | 'logo-reveal'
+  /** Put the photosensitivity warning across the top now (PLAN 14r-8, lib/showWarning.ts). */
+  | 'show-warning'
   /** Step through the display's preset list. */
   | 'preset-next'
   | 'preset-prev'

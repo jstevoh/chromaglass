@@ -1,9 +1,18 @@
 /**
  * The engine's messages: what a host sends the plate and what the plate sends
- * back (PLAN 50d, 13-native-6b). No callers yet. It is the edge between the
- * app's domain (the desks, the ear, MIDI, the phone) and the engine's, so the
- * owner OKs its shape: he did, as drafted, on 2026-12-12. The hosts that
- * serve it (the Mac helper, 13-native-6b-1; the web worker, 50d-5) follow.
+ * back (PLAN 50d, 13-native-6b). It is the edge between the app's domain
+ * (the desks, the ear, MIDI, the phone) and the engine's, so the owner OKs
+ * its shape: he did, as drafted, on 2026-12-12, and it is settled (50d-3).
+ * Both hosts carry this set itself, not a copy: the web's worker
+ * (`?engine=worker`, 50d-5e: `workerHost.ts`, whose own lane beside this one
+ * is `workerLane.ts`) and the Mac helper's engine lane (13-native-6b-1,
+ * `scripts/dawnplate-engine.ts`, which serves hello, settings, desk and
+ * clock so far and counts the rest). A word this set does not have yet
+ * (the cover glass's press, a film's kind, the pour's frames: 50d-5e-1b,
+ * 50d-5e-2b) waits in the worker's own lane until the owner adds it here.
+ * `npm run enginewire` reads both hosts for drift: each must name these
+ * unions, neither lane may name a message of its own like one of these, and
+ * the worker's switch has a case for every type.
  *
  * Why one shape for two hosts. On the web the engine moves into a dedicated
  * worker on a transferred OffscreenCanvas (50d, measured by 50d-0: the frame

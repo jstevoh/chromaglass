@@ -19,6 +19,7 @@ import { FluidCore } from './core';
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
 export const MOMENTUM_GAP = 6 / 5;
 import { WARM_FIT } from '../wgsl/thinWarm';
+import { KRYLOV_FLOATS } from '../wgsl/thinKrylov';
 import { FineDye } from '../fineDye';
 import type { CloseupWindow } from '../closeupWindow';
 
@@ -751,6 +752,10 @@ export class FluidFields extends FluidCore {
       // The warm start's sums and fit, and the step before last's P (wgsl/thinWarm.ts, PLAN 38r-12).
       this.hsWarm = this.disposer.track(this.device.createBuffer({ label: 'thin warm start', size: (WARM_FIT + 4) * 4, usage: GPUBufferUsage.STORAGE }));
       this.hsP2 = buf('thin gap pressure before', this.N);
+      // The Krylov step's start and last direction, packed as hsP, and its sums (wgsl/thinKrylov.ts, PLAN 48t-9).
+      this.hsKrylovX = buf('thin solve start', this.N);
+      this.hsKrylovD = buf('thin solve direction', this.N);
+      this.hsKrylovK = this.disposer.track(this.device.createBuffer({ label: 'thin solve sums', size: KRYLOV_FLOATS * 4, usage: GPUBufferUsage.STORAGE }));
       this.hsGap = buf('thin gap before', this.N);
       this.hsPour = this.disposer.track(this.device.createBuffer({ label: 'thin pour', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       /*

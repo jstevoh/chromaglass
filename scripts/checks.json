@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -341,6 +341,19 @@
       ]
     },
     {
+      "name": "Inputs land at a fixed delay from when they began",
+      "shard": "logic",
+      "run": "npm run inputstamp",
+      "why": [
+        "PLAN 54i-2 (scripts/inputstamp.mjs, lib/inputStamp.ts, engine/heldGestures.ts): a pad hit",
+        "used to land whenever its handler ran, so its lag wandered with the page's load. A MIDI",
+        "message's driver stamp is kept only when believable; the ring keeps stamp order and lets",
+        "each go at its stamp plus Input Delay, all of them at 0; the plate's own line holds and",
+        "lays on the frame. Regular hits through a modelled busy thread: at 40 ms the spread is",
+        "the frame's quantisation alone. `--break` drops the stamps and must go red."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
@@ -553,7 +566,11 @@
         "a film's lock that lands in the settle takes the mark back; the mark ends with",
         "the job's worker; past the cap the part goes on, marked; outside a job, nothing.",
         "And 50h-9 (scripts/macrunner.mjs --selftest): the probe counts a runner busy with",
-        "an older deploy this run cancels as free, the night of 2026-12-07 with a control.",
+        "an older deploy whose checks finish first as free, the night of 2026-12-07 with a control.",
+        "And 50h-9d: the watchdog stops on a run whose checks were replaced before any shard",
+        "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
+        "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
+        "before on the same film with no wait (control), one that outlives it, and under --again.",
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
@@ -2335,8 +2352,14 @@
         "once, a version-2 one keeping its switch, storage and show kits through the same",
         "doors; showWarning on by default and the show's key; its cue on the stream going",
         "live or a take starting. In Chromium: the card drawn centred in the top third, 4.5:1",
-        "or better over cream and white, nothing at alpha 0. And the wiring (the app hook, the",
-        "screen's layer, the stream's stage, the desk's and the phone's switch). Seconds."
+        "or better over cream and white, nothing at alpha 0. PLAN 14r-8: the projector window",
+        "(CastDisplay, bundled from source with the plate stood in) as receiver and as mirror,",
+        "quiet before the cast channel's message, the card up after it, down on a clear, never",
+        "for a card already over; the same window without its layer (before 14r-8) red on that",
+        "probe; the layer keeping the classes that put it over the stage; the phone's and desk's",
+        "Warn putting it up with the switch off. And the wiring (the app hook, the screen's layer,",
+        "the stream's stage, the cast feed to the projector and the network displays, the remote",
+        "phone's Warn, the desk's and the phone's switch). Seconds."
       ]
     },
     {
@@ -2657,7 +2680,7 @@
     {
       "name": "Under Light Physical the camera's noise is a sensor's, laid in light",
       "shard": "lab16",
-      "run": "npm run sensornoise -- --owed=shot",
+      "run": "npm run sensornoise",
       "minutes": 0.2,
       "timeout": 5,
       "why": [
@@ -2980,8 +3003,8 @@
       "name": "The back foam a layer down",
       "shard": "lab34",
       "run": "npm run backfoam",
-      "minutes": 13,
-      "timeout": 20,
+      "minutes": 18,
+      "timeout": 30,
       "why": [
         "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
         "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
@@ -2989,6 +3012,9 @@
         "its depth; nothing else moves to the byte against a control; the back glows through a",
         "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
         "Focus A racked Down by the depth swaps the sharp layer.",
+        "Since 2026-12-17 the law and the swap are read in a third lab with the light at 0.35 of the",
+        "shipped before Classic's grade, under white (half the shipped flat picture clipped, and the",
+        "residual sat beside the clipped pixels), with a line asking that nothing there is white.",
         "In lab34 since 19ak-57 (2026-12-14), out of lab22: beside leandisplay's first half (12.7) it was",
         "cut at 25 on every deploy it was reached."
       ]
@@ -3442,6 +3468,26 @@
         "at its 9-minute bound on four (the slow tier, where inktitle beside it read 8.3 to 9.1), so",
         "its minutes are the slow tier's, 5.9 x 1.65 = 9.8, and lab32 (3.1 + 9.1 + 9.8) was over",
         "PART_ROOM's 18."
+      ]
+    },
+    {
+      "name": "A ferrofluid drop in a crossed coil field grows gear teeth and turns",
+      "shard": "lab41",
+      "run": "npm run geardrop -- --owed=teeth,spin",
+      "minutes": 10.2,
+      "timeout": 15,
+      "why": [
+        "Gear drop (PLAN 53-22, its spec 53-22a, scripts/geardrop.mjs): Yu & Christov's crossed",
+        "static field (a wire's ring field plus an anti-Helmholtz pair's radial field) on a plain",
+        "ferrofluid drop. Held now: no GPU errors, six arms laid alike and round, a seven-lobed",
+        "flower read back as seven at the angle it was laid (9.99 of 10 degrees), no teeth with no",
+        "field, mass kept. Owed (teeth, spin): the strong field's drop grows 6 to 8 teeth and the",
+        "weak one's 3 to 5; the teeth turn only with the wire's field on, reverse with its current",
+        "and turn about half as fast at a quarter of it. On main every arm stays round (largest",
+        "lobe 0.010 of the radius, laid at 12 lobes, 3 to 8 under 0.005, so the laid bumps can never",
+        "read as teeth) because the solver has no gear field yet. About 6.2 minutes on a",
+        "cloud session's SwiftShader, so its minutes are the slow tier's, 6.2 x 1.65 = 10.2, in its",
+        "own part, lab41, since lab40 (9.8) has no room under PART_ROOM's 18."
       ]
     },
     {
@@ -4136,6 +4182,18 @@
         "only ones written and the dice's count is unchanged. Then in Chromium through its own",
         "decoders: a PNG and a JPEG, and a recorded WebM, orange then blue, that does not say its",
         "length, which must give both colours. No app build, a few seconds."
+      ]
+    },
+    {
+      "name": "A projector window from another build says so",
+      "shard": "logic",
+      "run": "npm run castbuild",
+      "why": [
+        "PLAN 14k (scripts/castbuild.mjs): the receiver's hello carries",
+        "its build (src/lib/castBuild.ts), the sender names a window whose build",
+        "is not its own (another version, only another solver digest, or no build",
+        "at all, which is an older build), and both of the receiver's hellos and",
+        "both of the sender's handlers carry it. Known answers, no browser, no GPU."
       ]
     },
     {
@@ -5083,15 +5141,19 @@
     {
       "name": "One press of the clock glass pushes the liquid out once, at the squeeze film's speed",
       "shard": "open",
-      "run": "npm run onepress",
+      "run": "npm run onepress -- --owed=dent,ring",
       "timeout": 6,
       "why": [
         "PLAN 53-2e (18a-13h; the fix is 53-1b): Classic's kick presses the whole glass and the",
         "same kick is handed to the slosh dish as a pressure head, so the liquid under the glass",
         "is pushed out twice. Held to continuity's u(R) = (volume lost inside R a second) / 2πR·h,",
         "r·|dh/dt|/2h for an even close: the gap's push alone reads it to 0.2% (the control);",
-        "the app's press reads 1.28 to 1.47 times it on the down stroke and 65-91% off over the",
-        "press and release. Both owed until 53-1b. About a minute on SwiftShader."
+        "the app's press read 1.28 to 1.47 times it on the down stroke and 65-91% off over the",
+        "press and release until 53-1b (#1639) stopped handing the dish the whole-glass kick.",
+        "18a-13h-2: the rhythm sheet's dent, the kick off the whole-glass looks, is still handed",
+        "to the dish: inside the dent 1.71 to 2.70 times the law on the down stroke, past it the",
+        "dish's ring at 0.74 to 1.12 of the dent's push, the sheet alone at the law to 2%. Owed",
+        "(dent, ring) until the dish stops taking the dent. About a minute and a half on SwiftShader."
       ]
     },
     {
@@ -5516,13 +5578,16 @@
       "run": "npm run enginehelper",
       "timeout": 6,
       "why": [
-        "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), opened by the",
-        "engine's messages (`hello`, `open`) and sent `settings` and `desk` patches between",
-        "frames: four runs of one seeded plate, differing only in those messages. The",
-        "control (a patch to the value already held, a desk patch, a clock ping) must draw",
-        "the bare run's frame; Lamp Warmth (the plate's shader) and Turbulence (the liquid's",
-        "step) must each move the frame past it. On a Mac shard with `dawnplate`, since",
-        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan."
+        "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), running the app's",
+        "own engine and frame loop since 13-native-6b-6, opened by the engine's messages",
+        "(`hello`, `open`) and sent `settings`, `desk` and look patches between frames: a",
+        "dozen runs of one seeded plate, differing only in those messages. The control (a",
+        "patch to the value already held, a desk patch, a clock ping) must draw the bare",
+        "run's frame; Lamp Warmth (the plate's shader, once the whole display is built behind",
+        "the show), Turbulence and Speed (the liquid's step), the show held, a look laid and",
+        "the dish's motor (the frame loop) must each move what they move. On a Mac shard with",
+        "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
+        "software Vulkan, where the lamp's wait for the whole display is about a minute."
       ]
     },
     {
@@ -5822,6 +5887,23 @@
         "30 steps a second, 1.5 times as fast at 384² by the sharp-interface law,",
         "controls that fail it (a mix paced by steps, a plan scaled by the grid",
         "squared, the step off), and the oil kept."
+      ]
+    },
+    {
+      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "shard": "lab21",
+      "run": "npm run joinpace",
+      "minutes": 5,
+      "timeout": 15,
+      "why": [
+        "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
+        "slower in seconds at 30 steps a second than at 60, paced by the",
+        "tension's spread width (it grows with the step's seconds; the carry's",
+        "substeps, the thread's pull and the pull's leak were ruled out). Holds",
+        "the gap under 1.3 at 30 against 60 and 60 against 120 until 53-3k-1",
+        "makes the tension implicit, with controls that fail it (tension off",
+        "never joins; thirty with its paced passes handed sixty's seconds joins",
+        "at twice the seconds)."
       ]
     },
     {

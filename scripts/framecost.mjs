@@ -5,6 +5,7 @@
  *   npm run framecost -- --looks classic --seconds 20
  *   npm run framecost -- --display native                the screen's own scale, fullscreen (Retina: 2 px, HDR)
  *   npm run framecost -- --screen external               fullscreen on the projector, at its own scale
+ *   npm run framecost -- --looks classic,lava-lamp --query "set=globalSpeed=0.3"   the carries at Speed 0.3 (46e-7e-2)
  *
  * The jitter run (#1279) counts the refreshes a page's requestAnimationFrame
  * missed while a look plays: on the Air, Classic 70 a minute and Chemical
@@ -411,7 +412,7 @@ try {
       row.sys = [];
       const sysTimer = process.platform === 'darwin' ? setInterval(() => { const x = sysSample(); if (x) row.sys.push(x); }, 1000) : null;
       row.timeline = [];
-      const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2), lagMs: +(s.gpuLagMs ?? 0).toFixed(1), workMs: +(s.workMs ?? 0).toFixed(1), moves: s.moves ?? [] }; });
+      const lite = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.status ?? {}; return { t: performance.now(), grid: s.grid, dpr: s.dpr, stepRate: s.stepRate, frameMs: +(s.frameMs ?? 0).toFixed(2), simMs: +(s.simMs ?? 0).toFixed(2), lagMs: +(s.gpuLagMs ?? 0).toFixed(1), workMs: +(s.workMs ?? 0).toFixed(1), moves: s.moves ?? [], carryCapped: s.carryCapped ?? null, carryPeak: s.carryPeak ?? null, carryAt: s.carryPeakAt ? { grid: s.carryPeakAt.grid, axis: s.carryPeakAt.axis, r: +s.carryPeakAt.r.toFixed(2), courant: +s.carryPeakAt.courant.toFixed(2), gap: +s.carryPeakAt.gap.toFixed(2), rate: +s.carryPeakAt.rate.toFixed(3), edge: s.carryPeakAt.edge } : null }; });
       for (let t = 0; t < SECONDS; t += 5) { await page.waitForTimeout(Math.min(5, SECONDS - t) * 1000); row.timeline.push(await lite()); }
       if (sysTimer) clearInterval(sysTimer);
       row.sysAfter = sysOnce();
@@ -526,6 +527,37 @@ try {
     // Every move the governor made, from its own log: the five-second reads above miss a move and the move back.
     const moves = row.timeline?.at(-1)?.moves ?? [];
     if (moves.length) console.log(`  governor moves: ${moves.join(' | ')}`);
+    // The carries at the substeps' cap (PLAN 46e-7e-2, 53-2). Speed 0.3 asks
+    // the thin gap's carries for faster faces, and at a step rate of thirty
+    // each step is twice as long, so a face crosses twice the cells a step:
+    // the question owed on the Air at 384² thirty is whether that costs the
+    // grid a rung, and how often. The watch's capped count is cumulative
+    // (carryWatch.ts `capped`), so the quiet run's share is the last read
+    // less the first; each five-second read where it rose and the grid or the
+    // rate fell beside it is a move the cap may have cost, and the
+    // governor's own log names the moves it made for the carries (`carry`).
+    // Its peak is grids a second, fading; times the held grid over the held
+    // rate it is the cells a step the carries were asked, to set against the
+    // cap's 13.2 (`capAt` in src/lib/carryWatch.ts for the grids above it).
+    const tl = row.timeline ?? [];
+    const capped = tl.map(t => t.carryCapped).filter(Number.isFinite);
+    if (capped.length) {
+      const grew = capped.at(-1) - capped[0];
+      const mins = tl.length > 1 ? (tl.at(-1).t - tl[0].t) / 60000 : 0;
+      let costly = 0, drops = 0;
+      for (let i = 1; i < tl.length; i++) {
+        const fell = tl[i].grid < tl[i - 1].grid || tl[i].stepRate < tl[i - 1].stepRate;
+        if (!fell) continue;
+        drops++;
+        if ((tl[i].carryCapped ?? 0) > (tl[i - 1].carryCapped ?? 0)) costly++;
+      }
+      const lt = tl.at(-1);
+      const peak = Math.max(0, ...tl.map(t => t.carryPeak ?? 0));
+      const cells = lt.grid && lt.stepRate ? peak * lt.grid / lt.stepRate : null;
+      const forCarry = moves.filter(m => / carry /.test(m)).length;
+      const at = lt.carryAt;
+      console.log(`  carries (quiet): capped steps ${capped[0]} → ${capped.at(-1)} (+${grew}${mins > 0 ? `, ${n1(grew / mins)}/min` : ''}); peak ${n2(peak)} grids/s = ${cells === null ? '–' : n1(cells)} cells a step at ${lt.grid}²/${lt.stepRate}; grid or rate fell ${drops}× in the reads, ${costly} beside capped steps; governor moves for the carries ${forCarry}${at ? `; fastest face ${at.grid}² ${at.axis} r ${at.r} Courant ${at.courant} gap ${at.gap} rate ${at.rate} edge ${at.edge}` : ''}`);
+    }
     const rc = row.record;
     if (rc) {
       console.log(`  RECORDING ${n1(rc.seconds)} s at ${n1(rc.hz)} Hz: missed ${rc.missed} (${n1(rc.perMin)}/min); gaps ${rc.missGaps.slice(0, 16).join(' ')}`);

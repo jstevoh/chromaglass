@@ -57,6 +57,7 @@
     "beatstroke": "esbuild scripts/beatstroke.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/beatstroke.mjs && node node_modules/.cache/beatstroke.mjs",
     "kicks": "esbuild scripts/kicks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kicks.mjs && node node_modules/.cache/kicks.mjs",
     "pulse": "node --experimental-strip-types scripts/pulse.mjs",
+    "inputstamp": "esbuild scripts/inputstamp.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/inputstamp.mjs && node node_modules/.cache/inputstamp.mjs",
     "padhits": "esbuild scripts/padhits.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/padhits.mjs && node node_modules/.cache/padhits.mjs",
     "handtilt": "esbuild scripts/handtilt.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handtilt.mjs && node node_modules/.cache/handtilt.mjs",
     "learn": "esbuild scripts/learn.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/learn.mjs && node node_modules/.cache/learn.mjs",
@@ -268,6 +269,7 @@
     "swapslices": "node scripts/swapslices.mjs",
     "smear": "node scripts/smear.mjs",
     "oilpace": "node scripts/oilpace.mjs",
+    "joinpace": "node scripts/joinpace.mjs",
     "mixpace": "node scripts/mixpace.mjs",
     "solverlay": "node scripts/solverlay.mjs",
     "glarelight": "node scripts/glarelight.mjs",
@@ -433,6 +435,7 @@
     "timelabels": "esbuild scripts/timelabels.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/timelabels.mjs && node node_modules/.cache/timelabels.mjs",
     "soundowed": "node scripts/soundowed.mjs",
     "backplate": "node scripts/backplate.mjs",
+    "castbuild": "node --experimental-strip-types scripts/castbuild.mjs",
     "remotemix": "npm run build && node --experimental-strip-types scripts/remotemix.mjs",
     "nativefingers": "esbuild scripts/nativefingers.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/nativefingers.mjs && node node_modules/.cache/nativefingers.mjs",
     "remotedelta": "esbuild scripts/remotedelta.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:ws --outfile=node_modules/.cache/remotedelta.mjs && node node_modules/.cache/remotedelta.mjs",
@@ -547,7 +550,9 @@
     "toprung": "node scripts/toprung.mjs",
     "oilkept": "node scripts/oilkept.mjs",
     "onepress": "node scripts/onepress.mjs",
-    "filmrate": "node scripts/filmrate.mjs"
+    "filmrate": "node scripts/filmrate.mjs",
+    "mitsubaref": "node scripts/mitsubaref.mjs",
+    "geardrop": "node scripts/geardrop.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

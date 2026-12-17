@@ -1,0 +1,290 @@
+/*
+ * The app's own engine in the Mac app's plate helper (PLAN 13-native-6b-6):
+ * the frame loop the page and the web worker run (`src/engine/frame/loop.ts`,
+ * through `runEngine`, the worker's host), run here in Node on Dawn and drawn
+ * into the IOSurface the app hands the helper for each frame.
+ *
+ * Why the worker's host and not a third one. Since 50d the engine runs off
+ * the page in a web worker: `runEngine` (src/engine/workerHost.ts) takes the
+ * page's open (its canvas, settings, desk and the page's own globals) and
+ * answers the page's messages, and everything a frame does, the cords, the
+ * magnet and the hands, the bubbles, the music, the dish's turning, the
+ * rings, evolve, the back layer, the phrase and the pace, lives behind it. A
+ * worker is a global scope with no DOM, as Node is; what the worker gets from
+ * the page that Node lacks is small and named in `installPageGlobals`
+ * (src/engine/workerGlobals.ts): the page's query and storage, its window
+ * size and media queries, and a `requestAnimationFrame`. So the helper hands
+ * the engine exactly a worker's world, and the engine runs unchanged. Until
+ * 6b-6 the helper's engine lane stepped the app's FluidSimulation itself
+ * (openLook in dawnplate-entry.ts) and drew with the lab's plate: the look's
+ * step, and none of the loop's other stages.
+ *
+ * What stands in for the page's.
+ *  - The canvas. The engine draws through `canvas.getContext('webgpu')`
+ *    (src/gpu/stage.ts): configure once with its device and format, then
+ *    `getCurrentTexture()` each frame. Here that context is a facade whose
+ *    current texture is whatever the helper says it is for the frame: the
+ *    app's IOSurface, imported on the engine's own device. No copy, as 6a.
+ *  - The frame clock. A page's rAF fires on the screen's refresh; here the
+ *    app's `{"draw":i}` is the refresh, so `requestAnimationFrame` only
+ *    queues, and `frame()` runs the queue with the frame's time. The engine
+ *    keeps its own clock from those times (the step, the governor, the pace),
+ *    exactly as it does from a page's rAF times, which is the point: what the
+ *    app's seconds are, the engine's seconds are. `?lockstep=1` in the
+ *    helper's query (CG_HELPER_QUERY) makes each frame one step whatever its
+ *    time, for a check that must not depend on how fast the host is.
+ *  - The worker's own `close` and the page's `DOMRect`, which Node has not.
+ *
+ * The frame is synchronous (nothing in src/engine/frame awaits), so the
+ * engine has encoded and submitted the frame into the surface by the time
+ * `frame()` returns, and the helper can end its access to the surface there,
+ * as 6a's lane does after its own submit.
+ *
+ * What the engine posts back (`FromWorker`, src/engine/workerLane.ts) is the
+ * page's, and only some of it is the app's: the engine's own messages
+ * (status, phase, event, answer, fault, clock replies) go out as lines; a
+ * device that failed or was lost goes out as a fault, the app's word for it;
+ * the shot (the camera, a post every frame) is kept for the report rather
+ * than sent sixty times a second; and what only a page can do (keep storage,
+ * aim its pointer, size its element, take the 100 ms reads of the page's
+ * controls) is counted and dropped.
+ */
+import { lastDisplayName } from '../src/gpu/plate';
+import { installPageGlobals } from '../src/engine/workerGlobals';
+import { runEngine } from '../src/engine/workerHost';
+import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
+import type { OpenMsg, ShotMsg } from '../src/engine/messages';
+
+type Mutable = Record<string, unknown>;
+
+/*
+ * The frame queue, one a process: the engine's frame loop and the worker
+ * host's shot loop both ask through the global `requestAnimationFrame`
+ * (src/engine/frame/run.ts's default scheduler looks it up at each ask, so it
+ * needs no hook of its own), and `installPageGlobals` wraps what is there
+ * when it runs, so this goes in first.
+ */
+const queue = new Map<number, FrameRequestCallback>();
+let nextAsk = 0;
+let installed: ReturnType<typeof installPageGlobals> | null = null;
+function installFrames(size: number) {
+  if (installed) return installed;
+  const g = globalThis as unknown as Mutable;
+  g.requestAnimationFrame = (cb: FrameRequestCallback) => { queue.set(++nextAsk, cb); return nextAsk; };
+  g.cancelAnimationFrame = (id: number) => { queue.delete(id); };
+  // A worker's `close()` ends the worker; the helper ends itself on the app's `close`, before the engine sees it.
+  g.close ??= () => {};
+  // The canvas's box (`getBoundingClientRect`), which the pointer reads to place a touch.
+  g.DOMRect ??= class {
+    x: number; y: number; width: number; height: number;
+    constructor(x = 0, y = 0, width = 0, height = 0) { this.x = x; this.y = y; this.width = width; this.height = height; }
+    get left() { return this.x; } get top() { return this.y; } get right() { return this.x + this.width; } get bottom() { return this.y + this.height; }
+  };
+  /*
+   * The page's globals as a worker gets them. The query is the helper's own
+   * (CG_HELPER_QUERY, set on `location` before the bundle loaded, since
+   * src/sim/stepping.ts reads its switches as it loads); the clock's origin
+   * is this process's, so the engine's `performance.now()` is the helper's;
+   * no storage kept and no media query true (an SDR screen, a fine pointer:
+   * what the helper draws for is the app's wall, whose HDR the helper does
+   * not yet carry: a Found item in the plan's log for 13-native-6b-6).
+   */
+  installed = installPageGlobals({
+    href: String((g.location as URL | undefined)?.href ?? 'http://localhost/'),
+    origin: performance.timeOrigin,
+    innerWidth: size, innerHeight: size, devicePixelRatio: 1,
+    storage: {}, media: {}, visibility: 'visible',
+  }, () => {});
+  return installed;
+}
+
+/** What the engine holds, for a check: read from the engine's own debug report when the query has `debug`. */
+export interface AppReport {
+  debug: boolean;
+  frames: number;
+  look: string | null;
+  active: boolean | null;
+  frameAt: number | null;
+  /** The last solver step's time step, turbulence and carry, and the show's clock it stepped at (seconds). */
+  step: { dt: number; turbScale: number; advection: number; time: number } | null;
+  stepsPerSec: number | null;
+  /**
+   * The lead plate's count of solver steps taken since it opened
+   * (WebGPUFluid.swirlCount.steps, read through the debug report's
+   * `webgpu.swirl()`): the step's clock is only the time it was handed, so
+   * a check that a hold stops the solver reads this as well.
+   */
+  steps: number | null;
+  rotation: unknown;
+  turntable: unknown;
+  /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
+  harmony: unknown;
+  phrase: unknown;
+  shot: { frame: number; turns: number[]; zoom: number; cx: number; cy: number } | null;
+  shots: number;
+  dropped: Record<string, number>;
+  asks: number;
+}
+
+export interface AppHost {
+  device: GPUDevice;
+  format: GPUTextureFormat;
+  /** The engine's message, as the worker takes it. */
+  send(m: ToWorker): void;
+  /** One frame into `texture` at `ts` (ms on this process's clock): whether the engine drew into it, and what threw. */
+  /**
+   * One frame of the app's loop into `texture`. `display` names the display
+   * pipeline the plate drew it with (`lastDisplayName`, src/gpu/plate.ts):
+   * a name with ` lean ` in it is a lean display, the opening's, which draws
+   * only the effects the opening look reaches. The app builds the whole
+   * display behind the show and keeps the lean one drawing until it is in,
+   * so a setting past the opening (Lamp Warmth) reaches the frame only once
+   * this name loses its ` lean ` (about a minute on software Vulkan, a few
+   * seconds on Metal). A check that moves such a setting waits for that.
+   */
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string };
+  report(): AppReport;
+}
+
+/**
+ * Mount the app's engine on a canvas facade and wait for its device. `say`
+ * takes the lines the app should read (the engine's own messages, and a
+ * fault for a failed or lost device). Resolves once the engine has drawn
+ * two frames into a texture of its own, so its pipelines are built before
+ * the app's first frame is counted (as 6a's warm frame); rejects if the
+ * device never comes, or comes in a format the app's surfaces are not.
+ */
+export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000): Promise<AppHost> {
+  const size = m.width;
+  const globals = installFrames(size);
+
+  let device: GPUDevice | null = null;
+  let config: GPUCanvasConfiguration | null = null;
+  let current: GPUTexture | null = null;
+  let draws = 0;
+  const ctx = {
+    configure(c: GPUCanvasConfiguration) { config = c; device = c.device; },
+    unconfigure() {},
+    getCurrentTexture() { draws++; return current; },
+    getConfiguration() { return config; },
+  };
+  const canvas = new EventTarget() as unknown as Mutable;
+  Object.assign(canvas, { width: size, height: size, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
+
+  let lastShot: ShotMsg | null = null;
+  let shots = 0;
+  const dropped: Record<string, number> = {};
+  let failure: string | null = null;
+  const post = (o: FromWorker) => {
+    switch (o.type) {
+      case 'shot': lastShot = o; shots++; return;
+      case 'failure':
+        if (o.failure) { failure = `${o.failure.failure}: ${o.failure.detail}`; say({ type: 'fault', kind: 'gpuError', message: failure.slice(0, 300) }); }
+        return;
+      case 'lost':
+        if (o.lost) say({ type: 'fault', kind: 'deviceLost', message: 'the engine lost its device' });
+        return;
+      case 'store': case 'aim': case 'drawn': case 'reads':
+        dropped[o.type] = (dropped[o.type] ?? 0) + 1;
+        return;
+      default: say(o);
+    }
+  };
+
+  const open: WorkerOpen = {
+    ...m,
+    target: { kind: 'canvas', canvas: canvas as unknown as OffscreenCanvas },
+    counts: { seeds: 0, clears: 0, drains: 0 },
+    globals: null as unknown as WorkerOpen['globals'],
+    rect: { left: 0, top: 0, width: size, height: size },
+    frame: null,
+    calls: { aim: false, pinch: false },
+  };
+  const engine = runEngine(open, post, globals);
+
+  // The queue's callbacks, run with the frame's time; each one alone, so one that throws is reported and the rest still run.
+  const pending: FrameRequestCallback[] = [];
+  const flush = (ts: number) => {
+    pending.length = 0;
+    for (const cb of queue.values()) pending.push(cb);
+    queue.clear();
+    let threw: string | null = null;
+    for (const cb of pending) {
+      try { cb(ts); } catch (e) { threw ??= String((e as Error)?.stack ?? e).slice(0, 600); }
+    }
+    return threw;
+  };
+
+  const until = performance.now() + waitMs;
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  while (!device && !failure && performance.now() < until) await pause(50);
+  if (failure) throw new Error(`the engine found no GPU: ${failure}`);
+  if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
+  const dev = device as GPUDevice;
+  const cfg = config as unknown as GPUCanvasConfiguration;
+  /*
+   * The app's surfaces are 8-bit BGRA (DawnPlate.swift). The engine asks for
+   * the preferred canvas format, which is that on a Mac and on Linux's Dawn,
+   * and for half floats only on an HDR screen, which the helper never says
+   * it has (no media query true above).
+   */
+  if (cfg.format !== 'bgra8unorm') throw new Error(`the engine configured ${cfg.format}; the app's surfaces are bgra8unorm`);
+  dev.addEventListener('uncapturederror', (e) => say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }));
+
+  const warm = dev.createTexture({ size: [size, size], format: 'bgra8unorm', usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
+  current = warm;
+  // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
+  const start = draws;
+  while (draws - start < 2 && performance.now() < until) {
+    const threw = flush(performance.now());
+    if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
+    await dev.queue.onSubmittedWorkDone();
+    await pause(5);
+  }
+  if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
+  // The canvas's backing size is the surface's (the helper says a dpr of 1): a frame that resized it would draw past the surface.
+  if (canvas.width !== size || canvas.height !== size) throw new Error(`the engine sized its canvas ${canvas.width}×${canvas.height}, not the surface's ${size}`);
+  current = null;
+  warm.destroy();
+
+  let asks = 0;
+  return {
+    device: dev,
+    format: cfg.format,
+    send(msg) { asks++; engine(msg); },
+    frame(texture, ts) {
+      current = texture;
+      const before = draws, t0 = performance.now();
+      const threw = flush(ts);
+      const encodeMs = performance.now() - t0;
+      current = null;
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName() };
+    },
+    report() {
+      const dbg = (globalThis as unknown as { chromaglassDebug?: () => Record<string, unknown> }).chromaglassDebug?.();
+      const call = (k: string) => (typeof dbg?.[k] === 'function' ? (dbg[k] as () => unknown)() : dbg?.[k]);
+      const fluids = dbg?.fluids as Array<{ lastStep?: { dt: number; turbScale: number; advection: number; time: number } }> | undefined;
+      const p = fluids?.[0]?.lastStep;
+      const solver = call('solver') as { stepsPerSec?: number } | undefined;
+      const shot = lastShot as ShotMsg | null;
+      return {
+        debug: !!dbg,
+        frames: (dbg?.frames as number | undefined) ?? 0,
+        look: (dbg?.plate as string | undefined) ?? null,
+        active: (call('active') as boolean | undefined) ?? null,
+        frameAt: (dbg?.frameAt as number | undefined) ?? null,
+        step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection, time: p.time } : null,
+        stepsPerSec: solver?.stepsPerSec ?? null,
+        steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
+        rotation: dbg?.rotation ?? null,
+        turntable: dbg?.turntable ?? null,
+        harmony: dbg?.harmony ?? null,
+        phrase: call('phrase') ?? null,
+        shot: shot ? { frame: shot.frame, turns: [...shot.turns], zoom: shot.zoom, cx: shot.cx, cy: shot.cy } : null,
+        shots,
+        dropped: { ...dropped },
+        asks,
+      };
+    },
+  };
+}
