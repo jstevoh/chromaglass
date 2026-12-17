@@ -1,6 +1,8 @@
-Ships: none (47b-11's E and F read green once the owner agrees to the change below)
-
 # 47b-11: the back foam's law and swap were reading white, not the lens
+
+Ships: none
+
+47b-11's E and F read green with the change below; it ships once the owner agrees to it.
 
 `npm run backfoam` on main failed five lines: at Light 0 E (law 0.117 against back sharp 0.152,
 wall blurred 0.170) and F (0.126 against 0.220, 0.160), at Light 1 E (0.158 / 0.186 / 0.203),
@@ -28,14 +30,15 @@ law and swap lines all pass; Light 0 law 0.027 (0.211 / 0.243), swap 0.027 (0.30
 Light 1 law 0.081 (0.224 / 0.254), k-fit best k 0.88 rms 0.027, swap 0.133 (0.301 / 0.248).
 
 ## Found
-- Classic clips the scene at the lamp's white before the focus pass (`gradeOut`, display.ts), so
-  any back light behind a white front is lost before it is blurred; Physical keeps 64× headroom.
-  Whether Classic should keep headroom to the focus pass is a look question for the owner.
-- The lab's picture has no bloom or colour fringing: a probe of either reads nothing there.
-- Light 1's law residual (0.081) is three times Light 0's; part of it is 52-6's refraction offset,
-  which the check's model of the back (a plain box) leaves out (zeroing the offset cut Light 1's
-  residual cells from 0.113 to 0.096 at ×0.5).
+- **47b-11f** (S, open, owner): *Classic's headroom to the focus pass.* Classic clips the scene at
+  the lamp's white before the focus pass (`gradeOut`, display.ts), so any back light behind a white
+  front is lost before it is blurred; Physical keeps 64× headroom. Whether Classic should keep
+  headroom to the focus pass is a look question for the owner.
+- **47b-11g** (S, open): *The check's back is a plain box.* Light 1's law residual (0.081) is three
+  times Light 0's; part of it is 52-6's refraction offset, which `npm run backfoam`'s model of the
+  back leaves out (zeroing the offset cut Light 1's residual cells from 0.113 to 0.096 at ×0.5).
 
 ## Notes
-- 47b-11: no plate code changed; the red was the check photographing white. The change of what
+- **47b-11**: no plate code changed; the red was the check photographing white. The lab's picture
+  has no bloom or colour fringing, so a probe of either reads nothing there. The change of what
   E and F photograph waits on the owner (docs/plan/needs/47b-11-backfoam-under-white.md).
