@@ -72,6 +72,13 @@ say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SE
 // What it is for (5u): the water's blue climbs from about step 4,000 of a render, no hand laying any;
 // which pass makes it? Every write is summed against the other texture of its pair, the field as it
 // stood before the pass; the sums before and after the whole step check that every write was seen.
+// Each row also carries its write's own sum (raw, after the seven deltas), since a scratch write's
+// delta against its pair means nothing. Oil Bodies' disperse (bodyWater, dyeDisperse into od, then
+// bodyJoin) can make dye in exactly three ways: the join fills a cell whose oil's share is more than
+// its dye (max(oil - dye, 0)), bodyWater drops a negative dye (max(dye, 0)), and the join drops the
+// spread water's negatives (max(spread, 0)). A `gap bodyWater` row sums the first two from the pass's
+// inputs (the fill in r, g, b; the dye's negatives in the next three), and the `od dyeDisperse`
+// row's raw negatives are the third (5u: which of them browns the water?).
 const [LE, LF] = (opt('ledger', '0') + ':0').split(':').map(Number);
 await page.evaluate(({ every, from }) => {
   window.__cgLedgerOpt = every > 0 ? { every, from } : null;
@@ -118,7 +125,8 @@ await page.evaluate(({ every, from }) => {
   window.__cgLedgerTake = () => {
     const r = (v) => +v.toFixed(3);
     const rows = Object.entries(L.acc).map(([k, a]) => [k, a.n, ...a.d.map((v) => r(v / Math.max(1, L.steps)))]);
-    const out = { steps: L.steps, over: L.over, err: L.err, nonfinite: L.nonfinite, perStep: rows,
+    const raws = Object.fromEntries(Object.entries(L.acc).filter(([, a]) => a.raw).map(([k, a]) => [k, a.raw.map((v) => r(v / Math.max(1, L.steps)))]));
+    const out = { steps: L.steps, over: L.over, err: L.err, nonfinite: L.nonfinite, perStep: rows, raw: raws,
       check: Object.fromEntries(Object.entries(L.check).map(([k, v]) => [k, v.map((x) => r(x / Math.max(1, L.steps)))])) };
     L.steps = 0; L.over = 0; L.acc = {}; L.check = {}; L.nonfinite = 0;
     return out;
@@ -146,12 +154,39 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
   }
   if (li == 0u) { for (var j = 0u; j < 8u; j++) { outv[wg.x * 8u + j] = acc[0][j]; } }
 }`;
+  const GAP = `@group(0) @binding(0) var dye: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> outv: array<f32>;
+@group(0) @binding(2) var oil: texture_2d<f32>;
+var<workgroup> acc: array<array<f32, 8>, 256>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec3u) {
+  let dm = textureDimensions(dye); let n = dm.x * dm.y;
+  var s: array<f32, 8>;
+  for (var i = wg.x * 256u + li; i < n; i += 16384u) {
+    let at = vec2u(i % dm.x, i / dm.x);
+    let d = textureLoad(dye, at, 0); let o = textureLoad(oil, at, 0);
+    for (var c = 0u; c < 3u; c++) {
+      if (!(abs(d[c]) <= 3.0e38) || !(abs(o[c]) <= 3.0e38)) { s[7] += 1.0; continue; }
+      s[c] += max(max(o[c], 0.0) - max(d[c], 0.0), 0.0);
+      s[3u + c] += min(d[c], 0.0);
+    }
+  }
+  acc[li] = s;
+  workgroupBarrier();
+  for (var k = 128u; k > 0u; k >>= 1u) {
+    if (li < k) { for (var j = 0u; j < 8u; j++) { acc[li][j] += acc[li + k][j]; } }
+    workgroupBarrier();
+  }
+  if (li == 0u) { for (var j = 0u; j < 8u; j++) { outv[wg.x * 8u + j] = acc[0][j]; } }
+}`;
   const ledger = (gp) => {
     const LO = window.__cgLedgerOpt, dev = gp.device;
     if (!LO || !dev) return;
     const SLOT = 2048, MAX = 512;
     const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }] });
     const pipe = dev.createComputePipeline({ layout: dev.createPipelineLayout({ bindGroupLayouts: [bgl] }), compute: { module: dev.createShaderModule({ code: SUM }), entryPoint: 'main' } });
+    const bgl2 = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } }] });
+    const gapPipe = dev.createComputePipeline({ layout: dev.createPipelineLayout({ bindGroupLayouts: [bgl2] }), compute: { module: dev.createShaderModule({ code: GAP }), entryPoint: 'main' } });
     const out = dev.createBuffer({ size: SLOT * MAX, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const map = dev.createBuffer({ size: SLOT * MAX, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const views = new Map(), groups = new Map();
@@ -162,6 +197,13 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
     };
     let armed = null, busy = false, steps = 0, depth = 0;
     const sum = (A, pass, t) => { if (A.used >= MAX) { A.over = true; return -1; } const s = A.used++; pass.setPipeline(pipe); pass.setBindGroup(0, group(t, s)); pass.dispatchWorkgroups(64); return s; };
+    const view = (t) => views.get(t) ?? views.set(t, t.createView()).get(t);
+    const gap = (A, pass, d, o) => {
+      if (A.used >= MAX) { A.over = true; return -1; } const s = A.used++;
+      pass.setPipeline(gapPipe);
+      pass.setBindGroup(0, dev.createBindGroup({ layout: bgl2, entries: [{ binding: 0, resource: view(d) }, { binding: 1, resource: { buffer: out, offset: s * SLOT, size: SLOT } }, { binding: 2, resource: view(o) }] }));
+      pass.dispatchWorkgroups(64); return s;
+    };
     const fieldOf = (t) => {
       const D = gp.dye, O = gp.oilDye;
       if (t === D.a) return ['dye', D.b]; if (t === D.b) return ['dye', D.a];
@@ -171,6 +213,8 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
     const after = (pass, name, dsts) => {
       if (!armed || depth) return;
       for (const t of dsts) { const f = t && fieldOf(t); if (f) armed.rows.push([f[0], name, sum(armed, pass, t), sum(armed, pass, f[1])]); }
+      // bodyWater writes dye.write; its inputs, dye.read and od.read, still stand as the pass read them.
+      if (name === 'bodyWater' && gp.oilDye) armed.rows.push(['gap', name, gap(armed, pass, gp.dye.read, gp.oilDye.read), -2]);
     };
     for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]]]) {
       const fn = gp[m]; if (typeof fn !== 'function') continue;
@@ -181,11 +225,14 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       const at = (s) => { const v = new Float64Array(8); if (s < 0) return v; for (let w = 0; w < 64; w++) for (let j = 0; j < 8; j++) v[j] += F[s * 512 + w * 8 + j]; return v; };
       const seen = {}, net = { dye: new Float64Array(7), od: new Float64Array(7) };
       for (const [fld, name, a, b] of A.rows) {
-        if (a < 0 || b < 0) continue;
+        if (a < 0 || (b < 0 && b !== -2)) continue;
         const k = `${fld} ${name}`; seen[k] = (seen[k] ?? 0) + 1;
-        const key = `${k}#${seen[k]}`, va = at(a), vb = at(b);
-        const e = L.acc[key] ?? (L.acc[key] = { n: 0, d: new Array(7).fill(0) }); e.n++;
-        for (let j = 0; j < 7; j++) { const dlt = va[j] - vb[j]; e.d[j] += dlt; net[fld][j] += dlt; }
+        const key = `${k}#${seen[k]}`, va = at(a);
+        const e = L.acc[key] ?? (L.acc[key] = { n: 0, d: new Array(7).fill(0), raw: b === -2 ? null : new Array(7).fill(0) }); e.n++;
+        // A gap row is its own sums, not a change of the field: it stays out of the check.
+        if (b === -2) { for (let j = 0; j < 7; j++) e.d[j] += va[j]; L.nonfinite = Math.max(L.nonfinite, va[7]); continue; }
+        const vb = at(b);
+        for (let j = 0; j < 7; j++) { const dlt = va[j] - vb[j]; e.d[j] += dlt; e.raw[j] += va[j]; net[fld][j] += dlt; }
         L.nonfinite = Math.max(L.nonfinite, va[7]);
       }
       // check: the step's change (after - before) less what the passes seen account for; 0 = none missed.
