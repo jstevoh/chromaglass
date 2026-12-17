@@ -38,6 +38,23 @@ import QuartzCore
 /// page's own compositor already spends; `--in-flight 1` is the first version, the
 /// control the measurement compares against. Two in flight, one pending at the wall and
 /// one or two on its GPU need five surfaces, so five are made: a 1024² surface is 4 MB.
+///
+/// The page's own plate on the helper (PLAN 13-native-6b-7). With `--from-page` the show
+/// opens as it always does, and this window draws the page's plate instead of Classic:
+///
+///     ChromaGlassNative --dawn-plate <results.json> --from-page [--size 1024] [--seconds 20]
+///
+/// The page finds a door to the helper (Resources/engine.js, injected by ShowWindow only in
+/// this mode) and plays its worker plate through it (src/components/plateMac.ts): every line
+/// its plate would post to a worker comes here as `fromPage`, and every line the helper's
+/// engine says goes back to the page through `toPage`. This app reads three of the page's
+/// lines and nothing more. The `open` gets this window's surfaces as its target and their
+/// side as its size, since the page cannot know them; a second `open` is refused, since the
+/// helper plays one engine from its first open (PLAN 13-native-6b-13); a `close` is held, since
+/// the helper's close ends its process and the window would go dark under a page that is
+/// only rebuilding its plate. Lines before the helper is ready wait in order. Frames are
+/// asked for on the display's refresh exactly as for Classic, so the numbers written every
+/// `--seconds` are the page's plate's, beside what crossed each way, by type.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -50,6 +67,8 @@ final class DawnPlate: NSObject {
         var inFlight = 2
         /// A PNG of the last frame the wall presented, read from its IOSurface (`--png`).
         var png: URL?
+        /// The page's plate in place of Classic (`--from-page`, above): the show opens beside this.
+        var page = false
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -68,6 +87,7 @@ final class DawnPlate: NSObject {
         if let v = number("--steps") { o.steps = Int(v) }
         if let v = number("--in-flight") { o.inFlight = max(1, min(3, Int(v))) }
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
+        o.page = args.contains("--from-page")
         return o
         #else
         return nil
@@ -101,6 +121,20 @@ final class DawnPlate: NSObject {
     private var shown: Int?
     private var busyWaits = 0
     private let finished: (Int32) -> Void
+    /// Who hears the helper's typed lines in page mode: the show's page (AppDelegate wires it
+    /// to ShowWindow), each line as the helper wrote it.
+    var toPage: ((String) -> Void)?
+    /// Page mode's own state: whether the page's `open` went to the helper, the lines that came
+    /// before the helper said `ready`, and what crossed each way by type, for the results.
+    private var opened = false
+    private var engineReady = false
+    private var waiting: [String] = []
+    private var fromPageCounts: [String: Int] = [:]
+    private var toPageCounts: [String: Int] = [:]
+    private var refused = 0
+    private var closesHeld = 0
+    private var dropped = 0
+    private var helperEnded = false
 
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
@@ -109,7 +143,7 @@ final class DawnPlate: NSObject {
         let scale = screen?.backingScaleFactor ?? 2
         let points = CGFloat(options.size) / scale
         window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Plate drawn by Dawn (13-native-6a)"
+        window.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
         let view = DawnPlateView(layer: layer, pixels: CGFloat(options.size))
         window.contentView = view
         guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: .bilinear) else { return nil }
@@ -144,7 +178,8 @@ final class DawnPlate: NSObject {
     func start() throws {
         // Above other windows for the measured seconds, as the web view's row is
         // (CHROMAGLASS_CHECK_ON_TOP): an occluded window is not what a performer sees.
-        window.level = .floating
+        // Not in page mode, where the show's window is played beside it.
+        if !options.page { window.level = .floating }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         fromChild.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -155,12 +190,59 @@ final class DawnPlate: NSObject {
             DispatchQueue.main.async { self?.childEnded(p.terminationStatus) }
         }
         try child.run()
+        // In page mode the page's own `open` opens the helper's engine (fromPage).
+        if options.page { return }
         send(["open": ["N": options.grid, "seed": 5, "size": options.size, "steps": options.steps, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+    }
+
+    /// One line the page's plate posted (ShowWindow's `engine` message). Read only for its
+    /// type; every line but the three below goes to the helper as the page wrote it.
+    func fromPage(_ line: String) {
+        guard let data = line.data(using: .utf8),
+              var m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let type = m["type"] as? String else { dropped += 1; return }
+        fromPageCounts[type, default: 0] += 1
+        switch type {
+        case "open":
+            if opened {
+                refused += 1
+                say(["type": "fault", "kind": "crash", "message": "a second open: the Dawn helper plays one engine from the page's first open (PLAN 13-native-6b-13); reload the app to start it again"])
+                return
+            }
+            opened = true
+            // The page sized its open to its canvas and asked for no surfaces: it knows
+            // neither this window's surfaces nor their side. The plate is square.
+            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }]
+            m["width"] = options.size
+            m["height"] = options.size
+            m["dpr"] = 1
+            send(m)
+        case "close":
+            closesHeld += 1
+        default:
+            if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
+        }
+    }
+
+    /// A line to the page as if the helper said it (a refusal of this app's own).
+    private func say(_ m: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: m), let line = String(data: data, encoding: .utf8) else { return }
+        tell(line, type: m["type"] as? String ?? "")
+    }
+
+    private func tell(_ line: String, type: String) {
+        toPageCounts[type, default: 0] += 1
+        toPage?(line)
     }
 
     private func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
         toChild.fileHandleForWriting.write(data + Data([0x0a]))
+    }
+
+    /// A line from the page, unread: JSON.stringify never writes a raw newline, so it is one line.
+    private func sendLine(_ line: String) {
+        toChild.fileHandleForWriting.write(Data(line.utf8) + Data([0x0a]))
     }
 
     private func heard(_ data: Data) {
@@ -170,20 +252,38 @@ final class DawnPlate: NSObject {
             let line = pending[pending.startIndex..<nl]
             pending.removeSubrange(pending.startIndex...nl)
             guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-            took(m)
+            took(m, line: line)
         }
     }
 
-    private func took(_ m: [String: Any]) {
-        if let r = m["ready"] as? [String: Any] {
+    /// The helper is up: frames from here, and the results after the seconds asked.
+    private func begin() {
+        // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
+        _ = wall.stateAndReset(true)
+        started = CACurrentMediaTime()
+        let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
+    }
+
+    private func took(_ m: [String: Any], line: Data) {
+        if let type = m["type"] as? String {
+            // The engine's own voice (page mode): the page hears every typed line as the
+            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go.
+            if type == "ready", !engineReady {
+                engineReady = true
+                ready = m
+                for w in waiting { sendLine(w) }
+                waiting = []
+                begin()
+            } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
+                errors.append("fault: \(e)")
+            }
+            if let text = String(data: line, encoding: .utf8) { tell(text, type: type) }
+        } else if let r = m["ready"] as? [String: Any] {
             ready = r
-            // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
-            _ = wall.stateAndReset(true)
-            started = CACurrentMediaTime()
-            let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
-            link.add(to: .main, forMode: .common)
-            self.link = link
-            DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
+            begin()
         } else if let i = m["drawn"] as? Int, let at = asked[i] {
             turns.append((CACurrentMediaTime() - at) * 1000)
             if let e = m["encodeMs"] as? Double { encodes.append(e) }
@@ -220,7 +320,8 @@ final class DawnPlate: NSObject {
     }
 
     private func report() {
-        link?.invalidate()
+        // Page mode keeps drawing after each report; the measuring run stops here.
+        if !options.page || helperEnded { link?.invalidate() }
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
         // The first frames build pipelines; the medians are of the rest.
         let skip = { (a: [Double]) in Array(a.dropFirst(min(10, a.count / 4))) }
@@ -237,11 +338,20 @@ final class DawnPlate: NSObject {
             "encodeMs": median(skip(encodes)), "gpuFrameMs": median(skip(gpuGaps)), "askedToDrawnMs": median(skip(turns)),
             "busyWaits": busyWaits, "ready": ready, "errors": errors,
             "wall": wallState.filter { JSONSerialization.isValidJSONObject([$0.value]) },
+            "page": options.page,
+            "fromPage": fromPageCounts, "toPage": toPageCounts,
+            "refused": refused, "closesHeld": closesHeld, "dropped": dropped, "waiting": waiting.count,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
         if let url = options.png, let i = shown { writePNG(surfaces[i], to: url) }
+        // Page mode plays on with the show: the results are written again every `seconds`,
+        // counted from the first ready, and the helper ends when the app does (its input closes).
+        if options.page {
+            if link != nil, !helperEnded { DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() } }
+            return
+        }
         send(["quit": true])
         wall.close()
         finished(errors.isEmpty && drawn > 0 ? 0 : 1)
@@ -264,6 +374,13 @@ final class DawnPlate: NSObject {
     }
 
     private func childEnded(_ status: Int32) {
+        if options.page {
+            // The show plays on without its plate; the results say when and why.
+            helperEnded = true
+            errors.append("the helper ended (\(status)) after \(drawn) frames")
+            report()
+            return
+        }
         if link != nil, drawn == 0 {
             errors.append("the helper ended (\(status)) before it drew a frame")
             report()
