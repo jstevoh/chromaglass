@@ -66,7 +66,15 @@ say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SE
 
 // Tally every colour a hand lays after the seed: which liquid it was laid as (addDensity = the water's
 // unless the bottle's oil takes it, addOilDensity = the oil's own) and every volume pour's species.
-await page.evaluate(() => {
+// --ledger=<every>[:<from>]: every <every>th solver step from step <from> (of each solver; a render's
+// starts again at 0), the dye's sum before and after each pass that writes it (the dye, and the oil's
+// share, od). Each sum is one more dispatch in the step's own compute pass, so its order is the step's.
+// What it is for (5u): the water's blue climbs from about step 4,000 of a render, no hand laying any;
+// which pass makes it? Every write is summed against the other texture of its pair, the field as it
+// stood before the pass; the sums before and after the whole step check that every write was seen.
+const [LE, LF] = (opt('ledger', '0') + ':0').split(':').map(Number);
+await page.evaluate(({ every, from }) => {
+  window.__cgLedgerOpt = every > 0 ? { every, from } : null;
   const d = window.chromaglassDebug?.(); const f = d?.fluids?.find?.((x) => x?.gpu);
   if (!f) return;
   const T = window.__cgTally = { water: {}, oil: {}, pours: {} };
@@ -104,8 +112,121 @@ await page.evaluate(() => {
     wrapAll(gp, tag);
     if (gp.pour) { const p = gp.pour.bind(gp); gp.pour = (...a) => { C[`${tag}.pour`] = (C[`${tag}.pour`] ?? 0) + 1; const sp = a[4]; const k = sp == null ? 'none' : (typeof sp === 'object' ? JSON.stringify(sp).slice(0, 60) : String(sp)); T.pours[k] = +((T.pours[k] ?? 0) + (+a[3] || 0)).toFixed(4); return p(...a); }; }
   };
+  // The ledger (--ledger). Sums are partial per workgroup (64 of them, 8 numbers each: the positive
+  // and the negative parts of r, g, b, all of a, and how many cells are not finite), added on the CPU.
+  const L = window.__cgLedger = { steps: 0, over: 0, err: null, acc: {}, check: {}, nonfinite: 0 };
+  window.__cgLedgerTake = () => {
+    const r = (v) => +v.toFixed(3);
+    const rows = Object.entries(L.acc).map(([k, a]) => [k, a.n, ...a.d.map((v) => r(v / Math.max(1, L.steps)))]);
+    const out = { steps: L.steps, over: L.over, err: L.err, nonfinite: L.nonfinite, perStep: rows,
+      check: Object.fromEntries(Object.entries(L.check).map(([k, v]) => [k, v.map((x) => r(x / Math.max(1, L.steps)))])) };
+    L.steps = 0; L.over = 0; L.acc = {}; L.check = {}; L.nonfinite = 0;
+    return out;
+  };
+  const SUM = `@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> outv: array<f32>;
+var<workgroup> acc: array<array<f32, 8>, 256>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec3u) {
+  let dm = textureDimensions(src); let n = dm.x * dm.y;
+  var s: array<f32, 8>;
+  for (var i = wg.x * 256u + li; i < n; i += 16384u) {
+    let v = textureLoad(src, vec2u(i % dm.x, i / dm.x), 0);
+    for (var c = 0u; c < 4u; c++) {
+      let x = v[c];
+      if (!(abs(x) <= 3.0e38)) { s[7] += 1.0; continue; }
+      if (c == 3u) { s[6] += x; } else if (x > 0.0) { s[c] += x; } else { s[3u + c] += x; }
+    }
+  }
+  acc[li] = s;
+  workgroupBarrier();
+  for (var k = 128u; k > 0u; k >>= 1u) {
+    if (li < k) { for (var j = 0u; j < 8u; j++) { acc[li][j] += acc[li + k][j]; } }
+    workgroupBarrier();
+  }
+  if (li == 0u) { for (var j = 0u; j < 8u; j++) { outv[wg.x * 8u + j] = acc[0][j]; } }
+}`;
+  const ledger = (gp) => {
+    const LO = window.__cgLedgerOpt, dev = gp.device;
+    if (!LO || !dev) return;
+    const SLOT = 2048, MAX = 512;
+    const bgl = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }] });
+    const pipe = dev.createComputePipeline({ layout: dev.createPipelineLayout({ bindGroupLayouts: [bgl] }), compute: { module: dev.createShaderModule({ code: SUM }), entryPoint: 'main' } });
+    const out = dev.createBuffer({ size: SLOT * MAX, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const map = dev.createBuffer({ size: SLOT * MAX, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const views = new Map(), groups = new Map();
+    const group = (t, s) => {
+      const k = groups.get(t) ?? groups.set(t, []).get(t);
+      if (!k[s]) { if (!views.has(t)) views.set(t, t.createView()); k[s] = dev.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: views.get(t) }, { binding: 1, resource: { buffer: out, offset: s * SLOT, size: SLOT } }] }); }
+      return k[s];
+    };
+    let armed = null, busy = false, steps = 0, depth = 0;
+    const sum = (A, pass, t) => { if (A.used >= MAX) { A.over = true; return -1; } const s = A.used++; pass.setPipeline(pipe); pass.setBindGroup(0, group(t, s)); pass.dispatchWorkgroups(64); return s; };
+    const fieldOf = (t) => {
+      const D = gp.dye, O = gp.oilDye;
+      if (t === D.a) return ['dye', D.b]; if (t === D.b) return ['dye', D.a];
+      if (O && t === O.a) return ['od', O.b]; if (O && t === O.b) return ['od', O.a];
+      return null;
+    };
+    const after = (pass, name, dsts) => {
+      if (!armed || depth) return;
+      for (const t of dsts) { const f = t && fieldOf(t); if (f) armed.rows.push([f[0], name, sum(armed, pass, t), sum(armed, pass, f[1])]); }
+    };
+    for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]]]) {
+      const fn = gp[m]; if (typeof fn !== 'function') continue;
+      gp[m] = function (...a) { depth++; try { return fn.apply(this, a); } finally { depth--; after(a[0], a[1], dstsOf(a)); } };
+    }
+    const both = (A, pass) => [sum(A, pass, gp.dye.read), gp.oilDye ? sum(A, pass, gp.oilDye.read) : -1];
+    const tally = (A, F) => {
+      const at = (s) => { const v = new Float64Array(8); if (s < 0) return v; for (let w = 0; w < 64; w++) for (let j = 0; j < 8; j++) v[j] += F[s * 512 + w * 8 + j]; return v; };
+      const seen = {}, net = { dye: new Float64Array(7), od: new Float64Array(7) };
+      for (const [fld, name, a, b] of A.rows) {
+        if (a < 0 || b < 0) continue;
+        const k = `${fld} ${name}`; seen[k] = (seen[k] ?? 0) + 1;
+        const key = `${k}#${seen[k]}`, va = at(a), vb = at(b);
+        const e = L.acc[key] ?? (L.acc[key] = { n: 0, d: new Array(7).fill(0) }); e.n++;
+        for (let j = 0; j < 7; j++) { const dlt = va[j] - vb[j]; e.d[j] += dlt; net[fld][j] += dlt; }
+        L.nonfinite = Math.max(L.nonfinite, va[7]);
+      }
+      // check: the step's change (after - before) less what the passes seen account for; 0 = none missed.
+      for (const [i, fld] of [[0, 'dye'], [1, 'od']]) {
+        if (A.s0[i] < 0 || A.s1[i] < 0) continue;
+        const v0 = at(A.s0[i]), v1 = at(A.s1[i]), c = L.check[fld] ?? (L.check[fld] = new Array(7).fill(0));
+        for (let j = 0; j < 7; j++) c[j] += v1[j] - v0[j] - net[fld][j];
+      }
+      L.steps++; if (A.over) L.over++;
+    };
+    const step = gp.step;
+    gp.step = function (...a) {
+      steps++;
+      if (!busy && steps >= LO.from && (steps - LO.from) % LO.every === 0) {
+        const A = { used: 0, rows: [], over: false };
+        const enc = dev.createCommandEncoder(), p = enc.beginComputePass();
+        A.s0 = both(A, p); p.end(); dev.queue.submit([enc.finish()]);
+        armed = A;
+      }
+      try { return step.apply(this, a); } finally {
+        const A = armed; armed = null;
+        if (A) {
+          const enc = dev.createCommandEncoder(), p = enc.beginComputePass();
+          A.s1 = both(A, p); p.end();
+          const bytes = A.used * SLOT;
+          enc.copyBufferToBuffer(out, 0, map, 0, bytes); dev.queue.submit([enc.finish()]); busy = true;
+          map.mapAsync(GPUMapMode.READ, 0, bytes).then(() => { const F = new Float32Array(map.getMappedRange(0, bytes).slice(0)); map.unmap(); busy = false; tally(A, F); })
+            .catch((e) => { busy = false; L.err = String(e).slice(0, 160); });
+        }
+      }
+    };
+  };
+  const hook0 = window.__cgHookGpu;
+  window.__cgHookGpu = () => {
+    const gp = window.chromaglassDebug?.()?.fluids?.find?.((x) => x?.gpu)?.gpu;
+    const fresh = gp && !gp.__cgHooked;
+    hook0();
+    if (fresh) { try { ledger(gp); } catch (e) { L.err = String(e).slice(0, 160); } }
+  };
   window.__cgHookGpu();
-});
+}, { every: LE, from: LF });
 const KEYS = ['oilTension', 'oilBodies', 'filmHold', 'platePressure', 'plateCurve', 'turbulenceScale', 'globalSpeed', 'advection', 'surge', 'gooeyEffect', 'fingering', 'evaporationRate', 'buoyancy', 'centerGravity', 'rotationSpeed', 'dyeBudget', 'bubbles', 'airVelocity', 'depthDrag', 'damping', 'diffusionRate'];
 const read = async () => page.evaluate(async (KEYS) => {
   window.__cgHookGpu?.();
@@ -113,7 +234,8 @@ const read = async () => page.evaluate(async (KEYS) => {
   const s0 = window.chromaglassCastState?.().settings ?? {};
   const dials0 = Object.fromEntries(KEYS.map((k) => [k, typeof s0[k] === 'number' ? +s0[k].toFixed(4) : s0[k]]));
   const sv = d?.solver?.();
-  if (!g) return { noGpu: true, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs, dials: dials0 };
+  const ledger = window.__cgLedgerTake?.() ?? null;
+  if (!g) return { noGpu: true, ledger, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs, dials: dials0 };
   const m = await g.readChemistry('mix'); const n = m.n, c = m.data;
   let oil = 0, inside = 0, edge = 0;
   const lab = new Int32Array(n * n).fill(-1), sizes = [], st = [];
@@ -155,7 +277,7 @@ const read = async () => page.evaluate(async (KEYS) => {
   const patched = Object.fromEntries(Object.keys(window.__cgPatch ?? {}).map((k) => [k, s[k]]));
   const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
   return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
-    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, patched, dye, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, patched, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
 }, KEYS);
 const t0 = Date.now();
 try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
