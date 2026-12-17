@@ -28,6 +28,6 @@ not have yet (the cover's press, 50d-5e-1b; the film's kind and the pour's frame
 stay in the worker's own lane: adding them is the owner's.
 
 ## Notes
-- 50d-3 (docs/plan/50-agent-workflow.md): its entry still says "`src/engine/messages.ts`, no
+- **50d-3** (docs/plan/50-agent-workflow.md): its entry still says "`src/engine/messages.ts`, no
   callers"; fold to "carried by both hosts (50d-5e worker, 13-native-6b-1 Mac lane); enginewire
   reads both for drift (12-17)".
