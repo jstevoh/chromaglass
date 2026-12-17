@@ -57,6 +57,12 @@ let leanCount = 0;
   goes on the colour, the one output with a target here, as an output with
   no target is dropped before Metal sees it, and the salt with it.
 
+  Each round ends with two copies of the stripped display built at once
+  (PLAN 50e-7, see below), the parallel-compile half of the split's gate.
+  Measured 2026-12-17 on the cloud's software WebGPU (four cores): the pair
+  took 1.50-1.95 of the one (median 1.92), so there the builds queue and
+  halves would save nothing; the Macs' numbers decide (needs/50e-7a).
+
   The strip itself is timed too, cold, from the whole text each round, as
   the opening pays it once a mask (`leanDisplayWgsl` caches after): the
   50e-3 note said 10-27 ms of the main thread on the cloud, and this says
@@ -86,7 +92,14 @@ async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string
     out.push(`lean displays: time ${r} strip, falses ${written.toFixed(1)} ms, strip ${(performance.now() - t).toFixed(1)} ms`);
   }
   const texts: Record<string, string> = { whole, unstripped: leanDisplayWgslCounted(whole, mask).code, stripped: leanDisplayWgsl(whole, mask) };
+  const pipeline = (module: GPUShaderModule) => device.createRenderPipelineAsync({
+    layout: 'auto', primitive: { topology: 'triangle-list' },
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+  });
+  const ratios: number[] = [];
   for (let r = 0; r < 4; r++) {
+    let one = 0;
     for (const [k, code] of Object.entries(texts)) {
       const text = unique(code, r, k);
       let t = performance.now();
@@ -94,14 +107,42 @@ async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string
       await module.getCompilationInfo();
       const parse = performance.now() - t;
       t = performance.now();
-      await device.createRenderPipelineAsync({
-        layout: 'auto', primitive: { topology: 'triangle-list' },
-        vertex: { module, entryPoint: 'vs' },
-        fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
-      });
-      out.push(`lean displays: time ${r} ${k} ${(code.length / 1000).toFixed(1)} KB, module ${parse.toFixed(0)} ms, pipeline ${(performance.now() - t).toFixed(0)} ms`);
+      await pipeline(module);
+      const built = performance.now() - t;
+      if (k === 'stripped') one = built;
+      out.push(`lean displays: time ${r} ${k} ${(code.length / 1000).toFixed(1)} KB, module ${parse.toFixed(0)} ms, pipeline ${built.toFixed(0)} ms`);
     }
+    /*
+      PLAN 50e-7 asks whether the display split in two passes would open a
+      look sooner, because Dawn builds async pipelines off the calling
+      thread and two halves could compile side by side; the split is built
+      only if a pair at once takes under 0.6 of the one. Before anyone
+      writes the halves, this asks the half of that question the split
+      cannot change: does this device compile two pipelines at once at all?
+      Two copies of the same stripped display, salted apart (so neither the
+      browser's cache nor Metal's answers the second from the first), are
+      asked for together and timed to the later of the two, against the one
+      built alone just above in the same round. A ratio near 2 says the
+      builds queue one behind the other, and two halves would then cost
+      about what the one does, whatever the split; near 1 says they run
+      side by side, and halves of half the size would land near half the
+      time if compile cost grows with size no faster than linearly. So
+      the pair's ratio over two is the halves' predicted share: under 0.6
+      the halves are worth writing and timing for real; over it, the split
+      cannot pass by parallel compile alone and would need a superlinear
+      compile (a half costing under half) that only real halves can show.
+    */
+    const pair = [unique(texts.stripped, r, 'pair a'), unique(texts.stripped, r, 'pair b')].map((code) => device.createShaderModule({ code }));
+    await Promise.all(pair.map((m) => m.getCompilationInfo()));
+    const t = performance.now();
+    await Promise.all(pair.map(pipeline));
+    const both = performance.now() - t;
+    ratios.push(both / one);
+    out.push(`lean displays: time ${r} pair of stripped at once ${both.toFixed(0)} ms against one ${one.toFixed(0)} ms, ratio ${(both / one).toFixed(2)}`);
   }
+  const sorted = [...ratios].sort((a, b) => a - b);
+  const median = (sorted[1] + sorted[2]) / 2;
+  out.push(`lean displays: parallel compile, pair over one median ${median.toFixed(2)} (2 = one at a time, 1 = side by side); halves predicted ${(median / 2).toFixed(2)} of the one against 50e-7's 0.6`);
   return out;
 }
 
