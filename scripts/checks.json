@@ -2680,7 +2680,7 @@
     {
       "name": "Under Light Physical the camera's noise is a sensor's, laid in light",
       "shard": "lab16",
-      "run": "npm run sensornoise -- --owed=shot",
+      "run": "npm run sensornoise",
       "minutes": 0.2,
       "timeout": 5,
       "why": [
