@@ -2645,14 +2645,13 @@
     {
       "name": "Under Light Physical every camera's glare is the lens's own on linear light",
       "shard": "lab16",
-      "run": "npm run glarelight -- --owed=classic",
+      "run": "npm run glarelight",
       "minutes": 0.3,
       "timeout": 10,
       "why": [
         "PLAN 52-2c (scripts/glarelight.mjs): the Classic camera's bloom under Physical",
         "keeps an even field, has no threshold and reaches as Standard's power law does;",
-        "Standard's glare (the control) and Light Classic's old bloom held always. The",
-        "Classic lines owed until 52-2c is built. About a minute."
+        "Standard's glare (the control) and Light Classic's old bloom held always. About a minute."
       ]
     },
     {

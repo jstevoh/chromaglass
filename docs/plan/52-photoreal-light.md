@@ -101,7 +101,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
        `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
        pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
-- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+- ~~**52-2c. The glare pyramid.**~~ — **Shipped (this PR).** The camera's bloom is one blur of one size. From the
   half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
   at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
   added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
@@ -116,6 +116,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   control, and Light Classic's old bloom (the looks' default). Main (SwiftShader): Classic under
   Physical keeps 1.3908 of the even field's light, moves 0.00% of the dim slide's, 0.00% past a
   tenth (Standard 17.12%); Standard 1.0000 and 2.21%.
+  *Shipped (this PR):* Classic under Light Physical (`U.lensMode < 0.5 && !physicalOn()` keeps the
+  8-tap knee bloom on Light Classic bit for bit) runs through the ISO 9358 veiling-glare mip
+  pyramid (`src/gpu/camera.ts`, `src/gpu/wgsl/camera.ts`), keeping `rgba16float` (`rg11b10ufloat`
+  measured on Metal: `0.9923` even field keep / `-0.77%`, past the `0.5%` bar due to 10/11-bit
+  mantissa truncation across mip passes). `npm run glarelight` 5/5 on Metal (even 1.4489 → 0.9998;
+  dim moved 0.00% → 2.02%, kept 1.0014; white square past 0.05/0.12 0.00%/0.00% → 40.32%/24.74% vs
+  Standard 36.53%/21.69%); `--owed=classic` removed from `scripts/checks.json`. (`lenstypes`
+  38q-1 Classic control move owed: `scripts/lenstypes.mjs:226` sets `lightModel: 1`.)
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin

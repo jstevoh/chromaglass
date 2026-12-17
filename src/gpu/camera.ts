@@ -215,7 +215,7 @@ export class WebGPUCamera {
   static prepare(device: GPUDevice, format: GPUTextureFormat, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'camera');
     // Into a texture only when there is film behind it too, which no look opens on;
-    // the glare pyramid builds behind the show since no look opens off Classic.
+    // the glare pyramid builds behind the show.
     return [
       ...[false, true].map((toTexture) => cache.renderPrep(cameraName(format, toTexture), cameraRecipe(device, format, toTexture), toTexture || !open.camera)),
       cache.renderPrep(glareName(0, true), glareRecipe(device, 0, true), true),
@@ -298,7 +298,7 @@ export class WebGPUCamera {
   ): void {
     if (!this.scene) return;
     const [w, h] = this.sceneSize;
-    const wantGlare = this.pack.scalar('lensMode') >= 0.5 && this.pack.scalar('bloom') > 0.001;
+    const wantGlare = (this.pack.scalar('lensMode') >= 0.5 || this.pack.scalar('lightModel') !== 0) && this.pack.scalar('bloom') > 0.001;
     const levels = wantGlare ? glareMipCount(w, h) : 0;
     const hDecode = levels > 0 ? this.getGlarePipeline(0, true) : null;
     const hBlur = levels > 0 ? this.getGlarePipeline(0, false) : null;

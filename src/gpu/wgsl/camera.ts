@@ -371,15 +371,16 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
-  // On Classic, light past 0.55 in display values (0.268 of linear light)
-  // adds to the scene so existing looks stay bit-for-bit. On physical lens
-  // types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the lens's own
-  // ISO 9358 veiling-glare spread function on linear light with no threshold:
-  // a separable-Gaussian mip pyramid decoded to linear light via lightIn
-  // before downsampling and weighted by the Student-t scale-mixture of the
-  // power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
+  // Under Light Classic on Classic (lensMode < 0.5 && !physicalOn()), light
+  // past 0.55 in display values (0.268 of linear light) adds to the scene so
+  // existing looks stay bit-for-bit. Under Light Physical (PLAN 52-2c) or on
+  // physical lens types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the
+  // lens's own ISO 9358 veiling-glare spread function on linear light with no
+  // threshold: a separable-Gaussian mip pyramid decoded to linear light via
+  // lightIn before downsampling and weighted by the Student-t scale-mixture of
+  // the power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
-    if (U.lensMode < 0.5) {
+    if (U.lensMode < 0.5 && !physicalOn()) {
       var glow = vec3f(0.0);
       for (var i = 0; i < 8; i++) {
         let ang = f32(i) * 0.7853981634;
