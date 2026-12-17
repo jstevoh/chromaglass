@@ -67,16 +67,23 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-/* The control: the sheets' one call site, back to the colour it filters. */
+/* The control: the sheets' one call site, back to the colour it filters. The call
+   used to sit inside the product (`color * moireSheets(uv, normal0)`); since 50e-6b
+   (#1646) it sits behind the stand-alone test `if (U.moireAmount >= 0.001)` so the
+   lean display can write that test false, and the product's factor is the variable
+   `sheets`. The control therefore turns the one assignment `sheets = moireSheets(...)`
+   into white, which is what the old control's bare `color` multiplied by. It still
+   counts exactly one hit, so a rename or a second call site fails the control loudly
+   instead of letting the "before" pictures be the plate with the sheets on. */
 const BEFORE_MOIRE = {
   name: 'before-moire',
   setup(b) {
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plateMoire\.ts$/ }, (a) => {
       const s = readFileSync(a.path, 'utf8');
-      const re = /color \* moireSheets\(uv, normal0\)/g;
+      const re = /sheets = moireSheets\(uv, normal0\);/g;
       const n = s.match(re)?.length ?? 0;
       if (n !== 1) throw new Error(`moire: the control found ${n} of 1 sheet call in wgsl/plateMoire.ts`);
-      return { contents: s.replace(re, 'color'), loader: 'ts' };
+      return { contents: s.replace(re, 'sheets = vec3f(1.0);'), loader: 'ts' };
     });
   },
 };
