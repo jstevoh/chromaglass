@@ -151,7 +151,29 @@ if (show && !meetsLanding) {
 // iPhone app, whose files are already on the phone (lib/appLink.ts): a worker
 // there would only be a second copy that can go stale.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !isPhoneApp()) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* http on a LAN address: no worker, no harm */ }); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => { /* http on a LAN address: no worker, no harm */ }); });
+}
+
+/**
+ * Confirm the server actually answers before throwing away offline caches.
+ *
+ * On a venue Wi-Fi router with no internet `navigator.onLine` can stay true,
+ * and `public/sw.js` answers `/` from its own cache when the network is down.
+ * The `cg-online-check` query parameter bypasses the service worker so this
+ * only succeeds when a live copy of the site can be fetched.
+ */
+async function canReachIndex(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    const res = await fetch(`/?cg-online-check=${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    return res.ok && ct.includes('text/html');
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -160,11 +182,14 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isPhoneApp()) {
  *
  * Once per session, tracked in sessionStorage: if a clean copy still cannot
  * start, reloading again would only produce the same black screen forever,
- * and the message below is more use than another attempt.
+ * and the message below is more use than another attempt. Never runs while
+ * offline or unreachable (PLAN 14h): wiping caches without a live network
+ * would destroy a working offline show and leave the browser stranded.
  */
 const RESET_ONCE = 'chromaglass-recovered';
 async function startOver(): Promise<boolean> {
   if (sessionStorage.getItem(RESET_ONCE) === '1') return false;
+  if (!(await canReachIndex())) return false;
   sessionStorage.setItem(RESET_ONCE, '1');
   try {
     if ('serviceWorker' in navigator) {

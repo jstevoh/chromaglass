@@ -6,6 +6,9 @@
 import { LyricLine, LyricTheme, LyricTrigger, SongMap } from './musicTypes';
 
 const LRCLIB_BASE = 'https://lrclib.net/api/get';
+// Bound LRCLIB lookups so venue Wi-Fi that drops packets or stalls never
+// leaves a song's lyrics request hanging indefinitely (PLAN 14h).
+const LYRICS_TIMEOUT_MS = 8000;
 
 // ── Keyword → visual theme map ─────────────────────────────────────────
 const THEME_KEYWORDS: Record<LyricTheme, string[]> = {
@@ -29,27 +32,34 @@ export interface LyricsResult {
   triggers: LyricTrigger[];
 }
 
-/** Fetch lyrics from LRCLIB; returns null when nothing is found. */
+/** Fetch lyrics from LRCLIB; returns null quietly when offline, timed out, or missing. */
 export async function fetchLyrics(
   artist: string,
   title: string,
   album?: string,
   durationSec?: number,
 ): Promise<{ syncedLyrics?: string; plainLyrics?: string } | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LYRICS_TIMEOUT_MS);
   try {
     const params = new URLSearchParams({ artist_name: artist, track_name: title });
     if (album) params.set('album_name', album);
     if (durationSec) params.set('duration', String(Math.round(durationSec)));
     const res = await fetch(`${LRCLIB_BASE}?${params.toString()}`, {
       headers: { 'Lrclib-Client': 'ChromaGlass (https://github.com/jstevoh/chromaglass)' },
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || (!data.syncedLyrics && !data.plainLyrics)) return null;
     return { syncedLyrics: data.syncedLyrics || undefined, plainLyrics: data.plainLyrics || undefined };
-  } catch (e) {
-    console.warn('fetchLyrics failed', e);
+  } catch {
+    // Offline, timed out, or LRCLIB unreachable: quiet fallback so a gig
+    // without internet never stalls or spams the console.
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
