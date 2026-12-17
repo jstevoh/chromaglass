@@ -125,6 +125,8 @@ declare global {
     chromaglassBench?: (opts?: BenchOptions) => void;
     /** The wall's plate handle (the page's engine, or the worker's page side with `?engine=worker`), for checks that call its acts directly: `npm run engineworker` pours a picture, a video and the mark through it. No grid (the handle's own acts say theirs). */
     chromaglassWall?: () => import('../engine/handle').LiquidVisualizerHandle | null;
+    /** The Preview copy's engine (`?debug`, only while the copy is up): the clears it has been handed, from the count it opened at, which `npm run draftwall` holds equal to the desk's (PLAN 50d-5b-3). No grid. */
+    chromaglassDraftDebug?: () => { clears: number };
     /** The cast session as the show sees it. No grid. */
     chromaglassCastState?: () => unknown;
     /** What a render could leave running in the live show: fades and glides on the film's clock. No grid. */

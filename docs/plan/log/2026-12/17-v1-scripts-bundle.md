@@ -5,10 +5,13 @@ Ships: 50d-5b-3
 **50d-5b-3.** The engine's inbox already opened from the page's Seed, Clear and Drain counts; nothing
 held it. `npm run enginestate` gains a line that opens an inbox mid-show with counts 3/5/7, reads
 nothing pending, then one clear pends exactly one, and greps that the page, the worker and the host
-each pass the counts on. Breaking the inbox (the clear count forced to 0) or the host (counts zeroed)
-turns it red; both were tried and reverted. `npm run draftwall` now presses Clear twice in Live before
-the build ships, and reads that the wall's engine and a receiver each count from where the desk's count
-stood (0 → 2 on both): 21 of 21.
+and the page's inbox each pass the counts on (comments stripped before the grep). Breaking the inbox
+(the clear count forced to 0) or the host (counts zeroed) turns it red; both were tried and reverted.
+`npm run draftwall` now presses Clear twice in Live before the build ships (the wall's engine and a
+receiver 0 → 2), then reads the Preview copy's engine, which opens mid-show, through a new `?debug`
+hook `chromaglassDraftDebug()`: it opens at the desk's 2, not 0. Zeroing the counts the page opens its
+inbox with (`components/plateInbox.ts`) turns that line red (copy 0, desk 2) and enginestate's too;
+reverted. 22 of 22.
 
 **46d.** `npm run stages` takes `--looks a,b` or `--looks all` (every id in `src/presets.ts`, an unknown
 id refused) and `--json`, loads each look fresh at the same pinned grid and prints one table, costliest

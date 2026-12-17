@@ -291,7 +291,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers.
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
-  `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
+  `?debug` puts on `window` (the Preview copy puts only `chromaglassDraftDebug()`, its clears, 50d-5b-3), and the crash log's provider and report part. `lets` is the
   effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
   (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). It runs on
   whichever thread holds the engine (the page, or the worker under `?engine=worker`): it

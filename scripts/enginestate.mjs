@@ -222,17 +222,19 @@ const esopts = {
   const tookClear = mid.take({ type: 'command', at: 1, source: 'desk', command: { op: 'clear' } });
   const afterClear = [mid.seedCountRef.current, mid.clearTriggerRef.current, mid.drainTriggerRef.current,
     mid.lastClearTrigger.current].join(',');
-  const src = (f) => readFileSync(join(ROOT, f), 'utf8');
+  // Comments stripped first, so a commented-out line does not count as wired (the check's review).
+  const src = (f) => readFileSync(join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const once = (text, re) => (text.match(new RegExp(re.source, 'g')) ?? []).length === 1;
   const wired = {
     page: once(src('src/components/LiquidVisualizer.tsx'), /counts: \{ seeds: inbox\.seedCountRef\.current, clears: inbox\.clearTriggerRef\.current, drains: inbox\.drainTriggerRef\.current \}/),
     wire: once(src('src/components/plateWorker.ts'), /counts: at\.counts/),
     host: once(src('src/engine/workerHost.ts'), /makeInbox\(\{[^}]*counts: open\.counts/),
+    inbox: once(src('src/components/plateInbox.ts'), /counts: \{ seeds: seedCount, clears: clearTrigger, drains: drainTrigger \}/),
   };
   check('an engine opened mid-show counts Seed, Clear and Drain from the page\'s counts, with nothing pending, and one clear pends one (50d-5b-3)',
-    opened === '3,5,7,3,5,7' && tookClear === true && afterClear === '3,6,7,5' && wired.page && wired.wire && wired.host,
+    opened === '3,5,7,3,5,7' && tookClear === true && afterClear === '3,6,7,5' && wired.page && wired.wire && wired.host && wired.inbox,
     `opened at ${opened} (seeds, clears, drains, then the last acted on); after one clear ${afterClear} (seeds, clears, drains, last clear); `
-      + `the page passes them ${wired.page}, the open carries them ${wired.wire}, the worker's host opens with them ${wired.host}`);
+      + `the page passes them ${wired.page}, the open carries them ${wired.wire}, the worker's host opens with them ${wired.host}, the page's inbox opens with them ${wired.inbox}`);
 
   /*
     The handle's acts (PLAN 50d-5d-1): `engine/acts.ts` was the component's
