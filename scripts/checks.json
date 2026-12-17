@@ -28,6 +28,19 @@
       "always": true
     },
     {
+      "name": "The plan's log and needs queue read, and a made plan folds to known answers",
+      "shard": "logic",
+      "run": "npm run planlog",
+      "why": [
+        "PLAN 50s, 50t: a PR says what it shipped in its own new file under docs/plan/log/",
+        "instead of rewriting PLAN.md's table rows and section lines that other PRs edit too,",
+        "and what a lane waits on goes in docs/plan/needs/. Every entry and need must name ids",
+        "the plan has and the fields the fold and the Mac batch read; on a made plan the fold",
+        "places found items after their family, marks shipped items so planarchive moves them,",
+        "notes open ones, and changes nothing the second time. Seconds."
+      ]
+    },
+    {
       "name": "Splodascope and Clock Glass lay their dye at the solver's grid",
       "shard": "logic",
       "run": "npm run solverlay",
