@@ -27,17 +27,20 @@ drives the render's fixed clock (laid at once), a full line (the 257th laid at o
 and counts every hit laid exactly once.
 
 ## Found
-- The "30 Hz sampling" in 54i-2's reason is only a held pad's pour (PAD_TICK_HZ); pad onsets
-  already went out at once.
-- Not stamped yet: the pointer drag on the screen (performGesture direct, kept undelayed on
-  purpose), settings and fader rides, note commands (fireEnvelopes, noteStruck), the phone
-  remote (`useRemote.ts`, no clock offset to the phone yet), OSC (`useControllers.ts`, its own
-  timetags unused). Idea: 54i-2b, the phone's clock offset and OSC timetags into the same line.
-- Nothing yet drives the app's own path (useMidi's `ev.at` → usePadHits → the worker's `at` →
-  `releaseHeld` at the frame head) in a browser: `inputstamp` runs the two halves in node. Idea:
-  54i-2c, a deploy check that sends a stamped note through the MIDI bridge hook at Input Delay
-  80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
-- The default stays 0 until the owner chooses 25 or 40 (docs/plan/needs/54i-2-input-delay.md).
+
+- **54i-2b** (M, Claude, open) *Stamp the rest of the hands.* Not stamped yet: the pointer drag
+  on the screen (performGesture direct, kept undelayed on purpose), settings and fader rides,
+  note commands (fireEnvelopes, noteStruck), the phone remote (`useRemote.ts`, no clock offset
+  to the phone yet), OSC (`useControllers.ts`, its own timetags unused). Bring the phone's clock
+  offset and OSC timetags into the same line.
+- **54i-2c** (S, Claude, open) *Drive the app's own path.* Nothing yet drives useMidi's `ev.at` →
+  usePadHits → the worker's `at` → `releaseHeld` at the frame head in a browser: `inputstamp`
+  runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
+  hook at Input Delay 80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
 
 ## Notes
-- `rowfade`'s named setup list gains `inputDelay` (a Back leaves it, like `beatLead`).
+
+- **54i-2** The "30 Hz sampling" in its reason is only a held pad's pour (PAD_TICK_HZ); pad
+  onsets already went out at once. The default stays 0 until the owner chooses 25 or 40
+  (docs/plan/needs/54i-2-input-delay.md). `rowfade`'s named setup list gains `inputDelay` (a
+  Back leaves it, like `beatLead`).
