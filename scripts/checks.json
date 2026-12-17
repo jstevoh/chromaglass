@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -3464,6 +3464,26 @@
         "at its 9-minute bound on four (the slow tier, where inktitle beside it read 8.3 to 9.1), so",
         "its minutes are the slow tier's, 5.9 x 1.65 = 9.8, and lab32 (3.1 + 9.1 + 9.8) was over",
         "PART_ROOM's 18."
+      ]
+    },
+    {
+      "name": "A ferrofluid drop in a crossed coil field grows gear teeth and turns",
+      "shard": "lab41",
+      "run": "npm run geardrop -- --owed=teeth,spin",
+      "minutes": 10.2,
+      "timeout": 15,
+      "why": [
+        "Gear drop (PLAN 53-22, its spec 53-22a, scripts/geardrop.mjs): Yu & Christov's crossed",
+        "static field (a wire's ring field plus an anti-Helmholtz pair's radial field) on a plain",
+        "ferrofluid drop. Held now: no GPU errors, six arms laid alike and round, a seven-lobed",
+        "flower read back as seven at the angle it was laid (9.99 of 10 degrees), no teeth with no",
+        "field, mass kept. Owed (teeth, spin): the strong field's drop grows 6 to 8 teeth and the",
+        "weak one's 3 to 5; the teeth turn only with the wire's field on, reverse with its current",
+        "and turn about half as fast at a quarter of it. On main every arm stays round (largest",
+        "lobe 0.010 of the radius, laid at 12 lobes, 3 to 8 under 0.005, so the laid bumps can never",
+        "read as teeth) because the solver has no gear field yet. About 6.2 minutes on a",
+        "cloud session's SwiftShader, so its minutes are the slow tier's, 6.2 x 1.65 = 10.2, in its",
+        "own part, lab41, since lab40 (9.8) has no room under PART_ROOM's 18."
       ]
     },
     {

@@ -551,7 +551,8 @@
     "oilkept": "node scripts/oilkept.mjs",
     "onepress": "node scripts/onepress.mjs",
     "filmrate": "node scripts/filmrate.mjs",
-    "mitsubaref": "node scripts/mitsubaref.mjs"
+    "mitsubaref": "node scripts/mitsubaref.mjs",
+    "geardrop": "node scripts/geardrop.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
