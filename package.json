@@ -268,6 +268,7 @@
     "swapslices": "node scripts/swapslices.mjs",
     "smear": "node scripts/smear.mjs",
     "oilpace": "node scripts/oilpace.mjs",
+    "joinpace": "node scripts/joinpace.mjs",
     "mixpace": "node scripts/mixpace.mjs",
     "solverlay": "node scripts/solverlay.mjs",
     "glarelight": "node scripts/glarelight.mjs",

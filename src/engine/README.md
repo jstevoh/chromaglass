@@ -94,8 +94,8 @@ transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under th
 measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
 10.1 ms on the page's thread. The Mac app runs the same engine in its Node helper on Dawn,
 drawing into IOSurfaces it shows on its own CAMetalLayer (13-native-6a). The desks stay in
-the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, a draft
-with no callers yet; an edge between domains, OK'd by the owner as drafted on 2026-12-12). 50d-1's table
+the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, settled:
+an edge between domains, OK'd by the owner as drafted on 2026-12-12, carried by both hosts). 50d-1's table
 that stood here is what it grew from. In short:
 
 | Direction | Messages | Rate (most a second) |
@@ -245,8 +245,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   half of the pointer and offers `window.__chromaglassFrame`, and
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
   videos' new frames each page frame.
-- `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
-  `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
+- `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
+  `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
+  `npm run enginewire` reads both for drift): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
@@ -291,7 +292,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers.
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
-  `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
+  `?debug` puts on `window` (the Preview copy puts only `chromaglassDraftDebug()`, its clears, 50d-5b-3), and the crash log's provider and report part. `lets` is the
   effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
   (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). It runs on
   whichever thread holds the engine (the page, or the worker under `?engine=worker`): it
