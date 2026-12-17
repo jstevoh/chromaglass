@@ -4139,6 +4139,18 @@
       ]
     },
     {
+      "name": "A projector window from another build says so",
+      "shard": "logic",
+      "run": "npm run castbuild",
+      "why": [
+        "PLAN 14k (scripts/castbuild.mjs): the receiver's hello carries",
+        "its build (src/lib/castBuild.ts), the sender names a window whose build",
+        "is not its own (another version, only another solver digest, or no build",
+        "at all, which is an older build), and both of the receiver's hellos and",
+        "both of the sender's handlers carry it. Known answers, no browser, no GPU."
+      ]
+    },
+    {
       "name": "The phone link",
       "shard": "browser2",
       "run": "node --experimental-strip-types scripts/phonelink.mjs",
