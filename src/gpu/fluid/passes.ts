@@ -799,10 +799,21 @@ export class FluidPasses extends FluidFields {
    * it is, sweeps the implicit system `plan.sweeps` times, and moves the dye
    * by the fluxes the sweeps reached. The plan is fluid/slump.ts's.
    */
-  protected stepSlump(pass: GPUComputePassEncoder, plan: SlumpPlan, oilMix: GPUTexture): void {
+  protected stepSlump(pass: GPUComputePassEncoder, plan: SlumpPlan, oilMix: GPUTexture, bodies = false): void {
     // A pipeline that failed to build is skipped by a dispatch, and a swap after a
     // skipped apply would hand the plate the other buffer's stale dye: all three, or no slump.
     if (!this.pipeline('slumpFaces', R32) || !this.pipeline('slumpSmooth', R32) || !this.pipeline('slumpApply', this.dye.write.format)) return;
+    /*
+      With Oil Bodies, only the water's colour slumps (12-tv-loops-5u): the
+      current is dense dyed water on the lower glass, and the oil's colour is
+      in the oil. It slumped the whole dye, so at a body's rim the oil's colour
+      ran out as the water's and the share it left behind stood above the dye,
+      which bodyJoin made up the next step: about 215 blue a step, measured
+      (`npm run dyeprobe` --ledger), the film's brown water.
+    */
+    const od = bodies ? this.oilDye : null;
+    if (od && !this.splitReady('bodyJoin', od)) return;
+    if (od) { this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0])); this.dye.swap(); }
     const { x, faces } = this.ensureSlump();
     const half = Math.ceil(Math.ceil(this.N / 2) / 8), w = Math.ceil(this.N / 8);
     const rates = this.arg('slump rate', [plan.visc, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), plan.courant, plan.puddle, 0, 0]);
@@ -827,6 +838,7 @@ export class FluidPasses extends FluidFields {
       this.runSlump(pass, 'slumpApply', this.dye.write.format, both, bufs, none, w, w);
       this.dye.swap();
     }
+    if (od) { this.run(pass, 'bodyJoin', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
   }
 
   /** A slump dispatch: textures (read, then any written) and then the slump's buffers, its group found by the objects it binds. */

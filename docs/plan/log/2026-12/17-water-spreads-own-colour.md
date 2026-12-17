@@ -1,23 +1,29 @@
-# 12-tv-loops-5u: the water spreads its own colour, so no blue is made between the two shares
+# 12-tv-loops-5u: only the water's colour slumps and spreads, so no blue is made between the two shares
 
 Ships: 12-tv-loops-5u
 
 Clock Glass's water browned in a film render (blue absorbance 13k to 120-143k in eight minutes,
 no hand laying any). `npm run dyeprobe` now hooks every solver the page makes (a render builds
 its own), and `--ledger=<every>[:<from>]` sums the dye before and after each pass that writes
-it. On the Air (render, 300 s at 768, Evolve on, ledger every 25 steps from 2000): every pass but
-two moved under 1.2 blue; `bodyUnspread` added and `decay` took, and the add won by 0 at step
-4,087, 14.8 at 4,777, 17.8 at 5,547, 17.9 at 10,475, 11.5 at 17,315. Steps 2,179 to 17,767:
-total blue +123k (ledger +143k), the water's 18.6k to 152.6k, the oil's 269k to 258k.
+it, with `gap` rows (where the oil's share stands above the dye, the colour `bodyJoin` makes up)
+and `gapd` rows (how much each pass opened that gap). On the Air (render, 300 s at 768, Evolve
+on, ledger every 25 steps from 2000), before: the water's blue 18.6k to 152.6k over steps 2,179
+to 17,767, the oil's flat, every pass but the join and `decay` under 1.2 blue.
 
-The cause: Oil Bodies spread the whole dye and the oil's share apart and wrote
-`max(dye' - od', 0) + od`. `dyeDisperse`'s cross-term limiter makes it non-linear, so the
-difference of the two spread fields is not the water's colour spread, and the clamp kept every
-positive gap. Now the water's share is taken out (`bodyWater`), spread, and the oil's added back
-(`bodyJoin`): the spreading moves the water's dye and makes none. `bodyUnspread` is gone; the
-split and join are built at opening where a look keeps its bodies. The same pass ran on the live plate
-too (Oil Bodies' disperse is not the render's own), so the fix is not the render's alone; the
-brief's suspect, the render's own solver path, was not it.
+The cause: the slump (PLAN 18m, dense dyed water running down the lower glass) moved the whole
+dye, the oil's colour with it. At a body's rim the oil's colour ran out as the water's, the oil's
+share it left behind stood above the dye, and the next step's `bodyJoin` made that up: about
+215 blue a step opened by the slump and `decay` together and 215.4 closed by the join, carry 0,
+Oil Bodies' own passes closing their own openings (gapd run, 120 s). Now, with Oil Bodies up, the
+water's share is taken out (`bodyWater`), slumped, and the oil's added back (`bodyJoin`): the
+current is dense water, and the oil's colour stays in the oil.
+
+On the way, Oil Bodies' dispersion had the same shape: it spread the whole dye and the oil's
+share apart and wrote `max(dye' - od', 0) + od`, and `dyeDisperse`'s cross-term limiter is
+non-linear, so the two spread fields' difference was not the water's colour spread. It now
+spreads the water's share between the same split and join; `bodyUnspread` is gone. That alone
+did not stop the browning (water's blue 12.6k to 159k after it). Both passes run on the live plate
+too, so the fix is not the render's alone.
 
 ## Found
 - **12-tv-loops-5u-b** (S, Claude, open) `decay` (the regulator's fade, the a = 6 cap and the
@@ -26,3 +32,6 @@ brief's suspect, the render's own solver path, was not it.
   balanced pair (about 500 blue a step each way by step 5,500). Scale the oil's share by the
   same factor in the same pass. Overlaps 12-tv-loops-5l (keep the oil's own dye out of the
   fade), which wants the opposite for the fade alone: decide them together.
+- **12-tv-loops-5u-c** (S, Claude, open) `npm run dyeprobe`'s run hooks miss the slump's
+  `slumpApply`, which goes through `runSlump`, so its `gapd` row reads the slump and `decay`
+  as one. Hook `runSlump` too.
