@@ -30,7 +30,13 @@
  *      that 3 is measuring a hold and not a plate that never merged
  *   3. with the hold at least KEPT of the bodies are still bodies
  *   4. the hold makes and loses no oil: the plate's oil within 1 % of what
- *      it was laid with
+ *      it was laid with, read as a volume (Σ c·h over the rest gap, and the
+ *      beads' oil), as oilkept reads it. Until 19ak-63 d it summed the share
+ *      alone, the oil's area: the crowd's bodies, held apart and pressed by
+ *      the glass, spread and thin, so the area fell 9377 → 9042 (−3.6%) on
+ *      main while the volume moved +0.04%. The area is not what a plate
+ *      keeps (PLAN 2w-d-3d, oilkept's comment); the owner chose the volume
+ *      (2026-12-17). The bar is the same 1 %.
  *   5. nor drives the films below empty to do it: 4 sums with its sign, so
  *      oil pushed under zero in the films would balance drops swollen past
  *      full; the oil over zero alone moves no more than the control's does,
@@ -75,10 +81,12 @@ const SECONDS = 10;
 const LAID = 30;
 const KEPT = 0.8;
 const SPECK = 6;
+// The rest gap a volume is read over (oilkept's REST: the squeeze's gap at rest).
+const REST = 0.03;
 
 const { page, close } = await openLab();
 try {
-  const crowd = (hold) => page.evaluate(async ({ N, SECONDS, SPECK, hold }) => {
+  const crowd = (hold) => page.evaluate(async ({ N, SECONDS, SPECK, hold, REST }) => {
     await lab.create(N, N);
     const { settings: s, dyes } = lab.look('splodascope');
     const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
@@ -98,9 +106,18 @@ try {
     lab.addDye(d); lab.flush();
     const count = async () => {
       const m = await lab.chemistry('mix'), n = m.n, f = m.data;
+      const sq = await lab.squeeze(), bd = await lab.mixBead();
+      // No squeeze would quietly turn the volume back into area: refuse, as oilkept does.
+      if (!sq) throw new Error('filmhold: no squeeze to read the gap from');
       const seen = new Uint8Array(n * n);
-      let bodies = 0, oil = 0, pos = 0, least = 0;
-      for (let q = 0; q < n * n; q++) { const c = f[q * 4]; oil += c; pos += Math.max(0, c); least = Math.min(least, c); }
+      let bodies = 0, oil = 0, vol = 0, pos = 0, least = 0;
+      for (let q = 0; q < n * n; q++) {
+        const c = f[q * 4], i = q % n, j = (q - i) / n;
+        // The oil's volume, as oilkept reads it: the share times the gap
+        // over the rest gap at this cell, and the beads' oil.
+        const h = sq.gap[Math.min(sq.n - 1, Math.floor((i + 0.5) * sq.n / n)) + Math.min(sq.n - 1, Math.floor((j + 0.5) * sq.n / n)) * sq.n] / REST;
+        oil += c; vol += c * h + (bd ? bd.oil[q] : 0); pos += Math.max(0, c); least = Math.min(least, c);
+      }
       for (let q = 0; q < n * n; q++) {
         if (seen[q] || f[q * 4] < 0.5) continue;
         const st = [q]; seen[q] = 1;
@@ -118,13 +135,13 @@ try {
         // A speck is not a drop: the smallest laid is about ten cells.
         if (size >= SPECK) bodies++;
       }
-      return { bodies, oil, pos, least };
+      return { bodies, oil, vol, pos, least };
     };
     await lab.step(1, over, true);
     const start = await count();
     await lab.step(SECONDS * 60 - 1, over);
     return { start, end: await count() };
-  }, { N, SECONDS, SPECK, hold });
+  }, { N, SECONDS, SPECK, hold, REST });
 
   const lone = () => page.evaluate(async () => {
     const n = 128, out = [];
@@ -152,8 +169,8 @@ try {
     `${fmt(control)} (at most half left)`);
   check('with the hold the crowd stays a crowd', held.end.bodies >= KEPT * held.start.bodies,
     `${fmt(held)} (at least ${Math.round(KEPT * 100)}% left)`);
-  check('the hold makes and loses no oil', Math.abs(held.end.oil / held.start.oil - 1) < 0.01,
-    `${held.start.oil.toFixed(1)} → ${held.end.oil.toFixed(1)}`);
+  check('the hold makes and loses no oil', Math.abs(held.end.vol / held.start.vol - 1) < 0.01,
+    `volume ${held.start.vol.toFixed(1)} → ${held.end.vol.toFixed(1)} (area ${held.start.oil.toFixed(1)} → ${held.end.oil.toFixed(1)}, which a press may change; control's volume ${control.start.vol.toFixed(1)} → ${control.end.vol.toFixed(1)})`);
   // The sum above has a sign, so oil driven below empty in the films would
   // balance drops swollen past full and pass it: so the oil over zero alone,
   // and the emptiest cell, held to the control's own.
