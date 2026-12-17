@@ -6,7 +6,7 @@ import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
 import { DISPLAY_MAIN, plateWgsl } from '../src/gpu/wgsl/plate';
-import { displayGateTests, displayMayMask, leanDisplayWgslCounted } from '../src/gpu/displayLean';
+import { displayGateTests, displayMayMask, gateBit, leanDisplayWgslCounted, maskHas, maskMinus } from '../src/gpu/displayLean';
 import type { AirGeo } from '../src/gpu/air';
 import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B_REF, MAGNET_E, MAGNET_BS } from '../src/gpu/wgsl/spikes';
 import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
@@ -892,6 +892,8 @@ const api = {
   lastDisplay: lastDisplayName,
   displayGates: displayGateTests,
   displayMayMask,
+  gateBit,
+  maskHas,
   displayGateCounts: () => leanDisplayWgslCounted(plateWgsl(DISPLAY_MAIN), 0).found,
   /**
    * The shelf's bottles as src/types.ts writes them, each liquid's real
@@ -1187,7 +1189,7 @@ const api = {
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
       if (cam.wholeDisplay) setLeanDisplay(device, fmt, null);
-      else if (cam.leanDrop) setLeanDisplay(device, fmt, mask & ~cam.leanDrop, 'forced');
+      else if (cam.leanDrop) setLeanDisplay(device, fmt, maskMinus(mask, cam.leanDrop), 'forced');
       else setLeanDisplay(device, fmt, mask, cam.leanBehind ? 'behind' : 'asked');
     }
     const target = cam.into?.texture ?? device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });

@@ -23,7 +23,7 @@ import { SURFACE_KERNELS } from '../src/gpu/wgsl/surfaceHeight';
 import { CAUSTIC_KERNELS, CAUSTIC_MESH_WGSL } from '../src/gpu/wgsl/caustic';
 import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
-import { displayGateTests, displayMayMask, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
+import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -131,7 +131,7 @@ async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string
   */
   const whole = plateWgsl(DISPLAY_MAIN);
   const masks = new Set<number>([0]);
-  displayGateTests().forEach((_t, i) => masks.add(1 << i));
+  displayGateTests().forEach((_t, i) => masks.add(gateBit(i)));
   for (const p of PRESETS) masks.add(displayMayMask({ ...DEFAULT_SETTINGS, ...p.settings }));
   let least = Infinity, most = 0;
   for (const m of masks) {
