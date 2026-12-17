@@ -38,8 +38,9 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
    minutes), and the browser, lab and Mac checks run beside it as a report.
    Watch the `Build and deploy` job, not the run's overall result.
 3. If that run's checks go red, the site has already changed: the bug is live.
-   Fix it on a fresh branch from `main` (the `steward` skill); a newer merge
-   cancels the older run's checks.
+   Fix it on a fresh branch from `main` (the `steward` skill). Since PLAN.md
+   50h-9d a newer merge no longer cancels an older run's checks once they
+   run: each running suite finishes, and only the newest waiting run follows.
 4. When `Build and deploy` is green, report: what shipped, the commit, and the
    time **in Pacific time** (PDT is UTC−7, PST UTC−8).
 

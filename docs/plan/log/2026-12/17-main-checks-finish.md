@@ -16,10 +16,15 @@ spent 933 job-minutes without one green shard. There were two causes.
     and messages are updated; the selftest passes 10 of 10.
   - `scripts/macwatch.mjs`: the watchdog had watched run 50132118321 for its whole 150 minutes.
     That run's checks were replaced before any shard existed. The watchdog now stops (`done`)
-    when a `Checks` job is cancelled and none of its own shards is still pending. It also stops
-    when no shard of its own has appeared within `NONE_MIN` (150) minutes. Its bound is raised
-    to 240 minutes, enough to wait behind an older suite. The selftest passes 26/0, with four
-    new cases.
+    when a `Checks` job is cancelled, every `Checks` job has finished, and none of its own
+    shards is still pending. It also stops when no shard of its own has appeared within
+    `NONE_MIN` (220) minutes, long enough to wait behind a whole older suite. Its job bound is
+    raised from 150 to 300 minutes to hold that wait and the shards after it. The selftest
+    passes 27/0, with five new cases.
+  - `scripts/macdeploy.mjs`: a harness that already holds `film.lock` (`CG_FILM_LOCK_HELD`
+    names a live pid) no longer waits on a deploy's mark when it relaunches its browser.
+    Otherwise it and a shard waiting on its lock would hold each other until the film wait
+    ran out. Selftest 26/0, four new cases.
 - **50h-9e.** `scripts/macbusy.sh` failed a shard when a film held `film.lock` past its
   two-minute wait. The watchdog then re-ran the whole deploy on GitHub's Macs.
   - A film ends by itself, and maclock starts no new film while a deploy mark is up. So at its

@@ -99,11 +99,29 @@ const says = (m, now) => m.ended != null
   : `its ${m.shard || ''} shard has run ${Math.round((now - m.began) / 60)} min`;
 
 /**
- * Wait while a deploy's shard holds the owner's Mac. A no-op off a Mac and
- * inside a job. `what` names the waiter in its lines.
+ * Does this process already hold the film lock, through an ancestor that took
+ * it (maclock.mjs sets CG_FILM_LOCK_HELD to the holder's pid and its children
+ * inherit it)? Such a harness must never wait on a deploy's mark: since
+ * PLAN.md 50h-9e a shard's first step waits for a held film.lock to clear
+ * before it begins, so a deploy mark that appears while a holder runs belongs
+ * to a shard that is waiting on that very holder. A holder that relaunches its
+ * browser mid-film and then waited on the mark would hold both sides still
+ * until macbusy's film wait ran out (found in review of 50h-9e). maclock's own
+ * rule is the same: a lock holder is never interrupted.
+ */
+export function holdsFilmLock(env = process.env, isAlive = alive) {
+  const pid = Number(env.CG_FILM_LOCK_HELD);
+  return Number.isInteger(pid) && pid > 0 && isAlive(pid);
+}
+
+/**
+ * Wait while a deploy's shard holds the owner's Mac. A no-op off a Mac, inside
+ * a job, and under a held film lock (holdsFilmLock). `what` names the waiter
+ * in its lines.
  */
 export async function untilMacDeployDone(what = 'this harness') {
   if (process.platform !== 'darwin' || process.env.GITHUB_ACTIONS) return;
+  if (holdsFilmLock()) return;
   const t0 = Date.now();
   let said = 0;
   for (;;) {
@@ -155,6 +173,12 @@ function selftest() {
   ok(!holds(rr(60, 42), now, dead), 'a reelreader mark whose worker exited holds nothing, however young');
   ok(!holds(rr(LONGEST_S + 60, null), now, dead), `a reelreader mark with no worker recorded keeps the ${LONGEST_S / 60}-minute cap`);
   ok(!holds({ began: now - LONGEST_S - 60, ended: null, worker: 42 }, now, live), 'and a deploy shard\'s mark keeps it too, its worker alive or not');
+
+  // A harness under a held film lock never waits on a deploy's mark (50h-9e).
+  ok(holdsFilmLock({ CG_FILM_LOCK_HELD: '4242' }, live), 'a harness whose ancestor holds the film lock goes on past a deploy mark');
+  ok(!holdsFilmLock({ CG_FILM_LOCK_HELD: '4242' }, dead), 'but not when that holder is gone (a stale variable)');
+  ok(!holdsFilmLock({}, live) && !holdsFilmLock({ CG_FILM_LOCK_HELD: 'x' }, live) && !holdsFilmLock({ CG_FILM_LOCK_HELD: '0' }, live), 'nor with no holder named, or a torn one');
+  ok(/untilMacDeployDone[^]*?if \(holdsFilmLock\(\)\) return;/.test(readFileSync(new URL(import.meta.url), 'utf8')), 'untilMacDeployDone asks it before it waits');
 
   // macbusy.sh's own marks, read back here: the two halves agree on the file.
   const dir = mkdtempSync(join(tmpdir(), 'macdeploy-'));

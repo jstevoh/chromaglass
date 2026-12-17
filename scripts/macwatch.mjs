@@ -65,7 +65,12 @@ import { ghCurl, redact } from './ghapi.mjs';
 const LABEL = 'owner-mac';
 const STALL_MIN = Number(process.env.STALL_MIN || 15);
 const POLL_S = 30;
-const NONE_MIN = Number(process.env.NONE_MIN || 150);
+// 220: a run's checks may wait in the main-checks group for the whole of an
+// older run's suite (up to about two hours with its Mac shards, and more when
+// a shard waits out a film, 50h-9e) and then need their first jobs before a
+// shard is made. A watch that gave up inside that wait would leave a run whose
+// shards then stalled with nothing to move them (found in review of 50h-9d).
+const NONE_MIN = Number(process.env.NONE_MIN || 220);
 
 /**
  * What the run's jobs say: `stalled` (one of ours queued, none running),
@@ -106,7 +111,11 @@ export function verdict(jobs, shards) {
   // 50h-9d: this run's checks were cancelled (replaced in the main-checks
   // group by a newer run, or by hand) with nothing of ours left to finish.
   const isChecks = (j) => j.name === 'Checks' || j.name.startsWith('Checks / ');
-  if (jobs.some((j) => isChecks(j) && j.conclusion === 'cancelled') && ours.every((j) => j.status === 'completed')) return 'done';
+  // Every checks job finished, too: a sub-job such as "Check changes named"
+  // can time out (cancelled, by its own bound) while the compile that makes
+  // the shards still runs, and that is no reason to stop watching.
+  const checks = jobs.filter(isChecks);
+  if (checks.some((j) => j.conclusion === 'cancelled') && checks.every((j) => j.status === 'completed') && ours.every((j) => j.status === 'completed')) return 'done';
   const waiting = ours.filter((j) => j.status === 'queued' || j.status === 'waiting' || j.status === 'pending');
   if (ours.length >= shards.length && !waiting.length && ours.every((j) => j.status === 'completed')) return 'done';
   if (waiting.length && !ours.some((j) => j.status === 'in_progress')) return 'stalled';
@@ -214,6 +223,7 @@ function selftest() {
     // The controls: waiting in the group is not done, and a cancelled
     // checks job with a shard of ours still queued is a stall, not done.
     ['the checks waiting in their group behind an older run', [job('Watchdog', 'in_progress'), job('Build and deploy', 'completed')], 'wait'],
+    ['a checks sub-job timed out while the compile that makes the shards still runs', [job('Watchdog', 'in_progress'), { ...job('Checks / Check changes named', 'completed'), conclusion: 'cancelled', labels: [] }, { ...job('Checks / Compiles, before the Mac', 'in_progress'), labels: [] }], 'wait'],
     ['a checks job cancelled, a shard of ours still queued', [{ ...job('Checks / Measure (one)', 'completed'), conclusion: 'cancelled' }, mac('lab', 'completed', 'success'), mac('app1', 'queued'), mac('app2', 'queued')], 'stalled'],
     ['a red check later in a shard is not busy', [mac('lab', 'completed', 'success', 'failure', 'success'), mac('app1', 'in_progress', 'success'), mac('app2', 'queued')], 'wait'],
     // 19ah-9a: busy found between the checks, read from the last step.

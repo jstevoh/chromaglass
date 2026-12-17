@@ -172,12 +172,13 @@ jobs:
     needs: mac
     if: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
     runs-on: ubuntu-latest
-    # Five shards of about 17 minutes in series, with room, after up to an
-    # hour waiting for an older run's checks to finish (the `main-checks`
-    # group no longer cancels them, PLAN.md 50h-9d); it stops as soon as every
+    # Up to 220 minutes (macwatch's NONE_MIN) for this run's shards to be made,
+    # waiting for an older run's checks to finish (the `main-checks` group no
+    # longer cancels them, PLAN.md 50h-9d), then shards of about 17 minutes in
+    # series, with room; it stops as soon as every
     # shard has started, or as soon as this run's checks are replaced by a
     # newer run's before any shard was given out.
-    timeout-minutes: 240
+    timeout-minutes: 300
     permissions:
       contents: read
       # To start deploy.yml again (a workflow_dispatch, which GITHUB_TOKEN may
