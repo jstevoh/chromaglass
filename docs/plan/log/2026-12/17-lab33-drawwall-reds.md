@@ -1,6 +1,6 @@
 # 19ak-64 e: lab33 is the smear timeout; drawwall --app lost its contrast to #1619
 
-Ships: none (findings; the drawwall fix waits on the owner in docs/plan/needs/19ak-64e-drawwall-classic-contrast.md)
+Ships: none
 
 The 6:44 AM 12-17 deploy (run 50079397664, edde3b3) had lab33 red and drawwall --app red on the Air.
 
