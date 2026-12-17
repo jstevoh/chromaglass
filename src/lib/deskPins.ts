@@ -170,6 +170,7 @@ const SECTION_OF: Record<string, string> = {
   moireAngle: 'moire',
   moireSpin: 'moire',
   beatLead: 'audio-input',
+  inputDelay: 'audio-input',
   filmDrive: 'film',
   // The video's framing (PLAN 14ag), learnable in midi.ts, drawn in Video.
   filmZoom: 'film', filmX: 'film', filmY: 'film', filmRing: 'film',

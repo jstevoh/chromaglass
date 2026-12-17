@@ -63,7 +63,14 @@ export function usePadHits(deps: {
   }, []);
   const toolOf = useCallback((t: PadTarget): PadTool => t.tool ?? padToolOf(live.current.hand.activeTool), []);
 
-  const send = useCallback(() => {
+  /*
+    `at` is when what is being sent began, on the page's clock (PLAN 54i-2): a
+    hit's own stamp, the driver's time for a MIDI pad, so the plate can lay it
+    Input Delay after the pad was struck. The hold's later pours are sampled
+    here, on the 30 Hz tick, and go unstamped: the plate stamps them as they
+    arrive, which is when they were made.
+  */
+  const send = useCallback((at?: number) => {
     const gs = out.current;
     const d = live.current;
     const v = d.visualizerRef.current ?? d.wallRef.current;
@@ -84,7 +91,7 @@ export function usePadHits(deps: {
           // amount is the squeeze, and 0.5 is the mouse's: a full press of Press, Blow or Stir is the mouse's, not twice it.
           tool: g.tool, x: p.x, y: p.y, dx, dy, layer: d.activeLayer, amount: LAYING_PAD_TOOLS.has(g.tool) ? g.amount : g.amount / 2, id: PAD_ID_BASE + g.id,
           gain: g.gain * size * size, liquid: g.paint.liquid, color: g.paint.color, clear: g.paint.clear,
-        });
+        }, at);
       }
     }
     gs.length = 0;
@@ -99,18 +106,19 @@ export function usePadHits(deps: {
     if (holds.current.holds.size === 0) stop();
   }, [send, stop]);
 
-  const start = useCallback((channel: number, note: number, squeeze: number, t: PadTarget) => {
+  const start = useCallback((channel: number, note: number, squeeze: number, t: PadTarget, at?: number) => {
     const tool = toolOf(t);
     const paint = paintOf(t);
-    padOn(holds.current, channel, note, squeeze, performance.now() / 1000, {
+    // The hold starts when the pad was struck, so its first drip falls on the pad's time too.
+    padOn(holds.current, channel, note, squeeze, (at ?? performance.now()) / 1000, {
       tool, liquid: LAYING_PAD_TOOLS.has(tool) ? paint.liquid.behaviour ?? null : null, paint, at: placeHit(t.lane, places),
     }, out.current);
-    send();
+    send(at);
     if (timer.current === null) timer.current = setInterval(tick, 1000 / PAD_TICK_HZ);
   }, [paintOf, toolOf, send, tick]);
   const pad = useCallback((e: MidiEvent, t: PadTarget) => {
     if (e.kind === 'noteoff') padOff(holds.current, e.channel, e.number);
-    else if (e.kind === 'noteon') start(e.channel, e.number, e.value / 127, t);
+    else if (e.kind === 'noteon') start(e.channel, e.number, e.value / 127, t, e.at);
   }, [start]);
 
   const lift = useCallback((channel: number, note: number) => padOff(holds.current, channel, note), []);

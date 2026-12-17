@@ -249,7 +249,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     setHarmonyLock: (indices, recolourSeconds) => command({ op: 'harmonyLock', indices, recolourSeconds }),
     evolvePalette: () => command({ op: 'evolvePalette' }),
     triggerTheme: (theme, energy) => command({ op: 'theme', theme, energy }),
-    applyGesture: (g) => post({ type: 'gesture', at: now(), source: 'desk', gesture: g }),
+    applyGesture: (g, at) => post({ type: 'gesture', at: at ?? now(), source: 'desk', gesture: g }),
     // The pointer's map, from the last shot (PLAN 50d-5e-4); the point itself before the canvas is up, as on the page.
     wallToPlate: (u, v, layer, turned = true, reach) => pointer?.wallPoint(u, v, layer ?? layerNow, turned, reach) ?? { x: u, y: v },
     setExternalTilt: (x, y) => command({ op: 'tilt', x, y }),

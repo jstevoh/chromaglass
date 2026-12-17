@@ -84,6 +84,8 @@ export type LoopRefs = Pick<DebugRefs, 'framesDrawnRef' | 'glLostRef' | 'isDraft
   rearm: () => void;
   /** The governor's look sync, read before each sample. */
   syncLook: GovernorFeed['syncLook'];
+  /** Lays the hands' gestures held for Input Delay that are due by now (PLAN 54i-2, engine/heldGestures.ts). */
+  releaseHeld: (now: number) => void;
   foldFrame: ReturnType<typeof makeFold>;
   magnetFor: ReturnType<typeof makeMagnetFor>;
   tickFrame: ReturnType<typeof makeTick>;
@@ -104,7 +106,7 @@ export type LoopRefs = Pick<DebugRefs, 'framesDrawnRef' | 'glLostRef' | 'isDraft
 export function makeLoop(refs: LoopRefs) {
   const {
     framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
-    liquidRingRef, canvas, gpu, faults, rearm, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
+    liquidRingRef, canvas, gpu, faults, rearm, syncLook, releaseHeld, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
     roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
   } = refs;
   return () => {
@@ -139,6 +141,9 @@ export function makeLoop(refs: LoopRefs) {
     // src/engine/frame/fold.ts since PLAN 50c-7d, as they were. The magnet the steps hand each
     // look (`magnetFor`) is made once per effect run beside it (frame/magnet.ts).
     const { currentAudioData, patch, patchCtx, patchNow, currentSettings } = foldFrame(rendering);
+    // The hands' gestures held for Input Delay that are due, before the steps, so they are in this
+    // frame's flow (PLAN 54i-2). Nothing held at the default delay of 0: one comparison.
+    releaseHeld(workStart);
 
     if (fluidsRef.current.length > 0 && canvas.width > 0 && canvas.height > 0) {
       // The frame's clocks and its step count: in src/engine/frame/tick.ts since PLAN 50c-7d-4, as

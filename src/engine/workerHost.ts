@@ -312,7 +312,8 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         try { post({ type: 'answer', id: m.id, value: answerAsk(m.ask) }); }
         catch (err) { post({ type: 'answer', id: m.id, error: String(err) }); }
         return;
-      case 'gesture': acts.applyGesture(m.gesture as PlateGesture); return;
+      // `at` is the page's clock, which this worker's `performance.now()` is shifted onto (workerGlobals.ts).
+      case 'gesture': acts.applyGesture(m.gesture as PlateGesture, m.at); return;
       case 'scene': {
         const box = m.which === 'room' ? lends.sceneRef : lends.filmSenseRef;
         if (box) box.current = m.reading ? sceneFromWire(m.reading) : null;

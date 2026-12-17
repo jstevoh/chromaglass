@@ -186,7 +186,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
-  (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `frame/room.ts`
+  (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
+  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `releaseHeld`,
+  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
+  the handle's `applyGesture(g, at?)` goes through it, and the worker's `gesture` message's `at`
+  reaches it unchanged (the worker's clock is the page's); `frame/room.ts`
   `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
   the component word for word; `npm run enginestate` holds that they bundle with no React and
   are made in plain Node, wired to the state they were handed.
