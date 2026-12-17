@@ -223,7 +223,10 @@ try {
     };
     const G = 160, even = grey(G, 200), dim = grey(G, 110, 70);
     // The lab's own lamp, not NEUTRAL's flat ground: under it the dim slide sits under the knee.
-    const glow = async (film, cameraLens, bloom) => b64(await lab.render(G, { filmMix: 1, markMix: 0, lightModel: 1, camera: 1, aperture: 0, refraction: 0, chromaticAberration: 0, stockGrain: 0, stockWeave: 0, stockGate: 0, bloom }, { film, cameraLens, chain: { sensor: false } }));
+    // Classic's control renders under Light Classic (lightModel 0): since 52-2c Classic under Light Physical
+    // takes the ISO 9358 glare pyramid, so only Light Classic still runs its old 8-tap bloom that the
+    // control is about. The physical lenses stay under Light Physical, where their bloom is the subject.
+    const glow = async (film, cameraLens, bloom) => b64(await lab.render(G, { filmMix: 1, markMix: 0, lightModel: cameraLens === 'classic' ? 0 : 1, camera: 1, aperture: 0, refraction: 0, chromaticAberration: 0, stockGrain: 0, stockWeave: 0, stockGate: 0, bloom }, { film, cameraLens, chain: { sensor: false } }));
     for (const id of ['classic', 'standard']) for (const b of [0, 1]) {
       o[`even_${id}${b}`] = await glow(even, id, b);
       o[`dim_${id}${b}`] = await glow(dim, id, b);
