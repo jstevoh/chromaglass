@@ -5574,13 +5574,16 @@
       "run": "npm run enginehelper",
       "timeout": 6,
       "why": [
-        "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), opened by the",
-        "engine's messages (`hello`, `open`) and sent `settings` and `desk` patches between",
-        "frames: four runs of one seeded plate, differing only in those messages. The",
-        "control (a patch to the value already held, a desk patch, a clock ping) must draw",
-        "the bare run's frame; Lamp Warmth (the plate's shader) and Turbulence (the liquid's",
-        "step) must each move the frame past it. On a Mac shard with `dawnplate`, since",
-        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan."
+        "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), running the app's",
+        "own engine and frame loop since 13-native-6b-6, opened by the engine's messages",
+        "(`hello`, `open`) and sent `settings`, `desk` and look patches between frames: a",
+        "dozen runs of one seeded plate, differing only in those messages. The control (a",
+        "patch to the value already held, a desk patch, a clock ping) must draw the bare",
+        "run's frame; Lamp Warmth (the plate's shader, once the whole display is built behind",
+        "the show), Turbulence and Speed (the liquid's step), the show held, a look laid and",
+        "the dish's motor (the frame loop) must each move what they move. On a Mac shard with",
+        "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
+        "software Vulkan, where the lamp's wait for the whole display is about a minute."
       ]
     },
     {
