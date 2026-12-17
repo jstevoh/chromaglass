@@ -29,29 +29,28 @@ eargc 27/27 → 28/28, 5.2 s.
 
 ## Found
 
-- **`Math.hypot` in frame code elsewhere, 80 B a call.** About a hundred calls outside this
+- **46j-2** (S, open): `Math.hypot` in frame code elsewhere, 80 B a call. About a hundred calls outside this
   PR's files: oilLay (14), beads (10), fluidSimulation (8), lens (6), bubbleDye (6),
   vortexFilaments (5), macroCamera (5), engine/coverPinch (5), gpu/fluid/phase (4), tipPad,
   slosh, pressRing, gpu/fluid.ts (3 each). Swap the ones that run per frame or per cell for
   `hypot` from src/lib/hypot.ts, then a lint line that refuses `Math.hypot` under src/ outside
   set-up code.
-- **`fillPlateUniforms` still makes 2.0 KB a frame**, by a sampling profile: 767 B in its own
+- **46j-3** (S, open): `fillPlateUniforms` still makes 2.0 KB a frame, by a sampling profile: 767 B in its own
   body, 280 B in `UniformPack.set`, 146 B in `clamp01`, 120 B in `lensToPlateUniforms`. A
   function that long runs its callees un-inlined (as the bubbles' step did), so the next cut is
   likely splitting it into a few functions V8 can optimize whole.
-- **The bubbles' step still makes 54 to 145 B a bubble** (54 in eargc's field, 145 in a
+- **46j-4** (S, open): the bubbles' step still makes 54 to 145 B a bubble (54 in eargc's field, 145 in a
   busier one), in the step's own body; not placed.
-- **The ear's reading, `AudioFeatures.update`, makes 6.5 KB an update** (bar 8 KB); the
+- **46j-5** (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
   biggest per-frame allocator eargc reads now.
-
-- **eargc measures the plate's uniforms at rest only.** A fuller view (audio on, macro 0.6, zoom
+- **46j-6** (S, open): eargc measures the plate's uniforms at rest only. A fuller view (audio on, macro 0.6, zoom
   4, twelve bubbles, two layers with the close-up window, camera and post chain on) read 2.55 KB
   a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
-  once the cut above lands; today it would sit too near the bar to hold on CI.
+  once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
 
 ## Notes
 
-- 46j's remaining sites in 53-13-2c (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,
+- **53-13-2c**: 46j's remaining sites (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,
   `makeStatusPublisher`, `UniformPack.scalar`/`get`, `rowsToWrite`, `SongShape.update`,
   `BeadPacker.packBeads`, and the `screenrange` change) are still owed eargc lines; this PR
   does the plate's uniforms and the bar grid's bar only.
