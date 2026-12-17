@@ -19,6 +19,7 @@ import { livePresetId } from '../presets';
 import { dawSlotNames, dawSlotSettings, dawSlotSource } from '../lib/dawBridge';
 import { amountOfKnob, knobOfAmount, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
 import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../lib/padLayouts';
+import { trustStamp } from '../lib/inputStamp';
 
 /**
  * The MIDI controller on the desk.
@@ -442,9 +443,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
                 lines). A stamp that is missing, zero, in the future or more than
                 a second old is not trusted and the delivery time stands.
               */
-              const now = performance.now();
-              const stamp = typeof m.timeStamp === 'number' ? m.timeStamp : 0;
-              const at = stamp > 0 && stamp <= now && now - stamp < 1000 ? stamp : now;
+              const at = trustStamp(m.timeStamp, performance.now());
               clockSeenAt.current = at;
               clockRef.current?.(rt, at);
               return;
@@ -462,8 +461,12 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
               timecodeRef.current?.({ full: m.data }, performance.now());
               return;
             }
+            // Every channel message carries the driver's stamp too (PLAN 54i-2):
+            // a pad struck while the page was busy then lands Input Delay after
+            // it was struck, not Input Delay after the page got round to it.
+            // Same trust rule as the clock's above (lib/inputStamp.ts).
             const ev = parseMidi(m.data);
-            if (ev) handleRef.current(ev);
+            if (ev) { ev.at = trustStamp(m.timeStamp, performance.now()); handleRef.current(ev); }
           }
         : null;
     }

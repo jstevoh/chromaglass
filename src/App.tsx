@@ -35,7 +35,7 @@ import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
 import { RunLocallyCard } from './components/RunLocallyCard';
-import { ProjectorFillChip } from './components/ProjectorFillChip';
+import { ProjectorChips } from './components/ProjectorChips';
 import { PhoneStage } from './components/phone/PhoneStage';
 import { useLookLists } from './app/useLookLists';
 import { useLookThumbCapture } from './app/useLookThumbCapture';
@@ -296,13 +296,14 @@ export default function App() {
   const stageRef = useRef<{ width: number; height: number } | null>(null);
   /** `setToast` is declared further down; the cast sender needs it up here. */
   const setToastRef = useRef<(m: string) => void>(() => {});
-  const { isCasting, startCast, stopCast, send: castSend, windowFullscreen, fillWindow, fillDismissed, dismissFill } = useCastSender(
+  const cast = useCastSender(
     () => castReadyRef.current(),
     (size) => { stageRef.current = size; wallRef.current?.setStage(size); },
     // A blocked popup used to be silent, so Send to wall did visibly nothing
     // and there was no telling that from the feature being broken.
     (message) => setToastRef.current(message),
   );
+  const { isCasting, startCast, stopCast, send: castSend } = cast;
   const [presetSeq, setPresetSeq] = useState(0);
 
   const updateLiquidColor = useCallback((id: string, color: string) => {
@@ -2247,9 +2248,7 @@ export default function App() {
           <button onClick={() => projector.setMode('off')} className="p-1 text-white/30 hover:text-white" aria-label="Dismiss and stop offering" title="Don't offer this (Settings → Wall turns it back on)"><X size={11} /></button>
         </div>
       )}
-      {isCasting && windowFullscreen === false && !fillDismissed && overlaysVisible && (
-        <ProjectorFillChip onFill={fillWindow} onDismiss={dismissFill} />
-      )}
+      {overlaysVisible && <ProjectorChips cast={cast} />}
       {/*
         The zoom chip. Without a desk it hangs at the window's top, under the
         projector's hint. With a desk up it sits at the top of the desk's

@@ -45,7 +45,7 @@ import { keepWall } from './projectorBank';
  * it, which is the thing this file exists to stop.
  */
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
-  'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'onNewSong',
+  'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'dimmer',
   // The set's shape, not a look's: a pad laying a new look mid-set must not
   // flatten the scenes the sequence is playing.
@@ -178,7 +178,7 @@ export function lookStep(
 
 /**
  * The room's settings a Back leaves where they are: how this machine is set up
- * (the grid it can hold, the microphone's latency and prediction, whether a new
+ * (the grid it can hold, the microphone's latency and prediction, the hands' input delay, whether a new
  * song changes the look, how the room camera's picture is read, the set's
  * pacing), as against what is on the wall (the dimmer, the film, the logo, the
  * Mixer, the microphone's gain). A Back that put the grid back would rebuild
@@ -187,7 +187,7 @@ export function lookStep(
  * leaves all of the room alone and a Back only these.
  */
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
-  'autoCalibrate', 'beatPrediction', 'beatLead', 'onNewSong',
+  'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'pacing', 'songFollow',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
   'simResolution',

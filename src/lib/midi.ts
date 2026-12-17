@@ -658,6 +658,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'kaleidoSpin',    label: 'Kaleido Spin',     min: -0.5, max: 0.5 },
   { key: 'kaleidoZoom',    label: 'Kaleido Zoom',     min: 0.2, max: 1.6 },
   { key: 'beatLead',        label: 'Beat Lead (ms)',   min: 0, max: 250 },
+  { key: 'inputDelay',      label: 'Input Delay (ms)', min: 0, max: 80 },
   // The film as a force rather than a slide. Worth a fader for the same
   // reason Room Drive is: how hard the reel pushes the plate is something you
   // ride between a verse and a chorus.
@@ -870,6 +871,14 @@ export interface MidiEvent {
   number: number;
   /** 0..127 */
   value: number;
+  /**
+   * When the message reached its driver, on the page's `performance.now()`
+   * clock (PLAN 54i-2): Web MIDI's `timeStamp`, which the Mac app's bridge fills
+   * with CoreMIDI's own time. Already passed through `trustStamp`, so it is
+   * never later than the moment the page saw it. Absent from events no driver
+   * stamped (a test's, a map's learn).
+   */
+  at?: number;
 }
 
 /**

@@ -59,8 +59,15 @@ export interface CastState {
 }
 
 export type CastMessage =
-  /** Receiver → sender, on load: send me everything. */
-  | { type: 'hello' }
+  /**
+   * Receiver → sender, on load: send me everything.
+   *
+   * `build` is the receiver's `castBuildTag()`, so a projector window left
+   * from another build can be named (PLAN 14k). Optional because a window
+   * from before the field existed does not send it, and the sender reads that
+   * as "an older build" too.
+   */
+  | { type: 'hello'; build?: string }
   /**
    * The receiver is going away — its window was closed or navigated.
    *

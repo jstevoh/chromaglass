@@ -8,6 +8,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
 import { isDesktopApp } from '../lib/platform';
+import { castBuildTag } from '../lib/castBuild';
 import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
@@ -422,7 +423,7 @@ function CastReceiver() {
   });
 
   useEffect(() => {
-    const hello = JSON.stringify({ type: 'hello' } satisfies CastMessage);
+    const hello = JSON.stringify({ type: 'hello', build: castBuildTag() } satisfies CastMessage);
     const cleanups: (() => void)[] = [];
 
     // Presented by Chrome: connections arrive through the receiver object.
@@ -446,7 +447,7 @@ function CastReceiver() {
     if (typeof BroadcastChannel !== 'undefined') {
       const bc = new BroadcastChannel(CAST_CHANNEL);
       bc.onmessage = (e: MessageEvent<CastMessage>) => handle(e.data);
-      bc.postMessage({ type: 'hello' } satisfies CastMessage);
+      bc.postMessage({ type: 'hello', build: castBuildTag() } satisfies CastMessage);
       /*
         And say so on the way out.
 

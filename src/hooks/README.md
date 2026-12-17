@@ -19,7 +19,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 ## Files
 
 - `useCameras.ts`: cameras plugged in.
-- `useCastSession.ts`: casting, sender side (`useCastSender`).
+- `useCastSession.ts`: casting, sender side (`useCastSender`). It also returns `receiverBuild` (the projector window's build when it is not this page's, from the receiver's hello; null when it is) and `dismissBuild` (PLAN 14k).
 - `useDeskLayout.ts`: `useDeskTabs`, `TabEdit`, the desk's tabs; its `restore(change)` commits any change to the list as an edit is, for the owner's assistant's Undo (PLAN 44k-17, `app/deskNow.ts`).
 - `useDeviceTilt.ts`: phone tilt as Gravity.
 - `useEscape.ts`: Esc closes.
@@ -40,4 +40,4 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 
 ## Checks
 
-`npm run lint` always. Sound (`useAudioAnalyzer`): `shelf`, `music`, `ears`, `renders`, `kicks`, `clicks`. `useCastSession`, `useProjector`: `desktop`. `useRemoteLink`: `applink`, `remotemix`, `phonelink`, `tv`. `useDeviceTilt`: `phone`, `layout`. `useDeskLayout`: `panel`, `desk`.
+`npm run lint` always. Sound (`useAudioAnalyzer`): `shelf`, `music`, `ears`, `renders`, `kicks`, `clicks`. `useCastSession`, `useProjector`: `desktop`, and `castbuild` for the hello's build. `useRemoteLink`: `applink`, `remotemix`, `phonelink`, `tv`. `useDeviceTilt`: `phone`, `layout`. `useDeskLayout`: `panel`, `desk`.

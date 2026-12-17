@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
+import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
@@ -33,6 +34,14 @@ export function useCastSender(
    * to wall, or the wall taken back after a reload) asks again.
    */
   const [fillDismissed, setFillDismissed] = useState(false);
+  /**
+   * What the projector window says it is, when that is not this page's build
+   * (`castBuildNote`), else null. Set by the receiver's hello, so it is there
+   * as soon as the window is, and gone with the window.
+   */
+  const [receiverBuild, setReceiverBuild] = useState<string | null>(null);
+  const [buildDismissed, setBuildDismissed] = useState(false);
+  const receiverBuildRef = useRef<string | null>(null);
   const windowRef = useRef<Window | null>(null);
   const connectionRef = useRef<PresentationConnectionLike | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -59,6 +68,20 @@ export function useCastSender(
     setIsCasting(false);
     setWindowFullscreen(null);
     setFillDismissed(false);
+    receiverBuildRef.current = null;
+    setReceiverBuild(null);
+    setBuildDismissed(false);
+  }, []);
+
+  /** A receiver's hello: compare its build with ours, then send it everything. */
+  const onHello = useCallback((build: string | undefined) => {
+    const note = castBuildNote(castBuildTag(), build);
+    // A new note asks again even if the last one was dismissed: a window
+    // reloaded onto yet another build is news.
+    if (receiverBuildRef.current !== note) setBuildDismissed(false);
+    receiverBuildRef.current = note;
+    setReceiverBuild(note);
+    readyRef.current();
   }, []);
 
   /*
@@ -136,7 +159,7 @@ export function useCastSender(
     if (channelRef.current || typeof BroadcastChannel === 'undefined') return;
     const bc = new BroadcastChannel(CAST_CHANNEL);
     bc.onmessage = (e: MessageEvent<CastMessage>) => {
-      if (e.data?.type === 'hello') readyRef.current();
+      if (e.data?.type === 'hello') onHello(e.data.build);
       if (e.data?.type === 'stage') {
         stageRef.current?.({ width: e.data.width, height: e.data.height });
         const elapsedMs = showWarningElapsed();
@@ -147,7 +170,7 @@ export function useCastSender(
       if (e.data?.type === 'goodbye') cleanup();
     };
     channelRef.current = bc;
-  }, [cleanup]);
+  }, [cleanup, onHello]);
 
   /**
    * Take a projector window as this show's: the one just opened, or one a
@@ -330,7 +353,7 @@ export function useCastSender(
         connection.onmessage = (e: MessageEvent<string>) => {
           try {
             const msg = JSON.parse(e.data) as CastMessage;
-            if (msg.type === 'hello') readyRef.current();
+            if (msg.type === 'hello') onHello(msg.build);
           } catch { /* not ours */ }
         };
         connection.onconnect = () => readyRef.current();
@@ -346,7 +369,7 @@ export function useCastSender(
 
     // No device chosen: a window on this machine, driven over a BroadcastChannel.
     await openWindow(castUrl);
-  }, [cleanup, openWindow]);
+  }, [cleanup, openWindow, onHello]);
 
   const stopCast = useCallback(() => {
     try { connectionRef.current?.terminate(); } catch { /* already gone */ }
@@ -381,8 +404,14 @@ export function useCastSender(
   }), [cleanup, openWindow]);
 
   const dismissFill = useCallback(() => setFillDismissed(true), []);
+  const dismissBuild = useCallback(() => setBuildDismissed(true), []);
 
-  return { isCasting, startCast, stopCast, send, windowFullscreen, fillWindow, fillDismissed, dismissFill };
+  return {
+    isCasting, startCast, stopCast, send, windowFullscreen, fillWindow, fillDismissed, dismissFill,
+    /** The projector window's build when it is not this page's, null when it is (or when it is dismissed). */
+    receiverBuild: buildDismissed ? null : receiverBuild,
+    dismissBuild,
+  };
 }
 
 /** The receiver page's address, beside this show's. */

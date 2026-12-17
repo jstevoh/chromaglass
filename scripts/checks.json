@@ -341,6 +341,19 @@
       ]
     },
     {
+      "name": "Inputs land at a fixed delay from when they began",
+      "shard": "logic",
+      "run": "npm run inputstamp",
+      "why": [
+        "PLAN 54i-2 (scripts/inputstamp.mjs, lib/inputStamp.ts, engine/heldGestures.ts): a pad hit",
+        "used to land whenever its handler ran, so its lag wandered with the page's load. A MIDI",
+        "message's driver stamp is kept only when believable; the ring keeps stamp order and lets",
+        "each go at its stamp plus Input Delay, all of them at 0; the plate's own line holds and",
+        "lays on the frame. Regular hits through a modelled busy thread: at 40 ms the spread is",
+        "the frame's quantisation alone. `--break` drops the stamps and must go red."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
@@ -4136,6 +4149,18 @@
         "only ones written and the dice's count is unchanged. Then in Chromium through its own",
         "decoders: a PNG and a JPEG, and a recorded WebM, orange then blue, that does not say its",
         "length, which must give both colours. No app build, a few seconds."
+      ]
+    },
+    {
+      "name": "A projector window from another build says so",
+      "shard": "logic",
+      "run": "npm run castbuild",
+      "why": [
+        "PLAN 14k (scripts/castbuild.mjs): the receiver's hello carries",
+        "its build (src/lib/castBuild.ts), the sender names a window whose build",
+        "is not its own (another version, only another solver digest, or no build",
+        "at all, which is an older build), and both of the receiver's hellos and",
+        "both of the sender's handlers carry it. Known answers, no browser, no GPU."
       ]
     },
     {
