@@ -5812,15 +5812,17 @@
       "name": "The oil un-mixes in real seconds",
       "shard": "lab21",
       "run": "npm run oilpace",
-      "minutes": 22.4,
-      "timeout": 25,
+      "minutes": 7.6,
+      "timeout": 15,
       "why": [
         "PLAN 53-3: the oil's Cahn-Hilliard step ran four substeps of a fixed",
-        "0.012 a solver step, so drops ripened at a rate set by the machine's step",
-        "rate and grid. mixCHPlan's numbers (today's at 384² and 60, the whole due",
-        "at every rung and rate), small drops ripening the same at 60 and 30 steps",
-        "a second, a finer grid ripening less by the sharp-interface law, and the",
-        "oil kept."
+        "0.012 a solver step, at a rate set by the machine's step rate and grid.",
+        "mixCHPlan's numbers (today's at 384² and 60, the whole due at every rung",
+        "and rate); in the lab (19ak-63 b, 53-3d-1: insoluble oil no longer",
+        "ripens) a soft edge with the carry held still narrows the same at 60 and",
+        "30 steps a second, 1.5 times as fast at 384² by the sharp-interface law,",
+        "controls that fail it (a mix paced by steps, a plan scaled by the grid",
+        "squared, the step off), and the oil kept."
       ]
     },
     {
