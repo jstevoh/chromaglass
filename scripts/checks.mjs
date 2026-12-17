@@ -1009,11 +1009,16 @@ async function selftest() {
   say(roomCode === 0 && /^::warning title=x%3A \d+ s of checks::/m.test(roomLog.join('')), `and prints one for a shard past it, which stays green (exit ${roomCode})`);
   say(/^### x: .*⚠ past its room line/m.test(sum), 'and marks the job summary\'s heading');
 
-  // Each job's bound, read from checks.yml, against its line.
+  // Each job's bound, read from checks.yml, against its line. The Mac job's
+  // bound is an expression since PLAN.md 50h-9e (42 on the owner's Mac, whose
+  // first step may wait out a film, 25 on GitHub's): `<cond> && 42 || 25`. The
+  // smaller of its numbers is the one held to the line, so the longer wait on
+  // the owner's Mac can never stand in for room on GitHub's Macs.
+  const BOUND_LINE = /^    timeout-minutes: (\d+|\$\{\{ .* && (\d+) \|\| (\d+) \}\})$/m;
   const boundOf = (yml, jobName) => {
     const at = yml.indexOf(`    name: ${jobName}`);
-    const m = at < 0 ? null : /^    timeout-minutes: (\d+)$/m.exec(yml.slice(at));
-    return m ? Number(m[1]) : null;
+    const m = at < 0 ? null : BOUND_LINE.exec(yml.slice(at));
+    return !m ? null : m[2] ? Math.min(Number(m[2]), Number(m[3])) : Number(m[1]);
   };
   const MAC_JOB = 'WebGPU (macOS) · ${{ matrix.shard }}';
   const roomy = (yml) => {
@@ -1025,9 +1030,14 @@ async function selftest() {
   say(roomNow.ok, `each job's bound is at least ${SETUP_MIN} minutes past its room line (Mac ${roomNow.b.mac} for ${ROOM.mac}, Measure ${roomNow.b.measure} for ${ROOM.measure})`);
   // Control: the same workflow with the Mac job's bound put back to 20.
   const macAt = wf.indexOf(`    name: ${MAC_JOB}`);
-  const old = macAt < 0 ? wf : wf.slice(0, macAt) + wf.slice(macAt).replace(/^    timeout-minutes: \d+$/m, '    timeout-minutes: 20');
+  const old = macAt < 0 ? wf : wf.slice(0, macAt) + wf.slice(macAt).replace(BOUND_LINE, '    timeout-minutes: 20');
   const was = roomy(old);
   say(was.b.mac === 20 && was.b.measure === roomNow.b.measure && !was.ok, `control: with the Mac job's bound at 20 it reads ${was.b.mac} and is not (Measure still ${was.b.measure})`);
+  // And the expression's smaller number is the one read: 42 on the owner's Mac
+  // does not cover 20 on GitHub's.
+  const split = macAt < 0 ? wf : wf.slice(0, macAt) + wf.slice(macAt).replace(BOUND_LINE, "    timeout-minutes: ${{ github.event_name != 'pull_request' && 42 || 20 }}");
+  const two = roomy(split);
+  say(two.b.mac === 20 && !two.ok, `control: as \`… && 42 || 20\` it reads ${two.b.mac} and is not`);
 
   // Quarantine (19ak-1): a check red only on a quarantined line is said and
   // does not block; every other way of being red still does.
