@@ -109,7 +109,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
        `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
        pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
-- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+- ~~**52-2c. The glare pyramid.**~~ — **Shipped (this PR).** The camera's bloom is one blur of one size. From the
   half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
   at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
   added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
@@ -124,6 +124,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   control, and Light Classic's old bloom (the looks' default). Main (SwiftShader): Classic under
   Physical keeps 1.3908 of the even field's light, moves 0.00% of the dim slide's, 0.00% past a
   tenth (Standard 17.12%); Standard 1.0000 and 2.21%.
+  *Shipped (this PR):* Classic under Light Physical (`U.lensMode < 0.5 && !physicalOn()` keeps the
+  8-tap knee bloom on Light Classic bit for bit) runs through the ISO 9358 veiling-glare mip
+  pyramid (`src/gpu/camera.ts`, `src/gpu/wgsl/camera.ts`), keeping `rgba16float` (`rg11b10ufloat`
+  measured on Metal: `0.9923` even field keep / `-0.77%`, past the `0.5%` bar due to 10/11-bit
+  mantissa truncation across mip passes). `npm run glarelight` 5/5 on Metal (even 1.4489 → 0.9998;
+  dim moved 0.00% → 2.02%, kept 1.0014; white square past 0.05/0.12 0.00%/0.00% → 40.32%/24.74% vs
+  Standard 36.53%/21.69%); `--owed=classic` removed from `scripts/checks.json`. (`lenstypes`
+  38q-1 Classic control move owed: `scripts/lenstypes.mjs:226` sets `lightModel: 1`.)
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
@@ -921,19 +929,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
   `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
   frame time is trusted on any Mac.
-- ~~**52-13j. The solver's satellites as spheres.**~~ **shipped (this PR):** `encodeRayFields` (`src/lib/rays.ts`) takes `satellites` (`Float32Array`, eight floats a speck, `Sat`), writes each live speck after the bubble list at `(x - 0.5) * dish`, `(y - 0.5) * dish`, `bubbleCentreZ(r, depth)` and its own radius in metres with the bubble film constants, and sets the header sphere count to bubbles + live specks; `PlateSatellites.read` / `PlateGlint.readSatellites` (`src/gpu/satellites.ts`, `src/gpu/glint.ts`) read the buffer back on frames `raysFrame` (`src/engine/frame/rays.ts`, called from `src/engine/frame/draw.ts`) sends. `npm run raycontract -- --owed=oil,wall` passes lines 1, 2 and 4b (128 bubbles + 8192 live specks = 8320 under `RayRenderer.maxSpheres` 16384); Mac `npm run raytrace` line 7 with a body carrying specks stays owed. The scene has the bubble list's 67 and
-  none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
-  is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
-  holds 16384 spheres and a speck is only a small one: read the buffer back in
-  `rayscene.mjs` and hand it over, then in 52-13d's fields.
-  *Check (2026-12-13, 50r-2b): `npm run raycontract`, red on main, in `checks.json` as
-  `--owed=specks`; the build takes the id out.* Pass mark, in node: `encodeRayFields` takes
-  `satellites`, the buffer read back whole (eight floats a speck, `Sat`; `raysFrame` takes a
-  read of the glint pass's buffer as a fifth argument, `specks`), and each live speck
-  is a sphere of air at its place in metres, its own radius in metres (not a share of the
-  dish), sat by `bubbleCentreZ` at the body's dish and depth, a dead one none, the bubbles
-  first, in the encoder and in the live call; 128 bubbles and 8192 specks all go, under the
-  tracer's 16384. Main: 3 spheres for 3 bubbles and 4 live specks.
 - **52-13k. The rays' fields read from a pool, not a buffer each** (found by 52-13d):
   `src/engine/frame/rays.ts` reads the dye, the velocity and the heights through the
   solver's `readField`/`readSurfaceHeight`, which make a MAP_READ buffer each and write the

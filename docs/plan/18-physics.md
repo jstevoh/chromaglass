@@ -282,15 +282,16 @@ its frame rate live. "Free" means no new passes or texture reads.
       lens has no inner wave and one stretched thinner does not dewet into droplets.
       Carrying h₁ in the dish (its own mass equation, the plate's oil following it)
       and a disjoining pressure would let the dish move the lens's outline itself.
-    - **18a-13h. One press, not two.** A kick's glass presses the thin gap
+    - **18a-13h. One press, not two. Shipped 2026-12-16 (#1639; films owed on MBP).** A kick's glass presses the thin gap
       (`pressKick`, lib/squish.ts) and the dish (its head) at once, so near the glass
       the liquid is pushed out twice. Measured 2026-12-15 (53-2e, `npm run onepress`): the
       gap's push alone is Stefan's squeeze film to 0.2% (continuity: the volume the gap loses
       inside R leaves through R's edge, h deep); with the dish handed the kick, 1.28-1.47 times
       it while the glass closes, and the dish's flow lags the glass and rings on after it is
       up, which a lid on a film never does. So the one press to keep is the gap's: the dish
-      stops taking the glass as a head where the gap's squeeze carries it (53-1b, briefed to
-      Antigravity as 2760; the check's two owed lines are its bar). Moves what `npm run squeeze`
+      stops taking the glass as a head where the gap's squeeze carries it (53-1b, #1639:
+      `layKick` and `stepPlateSlosh` drop `radii.length > 1` whole-glass kicks; `npm run onepress`
+      4/4 with no `--owed`, worst `0.998` on down stroke and `0.1%` over cycle). Moves what `npm run squeeze`
       measures, so it wanted the owner's eyes on Beat Squeeze first (27f-3; judging skipped 2026-11-29, 54h-2).
     - **18a-13h-2. The same question for the rhythm sheet's dent** (the kick off the
       whole-glass looks, kickPress's one radius): the dish's head over the dent beside the

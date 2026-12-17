@@ -77,7 +77,16 @@ const AS_IT_WAS = swap('as-it-was', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 
   ['export const SEALED_CELLS = 1;', 'export const SEALED_CELLS = 0.5;'],
 ]);
 const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return true; }', '']]);
-const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [['vec2f(-8.0, 8.0), A.b.y > 0.5)', 'vec2f(-0.25, 1.25), A.b.y > 0.5)']]);
+/*
+  The guard's line as mixUpdate writes it now. It was a select between the
+  open dish's -0.25..1.25 and the sealed bottle's ±8 (A.b.y the sealed flag)
+  until PLAN 47p-7c-2w-d-3d gave the open dish ±8 too and made it one line;
+  the control still puts the old -0.25..1.25 back, now for both, which is the
+  same plate here (the lamp is sealed). Its old text no longer matched, so the
+  check threw before it measured anything (found on the Air 12-16, 19ak-63 d,
+  at 6728099 and at main alike).
+*/
+const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [['let g = vec2f(-8.0, 8.0);', 'let g = vec2f(-0.25, 1.25);']]);
 
 const gpuErrors = [];
 async function inLab(opts) {

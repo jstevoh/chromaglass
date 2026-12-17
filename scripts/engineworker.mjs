@@ -27,6 +27,8 @@
  *      harnesses read the plate through it);
  *   5. a setting reaches the worker (`chromaglassSettings`, a `settings`
  *      message), 6. a desk change does (`chromaglassTool`, a `desk` message),
+ *      6b. the page's report calls one of its reads (`tool()`) across the
+ *      seam as a `debugCall` ask and gets the worker's answer (PLAN 50c-2b),
  *      7. an act does (`chromaglassApplyPreset`, a `command`);
  *   8. a press on the canvas, off its middle, reaches the worker's hands, at
  *      the cell the control's pointer found for the same press on the page,
@@ -495,6 +497,11 @@ try {
     await w.page.evaluate(() => window.chromaglassTool('blow'));
     const tool = await until(() => w.report(() => { const t = globalThis.chromaglassDebug?.()?.tool?.(); return t === 'blow' ? t : null; }), 10_000, 300);
     line('a desk change reaches the worker (desk message)', tool === 'blow', `the worker's tool: ${tool ?? 'unchanged'}`);
+    // One of the report's reads called from the page (PLAN 50c-2b): it crosses as a `debugCall`
+    // ask and answers a message later, null first, so it is polled like every ask; the worker's
+    // own answer just above is the control.
+    const pageTool = await until(() => w.page.evaluate(() => { const t = window.chromaglassDebug?.()?.tool?.(); return t === 'blow' ? t : null; }), 10_000, 300);
+    line('the page calls one of the report\'s reads across the seam (debugCall)', pageTool === 'blow', `the page's tool(): ${pageTool ?? 'no answer'}; the worker's ${tool ?? 'unchanged'}`);
 
     await w.page.evaluate(() => window.chromaglassApplyPreset('galaxy'));
     const plate = await until(() => w.report(() => { const p = globalThis.chromaglassDebug?.()?.plate; return p === 'galaxy' ? p : null; }), 20_000, 500);

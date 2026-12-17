@@ -22,33 +22,58 @@
  *    made at is untouched); at every rung's grid and the three step rates the
  *    substeps carry the step's whole due (real time) under the cap, each at
  *    most 0.012, and a second of show carries the same M·dt whatever the rate.
- * 2. Ripening in the lab, the thing that showed it. A big drop (R 0.09 of the
- *    plate) and five small ones (R 0.015) far apart, on a still thin gap with
- *    Oil Tension 0.9, for SECONDS of the app's clock at 60 steps a second and
- *    at 30 (twice the dt and the step's seconds, what the governor hands the
- *    solver at 30): the small drops' oil left must agree within 5% of what
- *    they lost. Main's lost about half as much at 30 (printed with the
- *    numbers below).
- * 3. The same plate at 384²: it loses less, as the sharp-interface scaling
- *    says a finer grid should (toward the none of real oil, which does not
- *    dissolve in water): (384/256)⁻² = 0.44 of 256²'s loss, within 20%.
- *    Main's per-step mix gave (384/256)⁻³ = 0.30.
- * 4. And every arm keeps the oil: Σc within 0.1% (Cahn-Hilliard conserves it
+ * 2. The step's own pace in the lab, at 60 and at 30 steps a second. What
+ *    the lab read until 12-16 was ripening, small drops feeding a big one
+ *    across the water, which the step did while the oil dissolved in the
+ *    water. Since #1632 (47z-1d) its mobility is 4c(1-c), zero in pure water
+ *    (PLAN 53-3d: real oil barely dissolves, so real drops do not ripen), and
+ *    the small drops kept all their oil at every grid and rate: the old lines
+ *    read 0 against 0 (19ak-63 b, 53-3d-1). What the step still does is win
+ *    back an edge the carry smeared, the thing its pace is for (phase.ts says
+ *    why): a disc of R_CELLS laid with a RAMP-cell soft edge (the 53-3j lay)
+ *    narrows. Read with the carry held still (Advection 0): with the carry
+ *    on, that edge spreads into a haze at 256²/30 and 384²/60 with either
+ *    mobility (53-3j, its own item), which would be read here as the mix's
+ *    pace. The width is the cells between 0.1 and 0.9 over the edge's
+ *    length; the line asks the cells it narrowed in SECONDS to agree within
+ *    RATE_TOL at 60 and at 30 (the governor's two rates).
+ * 3. A finer grid narrows faster, by the sharp-interface law: the same disc
+ *    laid in cells at 384² (so the plate is the same in cell units), and the
+ *    step's relaxation a second in cell units is n / 384 (phase.ts): 384²
+ *    narrows (384/256) = 1.5 times 256²'s, within GRID_TOL. A mix fixed per
+ *    step and cell gives 1.0.
+ * 4. The lines can fail. At 256² both rates run the same substeps of the
+ *    same size (3 a step at 60, 6 at 30), so line 2 agrees by the plan's own
+ *    arithmetic; it is a line only because these controls fail it:
+ *    - a mix paced by steps: the 30 steps a second arm again with the
+ *      step's seconds handed as 1/60 (magnetSeconds, which mixCHPlan reads,
+ *      as do the other passes paced in seconds), as the mix ran before 53-3:
+ *      at most STEPPED_MOST, 0.75, of 60's (0.464; a plan in steps 0.5);
+ *    - a plan scaled by the grid squared: 256²/60 with 2.25 times the
+ *      step's seconds, what (384/256)² would hand 384² over 256²: outside
+ *      line 3's band (1.94);
+ *    - and the step off: Oil Tension 0 runs no Cahn-Hilliard (its M·dt is
+ *      oil's), so the edge must move under STILL_MOST, 0.1 cells: what
+ *      narrows is the step and nothing else.
+ * 5. And every arm keeps the oil: Σc within 0.1% (Cahn-Hilliard conserves it
  *    whatever its pace).
  *
- * Measured 2026-11-29 on SwiftShader (4 s arms). Main: small drops kept
- * 0.9362 at 256²/60, 0.9762 at 256²/30 (the loss at 30 0.373 of 60's), 0.9868
- * at 384² (0.207 of 256²'s). This change: 0.9630 at 60 and 0.9630 at 30
- * (0.997), 0.9868 at 384² (0.356, the law 0.444). Σc kept to 0.0002%.
- * Lab (software WebGPU, or Metal on the Mac); about ten minutes on SwiftShader.
+ * Measured 2026-12-16 on SwiftShader (6bdb71b's solver, R 20 cells, an
+ * 8-cell ramp, 1 s): 6.239 cells wide laid; 4.043 at 256²/60 and 4.043 at
+ * 256²/30 (2.196 narrowed both, 1.000), 2.928 at 384² (3.311, 1.508 of
+ * 256²'s, the law 1.5), 5.220 with the step's seconds at 1/60 (1.019, 0.464),
+ * 1.974 with 2.25 times them (4.265, 1.94). With a 16-cell ramp the curve
+ * bends sooner (384² 1.415, n² 1.98), so 8 it is.
+ * Σc to 0.00001. The ripening lines it replaces, measured 2026-11-29: small
+ * drops kept 0.9630 at 60 and 30, 0.9868 at 384²; at 6bdb71b they kept all.
+ * Lab (software WebGPU, or Metal on the Mac); about six minutes on SwiftShader.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
-const SECONDS = 4;
-const SMALL = [[0.72, 0.3], [0.72, 0.5], [0.72, 0.7], [0.56, 0.18], [0.56, 0.82]];
+const SECONDS = 1, R_CELLS = 20, RAMP = 8;
 /*
   GRID_TOL 0.2 -> 0.25 (the owner, 2026-12-14, PLAN 38w-7): main read 0.356
   against the floor of 0.355 (SwiftShader, 18d4110), and the capillary
@@ -56,8 +81,14 @@ const SMALL = [[0.72, 0.3], [0.72, 0.5], [0.72, 0.7], [0.56, 0.18], [0.56, 0.82]
   256² against main's 3.71%, 1.33% at 384² against 1.32%. The line is there
   to tell the sharp-interface law (0.444) from a mix fixed per step and cell
   (0.296), and 25% (a floor of 0.333) still fails the second.
+  For the edge (19ak-63 b) the grid's bar is 10%: the edge reads the law to
+  half a percent (1.507 against 1.5), and a plan scaled by the grid squared
+  (the law's other end, Magaletti's ε² taken as n²) reads 1.94, which 25%
+  (1.125 to 1.875) would only just have told apart (found in review: the
+  edge narrows less than in proportion as it nears its own width). Line 4
+  holds that the line still fails it.
 */
-const RATE_TOL = 0.05, GRID_LAW = (384 / 256) ** -2, GRID_TOL = 0.25;
+const RATE_TOL = 0.05, GRID_LAW = 384 / 256, GRID_TOL = 0.1, STEPPED_MOST = 0.75, STILL_MOST = 0.1;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -99,50 +130,52 @@ if (typeof plan.mixCHPlan !== 'function') {
     `largest shortfall ${worst.toExponential(1)}; a second of show the same M·dt at every rate to ${spread.toExponential(1)}; 768² at 60 takes ${plan.mixCHPlan(1 / 60, 768, o)[0]}, 384² at 30 ${plan.mixCHPlan(1 / 30, 384, o)[0]}`);
 }
 
-// 2 to 4. Ripening in the lab.
+// 2 to 5. The step's pace in the lab.
 const { page, close } = await openLab();
 const gpuErrors = [];
 page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 200)));
 page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
 try {
-  const r = await page.evaluate(async ({ SMALL, SECONDS }) => {
-    const arm = async (n, rate) => {
-      const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, oilTension: 0.9 };
+  const r = await page.evaluate(async ({ SECONDS, R_CELLS, RAMP }) => {
+    const arm = async (n, rate, seconds, tension = 0.9) => {
+      // Classic's liquid on a thin gap with the carry held still (Advection 0: the edge's haze under the carry is 53-3j's).
+      const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, oilTension: tension, filmHold: 0, advection: 0 };
       await lab.create(n, n);
       const s = lab.solver();
-      s.addMix(0.3, 0.5, 0.09, { oil: 1 });
-      for (const [x, y] of SMALL) s.addMix(x, y, 0.015, { oil: 1 });
-      // One step to lay them, the same in every arm, so 0 s is the same plate.
+      s.layOil((x, y) => Math.max(0, Math.min(1, 0.5 - (Math.hypot(x - 0.5, y - 0.5) * n - R_CELLS) / RAMP)));
+      // One step to lay it, the same in every arm, so 0 s is the same plate.
       await lab.step(1, over);
-      const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: 1 / rate };
+      const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: seconds ?? 1 / rate };
       const read = async () => {
         const f = await s.readField('mix');
-        let small = 0, all = 0;
-        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-          const c = f[(y * n + x) * 4];
-          const u = (x + 0.5) / n, v = (y + 0.5) / n;
-          all += c;
-          for (const [sx, sy] of SMALL) if ((u - sx) ** 2 + (v - sy) ** 2 < 0.05 * 0.05) small += c;
-        }
-        return { small: small / (n * n), all: all / (n * n) };
+        let band = 0, all = 0;
+        for (let k = 0; k < n * n; k++) { const c = f[k * 4]; all += c; if (c > 0.1 && c < 0.9) band++; }
+        return { width: band / (2 * Math.PI * R_CELLS), all };
       };
       const a = await read();
-      await lab.step(SECONDS * rate, per);
+      await lab.step(Math.round(SECONDS * rate), per);
       const b = await read();
-      return { kept: b.small / a.small, held: b.all / a.all, thin: s.thinGapLive, mix: s.mixLive };
+      return { laid: a.width, width: b.width, narrowed: a.width - b.width, held: b.all / a.all, thin: s.thinGapLive, mix: s.mixLive };
     };
-    return { a60: await arm(256, 60), a30: await arm(256, 30), b60: await arm(384, 60) };
-  }, { SMALL, SECONDS });
-  const loss = (a) => 1 - a.kept;
-  check('the plate is the one measured: a thin gap with the oil\'s mix live in every arm, nothing wrong on the GPU',
-    [r.a60, r.a30, r.b60].every((a) => a.thin && a.mix) && !gpuErrors.length && loss(r.a60) > 0.01, gpuErrors[0] ?? `256²/60 lost ${(loss(r.a60) * 100).toFixed(2)}% of the small drops' oil`);
-  const rate = loss(r.a30) / loss(r.a60);
-  check(`small drops ripen the same in ${SECONDS} s at 60 and at 30 steps a second, within ${RATE_TOL * 100}% (PLAN 53-3)`, Math.abs(rate - 1) <= RATE_TOL,
-    `kept ${r.a60.kept.toFixed(4)} at 60, ${r.a30.kept.toFixed(4)} at 30: the loss at 30 is ${rate.toFixed(3)} of 60's (a mix paced by steps gives about 0.5)`);
-  const grid = loss(r.b60) / loss(r.a60);
-  check(`a finer grid ripens less, by the sharp-interface law: 384²'s loss ${grid.toFixed(3)} of 256²'s, the law's ${GRID_LAW.toFixed(3)} within ${GRID_TOL * 100}%`,
-    Math.abs(grid / GRID_LAW - 1) <= GRID_TOL, `kept ${r.b60.kept.toFixed(4)} at 384²; a mix fixed per step and cell gives (384/256)⁻³ = 0.296`);
-  const drift = Math.max(...[r.a60, r.a30, r.b60].map((a) => Math.abs(a.held - 1)));
+    return { a60: await arm(256, 60), a30: await arm(256, 30), b60: await arm(384, 60), stepped: await arm(256, 30, 1 / 60),
+      squared: await arm(256, 60, 2.25 / 60), still: await arm(256, 60, undefined, 0) };
+  }, { SECONDS, R_CELLS, RAMP });
+  const arms = [r.a60, r.a30, r.b60, r.stepped, r.squared];
+  check('the plate is the one measured: a thin gap with the oil\'s mix live in every arm, the edge laid soft and narrowing, nothing wrong on the GPU',
+    arms.every((a) => a.thin && a.mix) && !gpuErrors.length && r.a60.laid > 0.75 * RAMP && r.a60.narrowed > 0.5,
+    gpuErrors[0] ?? `laid ${r.a60.laid.toFixed(3)} cells wide; 256²/60 narrowed ${r.a60.narrowed.toFixed(3)} cells in ${SECONDS} s`);
+  const rate = r.a30.narrowed / r.a60.narrowed;
+  check(`the edge narrows the same in ${SECONDS} s at 60 and at 30 steps a second, within ${RATE_TOL * 100}% (PLAN 53-3)`, Math.abs(rate - 1) <= RATE_TOL,
+    `${r.a60.width.toFixed(3)} cells wide at 60, ${r.a30.width.toFixed(3)} at 30: 30 narrows ${rate.toFixed(3)} of 60's (a mix paced by steps gives about 0.5)`);
+  const grid = r.b60.narrowed / r.a60.narrowed;
+  check(`a finer grid narrows faster, by the sharp-interface law: 384²'s ${grid.toFixed(3)} of 256²'s, the law's ${GRID_LAW.toFixed(3)} within ${GRID_TOL * 100}%`,
+    Math.abs(grid / GRID_LAW - 1) <= GRID_TOL, `${r.b60.width.toFixed(3)} cells wide at 384²; a mix fixed per step and cell gives 1.0`);
+  const stepped = r.stepped.narrowed / r.a60.narrowed;
+  const squared = r.squared.narrowed / r.a60.narrowed;
+  check(`the lines can fail: a mix paced by steps narrows at most ${STEPPED_MOST} of 60's, a plan scaled by the grid squared reads outside line 3's band, and with the step off (Oil Tension 0) the edge moves under ${STILL_MOST} cells`,
+    stepped <= STEPPED_MOST && Math.abs(squared / GRID_LAW - 1) > GRID_TOL && Math.abs(r.still.narrowed) < STILL_MOST && r.still.thin,
+    `by steps ${stepped.toFixed(3)} (${r.stepped.width.toFixed(3)} cells wide); grid squared ${squared.toFixed(3)} (${r.squared.width.toFixed(3)}); step off ${r.still.narrowed.toFixed(3)} cells`);
+  const drift = Math.max(...arms.map((a) => Math.abs(a.held - 1)));
   check('every arm keeps its oil: Σc within 0.1%', drift < 1e-3, `largest drift ${(drift * 100).toFixed(4)}%`);
 } finally {
   await close();

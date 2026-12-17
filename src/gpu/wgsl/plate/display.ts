@@ -30,7 +30,12 @@ export const DISPLAY_MAIN = /* wgsl */ `${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WG
 
   // ── Over both plates: the film projector, and the mixer's other rows ──
   if (U.projA.w < 0.5) { outColor *= U.projA.rgb; }
-  outColor = mixSourcesAt(polar(outColor, fuv0), U.mixPos.y + 1.0, 7.0, uv, uvScreen, fluid0, normal0);
+  // The polarising sheets are asked for here, not inside polar, so the lean display (displayLean.ts, 50e-6b)
+  // can write this one test false and the whole of polar goes unreachable. polar returned c at
+  // polariser <= 0.0, so a draw with the sheets out is the same bytes as before.
+  var polarised = outColor;
+  if (U.polariser > 0.0) { polarised = polar(outColor, fuv0); }
+  outColor = mixSourcesAt(polarised, U.mixPos.y + 1.0, 7.0, uv, uvScreen, fluid0, normal0);
 
   // ── Lamp warmth ──────────────────────────────────────────────────
   if (U.lampWarmth > 0.001) {

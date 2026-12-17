@@ -5,6 +5,44 @@ the waves (the order of work as first written, now the ledger), the running orde
 and the rules, and a table of these files. Each file here is one section of the plan (a big
 one cut between items into parts), and holds **only its open work**.
 
+## The log and the needs (50s, 50t, 2026-12-17)
+
+[`log/`](log/) holds one file for each PR that shipped work since 2026-12-17,
+`log/<yyyy-mm>/<dd>-<slug>.md`, with a `Ships:` line (the ids it finished, or `none`), its
+story and numbers, a `## Found` list of new items written as they will stand, and a `## Notes`
+list of what it learned about items that stay open. A PR writes only that file of the plan:
+the section files and `PLAN.md`'s rows are where every other PR writes too, and two PRs in one
+section always conflicted on them. `npm run planfold` (the plan run, once a day, one PR) carries
+the log in: it marks each shipped item `— **Shipped** <date>, #<pr>` after its bold title,
+places each found item after its family (the longest id already live that the new one extends,
+and that id's lettered and numbered siblings) or at the end of its section's last file, puts
+each note under its item as a dated sub-bullet, then runs `planarchive`. The entries stay as the
+record; a second fold changes nothing. An id that lives in a table row (§53, §54) is marked by
+hand.
+
+[`needs/`](needs/) is the queue of what one lane waits on another for, one file each,
+`needs/<id>-<slug>.md`:
+
+```
+# 53-2c: the capped carry's lines on the Air
+Need: mac
+Mac: air
+Item: 53-2c
+Run: npm run carrycap -- --lines 2,3
+Waits: plan run's V2 pick of 53-2d
+Added: 2026-12-16
+
+What the reading decides, and its bar.
+```
+
+`Need:` is `mac` (a reading only a Mac can take: `Mac:` is `air`, `mbp` or `any`, and each
+`Run:` line one command run from the repository), `check` (Claude owes a check before
+Antigravity can build) or `owner` (the owner's call). The PR that answers a need deletes its
+file and puts the answer in its log entry. `npm run needs` lists them, oldest first, by kind;
+`npm run needs -- batch --mac air --out <dir>` writes one script that takes every reading for
+that Mac in a row, each to `<dir>/<name>.log`, and `<dir>/DONE` last. `npm run planlog` checks
+both folders read.
+
 ## The archive
 
 Closed items live in [`archive/`](archive/), one file per section file, with the same name

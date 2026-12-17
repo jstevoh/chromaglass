@@ -13,7 +13,8 @@
  *      a card and a `panel` line, not a fatal, and comes back on Try again;
  *   2. a report from a page whose device is destroyed still returns, with
  *      `screenshot: null` — the report is for exactly the moment things broke;
- *   3. a device loss is logged, and so is the recovery from it;
+ *   3. a device loss is logged, and so is the recovery from it, which lays the
+ *      liquid kept before it (PLAN 54r-4; the lab's half is `npm run keepliquid`);
  *   4. frames that stop in a visible tab are a stall at 6 s and a fatal at 20 s,
  *      and the fatal lights the button;
  *   5. the log survives the reload: `crash.last()` is the line before it, and
@@ -130,6 +131,11 @@ try {
   else skip('its screenshot is a painted frame', 'no drawing device');
 
   if (drawing) {
+    // The liquid kept against the loss below (PLAN 54r-4, engine/liquidRing.ts): a moment kept before it is taken away.
+    const ringReady = await page.waitForFunction(() => (window.chromaglassDebug().ring?.()?.layers?.[0] ?? 0) >= 1, null, { timeout: 15_000 }).then(() => true).catch(() => false);
+    const ringBefore = await page.evaluate(() => window.chromaglassDebug().ring?.() ?? null);
+    // Classic's oil is in the mix: a ring of the dye and the flow alone would be today's recovery again.
+    check('the liquid is kept every few seconds against a loss, its mix with it', ringReady && ringBefore?.newestFields?.includes('mix'), JSON.stringify(ringBefore));
     const dead = await page.evaluate(async () => {
       const d = window.chromaglassDebug();
       d.loseDevice();
@@ -150,6 +156,14 @@ try {
     // S1: the plate came back, not a freshly laid look.
     const recoveryLine = after.find((e) => e.source === 'recovery')?.msg ?? '';
     check('the plate is carried across the loss, not laid again', /carried across/.test(recoveryLine), recoveryLine || 'no recovery line');
+    // 54r-4: and with its liquid (the mix, the ferrofluid, the poured liquids), not its dye alone, faded up from black.
+    // Its control on the Mac: the same run with ?ring=0 reads red on both 54r-4 lines.
+    // Laid is not taken: the new solver must have opened on the carry (`openedOnCarry`), which a carry on the wrong device would not.
+    const opened = await page.waitForFunction(() => window.chromaglassDebug().ring?.()?.opened?.[0] === true, null, { timeout: 15_000 }).then(() => true).catch(() => false);
+    const ringAfter = await page.evaluate(() => window.chromaglassDebug().ring?.() ?? null);
+    check('it comes back with its liquid, laid from the ring and taken by the new solver, not its dye alone',
+      /with its liquid/.test(recoveryLine) && ringAfter?.lays >= 1 && opened,
+      `${recoveryLine || 'no recovery line'}; ring ${JSON.stringify(ringAfter)}`);
 
     // ── 3b. A frame that throws is not the end of the show ───────────
     // It used to be: the next frame was only asked for on the loop's last

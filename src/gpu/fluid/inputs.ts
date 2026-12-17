@@ -22,6 +22,7 @@ import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, 
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
+import { keepSmall } from './keep';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
 export class FluidInputs extends FluidPasses {
@@ -1321,13 +1322,25 @@ export class FluidInputs extends FluidPasses {
    *
    * Only what is on the plate is copied (the live flags), so a plate with
    * none of these pays one empty encoder. Null once disposed.
+   *
+   * `at`, a grid smaller than this one: the copies are made at that grid
+   * instead, each field resampled by area with the same `carryArea` a move
+   * uses (the reactions, whose grids are their own, copied whole), and the
+   * carry says it came from `at`. This is the liquid kept every few seconds
+   * against a lost device (PLAN 54r-4, gpu/fluid/keep.ts): read back to the
+   * CPU, so it must be small, and `takeOver` lays it on any grid by the same
+   * area mean it lays a move's, so a field kept at 256² and laid at 768²
+   * holds every amount and every ratio a move down and up again would.
    */
-  handOver(): FieldCarry | null {
+  handOver(at = 0): FieldCarry | null {
     if (this.disposed) return null;
     const enc = this.device.createCommandEncoder({ label: 'hand over' });
     const made: GPUTexture[] = [];
-    const copy = (pp: PingPong | null, live: boolean): GPUTexture | null => {
+    const small = at > 0 && at < this.N ? at : 0;
+    const shrunk = (src: GPUTexture): GPUTexture | null => keepSmall(this.device, enc, this.pipeline('carryArea', src.format), this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made);
+    const copy = (pp: PingPong | null, live: boolean, whole = false): GPUTexture | null => {
       if (!pp || !live) return null;
+      if (small && !whole) return pp.size[0] === this.N ? shrunk(pp.read) : null;
       const [w, h] = pp.size;
       const t = this.device.createTexture({
         label: `carried ${pp.read.label}`, size: [w, h], format: pp.format,
@@ -1339,6 +1352,7 @@ export class FluidInputs extends FluidPasses {
     };
     const copyTex = (src: GPUTexture | null): GPUTexture | null => {
       if (!src) return null;
+      if (small) return src.width === this.N ? shrunk(src) : null;
       const t = this.device.createTexture({
         label: `carried ${src.label}`, size: [src.width, src.height], format: src.format,
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
@@ -1368,19 +1382,20 @@ export class FluidInputs extends FluidPasses {
       const w = Math.ceil(this.N / 8);
       pass.dispatchWorkgroups(w, w);
       pass.end();
-      return t;
+      return small ? shrunk(t) : t;
     })();
     const carry: FieldCarry = {
-      n: this.N,
+      n: small || this.N,
       device: this.device,
       dye: copy(this.dye, true),
       vel: copy(this.vel, true),
       phase: copy(this.phase, this.phaseLive),
       mix: mixCarried,
+      mixBeads: !!beadPipe,
       filmDrain: copy(this.filmDrain, this.mixLive && this.filmDrainLive),
       oilDye: copy(this.oilDye, !!this.oilDye && !this.oilDyeStale && (this.bodiesWanted || this.mixLive)),
-      rxn: copy(this.rxn, this.rxnLive),
-      lies: copy(this.lies, this.liesLive),
+      rxn: copy(this.rxn, this.rxnLive, true),
+      lies: copy(this.lies, this.liesLive, true),
       surfaceHeight: copyTex(this.surfaceHeight?.live ? this.surfaceHeight.field : null),
       oilPoured: this.oilPoured,
       oilSigma: this.oilSigma,
@@ -1444,7 +1459,7 @@ export class FluidInputs extends FluidPasses {
       this.run(pass, 'carryArea', m.write, [carry.mix], this.arg('carry mix', [carry.n, this.N, 0, 0]));
       m.swap();
       // The trough's beads laid back from the carried mix's fourth channel (mixBeadLay, wgsl/fluid/bead.ts).
-      const lay = this.pipeline('mixBeadLay', 'rgba32float');
+      const lay = carry.mixBeads ? this.pipeline('mixBeadLay', 'rgba32float') : null;
       if (lay) {
         pass.setPipeline(lay);
         pass.setBindGroup(0, bindGroup(this.device, lay, [this.sim, this.arg('bead lay', [REST_GAP, 0, 0, 0]), m.read, this.squeeze.read, m.write, this.ensureMixGap()]));

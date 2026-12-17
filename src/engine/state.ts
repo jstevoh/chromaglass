@@ -84,6 +84,7 @@ import { showEpochS } from '../lib/showClock';
 import { type VideoPourState } from '../lib/videoFlow';
 import { newInkTitleRun } from '../lib/inkTitleRun';
 import { FluidSimulation } from '../sim/fluidSimulation';
+import { makeLiquidRing } from '../engine/liquidRing';
 import { GRID_SIZE, FILM_BINS } from '../sim/constants';
 import { type DropLaid, freshLaid, type RemoteHoldMap } from '../sim/tools';
 import { type FrameDigest, type SentFrame, type VisualizerRender } from '../sim/frameTypes';
@@ -324,6 +325,8 @@ export function makeEngineState() {
   const selfHealsRef = box<number[]>([]);
   /** Whether the loss just handled kept the plate, so the recovery does not lay the look over it (S1). */
   const plateKeptRef = box(false);
+  /** The liquid kept every few seconds against a lost device, and laid on the next one (PLAN 54r-4, engine/liquidRing.ts). */
+  const liquidRingRef = box(makeLiquidRing());
   /**
    * The largest grid this GPU has shown it can hold, learned the hard way.
    * A rebuild makes a new governor, which starts at the ladder's usual rung;
@@ -639,7 +642,7 @@ export function makeEngineState() {
     videoPourReadsRef, injectStyleRef, plateLiquidsRef, areasRef, areaBottlesRef, areaKicksRef,
     wanderClockRef, rotationAnglesRef, spinVelRef, lastFlickRef, dishSpinRef, liquidSpinRef,
     dishAngleRef, autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef,
-    selfHealsRef, plateKeptRef, gridCapRef, plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef,
+    selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef, plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef,
     mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef, blowStepsRef, remoteHandsRef,
     extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef, beatClockRef,
     tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,

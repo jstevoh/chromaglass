@@ -33,6 +33,7 @@
  * are four in as this arrow's body), with nothing renamed, copied or
  * reordered. The arrow's signature is the only new line.
  */
+import { ringFade } from '../liquidRing';
 import { magnetsOnPlate } from '../../gpu/plateUniforms';
 import { MAX_BUBBLES } from '../../lib/bubbles';
 import { CELL_TRAVEL } from '../../lib/detailFlow';
@@ -70,7 +71,7 @@ export type PresentRefs = Pick<StepRefs, 'c01' | 'fluidsRef' | 'noise2D' | 'harm
   | 'audioDataRef' | 'tempoMulRef' | 'loudnessRef' | 'kickCountRef' | 'filmLevelRef' | 'filmGainRef' | 'magnetLookRef'
   | 'clocks'>
   & Pick<DebugRefs, 'bubbleDebugRef' | 'outputCfgRef' | 'filmRef' | 'spinVelRef'>
-  & Pick<StartRefs, 'isDraftRef' | 'postForceRef' | 'postTestRef' | 'fxSeedRef' | 'fxHoldRef'>
+  & Pick<StartRefs, 'isDraftRef' | 'postForceRef' | 'postTestRef' | 'fxSeedRef' | 'fxHoldRef' | 'liquidRingRef'>
   & Pick<PointerRefs, 'layer1ViewRef'> & {
   /** The canvas the plate is drawn on, which the projector and the frame taps copy. */
   canvas: HTMLCanvasElement;
@@ -93,7 +94,7 @@ export function makePresent(refs: PresentRefs) {
     rotationAnglesRef, isAutomatedRef, isActiveRef, beatClockRef, kickRef, phraseRef, macroCamRef, kaleidoPhaseRef,
     lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
     filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
-    postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, canvas, gpu,
+    postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
   } = refs;
   return (rendering: PresentRendering | null, currentSettings: VisualizerSettings,
     currentAudioData: Folded['currentAudioData'], realDt: number, time: number, simSteps: number,
@@ -286,7 +287,8 @@ export function makePresent(refs: PresentRefs) {
       layer1: layer1ViewRef.current,
       bubbles: bubbleDebugRef.current,
       bubblePack: { packed: bubblesRef.current.packed, shape: bubblesRef.current.packedShape },
-      dimmerGain: flashGainRef.current * paceNowRef.current.dim,
+      // The fade up from black on a new device that opened on the kept liquid (PLAN 54r-4, engine/liquidRing.ts).
+      dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
       mark: markRef.current,

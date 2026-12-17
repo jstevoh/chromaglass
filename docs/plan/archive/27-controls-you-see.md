@@ -94,3 +94,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   camera moves with nothing behind them but the clock: a macro rig on a stand does
   neither. The owner's call whether Auto keeps a slow breath as its signature or
   sits as still as Hold and Follow (`docs/judging.md` §53).
+- **27f-9n, shipped 2026-12-16 by 54r-4 (the liquid kept small every 3 s and laid on the new device; `npm run keepliquid`). A lost device mid-show loses the plate's oil.** `dropGpu(true)` on a
+  solver that has spoken keeps the dye (the CPU's arrays, read back) and nothing of the
+  chemistry: the mix, the heat and the species live only on the GPU, and a device lost
+  without a hand-over has no carry to give the next solver. The plate comes back as its
+  colours in plain water. Wanted: the chemistry read back with the dye (slowly, a field
+  every few seconds is enough), or the look's oil laid again where its dye now is.

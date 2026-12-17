@@ -142,13 +142,17 @@
  *       depth the glass is pushed down, which is the same thing until the glass
  *       closes the gap, and the thin gap's own press (pressKick) is what models
  *       that part.
- *   (h) A kick's press is counted twice near the glass: the thin gap's own
- *       squeeze (pressKick, lib/squish.ts) pushes the colour out under the glass,
- *       and this dish's head pushes its liquid out too, and both reach the plate's
- *       flow. Far from the glass only the dish's ring is left, which is the part
- *       the gap cannot make. Kept because `npm run squeeze` holds the gap's press
- *       as it is; the one-press answer is the dish taking the gap's squeeze as its
- *       source (PLAN 18a-13h).
+ *   (h) A whole-glass kick (kickGlass or Frame Sway, KICK_RADII across the dish
+ *       to the rim) is no longer handed to the dish (PLAN 53-1b, 18a-13h): the
+ *       thin gap's squeeze solve (GlassPress, lib/glassPress.ts) already drives
+ *       the liquid out at Stefan's law to 0.2% (`npm run onepress`), and a lid
+ *       on a film has no free surface and no inertia, so handing it here as a
+ *       head pushed the liquid twice (1.28-1.47×) and rang on after the glass
+ *       was up (65-91% off). What remains here is the rhythm sheet's one-radius
+ *       dent (looks without kickGlass or Frame Sway, `radii.length === 1` in
+ *       kickPress), which still hands its head to the dish alongside the gap's
+ *       squeeze and makes the ring outside the dent that the gap cannot make;
+ *       reading inside and outside that dent apart is PLAN 18a-13h-2.
  *   (i) The scheme damps a ring by itself a little: the lowest mode on water
  *       falls at 0.335/s where the drag alone gives 0.300/s, the MC limiter's
  *       clipping at the crests and the first-order cells by the rim (`npm run
@@ -487,7 +491,8 @@ export type SloshPress = { x: number; y: number; radius: number; depth: number }
  * there, so that file need not grow): the solver steps it on the GPU before its
  * own step. Led by what the owner's hand sets (the Gravity and Tilt Direction
  * faders and the phone's tilt, through the Slosh dial) and by Beat Squeeze's
- * glass on the kick (`pressKick`), the same glass the thin gap is pressed by.
+ * kick when it is the rhythm sheet's one-radius dent (`kickPress` off the
+ * whole-glass looks; the whole glass is carried by the thin gap alone, 53-1b).
  * And by Plate Rock's swing only as far as Frame Sway lets the music move the
  * frame (rockAccel: a rocked dish sways the whole picture), so at Frame Sway's
  * default 0 not at all, and on Bass Drop at its 0.35. And by the dish's spin,
@@ -564,9 +569,9 @@ export class SloshClock {
 }
 
 /**
- * How many presses the dish holds at once: Beat Squeeze's kick is the glass
- * pressed over three nested discs (lib/squish.ts KICK_RADII, the thin gap's own
- * press), and the next kick can land while the last is still letting go.
+ * How many presses the dish holds at once (SLOSH_PRESSES = 6, matching the
+ * GPU's uniform array in wgsl/slosh.ts): each live kick's press while the last
+ * may still be letting go.
  */
 export const SLOSH_PRESSES = 6;
 

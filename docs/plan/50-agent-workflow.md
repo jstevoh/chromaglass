@@ -496,7 +496,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-4b** *(owed)*: the same three runs on the MacBook Pro (its Remote Control needs the owner's Allow; the Air's numbers decided 50e-5–7 without it).
   - **50e-5** *(found in 50e-4)*: Metal's own compiler cache answers a display it has built before in 14–27 ms, across app launches, keyed on the Metal source, so on a Mac the 1 s lean compile is paid at a look's first opening after an install or an update, then never. A show Mac can pay it all before the show: after an update, build every launch look's lean display (and the whole one) behind the first idle minute, one pipeline at a time, so every opening on show night is cached. Check: the opening time of a look the warm-up built, against one it did not, on the Air (`npm run openingtime`). Far cheaper than the split for the Mac; the split still matters for a browser's first visit and the phone.
-  - **50e-6** *(found in 50e-4; first piece **shipped** 2026-12-15, rest in 50e-6b)*: cut kept code pinned by `struct Plate` field name collisions and negated early returns without exceeding the 32-bit `GATES` mask. `src/gpu/wgslStrip.ts` `dropUnreached` ignores `.member` accesses and `struct` field declarations and only follows `fn` calls (`name(`), dropping `ledColor` (all four `U.ledMode` branches, 1.8 KB), `lacing` (3.3 KB), and `benDay` (0.8 KB); `src/gpu/wgsl/plate/shared.ts` and `lighting.ts` flip `U.spectral <= 0.001`, `U.lampGround <= 0.001`, and `U.filmPhysics <= 0.0` to `>` so existing `GATES` strip `spectralThrough`, `mixLamp`, and `filmTableAt`. Classic's stripped display `118.6 KB → 109.5 KB`, 59 lean texts `104.7–126.8 KB`, Air Metal pipeline `1001–1009 ms → 982–1002 ms`.
   - **50e-6b** *(remaining gates from 50e-6; needs mask > 32 bits across `src/gpu/` and `scripts/`)*: `displayLean.ts` `GATES` is already at 32/32 bits (`number` bitmask `1 << i` wraps at 32, shared with `scripts/leandisplay.mjs`, `scripts/wgsl-entry.ts`, and `scripts/lab-entry.ts`). Widen the mask past 32 bits (`bigint` or two words) across `src/gpu/` and `scripts/`, then gate `U.foamOptics > 0.001` (`foamOver`, 1.6 KB), `U.moireAmount > 0.001` (`moireSheet`, 2.6 KB), `U.polariser > 0.0` (`polar`, 2.1 KB, rewritten from `<= 0.0`), `U.particles > 0.001` (`foldRaw` in `plate/view.ts`), and `U.cameraOn > 1` (rewriting `<= 1` in `phaseChem.ts`/`layer1.ts` so `phaseChem.ts:374` stops pinning `surfaceHere`).
   - **50e-7** *(the split, planned from 50e-4)*: the display into two passes at the plate's fields: a first that decodes the fluid, heights, normals and bubbles into textures, a second that lights, colours and grades from them. Dawn builds async pipelines on worker threads, so two halves can compile side by side; the gain is unmeasured. First a timing line in `wgsl -- --time` that compiles the two halves of Classic's lean text at once against the one (Air and MacBook Pro), and the split only if the pair's wall time is under 0.6 of the one; the pass's extra texture reads are then timed on the plate (`npm run framecost`).
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
@@ -642,6 +641,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     lines per normaliser, each with a control (the raw lines differ; the quarantined log
     without its notes is one group); each normaliser, both quarantine filters and a constant
     `failureShape` taken out in turn turns a line red. Open: the foreman's wiring to main's copy (on the owner's Mac).
+  - **50j-3** *Name the merge behind a red on main* (the owner, 2026-12-16, from a paper on
+    scaling teams of agents; S, Claude; **shipped** 2026-12-17, `npm run culprit -- --check
+    '<name>' [--line '<FAIL text>']`). Every red-fix thread began by walking deploy logs, and
+    the 12-16 brief for 19ak-64 named reds "new" that predated the day. `scripts/culprit.mjs`
+    reads the check's own ✓/✗ line in its shard's log on each deploy of main (not the job's
+    conclusion), walks back from the newest red to the last ✓, lists the merges between and
+    ranks them by what the check reads (`checkReads`, as `npm run quick` selects); it says
+    "flake" when one tree printed both, warns when the Mac changed, and then walks that Mac's
+    own runs again. On splitcarry's red it named #1639 across Macs and **#1619 first on the
+    MacBook Pro alone**, the cause 19ak-64's thread found by hand. Self-test in `logic`.
+    The daily plan run's brief and the scorecard routine call it first. Open: **50j-3a**
+    re-run attempts (a red then green on the same run's second attempt is read as its last
+    attempt only), **50j-3b** the foreman's fix jobs call it before starting.
 - **50k** *The foreman checks `Measured:` receipts before it merges* (shipped 2026-11-27, the
   foreman on the owner's Mac). A green Antigravity PR used to merge on CI alone, which checks
   that the `Measured:` section is well formed (`scripts/measured.mjs`), not that the command
@@ -680,6 +692,22 @@ more gates: a check that can no longer fail is worse than none, because it reads
   that PR), and the gap in hours between green `"Build and deploy"` jobs of `deploy.yml`,
   printing no names, emails or account figures. Open: **50m-1** weekly run beside the
   mutation report writing `scorecard.md` if still wanted.
+  - **50m-2** *Code still in place after 30 days, by lane* (the owner, 2026-12-16, from the
+    same paper: its agents kept about three quarters of their lines after a month; S, Claude;
+    **shipped** 2026-12-17, `npm run lasting`). `scripts/lasting.mjs` takes the PRs merged in
+    the week that ended 30 days ago, gives each the code lines `git blame -w -M -C` gives its
+    squash commit (moves and re-indents keep their first writer), counts how many main still
+    gives it, and per lane prints the share kept and the cost per lasting change: (merged code
+    PRs + PRs closed unmerged + fix PRs charged to the lane) / PRs that kept half and were not
+    reverted. A fix is charged to the lane of the PR it repairs (scorecard's escape reading), a
+    re-carry counts in the closed PR's lane; finer lanes than the branch come from a private
+    `--lanes` file. First reads on main 53fe98d: 11-03..11-10 Claude 93% of 28.7k lines, 1.18
+    PRs per lasting change, Antigravity 93% of 3.2k, 2.60 (seven closed attempts); 11-10..11-17
+    Claude 91% of 41.5k, 1.14, Antigravity 96% of 0.9k, 2.00. Self-test in `logic`. Open:
+    **50m-2a** blame at the commit and at main can give one PR more lines now than it wrote
+    (`-C` finds different sources in the two trees; capped at what it wrote, 4 of 72 PRs in the
+    11-10 week), **50m-2b** tokens per lasting change once a thread's cost can be joined to
+    its PR.
 - **50q** *A second reviewer from another model* (S, Claude; parked, built once). #202
   (branch `claude/project-thread-wij041`, closed unmerged 2026-09-27; found by the
   closed-PR sweep of 2026-11-29) added `.claude/agents/gemini-reviewer.md` and
@@ -799,3 +827,8 @@ more gates: a check that can no longer fail is worse than none, because it reads
     median 3 against the bar's 7; its 768² question is the Air's, and step 1b's squeeze-film check
     is a new item, 53-2e), 52-13t (the tracer's lamp in Metal; its pass mark is a Mac picture).
     Hand briefs 2740 (47z-1d) and 2750 (52-13j) in the project's plan-feed-2026-12-15 folder.
+
+- **50s-2** (S, Claude, open) The running order's and the Sections table's rows in `PLAN.md`
+  still hold their status prose from before 2026-12-17, which nothing updates now. After a
+  month of log, cut each row to its file and a pointer to `docs/plan/log/`, so nobody reads
+  the stale prose as today's state.

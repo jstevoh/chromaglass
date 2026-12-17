@@ -140,7 +140,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     filmStirRef, lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
     markRef, videoPourRef, pourFrameRef, inkTitleRef, videoFlowRef, filmRef, videoPourReadsRef, injectStyleRef, plateLiquidsRef,
     areasRef, areaKicksRef, wanderClockRef, rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, dishAngleRef,
-    autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef, selfHealsRef, plateKeptRef, gridCapRef,
+    autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef, selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef,
     plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
     blowStepsRef, remoteHandsRef, extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef,
     beatClockRef, tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
@@ -486,7 +486,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     rotationAnglesRef, isAutomatedRef, isActiveRef, beatClockRef, kickRef, phraseRef, macroCamRef, kaleidoPhaseRef,
     lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
     filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
-    postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, canvas, gpu,
+    postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
   });
 
   // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,
@@ -516,7 +516,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // It asks for the next frame through `rearm`, the run's (src/engine/frame/run.ts), which keeps the id `stopLoop` cancels.
   const renderFrame = makeLoop({
     framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
-    canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
+    liquidRingRef, canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
     roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
     rearm,
   });
@@ -535,7 +535,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // the device, the pipelines built ahead, the stage, its loss and its renderer, then `startWith`.
   startDevice(canvas, gpu, {
     fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
-    glLostRef, plateKeptRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
+    glLostRef, plateKeptRef, liquidRingRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
     flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
     plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
     healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,

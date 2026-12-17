@@ -138,6 +138,11 @@ const WINDOW = 0.25, KEEP = 0.02, PUSH = [0.7, 1.3], CALM = 0.15, HOLD = 0.35, O
     const p = {
       size: 192, dtSeconds, dropHeight, dropFingering: 0.5, thinGap: true, drops: D.makeDropQueue(),
       laid: [], vel: 0, squish: 0, pours: [], ready: true,
+      // Since 12-tv-loops-5s (#1619) a drop first asks the dish whose dye its liquid carries
+      // (sim/dropSplash.ts ownDye reads sim.seeds.dyedApart). This plate is not dyed apart,
+      // so each drop keeps the colour it is handed, as it did before; without the field the
+      // ask threw before line 7 ran (fifth, f05739c, 19ak-64), as toolrate's plate would have.
+      seeds: { dyedApart: null },
       gpu: { pour: (x, y, r, share, sp, volume, what) => p.pours.push({ x, y, r, share, sp, what, volume }), pourReady: () => p.ready },
       deposits: [], liquid: { deposit: (x, y, r, what, amount, seconds, volume = true) => p.deposits.push({ what, volume }) },
       addTemp() {},

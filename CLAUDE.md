@@ -85,7 +85,9 @@ run its lab or harness yourself. What a cloud session can and cannot verify is t
 ## Branches, PRs, deploys
 
 - One PR per piece of work, a draft until CI is green. Squash-merge.
-- Every PR updates the plan (`.claude/rules/plan.md`).
+- Every PR updates the plan through its own log entry, `docs/plan/log/<yyyy-mm>/<dd>-<slug>.md`,
+  never by editing `PLAN.md`'s rows or the section files; what it waits on goes in `docs/plan/needs/`
+  (`.claude/rules/plan.md`, 50s, 50t).
 - Every feature ships its phone version in the same PR.
 - Merge as soon as CI is green; the owner does not need to be asked (2026-09-27).
 - After a PR merges, a branch that carries on is restarted from `main`
@@ -94,7 +96,8 @@ run its lab or harness yourself. What a cloud session can and cannot verify is t
 - A merge to `main` deploys (`deploy.yml`) within minutes, without waiting for the slow
   checks, which run beside it as a report (PLAN.md 19ak-21, the owner, 2026-11-22: ship
   fast, fix what breaks). Confirm its `Build and deploy` job finished green and report the
-  time in **Pacific time**, not UTC. A red check there means a bug is live: fix it.
+  time in **Pacific time**, not UTC. A red check there means a bug is live: fix it, starting from
+  `npm run culprit -- --check '<name>'`, which names the merge behind it (PLAN.md 50j-3).
 - **More than one session works on this repo at once.** Before starting, look
   at open PRs (`list_pull_requests`) and recent commits on `main` so two
   sessions do not rebuild the same thing; keep to your own branch and PR.

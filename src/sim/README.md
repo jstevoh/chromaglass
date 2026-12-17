@@ -46,6 +46,7 @@ the component.
 - `kickLay.ts`: `layKick` (FluidSimulation's `pressKick`, moved out for the size budget, PLAN 38w-28): a one-radius kick on a thin gap to the rhythm sheet, a wider one on a thin gap to the rigid clock glass (`GlassPress`, lib/glassPress.ts, no KickRelease), and on the old plate the discs and KickRelease as before; `KickPlate`, the pieces of the sim it writes (its `dishKicks` too).
 - `keepFull.ts`: Keep Full, the dropper topping up a dish left running (PLAN 18a-22): `keepFullState(look)`, `stepKeepFull`, `keepFullDose` (the pure decision), `keepFullHands`, `KEEP_FULL_*`. Lays through `dropBottle` on `DICE.keep`.
 - `frameTypes.ts`: the frame's shapes.
+- `FluidSimulation.carry` is public since PLAN 54r-4: the engine's ring (`engine/liquidRing.ts` `ringLay`) sets it to the kept liquid uploaded to a new device, and `attachGpu` takes it over as a move's.
 - `mixWait.ts`: `mixWait()` (a look's oil laid before its solver is built: kept, played onto the solver when it attaches, put back if that solver goes before it has spoken, dropped on a clear or when a carry holds it; PLAN 27f-9m, `npm run oillaid`).
 - `noteVoicesStep.ts`: `handleNoteVoiceEvent`, `queueMelodyDrops`, `stepMelodyAndVoices` (MIDI note voices and Melody Walk stepped into the plate, PLAN 24.3).
 - `plateSnapshot.ts`: `buildPlateSnapshot`, `applyPlateSnapshot`, `captureSimSnapshot`, `restoreSimSnapshot` (full GPU + CPU solver, bubble, bead and palette snapshot/restore for 8 s Undo, PLAN 49a).

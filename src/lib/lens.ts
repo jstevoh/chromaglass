@@ -772,10 +772,11 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
 
   if (spec.legacy) {
     /*
-      Under Light = Physical, Classic keeps `lensMode: 0` so its bloom (52-2c)
-      and grain (52-10) stay on their own paths until each item ships, while
-      thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ fall-off
-      (52-9e) read `CLASSIC_PHYSICAL_SPEC` (`50 mm f/4` on `36 mm`, `V = 58`,
+      Under Light = Physical, Classic keeps `lensMode: 0` so its grain (52-10)
+      stays on its own path until that item ships, while the glare pyramid
+      (52-2c), thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ
+      fall-off (52-9e) use the physical optics under Light Physical
+      (`CLASSIC_PHYSICAL_SPEC`: `50 mm f/4` on `36 mm`, `V = 58`,
       `dispersionScale = 0.35`, `cos4Power = 4`, `pupilVignette = 0`). Light
       Classic keeps the legacy uniforms bit for bit.
     */
