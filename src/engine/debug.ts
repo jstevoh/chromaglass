@@ -38,10 +38,13 @@
  * is unchanged. `PALETTE_RGB` comes in with the refs because it lives in
  * `src/constants.ts`, outside what this folder may import.
  *
- * This file is the page's, like `pointer.ts`: it writes `window` and
- * `markTest` makes a canvas from `document`. When the loop leaves the page
- * thread (50d) the report is asked for across the seam; nothing in a frame
- * calls it, so nothing here is on the frame's path.
+ * It runs on whichever thread holds the engine: on the page, or in the
+ * engine's worker (50d), where `window` is the worker's own global
+ * (`workerGlobals.ts`) and the page asks for the report across the seam.
+ * Which of its keys cross and how (a value, a live object copied, a read or
+ * an act called by name, or the page's own) is `reportParts.ts` (PLAN
+ * 50c-2b), and the report's own keys are typechecked against it. Nothing in a
+ * frame calls the report, so nothing here is on the frame's path.
  */
 import type { Box } from './types';
 import type { Emit } from './inbox';
@@ -71,6 +74,7 @@ import { magnetsOnPlate } from '../gpu/plateUniforms';
 import { GRID_SIZE } from '../sim/constants';
 import { DEBUG_PAGE, engineLabel, PINNED_STEP_RATE } from '../sim/stepping';
 import type { DropLaid } from '../sim/tools';
+import type { ReportKey } from './reportParts';
 
 /** A gesture from a hand that is not the pointer, as the component's `performGesture` takes it. */
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean; layer?: number; amount?: number; id?: number };
@@ -199,7 +203,11 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
   //
   // Built always, because the crash report carries it; only on `window`
   // under `?debug`.
+  // The report's own keys are held to their parts (`reportParts.ts`, PLAN
+  // 50c-2b): a key added here without one, or a part for a key gone, fails
+  // the typecheck. The renderer's keys spread in after are its own.
   const debugState = () => ({
+    ...({
       engine: engineStatusRef.current?.label ?? '',
       /** What `prepareShow` built ahead and each pipeline built on a frame; the page's, so a setup with no renderer yet (a lost device's) still has it (PLAN 14v-12b). */
       pipelines: pipelinesSeen,
@@ -341,9 +349,13 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       outputConfig: outputCfgRef.current,
       markTest: (on: boolean) => {
         if (!on) { markRef.current = null; return; }
-        const c = document.createElement('canvas');
-        c.width = 128; c.height = 32;
-        const g2 = c.getContext('2d')!;
+        // A `document` canvas on the page, an `OffscreenCanvas` in the
+        // engine's worker, which has no `document` (PLAN 50c-2b): the plate
+        // takes either as a picture, so the mark is an act across the seam.
+        let c: HTMLCanvasElement | OffscreenCanvas;
+        if (typeof document !== 'undefined') { c = document.createElement('canvas'); c.width = 128; c.height = 32; }
+        else c = new OffscreenCanvas(128, 32);
+        const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
         const ramp = g2.createLinearGradient(0, 0, 128, 0);
         ramp.addColorStop(0, 'rgba(255,255,255,1)');
         ramp.addColorStop(1, 'rgba(255,255,255,0)');
@@ -435,6 +447,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       gridCap: () => gridCapRef.current,
       ladderRungs: () => governorRef.current?.rungs ?? [],
       gpuFailure: getGpuFailure(),
+    } satisfies Record<ReportKey, unknown>),
       ...(getRenderer()?.debug?.() ?? {}),
     });
   if (!isDraftRef.current && new URLSearchParams(window.location.search).has('debug')) {
