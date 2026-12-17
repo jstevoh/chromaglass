@@ -144,8 +144,9 @@ jobs:
     permissions:
       contents: read
       # To read the older deploys' jobs with the run's own token when every
-      # runner is busy: busy with a deploy this run's checks cancel counts as
-      # free (PLAN.md 50h-9, the head of macrunner.mjs).
+      # runner is busy: busy with an older deploy, whose checks finish before
+      # this run's begin, counts as free (PLAN.md 50h-9, 50h-9d, the head of
+      # macrunner.mjs).
       actions: read
     outputs:
       shards: ${{ steps.probe.outputs.shards }}
@@ -171,9 +172,12 @@ jobs:
     needs: mac
     if: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
     runs-on: ubuntu-latest
-    # Five shards of about 17 minutes in series, with room; it stops as soon
-    # as every one of them has started.
-    timeout-minutes: 150
+    # Five shards of about 17 minutes in series, with room, after up to an
+    # hour waiting for an older run's checks to finish (the `main-checks`
+    # group no longer cancels them, PLAN.md 50h-9d); it stops as soon as every
+    # shard has started, or as soon as this run's checks are replaced by a
+    # newer run's before any shard was given out.
+    timeout-minutes: 240
     permissions:
       contents: read
       # To start deploy.yml again (a workflow_dispatch, which GITHUB_TOKEN may
@@ -192,14 +196,29 @@ jobs:
   # shit live quicker.") the checks no longer stand between a merge and the
   # live site. They run beside the deploy, on the tree it published, and a red
   # one is a report for the steward of main (and `hold.yml`'s status), not a
-  # stop. A newer push to main cancels the older run's checks: only the newest
-  # tree's answer is worth a Mac.
+  # stop.
+  #
+  # One suite at a time, and a running suite finishes (PLAN.md 50h-9d, found
+  # 2026-12-17). Until then a newer push to main cancelled the older run's
+  # checks, on the reasoning that only the newest tree's answer is worth a Mac.
+  # But merges land every 8 to 30 minutes and a whole suite takes 55 to 60, so
+  # in the 24 hours to 21:39Z on 2026-12-17, of 40 deploy runs on main 28 were
+  # cancelled, 8 failed and none passed: 47% of the GitHub job-minutes went to
+  # jobs later cancelled, and the owner's Mac ran 933 job-minutes of shards
+  # that never reported. No tree got an answer, so a red on main could not be
+  # pinned to a merge (`npm run culprit` walks back to the last ✓, and there
+  # was none). With `cancel-in-progress: false` a running suite runs to its
+  # end; GitHub keeps one pending run in the group, the newest, and cancels
+  # any older pending one, so the next suite to start is always the newest
+  # tree's, covering every merge since the last. Each answered tree is then a
+  # full ✓ or ✗, and culprit has a bracket to search. The deploy itself is in
+  # its own group (`firebase-hosting-live`) and never waits for this one.
   checks:
     name: Checks
     needs: [verified, mac]
     concurrency:
       group: main-checks-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     # Written out with `!cancelled()` because `mac` is skipped whenever the
     # Mac shards will not run, and a job whose need was skipped is skipped
     # with it unless its condition says otherwise. `verified` must still have

@@ -50,6 +50,25 @@
 # Mac; and a longer timeout lets a starved shard finish slow, but its timing
 # lines still read the other work's GPU, not the show's.
 #
+# A film is the exception (PLAN.md 50h-9e, found 2026-12-17). A film taken
+# under `maclock.mjs` holds ~/cg-scratch/film.lock, and maclock makes every
+# film after it wait while a deploy's mark is up (its selftest 10), and this
+# step writes that mark before it waits. So a film this step finds is the
+# last one: once it ends, nothing new starts and the Mac is the shard's. The
+# first rule failed the shard on it after two minutes anyway, and on
+# 2026-12-17 that sent shard after shard to GitHub's Macs, where they queued
+# behind pull requests and measured a VM's GPU, while the owner's Mac sat free
+# a few minutes later; the watchdog's re-run took the Mac's turn and the
+# runner's own minutes went for nothing. So at the first look (not before
+# each check, `--again`: a film cannot begin mid-shard under maclock) a live
+# film.lock is waited on for up to FILM_WAIT seconds, 15 minutes by default
+# (CG_MACBUSY_FILM_WAIT): a film's take is a few minutes, and one longer than
+# that, or a lock that outlives its film, still fails the step as before. Once
+# the lock goes, what the film left running gets the usual two minutes to
+# end. Never a skip: the shard still runs every check, only later, on the
+# real GPU. A waiting runner costs nothing, and the step's and the job's
+# timeouts in checks.yml make room for the wait on the owner's Mac alone.
+#
 # And work begun after this step (PLAN.md 19ah-9a). Deploy 18:16Z of
 # 2026-11-08 passed this step on every shard it began, and then sessions
 # started filming the hero, `lampzero.mjs`, `renders.mjs` in Antigravity's
@@ -76,7 +95,8 @@
 #    last step "The owner's Mac stayed free of other work" fails, and the
 #    watchdog moves the deploy to GitHub's Macs as it does for this step.
 #
-#   bash scripts/macbusy.sh [seconds]     (in CI, owner's Mac only: wait, then fail)
+#   bash scripts/macbusy.sh [seconds]     (in CI, owner's Mac only: wait, then fail;
+#                                          a film under maclock waits FILM_WAIT)
 #   bash scripts/macbusy.sh --again [--after-red] [seconds]   (before each check)
 #   bash scripts/macbusy.sh --end         (the shard's last step: marks it ended)
 #   bash scripts/macbusy.sh --selftest    (the rule against made-up process lists)
@@ -85,6 +105,8 @@ CPU_FLOOR=5
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MARKS="${MAC_DEPLOY_MARKS:-$HOME/.chromaglass-runner}"
 AGAIN="${RUNNER_TEMP:-/tmp}/macbusy-again.txt"
+FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-900}"
+POLL="${CG_MACBUSY_POLL:-10}"
 
 # The mark only on a runner, never in a session run by hand: a session that
 # ran this would otherwise make every other session's harness wait for it.
@@ -231,6 +253,46 @@ selftest() {
   # this line is rightly not 0.)
   local real; real=$(ps -axwwo pid=,ppid=,%cpu=,command= | others $$ | grep -c . || true)
   if [ "$real" = 0 ]; then pass=$((pass + 1)); echo " ok   this machine's own list, read as the shard reads it, never counts its own awk: 0"; else fail=$((fail + 1)); echo " FAIL this machine's own list counted $real (wanted 0): $(ps -axwwo pid=,ppid=,%cpu=,command= | others $$ | head -3)"; fi
+  # 50h-9e: a film under maclock is waited on at the first look, end to end
+  # (this script run as the shard runs it, a made-up film.lock that this
+  # selftest's shell holds; no runner mark, as off a runner). Like the line
+  # above, it reads this machine's real process list, so on a Mac with a test
+  # browser working by hand its first case rightly fails.
+  if command -v node >/dev/null 2>&1; then
+    local tmp; tmp=$(mktemp -d)
+    local lock="$tmp/film.lock" holder="selftest-film (50h-9e), started just now"
+    film() { printf '%s\npid: %s\nstarted: %s\ntimeout: 5400\n' "$holder" "$$" "$(date +%s)" > "$lock"; }
+    shard() {
+      env -u GITHUB_ACTIONS -u RUNNER_NAME CG_FILM_LOCK="$lock" MAC_DEPLOY_MARKS="$tmp/marks" RUNNER_TEMP="$tmp" \
+        CG_MACBUSY_POLL=1 CG_MACBUSY_FILM_WAIT="$1" bash "$HERE/macbusy.sh" "${@:2}" 2>&1
+    }
+    filmcase() {
+      local what="$1" want="$2" out="$3" code="$4" has="$5"
+      if [ "$code" = "$want" ] && { [ -z "$has" ] || printf '%s' "$out" | grep -qF "$has"; }; then
+        pass=$((pass + 1)); echo " ok   $what: exit $code"
+      else
+        fail=$((fail + 1)); echo " FAIL $what: exit $code (wanted $want${has:+, with \"$has\"}): $(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
+      fi
+    }
+    local out code
+    # A film that ends 3 s in, against a 1 s limit: the shard waits it out.
+    film; ( sleep 3; rm -f "$lock" ) & local bg=$!
+    out=$(shard 30 1); code=$?; wait "$bg" 2>/dev/null
+    filmcase "a film that ends within FILM_WAIT is waited out, not failed" 0 "$out" "$code" "free of other work after"
+    # The control: the same film with no film wait is the old rule, failed at 1 s.
+    film; ( sleep 3; rm -f "$lock" ) & bg=$!
+    out=$(shard 0 1); code=$?; wait "$bg" 2>/dev/null
+    filmcase "control: the same film with FILM_WAIT 0 fails at the limit, as before" 1 "$out" "$code" "$holder"
+    # A film that outlives FILM_WAIT still fails the step, naming its holder.
+    film; out=$(shard 3 1); code=$?
+    filmcase "a film that outlives FILM_WAIT still fails, naming its holder" 1 "$out" "$code" "$holder"
+    # Before each check (--again) there is no film wait: maclock lets none begin mid-shard.
+    out=$(shard 30 --again 0); code=$?
+    filmcase "before a check (--again) a film is busy at once" 1 "$out" "$code" "$holder"
+    rm -rf "$tmp"
+  else
+    fail=$((fail + 1)); echo " FAIL no node here to read film.lock with"
+  fi
   echo "$pass passed, $fail failed"
   [ "$fail" = 0 ]
 }
@@ -268,12 +330,25 @@ again=false red=false
 $again && [ "${1:-}" = --after-red ] && { red=true; shift; }
 limit="${1:-120}"
 $again || mark begin
-waited=0
+waited=0 film_at=-1
 while :; do
   now=$(
     ps -axwwo pid=,ppid=,%cpu=,command= | others $$
     filmlock
   )
+  # How long to wait (50h-9e): the limit, or while a film under maclock holds
+  # the Mac at the first look FILM_WAIT, and once it has gone the limit again
+  # from the last time it was seen, for what it left running to end.
+  held=false
+  printf '%s\n' "$now" | grep -q '^film.lock held' && ! $again && held=true
+  cap=$limit
+  if $held; then
+    [ "$film_at" -lt 0 ] && echo "a film holds the owner's Mac (maclock): waiting up to ${FILM_WAIT}s for it to end, since no other film can start while this shard's mark is up"
+    film_at=$waited
+    [ "$FILM_WAIT" -gt "$cap" ] && cap=$FILM_WAIT
+  elif [ "$film_at" -ge 0 ]; then
+    cap=$((film_at + limit))
+  fi
   [ -z "$now" ] && { $again && [ "$waited" -eq 0 ] || echo "the owner's Mac is free of other work after ${waited}s"; exit 0; }
   if $red; then
     echo "::error title=The owner's Mac is busy::the check before this went red while other work drew with the owner's Mac's GPU (listed below): the red was measured beside it, so the shard stops here"
@@ -281,13 +356,13 @@ while :; do
     echo "$now"
     exit 1
   fi
-  if [ "$waited" -ge "$limit" ]; then
+  if [ "$waited" -ge "$cap" ]; then
     echo "::error title=The owner's Mac is busy::after ${waited}s other work on the owner's Mac still draws with its GPU (listed below); the watchdog starts this deploy again on GitHub's Macs (docs/mac-runner.md)"
     echo "$now"
     if $again; then { echo "after ${waited}s:"; echo "$now"; } >> "$AGAIN"; else mark gaveup; fi
     exit 1
   fi
   [ "$waited" -eq 0 ] && { echo "waiting for other work on the owner's Mac to finish:"; echo "$now"; }
-  sleep 10
-  waited=$((waited + 10))
+  sleep "$POLL"
+  waited=$((waited + POLL))
 done
