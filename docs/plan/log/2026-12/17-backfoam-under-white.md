@@ -1,8 +1,8 @@
 # 47b-11: the back foam's law and swap were reading white, not the lens
 
-Ships: none
+Ships: 47b-11
 
-47b-11's E and F read green with the change below; it ships once the owner agrees to it.
+47b-11's E and F read green with the change below, which the owner agreed to (2026-12-17).
 
 `npm run backfoam` on main failed five lines: at Light 0 E (law 0.117 against back sharp 0.152,
 wall blurred 0.170) and F (0.126 against 0.220, 0.160), at Light 1 E (0.158 / 0.186 / 0.203),
@@ -40,5 +40,5 @@ Light 1 law 0.081 (0.224 / 0.254), k-fit best k 0.88 rms 0.027, swap 0.133 (0.30
 
 ## Notes
 - **47b-11**: no plate code changed; the red was the check photographing white. The lab's picture
-  has no bloom or colour fringing, so a probe of either reads nothing there. The change of what
-  E and F photograph waits on the owner (docs/plan/needs/47b-11-backfoam-under-white.md).
+  has no bloom or colour fringing, so a probe of either reads nothing there. The owner agreed
+  (2026-12-17) that E and F photograph the plate stopped down below white.

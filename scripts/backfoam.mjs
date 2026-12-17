@@ -128,7 +128,7 @@ const BEFORE = {
   and E read 0.027 against 0.211, F 0.027 against 0.235 (0.25 the same), so
   the residual was the white and not the lens. A to D still read Foam Light
   as it ships, and the black cells E's fit uses are the shipped picture's.
-  Changing what E and F photograph is the owner's call (2026-12-17).
+  The owner chose to photograph E and F below white (2026-12-17).
 */
 const UNDER_LAMP = {
   name: 'under-white',
