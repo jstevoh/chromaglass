@@ -91,6 +91,7 @@ import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { THIN_FACE_WGSL } from './thinFace';
 import { WATER_NU, GLYCERINE_LN_NU, THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL_GLYCERINE_T0, THERMAL_OIL_E } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
+import { thinKrylovKernels } from './thinKrylov';
 import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
 import { halfStored } from './halfStore';
@@ -228,6 +229,8 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
   return {
     // The warm start fitted to this step (PLAN 38r-12): see wgsl/thinWarm.ts.
     ...thinWarmKernels(HEAD, COMMON, ROWS0),
+    // The V-cycles as flexible conjugate-gradient directions (PLAN 48t-9): see wgsl/thinKrylov.ts.
+    ...thinKrylovKernels(HEAD, COMMON, ROWS0),
     // The coarse levels of 48² or less in one dispatch (PLAN H2c-1): see wgsl/thinCoarse.ts.
     ...thinCoarseKernels(HEAD, COMMON),
     /*
