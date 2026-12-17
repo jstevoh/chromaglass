@@ -260,6 +260,11 @@ fn moireSheets(uv: vec2f, normal0: vec3f) -> vec3f {
   stacked above it.
 */
 fn mixBelowBack(color: vec3f, uv: vec2f, uvScreen: vec2f, fluid0: vec4f, normal0: vec3f) -> vec3f {
-  return mixSourcesAt(color * moireSheets(uv, normal0), U.mixPos2.z + 1.0, U.mixPos.y, uv, uvScreen, fluid0, normal0);
+  // moireSheets returns white below an amount of 0.001 (its own amt < 0.001, the amount times the
+  // macro's fade), so asking here with the amount alone, >= 0.001, skips only draws it would have
+  // returned white for; the test is a stand-alone operand so the lean display (50e-6b) can write it false.
+  var sheets = vec3f(1.0);
+  if (U.moireAmount >= 0.001) { sheets = moireSheets(uv, normal0); }
+  return mixSourcesAt(color * sheets, U.mixPos2.z + 1.0, U.mixPos.y, uv, uvScreen, fluid0, normal0);
 }
 `;
