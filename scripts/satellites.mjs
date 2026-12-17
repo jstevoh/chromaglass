@@ -246,26 +246,30 @@ try {
       lab.flush(); await lab.step(4);
       const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
       const plain = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
-      const zero = hash(await lab.render(256, { ...s, satellites: 0 }, plain));
-      const under = hash(await lab.render(256, { ...s, satellites: 0.0009 }, plain));
-      const up = hash(await lab.render(256, { ...s, satellites: 0.3 }, plain));
-      /*
-        Foam Light's back foam (drawn in the lab with backPlate, as npm run
-        backfoam draws it) is blurred by the focus pass: with only the specks
-        up, that pass must still draw the frame, and draw them.
-      */
-      const back = { ...plain, backPlate: true, backRotation: 2.0 };
-      const bZero = hash(await lab.render(256, { ...s, satellites: 0 }, back));
-      const zeroDisplay = lab.lastDisplay();
-      const bUp = hash(await lab.render(256, { ...s, satellites: 0.3 }, back));
-      const upDisplay = lab.lastDisplay();
-      await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, back);
-      const gDisplay = lab.lastDisplay();
-      // With Glitter up the lens pass runs anyway: under the threshold no speck may join the flakes.
-      const gZero = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0 }, plain));
-      const gUnder = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.0009 }, plain));
-      const gUp = hash(await lab.render(256, { ...s, glitter: 0.5, satellites: 0.3 }, plain));
-      return { zero, under, up, gZero, gUnder, gUp, bZero, bUp, zeroDisplay, upDisplay, gDisplay };
+      const runOffs = async (lm) => {
+        const sl = { ...s, lightModel: lm };
+        const zero = hash(await lab.render(256, { ...sl, satellites: 0 }, plain));
+        const under = hash(await lab.render(256, { ...sl, satellites: 0.0009 }, plain));
+        const up = hash(await lab.render(256, { ...sl, satellites: 0.3 }, plain));
+        /*
+          Foam Light's back foam (drawn in the lab with backPlate, as npm run
+          backfoam draws it) is blurred by the focus pass: with only the specks
+          up, that pass must still draw the frame, and draw them.
+        */
+        const back = { ...plain, backPlate: true, backRotation: 2.0 };
+        const bZero = hash(await lab.render(256, { ...sl, satellites: 0 }, back));
+        const zeroDisplay = lab.lastDisplay();
+        const bUp = hash(await lab.render(256, { ...sl, satellites: 0.3 }, back));
+        const upDisplay = lab.lastDisplay();
+        await lab.render(256, { ...sl, glitter: 0.5, satellites: 0.3 }, back);
+        const gDisplay = lab.lastDisplay();
+        // With Glitter up the lens pass runs anyway: under the threshold no speck may join the flakes.
+        const gZero = hash(await lab.render(256, { ...sl, glitter: 0.5, satellites: 0 }, plain));
+        const gUnder = hash(await lab.render(256, { ...sl, glitter: 0.5, satellites: 0.0009 }, plain));
+        const gUp = hash(await lab.render(256, { ...sl, glitter: 0.5, satellites: 0.3 }, plain));
+        return { zero, under, up, gZero, gUnder, gUp, bZero, bUp, zeroDisplay, upDisplay, gDisplay };
+      };
+      return { light0: await runOffs(0), light1: await runOffs(1) };
     });
   }
   if (asked('population')) pop = await page.evaluate(population, { N, SECONDS, dial, count: L.satelliteCount(dial), L_DISH: L.DISH_RIM });
@@ -374,7 +378,8 @@ let lensDim;
 if (asked('rest')) try { lensDim = await dim.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await dim.close(); }
 
 if (asked('rest')) {
-  check('B. Satellites under its threshold is the plate to the byte; up, it is not', offs.zero === offs.under && offs.up !== offs.zero, `${offs.zero}, ${offs.under}, ${offs.up}`);
+  for (const [tag, o] of [['Light 0', offs.light0], ['Light 1', offs.light1]]) {
+    check(`B. [${tag}] Satellites under its threshold is the plate to the byte; up, it is not`, o.zero === o.under && o.up !== o.zero, `${o.zero}, ${o.under}, ${o.up}`);
   /*
     The focus pass's display is the one with B's share as a third target
     (gpu/plate.ts focusName, ' share' in its name); the lens pass's scene is
@@ -382,10 +387,11 @@ if (asked('rest')) {
     the specks alone must ride that pass, and Glitter up must still hand the
     frame to the lens pass (whose flakes the focus pass has no place for).
   */
-  check('   on Foam Light with its back foam the specks alone are drawn in the focus pass, so the back keeps its blur; with Glitter up the lens pass takes the frame',
-    / share/.test(offs.zeroDisplay) && / share/.test(offs.upDisplay) && !/ share/.test(offs.gDisplay) && offs.bUp !== offs.bZero,
-    `${offs.zeroDisplay} -> ${offs.upDisplay} (${offs.bZero}, ${offs.bUp}); Glitter up ${offs.gDisplay}`);
-  check('   and with Glitter up (the lens pass running anyway), under the threshold no speck joins the flakes; up, they do', offs.gZero === offs.gUnder && offs.gUp !== offs.gZero, `${offs.gZero}, ${offs.gUnder}, ${offs.gUp}`);
+    check(`   [${tag}] on Foam Light with its back foam the specks alone are drawn in the focus pass, so the back keeps its blur; with Glitter up the lens pass takes the frame`,
+      / share/.test(o.zeroDisplay) && / share/.test(o.upDisplay) && !/ share/.test(o.gDisplay) && o.bUp !== o.bZero,
+      `${o.zeroDisplay} -> ${o.upDisplay} (${o.bZero}, ${o.bUp}); Glitter up ${o.gDisplay}`);
+    check(`   [${tag}] and with Glitter up (the lens pass running anyway), under the threshold no speck joins the flakes; up, they do`, o.gZero === o.gUnder && o.gUp !== o.gZero, `${o.gZero}, ${o.gUnder}, ${o.gUp}`);
+  }
 }
 if (asked('population')) {
   check(`C. every speck the dial asks for is alive on Foam Light (${N}²)`, pop.alive === pop.count, `${pop.alive} of ${pop.count}`);
