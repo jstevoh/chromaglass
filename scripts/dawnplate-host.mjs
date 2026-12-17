@@ -24,6 +24,7 @@
  *   host {"ready":{"adapter":"…","features":[…]}}            or {"error":"…"}
  *   app  {"draw":i}           draw the next frame into surface i (the wall no longer reads it)
  *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…}  finished on the GPU; `at` is process.hrtime in ms
+ *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with)
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
  * (CGMetalWall's `busy`), and the host says `drawn` only once the GPU has
@@ -55,6 +56,15 @@ const bundle = args[0];
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
 const require = createRequire(import.meta.url);
 const say = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
+/*
+ * Standard output is the pipe's protocol, one JSON line each, and the app's
+ * engine (13-native-6b-6) logs through the console as it does in a page: a
+ * console.log there (the engine's own notes, a library's warning) landed on
+ * that pipe as a line the reader could not parse, and the reader threw. Every
+ * console method writes to standard error here, where the Mac app and the
+ * check pass it through as the helper's log.
+ */
+for (const k of ['log', 'info', 'debug', 'warn', 'trace']) console[k] = console.error;
 
 const dawnPath = process.env.CG_DAWN_NODE || process.env.CG_DAWN_NPM;
 if (!dawnPath) { say({ error: 'no Dawn: set CG_DAWN_NODE (mac/dawn/build.sh) or run through scripts/dawnplate.mjs' }); process.exit(2); }
@@ -70,11 +80,14 @@ const gpu = dawn.create(process.env.CG_DAWN_NODE ? ['enable-dawn-features=allow_
 Object.defineProperty(globalThis, 'navigator', { value: { gpu, userAgent: 'node', hardwareConcurrency: cpus().length, language: 'en' }, configurable: true });
 globalThis.window = globalThis;
 /*
- * What the engine's modules read of a page as they load: the query (the
- * page's switches, none here) and its storage (nothing kept). Only enough to
- * load; anything the plate draws from reads the settings it is handed.
+ * What the engine's modules read of a page as they load: the query and its
+ * storage (nothing kept). The query is the page's switches, read once as the
+ * modules load (src/sim/stepping.ts reads `lockstep`, `steps` and `sim`
+ * then), so it has to be in place before the bundle is imported: a check
+ * passes `CG_HELPER_QUERY=?lockstep=1&debug` to step the engine once a frame
+ * and read its debug report back (13-native-6b-6). The app passes none.
  */
-globalThis.location ??= new URL('http://localhost/');
+globalThis.location ??= new URL(`http://localhost/${process.env.CG_HELPER_QUERY ?? ''}`);
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const plate = await import(pathToFileURL(bundle).href);
 
@@ -179,6 +192,8 @@ if (args.includes('--offscreen')) {
 }
 
 let run = null;
+/* The app's engine, mounted by the engine lane's `open` (13-native-6b-6); null on 6a's frame lane. */
+let app = null;
 const surfaces = [];
 let size = 0, steps = 1, frame = 0, lastDone = 0;
 const lines = createInterface({ input: process.stdin });
@@ -201,19 +216,44 @@ async function handle(m) {
     const s = surfaces[m.draw], i = m.draw, n = ++frame;
     // The surface's old contents are never read (the plate covers every pixel), so it begins uninitialised after its first frame too.
     s.begin(false);
+    if (app) {
+      /*
+       * The engine lane (13-native-6b-6): the app's own frame runs, whole, on
+       * this draw. Its time is this process's clock, as a page's rAF hands
+       * the frame the vsync's time; the engine's pace (its catch-up, its
+       * governor) reads it from there. A frame that threw is said as a fault
+       * and the surface still goes back to the app, since a stale frame on
+       * the wall is better than a held one. `drew` is whether the engine
+       * drew into the surface at all: it may hold a frame (its draw gate),
+       * and then the surface keeps its last one.
+       */
+      const f = app.frame(s.texture, performance.now());
+      s.end();
+      if (f.threw) say({ type: 'fault', kind: 'crash', message: f.threw.slice(0, 600) });
+      const submitted = performance.now();
+      app.device.queue.onSubmittedWorkDone().then(() => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display }));
+      return;
+    }
     // What the engine lane holds for the plate (the show held or running, a look laid), taken between frames (PLAN 13-native-6b-5).
     if (run.app) plate.takeLane(run, lane);
     const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
     s.end();
     // Not awaited: the next `draw` is taken while the GPU runs this one (see the top of this file).
-    t.done.then((at) => {
-      const gap = lastDone ? at - Math.max(lastDone, t.submitted) : at - t.submitted;
-      lastDone = at;
-      say({ drawn: i, frame: n, encodeMs: +t.encodeMs.toFixed(3), gpuGapMs: +gap.toFixed(3), at: +ms().toFixed(3) });
-    });
+    t.done.then((at) => drawn(i, n, t.encodeMs, t.submitted, at, {}));
   } else if (m.quit) {
     process.exit(0);
   }
+}
+
+/*
+ * A frame's answer, once the GPU has run it: the gap is the GPU's own time
+ * on it, counted from when it was submitted or the last frame ended,
+ * whichever is later, so a queue of frames is not counted twice.
+ */
+function drawn(i, n, encodeMs, submitted, at, more) {
+  const gap = lastDone ? at - Math.max(lastDone, submitted) : at - submitted;
+  lastDone = at;
+  say({ drawn: i, frame: n, encodeMs: +encodeMs.toFixed(3), gpuGapMs: +gap.toFixed(3), at: +ms().toFixed(3), ...more });
 }
 
 /*
@@ -225,17 +265,27 @@ async function handle(m) {
  * two textures of its own, which `read` can read back: the same frame lane,
  * on a host with no screen.
  */
-async function openSurfaces(ids) {
-  const warm = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-  await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
-  warm.destroy();
+async function openSurfaces(device, ids) {
+  // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
+  if (!app) {
+    const warm = device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
+    warm.destroy();
+  }
   surfaces.length = 0;
   if (ids.length) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
-    for (const id of ids) surfaces.push({ ...dawn.importIOSurface(run.device, id, size, size), used: false });
+    for (const id of ids) surfaces.push({ ...dawn.importIOSurface(device, id, size, size), used: false });
   } else {
+    /*
+     * TEXTURE_BINDING as well as COPY_SRC: the app's engine configures its
+     * canvas with all three (src/gpu/stage.ts), so its own textures stand in
+     * for a canvas's whole. An imported IOSurface has no COPY_SRC
+     * (mac/dawn/DawnIOSurface.cpp), so the engine's grabFrame cannot read
+     * one back: the plan's Found list for 13-native-6b-6.
+     */
     for (let k = 0; k < 2; k++) {
-      const texture = run.device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      const texture = device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
       surfaces.push({ texture, begin() {}, end() {}, used: false, own: true });
     }
   }
@@ -251,6 +301,8 @@ async function openSurfaces(ids) {
  * vocabulary back whichever host drew.
  */
 const lane = new plate.EngineLane(performance.timeOrigin);
+/* The messages handed to the app's engine, by type, for the readback. */
+const forwarded = {};
 async function engineIn(raw) {
   const m = plate.readEngineIn(raw);
   if (!m) { say({ type: 'fault', kind: 'crash', message: `no engine message of type ${JSON.stringify(raw.type)} in version ${plate.ENGINE_WIRE_VERSION}` }); return; }
@@ -263,23 +315,41 @@ async function engineIn(raw) {
        * to its height.
        */
       size = m.width;
-      const N = plate.gridOf(m.settings);
+      if (app) throw new Error('a second open: the helper plays one engine, from its first open to close');
       /*
-       * The look as the app plays it (PLAN 13-native-6b-5): the app's own
-       * FluidSimulation lays Classic and derives every step from the whole
-       * look, where 6a's lane above steps the lab's solver with stepOver's
-       * eleven liquid settings.
+       * The app's own engine, frame loop and all (13-native-6b-6): what the
+       * page's worker runs, mounted on a canvas facade whose frames are the
+       * app's surfaces (scripts/dawnplate-app.ts). It lays the look, steps
+       * it at the app's pace and plays everything the frame loop plays: the
+       * cords, the hands, the bubbles, the music, the dish's turning, the
+       * rings, evolve, the back layer and the phrase. 6b-5's openLook (the
+       * app's FluidSimulation on the lab's solver) stepped a look and drew
+       * nothing else.
        */
-      run = await plate.openLook(N, 5, m.settings);
-      run.device.addEventListener('uncapturederror', (e) => say({ type: 'fault', kind: 'gpuError', message: e.error.message.slice(0, 300) }));
-      lane.open(m, run);
-      await openSurfaces(m.target.ids);
+      app = await plate.openApp(m, say);
+      // The lane keeps the look and desk and stamps each patch's lag; the engine plays them.
+      lane.open(m, { settings: m.settings, over: null });
+      await openSurfaces(app.device, m.target.ids);
       const adapter = await gpu.requestAdapter();
-      say({ type: 'ready', adapter: adapter?.info?.description ?? '', features: [...run.device.features], grid: N, stepRate: 60 });
+      say({ type: 'ready', adapter: adapter?.info?.description ?? '', features: [...app.device.features], grid: plate.gridOf(m.settings), stepRate: 60 });
     } else if (m.type === 'close') {
       process.exit(0);
     } else {
-      for (const out of lane.take(m, performance.now())) say(out);
+      /*
+       * Every message the page sends goes to the engine, which serves the
+       * whole shape. The lane sees the ones that carry what a check reads
+       * back (a port's clock, a patch's lag, a look sent) first, and answers
+       * the two the engine leaves to its host: `hello` (the shape's version)
+       * and `clock`. Before `open` there is no engine, and the lane says so.
+       */
+      const sees = m.type === 'hello' || m.type === 'clock' || m.type === 'settings' || m.type === 'desk' || (m.type === 'command' && m.command.op === 'applyPreset');
+      const outs = sees || !app ? lane.take(m, performance.now()) : [];
+      for (const out of outs) say(out);
+      lane.takeLooks();
+      if (app && m.type !== 'hello' && m.type !== 'clock' && !outs.some((o) => o.type === 'fault')) {
+        forwarded[m.type] = (forwarded[m.type] ?? 0) + 1;
+        app.send(m);
+      }
     }
   } catch (e) {
     say({ type: 'fault', kind: 'crash', message: String(e?.stack ?? e).slice(0, 600) });
@@ -294,8 +364,9 @@ async function engineIn(raw) {
 async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
-  const px = await readTexture(run.device, s.texture, size);
-  say({ read: i, size, ...frameStats(px, size), lane: { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, unserved: lane.unserved, over: run.over, looks: lane.looksTaken, ...appOf(run) } });
+  const px = await readTexture(app?.device ?? run.device, s.texture, size);
+  const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
+  say({ read: i, size, ...frameStats(px, size), lane: app ? { ...held, forwarded, app: app.report() } : { ...held, unserved: lane.unserved, over: run.over, ...appOf(run) } });
 }
 
 /*
