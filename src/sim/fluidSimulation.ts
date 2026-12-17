@@ -147,7 +147,7 @@ export class FluidSimulation {
   /** The four dye arrays as they are now (a resize makes new ones). */
   private readonly dye = () => [this.density, this.densityR, this.densityG, this.densityB];
   private readonly owed = new OwedLay(this.dye, () => this.oilAdd, v => { this.oilAdd = v; }, () => this.rng.float());
-  private readonly seeds = new SolverSeeds(this.owed);
+  readonly seeds = new SolverSeeds(this.owed);
   readonly wait = mixWait(() => this.gpu);
   get oilPending(): boolean { return this.wait.pending || this.owed.pending; }
   private handMarkMass = 0;
@@ -426,8 +426,8 @@ export class FluidSimulation {
   private gpuLanded = false;
   private seed: Float32Array[] | null = null;
   private seedOil: Float32Array | null = null;
-    // Kept until first readback for S3 fallback if the solver is swapped before speaking.
-    private carry: SolverCarry | null = null;
+    // Kept until first readback (S3), or laid by the ring (engine/liquidRing.ts).
+    carry: SolverCarry | null = null;
   private carried = false;
   /**
    * Whether the attached solver opened on what the one before it handed

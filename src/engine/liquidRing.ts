@@ -1,0 +1,208 @@
+/**
+ * The liquid kept in a ring, and laid back on a new device (PLAN 54r-4).
+ *
+ * The promise: never black for more than a second after a lost GPU, and
+ * back as the same liquid. The second half is this file; the GPU side of
+ * it (what is kept, at what grid, and why) is `gpu/fluid/keep.ts`.
+ *
+ * Every `RING_EVERY_MS` of a show each layer's solver hands over its fields
+ * at `KEEP_GRID` and they are read back into plain memory, the newest
+ * `RING_SIZE` kept per layer. A read is in flight at most once a layer, and
+ * a frame that is not due pays one comparison: nothing here runs in the
+ * frame beyond `keepLiquid`'s clock test and `ringFade`'s arithmetic, and
+ * neither makes an object (`.claude/rules/gpu.md`).
+ *
+ * On a loss (`ringLost`, from the device's lost handler in start.ts), and
+ * when the new device is up (`ringLay`, before any solver is built on it),
+ * the newest kept moment that is all numbers is uploaded to the new device
+ * and set as each layer's carry, which the layer's next solver takes over
+ * exactly as it takes a governor's move (`FluidSimulation.attachGpu`). The
+ * kept dye comes with it, so the frame-old dye the lost handler put back in
+ * the CPU arrays is set aside by the same rule a move's carry already
+ * follows (`clearCarriedArrays`), and nothing is laid twice.
+ *
+ * Three tries. A device that dies again within five seconds of a laid ring
+ * may have died of what the ring carried (a field that drives the solver
+ * somewhere the GPU cannot follow), so the next recovery lays the moment
+ * before it, and the one before that; after `RING_TRIES` the look is laid
+ * fresh, as every recovery did before this, and the stand-by card goes on the
+ * live stream until a device has held for five seconds (the loop: the card
+ * made for "while the plate is put right", PLAN 54r-0c). A device that holds
+ * starts the count again (`ringHeld`).
+ *
+ * The fade. The first frame a new device draws comes up from black over
+ * `FADE_MS` (`ringFade`, a factor on the plate's dimmer in present.ts), so a
+ * recovery reads as the plate coming back rather than a cut.
+ */
+import type { WebGPUFluid } from '../gpu/fluid';
+import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '../gpu/fluid/keep';
+import type { FluidSimulation } from '../sim/fluidSimulation';
+
+/** How often the liquid is kept: the plan's "every 2 to 5 s", at its middle. `?ring=<ms>` for the checks, `?ring=0` off (the control). */
+export const RING_EVERY_MS = 3000;
+/** How many kept moments a layer holds: the newest, and two to fall back on. */
+export const RING_SIZE = 3;
+/** Lays of the ring a run of short-lived devices may try before the look is laid fresh. */
+export const RING_TRIES = 3;
+/** The new device's first frames come up from black over this long. */
+export const FADE_MS = 600;
+/** A device that lives this long after a lay held: the count of tries starts again (start.ts's own five seconds). */
+const HELD_MS = 5000;
+
+export interface LiquidRing {
+  /** Each layer's kept moments, newest first. */
+  kept: KeptLiquid[][];
+  /** Each layer's read in flight. */
+  busy: boolean[];
+  /** When the last keep was asked. */
+  lastAt: number;
+  /** How often (`RING_EVERY_MS`, or `?ring=`); 0 keeps nothing. */
+  every: number;
+  /** How far back the next lay reaches: 0 the newest, raised by each lay a device did not survive. */
+  back: number;
+  /** When the ring was last laid on a device (0: the device up now did not open on it). */
+  laidAt: number;
+  /** Whether the next frame drawn starts the fade (set by a lay), and when the fade started (−1: none). */
+  fadeArmed: boolean;
+  fadeAt: number;
+  /** Whether the lost device's plate was not to be kept (start.ts: rebuilt twice in a minute), so the look is laid fresh. */
+  refused: boolean;
+  /** The tries ran out on the last lay. */
+  spent: boolean;
+  /** Whether the stand-by card is on because the tries ran out (start.ts turns it on, and only then off again). */
+  looping: boolean;
+  /** For the debug report: lays made, and what the last one was. */
+  lays: number;
+  last: string;
+}
+
+/** The ring's `every`, read once: `?ring=` in milliseconds, else the default. */
+function ringEvery(): number {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ring') : null;
+  const v = q === null ? NaN : Number(q);
+  return Number.isFinite(v) && v >= 0 ? v : RING_EVERY_MS;
+}
+
+export function makeLiquidRing(): LiquidRing {
+  return { kept: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, fadeArmed: false, fadeAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
+}
+
+/**
+ * Once a frame, after the readback: when a keep is due, ask each layer's
+ * solver for its fields at `KEEP_GRID` and read them back. Not in a song's
+ * render (its frames are not a show's), and not while a layer's read is
+ * still in flight.
+ */
+export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[], now: number, rendering: boolean): void {
+  /*
+    A render's frames are a film's, not the show's, and a device lost in one
+    comes back to the render's own plate: the show's kept moments from before
+    it are let go, so none is laid there, and the ring fills again after.
+  */
+  if (rendering) { if (ring.kept.length) ring.kept.length = 0; return; }
+  if (ring.every <= 0 || now - ring.lastAt < ring.every) return;
+  ring.lastAt = now;
+  for (let i = 0; i < fluids.length; i++) {
+    // Asked by what it can do, not instanceof: a value import of the solver would load the GPU kit with the engine's state, where WebGPU is not (`npm run enginestate`).
+    const gpu = fluids[i].gpu as Partial<Pick<WebGPUFluid, 'handOver'>> | null;
+    if (ring.busy[i] || typeof gpu?.handOver !== 'function') continue;
+    const carry = gpu.handOver(KEEP_GRID);
+    if (!carry) continue;
+    ring.busy[i] = true;
+    void readKept(carry, now).then((k) => {
+      ring.busy[i] = false;
+      if (!k) return;
+      const list = (ring.kept[i] ??= []);
+      list.unshift(k);
+      if (list.length > RING_SIZE) list.length = RING_SIZE;
+    });
+  }
+  // Layers taken off the plate keep nothing.
+  if (ring.kept.length > fluids.length) ring.kept.length = fluids.length;
+}
+
+/**
+ * The device is gone. If the one going was opened on the ring and died
+ * within five seconds of it, the next lay reaches one moment further back.
+ * `keep` false: the lost handler will not keep this plate (the stage was
+ * rebuilt twice in the last minute, so the plate may be what is broken),
+ * and neither does the ring.
+ */
+export function ringLost(ring: LiquidRing, now: number, keep: boolean): void {
+  if (ring.laidAt > 0 && now - ring.laidAt < HELD_MS) ring.back++;
+  ring.refused = !keep;
+  ring.laidAt = 0;
+  ring.fadeArmed = false;
+  ring.fadeAt = -1;
+  ring.busy.fill(false);
+}
+
+/** A device has held for five seconds: the next loss starts from the newest moment again. True when the stand-by card was the ring's, to go off. */
+export function ringHeld(ring: LiquidRing): boolean {
+  ring.back = 0;
+  ring.spent = false;
+  const wasLooping = ring.looping;
+  ring.looping = false;
+  return wasLooping;
+}
+
+/**
+ * The new device is up: give each layer its kept moment as the carry its
+ * next solver opens on. The moment is the `back`-th newest that is all
+ * numbers, for every layer alike (layers kept together are laid together).
+ * Returns how many layers were given one; 0 when the tries have run out,
+ * the plate was refused or nothing was kept, and the caller lays the look as
+ * before. `spent` says the tries ran out, for the stand-by card.
+ */
+export function ringLay(ring: LiquidRing, device: GPUDevice, fluids: readonly FluidSimulation[], now: number): number {
+  ring.spent = ring.back >= RING_TRIES;
+  if (ring.spent || ring.refused) {
+    ring.last = ring.spent ? `tries ran out (${ring.back}): the look laid fresh` : 'the plate refused (rebuilt twice in a minute): the look laid fresh';
+    return 0;
+  }
+  let laid = 0;
+  for (let i = 0; i < fluids.length; i++) {
+    const list = ring.kept[i];
+    if (!list) continue;
+    let k: KeptLiquid | null = null;
+    for (let j = ring.back; j < list.length && !k; j++) if (keptFinite(list[j])) k = list[j];
+    if (!k) continue;
+    const fluid = fluids[i];
+    fluid.carry?.destroy();
+    fluid.carry = uploadKept(device, k);
+    laid++;
+    ring.last = `${laid} layer${laid > 1 ? 's' : ''}, ${Math.round(now - k.at)} ms old at ${k.n}², ${Object.keys(k.fields).length} fields`;
+  }
+  if (laid > 0) {
+    ring.laidAt = now;
+    ring.fadeArmed = true;
+    ring.lays++;
+  }
+  return laid;
+}
+
+/**
+ * The plate's dimmer factor for this frame: 1, or the fade up from black
+ * after a lay, started by the first frame drawn on the new device. Linear in
+ * the dimmer, which the plate applies in light.
+ */
+export function ringFade(ring: LiquidRing, now: number): number {
+  if (ring.fadeArmed) { ring.fadeArmed = false; ring.fadeAt = now; }
+  if (ring.fadeAt < 0) return 1;
+  const t = (now - ring.fadeAt) / FADE_MS;
+  if (t >= 1) { ring.fadeAt = -1; return 1; }
+  return t > 0 ? t : 0;
+}
+
+/** What the ring holds, for `chromaglassDebug()` and the checks. */
+export function ringReport(ring: LiquidRing, now: number) {
+  return {
+    every: ring.every,
+    layers: ring.kept.map((l) => l.length),
+    newestMs: ring.kept[0]?.[0] ? Math.round(now - ring.kept[0][0].at) : null,
+    newestFields: ring.kept[0]?.[0] ? Object.keys(ring.kept[0][0].fields) : [],
+    bytes: ring.kept.reduce((s, l) => s + l.reduce((t, k) => t + k.bytes, 0), 0),
+    back: ring.back, lays: ring.lays, last: ring.last, looping: ring.looping,
+    fading: ring.fadeAt >= 0 || ring.fadeArmed,
+  };
+}

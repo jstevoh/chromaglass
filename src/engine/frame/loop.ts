@@ -39,6 +39,8 @@
  * `animationFrameId = requestAnimationFrame(render)` statements read
  * `rearm()`.
  */
+import { keepLiquid } from '../liquidRing';
+import type { StartRefs } from '../start';
 import * as crashLog from '../../lib/crashLog';
 import { PINNED_STEP_RATE } from '../../sim/stepping';
 import type { ClockRefs } from '../clocks';
@@ -69,7 +71,7 @@ export type LoopRendering = TickRendering & GridRendering & PresentRendering;
  * the stages the effect made once.
  */
 export type LoopRefs = Pick<DebugRefs, 'framesDrawnRef' | 'glLostRef' | 'isDraftRef' | 'governorRef' | 'isMouseDownRef'>
-  & Pick<StepRefs, 'fluidsRef'> & Pick<ClockRefs, 'stepClockRef'> & {
+  & Pick<StepRefs, 'fluidsRef'> & Pick<ClockRefs, 'stepClockRef'> & Pick<StartRefs, 'liquidRingRef'> & {
   /** A song render in progress, or null live. */
   renderingRef: Box<LoopRendering | null>;
   /** The canvas the plate is drawn on: no pixels, no frame. */
@@ -102,7 +104,7 @@ export type LoopRefs = Pick<DebugRefs, 'framesDrawnRef' | 'glLostRef' | 'isDraft
 export function makeLoop(refs: LoopRefs) {
   const {
     framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
-    canvas, gpu, faults, rearm, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
+    liquidRingRef, canvas, gpu, faults, rearm, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
     roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
   } = refs;
   return () => {
@@ -168,6 +170,8 @@ export function makeLoop(refs: LoopRefs) {
 
       // GPU fields come back to the CPU once per frame for the readers below
       for (const fluid of fluidsRef.current) fluid.syncFromGpu();
+      // And every few seconds the liquid kept small against a lost device (PLAN 54r-4, src/engine/liquidRing.ts).
+      keepLiquid(liquidRingRef.current, fluidsRef.current, workStart, rendering !== null);
 
       // The housekeeping and the plates' turning: in src/engine/frame/house.ts since PLAN 50c-7d-7, as
       // they were. What the frame is reads the one name it hands back.

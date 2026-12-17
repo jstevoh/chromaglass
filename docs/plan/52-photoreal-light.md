@@ -913,19 +913,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   Mac under other threads' load (9 to 33 ms at `low`, 9 to 102 at `high`, 14 to 320 at
   `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
   frame time is trusted on any Mac.
-- ~~**52-13j. The solver's satellites as spheres.**~~ **shipped (this PR):** `encodeRayFields` (`src/lib/rays.ts`) takes `satellites` (`Float32Array`, eight floats a speck, `Sat`), writes each live speck after the bubble list at `(x - 0.5) * dish`, `(y - 0.5) * dish`, `bubbleCentreZ(r, depth)` and its own radius in metres with the bubble film constants, and sets the header sphere count to bubbles + live specks; `PlateSatellites.read` / `PlateGlint.readSatellites` (`src/gpu/satellites.ts`, `src/gpu/glint.ts`) read the buffer back on frames `raysFrame` (`src/engine/frame/rays.ts`, called from `src/engine/frame/draw.ts`) sends. `npm run raycontract -- --owed=oil,wall` passes lines 1, 2 and 4b (128 bubbles + 8192 live specks = 8320 under `RayRenderer.maxSpheres` 16384); Mac `npm run raytrace` line 7 with a body carrying specks stays owed. The scene has the bubble list's 67 and
-  none of the satellite specks (`SATELLITE_MAX` 8192, a GPU buffer), and reelreader's read
-  is that the picture has no small detail: 0 specks a frame for the film's 449. The tracer
-  holds 16384 spheres and a speck is only a small one: read the buffer back in
-  `rayscene.mjs` and hand it over, then in 52-13d's fields.
-  *Check (2026-12-13, 50r-2b): `npm run raycontract`, red on main, in `checks.json` as
-  `--owed=specks`; the build takes the id out.* Pass mark, in node: `encodeRayFields` takes
-  `satellites`, the buffer read back whole (eight floats a speck, `Sat`; `raysFrame` takes a
-  read of the glint pass's buffer as a fifth argument, `specks`), and each live speck
-  is a sphere of air at its place in metres, its own radius in metres (not a share of the
-  dish), sat by `bubbleCentreZ` at the body's dish and depth, a dead one none, the bubbles
-  first, in the encoder and in the live call; 128 bubbles and 8192 specks all go, under the
-  tracer's 16384. Main: 3 spheres for 3 bubbles and 4 live specks.
 - **52-13k. The rays' fields read from a pool, not a buffer each** (found by 52-13d):
   `src/engine/frame/rays.ts` reads the dye, the velocity and the heights through the
   solver's `readField`/`readSurfaceHeight`, which make a MAP_READ buffer each and write the

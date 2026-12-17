@@ -99,7 +99,7 @@ try {
       'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'clearFilm', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy',
       'doubleDiffusion', 'bzReaction', 'liesegang'];
     const gates = lab.displayGates();
-    const bitsOf = (m) => gates.filter((_, i) => m & (1 << i)).length;
+    const bitsOf = (m) => gates.filter((_, i) => lab.maskHas(m, i)).length;
     const same = (a, b) => { if (a.length !== b.length) return a.length; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
     const lay = async (id) => {
       const { settings, pour, dyes } = lab.look(id);
@@ -155,8 +155,8 @@ try {
     const keptMask = lab.displayMayMask(settings);
     let dropped = 0, droppedDrew = '', droppedGate = 'none';
     for (let i = 0; i < gates.length && !dropped; i++) {
-      if (!(keptMask & (1 << i))) continue;
-      const pic = await lab.render(SIZE, settings, { time, leanDrop: 1 << i });
+      if (!lab.maskHas(keptMask, i)) continue;
+      const pic = await lab.render(SIZE, settings, { time, leanDrop: lab.gateBit(i) });
       dropped = same(whole, pic); droppedDrew = lab.lastDisplay(); droppedGate = gates[i];
     }
     const laced = { ...settings, lacing: 0.6 };

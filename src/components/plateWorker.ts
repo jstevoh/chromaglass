@@ -53,6 +53,7 @@
  * the component's callbacks.
  */
 import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
@@ -417,12 +418,27 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
         `wallToPlate`) and the Alt-drag's probe, which the worker never sees.
       */
+      /*
+        The report's functions cross as `debugCall` asks (PLAN 50c-2b,
+        `reportParts.ts`). A read answers like every ask here, the last answer
+        for those arguments and the next one asked for, so the first call
+        answers null and a check polls. An act is sent every time it is called,
+        never folded into one in flight: `throwFrames(5)` twice is ten frames.
+      */
+      const reportFns: Record<string, (...args: ReportArg[]) => unknown> = {};
+      for (const key of reportCalls('read')) {
+        reportFns[key] = (...args) => asked({ what: 'debugCall', key, args }, `debugCall:${key}:${JSON.stringify(args)}`,
+          (v) => (v as Extract<AnswerValue, { what: 'debugCall' }>).value, null);
+      }
+      for (const key of reportCalls('act')) {
+        reportFns[key] = (...args) => { post({ type: 'ask', id: nextId++, ask: { what: 'debugCall', key, args } }); return undefined; };
+      }
       (window as unknown as { chromaglassDebug?: () => unknown }).chromaglassDebug = () => {
         const d = asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
         if (!d || typeof d !== 'object' || !pointer) return d;
         const p = pointer;
         return {
-          ...(d as Record<string, unknown>), plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
+          ...(d as Record<string, unknown>), ...reportFns, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
           wallToPlate: (u: number, v: number, layer = layerNow, turned = true, reach = false) => p.wallPoint(u, v, layer, turned, reach),
         };
       };

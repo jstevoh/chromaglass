@@ -80,7 +80,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
   const asks: ByKey<Ask, 'what'> = {
     kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' },
     dyeRoom: { what: 'dyeRoom' }, describePlate: { what: 'describePlate' }, plateReading: { what: 'plateReading', voices: 4 },
-    digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' },
+    digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' }, debugCall: { what: 'debugCall', key: 'throwFrames', args: [10] },
   };
   const answers: ByKey<AnswerValue, 'what'> = {
     kicks: { what: 'kicks', kicks: 214 },
@@ -92,6 +92,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     plateReading: { what: 'plateReading', reading: { wetness: 0.7, colour: [0.9, 0.4, 0.1], cells: [1, 2, 3, 4], flow: 0.3, swirl: 0.1 } },
     digest: { what: 'digest', digest: { frame: 123456, grid: 512, look: 'classic', flipped: false, back: null } },
     debug: { what: 'debug', value: { rung: 3, ladder: [256, 384, 512, 768] } },
+    debugCall: { what: 'debugCall', value: { mean: 0.42, max: 1.7 } },
     rack: { what: 'rack', plan: { delayMs: 250, seconds: 4 } },
     pinBack: { what: 'pinBack', pinned: true },
     renderBegun: { what: 'renderBegun', grid: 512, lookId: 'classic', stepRate: 60 },

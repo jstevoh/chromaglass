@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+/**
+ * A lost device comes back as the same liquid (PLAN 54r-4, 27f-9n), measured
+ * on the GPU solver alone (scripts/lab.mjs, its keep entry scripts/lab-keep.ts).
+ *
+ *   npm run keepliquid
+ *
+ * What was wrong, read in the code (27f-9n): a GPU lost mid-show took every
+ * texture with it, and the recovery brought back the dye and the flow from
+ * their last readback, the only fields that ever cross to the CPU. The oil,
+ * soap and acid of the mix, the ferrofluid and the rest lived only on the GPU
+ * and were gone: Lava Lamp came back as coloured water. Now the show keeps
+ * the solver's own carry, made at 256² on the GPU and read back, every few
+ * seconds (gpu/fluid/keep.ts, engine/liquidRing.ts), and a new device's first
+ * solver takes it over as it takes a governor's move.
+ *
+ * What this asks, each with its control:
+ *
+ *   1. kept: a 384² plate of ferrofluid, oil, soap, acid and dye, stepped,
+ *      is read back at 256² with its dye, flow, ferrofluid and mix, every
+ *      value a number, in a few megabytes
+ *   2. the device destroyed (as `chromaglassDebug().loseDevice()` and a
+ *      driver do) and a solver made on a new device at 384²: it takes the
+ *      kept liquid over, and the ferrofluid, the oil, the soap and the acid
+ *      are the same amounts as before the loss (to 2e-4: the area mean keeps
+ *      sums to the rounding), each cell the area mean of the kept field (to
+ *      1e-5, worked out here from the kept field's own round trip, so the
+ *      kernel is held to the definition), in the same place, and so is the
+ *      dye's total. The control: the same loss with nothing laid, today's
+ *      recovery, has no ferrofluid and no mix at all
+ *   3. laid on another grid (the new device's governor opens on its own
+ *      rung, 512² here): the same amounts again
+ *   4. the new solver plays on with it: the ferrofluid's stage runs, no
+ *      liquid made or lost over 60 steps, and cells move (a field nobody
+ *      stepped keeps its total too)
+ *   5. a kept moment holding a NaN is passed over by the show's own choice
+ *      (`ringLay`) for the clean one before it, so a plate that broke is not
+ *      carried onto the next device
+ *
+ * What it is not: the app. Whether the show keeps the ring, lays it on its
+ * new device and fades the plate in is `npm run crash`'s line 3 (on a device
+ * that presents: the Mac). How long the plate is dark is 54r-3's to measure
+ * and shorten; the pipelines a new device compiles are most of it.
+ *
+ * No canvas, so it runs on any adapter that computes: Metal on a Mac, a
+ * Linux box's software WebGPU anywhere else.
+ */
+import { openLab } from './lab.mjs';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok: !!ok, detail });
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+/** The area-weighted mean of an n² field onto m² cells, channel by channel (`ch` values a cell). */
+function areaMean(data, n, m, ch = 1) {
+  const out = new Float64Array(m * m * ch), r = n / m;
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const x0 = i * r, x1 = x0 + r, y0 = j * r, y1 = y0 + r;
+    for (let y = Math.floor(y0); y < Math.min(n, Math.ceil(y1)); y++) {
+      const wy = Math.min(y1, y + 1) - Math.max(y0, y);
+      for (let x = Math.floor(x0); x < Math.min(n, Math.ceil(x1)); x++) {
+        const w = (Math.min(x1, x + 1) - Math.max(x0, x)) * wy;
+        for (let c = 0; c < ch; c++) out[(i + j * m) * ch + c] += w * data[(x + y * n) * ch + c];
+      }
+    }
+    for (let c = 0; c < ch; c++) out[(i + j * m) * ch + c] /= r * r;
+  }
+  return out;
+}
+
+/** What the plate holds of channel `c` (a share of its area), and where its middle is. */
+function amount(data, n, ch = 1, c = 0) {
+  let t = 0, cx = 0, cy = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = data[(x + y * n) * ch + c];
+    t += v; cx += v * (x + 0.5) / n; cy += v * (y + 0.5) / n;
+  }
+  return { total: t / (n * n), x: t ? cx / t : 0, y: t ? cy / t : 0 };
+}
+
+const rel = (a, b) => Math.abs(a / b - 1);
+const pct = (v) => `${(v * 100).toFixed(3)}%`;
+const maxOff = (want, got) => { let o = 0; for (let i = 0; i < want.length; i++) o = Math.max(o, Math.abs(want[i] - got[i])); return o; };
+const FERRO = { phaseSharp: 0.4, phaseTension: 0.18 };
+const MIX = { oilTension: 0.6, surfactantFlow: 0.2, phIndicator: 1 };
+const CHANS = ['oil', 'soap', 'acid'];
+
+const { page, close } = await openLab({ entry: 'scripts/lab-keep.ts' });
+try {
+  /** A plate no look pours: a ferrofluid L and pool, six oil bodies, soap, acid and two dyes, played so the edges are the solver's own. */
+  const pour = (N) => page.evaluate(async ({ N, FERRO, MIX }) => {
+    await lab.create(N);
+    const s = lab.solver();
+    for (let k = 0; k < 5; k++) lab.addPhase(0.22 + k * 0.06, 0.3, 0.06, 0.9);
+    lab.addPhase(0.7, 0.68, 0.1, 0.9);
+    for (let k = 0; k < 6; k++) s.addMix(0.25 + 0.1 * k, 0.45 + 0.07 * (k % 3), 0.04, { oil: 1 });
+    s.addMix(0.5, 0.75, 0.08, { soap: 0.8 });
+    s.addMix(0.3, 0.8, 0.06, { acid: 0.7 });
+    lab.dye(0.4, 0.5, 0.12, [0.9, 0.2, 0.1], 1);
+    lab.dye(0.65, 0.35, 0.1, [0.1, 0.3, 0.9], 1);
+    lab.flush();
+    await lab.step(40, { ...FERRO, ...MIX });
+  }, { N, FERRO, MIX });
+  const read = () => page.evaluate(async () => ({ phase: await lab.phase(), mix: await lab.chemistry('mix'), dye: await keepLab.dye() }));
+  const dyeTotal = (d) => amount(d.data, d.n, 4, 3).total;
+
+  // ── 1. Kept ──────────────────────────────────────────────────────────
+  await pour(384);
+  const before = await read();
+  const kept = await page.evaluate(() => keepLab.keep());
+  const G = await page.evaluate(() => keepLab.grid);
+  check('kept: the plate read back small, its dye, flow, ferrofluid and mix, every value a number',
+    !!kept && kept.n === G && G < 384 && ['dye', 'vel', 'phase', 'mix'].every((f) => kept.fields.includes(f)) && kept.finite && kept.bytes < 16e6
+      && kept.mixBeads === kept.folded,
+    kept ? `${kept.n}² of ${kept.fields.join(', ')}; ${(kept.bytes / 1e6).toFixed(1)} MB; beads folded ${kept.folded}, kept ${kept.mixBeads}` : 'nothing kept');
+
+  // What a 384² plate kept at 256² and laid at N must hold, cell by cell: the round trip by area.
+  const roundTrip = (data, N, ch) => areaMean(Array.from(areaMean(data, 384, G, ch)), G, N, ch);
+
+  // ── 2. Lost, and laid on a new device ────────────────────────────────
+  const lost = await page.evaluate(() => keepLab.lose(384));
+  const after = await read();
+  const ph0 = amount(before.phase.data, 384), ph1 = amount(after.phase?.data ?? [], 384);
+  const phOff = after.phase?.n === 384 ? maxOff(roundTrip(before.phase.data, 384, 1), after.phase.data) : Infinity;
+  const phMoved = Math.hypot(ph1.x - ph0.x, ph1.y - ph0.y) * 384;
+  const was = CHANS.map((_, c) => amount(before.mix.data, 384, 4, c).total);
+  const now = CHANS.map((_, c) => (after.mix?.n === 384 ? amount(after.mix.data, 384, 4, c).total : 0));
+  // The fourth channel is the trough's bead oil, folded in and laid back by takeOver; the three asked are the mix's own.
+  const mixWant = roundTrip(before.mix.data, 384, 4);
+  let mixOff = after.mix?.n === 384 ? 0 : Infinity;
+  if (after.mix?.n === 384) for (let i = 0; i < mixWant.length; i++) if (i % 4 < 3) mixOff = Math.max(mixOff, Math.abs(mixWant[i] - after.mix.data[i]));
+  const dye0 = dyeTotal(before.dye), dye1 = dyeTotal(after.dye);
+  // The dye cell by cell too, not its total alone (a dye laid flipped keeps its total). Its texture may be half floats: the bar is theirs.
+  const dyeOff = after.dye.n === 384 ? maxOff(roundTrip(before.dye.data, 384, 4), after.dye.data) : Infinity;
+  const dyeMax = before.dye.data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const lostCtl = await (async () => {
+    await pour(384);
+    await page.evaluate(() => keepLab.keep());
+    const r = await page.evaluate(() => keepLab.lose(384, false));
+    const f = await read();
+    return { r, phase: f.phase ? amount(f.phase.data, f.phase.n).total : 0, mix: f.mix ? amount(f.mix.data, f.mix.n, 4, 0).total : 0, dye: dyeTotal(f.dye) };
+  })();
+  check('lost and laid on a new device: the ferrofluid, oil, soap and acid the same amounts in the same places, and the dye with them',
+    lost.reason === 'destroyed' && lost.other && lost.taken && ph0.total > 0.02 && rel(ph1.total, ph0.total) < 2e-4 && phOff < 1e-5 && phMoved < 1
+      && was[0] > 0.01 && was[1] > 0.001 && was[2] > 1e-4 && was.every((w, k) => rel(now[k], w) < 2e-4) && mixOff < 1e-5
+      && dye0 > 0.005 && rel(dye1, dye0) < 2e-3 && dyeOff < 2e-3 * Math.max(1, dyeMax) && lost.mixBeads === lost.keptBeads
+      && lostCtl.r.other && !lostCtl.r.taken && lostCtl.phase === 0 && lostCtl.mix === 0 && lostCtl.dye === 0,
+    `ferrofluid ${pct(ph0.total)} → ${pct(ph1.total)}, each cell within ${phOff.toExponential(1)} of the round trip by area, middle moved ${phMoved.toFixed(2)} cell; `
+    + `${CHANS.map((c, k) => `${c} ${pct(was[k])} → ${pct(now[k])}`).join(', ')}, cells within ${mixOff.toExponential(1)}; dye ${pct(dye0)} → ${pct(dye1)}, cells within ${dyeOff.toExponential(1)} (its largest ${dyeMax.toFixed(2)}); `
+    + `the control (the same loss, nothing laid): ferrofluid ${pct(lostCtl.phase)}, oil ${pct(lostCtl.mix)}, dye ${pct(lostCtl.dye)}`);
+
+  // ── 3. On another grid ───────────────────────────────────────────────
+  await pour(384);
+  const b3 = await read();
+  await page.evaluate(() => keepLab.keep());
+  const l3 = await page.evaluate(() => keepLab.lose(512));
+  const a3 = await read();
+  const ph3a = amount(b3.phase.data, 384), ph3b = a3.phase?.n === 512 ? amount(a3.phase.data, 512) : { total: 0, x: 0, y: 0 };
+  const oil3a = amount(b3.mix.data, 384, 4, 0), oil3b = a3.mix?.n === 512 ? amount(a3.mix.data, 512, 4, 0) : { total: 0, x: 0, y: 0 };
+  const ph3 = [ph3a.total, ph3b.total], oil3 = [oil3a.total, oil3b.total];
+  const mid3 = Math.max(Math.hypot(ph3b.x - ph3a.x, ph3b.y - ph3a.y), Math.hypot(oil3b.x - oil3a.x, oil3b.y - oil3a.y)) * 256;
+  check('laid on the new device\'s own grid (512²): the same amounts in the same places',
+    l3.taken && rel(ph3[1], ph3[0]) < 2e-4 && rel(oil3[1], oil3[0]) < 2e-4 && mid3 < 1,
+    `ferrofluid ${pct(ph3[0])} → ${pct(ph3[1])}, oil ${pct(oil3[0])} → ${pct(oil3[1])}; their middles moved at most ${mid3.toFixed(2)} of a 256² cell`);
+
+  // ── 4. And plays on ──────────────────────────────────────────────────
+  const live = await page.evaluate(() => lab.solver().phaseIsLive);
+  await page.evaluate(({ FERRO, MIX }) => lab.step(60, { ...FERRO, ...MIX }), { FERRO, MIX });
+  const p4 = await read();
+  const ph4 = amount(p4.phase.data, 512).total, oil4 = amount(p4.mix.data, 512, 4, 0).total;
+  let moved = 0; for (let i = 0; i < p4.phase.data.length; i++) moved = Math.max(moved, Math.abs(p4.phase.data[i] - a3.phase.data[i]));
+  check('the new solver plays on with it: nothing made or lost, and the liquid moves',
+    live && rel(ph4, ph3[1]) < 0.005 && rel(oil4, oil3[1]) < 0.005 && moved > 0.01,
+    `ferrofluid ${pct(ph3[1])} → ${pct(ph4)}, oil ${pct(oil3[1])} → ${pct(oil4)} over 60 steps; a cell of ferrofluid changing by up to ${moved.toFixed(3)}`);
+
+  // ── 5. A broken moment is not laid ───────────────────────────────────
+  // Through the show's own choice (ringLay): the newest moment poisoned, the one before it clean.
+  await page.evaluate(() => keepLab.keep());
+  const pass = await page.evaluate(() => keepLab.passOver('mix'));
+  check('a kept moment holding a NaN is passed over for the clean one before it',
+    !!pass && pass.badFinite === false && pass.cleanFinite === true && pass.laid === 1 && pass.given && / 2 ms old/.test(pass.last),
+    pass ? `the poisoned moment all numbers: ${pass.badFinite}; the clean one: ${pass.cleanFinite}; laid ${pass.laid} layer: ${pass.last}` : 'no moment kept');
+} finally {
+  await close();
+}
+
+const failed = checks.filter((c) => !c.ok);
+console.log(failed.length ? `\n${failed.length} of ${checks.length} failed` : `\nall ${checks.length} ok`);
+process.exit(failed.length ? 1 : 0);

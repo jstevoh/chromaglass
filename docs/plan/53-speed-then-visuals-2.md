@@ -147,9 +147,3 @@ non-visuals red team and its check of the estimates against the merge history, a
 2026-11-28 to 11-29, and the handoffs they cite: in the project's files, not this
 repository. Code read at main `4f8dd3a` to `ca669f3`; the draft of this file was red-teamed
 against the code on 2026-11-29 and corrected from it.
-
-- **53-3k** *(found rebuilding `oilpace`, 19ak-63 b, 2026-12-16; S to M)*: two oil discs 4 cells
-  apart (Classic's liquid, thin gap, Film Hold 0) join by the carry in 0.93 s at 256²/60 and
-  1.11 s at 256²/30 (read every step; the step alone never joins them), 19% slower at thirty steps
-  a second. Find which pass is paced by steps (the carries' substeps, the tension's force a step)
-  and hold it to seconds.

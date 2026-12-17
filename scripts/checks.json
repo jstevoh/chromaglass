@@ -28,6 +28,19 @@
       "always": true
     },
     {
+      "name": "The plan's log and needs queue read, and a made plan folds to known answers",
+      "shard": "logic",
+      "run": "npm run planlog",
+      "why": [
+        "PLAN 50s, 50t: a PR says what it shipped in its own new file under docs/plan/log/",
+        "instead of rewriting PLAN.md's table rows and section lines that other PRs edit too,",
+        "and what a lane waits on goes in docs/plan/needs/. Every entry and need must name ids",
+        "the plan has and the fields the fold and the Mac batch read; on a made plan the fold",
+        "places found items after their family, marks shipped items so planarchive moves them,",
+        "notes open ones, and changes nothing the second time. Seconds."
+      ]
+    },
+    {
       "name": "Splodascope and Clock Glass lay their dye at the solver's grid",
       "shard": "logic",
       "run": "npm run solverlay",
@@ -210,6 +223,17 @@
         "sliders, Rides and the Mixer draw sliders, the Recipe and section panels knobs,",
         "whatever a control is learned to on a controller (PLAN 8d-3, the owner,",
         "2026-11-22: the Recipe's Bubbles and Saturation were sliders among knobs again)."
+      ]
+    },
+    {
+      "name": "A hand's drop carries a dye its own liquid dissolves",
+      "shard": "logic",
+      "run": "npm run owndye",
+      "why": [
+        "PLAN 12-tv-loops-5s: Clock Glass's purple water browned under the automatic hands,",
+        "which dropped the oils' colours into the water. On a dish dyed apart a drop of water",
+        "carries the water's dye and a drop of oil an oil's; the control (no rule) fails. Node,",
+        "under a second."
       ]
     },
     {
@@ -469,6 +493,30 @@
         "check are two; quarantined lines are dropped, singly and by the step's summary.",
         "Each normaliser, the quarantine filters, the exit-wrapper filter and a constant",
         "failureShape were taken out in turn: every one turns a line red (2026-11-29)."
+      ]
+    },
+    {
+      "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
+      "shard": "logic",
+      "run": "npm run culprit -- --selftest",
+      "why": [
+        "PLAN.md 50j-3 (scripts/culprit.mjs): a check's state on a deploy is its own ✓/✗/⚠ line in",
+        "its shard's log (a prefix of another check's name is not it; red on another FAIL line is",
+        "green for the line asked; quarantined is not red), the walk skips deploys that did not",
+        "run it, says a runner change and a flake (one tree both ways), and the merges between",
+        "are ranked by what the check reads, with no merge named when none touched it."
+      ]
+    },
+    {
+      "name": "Lines still in place after 30 days are counted per PR, and repairs charged to the lane that broke",
+      "shard": "logic",
+      "run": "npm run lasting -- --selftest",
+      "why": [
+        "PLAN.md 50m-2 (scripts/lasting.mjs): in a made-up history in a temporary repository, a",
+        "PR whose file was split keeps its moved lines, one whose file was rewritten keeps only",
+        "what is left, an untouched one keeps all, prose counts as none; a later fix naming a PR",
+        "is charged to its lane, a re-carry of a closed PR counts in that PR's lane, a closed",
+        "attempt costs one, and a reverted PR does not last whatever blame still gives it."
       ]
     },
     {
@@ -2875,14 +2923,18 @@
       "name": "Foam Optics",
       "shard": "lab19",
       "run": "npm run foamoptics",
-      "minutes": 15,
-      "timeout": 15,
+      "minutes": 17,
+      "timeout": 22,
       "why": [
         "PLAN 47b-12 (gpu/foamSurface.ts, wgsl/foamSurface.ts, wgsl/plateFoam.ts), after the owner",
         "judged both foam looks a cartoon against a macro film: on one round bubble the surface's",
         "distance, size and Laplace cap are the disc's known answers and the ring light's reflection",
         "sits where the law puts it; Foam Optics 0 is the plate to the byte against a build with the",
-        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black."
+        "optics cut out; Foam Light as it ships is clear azure glass with rose borders, not black.",
+        "Timeout 15 -> 22, minutes 17, since 19ak-64 (2026-12-16): alone in lab19, main's 42 finished",
+        "runs from 0cf211f (12-14) to f05739c read the job 8 to 15 minutes green and stopped it at its",
+        "15-minute bound on 10, never at a line, with no trend by merge (the runner tiers, as 19ak-62's",
+        "logoreveal). 22 is the job's 25 less a runner's setup and a margin; past that it is split."
       ]
     },
     {
@@ -5032,7 +5084,7 @@
     {
       "name": "One press of the clock glass pushes the liquid out once, at the squeeze film's speed",
       "shard": "open",
-      "run": "npm run onepress -- --owed=press,cycle",
+      "run": "npm run onepress",
       "timeout": 6,
       "why": [
         "PLAN 53-2e (18a-13h; the fix is 53-1b): Classic's kick presses the whole glass and the",
@@ -5788,6 +5840,20 @@
       ]
     },
     {
+      "name": "Two oils merged in one body keep their colours apart",
+      "shard": "plate",
+      "run": "npm run oilmarble",
+      "timeout": 30,
+      "why": [
+        "PLAN 12-tv-loops-5t: Clock Glass's gathered oil read as one black body.",
+        "Its oils' colours were levelled inside a body some four thousand times",
+        "faster than a dye diffuses in a mineral oil (Stokes and Einstein). At",
+        "128², a still body laid in amber and teal stripes three cells wide keeps",
+        "them at the dye's real diffusion, the old rate (the control) mixes them,",
+        "and no colour is made or lost."
+      ]
+    },
+    {
       "name": "Oil and water as bodies",
       "shard": "plate",
       "run": "npm run bodies",
@@ -6232,6 +6298,17 @@
       ]
     },
     {
+      "name": "A lost device comes back as the same liquid",
+      "shard": "open",
+      "run": "npm run keepliquid",
+      "why": [
+        "The liquid kept small every few seconds (PLAN 54r-4) is laid on a new",
+        "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
+        "and dye the same amounts in the same places, where today's recovery",
+        "(the control) had none of the mix or the ferrofluid. Beside regrid."
+      ]
+    },
+    {
       "name": "A grid move keeps the plate moving",
       "shard": "open",
       "run": "npm run gridmove",
@@ -6601,7 +6678,8 @@
         "the engine's worker starts, takes the canvas and draws, read in the",
         "worker itself; a setting, a desk change, an act and a press on the",
         "canvas reach it as they reach the page's plate; the page's",
-        "chromaglassDebug answers with the worker's report; a poured video,",
+        "chromaglassDebug answers with the worker's report and calls one of",
+        "its reads across the seam (50c-2b); a poured video,",
         "the film, a poured still and the mark reach it as bitmaps (50d-5e-2)",
         "and, with its own frames held, it draws on the projector's frame",
         "ask (50d-5e-3); and under the",

@@ -726,6 +726,44 @@ What keeps it there is 19ap-1.
   #1356's Logo Reveal), open in its successor (#1582 → #1593), or a plan item naming its branch
   (12-07's #1181, #1202, #1203, #1205; 12-12's #1451, #1459). Nothing lost. #1578 (52-10) sent
   back to 52-10 with its branch and what is left, and closed (rule (c)).
+- **19ak-64. Main's reds at c13a98e and f05739c** (plan run 12-16 1:17 PM; deploy runs 49825087348
+  and 49871776571). Every red check named against every finished Mac and lab shard on main back to
+  f726d78 (12-15), with the runner that ran it (the plate, tools and show shards now land on the
+  Air, `owner-mac`, or the MacBook Pro, `owner-mac-b`, run by run, and some lines read differently
+  on each). The brief's acb119b list missed the Mac shards that had finished there, so most of
+  "new at c13a98e" was already red at f726d78 or acb119b, before #1635, #1634, #1630 and #1637:
+  plate `surface` (f), `airblow`, `forces`, `airlens`, `oilride` on three plates (19ak-62 g,
+  52-13a-7); fifth `grating`, `rimhold`, `filmhold` 9377→9043 (19ak-62 d), `albumplate` Go's
+  control, `rhythm` kick (red at 69ced65); show `lavaround`/`lavacycle` (19ak-63, #1638),
+  `engineworker` and the frame's thread (19ak-62 h), `droplands` Classic calm (31.9 at f726d78);
+  open `regrid` (19ak-62 e), `startup`, `grain`, `classicdish` 38w-17 (its AG brief); tools
+  `jitter` control (47p-7c-2v on the MBP); lab21 `oilpace` (19ak-63 b, #1638), lab20, lab33
+  (19ak-62 i), lab34. Gone green: plate `bodies` (#1619), fifth `renders` and `depth`, tools
+  `moving` (the take 30.8 s of 30 on the Air: **19ak-62 a confirmed**) and the tool lines.
+  - **a. Shipped: `dropwindow` threw before its first line** (fifth, f05739c: `TypeError` reading
+    `dyedApart`). #1619's `ownDye` asks `sim.seeds.dyedApart` on every drop; it gave toolrate's
+    stand-in plate the field and not dropwindow's. Now dropwindow's plate carries
+    `seeds: { dyedApart: null }` (not dyed apart: each drop keeps the colour it is handed, as
+    before). 13/13 in the cloud.
+  - **b. Shipped: Foam Optics' lab bound** (lab19, alone): main's 42 finished runs from 0cf211f
+    (12-14) read the job 8 to 15 minutes green and stopped it at 15 on 10, never at a line, with
+    no trend by merge. Minutes 17, timeout 22 (19ak-62 c's logoreveal rule).
+  - **c. Open: `splitcarry` "old: the whole dye the same both ways"** 0.000410 of 7.09 (5.8e-5,
+    bar 1e-6) on the MBP at f05739c, 4.96e-7 there at acb119b; the Air read 1.51e-7 at 0ea5b0a
+    (#1619 in, #1639 not). #1639 changed the plate the check lays (the old plate's largest cell
+    6.73 → 7.09, the same in the cloud), and the cloud's software adapter still carries it to the
+    bit both ways, so it is Metal's rounding at one cell of the new plate or a real split in the
+    old plate's one pass. Read on the MBP under maclock: main, main less #1639, main less #1619's
+    edge-only levelling.
+  - **d. Open, older: `thick` "the species riding the colour's carry costs"** red on every Air run
+    sampled from 12-11 (the pair adds 1.03 to 1.12 of the colour's carry against the Air's 0.75;
+    it was 0.60 on 11-29) and at the MBP's 0.95 bar on the MBP (0.93 to 0.95 green, 0.98 at
+    f05739c). The pair saves nothing on the Air now: find which merge between 11-29 and 12-11
+    made the species ride dearer (50h-5's bars are the owner's).
+  - **e. Open, flaky: tools `drawwall --app` control** "lands on the wall elsewhere" red on the Air
+    at 6342749, 0ea5b0a and f05739c and on GitHub's Mac at 6bdb71b, green at c13a98e, 4c4e8bb,
+    f726d78: the display's own frame changed by a median 10 against the control's 12, so a plate
+    moving under the control reads as the touch. The control should hold the plate still.
 - **19ak-63. Main's oil and Lava Pop reds from 47z-1d (#1632)** (plan run 12-15 10:17 PM, main
   acb119b). Green at 6728099, red from 69ced65: lab21 `oilpace` ("256²/60 lost -0.00% of the small
   drops' oil", 384²'s loss "0.594 of 256²'s") and lab10 `rimdye` line 2 (the control "1.0x").
@@ -745,49 +783,24 @@ What keeps it there is 19ap-1.
     step's own rim haze, line 4 is red (3.88 against 2.90 off, bar 3.73; 11.85 at 3%), so 18a-24 (c).
     Tried and dropped: a Lava Pop body laid across the rim (the dish lost 1% in both builds, 87
     with Oil Bodies off: a body at the rim drains whatever the faces do).
-  - ~~**b. `oilpace` stays red (53-3d-1)**~~ **shipped (#1638)**: its lab lines measured ripening,
-    which insoluble oil does not do at any grid or rate (lines 0 and 3 could not pass, line 2 read 0
-    against 0). Rebuilt on what the step still does in its own time: a disc of 20 cells laid with an
-    8-cell soft edge narrows with the carry held still (Advection 0: under the carry the same edge
-    spreads into haze, e). 256²/60 and 256²/30 narrow 2.196 cells in 1 s (1.000), 384² 1.507 times
-    that (the law 1.5, bar 10%), and controls that must fail it do: a mix paced by steps 0.464, a
-    plan scaled by the grid squared 1.94, the step off 0.000. 7/7, 7.6 min on SwiftShader (was
-    22). Tried and dropped: two discs 4 cells apart joining with Film Hold 0 (the suggested ring):
-    the carry closes it, not the step (never closes with Advection 0), at 0.93 s at 256²/60 and
-    1.11 s at 30 (1.195, read every step): a thirty-step pace gap of the carry's, not the mix's,
-    kept as **53-3k**; a 6-cell gap never closes; with the step alone a 2-cell gap creeps to 0.5 in
-    3 s, too slow to time.
+  - **b. `oilpace` stays red (53-3d-1)**: its lab lines measure ripening, which insoluble oil does
+    not do at any grid or rate, so lines 0 and 3 cannot pass and line 2 reads 0 against 0. The
+    pace itself (mixCHPlan's seconds and cells) is still held to the bit by line 1 in node. The
+    lab witness has to be rebuilt on something the degenerate step still does in its own time
+    (**53-3d-1**): a water ring between two oil bodies closing with Film Hold 0 (`compounddrop`
+    line 1 closes it at 3 s), timed at 60 and 30 steps a second and at two grids. Not loosened
+    here. Not a smeared edge either (e).
   - **c. lab6 `inktitle --thin` at its 16-minute timeout** (acb119b): neither #1632 nor #1633.
     The same cloud machine, one run each, nothing beside it: 11 min 02 s at 6728099, 11 min 17 s
     at acb119b, 5/5 both. On CI it took 8 min 38 s at 6342749 and 13 min 40-44 s at 242a74e and
     f726d78 (the runner tiers 37x-10g's why names), so the slow tier already sat at 13.7 of 16.
     A check near its bound (19ak-57 a-3), not a red line; its timeout not touched here.
-  - **d. 53-3d's re-read, on the Air (Metal) at 6728099 (before #1632) and 6bdb71b, then the
-    fix branch.** Only one red is #1632's:
-    - **d-1. `lavacycle` threw "oil lost from the plate" since 12-13, not #1632: fixed (#1638).**
-      #1569 (47p-7c-2w-d-3e) gave every cell past the rim a trough's bead, a sealed bottle's too,
-      and Lava Lamp's cold wax was destroyed there: the control with the warm floor taken out held
-      Σc 1094.5 for 10 s at 16581a7 and fell to 1005.7 at a42afb7 (bisected in the cloud over
-      276 commits; the whole grid's Σc with it, none outside the bottle, none below zero). The
-      bead is kept to the open dish (lipHolds' sealed flag): 1094.5 again; `oilkept` all ok.
-    - **d-2. `lavaround` threw before measuring since 47p-7c-2w-d-3d: fixed (#1638).** Its guard
-      control looked for a select that 3d made one line (`let g = vec2f(-8.0, 8.0);`); it swaps
-      that line now (the lamp is sealed, so the control's plate is the one it was).
-    - **d-3. `oilride --plate=old` "the oil's colour stays in the oil", 98.6% → 98.0% (bar 98.5%):
-      #1632's mobility, open.** Split in the cloud (SwiftShader, 6bdb71b): the mobility taken back
-      out 98.6% (the plate moved 37.4%), the flux cap taken back out 98.0% (47.9%). The colour
-      stranded in open water fell (0.35% → 0.32%) and the amber out of it too, so the colour
-      stays with its oil; what moved is the oil's own share in cells over half full, with
-      insoluble oil's soft edges (e, 53-3i-1). Owed: read the oil's own share over half at the
-      start and the end, and if it is the oil's, the line reads colour per oil, not per cell.
-    - **d-4. `bodies` "the bodies moved the oil as it moves with them off" red at both commits**
-      (2.4e-3 → 1.5e-3 a cell, bar 1e-3): older than #1632, 19ak-51 c's.
-    - 53-3d's audit predicted `lavaround` 3/5 and `lavacycle` 5/7 with this mobility; neither had
-      measured anything on main since 12-13 (both threw). On the Air at 2aa1f33 (this fix, with
-      #1632's mobility): `lavacycle` 7/7 (highest 0.66 at 19 s, down to 0.15 by 40 s, round again
-      to 0.73; no swelling 0.22 from 40 s, bar 0.25) and `lavaround` 5/5 (Σc 4373 at every reading
-      for two minutes, roundness 0.768 against 0.592). `oilride --plate=old` read twice on Metal,
-      byte for byte the same (98.1%): d-3 is no noise. `bodies` 16/17 as at main.
+  - **d. owed: the rest of 53-3d's re-read.** 53-3d's audit (12-06, Metal) found this mobility
+    red in `bodies` (16/17), `oilride --plate=old`, `lavaround` (3/5: the wax's small blobs no
+    longer dissolve, and its own control blinded as `rimdye`'s was) and `lavacycle` (5/7: faint
+    haze clears slower, 53-3i-1). They run on the Mac shards, which were red for other causes
+    before #1632 (19ak-62) and could not tell. Re-read them on the Air first: a Lava Lamp haze is
+    a launch look's picture.
   - **e. found (53-3j): a soft oil edge spreads into a haze.** A disc laid with an 8-cell ramp
     (Classic's settings, thin gap, Oil Tension 0.9) sharpens at 256²/60 (mean width 5.3 → 2.4
     cells in 3 s) but spreads at 256²/30 and 384²/60 (5.3 → 13.8 and 14.7 cells in half a
@@ -849,7 +862,7 @@ What keeps it there is 19ap-1.
     too. 27 merges in the range; the oil ones are 53-3c (#1609, fd7d7fb), 12-tv-loops-5b (#1611,
     e2b8b87), 46e-7e (#1600), 46e-7e-3 (#1615), 46e-7e-5/7 (#1622). The cloud takes over eight
     minutes a run (see e for the bisect).
-  - **e. Open: regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
+  - **e. Shipped 2026-12-16 by 19ak-64 (54r-4's PR): regrid "the oil comes across in the same amounts"** 3.020% → 3.073% (open shard),
     green at 0ccbce0 (12-09), red from 2c05799 (12-14), the open shard unrun between. Suspects:
     the trough's bead buffer (47p-7c-2w-d-3e #1569, 3e-c #1583, #1575), oil a grid move does not
     carry or carries twice. Bisect on the MacBook Pro under maclock (one Mac run each).
@@ -877,3 +890,12 @@ What keeps it there is 19ap-1.
     512 → 768 order line needs both grids in one part.
   - Machines: a, f, g, h read the same on the Air and the MacBook Pro; d has run only on the
     Air and e only on the MacBook Pro since they went red.
+- **19ak-64. `npm run regrid` line 4 red: every carry laid Cahn–Hilliard's potential as oil**
+  (found 2026-12-16 by 54r-4's thread, shipped in the same PR). Since 47p-7c-2w-d-3e (#1569)
+  `takeOver` lays the carried mix's fourth channel back as the trough's bead oil
+  (`mixBeadLay`), but only a solver with a bead buffer folds bead oil into it (`mixBeadFold`);
+  without one, on the old plate, the channel is the potential `mixMu` makes again, and its
+  positive part went into the oil: 3.020% → 3.107% of the plate at one move, cells off the area
+  mean by 0.53 (SwiftShader, `npm run regrid` 6 of 7). The carry now says whether it folded beads
+  (`FieldCarry.mixBeads`), and only then are they laid: 3.016% → 3.016%. Thin plates (every
+  look) folded and laid as before.

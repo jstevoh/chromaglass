@@ -62,8 +62,8 @@ const above = (k: keyof VisualizerSettings) => (s: Partial<VisualizerSettings>) 
   display with every other effect out (software WebGPU, 2026-11-14). Effects
   a user can reach at any moment on any look stay in every lean display
   rather than miss their first seconds: the bubbles (any look can be blown
-  into, 0.25 s). Masks are 31 bits, so the ones nearly every look turns on
-  are not gated, as there is nothing to gain on them: the moiré sheets'
+  into, 0.25 s). A mask is a whole number of up to 52 bits (see `maskHas`), so the
+  ones nearly every look turns on are not gated, as there is nothing to gain on them: the moiré sheets'
   three tests (every look's sheets are named, the ink's amount is what turns
   them off), the hot-spot and the edge relief (on in 40 and 37 of 41 looks).
   Nor are those a look's view reaches rather than its settings (the second
@@ -104,10 +104,41 @@ const GATES: readonly Gate[] = [
   { test: 'U.glow > 0.001', may: above('glow'), corded: ['glow'] },
   { test: 'U.faraday > 0.5', may: above('faradayHz'), corded: ['faradayHz'] },
   { test: 'U.macroLacing > 0.005', may: above('macroLacing'), corded: ['macroLacing'] },
+  // 50e-6b, past the 32nd bit: the foam's own light (foamOver, 1.6 KB), the moiré sheets' call (moireSheet and
+  // its pack of sheets, 2.6 KB) and the polarising sheets (polar, 2.1 KB). Each default is 0, and only the
+  // looks that set them are kept their code.
+  { test: 'U.foamOptics > 0.001', may: above('foamOptics'), corded: ['foamOptics'] },
+  { test: 'U.moireAmount >= 0.001', may: above('moireAmount'), corded: ['moireAmount'] },
+  { test: 'U.polariser > 0.0', may: above('polariser'), corded: ['polariser'] },
 ];
 
 /** All of them on: the whole display. */
-export const WHOLE_DISPLAY = GATES.length >= 32 ? -1 : (2 ** GATES.length - 1);
+export const WHOLE_DISPLAY = 2 ** GATES.length - 1;
+
+/*
+  Masks are plain numbers, not 32-bit words. `1 << i` wraps at 32 (it is
+  `1 << 32 === 1`), and the list stood at 32 gates, so the last gate that fit
+  was the end of what this file could name, and 50e-6b's five more (foamOver,
+  moireSheet, polar, foldRaw, the camera test) had nowhere to go. A double
+  holds a whole number exactly up to 2^53, so a mask of up to 52 gates is
+  still one number: it crosses the page boundary of the lab as JSON, names a
+  pipeline with `toString(36)`, and keys the lean-text cache, exactly as it did,
+  where a BigInt would have been none of those (JSON refuses it) and would have
+  allocated on every draw in `displayNeeds`, which the frame calls per pass.
+  The arithmetic is the bit arithmetic on two halves, a number below 2^32 and
+  the rest, each half a 32-bit word the `&` operators handle. Nothing here
+  allocates.
+*/
+const word32 = 2 ** 32;
+if (GATES.length > 52) throw new Error(`displayLean: ${GATES.length} gates; a mask is a number, exact to 52 bits`);
+
+/** The mask with only gate `i` in it. */
+export const gateBit = (i: number): number => 2 ** i;
+/** Whether `mask` holds gate `i`. */
+export const maskHas = (mask: number, i: number): boolean => Math.floor(mask / 2 ** i) % 2 === 1;
+/** `a` with every gate of `b` taken out (`a & ~b`, over more than 32 bits). */
+export const maskMinus = (a: number, b: number): number =>
+  (((a % word32) & ~(b % word32)) >>> 0) + (Math.floor(a / word32) & ~Math.floor(b / word32)) * word32;
 
 /** Each test read as the CPU reads it: which uniform, which component, how compared. */
 interface Read { word: number; int: boolean; op: '>' | '>=' | '!='; than: number }
@@ -161,7 +192,7 @@ const leanTexts = new Map<string, { from: string; text: string }>();
 export function leanDisplayWgslCounted(code: string, mask: number): { code: string; found: { test: string; places: number }[] } {
   let out = code;
   const found = GATES.map(({ test }, i) => {
-    if (mask & (1 << i)) return { test, places: 0 };
+    if (maskHas(mask, i)) return { test, places: 0 };
     const esc = test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     let places = 0;
     out = out.replace(new RegExp(`(\\(|= |, |&& |\\|\\| )${esc}(?=\\)|;|,| &&| \\|\\|)`, 'g'), (_m, before: string) => {
@@ -180,7 +211,7 @@ export function displayMayMask(s: Partial<VisualizerSettings>): number {
   let mask = 0;
   for (let i = 0; i < GATES.length; i++) {
     const g = GATES[i];
-    if (g.may(s) || g.corded.some((k) => cords.has(k))) mask |= 1 << i;
+    if (g.may(s) || g.corded.some((k) => cords.has(k))) mask += gateBit(i);
   }
   return mask;
 }
@@ -198,13 +229,14 @@ export function displayNeeds(bytes: ArrayBuffer): number {
   for (let k = 0; k < READS.length; k++) {
     const r = READS[k];
     const x = r.int ? v.i[r.word] : v.f[r.word];
-    if (r.op === '>' ? x > r.than : r.op === '>=' ? x >= r.than : x !== r.than) mask |= 1 << k;
+    if (r.op === '>' ? x > r.than : r.op === '>=' ? x >= r.than : x !== r.than) mask += gateBit(k);
   }
   return mask;
 }
 
 /** Whether a display built for `mask` draws a frame needing `needs` exactly. */
-export const leanCovers = (mask: number, needs: number): boolean => (needs & ~mask) === 0;
+export const leanCovers = (mask: number, needs: number): boolean =>
+  ((needs % word32) & ~(mask % word32)) === 0 && (Math.floor(needs / word32) & ~Math.floor(mask / word32)) === 0;
 
 /** The gates, by their tests, for a harness to print. */
 export const displayGateTests = (): string[] => GATES.map((g) => g.test);

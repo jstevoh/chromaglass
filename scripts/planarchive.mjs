@@ -48,7 +48,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root <dir>` sweeps another tree laid out the same way: `npm run planlog` sweeps a made
+// plan with it, to prove that an item `planfold` marked shipped is one this sweep moves.
+const rootAt = process.argv.indexOf('--root');
+const ROOT = rootAt > 0 ? path.resolve(process.argv[rootAt + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = path.join(ROOT, 'docs', 'plan');
 const ARCHIVE = path.join(LIVE, 'archive');
 const dry = process.argv.includes('--dry');

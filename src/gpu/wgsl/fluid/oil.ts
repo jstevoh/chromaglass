@@ -294,7 +294,24 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     // A fifth of what the giver holds, at most, to each of four: never more
     // than it has, whatever the concentrations say.
     let gw = edge * (2.0 - h.f - s.f) * 0.5;
-    let go = edge * (h.f + s.f) * 0.5 + A.a.z * min(h.f, s.f);
+    /*
+      The oil's colour is levelled only where the oil itself changes across
+      the face (PLAN 12-tv-loops-5t). This exchange is here so a colour
+      follows its oil when Cahn–Hilliard moves the oil between cells with no
+      liquid moving, and Cahn–Hilliard moves oil only where its share
+      varies: across an edge, not along it and not inside a body. Weighted
+      by the band alone, it levelled the colour through the oil's tail deep
+      in a body (a cell at 0.997 oil is still 0.02 of an edge) and round the
+      rim: 0.007 cells² a step, which in \`npm run oilmarble\` took 19% of the
+      contrast out of amber and teal stripes three cells wide in 120 steps
+      with nothing else mixing them, and a dish's merged bodies to one colour
+      along their rims in a minute. A step of a tenth of the oil or more
+      between the cells is an edge crossed (a body's rim is a few cells
+      wide, a third of the oil or so from one to the next); along the rim and
+      inside, where the oil hardly changes, the colours stay where the flow
+      put them, as two oils' dyes do (OIL_DYE_DIFFUSION, the inside rate).
+    */
+    let go = edge * (h.f + s.f) * 0.5 * min(1.0, 10.0 * abs(h.f - s.f)) + A.a.z * min(h.f, s.f);
     /*
       Colour astray from its liquid drifts back to it, up (the oil's) or
       down (the water's) a wide blur of the oil, a fifth of a cell's colour

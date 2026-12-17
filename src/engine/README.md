@@ -251,7 +251,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
-  `wireReading`, `wireScene`, `sceneFromWire`. Checked by `npm run enginewire` against
+  `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
+  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`). Checked by `npm run enginewire` against
   `scripts/enginewire-examples.ts`, which `npm run lint` holds to the unions.
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
@@ -292,8 +293,16 @@ same engine runs on the page and each message is a call (Safari's worker support
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
   effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
-  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). The page's, like `pointer.ts`: it
-  writes `window` and makes a canvas from `document`.
+  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). It runs on
+  whichever thread holds the engine (the page, or the worker under `?engine=worker`): it
+  writes `globalThis`, and `markTest` draws on an `OffscreenCanvas` where there is no `document`.
+- `reportParts.ts` (50c-2b; imports nothing): `REPORT_PARTS`, every key of the report named
+  as one part, `value` (copied as it is), `live` (an object a check reads and calls; a copy
+  across the seam), `read` and `act` (functions called across the seam as a `debugCall` ask),
+  `page` (stays on the page); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
+  `reportCalls(part)`, `isReportCall(key)`. `debugState` is typechecked against it both ways
+  (`satisfies Record<ReportKey, unknown>`), so a key added to the report without a part, or a
+  part named for a key the report lost, fails `npm run lint`.
 - `faults.ts`: `FaultState`, `makeFaultState()`: the loop's four fault-injection fields
   (`throwFrames`, `stepDownFrames`, `forcedStepDown`, `stormFrames`) moved out of the
   effect's `let`s (PLAN 50c-2a) so `debug.ts` writes them directly and the frame reads and
@@ -320,6 +329,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
+- `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringFade` (the plate's dimmer factor, a 0.6 s fade up from black), `ringReport` (`chromaglassDebug().ring()`, with `opened`, each layer's `openedOnCarry`); `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
 - `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, setGpuFailure, failure)` (records `gpu.failure` alongside React's failure screen, PLAN 50c-6b): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
