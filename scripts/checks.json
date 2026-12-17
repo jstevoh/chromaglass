@@ -5825,6 +5825,23 @@
       ]
     },
     {
+      "name": "Two drops join at the same pace at 120, 60 and 30 steps a second",
+      "shard": "lab21",
+      "run": "npm run joinpace",
+      "minutes": 5,
+      "timeout": 15,
+      "why": [
+        "PLAN 53-3k: two discs of Classic's oil 4 cells apart joined a fifth",
+        "slower in seconds at 30 steps a second than at 60, paced by the",
+        "tension's spread width (it grows with the step's seconds; the carry's",
+        "substeps, the thread's pull and the pull's leak were ruled out). Holds",
+        "the gap under 1.3 at 30 against 60 and 60 against 120 until 53-3k-1",
+        "makes the tension implicit, with controls that fail it (tension off",
+        "never joins; thirty with its paced passes handed sixty's seconds joins",
+        "at twice the seconds)."
+      ]
+    },
+    {
       "name": "The oil's colour rides the oil in one pass",
       "shard": "plate",
       "run": "npm run splitcarry",
