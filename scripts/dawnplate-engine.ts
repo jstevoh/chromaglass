@@ -1,6 +1,6 @@
 /*
  * The engine's messages as the Mac app's plate helper serves them (PLAN
- * 13-native-6b-1): `hello`, `open`, `settings`, `desk`, `clock` and `close`
+ * 13-native-6b-1, 6b-5): `hello`, `open`, `settings`, `desk`, `command`'s applyPreset, `clock` and `close`
  * from src/engine/messages.ts, the shape the owner OK'd on 2026-12-12, read
  * as JSON lines on the helper's pipe beside 6a's own frame lane
  * (`draw`/`drawn`, which surface a frame goes into).
@@ -16,25 +16,34 @@
  * sends. With these a desk drives a look on the Metal plate; the hop from
  * the web view to Swift to this pipe is 13-native-6b-2's.
  *
- * Where a setting lands. The helper still steps the lab's solver and draws
- * the plate's own shader (scripts/dawnplate-entry.ts), not the app's frame
- * loop: that loop is moving into src/engine a stage at a time (50c-7d) and
- * gets its second host in 13-native-6b proper. So a patch lands in the two
- * places the lab reads the look: the plate's shader takes the settings
- * whole, as the app's draw does, so every setting the plate reads (the lamp,
- * the light, the colour) reaches the picture unchanged; and the step takes
- * the liquid's settings through `stepOver`, the eleven the dish check
- * (classicdish) steps a look with. The app derives its step from the look in
- * FluidSimulation.deriveStep, which reads more of it (the music's cords, the
- * slosh, the magnet) and needs a sim of the app's own: that derivation comes
- * with the loop, and until then a setting the step reads only there changes
- * nothing here. PLAN 13-native-6b-5 holds that gap.
+ * Where a setting lands. A plate opened as the app opens one (openLook in
+ * scripts/dawnplate-entry.ts, PLAN 13-native-6b-5) is stepped by the app's
+ * own FluidSimulation: every step derives its GpuStepParams from the whole
+ * look in FluidSimulation.deriveStep, as the page's does, so a patch reaches
+ * the step through every setting the app's step reads (globalSpeed's
+ * timestep, the drift, the stir, the slosh, a look's magnet) and the plate's
+ * shader takes the settings whole, as the app's draw does. What the page's
+ * frame loop does around that step (the patch bay's cords, the hands, the
+ * music, the back layer) is not here: the page sends its settings already
+ * folded, and the rest waits for the loop itself to run in the helper
+ * (13-native-6b-6). `stepOver` below is the older lane's step, the eleven
+ * liquid settings the dish check (classicdish) steps the lab's solver with;
+ * 6a's frame lane still steps with it, and the engine lane reports it beside
+ * the app's step so the two can be compared.
  *
- * The desk's state (the layer and liquid in hand, the projector's geometry,
- * whether the show runs) is kept and answered, but nothing in the lab's
- * plate reads it yet: the app's frame loop is what reads it (isActive gates
- * the show's own pours and the music, activeLayer which layer a hand
- * touches), so it waits for the loop as the full derivation does.
+ * The desk's state is kept and answered, and the plate reads one piece of it:
+ * whether the show runs (isActive). A held show is drawn and not stepped, and
+ * its clock stands still, as the app's does. The rest (the layer and liquid
+ * in hand, the projector's geometry) is read by the loop's hands and output
+ * stages, which are the page's until the loop runs here.
+ *
+ * A look laid. `command` carries the desk's acts; the one the helper serves is
+ * `applyPreset`, the look the page laid, which this lane queues and the host
+ * lays between two frames (takeLane), as a patch lands. The look's settings
+ * come as a `settings` message of their own, as the page sends them; the
+ * command lays the dish. The phase (a glide or a fade from the old dish) is
+ * the loop's, so a look lands here as a fresh dish. Every other act is
+ * counted as unserved, by its op.
  *
  * Stamps. Every `settings` and `desk` carries `at`, when it happened on the
  * page's clock, and the page said in `hello` where that clock starts. The
@@ -46,7 +55,7 @@
  * measures what it will have to hide.
  */
 import { ENGINE_WIRE_VERSION, readEngineIn } from '../src/engine/messages';
-import type { EngineIn, EngineOut, EnginePort, DeskState, OpenMsg, SettingsMsg, DeskMsg } from '../src/engine/messages';
+import type { EngineIn, EngineOut, EnginePort, DeskState, OpenMsg, SettingsMsg, DeskMsg, CommandMsg, PresetExtras } from '../src/engine/messages';
 import type { VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { stirOf } from '../src/lib/stir';
@@ -96,8 +105,12 @@ export class EngineLane {
   role: OpenMsg['role'] = 'show';
   /** Milliseconds from each stamped input happening to the lane taking it, on the lane's clock. */
   lags: number[] = [];
-  /** Messages of the shape this lane does not serve yet, by type: counted, never acted on. */
+  /** Messages of the shape this lane does not serve yet, by type (a `command` by its op): counted, never acted on. */
   unserved: Record<string, number> = {};
+  /** Looks the page laid (`command` applyPreset) that the host has not laid yet, oldest first (takeLooks). */
+  looks: { presetId: string; extras?: PresetExtras }[] = [];
+  /** How many looks the lane has been sent, for the host's readback. */
+  looksTaken = 0;
   constructor(readonly timeOrigin: number) {}
 
   /** A sender's `at` on the lane's own clock, or null before that port said hello. */
@@ -148,12 +161,39 @@ export class EngineLane {
   }
 
   /*
+   * A `command`. applyPreset is queued for the host to lay between frames; a
+   * look sent before `open` is a fault, as a patch is, since there is no dish
+   * to lay it on. Any other act is counted under its op and left alone.
+   */
+  command(m: CommandMsg, now: number): EngineOut[] {
+    const c = m.command;
+    if (c.op !== 'applyPreset') {
+      const k = `command:${c.op}`;
+      this.unserved[k] = (this.unserved[k] ?? 0) + 1;
+      return [];
+    }
+    if (!this.plate) return [this.beforeOpen('look')];
+    this.stamp(m.at, now);
+    this.looks.push({ presetId: c.presetId, extras: c.extras });
+    this.looksTaken++;
+    return [];
+  }
+
+  /** The looks queued since the last frame, handed over once: the host lays each in order. */
+  takeLooks(): { presetId: string; extras?: PresetExtras }[] {
+    if (!this.looks.length) return this.looks;
+    const l = this.looks;
+    this.looks = [];
+    return l;
+  }
+
+  /*
    * A patch before `open` has nothing to patch: a patch is a change to the
    * look the plate opened with. Said, not dropped in silence, because it means
    * the host sent its lines out of order, and the change it carried is lost.
    */
   private beforeOpen(type: string): EngineOut {
-    return { type: 'fault', kind: 'crash', message: `a ${type} patch before open: nothing to patch, the change is lost` };
+    return { type: 'fault', kind: 'crash', message: `a ${type} ${type === 'look' ? 'laid' : 'patch'} before open: nothing to ${type === 'look' ? 'lay it on' : 'patch'}, the change is lost` };
   }
 
   private stamp(at: number, now: number) {
@@ -174,6 +214,7 @@ export class EngineLane {
       case 'settings': return this.patchSettings(m, now);
       case 'desk': return this.patchDesk(m, now);
       case 'clock': return [{ type: 'clockReply', port: m.port, sent: m.sent, engine: now }];
+      case 'command': return this.command(m, now);
       default:
         this.unserved[m.type] = (this.unserved[m.type] ?? 0) + 1;
         return [];

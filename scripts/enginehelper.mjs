@@ -32,6 +32,18 @@
  * than the control's difference and a bar, and still be a look; the lamp's
  * must be redder over blue, which is what a halogen does. The 16×16
  * thumbnails the helper sends back are compared in 0-255 levels.
+ *
+ * 6b-5: the helper steps the look as the app does (FluidSimulation's own
+ * step, which derives every step from the whole look), reads the desk and
+ * lays a look sent from it. The lane half adds that `command`'s applyPreset
+ * is queued and handed over once, refused before open, and that another act
+ * is counted. The Dawn half adds three runs: Speed raised five times (a
+ * setting the lab's eleven never read, so a frame it moves was stepped by the
+ * app's derivation), the show held from the desk (the clock stops where the
+ * patch came, the frame still drawn) and a look laid from the desk (galaxy:
+ * its dish replaces Classic's between frames). Turbulence is read over forty
+ * frames against a bare run of forty, the solver time six of the lab's
+ * frames were (see stirAfter).
  */
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
@@ -86,6 +98,19 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
   line(reply[0]?.type === 'clockReply' && reply[0].sent === 1040 && reply[0].engine === 1041.5, 'a clock ping is answered with the time echoed and the lane\'s own');
+  // A look laid from the desk (6b-5): queued for the host to lay between frames, handed over once.
+  const look = (presetId, op = 'applyPreset') => ({ type: 'command', at: 1050, source: 'desk', command: op === 'applyPreset' ? { op, presetId } : { op } });
+  const fresh = new EngineLane(origin);
+  fresh.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+  const lateLook = fresh.take(look('galaxy'), 1051);
+  line(lateLook[0]?.type === 'fault' && /look/.test(lateLook[0].message) && fresh.looksTaken === 0, `a look laid before open is a fault (${lateLook[0]?.type ?? 'nothing'}), not queued for a dish that is not there`);
+  const lags = lane.lags.length;
+  lane.take(look('galaxy'), 1052);
+  lane.take(look('handoff', 'handoff'), 1053);
+  const laid = lane.takeLooks(), again = lane.takeLooks();
+  line(laid.length === 1 && laid[0].presetId === 'galaxy' && again.length === 0 && lane.looksTaken === 1 && lane.lags.length === lags + 1,
+    `applyPreset is queued for the host and handed over once (${laid.map((l) => l.presetId).join() || 'none'}, then ${again.length}), its stamp's lag kept`);
+  line(lane.unserved['command:handoff'] === 1 && laid.every((l) => l.presetId !== undefined), 'another act (handoff) is counted under its op, not laid');
   line(gridOf({ simResolution: 256 }) === 256 && gridOf({ simResolution: 'auto' }) === 512, 'the grid is Simulation Resolution\'s when it names one, 512² on auto');
 }
 
@@ -102,9 +127,19 @@ if (!args.includes('--lane-only')) {
     if (r.status !== 0) throw new Error('npm could not install webgpu');
   }
   const N = 256, size = 256, before = 4, after = 6;
+  /*
+   * Turbulence's frames after the patch. The stir is a force: what it moves
+   * in a frame is its strength times the step's dt. 6b-1 stepped the lab's
+   * solver at the lab's dt (0.004 a step), and six frames were 0.024 of
+   * solver time; the app's own step on Classic (Speed 0.01215, squared under
+   * 0.05 by deriveStep) takes 0.00059 a step, so six frames are a seventh of
+   * that and moved the bare run's frame by 0.72 levels. Forty frames are the
+   * 0.024 the bar was set on, at the app's own pace (6b-5).
+   */
+  const stirAfter = 40;
 
   /** One helper, its engine lane opened on Classic, `before` frames, the messages, `after` frames, the last read back. */
-  function session(between) {
+  function session(between, more = after) {
     return new Promise((done) => {
       const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index }, stdio: ['pipe', 'pipe', 'pipe'] });
       const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
@@ -121,7 +156,7 @@ if (!args.includes('--lane-only')) {
           got.push(m);
           if (m.type === 'ready' || m.drawn !== undefined) {
             if (frame === before) for (const msg of between(at)) send(msg);
-            if (frame < before + after) send({ draw: frame++ % 2 });
+            if (frame < before + more) send({ draw: frame++ % 2 });
             else send({ read: (frame - 1) % 2 });
           } else if (m.read !== undefined || m.error || m.type === 'fault') {
             send({ type: 'close' });
@@ -149,16 +184,23 @@ if (!args.includes('--lane-only')) {
     { type: 'clock', port: 'page', sent: at() },
   ]);
   runs.lamp = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { lampWarmth: 3.75 } }]);
-  runs.stir = await session((at) => [{ type: 'settings', at: at(), source: 'ride', patch: { turbulenceScale: 1 } }]);
+  runs.still = await session(() => [], stirAfter);
+  runs.still2 = await session(() => [], stirAfter);
+  runs.stir = await session((at) => [{ type: 'settings', at: at(), source: 'ride', patch: { turbulenceScale: 1 } }], stirAfter);
+  // 6b-5: what only the app's own step reads (Speed, the show held) and a look laid from the desk.
+  runs.speed = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { globalSpeed: 5 * classic.globalSpeed } }]);
+  runs.hold = await session((at) => [{ type: 'desk', at: at(), patch: { isActive: false } }]);
+  runs.look = await session((at) => [{ type: 'command', at: at(), source: 'desk', command: { op: 'applyPreset', presetId: 'galaxy' } }]);
+  runs.relay = await session((at) => [{ type: 'command', at: at(), source: 'desk', command: { op: 'applyPreset', presetId: 'classic' } }]);
   const r = runs.bare.ready;
-  console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; four runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
+  console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; ${Object.keys(runs).length} runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
 
   const clean = Object.entries(runs).every(([, v]) => v.code === 0 && v.read && v.faults.length === 0);
-  line(clean, `four helpers opened by \`hello\` + \`open\`, drew and read back with no fault or GPU error${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((v) => v.faults).slice(0, 2)) || 'no read'}`}`);
+  line(clean, `${Object.keys(runs).length} helpers opened by \`hello\` + \`open\`, drew and read back with no fault or GPU error${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((v) => v.faults).slice(0, 2)) || 'no read'}`}`);
   line(r?.type === 'ready' && r.grid === N && runs.bare.read?.lit > 0.5 && runs.bare.read?.colours >= 8,
     `\`ready\` in the shape at the page's grid (${r?.grid ?? '?'}²), and the frame is a look: ${(100 * (runs.bare.read?.lit ?? 0)).toFixed(0)}% lit, ${runs.bare.read?.colours ?? 0} colours`);
   const dc = diff(runs.control.read, runs.bare.read), mc = most(runs.control.read, runs.bare.read);
-  const dl = diff(runs.lamp.read, runs.bare.read), ds = diff(runs.stir.read, runs.bare.read);
+  const dl = diff(runs.lamp.read, runs.bare.read), ds = diff(runs.stir.read, runs.still.read);
   const ctl = runs.control.read?.lane;
   const reply = runs.control.got.find((m) => m.type === 'clockReply');
   const same = runs.control.read?.hash === runs.bare.read?.hash;
@@ -168,16 +210,69 @@ if (!args.includes('--lane-only')) {
   line(isLook(runs.lamp.read) && dl > Math.max(4, 4 * dc) && wl - wb > 4,
     `Lamp Warmth 0 → 3.75 between frames reaches the plate's shader: ${dl.toFixed(2)} levels from the bare run (bar > 4 and 4× the control), red over blue ${wb.toFixed(1)} → ${wl.toFixed(1)} (bar: up by 4), still a look (${runs.lamp.read?.colours ?? 0} colours)`);
   /* The plate's shader reads no Turbulence (src/gpu has no turbulenceScale): a frame it moves, it moved through the step. */
-  line(isLook(runs.stir.read) && ds > Math.max(1, 4 * dc) && runs.stir.read?.lane?.over?.turbScale > runs.bare.read?.lane?.over?.turbScale,
-    `Turbulence → 1 between frames reaches the liquid's step (stir ${runs.bare.read?.lane?.over?.turbScale?.toFixed(3)} → ${runs.stir.read?.lane?.over?.turbScale?.toFixed(3)}): ${ds.toFixed(2)} levels from the bare run after ${after} frames (bar > 1 and 4× the control), still a look`);
+  const stirOf = (k) => runs[k].read?.lane?.step?.turbScale;
+  /*
+   * Its control is a second bare run of the same length, not the six-frame
+   * control above: forty frames give the two runs' timing (the CPU copy the
+   * step reads back lands when the GPU hands it over) longer to drift apart,
+   * and a bar set by a shorter run's drift would not see that.
+   */
+  const ds2 = diff(runs.still2.read, runs.still.read);
+  line(isLook(runs.stir.read) && ds > Math.max(1, 4 * dc, 4 * ds2) && stirOf('stir') > stirOf('still'),
+    `Turbulence → 1 between frames reaches the app's step (stir ${stirOf('still')?.toFixed(3)} → ${stirOf('stir')?.toFixed(3)}): ${ds.toFixed(2)} levels from a bare run of the same ${stirAfter} frames (bar > 1 and 4× a second bare run's ${ds2.toFixed(2)}), still a look`);
+  /*
+   * The app's step (6b-5). Speed is read by FluidSimulation.deriveStep alone:
+   * stepOver, the lab's eleven settings, never reads it, so a frame it moves
+   * and a timestep it lengthens were stepped by the app's own derivation.
+   */
+  const dt = (k) => runs[k].read?.lane?.step?.dt;
+  const dv = diff(runs.speed.read, runs.bare.read);
+  /*
+   * And by how much: deriveStep scales Classic's 0.01215 by itself over 0.05,
+   * squared below 1 (0.243² = 0.059), and five times it by 1.215 unsquared, so
+   * the step lengthens 1.215/0.059 = 20.6 times (the ceiling, 0.05 at sixty,
+   * is far above both). A patch that reached the step some other way, or a
+   * speed read once and not twice, lands off that ratio.
+   */
+  const ratio = dt('speed') / dt('bare'), want = (5 * 0.243) / (0.243 * 0.243);
+  line(isLook(runs.speed.read) && dv > Math.max(1, 4 * dc) && Math.abs(ratio / want - 1) < 0.1,
+    `Speed ×5 between frames reaches the app's step (dt ${dt('bare')?.toFixed(5)} → ${dt('speed')?.toFixed(5)}, ${ratio.toFixed(2)}× against deriveStep's ${want.toFixed(2)}×, bar within 10%): ${dv.toFixed(2)} levels from the bare run (bar > 1 and 4× the control), still a look`);
+  /*
+   * The show held (the desk's isActive off): the step stage does not run, so
+   * the clock stops at the frame the patch came before. One warm frame at
+   * open, then `before` frames, each a sixtieth: the clock reads
+   * (1 + before)/60 held and (1 + before + after)/60 bare.
+   */
+  const th = runs.hold.read?.lane?.time, tb = runs.bare.read?.lane?.time;
+  line(runs.hold.read?.lane?.active === false && Math.abs(th - (1 + before) / 60) < 1e-3 && Math.abs(tb - (1 + before + after) / 60) < 1e-3 && isLook(runs.hold.read),
+    `the show held from the desk stops the step: the clock stays at ${th?.toFixed(4)} s (bar ${((1 + before) / 60).toFixed(4)}) where the bare run's reached ${tb?.toFixed(4)} s, still drawn`);
+  /*
+   * Where it landed, not only that the frame moved: a look's dish laid again
+   * under new streams moves the frame too (Classic laid again by command, the
+   * `relay` run, is that control). The dyes seedPreset returned must be
+   * galaxy's own (its contract in src/presetPlate.ts, 7 17 18 21 20 8: an
+   * ice-blue arm and a gold one), Classic's relaid must be Classic's, and
+   * galaxy's frame must stand further from the relaid Classic than four times
+   * the control.
+   */
+  const laid = (k) => runs[k].read?.lane?.laid ?? [];
+  const GALAXY = [7, 17, 18, 21, 20, 8];
+  const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const dk = diff(runs.look.read, runs.bare.read), dr = diff(runs.look.read, runs.relay.read);
+  const isGalaxy = laid('look').length >= 2 && laid('look').every((x) => GALAXY.includes(x)) && GALAXY.slice(0, 2).every((x) => laid('look').includes(x));
+  line(runs.look.read?.lane?.look === 'galaxy' && runs.look.read?.lane?.looks === 1 && isLook(runs.look.read) && dk > Math.max(4, 4 * dc) && dr > Math.max(4, 4 * dc) && isGalaxy,
+    `a look laid from the desk (Classic → galaxy) lays its dish between frames: dyes ${laid('look').join(' ')} (galaxy's ${GALAXY.join(' ')}), ${dk.toFixed(2)} levels from the bare run and ${dr.toFixed(2)} from Classic laid again by command (bars > 4 and 4× the control), still a look (${runs.look.read?.colours ?? 0} colours)`);
+  line(runs.relay.read?.lane?.look === 'classic' && sameList(laid('relay'), laid('bare')) && laid('bare').length >= 2 && !laid('relay').every((x) => GALAXY.includes(x)),
+    `control: Classic laid again by command lays Classic's dyes (${laid('relay').join(' ')}, as open laid ${laid('bare').join(' ')}), not galaxy's`);
   /*
    * Both clocks count from their own process's start, which here differ by the
    * second or so the helper takes to start: a helper that ignored hello's
    * origin would read that gap, not a pipe's milliseconds. The origin's own
    * control is the lane half's, ten seconds off.
    */
-  const lags = [...(ctl?.lags ?? []), ...(runs.lamp.read?.lane?.lags ?? []), ...(runs.stir.read?.lane?.lags ?? [])];
-  line(lags.length === 4 && lags.every((x) => x >= 0 && x < 250),
+  const lagsOf = (k) => runs[k].read?.lane?.lags ?? [];
+  const lags = [...(ctl?.lags ?? []), ...['lamp', 'stir', 'speed', 'hold', 'look', 'relay'].flatMap(lagsOf)];
+  line(lags.length === 8 && lags.every((x) => x >= 0 && x < 250),
     `each stamped patch's lag, page to helper over its pipe, read through hello's origin: ${lags.map((x) => x.toFixed(1)).join(', ')} ms (bar: 0 to 250 ms)`);
 }
 
