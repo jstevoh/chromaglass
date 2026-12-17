@@ -461,6 +461,21 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       angles.forEach((a, i) => { if (Number.isFinite(a) && i < rotationAnglesRef.current.length) rotationAnglesRef.current[i] = a; });
     };
   }
+  /*
+    The Preview copy's one read (PLAN.md 50d-5b-3). The copy registers no
+    `chromaglassDebug` (that is the wall's), so nothing could read the count
+    its engine opened at, and `npm run draftwall` compared only counts that
+    started from 0 on both sides, where a count dropped at open reads the same
+    as one carried. This is its clears alone, a function over the ref (read
+    when called, not when registered), and only the copy that set it takes it
+    away: a second copy opening before the first's teardown keeps its own.
+  */
+  if (isDraftRef.current && new URLSearchParams(window.location.search).has('debug')) {
+    const w = window as unknown as { chromaglassDraftDebug?: unknown };
+    const read = () => ({ clears: clearTriggerRef.current });
+    w.chromaglassDraftDebug = read;
+    return { debugState, unprovide: () => { if (w.chromaglassDraftDebug === read) delete w.chromaglassDraftDebug; } };
+  }
   // What every line of the log carries, and the report's larger parts.
   const unprovide = isDraftRef.current ? () => {} : crashLog.provide('visualizer', () => {
     const status = engineStatusRef.current;
