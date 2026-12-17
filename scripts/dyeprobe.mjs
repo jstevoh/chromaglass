@@ -9,8 +9,8 @@
 // and dye.water: per cell, how dark (the least-absorbed channel's absorbance, median and 90th centile)
 // and, for the oil, how many hues it still holds (1 = one hue everywhere)). From the moment the plate
 // runs it tallies every colour a hand lays and in which liquid (dye.tally.water, .oil), every volume
-// pour's species, and how often each method of the plate and its first solver is called (a render
-// replaces that solver: its gpu.* counts stop there). --set and --patch apply settings once the plate
+// pour's species, and how often each method of the plate and its solver is called (a render replaces
+// the solver: the new one is hooked at the next reading and counted as gpu1.*, gpu2.*, ...). --set and --patch apply settings once the plate
 // runs and are read back at every reading (patched). Found with it, 2026-12-15: the water's
 // blue-absorbing dye climbs nine times in eight minutes of a render with no hand laying any, and not
 // on the live plate (5u).
@@ -91,12 +91,24 @@ await page.evaluate(() => {
     }
   };
   wrapAll(f, 'sim');
-  if (f.gpu) wrapAll(f.gpu, 'gpu');
-  const gp = f.gpu;
-  if (gp?.pour) { const p = gp.pour.bind(gp); gp.pour = (...a) => { const sp = a[4]; const k = sp == null ? 'none' : (typeof sp === 'object' ? JSON.stringify(sp).slice(0, 60) : String(sp)); T.pours[k] = +((T.pours[k] ?? 0) + (+a[3] || 0)).toFixed(4); return p(...a); }; }
+  // The solver object is not the plate's for life: a film render detaches it and attaches a fresh one
+  // to the same FluidSimulation (mount.ts render begin, attachSolver), so a census hooked only once
+  // goes blind the moment a render starts (12-tv-loops-5u: "no hand dye" in render was this blind
+  // spot). Every reading calls this again, and a new solver gets its own tag (gpu, gpu1, gpu2, ...).
+  let gen = -1;
+  window.__cgHookGpu = () => {
+    const gp = window.chromaglassDebug?.()?.fluids?.find?.((x) => x?.gpu)?.gpu;
+    if (!gp || gp.__cgHooked) return;
+    gp.__cgHooked = true; gen++;
+    const tag = gen ? `gpu${gen}` : 'gpu';
+    wrapAll(gp, tag);
+    if (gp.pour) { const p = gp.pour.bind(gp); gp.pour = (...a) => { C[`${tag}.pour`] = (C[`${tag}.pour`] ?? 0) + 1; const sp = a[4]; const k = sp == null ? 'none' : (typeof sp === 'object' ? JSON.stringify(sp).slice(0, 60) : String(sp)); T.pours[k] = +((T.pours[k] ?? 0) + (+a[3] || 0)).toFixed(4); return p(...a); }; }
+  };
+  window.__cgHookGpu();
 });
 const KEYS = ['oilTension', 'oilBodies', 'filmHold', 'platePressure', 'plateCurve', 'turbulenceScale', 'globalSpeed', 'advection', 'surge', 'gooeyEffect', 'fingering', 'evaporationRate', 'buoyancy', 'centerGravity', 'rotationSpeed', 'dyeBudget', 'bubbles', 'airVelocity', 'depthDrag', 'damping', 'diffusionRate'];
 const read = async () => page.evaluate(async (KEYS) => {
+  window.__cgHookGpu?.();
   const d = window.chromaglassDebug?.(); const g = d?.fluids?.find?.((f) => f?.gpu)?.gpu;
   const s0 = window.chromaglassCastState?.().settings ?? {};
   const dials0 = Object.fromEntries(KEYS.map((k) => [k, typeof s0[k] === 'number' ? +s0[k].toFixed(4) : s0[k]]));
