@@ -94,8 +94,8 @@ transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under th
 measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
 10.1 ms on the page's thread. The Mac app runs the same engine in its Node helper on Dawn,
 drawing into IOSurfaces it shows on its own CAMetalLayer (13-native-6a). The desks stay in
-the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, a draft
-with no callers yet; an edge between domains, OK'd by the owner as drafted on 2026-12-12). 50d-1's table
+the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, settled:
+an edge between domains, OK'd by the owner as drafted on 2026-12-12, carried by both hosts). 50d-1's table
 that stood here is what it grew from. In short:
 
 | Direction | Messages | Rate (most a second) |
@@ -245,8 +245,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   half of the pointer and offers `window.__chromaglassFrame`, and
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
   videos' new frames each page frame.
-- `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
-  `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
+- `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
+  `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
+  `npm run enginewire` reads both for drift): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
