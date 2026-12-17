@@ -71,6 +71,7 @@ import { WebGPUOutput } from './output';
 import { PICTURE_FORMAT, WebGPUPostChain } from './post';
 import { PipelineCache, type BuildTimes, type Prep } from './kit';
 import { RGBA32, VEL } from './fluid/constants';
+import { movesFirst } from './fluid/move';
 import { kernel } from './wgsl/fluid';
 import type { Opening } from './opening';
 
@@ -610,7 +611,9 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
   const rank = (b: Prep) => (b.key.startsWith('fluid/fill:') ? 0 : b.kind === 'render' ? 1 : 2);
   const ahead = builds.filter((b) => !b.later).sort((a, b) => rank(a) - rank(b));
   const opening = await buildInTurn(device, 'opening', ahead, OPENING_LANES, opts.quiet);
-  const later = builds.filter((b) => b.later).sort((a, b) => rank(a) - rank(b));
+  // Behind the show, a move's and a keep's kernels first among the compute ones (`movesFirst`, move.ts): a move may come 8 s into the show.
+  const rankLater = (b: Prep) => (movesFirst(b.key) ? 1.5 : rank(b));
+  const later = builds.filter((b) => b.later).sort((a, b) => rankLater(a) - rankLater(b));
   if (later.length > 0) PipelineCache.setBehind(device, true);
   // Nobody waits on it, so nobody would hear it fail: the builds cannot
   // throw, but reading the lists can (a kernel renamed under one).
