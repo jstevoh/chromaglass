@@ -163,8 +163,10 @@ let kept, piled;
 check(`the pump left running ${LONG_S} s keeps the liquid: no column holds more than ${PILE_TOL} over its own height of salt, nothing not finite, the walls grown and torn`,
   kept.worst <= 1 + PILE_TOL && kept.bad === 0 && kept.sealed > 100 && kept.torn > 0.5,
   `worst column ${kept.worst.toFixed(3)} of its height, ${kept.over} reads over ${(1 + PILE_TOL).toFixed(2)}, ${kept.bad} not finite, ${kept.sealed} sealed, torn ${kept.torn.toFixed(2)}`);
-check('control: the same walls solved by plain V-cycles, without the Krylov step, pile the salt past it in ten seconds', piled.worst > 1 + PILE_TOL && piled.sealed > 100,
-  `worst column ${piled.worst.toFixed(3)} of its height, ${piled.over} reads over, ${piled.sealed} sealed`);
+// The control must pile, not blow up: an infinite column is over the bar too, and a
+// solve that diverged would have passed it while measuring nothing (check-skeptic, 48t-9).
+check('control: the same walls solved by plain V-cycles, without the Krylov step, pile the salt past it in ten seconds, every read finite', piled.worst > 1 + PILE_TOL && piled.bad === 0 && piled.sealed > 100,
+  `worst column ${piled.worst.toFixed(3)} of its height, ${piled.over} reads over, ${piled.bad} not finite, ${piled.sealed} sealed`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
