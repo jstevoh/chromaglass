@@ -1,6 +1,6 @@
 # 50e-6b: the lean display's gate mask goes past 32 bits, three more gates
 
-Ships: 50e-6b (foamOptics, moireAmount and polariser gated; particles and cameraOn left, see Found)
+Ships: 50e-6b
 
 `displayLean.ts` kept a set of gates as the bits of a mask and was full at 32, because JS bitwise
 operators wrap there. A mask is now a plain number exact to 52 bits (a double holds 2^53), with
@@ -19,14 +19,15 @@ every picture 0 bytes from the whole display, plate and closeup, and the Classic
 
 ## Found
 
-- `U.particles > 0.001` in plate/view.ts is `if (U.particles > 0.001 || fine)`: the closeup fine-dye
-  window keeps foldRaw reachable, so writing the test `false` removes no code until that branch is
-  split. Left as 50e-6c.
-- `U.cameraOn <= 1` (layer1.ts:158, phaseChem.ts:369) is the negative form; `falseByText` does not
-  understand `!(false)`, so those sites need rewriting to a `> 1` test with an else. The `> 1` sites
-  (derive.ts:57, bubblesDrops.ts:291 and 421) are stand-alone already. Left as 50e-6d.
+- **50e-6c** (S, Claude, open) *Gate `U.particles > 0.001` (foldRaw).* The site in plate/view.ts is
+  `if (U.particles > 0.001 || fine)`: the closeup fine-dye window keeps foldRaw reachable, so
+  writing the test `false` removes no code until that branch is split. Found while shipping 50e-6b.
+- **50e-6d** (S, Claude, open) *Gate `U.cameraOn > 1` and rewrite the `<= 1` sites.* layer1.ts:158 and
+  phaseChem.ts:369 use the negative form; `falseByText` does not understand `!(false)`, so they need a
+  `> 1` test with an else (phaseChem.ts:374 stops pinning surfaceHere). The `> 1` sites (derive.ts:57,
+  bubblesDrops.ts:291 and 421) are stand-alone already.
 
 ## Notes
 
-- 50e-6 listed foamOver, moireSheet and polar as Classic's kept effects; they are now gates, so a
-  look that leaves them at zero no longer compiles them. Particles and the cameraOn pair remain.
+- **50e-6b** Shipped in part: the mask is a number exact to 52 bits, and foamOptics, moireAmount and
+  polariser are gates (35 in all). The particles and cameraOn items of its list are 50e-6c and 50e-6d.
