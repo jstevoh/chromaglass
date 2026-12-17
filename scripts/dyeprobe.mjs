@@ -210,11 +210,31 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       if (O && t === O.a) return ['od', O.b]; if (O && t === O.b) return ['od', O.a];
       return null;
     };
+    /*
+      The gap's opening, pass by pass (12-tv-loops-5u): the fill round Oil Bodies' dispersion
+      (bodyJoin) puts back, as the water's colour, every bit by which the oil's share outruns the
+      dye in a cell. Measured, that fill was all the colour the disperse stage made, and more than
+      decay's loss it could be undoing; so some pass leaves the share above the dye. Each pass
+      that writes either field is a 'gapd' row: the gap (the newest dye against the newest share,
+      whichever buffer each stands in, swapped or not) after the pass less before it. bodyWater
+      and dyeDisperse write the water and its spread into the two fields' scratch buffers, which
+      are not the fields: they are passed over, and bodyJoin's row is the whole stage's.
+    */
+    let latest = null;
     const after = (pass, name, dsts) => {
       if (!armed || depth) return;
       for (const t of dsts) { const f = t && fieldOf(t); if (f) armed.rows.push([f[0], name, sum(armed, pass, t), sum(armed, pass, f[1])]); }
       // bodyWater writes dye.write; its inputs, dye.read and od.read, still stand as the pass read them.
       if (name === 'bodyWater' && gp.oilDye) armed.rows.push(['gap', name, gap(armed, pass, gp.dye.read, gp.oilDye.read), -2]);
+      if (!gp.oilDye || name === 'bodyWater' || name === 'dyeDisperse') return;
+      const fs = dsts.map((t) => t && fieldOf(t)).filter(Boolean);
+      if (!fs.length) return;
+      if (!latest) latest = { dye: gp.dye.read, od: gp.oilDye.read };
+      const was = gap(armed, pass, latest.dye, latest.od);
+      fs.forEach((f, i) => { latest[f[0]] = dsts.filter((t) => t && fieldOf(t))[i]; });
+      // bodyJoin read the share from od.read and left it there; od.write holds the spread water.
+      if (name === 'bodyJoin') latest.od = gp.oilDye.read;
+      armed.rows.push(['gapd', name, gap(armed, pass, latest.dye, latest.od), was]);
     };
     for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]]]) {
       const fn = gp[m]; if (typeof fn !== 'function') continue;
@@ -232,6 +252,8 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
         // A gap row is its own sums, not a change of the field: it stays out of the check.
         if (b === -2) { for (let j = 0; j < 7; j++) e.d[j] += va[j]; L.nonfinite = Math.max(L.nonfinite, va[7]); continue; }
         const vb = at(b);
+        // A gap's opening is no field's change either.
+        if (fld === 'gapd') { for (let j = 0; j < 7; j++) { e.d[j] += va[j] - vb[j]; e.raw[j] += va[j]; } continue; }
         for (let j = 0; j < 7; j++) { const dlt = va[j] - vb[j]; e.d[j] += dlt; e.raw[j] += va[j]; net[fld][j] += dlt; }
         L.nonfinite = Math.max(L.nonfinite, va[7]);
       }
@@ -250,7 +272,7 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
         const A = { used: 0, rows: [], over: false };
         const enc = dev.createCommandEncoder(), p = enc.beginComputePass();
         A.s0 = both(A, p); p.end(); dev.queue.submit([enc.finish()]);
-        armed = A;
+        armed = A; latest = null;
       }
       try { return step.apply(this, a); } finally {
         const A = armed; armed = null;
