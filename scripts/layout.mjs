@@ -22,6 +22,7 @@ import { TIP_DELAY_MS } from '../src/lib/tipDelay.ts';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
 import { deskOwedLines } from './layoutOwed.mjs';
+import { dockWindowLines } from './layoutDock.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
@@ -1583,6 +1584,7 @@ try {
   }
 
   await deskOwedLines({ browser, URL, check });
+  await dockWindowLines({ browser, URL, check });
 
 
   // ── Small screens ──────────────────────────────────────────────
