@@ -69,7 +69,19 @@ export async function deckLines(open, check) {
       let brought = null;
       if (far) {
         await page.getByTestId(`deck-nav-${far}`).click();
-        await page.waitForTimeout(1200); // the deck scrolls smoothly
+        // The deck scrolls smoothly, and once it starts to scroll its own
+        // width changes (the names row and the scrollbar), so the fix for
+        // this line measures again after the scroll ends and scrolls once
+        // more: up to about 1.2 s in all. Wait for the panel to be whole for
+        // up to 3 s rather than a fixed 1.2 s, then read it either way: the
+        // bar below is the same, only the wait no longer races the settle.
+        await page.waitForFunction(({ WHOLE, far }) => {
+          const whole = eval(WHOLE);
+          const deck = document.querySelector('[data-testid="desk-deck"]');
+          const r = deck?.querySelector(`[data-panel="${far}"]`)?.getBoundingClientRect();
+          return !!r && whole(r, deck.getBoundingClientRect()) && whole(r);
+        }, { WHOLE, far }, { timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(300); // and still whole once it has settled
         brought = await page.evaluate(({ WHOLE, far }) => {
           const whole = eval(WHOLE);
           const deck = document.querySelector('[data-testid="desk-deck"]');
