@@ -203,12 +203,11 @@ export class WebGPUFluid extends FluidAlcohol {
       // The old plate's faces, kept once a step for its held carries (PLAN 19ak-38d-2f).
       ['pressedFaces', [R32], (open.maze || open.oilBodies) && !open.thinGap],
       ['bodyPartition', [dye], open.oilBodies],
-      ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
-      // The dye's two shares in one pass (PLAN 38w-33); the split and join apart only for `npm run splitcarry`.
+      // The dye's two shares in one pass (PLAN 38w-33); the split and join for the water's own spreading (12-tv-loops-5u).
       ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
-      ['bodyWater', [dye], false],
-      ['bodyJoin', [dye], false],
+      ['bodyWater', [dye], open.oilBodies],
+      ['bodyJoin', [dye], open.oilBodies],
       ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
       ['dyePress', [dye], !open.thinGap],
@@ -1587,7 +1586,7 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap) : null;
-    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba')), !!slump);
+    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn), !!slump);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     stage('decay', (pass) => {
