@@ -346,19 +346,6 @@ if (!args.includes('--lane-only')) {
    * pass the bare run's six-frame reading, and one that stopped stays below
    * it. It must have stepped before the patch (above zero), and the bare
    * run of forty (`still`) shows how far a running clock gets.
-   *
-   * How far is read from the steps, not a fixed multiple. 6b-5 set the bar
-   * at four times the six-frame reading from software Vulkan, where the slow
-   * frames ramp the pace's dt (46 steps reached 0.0797 s against 12 steps'
-   * 0.0157 s, 5.1×). On Metal (13-native-6b-8) the frames are fast, the pace
-   * sits at its floor, and the clock goes with the steps: 40 steps reached
-   * 0.0394 s against 12 steps' 0.0118 s, 3.3×, the hold itself right (6
-   * steps, 0.0059 s) and the line red only on that multiple. So the forty-
-   * frame clock must reach at least 0.8 of the six-frame run's own time a
-   * step carried over the forty-frame run's steps (a running clock never
-   * slows below its early pace), over at least twice the six-frame run's
-   * steps: a clock that ran on through the hold would then stand far above
-   * the reading the held clock must stay under, on any machine's pace.
    */
   const th = app('hold')?.step?.time, tb = app('bare')?.step?.time, tf = app('still')?.step?.time;
   /*
@@ -373,9 +360,8 @@ if (!args.includes('--lane-only')) {
    */
   const nh = app('hold')?.steps, nb = app('bare')?.steps, nf = app('still')?.steps;
   const stoppedSteps = nh > 0 && nh < nb && nf - nh >= stirAfter - after;
-  const ranOn = nf >= 2 * nb && tf >= 0.8 * (tb / nb) * nf;
-  line(app('hold')?.active === false && th > 0 && th < tb && ranOn && stoppedSteps && isLook(runs.hold.read),
-    `the show held from the desk stops the step: ${stirAfter} frames on, its clock reads ${th?.toFixed(4)} s and the solver has taken ${nh} steps, below the bare run's ${tb?.toFixed(4)} s and ${nb} steps after ${after} (a bare run's reached ${tf?.toFixed(4)} s and ${nf} steps in ${stirAfter}, bar ≥ ${(0.8 * (tb / nb) * nf).toFixed(4)} s over ≥ ${2 * nb} steps), still drawn`);
+  line(app('hold')?.active === false && th > 0 && th < tb && tf > 4 * tb && stoppedSteps && isLook(runs.hold.read),
+    `the show held from the desk stops the step: ${stirAfter} frames on, its clock reads ${th?.toFixed(4)} s and the solver has taken ${nh} steps, below the bare run's ${tb?.toFixed(4)} s and ${nb} steps after ${after} (a bare run's reached ${tf?.toFixed(4)} s and ${nf} steps in ${stirAfter}), still drawn`);
   /*
    * Where it landed, not only that the frame moved: a look's dish laid again
    * under new streams moves the frame too (Classic laid again by command, the
