@@ -1,6 +1,9 @@
 # 55-3, 55-24, 55-39, 55-43, 55-4a: the owed phone and desk checks
 
-Ships: none (the checks Antigravity's shipped 55-3, 55-24, 55-39, 55-43 and 55-4 owed; their need files are answered and deleted)
+Ships: none
+
+This writes the checks Antigravity's shipped 55-3, 55-24, 55-39, 55-43 and 55-4 owed; their need
+files are answered and deleted.
 
 **Phone (`npm run phone`, 385 of 385 on this tree).** Three phone lines had gone red on purpose-built
 changes, not on faults: 55-3 folded the Looks sheet's controls behind `phone-look-controls-toggle`,
@@ -27,14 +30,14 @@ next load, and the No sound chip opening Sound's source (55-4).
 
 ## Found
 
-- **55-39 bug, red in `deskreach`:** at 1280×800 a click on Film's name leaves Film 20 px past the
+- **55-39** Bug, red in `deskreach`: at 1280×800 a click on Film's name leaves Film 20 px past the
   deck's right edge. Once the deck scrolls it starts at x 28, so its clientWidth drops 1224 to 1196
   and its end moves 1718 to 1746; `scrollDeckPanel` (Desk.tsx) clamps to the end read before the
   scroll and stops 28 px short. Passed to the phone-and-desk reds thread.
-- Without WebGPU (CI's Linux Chromium) the needs-WebGPU screen covers the desk's plate, so the 55-4
+- **55-4** Without WebGPU (CI's Linux Chromium) the needs-WebGPU screen covers the desk's plate, so the 55-4
   press line sends its pointerdown to `#liquid-canvas` and says so; with WebGPU it presses with
   the mouse.
 
 ## Notes
 
-- 35c-6a (rides1280 at 1280×800) is still red on this tree, unchanged by this PR.
+- **35c-6a** rides1280 at 1280×800 is still red on this tree, unchanged by this PR.
