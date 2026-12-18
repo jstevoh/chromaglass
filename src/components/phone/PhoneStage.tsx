@@ -41,6 +41,8 @@ const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
 const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { PhoneSoundEar } from './PhoneSoundEar';
+import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
 import type { LiquidType, VisualizerSettings } from '../../types';
@@ -1145,6 +1147,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Sound Drive" value={p.soundDrive} {...pinSlider('audioImpact', p.soundDrive)} step={0.01} onChange={p.onSoundDrive}
               touch testId="phone-sound-drive" />
           </div>
+          <PhoneSoundEar autoCalibrate={p.mixer.settings.autoCalibrate !== false} />
           {/*
             Music Stir: the depth of the look's cord from the sound's mids
             onto Turbulence, which is how the music stirs the liquid since
@@ -1458,6 +1461,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                   </button>
                 )}
               </div>
+              <PhoneRecordExtras recordingOn={p.recording.on} />
             </div>
           </PanelGuard>
         </PhoneSheet>
