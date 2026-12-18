@@ -15,6 +15,7 @@
  */
 
 import { OPEN_RIM } from './turntable';
+import { hypot } from './hypot.ts';
 import { washAt, inkAt, clockGlassPours, type ClockGlassInk } from './clockGlassInk';
 
 // The water's ink lay moved beside this file (it was past 40 KB); its names
@@ -82,7 +83,7 @@ export const BODY_DYE = 2.6;
 export function clockGlassCell(x: number, y: number, n: number, bodies: readonly OilBody[], ink?: ClockGlassInk): { oil: number; body: number; water: number; dye: number } {
   let oil = 0, body = -1;
   bodies.forEach((b, q) => {
-    const c = Math.max(0, Math.min(1, (b.r - Math.hypot(x - b.x, y - b.y)) * n + 0.5));
+    const c = Math.max(0, Math.min(1, (b.r - hypot(x - b.x, y - b.y)) * n + 0.5));
     if (c > oil) { oil = c; body = q; }
   });
   // The ink asked only where there is water to ink: under a whole body, or
@@ -230,12 +231,12 @@ function discCell(x: number, y: number, n: number, discs: readonly OilDisc[], re
   const i = Math.min(BUCKETS - 1, Math.max(0, Math.floor(x * BUCKETS))), j = Math.min(BUCKETS - 1, Math.max(0, Math.floor(y * BUCKETS)));
   for (const q of discBuckets(discs, n)[j * BUCKETS + i]) {
     const b = discs[q];
-    const c = Math.max(0, Math.min(1, (b.r - Math.hypot(x - b.x, y - b.y)) * n + 0.5));
+    const c = Math.max(0, Math.min(1, (b.r - hypot(x - b.x, y - b.y)) * n + 0.5));
     if (c <= 0) continue;
     oil = oil * (1 - c) + (b.oil > 0 ? c : 0);
     if (c > 0.5) disc = b.oil > 0 ? q : -1;
   }
-  const inDish = Math.hypot(x - 0.5, y - 0.5) < reach + 0.03;
+  const inDish = hypot(x - 0.5, y - 0.5) < reach + 0.03;
   return { oil, disc, water: inDish ? wash * (1 - oil) : 0, dye: disc >= 0 ? bodyDye * oil : 0 };
 }
 
@@ -558,7 +559,7 @@ export const LAVA_DYE = 0.55;
 /** One cell of Lava Lamp's lay: the wax's oil (flat to its edge, a cell of antialiasing) and its dye; nothing in the liquid round it. */
 export function lavaLampCell(x: number, y: number, n: number): { oil: number; dye: number } {
   let oil = 0;
-  for (const b of LAVA_BODIES) oil = Math.max(oil, Math.max(0, Math.min(1, (b.r - Math.hypot(x - b.x, y - b.y)) * n + 0.5)));
+  for (const b of LAVA_BODIES) oil = Math.max(oil, Math.max(0, Math.min(1, (b.r - hypot(x - b.x, y - b.y)) * n + 0.5)));
   return { oil, dye: LAVA_DYE * oil };
 }
 
@@ -657,7 +658,7 @@ function layDiscs(n: number, discs: readonly OilDisc[], reach: number, wash: (u:
     const x0 = Math.max(1, Math.floor((b.x - pad) * n - 0.5)), x1 = Math.min(n - 2, Math.ceil((b.x + pad) * n - 0.5));
     const y0 = Math.max(1, Math.floor((b.y - pad) * n - 0.5)), y1 = Math.min(n - 2, Math.ceil((b.y + pad) * n - 0.5));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const c = Math.max(0, Math.min(1, (b.r - Math.hypot((x + 0.5) / n - b.x, (y + 0.5) / n - b.y)) * n + 0.5));
+      const c = Math.max(0, Math.min(1, (b.r - hypot((x + 0.5) / n - b.x, (y + 0.5) / n - b.y)) * n + 0.5));
       if (c <= 0) continue;
       const i = x + y * n;
       oil[i] = oil[i] * (1 - c) + (b.oil > 0 ? c : 0);
@@ -666,7 +667,7 @@ function layDiscs(n: number, discs: readonly OilDisc[], reach: number, wash: (u:
   });
   for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const u = (x + 0.5) / n, v = (y + 0.5) / n, i = x + y * n;
-    if (Math.hypot(u - 0.5, v - 0.5) < reach + 0.03) {
+    if (hypot(u - 0.5, v - 0.5) < reach + 0.03) {
       const w = wash(u, v) * (1 - oil[i]);
       if (w > 0) water(x, y, w);
     }
@@ -748,15 +749,15 @@ export function foamCell(x: number, y: number, n: number, seeds: readonly FoamSe
   }
   if (b < 0 || bp >= 0) return { oil: 0, cell: -1 };
   const q = seeds[b];
-  const disc = Math.max(0, Math.min(1, (q.r - Math.hypot(x - q.x, y - q.y)) * n + 0.5));
+  const disc = Math.max(0, Math.min(1, (q.r - hypot(x - q.x, y - q.y)) * n + 0.5));
   let cut = 1;
   if (c >= 0) {
     // the distance to the line where the two discs' powers are equal
-    const w = seeds[c], dist = (cp - bp) / (2 * Math.hypot(q.x - w.x, q.y - w.y));
+    const w = seeds[c], dist = (cp - bp) / (2 * hypot(q.x - w.x, q.y - w.y));
     cut = Math.max(0, Math.min(1, (dist - FOAM_FILM / (2 * n)) * n + 0.5));
   }
   // and a film's width inside the dish's open rim, where the plate's water goes on out over the edge
-  const rim = Math.max(0, Math.min(1, (OPEN_RIM - FOAM_FILM / (2 * n) - Math.hypot(x - 0.5, y - 0.5)) * n + 0.5));
+  const rim = Math.max(0, Math.min(1, (OPEN_RIM - FOAM_FILM / (2 * n) - hypot(x - 0.5, y - 0.5)) * n + 0.5));
   const oil = disc * cut * rim;
   return { oil, cell: oil > 0.5 ? b : -1 };
 }

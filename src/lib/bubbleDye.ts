@@ -15,6 +15,8 @@
  */
 
 /** The plate's CPU arrays a bubble writes into: density and its log-absorptions, and the multiplier. */
+import { hypot } from './hypot.ts';
+
 export interface DyeTarget {
   density: Float32Array;
   densityR: Float32Array;
@@ -61,11 +63,11 @@ export function depositRim(t: DyeTarget, N: number, x: number, y: number, R: num
   const yl = Math.max(0, Math.floor(y - band.rOut)), yh = Math.min(N - 1, Math.ceil(y + band.rOut));
   const xl = Math.max(0, Math.floor(x - band.rOut)), xh = Math.min(N - 1, Math.ceil(x + band.rOut));
   let sum = 0;
-  for (let j = yl; j <= yh; j++) for (let i = xl; i <= xh; i++) sum += band.w(Math.hypot(i - x, j - y));
+  for (let j = yl; j <= yh; j++) for (let i = xl; i <= xh; i++) sum += band.w(hypot(i - x, j - y));
   if (!(sum > 1e-6)) return false;
   for (let j = yl; j <= yh; j++) {
     for (let i = xl; i <= xh; i++) {
-      const w = band.w(Math.hypot(i - x, j - y)) / sum;
+      const w = band.w(hypot(i - x, j - y)) / sum;
       if (w <= 0) continue;
       const k = i + j * N;
       t.density[k] += mass * w;
@@ -96,7 +98,7 @@ export function fillHole(t: DyeTarget, dye: Float32Array, N: number, x: number, 
   let discW = 0, discMass = 0, ringW = 0, ringMass = 0, aR = 0, aG = 0, aB = 0;
   for (let j = yl; j <= yh; j++) {
     for (let i = xl; i <= xh; i++) {
-      const d = Math.hypot(i - x, j - y);
+      const d = hypot(i - x, j - y);
       const k4 = (i + j * N) * 4;
       const m = dye[k4 + 3];
       const h = inHole(d), r = inRing(d);
@@ -117,7 +119,7 @@ export function fillHole(t: DyeTarget, dye: Float32Array, N: number, x: number, 
   let excess = 0;
   for (let j = yl; j <= yh; j++) {
     for (let i = xl; i <= xh; i++) {
-      const r = inRing(Math.hypot(i - x, j - y));
+      const r = inRing(hypot(i - x, j - y));
       if (r > 0) excess += r * Math.max(0, dye[(i + j * N) * 4 + 3] - ringMean);
     }
   }
@@ -130,7 +132,7 @@ export function fillHole(t: DyeTarget, dye: Float32Array, N: number, x: number, 
   let gap = 0;
   for (let j = yl; j <= yh; j++) {
     for (let i = xl; i <= xh; i++) {
-      const h = inHole(Math.hypot(i - x, j - y));
+      const h = inHole(hypot(i - x, j - y));
       if (h > 0) gap += h * Math.max(0, ringMean - dye[(i + j * N) * 4 + 3]);
     }
   }
@@ -140,7 +142,7 @@ export function fillHole(t: DyeTarget, dye: Float32Array, N: number, x: number, 
   const f = moved / from;
   for (let j = yl; j <= yh; j++) {
     for (let i = xl; i <= xh; i++) {
-      const d = Math.hypot(i - x, j - y);
+      const d = hypot(i - x, j - y);
       const k = i + j * N;
       const h = inHole(d);
       if (h > 0) {
