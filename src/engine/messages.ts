@@ -1,9 +1,18 @@
 /**
  * The engine's messages: what a host sends the plate and what the plate sends
- * back (PLAN 50d, 13-native-6b). No callers yet. It is the edge between the
- * app's domain (the desks, the ear, MIDI, the phone) and the engine's, so the
- * owner OKs its shape: he did, as drafted, on 2026-12-12. The hosts that
- * serve it (the Mac helper, 13-native-6b-1; the web worker, 50d-5) follow.
+ * back (PLAN 50d, 13-native-6b). It is the edge between the app's domain
+ * (the desks, the ear, MIDI, the phone) and the engine's, so the owner OKs
+ * its shape: he did, as drafted, on 2026-12-12, and it is settled (50d-3).
+ * Both hosts carry this set itself, not a copy: the web's worker
+ * (`?engine=worker`, 50d-5e: `workerHost.ts`, whose own lane beside this one
+ * is `workerLane.ts`) and the Mac helper's engine lane (13-native-6b-1,
+ * `scripts/dawnplate-engine.ts`, which serves hello, settings, desk and
+ * clock so far and counts the rest). A word this set does not have yet
+ * (the cover glass's press, a film's kind, the pour's frames: 50d-5e-1b,
+ * 50d-5e-2b) waits in the worker's own lane until the owner adds it here.
+ * `npm run enginewire` reads both hosts for drift: each must name these
+ * unions, neither lane may name a message of its own like one of these, and
+ * the worker's switch has a case for every type.
  *
  * Why one shape for two hosts. On the web the engine moves into a dedicated
  * worker on a transferred OffscreenCanvas (50d, measured by 50d-0: the frame
@@ -62,6 +71,7 @@ import type { EngineStatus } from '../lib/platform';
 import type { PaceSample } from '../lib/scenePacing';
 import type { SceneReading } from '../lib/sceneSense';
 import type { DissolvePlan } from '../lib/focusDissolve';
+import type { ReportCall, ReportArg } from './reportParts';
 
 /** Bumped when a message changes shape; `hello` carries it and the engine refuses another. */
 export const ENGINE_WIRE_VERSION = 1;
@@ -288,8 +298,17 @@ export interface RenderMsg { type: 'render'; id: number; render: RenderAct }
  * once. Across a thread every answer is a message later, so the page asks by
  * id and the engine answers in an `answer`. What the page needs every frame
  * (where the plate is drawn, for the pointer and `wallToPlate`) is pushed in
- * `shot` instead, so no ask sits on a frame's path. `debug` is 50c-2b's half
- * of the report that is asked for across the seam.
+ * `shot` instead, so no ask sits on a frame's path.
+ *
+ * The `?debug` report crosses in two asks, beside 50c-1a's `shot` (PLAN
+ * 50c-2b; the parts are named in `reportParts.ts`). `debug` asks for its
+ * values (a key, or the whole report for an empty one), copied: the live
+ * objects (`governor`, `fluids`, `settings`) come back as what they held when
+ * asked, not as objects a check can write to. `debugCall` asks the engine to
+ * call one of the report's functions by name, its reads (`plateStats`,
+ * `tool`) and its acts (`throwFrames`, `markTest`), with arguments JSON
+ * keeps. What stays on the page (`wallToPlate`, `aimProbe`, `plateAt`,
+ * `pinch`) is never asked for.
  */
 export type Ask =
   | { what: 'kicks' }
@@ -300,7 +319,8 @@ export type Ask =
   | { what: 'describePlate' }
   | { what: 'plateReading'; voices: number }
   | { what: 'digest' }
-  | { what: 'debug'; key: string };
+  | { what: 'debug'; key: string }
+  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] };
 export interface AskMsg { type: 'ask'; id: number; ask: Ask }
 
 /** A clock ping; the engine replies at once with its own time. */
@@ -368,6 +388,7 @@ export type AnswerValue =
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }
+  | { what: 'debugCall'; value: unknown }
   | { what: 'rack'; plan: DissolvePlan }
   | { what: 'pinBack'; pinned: boolean }
   | { what: 'renderBegun'; grid: number; lookId: string; stepRate: number }

@@ -35,7 +35,7 @@ export const MIXER_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = Array.f
 
 const AUDIO_INPUT_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'audioImpact', 'soundImpact', 'sensitivity', 'bassBoost', 'autoCalibrate',
-  'beatPrediction', 'beatLead', 'onNewSong', 'audioMappings',
+  'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong', 'audioMappings',
 ];
 
 const FILM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [

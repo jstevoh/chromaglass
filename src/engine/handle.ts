@@ -135,9 +135,13 @@ export interface LiquidVisualizerHandle {
    * A gesture from any hand: mouse, phone pad, pen, gamepad or MIDI. `amount`
    * (0..1, default 0.5) scales the drop's size or the puff's strength, so a
    * pen pressed harder drops more dye; `dx`/`dy` give a blow its direction
-   * (a pen's tilt, a stick's push) instead of a radial puff.
+   * (a pen's tilt, a stick's push) instead of a radial puff. `at` is when
+   * the hand moved, page `performance.now()` ms (a MIDI note's own stamp);
+   * left out, the moment it arrives. With Input Delay above 0 the gesture is
+   * laid at `at` plus that delay, so every hit lands at one steady lag
+   * (PLAN 54i-2); at 0 it is laid at once.
    */
-  applyGesture: (g: PlateGesture) => void;
+  applyGesture: (g: PlateGesture, at?: number) => void;
   /**
    * A point on the wall (the drawn picture, normalised, y up) as the plate's
    * point under it, through the camera: the plate is wider than the wall,

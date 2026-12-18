@@ -23,9 +23,11 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch and slot bindings (PLAN 13.7a).
-- `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch and its Sweep (PLAN 37x-10), on the More sheet and the remote's Controls.
+- `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`) on the Looks sheet (PLAN 31f-4).
+- `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Heat, Ben-Day Dots, Reaction, PLAN 55-3).
+- `PhoneUi.tsx`: `PhoneSheet`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).

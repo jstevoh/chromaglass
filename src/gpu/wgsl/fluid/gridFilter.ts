@@ -151,6 +151,32 @@ export const GRID_FILTER_KERNELS: Record<string, string> = {
     axial neighbours below m0 / 2 (`ax & ay`), accumulated from the same 5×5
     loads with no extra texture reads.
 
+    Why the alternation test is a weight in [0, 1] and not a yes or no (PLAN
+    19ak-64 c): the MacBook Pro's `splitcarry` read the old plate's whole dye
+    5.8e-5 apart between the oil bodies' carry in one pass and the same carry
+    in three (its bar 1e-6; the Air and SwiftShader passed). Those two orders
+    hand this pass dye a bit or two apart, as Metal fuses float work its own
+    way, and this pass made thirty of that in a step: in the lab, a 7e-8 nudge
+    to the dye before a step came out 2.1e-6 after this stage alone and 1.0e-5
+    after the whole step. Where dye piles against a wall in a band smooth along
+    it, m0, mS and mN there are rounding noise while the band's curvature and
+    its [lo, hi] are large, so a sign test flipped on the last bit and the clamp
+    jumped between [here, here] and the 3×3 range. Each test is now the
+    product −a·b over the cell's own curvature energy q = (δx²f)² + (δy²f)²,
+    clamped to [0, 1], with `|` as max and `&` as min, and [lo, hi] slides
+    toward `here` by that weight. A product of two noise-sized numbers against
+    q is second order in the noise, so near a tie the weight barely moves. A
+    true checkerboard (δx²f = δy²f = −4A, m0 = 16A, mS = −16A) reads 8 and is
+    clamped as before, and so is any grid wave with kx and ky at π/2 or above
+    (cos k ≤ 0 reads 2 or more); between π/3 and π/2 the weight now rises from
+    0 instead of jumping to 1. The same nudge now comes out 1.3e-7 after this
+    stage and 1.6e-7 after the whole step. `npm run grating` read the pressed
+    plate's ripple 65.7% → 64.5% of what grows with no pass and its dye
+    +1.21 → +0.79 ppm/s; `owndye` and `oilmarble` read the same to the printed
+    digit. The oil's own gate (`bodyPartition` in `oil.ts`), first blamed, runs
+    after this stage in a step and does not reach it; putting its old form back
+    only moved the plate off this tie.
+
     A.a.x is s.
   */
   dampGridCurv: `${HEAD}
@@ -169,6 +195,12 @@ fn mirror1(x: i32, n: i32) -> i32 {
   if (x < 0) { return -x; }
   if (x >= n) { return 2 * n - 2 - x; }
   return x;
+}
+// How surely a and b have opposite signs, as a weight in [0, 1]: their product
+// against q, the cell's own curvature energy. See "Why the alternation test is a
+// weight" above dampGridCurv.
+fn opp(a: vec4f, b: vec4f, q: vec4f) -> vec4f {
+  return clamp(-a * b / max(q, vec4f(1e-30)), vec4f(0.0), vec4f(1.0));
 }
 fn loadDom(q: vec2i, here: vec4f) -> vec4f {
   let n = i32(S.n);
@@ -234,11 +266,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let mE = c2[2] - 2.0 * c2[3] + c2[4];
   let mS = r2[0] - 2.0 * r2[1] + r2[2];
   let mN = r2[2] - 2.0 * r2[3] + r2[4];
-  let ax = (mW * m0 < vec4f(0.0)) | (mE * m0 < vec4f(0.0)) | (((2.0 * mW - m0) * m0 < vec4f(0.0)) & ((2.0 * mE - m0) * m0 < vec4f(0.0)));
-  let ay = (mS * m0 < vec4f(0.0)) | (mN * m0 < vec4f(0.0)) | (((2.0 * mS - m0) * m0 < vec4f(0.0)) & ((2.0 * mN - m0) * m0 < vec4f(0.0)));
-  let alt = ax & ay;
-  lo = select(here, lo, alt);
-  hi = select(here, hi, alt);
+  let q = r2[2] * r2[2] + c2[2] * c2[2];
+  let ax = max(max(opp(mW, m0, q), opp(mE, m0, q)), min(opp(2.0 * mW - m0, m0, q), opp(2.0 * mE - m0, m0, q)));
+  let ay = max(max(opp(mS, m0, q), opp(mN, m0, q)), min(opp(2.0 * mS - m0, m0, q), opp(2.0 * mN - m0, m0, q)));
+  let alt = min(ax, ay);
+  lo = mix(here, lo, alt);
+  hi = mix(here, hi, alt);
 
   let u = -A.a.x * (acc * (1.0 / 256.0));
   let c = clamp(here + u, lo, hi);
@@ -264,6 +297,12 @@ fn mirror1(x: i32, n: i32) -> i32 {
   if (x < 0) { return -x; }
   if (x >= n) { return 2 * n - 2 - x; }
   return x;
+}
+// How surely a and b have opposite signs, as a weight in [0, 1]: their product
+// against q, the cell's own curvature energy. See "Why the alternation test is a
+// weight" above dampGridCurv.
+fn opp(a: vec4f, b: vec4f, q: vec4f) -> vec4f {
+  return clamp(-a * b / max(q, vec4f(1e-30)), vec4f(0.0), vec4f(1.0));
 }
 fn loadDom(q: vec2i, here: vec4f) -> vec4f {
   let n = i32(S.n);
@@ -343,11 +382,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let mE = c2[2] - 2.0 * c2[3] + c2[4];
   let mS = r2[0] - 2.0 * r2[1] + r2[2];
   let mN = r2[2] - 2.0 * r2[3] + r2[4];
-  let ax = (mW * m0 < vec4f(0.0)) | (mE * m0 < vec4f(0.0)) | (((2.0 * mW - m0) * m0 < vec4f(0.0)) & ((2.0 * mE - m0) * m0 < vec4f(0.0)));
-  let ay = (mS * m0 < vec4f(0.0)) | (mN * m0 < vec4f(0.0)) | (((2.0 * mS - m0) * m0 < vec4f(0.0)) & ((2.0 * mN - m0) * m0 < vec4f(0.0)));
-  let alt = ax & ay;
-  lo = select(here, lo, alt);
-  hi = select(here, hi, alt);
+  let q = r2[2] * r2[2] + c2[2] * c2[2];
+  let ax = max(max(opp(mW, m0, q), opp(mE, m0, q)), min(opp(2.0 * mW - m0, m0, q), opp(2.0 * mE - m0, m0, q)));
+  let ay = max(max(opp(mS, m0, q), opp(mN, m0, q)), min(opp(2.0 * mS - m0, m0, q), opp(2.0 * mN - m0, m0, q)));
+  let alt = min(ax, ay);
+  lo = mix(here, lo, alt);
+  hi = mix(here, hi, alt);
 
   let u = -A.a.x * (acc * (1.0 / 256.0));
   let c = clamp(here + u, lo, hi);
@@ -374,6 +414,12 @@ fn mirror1(x: i32, n: i32) -> i32 {
   if (x < 0) { return -x; }
   if (x >= n) { return 2 * n - 2 - x; }
   return x;
+}
+// How surely a and b have opposite signs, as a weight in [0, 1]: their product
+// against q, the cell's own curvature energy. See "Why the alternation test is a
+// weight" above dampGridCurv.
+fn opp(a: vec4f, b: vec4f, q: vec4f) -> vec4f {
+  return clamp(-a * b / max(q, vec4f(1e-30)), vec4f(0.0), vec4f(1.0));
 }
 fn loadDom(q: vec2i, here: vec4f) -> vec4f {
   let n = i32(S.n);
@@ -463,11 +509,12 @@ ${W} fn main(
   let mE = c2[2] - 2.0 * c2[3] + c2[4];
   let mS = r2[0] - 2.0 * r2[1] + r2[2];
   let mN = r2[2] - 2.0 * r2[3] + r2[4];
-  let ax = (mW * m0 < vec4f(0.0)) | (mE * m0 < vec4f(0.0)) | (((2.0 * mW - m0) * m0 < vec4f(0.0)) & ((2.0 * mE - m0) * m0 < vec4f(0.0)));
-  let ay = (mS * m0 < vec4f(0.0)) | (mN * m0 < vec4f(0.0)) | (((2.0 * mS - m0) * m0 < vec4f(0.0)) & ((2.0 * mN - m0) * m0 < vec4f(0.0)));
-  let alt = ax & ay;
-  lo = select(here, lo, alt);
-  hi = select(here, hi, alt);
+  let q = r2[2] * r2[2] + c2[2] * c2[2];
+  let ax = max(max(opp(mW, m0, q), opp(mE, m0, q)), min(opp(2.0 * mW - m0, m0, q), opp(2.0 * mE - m0, m0, q)));
+  let ay = max(max(opp(mS, m0, q), opp(mN, m0, q)), min(opp(2.0 * mS - m0, m0, q), opp(2.0 * mN - m0, m0, q)));
+  let alt = min(ax, ay);
+  lo = mix(here, lo, alt);
+  hi = mix(here, hi, alt);
 
   let u = -A.a.x * (acc * (1.0 / 256.0));
   let c = clamp(here + u, lo, hi);

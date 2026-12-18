@@ -426,7 +426,18 @@ try {
     await installFrameReader(ctx);
     const display = await ctx.newPage();
     display.on('pageerror', e => errors.push(`display: ${e.message}`));
-    await display.goto(`${BASE}/?debug&look=classic&key=${KEY}`, { waitUntil: 'networkidle' });
+    // Milk Marble, not Classic (19ak-64e, the owner's choice 2026-12-17). Classic is one of
+    // the looks whose water and oil are dyed apart, and since #1619 a water drop on such a
+    // look takes the water's own colour (`ownDye`, src/sim/dropSplash.ts): the pad's drop
+    // arrives magenta on magenta water, so what this check measures, a new colour under the
+    // finger, shrank from peaks of 210-287 to 81-160 on both Macs while the Air's bar (three
+    // times its drift, about 135-150) stayed put, and the check flipped. The drop still
+    // landed in the right cell every time; the plate just stopped showing it. The bar is
+    // unchanged. On a look that is not dyed apart the drop keeps the pad's colour, and of six
+    // looks measured twice each on the Air (debb9ce) Milk Marble gave the strongest landing
+    // (356-357 against a bar of 3, drift 1) and two runs that nearly match; Comet drifts past
+    // anything a cell can show, and Classic also lost its first control to the low contrast.
+    await display.goto(`${BASE}/?debug&look=milk-marble&key=${KEY}`, { waitUntil: 'networkidle' });
     for (let i = 0; i < 120 && !((await display.evaluate(() => window.chromaglassDebug?.()?.frames ?? 0)) > 30); i++) await display.waitForTimeout(250);
     await display.evaluate((c) => window.chromaglassSettings?.(c), CALM);
     const d = await phone();

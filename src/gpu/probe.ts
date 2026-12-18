@@ -33,10 +33,16 @@ export class WebGPUFrameProbe implements FrameRider {
   private readonly ring: ReadbackRing;
   private lum: number | null = null;
   private hasTiles = false;
-  /** The kernel's arguments, written in place each frame: width, height, groups, gamut, then the top as a float. */
+  /** The kernel's arguments as the buffer last got them: width, height, groups, gamut, then the top as a float. */
   private readonly argsBytes = new ArrayBuffer(ARGS_BYTES);
   private readonly argsU32 = new Uint32Array(this.argsBytes);
   private readonly argsF32 = new Float32Array(this.argsBytes);
+  /** False until the arguments are first written: a fresh buffer is zeros, which no frame's arguments are. */
+  private argsWritten = false;
+  /** The readback's bytes as floats, made once for the ring's one buffer (`submitted`), and the copy last read from it. */
+  private latestBytes: ArrayBuffer | null = null;
+  private latestView: Float32Array | null = null;
+  private unpackedLanded = -1;
   private readonly tileStore: FlashGuardTiles = {
     cols: 8,
     rows: 8,
@@ -71,19 +77,51 @@ export class WebGPUFrameProbe implements FrameRider {
    * is shown (`WebGPUStage.screenGamut` and `screenTop`, 52-3): 1 for Display
    * P3, and the brightest value the screen shows, so the probe reads the
    * light the room gets on an HDR screen and not a copy clipped at SDR white.
+   * `view` is the stage's own view of `frame` when the probe rides the frame
+   * (`after`, 53-13-3c); `measure` and `measureNow` are given a texture alone
+   * and make their own.
    */
-  private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number): void {
+  private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number, view: GPUTextureView | null = null): void {
+    /*
+      Written only when they change (53-13-3). They are the frame's size,
+      the screen's gamut and its top: the same for minutes at a time, and
+      the buffer keeps what it was given, so a `writeBuffer` every frame was
+      a staging copy and a queue command a frame that told the GPU nothing
+      new. `npm run devicecalls` counts the writes: one on the first frame and
+      one on each frame whose size, gamut or top moved, none on the rest.
+      Compared as the buffer holds them (u32s, and the top rounded to f32),
+      so a top that rounds to the same float is no change and a NaN is
+      always one. Set by index rather than from an array literal: no new
+      object in the frame.
+    */
     const { width, height } = frame;
-    this.argsU32.set([width, height, PROBE_GROUPS, gamut ? 1 : 0]);
-    this.argsF32[4] = Math.max(1, top);
-    this.device.queue.writeBuffer(this.args, 0, this.argsBytes);
+    const u = this.argsU32, f = this.argsF32;
+    const g = gamut ? 1 : 0, t = Math.fround(Math.max(1, top));
+    if (!this.argsWritten || u[0] !== width || u[1] !== height || u[2] !== PROBE_GROUPS || u[3] !== g || f[4] !== t) {
+      u[0] = width; u[1] = height; u[2] = PROBE_GROUPS; u[3] = g; f[4] = t;
+      this.device.queue.writeBuffer(this.args, 0, this.argsBytes);
+      this.argsWritten = true;
+    }
 
     const tiles = this.pipelines.computePipeline('probeTiles', PROBE_KERNELS.probeTiles);
     if (!tiles) return;
 
     const pass = encoder.beginComputePass({ label: 'probe' });
     pass.setPipeline(tiles);
-    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, frame.createView(), this.result]));
+    /*
+      One bind group a frame, and it stays (53-13-3 asked): the frame is the
+      canvas's `getCurrentTexture()`, a new texture every frame, so there is
+      no last frame's group to reuse, and a cache keyed on the texture
+      (`groupOf` in `groupCache.ts`) would miss every frame and add a WeakMap
+      entry to the garbage besides. The view is not the probe's to make when
+      it rides the frame: the stage made one to paint through and hands it
+      to `after` (53-13-3c), so the frame has one view of the canvas, not
+      two. A view of a texture is a description of how to read it, and the
+      painter's (the whole texture, its own format, one level) is exactly
+      the read the probe's kernel wants; `npm run devicecalls` counts none
+      made here when the stage's is given.
+    */
+    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, view ?? frame.createView(), this.result]));
     pass.dispatchWorkgroups(PROBE_GROUPS);
     pass.end();
   }
@@ -135,19 +173,34 @@ export class WebGPUFrameProbe implements FrameRider {
 
   arm(gamut = 0, top = 1): void { this.armed = true; this.gamut = gamut; this.top = top; }
 
-  after(encoder: GPUCommandEncoder, target: GPUTexture): void {
+  // `view` optional for a harness that rides the probe on a texture of its own (framereads); the stage always gives it.
+  after(encoder: GPUCommandEncoder, target: GPUTexture, view?: GPUTextureView): void {
     if (!this.armed) return;
     this.armed = false;
-    this.encode(encoder, target, this.gamut, this.top);
+    this.encode(encoder, target, this.gamut, this.top, view ?? null);
     this.slot = this.ring.copyFrom(encoder, this.result);
   }
 
   submitted(): void {
     if (this.slot) { this.ring.collect(this.slot); this.slot = null; }
+    /*
+      Unpacked once per reading that lands, not once per frame. The ring
+      hands back one ArrayBuffer for its life, overwritten in place as each
+      copy lands, and `landed` rises with each; a frame whose copy is still
+      in flight (most of them: a readback is a frame or two behind) has
+      nothing new to read, and the old code made a Float32Array over the same
+      bytes and summed the same 64 tiles again. The view is made once and
+      remade only if the ring ever hands back another buffer.
+    */
     const latest = this.ring.latest;
     if (latest) {
-      const lum = WebGPUFrameProbe.unpack(new Float32Array(latest), this.tileStore);
-      if (lum !== null) { this.lum = lum; this.hasTiles = true; }
+      const landed = this.ring.landed;
+      if (latest !== this.latestBytes) { this.latestBytes = latest; this.latestView = new Float32Array(latest); this.unpackedLanded = -1; }
+      if (landed !== this.unpackedLanded && this.latestView) {
+        this.unpackedLanded = landed;
+        const lum = WebGPUFrameProbe.unpack(this.latestView, this.tileStore);
+        if (lum !== null) { this.lum = lum; this.hasTiles = true; }
+      }
     }
   }
 

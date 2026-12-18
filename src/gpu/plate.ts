@@ -216,7 +216,7 @@ function deriveRecipe(device: GPUDevice): RenderRecipe {
 }
 
 function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false): string {
-  return `display ${format}${toTexture ? ' flipped' : ''}${aux ? ' aux' : ''}${share ? ' share' : ''}${mask === WHOLE_DISPLAY ? '' : ` lean ${(mask >>> 0).toString(36)}`}`;
+  return `display ${format}${toTexture ? ' flipped' : ''}${aux ? ' aux' : ''}${share ? ' share' : ''}${mask === WHOLE_DISPLAY ? '' : ` lean ${mask.toString(36)}`}`;
 }
 
 /*

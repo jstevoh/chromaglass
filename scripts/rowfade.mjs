@@ -459,7 +459,7 @@ console.log('\n A Back after a Go');
     lookKeys.length >= 5 && notBack.length === 0, `${lookKeys.length - notBack.length} of ${lookKeys.length} back${notBack.length ? `; not: ${notBack.slice(0, 5).join(', ')}` : ''}`);
   // The setup is what the machine is, named here in full so that a key moved
   // in or out of it is a decision someone reads, not a line nobody sees.
-  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'markScale', 'markX', 'markY', 'onNewSong', 'pacing',
+  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'inputDelay', 'markScale', 'markX', 'markY', 'onNewSong', 'pacing',
     'sceneDeadzone', 'sceneMirror', 'sceneSmooth', 'scenePeople', 'simResolution', 'songFollow', ...MIX_FADE_KEYS].sort();
   const onTheWall = [...FADE_LEVEL_KEYS, ...MIX_KEYS.filter(k => !MIX_FADE_KEYS.includes(k)), 'dimmer', 'filmMix', 'filmKey', 'markMix', 'sensitivity', 'bassBoost'];
   const setup = ['simResolution', 'beatLead'];

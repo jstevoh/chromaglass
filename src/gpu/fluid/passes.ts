@@ -15,13 +15,13 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
-// The spread for an S (capSpreadFor), called once in capFaces for both laws so droplaw's control nulls both.
+// The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { WARM_GROUPS } from '../wgsl/thinWarm';
+import { GARDEN_CYCLES, thinSolve, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
 import { SoapFilmPlate, SOAP_PLATE_DX, soapLean } from '../soapFilmPlate';
@@ -1425,18 +1425,17 @@ export class FluidPasses extends FluidFields {
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
       reference liquid's mobility being σ times the cap's disp·N; an edge's
-      waves relax at the pair's reduced mobility, M_oil·M_clear/(M_oil +
-      M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
-      oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
-      third on the lab's plate, nearer one for a thin wax in a thick liquid,
-      whose waves are three times as fast.
+      waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
+      reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
+      a third on the lab's plate, nearer one for a thin wax in a thick liquid.
+      A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
@@ -1540,50 +1539,15 @@ export class FluidPasses extends FluidFields {
         this.hsLevelsOf()[l].coarsen, this.mg[l].n * this.mg[l].n);
     }
     if (tail >= 0 && tail + 1 < this.mg.length) this.hsTail(pass, 1);
-    /*
-      Warm-started: the solve begins from the last step's P, not from zero.
-      It looked as if it began from zero: hsP was cleared under the bind
-      group key 'clear pressure', which the old plate's clear of `press` had
-      already built on `press`, so it zeroed `press` (which hsGradient then
-      overwrites) and left hsP as the last step had it; after a groups.clear()
-      the first caller took the key, and the thin gap went cold. Every number
-      Thin Gap was measured and shipped on came from the warm start, and a
-      cold one does not reach them in hsCycles V-cycles: in `npm run thingap`
-      a press on a 130² grid moved its ring 63% of the way the displaced
-      volume puts it, against 100% warm (128² is 100% either way). A Hele-Shaw
-      cell's pressure changes smoothly from one step to the next, so the last
-      step's is the standard first guess; it is chosen here rather than left
-      to whichever clear ran first (PLAN 18a-12).
-    */
-    /*
-      More V-cycles with air on the plate. A bubble's core takes no part in
-      the solve (hsPrep, PLAN 15g-8d), and the step after one lands, the
-      warm start is the step it pushed its liquid out on: in two cycles the
-      flow round it was left 4% short of conserving the liquid, a ring 4%
-      bright in the colour (`npm run bubbledye`, the bubble put down whole,
-      1.042 against 1.009), in four it is what the plate held. So twice the
-      cycles on the step a bubble lands whole or pops and the step after.
-      A drifting bubble changes the solve a little each step: two cycles
-      left a cell 1.079 of the pool round one, three 1.036, four 1.031, so
-      three while any air is down. Four on every step with air cost the
-      Mac's Bass Drop, whose kicks blow bubbles, its rhythm check's bar
-      (`SQUEEZE_GPU=1` squeeze.mjs: 199 steps in 12 s against 200, where
-      other PRs read 210 to 239).
-    */
-    /*
-      The warm start fitted to this step (wgsl/thinWarm.ts, PLAN 38r-12):
-      at 2 mm the flow dies on the gap's viscous time, under a step, and the
-      last step's P alone was a worse first guess than zero.
-    */
-    const warmRes = this.hsLevelsOf()[0].warm;
-    this.hsRun(pass, 'hsWarm', this.arg4('warm dot', openEdge, 0), warmRes, WARM_GROUPS * 64);
-    this.hsRun(pass, 'hsWarm', this.arg4('warm fit', 0, 1), warmRes, 64);
-    this.hsRun(pass, 'hsWarm', this.arg4('warm scale', 0, 2), warmRes, this.N * this.N);
+    // The warm start and the V-cycles, as Krylov directions (fluid/thinSolve.ts, PLAN 18a-12, 38r-12, 48t-9).
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
-    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
-    for (let c = 0; c < cycles; c++) this.hsCycle(pass, 0);
+    const walls = !!(this.gardenLive && this.garden);
+    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0) + (walls ? GARDEN_CYCLES : 0);
+    const lv = this.hsLevelsOf()[0];
+    this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
+    thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
     this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
@@ -1614,7 +1578,8 @@ export class FluidPasses extends FluidFields {
    * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
-  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[]; krylov: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsRig?: ThinRig;
 
   private hsLevelsOf(): typeof this.hsLevels {
     const mob = this.hsMob!, jump = this.wetJumpBuf(), z = this.wetJumpZero, r = this.blank('r');
@@ -1636,6 +1601,7 @@ export class FluidPasses extends FluidFields {
         coarsen: !below ? [] : here ? [this.hsMobC[l - 1], this.hsFaceC[l - 1], this.hsMobC[l], this.hsFaceC[l]] : [mob, mob, this.hsMobC[0], this.hsFaceC[0]],
         // The warm start's three dispatches (thinProject), on level 0's entry only.
         warm: here ? [] : [this.div, this.hsP!, mob, this.hsP2!, this.hsWarm!, jump],
+        krylov: here ? [] : [this.div, this.hsKrylovX!, mob, this.hsP!, this.hsKrylovD!, jump, this.hsKrylovK!],
       });
     }
     return this.hsLevels;

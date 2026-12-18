@@ -442,6 +442,8 @@ export interface VisualizerSettings {
   beatPrediction: number;
   /** How far ahead of the heard onset a predicted kick fires, in ms — the microphone pipeline's latency plus any anticipation wanted. */
   beatLead: number;
+  /** Input Delay (PLAN 54i-2), in ms: every gesture is laid this long after the moment it began (MIDI's driver stamp, else its arrival), so a performer meets one steady lag instead of a jittery shorter one. 0 = laid on arrival, as before. */
+  inputDelay: number;
   globalSpeed: number;
   /**
    * Dye carried by particles (H1, docs/roadmap.md), 0–1.
@@ -1269,6 +1271,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   keepFull: false,
   beatPrediction: 0.7,
   beatLead: 80,
+  inputDelay: 0,
   /*
     Slower than it was, on purpose.
 

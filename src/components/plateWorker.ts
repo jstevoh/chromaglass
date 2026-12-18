@@ -53,10 +53,12 @@
  * the component's callbacks.
  */
 import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
+import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
@@ -72,7 +74,16 @@ import type { VisualizerSettings } from '../types';
 
 /** Whether this plate's engine runs in a worker: asked for, possible here, and the wall's. */
 export function engineInWorker(draft: boolean): boolean {
-  if (draft || typeof window === 'undefined' || typeof Worker === 'undefined') return false;
+  if (draft || typeof window === 'undefined') return false;
+  /*
+    The Mac app's helper (PLAN 13-native-6b-7, `plateMac.ts`): a DEBUG build
+    started to play the page on its Dawn helper gives the page a door, and
+    the wall's plate then goes there whatever the address says, since that
+    is all the app was started for. No canvas crosses, so the offscreen
+    test below is not this path's.
+  */
+  if (macEngineDoor()) return true;
+  if (typeof Worker === 'undefined') return false;
   if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false;
   return new URLSearchParams(window.location.search).get('engine') === 'worker';
 }
@@ -106,7 +117,7 @@ interface WorkerFilm { acts: FilmActs; boxes: Pick<EngineState, 'filmRef' | 'vid
 
 /** The page's side of one worker plate (see the header). */
 export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm) {
-  let worker: Worker | null = null;
+  let worker: EngineThread | null = null;
   // Held with what each transfers (a bitmap held without its transfer would be copied across, and the page's left open).
   let held: [ToWorker, Transferable[]][] | null = [];
   const post = (m: ToWorker, transfer: Transferable[] = []) => {
@@ -248,7 +259,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     setHarmonyLock: (indices, recolourSeconds) => command({ op: 'harmonyLock', indices, recolourSeconds }),
     evolvePalette: () => command({ op: 'evolvePalette' }),
     triggerTheme: (theme, energy) => command({ op: 'theme', theme, energy }),
-    applyGesture: (g) => post({ type: 'gesture', at: now(), source: 'desk', gesture: g }),
+    applyGesture: (g, at) => post({ type: 'gesture', at: at ?? now(), source: 'desk', gesture: g }),
     // The pointer's map, from the last shot (PLAN 50d-5e-4); the point itself before the canvas is up, as on the page.
     wallToPlate: (u, v, layer, turned = true, reach) => pointer?.wallPoint(u, v, layer ?? layerNow, turned, reach) ?? { x: u, y: v },
     setExternalTilt: (x, y) => command({ op: 'tilt', x, y }),
@@ -313,11 +324,23 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       live.closing = 0;
       return live.release;
     }
-    const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
+    /*
+      On the Mac app's helper (13-native-6b-7) the thread is the app's door
+      and the canvas stays the page's: the helper draws into the app's own
+      surfaces, which the app names when it passes the `open` on, so the
+      target goes with no ids here.
+    */
+    const mac = macEngineDoor();
+    let w: EngineThread;
+    if (mac) w = macThread(mac, hear);
+    else {
+      const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
+      real.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
+      real.onerror = (e) => console.error('[engine worker]', e.message);
+      w = real;
+    }
     worker = w;
-    w.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
-    w.onerror = (e) => console.error('[engine worker]', e.message);
-    const offscreen = canvas.transferControlToOffscreen();
+    const offscreen = mac ? null : canvas.transferControlToOffscreen();
     const globals = pageGlobals();
     /*
       The desk as the page last told it. The component hands `open` its desk
@@ -329,11 +352,11 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const desk: DeskState = { ...at.desk, activeLayer: layerNow, activeTool: toolNow as DeskState['activeTool'] };
     const msg: WorkerOpen = {
       type: 'open', width: canvas.clientWidth, height: canvas.clientHeight, dpr: devicePixelRatio,
-      target: { kind: 'canvas', canvas: offscreen }, role: 'show',
+      target: offscreen ? { kind: 'canvas', canvas: offscreen } : { kind: 'surfaces', ids: [] }, role: 'show',
       settings: at.settings, desk, counts: at.counts, globals, rect: rectOf(canvas), frame: at.frame,
       calls: { aim: at.aim, pinch: at.pinch },
     };
-    w.postMessage(msg, [offscreen]);
+    w.postMessage(msg, offscreen ? [offscreen] : []);
     const early = held ?? [];
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
@@ -346,7 +369,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       restarts). So a hit reaches the plate from the audio thread, not through
       this page's queue and its ear published ten times a second.
     */
-    const unEar = props.earPorts()?.(() => {
+    const unEar = mac ? undefined : props.earPorts()?.(() => {
       const ch = new MessageChannel();
       post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
       return ch.port1;
@@ -417,12 +440,27 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
         `wallToPlate`) and the Alt-drag's probe, which the worker never sees.
       */
+      /*
+        The report's functions cross as `debugCall` asks (PLAN 50c-2b,
+        `reportParts.ts`). A read answers like every ask here, the last answer
+        for those arguments and the next one asked for, so the first call
+        answers null and a check polls. An act is sent every time it is called,
+        never folded into one in flight: `throwFrames(5)` twice is ten frames.
+      */
+      const reportFns: Record<string, (...args: ReportArg[]) => unknown> = {};
+      for (const key of reportCalls('read')) {
+        reportFns[key] = (...args) => asked({ what: 'debugCall', key, args }, `debugCall:${key}:${JSON.stringify(args)}`,
+          (v) => (v as Extract<AnswerValue, { what: 'debugCall' }>).value, null);
+      }
+      for (const key of reportCalls('act')) {
+        reportFns[key] = (...args) => { post({ type: 'ask', id: nextId++, ask: { what: 'debugCall', key, args } }); return undefined; };
+      }
       (window as unknown as { chromaglassDebug?: () => unknown }).chromaglassDebug = () => {
         const d = asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
         if (!d || typeof d !== 'object' || !pointer) return d;
         const p = pointer;
         return {
-          ...(d as Record<string, unknown>), plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
+          ...(d as Record<string, unknown>), ...reportFns, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
           wallToPlate: (u: number, v: number, layer = layerNow, turned = true, reach = false) => p.wallPoint(u, v, layer, turned, reach),
         };
       };

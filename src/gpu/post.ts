@@ -117,6 +117,11 @@ export class WebGPUPostChain {
   private readonly sampler: GPUSampler;
   private readonly ubo: GPUBuffer;
   readonly pack: UniformPack;
+  /** The pack as words, to compare with what the buffer last got (`writeUniforms`). */
+  private readonly packWords: Uint32Array;
+  /** What the buffer last got, word for word; `wrote` is false until the first write. */
+  private readonly writtenWords: Uint32Array;
+  private wrote = false;
 
   /** The two pictures, ping-ponged; `cur` is the one holding the frame so far. */
   private targets: GPUTexture[] = [];
@@ -161,6 +166,8 @@ export class WebGPUPostChain {
   constructor(private readonly device: GPUDevice, private readonly format: GPUTextureFormat) {
     this.pipelines = PipelineCache.for(device, 'post');
     this.pack = new UniformPack(POST_LAYOUT);
+    this.packWords = new Uint32Array(this.pack.bytes);
+    this.writtenWords = new Uint32Array(POST_LAYOUT.size / 4);
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
@@ -278,8 +285,8 @@ export class WebGPUPostChain {
     const pipe = this.pipeline('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true);
     if (!pipe) return;
     const out = 1 - this.cur;
-    // Negative, as the finish will write it: the two passes share one uniform buffer and every write lands
-    // before either runs, so they must be told the same thing (the stock reads the dial's size, not its sign).
+    // Negative, as the finish will pack it: the passes share one uniform buffer, which the finish writes once
+    // for all of them (`writeUniforms`), so they read the same thing (the stock reads the dial's size, not its sign).
     this.pack.set('lightModel', -this.light);
     this.toned = true;
     this.pack.set('stock', st.stock);
@@ -291,7 +298,7 @@ export class WebGPUPostChain {
     this.pack.set('stockFrame', st.filmFrame >>> 0);
     this.pack.set('seed', seed >>> 0);
     this.pack.set('resolution', this.size[0], this.size[1]);
-    this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
+    // No write here: the finish writes the buffer once for every pass of the frame (`writeUniforms`).
 
     const pass = encoder.beginRenderPass({
       label: 'film stock',
@@ -316,7 +323,7 @@ export class WebGPUPostChain {
     this.pack.set('frame', frame >>> 0);
     this.pack.set('seed', seed >>> 0);
     this.pack.set('resolution', this.size[0], this.size[1]);
-    this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
+    // No write here: the finish writes the buffer once for every pass of the frame (`writeUniforms`).
 
     const pass = encoder.beginRenderPass({
       label: 'post effects',
@@ -352,6 +359,41 @@ export class WebGPUPostChain {
     this.ringFilled = Math.min(RING_FRAMES, this.ringFilled + 1);
   }
 
+  /**
+   * The frame's one write of the uniform buffer, from the finish, for every pass.
+   *
+   * The effects, the stock and the finish each used to write the whole buffer
+   * after packing their own fields: three `writeBuffer` calls on a frame with the test effect and a stock,
+   * two on a stock frame, one on a plain one (53-13-3, measured by `npm run devicecalls`).
+   * Only the last ever counted. `queue.writeBuffer` is staged and lands on the
+   * queue before the next `submit`, and all three passes are encoded into one
+   * encoder and go in one submit (`engine/frame/draw.ts`), so every pass read
+   * the finish's bytes; the earlier writes were copies the GPU overwrote before
+   * it looked. The pack is cumulative, so what the finish writes holds the
+   * effects' and the stock's fields too, and the passes read what they read
+   * before. The engine never runs the effects or the stock without the finish
+   * after them in the same encoder; a caller that did would need to call this.
+   *
+   * And a plain frame (no effect, no stock, the dimmer and mark still) packs the
+   * same bytes as the frame before, so it skips the write altogether: compared
+   * word by word against a copy of the last write, so a NaN or a -0 is a
+   * change of bits and never "equal" by float rules. Sixty-odd words, a
+   * fraction of a microsecond; the write it saves is a staging copy and a queue
+   * command each frame. A stock frame still writes, once: its seed and film
+   * frame move every frame, as grain should.
+   */
+  private writeUniforms(): void {
+    const now = this.packWords, last = this.writtenWords;
+    if (this.wrote) {
+      let same = true;
+      for (let i = 0; i < now.length; i++) if (now[i] !== last[i]) { same = false; break; }
+      if (same) return;
+    }
+    this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
+    last.set(now);
+    this.wrote = true;
+  }
+
   /** The last three things, onto whatever comes next: the projector, or the canvas. */
   finish(
     encoder: GPUCommandEncoder,
@@ -372,7 +414,7 @@ export class WebGPUPostChain {
     this.pack.set('screenTop', view.screenTop ?? 1);
     this.pack.set('screenGamut', view.screenGamut ?? 0);
     this.pack.set('resolution', this.size[0], this.size[1]);
-    this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
+    this.writeUniforms();
 
     const pipe = this.pipeline('finish', FINISH_PASS_WGSL, this.format, toTexture);
     if (!pipe) return;

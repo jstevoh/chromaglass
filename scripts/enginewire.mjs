@@ -53,6 +53,8 @@
  * fat stream from a full lane, so the per-stream bar carries the controls.
  */
 import { deepStrictEqual } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import {
   ENGINE_IN_TYPES, ENGINE_OUT_TYPES, ENGINE_IN_RATES, ENGINE_OUT_RATES,
   readEngineIn, readEngineOut, wireReading, wireScene, sceneFromWire,
@@ -63,6 +65,9 @@ import { SCENE_LATTICE } from '../src/lib/sceneSense.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { stream } from '../src/lib/rng.ts';
 import { renderBand } from './band.mjs';
+import { runInNewContext } from 'node:vm';
+import { wireOf, MAC_WORKER_WORDS } from '../src/engine/macWire.ts';
+import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -206,6 +211,321 @@ check('control: the room\'s lattices as decimal JSON break the stream bar', byte
 // Film frames go by reference: the same frame as base64 pixels at the film's rate is the lane the pictures were taken off.
 const filmPixels = { type: 'picture', at: 1, use: 'film', picture: { kind: 'pixels', width: 320, height: 180, rgba: Buffer.alloc(320 * 180 * 4).toString('base64') } };
 check('control: a small film as pixels at its own rate breaks the lane bar many times over', bytes(filmPixels) * ENGINE_IN_RATES.picture > 10 * LANE_BAR, `${(bytes(filmPixels) * ENGINE_IN_RATES.picture / 1048576).toFixed(1)} MB/s`);
+
+// ─── Both hosts carry this set itself ─────────────────────────
+
+/*
+ * The shape is settled when the hosts that serve it carry it, not a copy of
+ * it. Two hosts do today: the web's worker (50d-5e, `?engine=worker`), whose
+ * page and worker say `ToWorker` and `FromWorker` to each other
+ * (`workerLane.ts`), and the Mac helper's engine lane (13-native-6b-1,
+ * `scripts/dawnplate-engine.ts`). Each also has a lane of its own beside the
+ * engine's: the worker's carries the page's globals, the frame ask, the
+ * screen's retry and a few first cuts waiting on a word this set does not
+ * have yet (`cover`, `film`, `pour`: adding a word is the owner's call,
+ * 50d-5e-1b and 50d-5e-2b); the Mac host's is 6a's draw and drawn.
+ *
+ * What drifts there, and what this reads for, from the source with the
+ * typecheck's own parser (no regular expressions over TypeScript):
+ *
+ * - A lane that re-declares an engine message instead of naming the union
+ *   (a `{ type: 'settings', ... }` of its own) would carry a second
+ *   vocabulary that only one host knows, so each host's lane must name
+ *   `EngineIn` and `EngineOut` themselves.
+ * - A side message named like an engine one (a worker message called `ask`
+ *   or `shot`) is read as the engine's by whichever switch sees it first, so
+ *   no side type may share a name with an engine type, either way. (The
+ *   worker's own `tilt` beside the set's `tilt` command is not that: commands
+ *   ride inside `command`, a level down.)
+ * - A worker switch with no case for a type drops that message without a
+ *   word (TypeScript does not require a switch to be exhaustive), so every
+ *   type the worker can be sent has a case: the ones it holds without acting
+ *   on are named in one clause and printed here, so what the worker does not
+ *   serve yet is in the run's output, not found by reading.
+ */
+const nodeRequire = createRequire(import.meta.url);
+const ts = nodeRequire('typescript');
+const parse = (path, text = readFileSync(path, 'utf8')) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+const find = (node, pred) => {
+  let hit;
+  const walk = (n) => { if (hit) return; if (pred(n)) hit = n; else ts.forEachChild(n, walk); };
+  walk(node);
+  return hit;
+};
+/** A union type alias's members: the literal `type` of each object written out in it, and the text of each type it names. */
+const laneOf = (sf, name) => {
+  const decl = find(sf, (n) => ts.isTypeAliasDeclaration(n) && n.name.text === name);
+  if (!decl) return null;
+  const members = ts.isUnionTypeNode(decl.type) ? decl.type.types : [decl.type];
+  const own = [], refs = [];
+  for (const t of members) {
+    if (!ts.isTypeLiteralNode(t)) { refs.push(t.getText(sf).replace(/\s+/g, ' ')); continue; }
+    const p = t.members.find((x) => ts.isPropertySignature(x) && x.name.getText(sf) === 'type');
+    own.push(p?.type && ts.isLiteralTypeNode(p.type) && ts.isStringLiteral(p.type.literal) ? p.type.literal.text : '(no literal type)');
+  }
+  return { own, refs };
+};
+/** The case labels of the first `switch (m.type)` under a node, and the labels whose clause does nothing but return. */
+const switchOf = (node) => {
+  const sw = find(node, (n) => ts.isSwitchStatement(n) && n.expression.getText() === 'm.type');
+  if (!sw) return null;
+  const labels = [], held = [];
+  let run = [];
+  for (const c of sw.caseBlock.clauses) {
+    if (ts.isCaseClause(c) && ts.isStringLiteral(c.expression)) run.push(c.expression.text);
+    if (!c.statements.length) continue;
+    labels.push(...run);
+    const only = c.statements.length === 1 && ts.isReturnStatement(c.statements[0]) && !c.statements[0].expression;
+    if (only) held.push(...run);
+    run = [];
+  }
+  return { labels: [...labels, ...run], held, hasDefault: sw.caseBlock.clauses.some((c) => ts.isDefaultClause(c)) };
+};
+const shadows = (own, engine) => own.filter((t) => engine.includes(t));
+const ENGINE_TYPES = [...ENGINE_IN_TYPES, ...ENGINE_OUT_TYPES];
+
+const laneSf = parse('src/engine/workerLane.ts');
+const toW = laneOf(laneSf, 'ToWorker'), fromW = laneOf(laneSf, 'FromWorker');
+const openDecl = find(laneSf, (n) => ts.isInterfaceDeclaration(n) && n.name.text === 'WorkerOpen');
+const openExtends = openDecl?.heritageClauses?.flatMap((h) => h.types.map((t) => t.getText(laneSf))) ?? [];
+check('the worker\'s lane carries the host-to-engine set itself (EngineIn, its open extended), not a copy',
+  !!toW && toW.refs.includes('Exclude<EngineIn, OpenMsg>') && toW.refs.includes('WorkerOpen') && openExtends.includes('OpenMsg'),
+  toW ? `names ${toW.refs.join(', ')}; WorkerOpen extends ${openExtends.join(', ') || 'nothing'}` : 'no ToWorker in workerLane.ts');
+check('the worker\'s lane carries the engine-to-host set itself (EngineOut), not a copy', !!fromW && fromW.refs.includes('EngineOut'),
+  fromW ? `names ${fromW.refs.join(', ')}` : 'no FromWorker in workerLane.ts');
+const sideTypes = [...(toW?.own ?? []), ...(fromW?.own ?? [])];
+const shadowed = shadows(sideTypes, ENGINE_TYPES);
+check('no message of the worker\'s own lane is named like an engine message, either way', !!toW && !!fromW && !shadowed.length && !sideTypes.includes('(no literal type)'),
+  shadowed.length ? `shadowed: ${shadowed.join(', ')}` : `page → worker ${toW?.own.join(', ')}; worker → page ${fromW?.own.join(', ')}`);
+
+const hostSf = parse('src/engine/workerHost.ts');
+const takeFn = find(hostSf, (n) => ts.isArrowFunction(n) && n.parameters.length === 1 && n.parameters[0].type?.getText(hostSf) === 'ToWorker');
+const workerSwitch = takeFn && switchOf(takeFn);
+const toTypes = [...ENGINE_IN_TYPES, ...(toW?.own ?? [])];
+const unnamed = workerSwitch ? toTypes.filter((t) => !workerSwitch.labels.includes(t)) : toTypes;
+check('the worker\'s switch has a case for every message it can be sent, the engine\'s and its own', !!workerSwitch && !unnamed.length,
+  workerSwitch ? (unnamed.length ? `no case: ${unnamed.join(', ')}` : `${toTypes.length} types`) : 'no (m: ToWorker) => switch (m.type) in workerHost.ts');
+if (workerSwitch) {
+  const servedIn = ENGINE_IN_TYPES.filter((t) => !workerSwitch.held.includes(t));
+  console.log(`  the worker acts on ${servedIn.length} of ${ENGINE_IN_TYPES.length} host-to-engine types; holds without acting: ${workerSwitch.held.join(', ') || 'none'} (open is its door's, worker.ts)`);
+}
+
+const macSf = parse('scripts/dawnplate-engine.ts');
+const macTake = find(macSf, (n) => ts.isMethodDeclaration(n) && n.name.getText(macSf) === 'take');
+const macParam = macTake?.parameters[0]?.type?.getText(macSf).replace(/\s+/g, ' ') ?? '';
+const macSwitch = macTake && switchOf(macTake);
+check('the Mac helper\'s lane takes the host-to-engine set itself (EngineIn), and counts what it does not serve yet',
+  /^Exclude<EngineIn\b/.test(macParam) && !!macSwitch?.hasDefault, `take(m: ${macParam || '?'})`);
+if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens and closes); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
+
+// The readers' controls: each drift above, written into a lane of its own, is caught.
+{
+  const bad = parse('bad.ts', "type ToWorker = Exclude<EngineIn, OpenMsg> | { type: 'cover'; hand: number } | { type: 'settings'; patch: object };");
+  const lane = laneOf(bad, 'ToWorker');
+  check('control: a side lane that re-declares an engine message is read as shadowing it', shadows(lane.own, ENGINE_TYPES).join() === 'settings', lane.own.join(', '));
+  const copy = parse('copy.ts', "type FromWorker = { type: 'shot'; frame: number } | { type: 'store'; write: unknown };");
+  check('control: a lane that copies the set instead of naming it does not carry it', !laneOf(copy, 'FromWorker').refs.includes('EngineOut'));
+  const sw = switchOf(parse('sw.ts', "const f = (m) => { switch (m.type) { case 'settings': go(); return; case 'hello': case 'render': return; } };"));
+  const missing = ENGINE_IN_TYPES.filter((t) => !sw.labels.includes(t));
+  check('control: a switch missing cases is read as missing them, and a held clause as held',
+    missing.includes('desk') && !missing.includes('settings') && sw.held.join() === 'hello,render', `missing ${missing.length}, held ${sw.held.join(', ')}`);
+}
+
+// ─── The page's plate on the Mac helper (PLAN 13-native-6b-7) ─────────────
+/*
+ * In the Mac app's page mode the page plays its worker plate, but the worker's
+ * messages go to the Dawn helper as JSON lines through the app (engine.js's door,
+ * plateMac.ts, macWire.ts, ShowWindow.swift, DawnPlate.swift), and the helper's
+ * typed lines come back the same way. Swift cannot be built here, so what this can
+ * hold is every piece the cloud can run, and the seams between them:
+ *
+ * - `wireOf` decides, for every message the page can send its worker, whether it
+ *   crosses as a line or stays on the page with a reason. Every type, from the
+ *   lane's own list (the reader above), so a new ToWorker type with no example
+ *   fails here as well as in the typecheck's `never`.
+ * - What crosses is what went in, byte for byte through JSON: the wire never
+ *   rewrites a message, except `open`, which crosses as the engine's OpenMsg and
+ *   nothing of the worker's (no counts, globals, rect, frame or calls: the helper
+ *   has its own surfaces and no page), with the settings and desk unchanged.
+ * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
+ *   helper routes them past the engine's reader (dawnplate-host.mjs).
+ * - The door itself: engine.js run in a stand-in window, its line reaching the
+ *   app's wire as `{ name: 'engine', body }`, the app's reply (Bridge.emit's very
+ *   shape) reaching the page's listener, and the door absent off this Mac.
+ *
+ * Controls: a wire that passes the worker's open through whole fails the open's
+ * check; a stand-in window on the web's address gets no door.
+ */
+// Stand-ins that do not survive JSON, as the real port and bitmap do not: if either crossed,
+// the "crosses unchanged" check below would read it changed and fail.
+const earChannel = new MessageChannel();
+const earPortStandIn = earChannel.port1;
+class BitmapStandIn { constructor() { this.width = 64; this.height = 32; } close() {} }
+const worker = {
+  open: {
+    ...IN.open,
+    counts: { seeds: 3, clears: 1, drains: 0 },
+    globals: { href: 'http://localhost:5173/?plate=worker', origin: 1700000000000.5, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, storage: {}, media: {}, visibility: 'visible' },
+    rect: { left: 0, top: 0, width: 1440, height: 900 },
+    frame: null,
+    calls: { aim: true, pinch: false },
+  },
+  cover: { type: 'cover', layer: 1, hand: 0.6 },
+  tilt: { type: 'tilt', x: 0.12, y: -0.3, at: 81234.567 },
+  film: { type: 'film', kind: 'camera' },
+  pour: { type: 'pour', frame: null },
+  draw: { type: 'draw', ts: 81234.567 },
+  earPort: { type: 'earPort', port: earPortStandIn },
+  rect: { type: 'rect', rect: { left: 0, top: 0, width: 1440, height: 900 } },
+  frame: { type: 'frame', frame: { top: 10, left: 20, width: 600, height: 400 } },
+  calls: { type: 'calls', calls: { aim: true, pinch: true } },
+  visibility: { type: 'visibility', visibility: 'hidden' },
+  license: { type: 'license' },
+  retry: { type: 'retry' },
+};
+const toWorker = { ...IN, ...worker };
+const ownTypes = toW?.own ?? [];
+check('6b-7: every message the page can send its worker has a Mac wire example', !!toW && same(Object.keys(toWorker), [...ENGINE_IN_TYPES, ...ownTypes].filter((t, i, a) => a.indexOf(t) === i)),
+  `${Object.keys(toWorker).length} examples; lane's own ${ownTypes.join(', ')}; missing ${[...ENGINE_IN_TYPES, ...ownTypes].filter((t) => !(t in toWorker)).join(',') || 'none'}`);
+
+const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk'];
+const openIsEngineOnly = (line, from) => {
+  const back = JSON.parse(JSON.stringify(line));
+  const keys = Object.keys(back);
+  const errs = [];
+  if (!same(keys, OPEN_KEYS)) errs.push(`keys ${keys.join(',')}`);
+  if (back.target?.kind !== 'surfaces' || !Array.isArray(back.target.ids) || back.target.ids.length) errs.push(`target ${JSON.stringify(back.target)}`);
+  try { deepStrictEqual(back.settings, from.settings); deepStrictEqual(back.desk, from.desk); } catch { errs.push('settings or desk changed'); }
+  if (back.width !== from.width || back.height !== from.height || back.dpr !== from.dpr || back.role !== from.role) errs.push('size or role changed');
+  return errs;
+};
+const crossed = [], stayed = [];
+for (const [k, m] of Object.entries(toWorker)) {
+  const w = wireOf(m);
+  if ('drop' in w) { stayed.push(k); check(`6b-7: "${k}" stays on the page with its own reason`, typeof w.drop === 'string' && w.drop.length > 10 && !w.drop.startsWith('no Mac wire for'), w.drop); continue; }
+  crossed.push(k);
+  if (k === 'open') {
+    const errs = openIsEngineOnly(w.line, m);
+    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings and desk unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
+  } else {
+    let err = null;
+    try { deepStrictEqual(JSON.parse(JSON.stringify(w.line)), m); } catch (e) { err = String(e.message).split('\n').slice(0, 3).join(' '); }
+    check(`6b-7: "${k}" crosses to the helper unchanged`, w.line === m && !err, err ?? '');
+  }
+}
+console.log(`  crosses: ${crossed.join(', ')}\n  stays on the page: ${stayed.join(', ')}`);
+earChannel.port1.close();
+// Which stay is a decision, written here: each of these has no meaning off the page (its
+// canvas, its frame asks, a port, pixels that are the IOSurface lane's) or would reach a
+// reader that refuses it. A new crossing or a new staying type changes this list on purpose.
+const STAYS = ['resize', 'film', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
+check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
+  `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
+check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
+  `engine types staying: ${ENGINE_IN_TYPES.filter((t) => !crossed.includes(t)).join(', ') || 'none'}`);
+{
+  const bitmap = { ...IN.picture, picture: { kind: 'bitmap', bitmap: new BitmapStandIn(), width: 64, height: 32 } };
+  const w = wireOf(bitmap);
+  check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
+}
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes',
+  MAC_WORKER_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS]),
+  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${MAC_WORKER_WORDS.join(', ')}`);
+{
+  const host = readFileSync('scripts/dawnplate-host.mjs', 'utf8');
+  const entry = readFileSync('scripts/dawnplate-entry.ts', 'utf8');
+  // The engine lane's handler, from its head to the next top-level function: the words'
+  // guard must be its first statement's kind and come before the engine's reader, which
+  // refuses a type it does not have (a fault). Text, not a run: the host needs Dawn.
+  const head = host.indexOf('async function engineIn');
+  const body = head < 0 ? '' : host.slice(head, host.indexOf('\nfunction ', head + 1) > 0 ? host.indexOf('\nfunction ', head + 1) : undefined);
+  const guard = body.indexOf('if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {');
+  const reader = body.indexOf('plate.readEngineIn(raw)');
+  const sends = guard >= 0 ? body.slice(guard, body.indexOf('}', guard)) : '';
+  check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
+    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
+    `guard at ${guard}, reader at ${reader} in engineIn`);
+}
+
+// Control: a wire that passes the worker's open through whole is caught.
+{
+  const errs = openIsEngineOnly(worker.open, worker.open);
+  check('control: the worker\'s whole open (counts, globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+}
+
+// macThread over a fake door: what it posts, what it keeps, what it hears.
+{
+  const posted = []; let heard = null; const logs = []; const got = [];
+  const door = { post: (line) => { posted.push(line); return true; }, listen: (fn) => { heard = fn; } };
+  const thread = macThread(door, (m) => got.push(m), (s) => logs.push(s));
+  for (const k of ['open', 'settings', 'desk', 'draw', 'draw', 'rect', 'cover', 'resize']) thread.postMessage(toWorker[k]);
+  heard?.(JSON.stringify({ type: 'ready', adapter: 'x', features: [], grid: 256, stepRate: 60 }));
+  heard?.('not json'); heard?.('{"no":"type"}');
+  const sentTypes = posted.map((l) => JSON.parse(l).type);
+  check('6b-7: the page thread posts the crossing messages as JSON lines, in order',
+    sentTypes.join() === 'open,settings,desk,cover' && JSON.parse(posted[1]).patch !== undefined
+      && !openIsEngineOnly(JSON.parse(posted[0]), toWorker.open).length, sentTypes.join(', '));
+  check('6b-7: it keeps the rest, counted, and says why once a type',
+    thread.counts.kept.draw === 2 && thread.counts.kept.rect === 1 && thread.counts.kept.resize === 1 && logs.length === 3, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
+  check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
+    got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+// engine.js in a stand-in window, then the page's door finder and thread over it.
+{
+  const doorScript = readFileSync('mac/Sources/ChromaGlassShellCore/Resources/engine.js', 'utf8');
+  const standIn = (hostname) => {
+    const wired = [];
+    const win = { location: { hostname }, setTimeout, Promise, Object, webkit: { messageHandlers: { chromaglass: { postMessage: (x) => { wired.push(x); return Promise.resolve(); } } } } };
+    win.window = win;
+    runInNewContext(doorScript, win);
+    return { win, wired };
+  };
+  const { win, wired } = standIn('localhost');
+  const door = win.__cgMacEngine;
+  check('6b-7: engine.js gives the app\'s page a door', !!door && typeof door.post === 'function' && typeof door.listen === 'function');
+  let replaced = true;
+  try { win.__cgMacEngine = null; replaced = win.__cgMacEngine === null; } catch { replaced = false; }
+  check('6b-7: the page cannot replace the door', !replaced && Object.isFrozen(door));
+  const was = globalThis.window;
+  globalThis.window = win;
+  const found = macEngineDoor();
+  const got = [];
+  const thread = found && macThread(found, (m) => got.push(m), () => {});
+  globalThis.window = was;
+  thread?.postMessage(toWorker.settings);
+  check('6b-7: a message the page plate posts reaches the app\'s wire as { name: engine, body: its line }',
+    !!found && wired.length === 1 && wired[0].name === 'engine' && JSON.parse(wired[0].body).type === 'settings', JSON.stringify(wired[0] ?? null).slice(0, 80));
+  // The app's reply, written the way Bridge.emit writes it for the door __cgNativeEngine.
+  const line = JSON.stringify({ type: 'fault', kind: 'crash', message: 'a second open' });
+  const emit = (channel, payload) => `window.__cgNativeEngine && window.__cgNativeEngine(...${JSON.stringify([channel, payload])})`;
+  runInNewContext(emit('engine', line), win);
+  runInNewContext(emit('fill-projector', line), win);
+  check('6b-7: the helper\'s line the app emits reaches the page plate, and no other channel does',
+    got.length === 1 && got[0].type === 'fault' && got[0].kind === 'crash', `${got.length} heard`);
+  const off = standIn('chromaglass.art');
+  check('control: on the web\'s address the stand-in window gets no door', !off.win.__cgMacEngine && !off.win.__cgNativeEngine);
+}
+
+// The Swift side cannot build here (no toolchain): hold that its pieces name each other.
+{
+  const read = (p) => readFileSync(p, 'utf8');
+  const show = read('mac/Sources/ChromaGlassNative/ShowWindow.swift');
+  const plate = read('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
+  const bridge = read('mac/Sources/ChromaGlassShellCore/Bridge.swift');
+  const pkg = read('mac/Package.swift');
+  const seams = {
+    'Package.swift copies engine.js': /\.copy\("Resources\/engine\.js"\)/.test(pkg),
+    'Bridge reads it': /func engineScript\(\)/.test(bridge) && /resource\("engine", "js"\)/.test(bridge),
+    'ShowWindow takes the page\'s "engine" lines': /case "engine":/.test(show) && /engine\(line\)/.test(show),
+    'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
+    'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
+    'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
+  };
+  const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
+  check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');
+}
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} enginewire checks pass`);

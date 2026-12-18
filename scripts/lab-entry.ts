@@ -6,7 +6,7 @@ import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
 import { DISPLAY_MAIN, plateWgsl } from '../src/gpu/wgsl/plate';
-import { displayGateTests, displayMayMask, leanDisplayWgslCounted } from '../src/gpu/displayLean';
+import { displayGateTests, displayMayMask, gateBit, leanDisplayWgslCounted, maskHas, maskMinus } from '../src/gpu/displayLean';
 import type { AirGeo } from '../src/gpu/air';
 import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B_REF, MAGNET_E, MAGNET_BS } from '../src/gpu/wgsl/spikes';
 import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
@@ -892,6 +892,8 @@ const api = {
   lastDisplay: lastDisplayName,
   displayGates: displayGateTests,
   displayMayMask,
+  gateBit,
+  maskHas,
   displayGateCounts: () => leanDisplayWgslCounted(plateWgsl(DISPLAY_MAIN), 0).found,
   /**
    * The shelf's bottles as src/types.ts writes them, each liquid's real
@@ -1003,6 +1005,8 @@ const api = {
     cam: {
       magnets?: { x: number; y: number; height: number; strength: number }[];
       cx?: number; cy?: number; zoom?: number; macroAmount?: number; filmLevel?: number; filmGain?: number; bubbles?: number; airField?: boolean; rotation?: number; beadMask?: CanvasImageSource | BeadField; view?: boolean; time?: number;
+      /** The stir's cell clock the plate is drawn at, for a host that steps the app's own FluidSimulation and not the lab's step (dawnplate-entry.ts, openLook): the lab's own otherwise. */
+      cellClock?: number;
       /** Where the app's Lamp Motion has put the light the gloss is lit from (`npm run lampfield`: the hot-spot must not follow it). */
       lamp?: { x: number; y: number; x2: number; y2: number };
       /*
@@ -1169,7 +1173,7 @@ const api = {
         shot: { cx: cam.cx ?? 0.5, cy: cam.cy ?? 0.5, zoom },
         macroAmount: cam.macroAmount ?? Math.max(0, Math.min(1, zoom - 1)), isDarkBlend: false,
         // As the app has them: the cells slide on the lab plate's own travel.
-        flowRate: CELL_TRAVEL, cellClock: l.cellClock,
+        flowRate: CELL_TRAVEL, cellClock: cam.cellClock ?? l.cellClock,
         rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
         rack: cam.rack,
         kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: cam.bubbles ?? 0 },
@@ -1187,7 +1191,7 @@ const api = {
     {
       const mask = displayMayMask({ ...view.settings, ...cam.leanFrom });
       if (cam.wholeDisplay) setLeanDisplay(device, fmt, null);
-      else if (cam.leanDrop) setLeanDisplay(device, fmt, mask & ~cam.leanDrop, 'forced');
+      else if (cam.leanDrop) setLeanDisplay(device, fmt, maskMinus(mask, cam.leanDrop), 'forced');
       else setLeanDisplay(device, fmt, mask, cam.leanBehind ? 'behind' : 'asked');
     }
     const target = cam.into?.texture ?? device.createTexture({ size: [size, size], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });

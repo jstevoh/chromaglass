@@ -44,7 +44,15 @@
 // So "busy" is asked one question further: busy with what? A runner whose job
 // belongs to an older deploy run on main is as good as free, because this
 // run's checks will cancel that job before its own shards are given out, and
-// the shards queue on the label for the minute that takes. Only a job of an
+// the shards queue on the label for the minute that takes.
+//
+// Since 50h-9d (2026-12-17) the `main-checks` group no longer cancels: the
+// older run's suite finishes, and this run's checks wait in the group until it
+// has. The answer stays right, for a plainer reason: this run's shards cannot
+// be made before the older suite is done, so by the time they ask for the
+// label the Mac has finished the older run's shards and is free again. The
+// wait is in the group, not in the runner queue, so the watchdog does not
+// read it as a stall. Only a job of an
 // older deploy.yml run on main counts: the job-started hook refuses every
 // other job on these runners, so nothing else can hold them, and if something
 // ever did, it reads as busy, as before. The jobs are read with the run's own
@@ -67,12 +75,12 @@ const dry = process.argv.includes('--dry');
 /**
  * Where the Mac shards go, from what the APIs said. Pure, so the selftest can
  * ask it the night of 2026-12-07 again. `older` is the names of the runners
- * running a job of an older deploy run on main (this run's checks cancel
- * those); null when they could not be read.
+ * running a job of an older deploy run on main (this run's checks start
+ * only after those finish, 50h-9d); null when they could not be read.
  */
 function decide({ runners, older, all, raw }) {
   const ours = runners.filter((r) => r.labels.some((l) => l.name === LABEL));
-  const lines = ours.map((r) => `runner ${r.name}: ${r.status}${r.busy ? ', busy' : ''}${r.busy && older?.includes(r.name) ? ' (with an older deploy this run cancels)' : ''}`);
+  const lines = ours.map((r) => `runner ${r.name}: ${r.status}${r.busy ? ', busy' : ''}${r.busy && older?.includes(r.name) ? ' (with an older deploy that finishes before this run\'s checks begin)' : ''}`);
   const out = (shards, why) => ({ shards, why, lines });
   if (!ours.length) return out([], `no runner labelled ${LABEL} is registered; shards go to GitHub's Macs`);
   const online = ours.filter((r) => r.status === 'online');
@@ -82,7 +90,7 @@ function decide({ runners, older, all, raw }) {
   if (!free.length) return out([], `the owner's Mac is ${online.length ? 'busy' : 'offline or asleep'}; shards go to GitHub's Macs`);
   const count = raw ? Number(raw) : all.length;
   if (!Number.isInteger(count) || count < 0) return out([], `OWNER_MAC_SHARDS is "${raw}", not a count; shards go to GitHub's Macs`);
-  const how = idle.length ? 'online and idle' : 'online, finishing an older deploy this run cancels';
+  const how = idle.length ? 'online and idle' : 'online, finishing an older deploy before this run\'s checks begin';
   return out(all.slice(0, count), `the owner's Mac is ${how} (${free.map((r) => r.name).join(', ')}): ${Math.min(count, all.length)} of ${all.length} shards run there`);
 }
 
@@ -134,7 +142,8 @@ function selftest() {
   const night = [mac('owner-mac', 'online', true), mac('owner-mac-2', 'offline', false), mac('owner-mac-b', 'online', true)];
   const cases = [
     // The probe of run 47982992034 at 04:04:16Z, 2026-12-07 (Pacific evening):
-    // both Macs running run 47980637156's open and fifth, which this run cancels.
+    // both Macs running run 47980637156's open and fifth, which then this run
+    // cancelled, and since 50h-9d lets finish before its own checks begin.
     ['busy with the deploy this run replaces', { runners: night, older: ['owner-mac', 'owner-mac-b', 'GitHub Actions 1000060575'] }, all],
     // The control: the same runners with nothing known about their jobs (the
     // probe before this change), and with the jobs of something else.

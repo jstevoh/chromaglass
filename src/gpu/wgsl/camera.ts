@@ -21,8 +21,29 @@
 
 import { CAMERA_STRUCT } from './cameraFields';
 import { LIGHT_WGSL } from './plateLight';
-import { PHYSICAL_WGSL } from './physicalLight';
+import { PHYSICAL_EXPOSURE, PHYSICAL_WGSL } from './physicalLight';
 import { AUX_HEIGHT_MAX_MM } from '../../lib/lens';
+
+const fLit = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+
+/**
+ * Physical camera sensor parameters (PLAN 52-10): photon counting (Poisson
+ * shot noise, scaled by exposure) and Gaussian read noise in linear light
+ * before any tone curve or display gamma.
+ *
+ * At the default `U.grain = 0.6` and `PHYSICAL_EXPOSURE = 1`, one lamp unit
+ * corresponds to 6000 photoelectrons (`SENSOR_BASE_ELECTRONS / 0.6`, a
+ * 48,000-electron full well at `TONE_WHITE = 8` lamps), with 1.5 e- of
+ * Gaussian read noise and a 3.0 e- (2 sigma) optical-black pedestal. Read
+ * noise stays signed around black until the sRGB linear toe (`12.92` above
+ * the black point, meeting `x^(1/2.2)` continuously), so dark-field read
+ * noise stays within a couple of levels instead of being blown up by the
+ * infinite slope of `x^(1/2.2)` at zero.
+ */
+const SENSOR_BASE_ELECTRONS = 3600;
+const SENSOR_READ_NOISE_E = 1.5;
+const SENSOR_BLACK_E = 3.0;
+const SENSOR_TOE_SLOPE = 12.92;
 
 /**
  * ISO 9358 / measured-lens Glare Spread Function (GSF) parameters (PLAN 38q-1b):
@@ -88,6 +109,94 @@ fn lensUndistortNorm(p: vec2f) -> vec2f {
     ru = max(0.0, ru - g / gp);
   }
   return p * (ru / rd);
+}
+
+fn camHash(v: u32) -> u32 {
+  var h = v * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  return (h >> 22u) ^ h;
+}
+
+fn sensorNextU32(rng: ptr<function, u32>) -> u32 {
+  *rng = *rng * 747796405u + 2891336453u;
+  let s = *rng;
+  let word = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+// Non-zero uniform in (0, 1) so log() never sees 0.
+fn sensorRand(rng: ptr<function, u32>) -> f32 {
+  return (f32(sensorNextU32(rng) >> 8u) + 0.5) * 5.9604644775390625e-8;
+}
+
+fn sensorGauss(rng: ptr<function, u32>) -> f32 {
+  let u1 = sensorRand(rng);
+  let u2 = sensorRand(rng);
+  return sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2);
+}
+
+// Exact Poisson photon count for mean mu: Knuth inter-arrival product for
+// mu < 10, Hormann PTRS transformed rejection for 10 <= mu <= 1e5 (with
+// log(mu/k) factored to avoid f32 cancellation), and CLT above 1e5.
+fn sensorPoisson(mu: f32, rng: ptr<function, u32>) -> f32 {
+  if (mu <= 0.0) { return 0.0; }
+  if (mu < 10.0) {
+    let lim = exp(-mu);
+    var k = 0.0;
+    var p = 1.0;
+    for (var i = 0; i < 64; i++) {
+      p *= sensorRand(rng);
+      if (p <= lim) { break; }
+      k += 1.0;
+    }
+    return k;
+  }
+  if (mu > 1e5) {
+    return max(0.0, round(mu + sqrt(mu) * sensorGauss(rng)));
+  }
+  let b = 0.931 + 2.53 * sqrt(mu);
+  let a = -0.059 + 0.02483 * b;
+  let invalpha = 1.1239 + 1.1328 / (b - 3.4);
+  let vr = 0.9277 - 3.6224 / (b - 2.0);
+  for (var it = 0; it < 32; it++) {
+    let u = sensorRand(rng) - 0.5;
+    let v = sensorRand(rng);
+    let us = max(0.5 - abs(u), 1e-6);
+    let k = floor((2.0 * a / us + b) * u + mu + 0.43);
+    if (k < 0.0) { continue; }
+    if (us >= 0.07 && v <= vr) { return k; }
+    if (us < 0.013 && v > us) { continue; }
+    let lhs = log(v * invalpha / (a / (us * us) + b));
+    var rhs = -mu;
+    if (k >= 0.5) {
+      rhs = k * log(mu / k) + (k - mu) - 0.5 * log(k) - 0.9189385332046727 - 1.0 / (12.0 * k) + 1.0 / (360.0 * k * k * k);
+    }
+    if (lhs <= rhs) { return k; }
+  }
+  return round(mu);
+}
+
+// Where the linear toe slope * (x - bp) meets x^(1/2.2) continuously.
+fn sensorToeX(bp: f32) -> f32 {
+  var x = 0.01;
+  for (var i = 0; i < 4; i++) {
+    let p = pow(x, 1.0 / 2.2);
+    let f = p - ${fLit(SENSOR_TOE_SLOPE)} * (x - bp);
+    let fp = p / (2.2 * x) - ${fLit(SENSOR_TOE_SLOPE)};
+    x = clamp(x - f / fp, bp + 1e-5, 0.05);
+  }
+  return x;
+}
+
+fn sensorChannel(signal: f32, px: vec2u, ch: u32, tBits: u32, electronsPerLamp: f32, bp: f32, xToe: f32) -> f32 {
+  var rng = camHash(px.x ^ camHash(px.y ^ camHash(ch ^ camHash(tBits))));
+  let mu = signal * electronsPerLamp;
+  let photons = sensorPoisson(mu, &rng);
+  let readE = ${fLit(SENSOR_READ_NOISE_E)} * sensorGauss(&rng);
+  let raw = (photons + readE) / electronsPerLamp;
+  if (raw <= bp) { return 0.0; }
+  if (raw < xToe) { return pow(${fLit(SENSOR_TOE_SLOPE)} * (raw - bp), 2.2); }
+  return raw;
 }
 
 fn hash(p: vec2f) -> f32 {
@@ -371,15 +480,16 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
-  // On Classic, light past 0.55 in display values (0.268 of linear light)
-  // adds to the scene so existing looks stay bit-for-bit. On physical lens
-  // types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the lens's own
-  // ISO 9358 veiling-glare spread function on linear light with no threshold:
-  // a separable-Gaussian mip pyramid decoded to linear light via lightIn
-  // before downsampling and weighted by the Student-t scale-mixture of the
-  // power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
+  // Under Light Classic on Classic (lensMode < 0.5 && !physicalOn()), light
+  // past 0.55 in display values (0.268 of linear light) adds to the scene so
+  // existing looks stay bit-for-bit. Under Light Physical (PLAN 52-2c) or on
+  // physical lens types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the
+  // lens's own ISO 9358 veiling-glare spread function on linear light with no
+  // threshold: a separable-Gaussian mip pyramid decoded to linear light via
+  // lightIn before downsampling and weighted by the Student-t scale-mixture of
+  // the power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
-    if (U.lensMode < 0.5) {
+    if (U.lensMode < 0.5 && !physicalOn()) {
       var glow = vec3f(0.0);
       for (var i = 0; i < 8; i++) {
         let ang = f32(i) * 0.7853981634;
@@ -405,20 +515,32 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
 
   // ── The sensor ──────────────────────────────────────────────────
   /*
-    On Physical the camera hands on light, uncut (PLAN 52-2). The roll-off is
-    not taken here: the finish has the one curve, on light, and a second one
-    on the way would be two shoulders. So a highlight many times the lamp
-    reaches the bloom above at its real size (it was 1 at most, read off an
-    8-bit scene, so the brightest glint spread as much as a pale one) and
-    leaves here still that bright. The vignette is the same fall-off said in
-    light (the display value's dip to the 2.2), and the grain is laid where
-    it always was, on the encoded value, since its size was set by eye there.
+    On Physical the camera counts photons and adds electronic read noise in
+    linear light, before the film stock or finish tone curve (PLAN 52-10).
+    Mean photoelectrons scale with incident irradiance, exposure and the
+    inverse sensor grain gain; each RGB photosite draws an exact Poisson
+    photon count plus signed Gaussian read noise around its optical-black
+    pedestal, maps sub-toe values through a linear toe so finish's 1/2.2
+    gamma does not blow up black-level read fluctuations, and hands on light
+    uncut. Classic stays untouched below for bit-exact parity.
   */
   if (physicalOn()) {
-    var shown = physDisplay(col * pow(vig, 2.2));
-    let lumaP = dot(shown, vec3f(0.299, 0.587, 0.114));
-    shown += (hash(uv * U.resolution + fract(U.time * 47.3)) - 0.5) * 0.04 * U.grain * (0.15 + 0.85 * smoothstep(0.02, 0.5, lumaP));
-    return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), physLight(shown), U.amount), 1.0);
+    let lin = max(col * pow(max(vig, 0.0), 2.2), vec3f(0.0));
+    var sensed = lin;
+    if (U.grain > 0.001) {
+      let exposure = ${fLit(PHYSICAL_EXPOSURE)};
+      let electronsPerLamp = (${fLit(SENSOR_BASE_ELECTRONS)} / max(U.grain, 0.05)) * exposure;
+      let bp = ${fLit(SENSOR_BLACK_E)} / electronsPerLamp;
+      let xToe = sensorToeX(bp);
+      let px = vec2u(max(floor(uv * U.resolution), vec2f(0.0)));
+      let tBits = select(bitcast<u32>(U.time), 0u, U.time == 0.0);
+      sensed = vec3f(
+        sensorChannel(lin.r, px, 0u, tBits, electronsPerLamp, bp, xToe),
+        sensorChannel(lin.g, px, 1u, tBits, electronsPerLamp, bp, xToe),
+        sensorChannel(lin.b, px, 2u, tBits, electronsPerLamp, bp, xToe),
+      );
+    }
+    return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), sensed, U.amount), 1.0);
   }
   let mapped = aces(col * 1.12);
   col = mix(clamp(col, vec3f(0.0), vec3f(1.0)), mapped, U.filmic);

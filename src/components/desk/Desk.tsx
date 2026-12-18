@@ -9,6 +9,7 @@ import { PanelGuard } from '../PanelGuard';
 import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
+import { DeskPlateHint } from './DeskPlateHint';
 import { LooksGrid } from './LooksGrid';
 import { LEFT_WIDTH, PanelBody, RIDES_WIDTH, panelMeta } from './DeskPanels';
 import { panelBodyEqual } from './deskEqual';
@@ -116,6 +117,12 @@ export function Desk(p: DeskProps) {
    */
   const [gesture, setGesture] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   const browserButton = useRef<HTMLButtonElement | null>(null);
+  const plateBoxRef = useRef<HTMLDivElement | null>(null);
+  const setPlateEl = useCallback((el: HTMLDivElement | null) => {
+    plateBoxRef.current = el;
+    if (typeof p.plateRef === 'function') p.plateRef(el);
+    else if (p.plateRef && typeof p.plateRef === 'object') (p.plateRef as { current: HTMLDivElement | null }).current = el;
+  }, [p.plateRef]);
   const deckScroll = useScrollEdges('x', [l.deck.join('|'), l.deckCollapsed, windowW]);
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.status.flashRule !== undefined ? p.status.flashRule : liveRule;
@@ -609,7 +616,7 @@ export function Desk(p: DeskProps) {
           </span>
         </div>
         {/* The hole the plate's canvas is painted over. It is never re-parented. */}
-        <div ref={p.plateRef} className="min-h-0 flex-1 rounded-lg border border-border" data-testid="desk-preview" />
+        <div ref={setPlateEl} className="min-h-0 flex-1 rounded-lg border border-border" data-testid="desk-preview" />
       </section>
 
       {narrow ? foldedColumn() : column('right')}
@@ -860,6 +867,7 @@ export function Desk(p: DeskProps) {
           onClose={() => setBrowser(null)}
         />
       )}
+      <DeskPlateHint plateRef={plateBoxRef} />
     </div>
   );
 }

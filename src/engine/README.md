@@ -94,8 +94,8 @@ transferred `OffscreenCanvas` with its own `requestAnimationFrame`, and under th
 measured load the same frame starts 1.2 ms late there at the 95th percentile, against 6.8 to
 10.1 ms on the page's thread. The Mac app runs the same engine in its Node helper on Dawn,
 drawing into IOSurfaces it shows on its own CAMetalLayer (13-native-6a). The desks stay in
-the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, a draft
-with no callers yet; an edge between domains, OK'd by the owner as drafted on 2026-12-12). 50d-1's table
+the page in both, so both hosts take one set of messages: **`messages.ts`** (50d-3, settled:
+an edge between domains, OK'd by the owner as drafted on 2026-12-12, carried by both hosts). 50d-1's table
 that stood here is what it grew from. In short:
 
 | Direction | Messages | Rate (most a second) |
@@ -186,7 +186,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
-  (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `frame/room.ts`
+  (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
+  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `releaseHeld`,
+  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
+  the handle's `applyGesture(g, at?)` goes through it, and the worker's `gesture` message's `at`
+  reaches it unchanged (the worker's clock is the page's); `frame/room.ts`
   `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
   the component word for word; `npm run enginestate` holds that they bundle with no React and
   are made in plain Node, wired to the state they were handed.
@@ -245,13 +250,24 @@ same engine runs on the page and each message is a call (Safari's worker support
   half of the pointer and offers `window.__chromaglassFrame`, and
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
   videos' new frames each page frame.
-- `messages.ts` (50d-3, the owner's OK 2026-12-12; its first caller is the Mac helper's lane,
-  `scripts/dawnplate-engine.ts`, 13-native-6b-1; the web worker, 50d-5, next): `EngineIn`,
+- `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
+  whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
+  reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
+  surfaces target the app fills; resize, the page canvas's box, frame asks, ports, bitmaps,
+  films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
+  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
+  `npm run enginewire`.
+- `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
+  `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
+  `npm run enginewire` reads both for drift): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
   `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
-  `wireReading`, `wireScene`, `sceneFromWire`. Checked by `npm run enginewire` against
+  `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
+  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`). Checked by `npm run enginewire` against
   `scripts/enginewire-examples.ts`, which `npm run lint` holds to the unions.
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin
@@ -290,10 +306,18 @@ same engine runs on the page and each message is a call (Safari's worker support
   the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers.
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
-  `?debug` puts on `window`, and the crash log's provider and report part. `lets` is the
+  `?debug` puts on `window` (the Preview copy puts only `chromaglassDraftDebug()`, its clears, 50d-5b-3), and the crash log's provider and report part. `lets` is the
   effect's own `let`s it still reads (`getRenderer`, `getGpuFailure`); its four fault hooks write `faults`
-  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). The page's, like `pointer.ts`: it
-  writes `window` and makes a canvas from `document`.
+  (`FaultState`) directly without setters (50c-2a). Returns `{ debugState, unprovide }`. `makeStatusPublisher(refs: StatusRefs)`: returns the per-frame `EngineStatus` publisher that checks primitive label inputs before calling `engineLabel` or allocating an `EngineStatus` (53-13-2). It runs on
+  whichever thread holds the engine (the page, or the worker under `?engine=worker`): it
+  writes `globalThis`, and `markTest` draws on an `OffscreenCanvas` where there is no `document`.
+- `reportParts.ts` (50c-2b; imports nothing): `REPORT_PARTS`, every key of the report named
+  as one part, `value` (copied as it is), `live` (an object a check reads and calls; a copy
+  across the seam), `read` and `act` (functions called across the seam as a `debugCall` ask),
+  `page` (stays on the page); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
+  `reportCalls(part)`, `isReportCall(key)`. `debugState` is typechecked against it both ways
+  (`satisfies Record<ReportKey, unknown>`), so a key added to the report without a part, or a
+  part named for a key the report lost, fails `npm run lint`.
 - `faults.ts`: `FaultState`, `makeFaultState()`: the loop's four fault-injection fields
   (`throwFrames`, `stepDownFrames`, `forcedStepDown`, `stormFrames`) moved out of the
   effect's `let`s (PLAN 50c-2a) so `debug.ts` writes them directly and the frame reads and

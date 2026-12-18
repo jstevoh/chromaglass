@@ -67,6 +67,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   share up from 81% to 87%. Its own checks (`npm run foamlight`, `npm run foamoptics`, `npm
   run satellites`, `npm run backfoam`) draw its settings against the owner's macro foam film, so
   it moves to Light 1 with the foam work, those checks run at both, not in 52-2a.
+  - **Check coverage shipped; Foam Light kept at Light 0 (2026-12-16, this PR):**
+    - App sweep (`LOOKS_AB=lightModel LOOKS_ONLY=foam-light npm run looks`, Metal Air): `flat 19%→19%`, `colours 94%→94%` (>= 81%), `clipped 3.06%→0.11%` (< 1%).
+    - `npm run foamlight`, `npm run foamoptics`, `npm run satellites` (B), and `npm run backfoam` now run at both Light 0 and Light 1 with bars unchanged:
+      - `npm run foamlight -- --part=look`: all passed at Light 0 (`41.0% → 46.3%` lit, `55.4% → 47.0%` black) and Light 1 (`41.0% → 46.3%` lit, `55.4% → 47.0%` black); `--part=cords` passed (`19` of `19` cells kept).
+      - `npm run satellites -- --part=rest`: B passed at Light 0 and Light 1 (`display rgba16float flipped aux share lean xpqh`); `--part=population` passed (`4096` of `4096` alive, `100.0%` clear, `0.0%` in oil vs `25.0%` without push).
+      - `npm run foamoptics`: A, C and D (`11.3% → 90.9%` azure, `47.2% → 2.0%` black, `2.9%` borders `100.0%` blue `0.0%` rose) passed at Light 0 and Light 1; B failed 4 lines at both Light 0 (`centre (223.2, 239.6)` vs `(333.0, 295.3)`, `ground 42` vs `liquid's 0`, `outline 223 px` vs `120.5`, `ring 25 px / 223 = 0.112`) and Light 1 (`centre (223.1, 239.5)` vs `(333.1, 295.5)`, `ground 41` vs `liquid's 0`, `outline 223 px` vs `120.5`, `ring 26 px / 223 = 0.117`).
+      - `npm run backfoam`: C and D (`47.2%` near black, `40.5%` lit vs `0.0%` control) passed at Light 0 and Light 1; E and F failed at Light 0 (`19ak-42d`: `law 0.117` vs `back sharp 0.152`, `Focus A -0.30: law 0.126` vs `both soft 0.160`; cell box fit passed `k 0.88`, `0.016`/`0.033` <= `0.06` rms) and failed all three lines at Light 1 (`law 0.157` vs `back sharp 0.186`; cell box fit `best k 0.92`, min `0.175` / `k=1` `0.176` > `0.06` rms because `lin` decodes `2.2` gamma while Light 1 runs `toneCurve`; `Focus A -0.30: law 0.163` vs `both soft 0.199`).
+    - Per 52-2f's bar, Foam Light stays at Light 0 (`src/presetsLight.ts` unchanged) until `backfoam` E/F and `foamoptics` B pass at Light 1.
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.
@@ -101,7 +109,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
        `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
        pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
-- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
+- ~~**52-2c. The glare pyramid.**~~ — **Shipped (this PR).** The camera's bloom is one blur of one size. From the
   half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
   at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
   added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
@@ -116,6 +124,14 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   control, and Light Classic's old bloom (the looks' default). Main (SwiftShader): Classic under
   Physical keeps 1.3908 of the even field's light, moves 0.00% of the dim slide's, 0.00% past a
   tenth (Standard 17.12%); Standard 1.0000 and 2.21%.
+  *Shipped (this PR):* Classic under Light Physical (`U.lensMode < 0.5 && !physicalOn()` keeps the
+  8-tap knee bloom on Light Classic bit for bit) runs through the ISO 9358 veiling-glare mip
+  pyramid (`src/gpu/camera.ts`, `src/gpu/wgsl/camera.ts`), keeping `rgba16float` (`rg11b10ufloat`
+  measured on Metal: `0.9923` even field keep / `-0.77%`, past the `0.5%` bar due to 10/11-bit
+  mantissa truncation across mip passes). `npm run glarelight` 5/5 on Metal (even 1.4489 → 0.9998;
+  dim moved 0.00% → 2.02%, kept 1.0014; white square past 0.05/0.12 0.00%/0.00% → 40.32%/24.74% vs
+  Standard 36.53%/21.69%); `--owed=classic` removed from `scripts/checks.json`. (`lenstypes`
+  38q-1 Classic control move owed: `scripts/lenstypes.mjs:226` sets `lightModel: 1`.)
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
