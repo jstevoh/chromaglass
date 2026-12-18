@@ -453,3 +453,22 @@ button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-checked="true"]) 
   .cg-cap, .cg-ring { animation: none !important; }
   .cg-tray { transform: none !important; transition: none; }
 }
+
+/* A newly docked panel flashes its title once so the eye finds where it landed (PLAN 55-5). */
+@keyframes cg-dock-head-flash {
+  0%, 25% { background-color: var(--color-accent-bg); }
+  100% { background-color: transparent; }
+}
+@keyframes cg-dock-title-flash {
+  0%, 25% { color: var(--color-accent-text); }
+}
+.cg-dock-flash > [data-panel-head] {
+  animation: cg-dock-head-flash 1.1s var(--ease-out) 1;
+}
+.cg-dock-flash > [data-panel-head] > .flex-1 {
+  animation: cg-dock-title-flash 1.1s var(--ease-out) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-dock-flash > [data-panel-head],
+  .cg-dock-flash > [data-panel-head] > .flex-1 { animation: none; }
+}
