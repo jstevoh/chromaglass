@@ -253,8 +253,16 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
     needs only 1 baseline pass at 60 Hz up to 768^2 (parabolic bound 0.25 vs
     fourth-order Cahn-Hilliard's 0.0147).
 */
-/** Equilibrium tanh interface thickness in grid cells (> 0.5 for strict boundedness in Jain 2022; 0.40 keeps 2.5-cell drops above mean c 0.88). */
-export const MIX_PHASE_EPS = 0.40;
+/**
+ * Equilibrium tanh interface thickness in grid cells. Jain (2022) needs eps >= ~0.5 for
+ * boundedness, and cellround's reader, given a perfectly round analytic drop with this
+ * profile, reads its rim 0.023 cells from round at 0.40 (over the 0.018 bar before any
+ * physics), 0.013 at 0.60 and 0.009 at 0.75. Measured 2026-12-18 on the cloud lab: at 0.75
+ * (with the isotropic curvature in capillary.ts) cellround passes, stray 0.013; but pinch's
+ * 3.5-cell threads, nearly all interface at this width, bead 5.55 widths apart against the
+ * law's 4.7 (bar 15%), so this value is not landed until the owner chooses (53-16).
+ */
+export const MIX_PHASE_EPS = 0.75;
 /** Baseline interface regularization speed in m/s at rest (paced by seconds/dx, matching oilpace's n/384 scaling). */
 export const MIX_PHASE_GAMMA = 0.0012;
 /** Flow-coupled regularization multiplier in Jain (2022): Gamma = Gamma_0 + MIX_PHASE_FLOW * |u|. */

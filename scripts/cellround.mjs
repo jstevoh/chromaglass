@@ -78,6 +78,13 @@ const OLD_GRAD = `fn grad(p: vec2i, n: f32) -> vec2f {
 }
 fn gradIso(p: vec2i, n: f32) -> vec2f {
   let ne = cs(p + vec2i(1, 1), n);`;
+/* And the same for the normals the curvature differences, which grad's stencil reads off one 5 × 5 read (53-16). */
+const ISO_IN_HEAD = 'fn gradIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {\n';
+const OLD_IN = `fn gradIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {
+  return 0.5 * vec2f((*c)[k + 1] - (*c)[k - 1], (*c)[k + 5] - (*c)[k - 5]);
+}
+fn gradInIso(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {
+`;
 const CONTROL = {
   name: 'grad-axes',
   setup(b) {
@@ -85,7 +92,9 @@ const CONTROL = {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(ISO_HEAD).length - 1;
       if (found !== 1) throw new Error(`cellround: the control found ${found} of 1 isotropic gradient in wgsl/fluid/capillary.ts`);
-      return { contents: s.replace(ISO_HEAD, OLD_GRAD), loader: 'ts' };
+      const foundIn = s.split(ISO_IN_HEAD).length - 1;
+      if (foundIn !== 1) throw new Error(`cellround: the control found ${foundIn} of 1 isotropic gradient on a read in wgsl/fluid/capillary.ts`);
+      return { contents: s.replace(ISO_HEAD, OLD_GRAD).replace(ISO_IN_HEAD, OLD_IN), loader: 'ts' };
     });
   },
 };
