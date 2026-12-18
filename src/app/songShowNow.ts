@@ -22,9 +22,10 @@
  * guard refuses any other id there, and this door says which are whose.
  */
 import { useSyncExternalStore } from 'react';
-import { describeWhat, describeWhen, type SongShow } from '../lib/songShows';
+import { describeWhat, describeWhen, type ActionWhat, type ActionWhen, type SongShow } from '../lib/songShows';
 import { songLabel } from '../lib/songRef';
 import type { NudgeKind } from '../lib/songScore';
+import type { RemoteScore } from '../lib/remoteProtocol';
 
 /** What the state reads: Follow songs, the show running, the show of the song playing, and every show in brief. */
 export interface SongsNow {
@@ -40,6 +41,7 @@ export interface SongsDoor {
   shows: () => SongShow[];
   current: () => string | null;
   remove: (actionId: string) => void;
+  pin?: (when: ActionWhen, what: ActionWhat) => void;
   start: (showId: string) => void;
   stop: () => void;
   running: () => boolean;
@@ -65,6 +67,8 @@ export const ASSISTANT_ACTION_PREFIX = 'asst-';
 export const SONG_NUDGE_MAX_S = 30;
 
 let now: SongsNow = { follow: true, running: null, current: null, shows: [] };
+let scoreNow: RemoteScore | undefined;
+let scorePosNow = 0;
 let door: SongsDoor | null = null;
 let followDoor: ((on: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
@@ -78,6 +82,18 @@ export function publishSongs(s: SongsNow): void {
   now = s;
   for (const l of listeners) l();
 }
+export function publishScore(s: RemoteScore): void {
+  if (scoreNow === s) return;
+  scoreNow = s;
+  for (const l of listeners) l();
+}
+export function publishScorePosition(sec: number): void {
+  const next = Math.max(0, Math.round(sec * 10) / 10);
+  if (scorePosNow === next) return;
+  scorePosNow = next;
+  for (const l of listeners) l();
+}
+export function pinScore(when: ActionWhen, what: ActionWhat): void { door?.pin?.(when, what); }
 export function setSongsDoor(d: SongsDoor | null): void { door = d; }
 export function setFollowDoor(d: ((on: boolean) => void) | null): void { followDoor = d; }
 
@@ -156,4 +172,6 @@ export function askSongs(m: { do?: unknown; show?: unknown; actionId?: unknown; 
 }
 export const subscribeSongs = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const readSongs = (): SongsNow => now;
+export const readScore = (): RemoteScore | undefined => scoreNow;
+export const readScorePosition = (): number => scorePosNow;
 export const useSongsNow = () => useSyncExternalStore(subscribeSongs, () => now, () => now);

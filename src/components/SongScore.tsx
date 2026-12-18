@@ -24,7 +24,7 @@ export type ScorePhase = 'none' | 'unmapped' | 'hearing' | 'analyzing' | 'ready'
 
 export interface SongScoreProps {
   songName: string | null;
-  map: SongMap | null;
+  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve'> | null;
   phase: ScorePhase;
   positionSec: number;
   /** How far the nudge has moved the song, seconds. */
@@ -83,7 +83,9 @@ export function SongScore(p: SongScoreProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const [every, setEvery] = useState(false);
   // A section picked in one song is not a section of the next.
-  useEffect(() => { setPicked(null); }, [p.map]);
+  // Keyed on the map's song identity (`isrc` + `durationSec`) rather than object identity
+  // so a JSON state update (e.g. pinning a cue from the remote phone) keeps the picked section.
+  useEffect(() => { setPicked(null); }, [p.map?.isrc, p.map?.durationSec]);
   const sel = score ? score.sections[picked ?? head?.index ?? -1] ?? null : null;
 
   const laneH = p.touch ? 72 : 56;
