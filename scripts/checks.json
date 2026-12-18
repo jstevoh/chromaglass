@@ -5937,6 +5937,21 @@
       ]
     },
     {
+      "name": "The step's fade takes the water's colour only",
+      "shard": "plate",
+      "run": "npm run bodydecay",
+      "timeout": 10,
+      "why": [
+        "PLAN 12-tv-loops-5u-b: with Oil Bodies the step's decay faded the whole",
+        "dye and left the oil's share standing over it, so bodyJoin refilled the",
+        "oil's colour from the share and past the open rim brought it back every",
+        "step. decayBodies fades the water's share only, empties both past the",
+        "rim and caps both: from one start the bodies' build matches the plain",
+        "one with no share, keeps the share, fades the water by Evaporation and",
+        "opens no gap where the plain kernel opens one."
+      ]
+    },
+    {
       "name": "Two oils merged in one body keep their colours apart",
       "shard": "plate",
       "run": "npm run oilmarble",
