@@ -14,6 +14,7 @@ import { useMidiLastEvent, type MidiController } from '../hooks/useMidi';
 import { PALETTE } from '../constants';
 import { livePresetId } from '../presets';
 import { ControllerSurface } from './ControllerSurface';
+import { MidiActivityList } from './MidiActivity';
 import { SURFACES, surfaceFor } from '../lib/controllerSurface';
 
 /**
@@ -293,6 +294,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
       {canLearn && lastEvent && (
         <p className="mb-3 text-[12px] font-mono text-dim" data-testid="midi-last">Last: {sourceLabel(lastEvent.source)} = {lastEvent.value}</p>
       )}
+      <MidiActivityList presets={presets} />
 
       {/* Map: name, clear, file. The factory maps and Auto-map are Settings' Controller section. */}
       <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3">
@@ -373,12 +375,12 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
       )}
 
       {/*
-        What the controller is doing, on the desk.
+        What the controller is doing, in the desk footer.
 
         The desk shows six rides, and a controller can reach ninety settings —
         so riding one of the other eighty-four meant either spending a ride
-        slot on it or riding blind. This puts a running list of what changed
-        and where it landed in the corner instead.
+        slot on it or riding blind. This puts the last message beside the
+        sound readout in the footer once a message arrives.
       */}
       <div className="mb-2">
         <Toggle
@@ -410,7 +412,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
       {/* Learn targets */}
       <div className="flex flex-wrap gap-1 mb-3" role="tablist" aria-label="Learn targets">
         {(['settings', 'actions', 'presets', 'setlist', 'dyes', 'voices'] as const).map(t => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`${chip(tab === t)} flex-1`} data-testid={`midi-tab-${t}`}>{t === 'setlist' ? 'set list' : t === 'presets' ? 'looks' : t}</button>
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`${chip(tab === t)} flex-1`} data-testid={`midi-tab-${t}`}>{{ settings: 'Settings', actions: 'Actions', presets: 'Looks', setlist: 'Set list', dyes: 'Dyes', voices: 'Voices' }[t]}</button>
         ))}
       </div>
       {midi.learning && (

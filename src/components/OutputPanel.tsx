@@ -325,7 +325,7 @@ const Row = ({ label, value, min, max, step, onChange, format, resetTo, help, te
 }) => (
   <div className="mb-3 flex flex-col gap-1.5" data-slider data-testid={testId} title={help}>
     <div className="flex items-center justify-between">
-      <span className="text-xs font-bold uppercase tracking-widest opacity-70">{label}</span>
+      <span className="text-[13px] font-medium text-text-2">{label}</span>
       <span className="font-mono text-[12px] text-dim">{format ? format(value) : value.toFixed(2)}</span>
     </div>
     <input
@@ -397,7 +397,7 @@ export function OutputPanel({ output, onChange, onReset, wakeLock, test, onTest,
           Wall now, and a heading repeating its own section reads as a second
           section starting. */}
       <div className="flex items-center justify-between">
-        <div className="text-xs font-bold uppercase tracking-widest opacity-70">Output</div>
+        <div className="text-[13px] font-medium text-text">Output</div>
         {setupOpen && <button
           onClick={onReset}
           disabled={identity}
