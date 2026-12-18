@@ -173,13 +173,26 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   1 − μ/(1 + 2μ) to first order, g nowhere in it, so a drop's rounding no
   longer pays the spread's 0.87 (R 10) either.
 
-  What one such step a frame still costs is pace (53-3k, `npm run joinpace`).
-  The spread widens with S, which is the step's seconds, so at 30 steps a
-  second a neck's short waves (k 0.6 to 0.8) are damped harder a second than
-  at 60, and two drops 4 cells apart join in 0.93 s against 0.77 s (0.64 s
-  at 120). Sixty's width at thirty joins at 0.80 s but breaks the bound
-  above, and even 1/(1 + μ) is paced by its step, so the cure is the tension
-  implicit in the thin gap's pressure, or stepped at sixty's Δt (53-3k-1).
+  What one such step a frame cost was pace (53-3k, `npm run joinpace`).
+  The spread widened with S, which is the step's seconds, so at 30 steps a
+  second a neck's short waves (k 0.6 to 0.8) were damped harder a second
+  than at 60, and two drops 4 cells apart joined in 0.918 s against 0.765 s
+  (0.641 s at 120). Any one step a frame inside the bound above does the
+  same, whatever its shape: at thirty the bound holds a wave's gain at k 0.7
+  to about 0.16 a step against sixty's 0.29, so a backward-Euler step (the
+  Bänsch coupling's, the tension implicit in the gap's pressure) or a
+  one-level exponential one would still join about 15% slow by the roots.
+  Only a narrower spread or more steps move it. And the bound is the linear
+  model's, conservative by more than twice on the plate: at 8/60 s a step
+  (capwave's S 241) half the step's own S's width holds the edge's waves as
+  today's does (the tallest other wave 0.22 cells, today's 0.23), and on
+  Classic's dish at thirty sixty's width keeps filmrate's fastest face at
+  2.25 times sixty's (its bar 2.4). So every step is spread at sixty's
+  width (capPaceOf, 53-3k-1): S·(1/60)/Δt into capSpreadFor, which is
+  sixty's S whatever the step, and past 1/30 s half the step's own. Sixty
+  is today's to the bit; 120 joins at 0.756 s and thirty at 0.790 s, 1.013
+  and 1.032 of sixty's, one flow solve a frame as before. A step's own
+  frame wobble no longer moves the width either (S/Δt is the tension's).
 
   Exact at rest is exact to what it is given, and two things it was given
   were the diffuse edge's, not the law's. κ carried to the middle still
@@ -396,6 +409,19 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
 export const CAP_REACH = 16;
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
+/** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
+export const CAP_PACE_RATE = 60;
+/** The least capPaceOf scales a step's S by: sixty's at thirty; a longer step (a stall) keeps half its own. */
+export const CAP_PACE_LEAST = 0.5;
+/**
+ * What a step's S is scaled by before capSpreadFor: S is MσΔt, so S·(1/60)/Δt
+ * is sixty's S whatever the step, and every rate's edge is spread at sixty's
+ * width (the pace account above). Past 1/30 s, half the step's own S.
+ */
+export function capPaceOf(seconds: number | undefined): number {
+  const dt = seconds !== undefined && seconds > 0 ? seconds : 1 / CAP_PACE_RATE;
+  return Math.max(CAP_PACE_LEAST, 1 / (CAP_PACE_RATE * dt));
+}
 // The last two answers, for S rounded to 1% (S has the frame's own seconds in it, which wander): a
 // steady show works nothing out again, and a spread 0.3% off moves nothing.
 const spreadAsked = [-1, -1];

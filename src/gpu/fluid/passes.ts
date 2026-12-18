@@ -15,10 +15,10 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
-// The spread for an S (capSpreadFor), called once in capFaces for both laws so droplaw's control nulls both.
+// The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
 import { WARM_GROUPS } from '../wgsl/thinWarm';
@@ -1413,18 +1413,17 @@ export class FluidPasses extends FluidFields {
     /*
       The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
       reference liquid's mobility being σ times the cap's disp·N; an edge's
-      waves relax at the pair's reduced mobility, M_oil·M_clear/(M_oil +
-      M_clear), which in the reference's units is (ν_ref/ν)/(1 + B), B the
-      oil's drag over the clear liquid's (oilBodyLn, hsPrep's oilBody): a
-      third on the lab's plate, nearer one for a thin wax in a thick liquid,
-      whose waves are three times as fast.
+      waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
+      reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
+      a third on the lab's plate, nearer one for a thin wax in a thick liquid.
+      A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
