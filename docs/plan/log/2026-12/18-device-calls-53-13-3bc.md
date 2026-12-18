@@ -38,12 +38,12 @@ literal a read), and a stale comment in scripts/framereads-owed.mjs naming `pack
 
 ## Found
 
-- 53-13-3d: `askRead` (fluid/reads.ts) makes a `new Float32Array(data)` for each landed
+- **53-13-3d** (S, open): `askRead` (fluid/reads.ts) makes a `new Float32Array(data)` for each landed
   reading. Landed readings are rarer than frames, so it is small; a ring of views kept per
   buffer, as the probe now does, would make it none.
 
 ## Notes
 
-- 53-13-3: its follow-ups 3b and 3c are closed by this entry; `FrameRider.after` now takes
+- **53-13-3**: its follow-ups 3b and 3c are closed by this entry; `FrameRider.after` now takes
   `(encoder, target, view)` and `WebGPUPadGrab.encode` an optional last `view` (src/gpu/README.md).
   NDI Out at the canvas's own size copies the texture and binds nothing, as before.
