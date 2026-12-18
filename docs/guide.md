@@ -475,7 +475,7 @@ never prompts on its own.
 
 ## A band in the box
 
-The **A band in a box** button (**Band** on a phone), next to Microphone, Another tab / System audio and Your file, plays a synthesised band into
+The **A band in a box** button, next to Silent, Microphone, Another tab / System audio, DAW, Your file and The plate, plays a synthesised band into
 the show and nothing else: a kick on the floor, a snare on two and four, hats, a
 bassline and a pad that changes chord, arranged into verses and choruses so the
 sequencer and the song-structure work have something shaped like a song. It is

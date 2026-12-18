@@ -1149,7 +1149,7 @@ export function Sheet({ title, onClose, children, width = 720, height = 640, tes
     >
       <div
         onClick={e => e.stopPropagation()}
-        style={{ maxWidth: width, maxHeight: height, width: docked ? width : undefined }}
+        style={{ maxWidth: docked ? 'calc(100vw - 16px)' : width, maxHeight: height, width: docked ? width : undefined }}
         className={`pointer-events-auto flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[0_20px_60px_rgba(0,0,0,.6)]`}
         data-testid={testId}
       >
