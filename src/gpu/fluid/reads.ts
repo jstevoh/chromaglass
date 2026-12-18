@@ -77,7 +77,7 @@ export class FluidReads extends FluidInputs {
       this.simF[0] = this.N; this.simF[1] = this.L;
       this.simWrite();
       const pass = enc.beginComputePass();
-      this.run(pass, 'downsample', this.readTarget, [this.speciesLive ? this.species!.read : this.blank('rgba')], this.arg('none', [0, 0, 0, 0]), this.L);
+      this.run(pass, 'downsample', this.readTarget, [this.speciesLive ? this.species!.read : this.blank('rgba')], this.arg4('none', 0), this.L);
       pass.end();
     });
     if (clears !== this.speciesClears) { this.speciesSnap = null; return 0; }
@@ -537,7 +537,7 @@ export class FluidReads extends FluidInputs {
     const velBuf = rings.vel.reserve()!;
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
-    const none = this.arg('none', [0, 0, 0, 0]);
+    const none = this.arg4('none', 0);
     for (let k = 0; k < 2; k++) {
       const dye = k === 0;
       const pass = enc.beginComputePass({ label: dye ? 'downsample dye' : 'downsample vel' });
@@ -733,7 +733,7 @@ export class FluidReads extends FluidInputs {
     this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'read field' });
     const pass = enc.beginComputePass();
-    this.run(pass, 'downsample', this.readTarget, [src], this.arg('none', [0, 0, 0, 0]), this.L);
+    this.run(pass, 'downsample', this.readTarget, [src], this.arg4('none', 0), this.L);
     pass.end();
     const row = this.rbRow;
     const buf = this.device.createBuffer({ size: row * this.L, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
