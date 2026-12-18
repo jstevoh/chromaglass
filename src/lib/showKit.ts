@@ -100,6 +100,7 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-ride-keys', what: 'Perform\'s pinned faders' },
   { key: 'chromaglass-recipe-keys', what: 'Design\'s pinned dials' },
   { key: 'chromaglass-cues-saved-open', what: 'whether saved looks in Cues are open' },
+  { key: 'chromaglass-panel-windows', what: 'panels open in their own windows' },
   { key: 'chromaglass-audio-source', what: 'the sound source' },
   { key: 'chromaglass-mac-system-audio', what: 'the Mac\'s sound' },
   { key: 'chromaglass.link', what: 'Link' },
