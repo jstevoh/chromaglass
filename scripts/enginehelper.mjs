@@ -349,6 +349,24 @@ if (!args.includes('--lane-only')) {
    */
   const th = app('hold')?.step?.time, tb = app('bare')?.step?.time, tf = app('still')?.step?.time;
   /*
+   * How far a running clock gets, counted from the same place as the race.
+   * Every run steps a few times before its patch lands (open, the first
+   * frames, and the one step the engine takes after the hold), and those
+   * steps sit in all three clocks alike: the held run's 0.0059 s on the Macs
+   * is that start and nothing after it. 6b-6 first asked the forty-frame
+   * clock for four times the six-frame one whole, start included, which at a
+   * steady step is (6 + 40) / (6 + 6) = 3.8 and can never be met; it passed
+   * on the hand reading only because the look's pace was still ramping the
+   * step longer, and every Mac deploy since read 0.0453 against 0.0118 and
+   * went red with the hold working (6 steps held, 46 run). So the control
+   * now asks what the comment above means: the clock run on after the start
+   * the held run kept, forty frames' worth, is four times the bare run's six
+   * frames' worth (40/6 = 6.7 at a steady step; 0.0394 against 0.0059 = 6.7
+   * on the Macs' red reading). The held run's own bar is untouched: its clock
+   * and its step count stay below the bare run's.
+   */
+  const ranOn = tf - th, ranSix = tb - th;
+  /*
    * The clock is the time the step was handed, not proof the solver did not
    * run: a hold that froze the show's clock and let the solver step on would
    * pass the clock alone. So the solver's own count of steps taken (the GPU
@@ -356,12 +374,17 @@ if (!args.includes('--lane-only')) {
    * look) must agree: the held run's count stays below the bare run's (six
    * frames after the patch to its forty), and the forty-frame bare run's
    * stands at least the thirty-four frames between them above it, one step a
-   * frame under lockstep.
+   * frame under lockstep. And because the clock control above counts from
+   * the held clock, the held clock must be the start alone: a hold that let
+   * five of the six frames' steps through would read 35× there. So the bare
+   * run stands at least `after` − 1 steps above the held one (the held run
+   * keeps at most the one step the engine takes after the hold; the Macs
+   * read 12 against 6).
    */
   const nh = app('hold')?.steps, nb = app('bare')?.steps, nf = app('still')?.steps;
-  const stoppedSteps = nh > 0 && nh < nb && nf - nh >= stirAfter - after;
-  line(app('hold')?.active === false && th > 0 && th < tb && tf > 4 * tb && stoppedSteps && isLook(runs.hold.read),
-    `the show held from the desk stops the step: ${stirAfter} frames on, its clock reads ${th?.toFixed(4)} s and the solver has taken ${nh} steps, below the bare run's ${tb?.toFixed(4)} s and ${nb} steps after ${after} (a bare run's reached ${tf?.toFixed(4)} s and ${nf} steps in ${stirAfter}), still drawn`);
+  const stoppedSteps = nh > 0 && nb - nh >= after - 1 && nf - nh >= stirAfter - after;
+  line(app('hold')?.active === false && th > 0 && th < tb && ranOn > 4 * ranSix && stoppedSteps && isLook(runs.hold.read),
+    `the show held from the desk stops the step: ${stirAfter} frames on, its clock reads ${th?.toFixed(4)} s and the solver has taken ${nh} steps, below the bare run's ${tb?.toFixed(4)} s and ${nb} steps after ${after} (a bare run's reached ${tf?.toFixed(4)} s and ${nf} steps in ${stirAfter}: ${(ranOn / ranSix).toFixed(1)}× the six frames' run past the held clock, bar 4×), still drawn`);
   /*
    * Where it landed, not only that the frame moved: a look's dish laid again
    * under new streams moves the frame too (Classic laid again by command, the
