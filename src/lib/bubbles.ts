@@ -24,7 +24,17 @@ import { stream, type Rng } from './rng';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
 import { plateSin } from './plateRock';
 import { hypot } from './hypot';
-import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
+import type { PouredLiquid, SpeciesSnapshot } from './bubbleLiquid';
+import {
+  BubbleStepScratch,
+  FILM_COEF,
+  filmAt as filmThickness,
+  stepBubbleCrowding,
+  stepBubbleMerges,
+  stepBubbleMotions,
+  type BubbleStepHost,
+  type VelocitySampler,
+} from './bubbleStep';
 
 export { DISH_METRES, DISH_REST_GAP };
 
@@ -94,12 +104,6 @@ export const DRAINAGE_FILM_FACTOR = 7200;
 export const WATER_AIR = { rho: 1000, sigma: 0.072, ostwald: 0.018 };
 export const OIL_AIR = { rho: 860, sigma: 0.030, ostwald: 0.09 };
 
-/** Air's diffusivity in water, m²/s; in a thicker liquid by Stokes–Einstein, D ∝ 1/μ. */
-const D_AIR_WATER = 2e-9;
-const MU_WATER = 1e-3;
-const ATMOSPHERE = 101325;
-const G = 9.81;
-
 /*
   The Bubble Melt dial (PLAN 38b-2): how many times faster than nature air
   diffuses out of a pocket into the liquid. The owner asked for bubbles that
@@ -142,44 +146,12 @@ export function meltFactor(v: number | undefined): number {
 }
 
 /**
- * A pancake's film (Park and Homsy 1984, Bretherton's law with the half gap
- * as the tube's radius): a pocket moving at capillary number Ca leaves a
- * film on each glass 1.337·Ca^⅔·(b/2) thick, and drags on it, so it runs
- * ahead of the liquid by 2/(1 + 2.26·Ca^⅔) rather than Taylor and Saffman's
- * film-free 2 (PLAN 38n).
- */
-const FILM_COEF = 0.6685;
-const FILM_DRAG = 2.26;
-
-/**
  * The film's range in the packed byte, as a fraction of the gap: from Ca
  * 1e-6 (a pocket all but still) to Ca 1e-2 (one carried by a hard push), a
  * log scale over the two and two-thirds decades between.
  */
 const FILM_LO = FILM_COEF * 1e-4;
 const FILM_DECADES = Math.log10(Math.pow(1e-2, 2 / 3) / 1e-4);
-
-/**
- * How far a pocket stretches before it tears in two: a deformation
- * (L − B)/(L + B) of one half, three to one. Taylor's critical deformation
- * for a drop much thinner than the liquid round it is about there, and a
- * pancake stretched further necks in the middle (the rest of the necking,
- * which a list of discs cannot draw, is PLAN 38g-2).
- */
-const SPLIT_D = 0.5;
-
-/** Two rims nearer than this many cells are touching: the film between them is microns, a cell is a millimetre. */
-const CONTACT = 0.05;
-
-/** Eight directions round a pocket, for the ring its drift reads the liquid on (step). */
-const RING_COS = Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4));
-const RING_SIN = Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
-/** The strain's four taps about a pocket, in units of its reach h: right, left, down, up. */
-const STRAIN_DX = [1, -1, 0, 0];
-const STRAIN_DY = [0, 0, 1, -1];
-
-/** Solver velocity units → cells per second: one step moves v·dt·(N−2) cells at 60 steps/s. */
-const CELLS_PER_UNIT = 0.05 * 190 * 60;
 
 /**
  * How many fingers the front of a bubble blown from a point between two
@@ -195,12 +167,6 @@ export interface BubbleEvent {
   x: number;
   y: number;
   r: number;
-}
-
-/** Long semi-axis over equivalent radius, minus one, for a deformation D = (L − B)/(L + B). */
-function stretchOf(D: number): number {
-  const d = Math.min(0.95, Math.max(0, D));
-  return Math.sqrt((1 + d) / (1 - d)) - 1;
 }
 
 export class BubbleField {
@@ -237,24 +203,24 @@ export class BubbleField {
    */
   dissolve = 1;
 
-  /**
-   * Film drainage contact time (seconds) between touching bubble pairs (PLAN 18i).
-   * Key: min(id1, id2) * 2^26 + max(id1, id2) to avoid string allocation.
-   */
-  private readonly contactDrain = new Map<number, number>();
-  private readonly touchingNow = new Set<number>();
-  /** The bubbles on the end of the straw this step (kept, not made each step). */
-  private readonly heldNow = new Set<Bubble>();
   private snap: SpeciesSnapshot | null = null;
   private poured: PouredLiquid | null = null;
-  private readonly plateL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
-  private readonly sampleL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
-  private readonly hereA: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
-  private readonly hereC: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
-  /** Reused (vx, vy) pair handed to the velocity sampler so each tap allocates no tuple. */
-  private readonly velScratch: [number, number] = [0, 0];
-  /** The strain's four taps, (ux, uy) each, in `step`: (+h, 0), (−h, 0), (0, +h), (0, −h). */
-  private readonly strainScratch = new Float64Array(8);
+  private readonly scratch = new BubbleStepScratch();
+  private readonly stepHost: BubbleStepHost = {
+    bubbles: this.bubbles,
+    events: this.events,
+    splitAt: (index, b, sMag) => {
+      const ux = b.sx / sMag, uy = b.sy / sMag;
+      const r2 = b.r / Math.SQRT2;
+      this.events.push({ kind: 'split', x: b.x, y: b.y, r: b.r });
+      this.bubbles.splice(index, 1, this.half(b, ux * r2, uy * r2), this.half(b, -ux * r2, -uy * r2));
+    },
+    adoptStraw: (into, from) => {
+      into.straw = true;
+      into.held = from.held;
+      if (this.strawBubble === from) this.strawBubble = into;
+    },
+  };
 
   /**
    * Hand the field a downsampled species snapshot and the last-poured
@@ -263,34 +229,6 @@ export class BubbleField {
   species(snap: SpeciesSnapshot | null, poured: PouredLiquid | null = null): void {
     this.snap = snap;
     this.poured = snap ? poured : null;
-  }
-
-  /**
-   * Sample the liquid around pocket `b` on the same eight-point ring
-   * (`b.r + 1.5`) that `step()` samples the flow velocity on, into `out`.
-   * When no snapshot is set or none of the ring taps hits poured liquid,
-   * `out` holds the plate's own `{mu, sigma, rho}` to the bit.
-   */
-  private ringAt(b: Bubble, out: BubbleLiquid): BubbleLiquid {
-    const pMu = this.liquidMu, pSigma = this.liquidSigma, pRho = this.liquidRho;
-    out.mu = pMu; out.sigma = pSigma; out.rho = pRho;
-    if (!this.snap || !this.poured) return out;
-    const plate = this.plateL, sample = this.sampleL;
-    plate.mu = pMu; plate.sigma = pSigma; plate.rho = pRho;
-    const ring = b.r + 1.5;
-    let mu = 0, sigma = 0, rho = 0, any = false;
-    for (let k = 0; k < 8; k++) {
-      liquidAtCell(plate, this.snap, b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], this.grid, this.poured, sample);
-      if (sample.mu !== pMu || sample.sigma !== pSigma || sample.rho !== pRho) any = true;
-      mu += sample.mu;
-      sigma += sample.sigma;
-      rho += sample.rho;
-    }
-    if (!any) return out;
-    out.mu = mu * 0.125;
-    out.sigma = sigma * 0.125;
-    out.rho = rho * 0.125;
-    return out;
   }
 
   /**
@@ -324,8 +262,7 @@ export class BubbleField {
     this.bubbles.length = 0;
     this.events.length = 0;
     this.strawBubble = null;
-    this.contactDrain.clear();
-    this.touchingNow.clear();
+    this.scratch.drain.clear();
     this.snap = null;
     this.poured = null;
     this.areaGap = Math.max(1e-6, this.gapMetres);
@@ -351,8 +288,7 @@ export class BubbleField {
     for (const b of s.bubbles) this.bubbles.push({ ...b });
     this.events.length = 0;
     this.strawBubble = null;
-    this.contactDrain.clear();
-    this.touchingNow.clear();
+    this.scratch.drain.clear();
     this.nextId = s.nextId;
     this.areaGap = s.areaGap;
     this.gapMetres = s.gapMetres;
@@ -369,8 +305,7 @@ export class BubbleField {
    */
   clearLooks(): void {
     for (let i = this.bubbles.length - 1; i >= 0; i--) if (!this.bubbles[i].straw) this.bubbles.splice(i, 1);
-    this.contactDrain.clear();
-    this.touchingNow.clear();
+    this.scratch.drain.clear();
   }
 
   /** Whether any bubble on the plate was blown by hand. */
@@ -378,8 +313,7 @@ export class BubbleField {
 
   /** The film a front moving at `cellsPerSecond` lays on the glass, as a fraction of the gap. */
   private filmAt(cellsPerSecond: number, mu = this.liquidMu, sigma = this.liquidSigma): number {
-    const Ca = (mu * Math.abs(cellsPerSecond) * (DISH_METRES / this.grid)) / sigma;
-    return FILM_COEF * Math.cbrt(Ca * Ca);
+    return filmThickness(cellsPerSecond, DISH_METRES / this.grid, mu, sigma);
   }
 
   /**
@@ -593,7 +527,7 @@ export class BubbleField {
    * units into `out` (or returns a pair, for older callers); `tiltX/Y` is the
    * plate's hold tilt (air climbs against it).
    */
-  step(dt: number, velocity: (x: number, y: number, out: [number, number]) => readonly [number, number] | void, tiltX: number, tiltY: number): void {
+  step(dt: number, velocity: VelocitySampler, tiltX: number, tiltY: number): void {
     this.syncGap();
     const N = this.grid;
     const bs = this.bubbles;
@@ -601,314 +535,36 @@ export class BubbleField {
     const gap = this.areaGap;
     this.events.length = 0;
 
-    /*
-      Buoyancy on a tilted plate: the air is pushed up the slope by Δρ·g·sinθ
-      and the liquid lets it through at Darcy's b²/12μ, so a pocket climbs at
-      Δρ·g·sinθ·b²/(12μ) (PLAN 38n), in the liquid's own viscosity and the
-      real gap. It was −tilt·900 cells a second for every liquid and size.
-    */
-    const sinX = plateSin(tiltX, 0), sinY = plateSin(tiltY, 0);
-    const rimR = OPEN_RIM * N, cx0 = N / 2, cy0 = N / 2;
-    const breath = this.breath;
-    const v = this.velScratch;
+    const scratch = this.scratch;
+    const sp = scratch.params;
+    sp[0] = dt;
+    sp[1] = plateSin(tiltX, 0);
+    sp[2] = plateSin(tiltY, 0);
+    sp[3] = m;
+    sp[4] = gap;
+    sp[5] = OPEN_RIM * N;
+    sp[6] = N / 2;
+    sp[7] = N / 2;
+    sp[8] = this.breath;
+    sp[9] = this.liquidMu;
+    sp[10] = this.liquidSigma;
+    sp[11] = this.liquidRho;
+    sp[12] = this.liquidOstwald;
+    sp[13] = this.dissolve;
+    scratch.grid = N;
+    scratch.snap = this.snap;
+    scratch.poured = this.poured;
 
     // The bubbles on the end of the straw this step: held where it is, so
     // nothing below moves them (a satellite pressed against one, a merge).
-    const heldNow = this.heldNow;
-    heldNow.clear();
-    for (let i = 0; i < bs.length; i++) if (bs[i].held) heldNow.add(bs[i]);
-    for (let i = bs.length - 1; i >= 0; i--) {
-      const b = bs[i];
-      // A bubble on the end of the straw is held there; one let go rounds off.
-      if (!b.held) b.fing *= Math.exp(-dt / 1.2);
-      b.age += dt;
-      if (b.inject > 0) {
-        const add = Math.min(b.inject, breath * dt);
-        b.r = Math.sqrt(b.r * b.r + add);
-        b.inject -= add;
-      }
-      if (b.held) { b.held = false; continue; }
-      const lq = this.ringAt(b, this.hereA);
-      const mu = lq.mu, sigma = lq.sigma;
-      const climb = (lq.rho * G * gap * gap) / (12 * mu) / m;
-      // Air's diffusivity in this liquid, and how far a pocket's depleted shell reaches (the plate).
-      const D = D_AIR_WATER * (MU_WATER / mu);
-      /*
-        The liquid's own speed where the pocket is, read on a ring just
-        outside its rim, not at its middle (PLAN 15g-8d). The thin solve
-        now gives the air no mobility, so the liquid goes round a pocket
-        and the solver's velocity inside one is nothing; at its middle it
-        would read a still pocket in any flow. Outside it the flow is the
-        far flow U plus the pocket's own disturbance, which round a disc in
-        Hele-Shaw flow is a dipole, cos 2θ/r² in each component: its mean on
-        any circle round the pocket is zero, so the ring's mean is U, the
-        speed Taylor and Saffman's 2U is twice. Eight points, a cell and a
-        half past the rim, so none lands in the rim's soft edge.
-      */
-      /*
-        Taylor and Saffman: a pocket of inviscid air spanning the gap runs at
-        twice the depth-mean liquid speed, slowed by the drag of the film it
-        leaves on each glass (FILM_DRAG). It was 1.5 for 2, tuned so the
-        bubbles kept the show's pace; the real 2 is the law here (PLAN 38n).
-      */
-      /*
-        Nothing shakes a pocket (PLAN 38u-13). Until 2026-11-13 the treble
-        did: two random draws a step, up to 1.2 cells a second at full
-        treble, called "acoustic agitation". A pocket of air a few
-        millimetres across, pressed between two glasses, has no thermal
-        wander to speak of (Pe over 1e6), and the sound in a room moves the
-        liquid round it by nanometres. Measured before it went: a pocket in
-        still liquid at full treble jumped up to 0.02 cells a step (half a
-        pixel a frame in a 6x closeup, a shimmer) and ended 0.083 cells
-        from where it began after two seconds, the dice's way; 0 now. It
-        moves with the flow, up the tilt and off a press, and with nothing
-        else.
-      */
-      /*
-        Carried in steps of at most a cell (PLAN 19ak-38d). The pocket's speed
-        was read once where it stood and held for the whole step, and a step
-        is 1/30 s: a pocket released on a kick sits on the drop the music
-        has just laid, whose liquid spreads out from it fast and slows as
-        it goes (a source's flow falls as 1/r), and held at the speed it had
-        at the drop it jumped 15 to 60 cells in one step, a third of the
-        dish, from 30 cells out straight past the rim, where it vented. On
-        the Air (`npm run kickbubbles`, two runs, 12-06) the young music
-        bubbles moved at a median 190 to 420 cells a second, and half of
-        those that went were vents from a single step's jump: none were left
-        on the plate at the end of the minute. A pocket follows the liquid
-        round it, so it is read again every cell it travels, which is an
-        honest integration of its path and changes nothing for a pocket
-        that moves under a cell a step (all of them, at the speeds a calm
-        plate has). Capped at 32 pieces a step, the rest at the last speed.
-      */
-      let dx = 0, dy = 0, left = dt;
-      for (let piece = 0; piece < 32 && left > 1e-9; piece++) {
-        let vx = 0, vy = 0;
-        const ring = b.r + 1.5;
-        for (let k = 0; k < 8; k++) {
-          const res = velocity(b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], v);
-          vx += (res ? res[0] : v[0]) * 0.125;
-          vy += (res ? res[1] : v[1]) * 0.125;
-        }
-        const vMag = hypot(vx, vy) * CELLS_PER_UNIT;
-        const Ca = (mu * vMag * m) / sigma;
-        const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
-        dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
-        dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
-        const fast = hypot(dx, dy);
-        const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
-        b.x += dx * h;
-        b.y += dy * h;
-        left -= h;
-      }
-      const speed = hypot(dx, dy);
-      const R = b.r * m;
+    const held = scratch.held;
+    held.length = 0;
+    for (let i = 0; i < bs.length; i++) if (bs[i].held) held.push(bs[i]);
 
-      /*
-        Its film: a moving pocket lays a fresh one, Bretherton's thickness for
-        its own speed, over the glass it crosses, so the film under it turns
-        over as fast as it sweeps its own width; a still one keeps the film it
-        was last laid on. The plate draws the pocket's colour from this rather
-        than from a random number and a clock (PLAN 38n).
-      */
-      const filmT = this.filmAt(speed, mu, sigma);
-      b.film += (filmT - b.film) * (1 - Math.exp(-dt * speed / Math.max(1, 2 * b.r)));
-
-      /*
-        Its shape: strain in the flow stretches it and its rim pulls it back.
-        A pancake's n = 2 mode relaxes at τ₂ = 2μR³/(b²σ) (Paterson 1981):
-        in the default oil, 0.04 ms at 1 mm, 4.5 ms at 5 mm and a tenth of a
-        second for a pocket the straw blew at today's 6 mm gap (nine times
-        those at 2 mm), so small ones are round whatever the flow does and
-        big ones stay long. Held in a strain rate ε it settles at a
-        deformation 2ε·τ₂ along the stretching axis: round an inviscid
-        pancake the outer potential is (ε/2)(r² − R⁴/r²)cos 2θ, so its rim
-        is pushed out at 2εR·cos 2θ, the same 2 as in its 2U drift. It was a
-        stretch of 0.2 per cell/s of drift relaxing at 1.4 s for every size;
-        drift alone does not deform a pocket (a circle translates as a
-        circle in Hele-Shaw flow), strain does.
-      */
-      const tau2 = (2 * mu * R * R * R) / (gap * gap * sigma);
-      // Under a millisecond it is round at any strain the plate makes (a few
-      // a second): the four samples of the strain are spent only on big ones.
-      let eps = 0, half = 0, exy = 0;
-      if (tau2 > 1e-3) {
-        // Twice the radius out, where the pocket's own disturbance of a
-        // strain (R⁴/r³) is an eighth of what it is at the rim (PLAN 15g-8d).
-        const h = Math.max(1, 2 * b.r);
-        /*
-          One call site for the four taps, in a loop, not four calls (PLAN
-          46j). The step is long enough that V8 spends its inlining budget
-          before the fourth or fifth site of the same callback: measured
-          2026-12-17 with --trace-turbo-inlining, the sampler was inlined at
-          the ring's site and not at these four, and a call that is not
-          inlined boxes each double it is handed: 183 B a bubble a step once
-          Math.hypot was gone, 145 with the taps at one site (a field of twelve
-          on a swirl, warm, least of three windows). The taps land in a scratch
-          and the strain below reads them in the same order as before, so the
-          numbers are the same bit for bit.
-        */
-        const u = this.strainScratch;
-        for (let k = 0; k < 4; k++) {
-          const res = velocity(b.x + h * STRAIN_DX[k], b.y + h * STRAIN_DY[k], v);
-          u[2 * k] = res ? res[0] : v[0];
-          u[2 * k + 1] = res ? res[1] : v[1];
-        }
-        const ux1 = u[0], uy1 = u[1], ux0 = u[2], uy0 = u[3], ux3 = u[4], uy3 = u[5], ux2 = u[6], uy2 = u[7];
-        const k2h = CELLS_PER_UNIT / (2 * h);
-        half = 0.5 * ((ux1 - ux0) - (uy3 - uy2)) * k2h;
-        exy = 0.5 * ((ux3 - ux2) + (uy1 - uy0)) * k2h;
-        eps = hypot(half, exy);                         // principal strain rate, 1/s
-      }
-      const D0 = 2 * eps * tau2;
-      let tx = 0, ty = 0;
-      if (eps > 1e-9) {
-        const th = 0.5 * Math.atan2(exy, half);
-        const s = stretchOf(D0);
-        tx = Math.cos(th) * s; ty = Math.sin(th) * s;
-        // An ellipse is the same either way along its axis: relax toward the nearer.
-        if (tx * b.sx + ty * b.sy < 0) { tx = -tx; ty = -ty; }
-      }
-      const kRelax = 1 - Math.exp(-dt / Math.max(1e-6, tau2));
-      b.sx += (tx - b.sx) * kRelax;
-      b.sy += (ty - b.sy) * kRelax;
-
-      /*
-        Dissolving. The air in a pocket is above atmospheric by its Laplace
-        pressure σ(2/b + 1/R), so it dissolves into liquid that is saturated
-        at the atmosphere (it is open to it at the rim) at Henry's law's
-        rate, through a shell that reaches across the plate: a pancake loses
-        area at 2π·D·L·(Δp/p₀)/ln(R_plate/R). With air's D in the oil
-        (Stokes–Einstein from water's 2e-9 m²/s) and L its Ostwald
-        coefficient, a 3 mm pocket in the default oil takes centuries. That is
-        the real answer: between glasses a pocket does not melt away on a
-        show's clock. It was ripened away by its neighbours at about a
-        million times that rate. `dissolve` scales D past nature.
-      */
-      const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;
-      const dA = (2 * Math.PI * D * this.liquidOstwald * dp * this.dissolve) / Math.max(1, Math.log((DISH_METRES / 2) / Math.max(R, 1e-5)));
-      b.r = Math.sqrt(Math.max(0, b.r * b.r - (dA / (Math.PI * m * m)) * dt));
-
-      /*
-        Leaving at the rim. The dish's rim is open (OPEN_RIM, 18g-1): a pocket
-        whose edge reaches it opens to the air, and the liquid pressed in
-        by the meniscus's 2σ/b closes it from behind, through the gap's
-        b²/12μ, its edge moving at bσ/(6μR). So its area falls at a steady
-        π·bσ/(3μ): a millimetre pocket is gone inside a frame, the biggest
-        the straw blows in under a tenth of a second at a 6 mm gap and a
-        fifth at 2 mm. It used to pop where its disc
-        touched the square around the dish.
-      */
-      if (!b.venting && hypot(b.x - cx0, b.y - cy0) + b.r >= rimR) {
-        b.venting = true;
-        this.events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
-      }
-      if (b.venting) b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
-      if (b.r < 0.3 && b.inject <= 0) { bs.splice(i, 1); continue; }
-
-      /*
-        Breaking up: held at a strain that would stretch it past SPLIT_D, and
-        stretched there, it tears in two equal halves of its area, side by
-        side along the axis. It was a 0.3-a-second dice roll on any bubble
-        over five cells stretched past 0.36, the halves flung apart.
-      */
-      const sMag = hypot(b.sx, b.sy);
-      if (D0 >= SPLIT_D && sMag >= 0.9 * stretchOf(SPLIT_D) && bs.length < MAX_BUBBLES) {
-        const ux = b.sx / sMag, uy = b.sy / sMag;
-        const r2 = b.r / Math.SQRT2;
-        this.events.push({ kind: 'split', x: b.x, y: b.y, r: b.r });
-        bs.splice(i, 1, this.half(b, ux * r2, uy * r2), this.half(b, -ux * r2, -uy * r2));
-      }
-    }
-
-    /*
-      Merging. Two pockets pressed together drain the liquid film between
-      them (Reynolds), in a time that grows with their reduced radius and
-      μ/σ; once it ruptures, the neck between them grows at σ/μ (Yokota and
-      Okumura), a couple of metres a second, so inside the step. What is
-      left to see is the one pocket the two made, as long as the pair was
-      end to end, rounding off at its own τ₂ (above): a big one stays long a
-      while, a small one is round by the next frame. It was one disc at once
-      with a fixed 0.18 stretch.
-    */
-    this.touchingNow.clear();
-    for (let i = 0; i < bs.length; i++) {
-      for (let j = bs.length - 1; j > i; j--) {
-        const a = bs[i], c = bs[j];
-        const ddx = a.x - c.x, ddy = a.y - c.y;
-        const dist = hypot(ddx, ddy);
-        if (dist >= a.r + c.r + CONTACT || a.inject > 0 || c.inject > 0) continue;
-        const key = Math.min(a.id, c.id) * (2 ** 26) + Math.max(a.id, c.id);
-        this.touchingNow.add(key);
-        const Re = (a.r * c.r) / (a.r + c.r);
-        const la = this.ringAt(a, this.hereA), lc = this.ringAt(c, this.hereC);
-        const vc = la.mu === lc.mu && la.sigma === lc.sigma ? la.mu / la.sigma : 0.5 * (la.mu / la.sigma + lc.mu / lc.sigma);
-        // Stefan-Reynolds thin-film drainage: t_drain = DRAINAGE_FILM_FACTOR * (μ / σ) * Re_metres.
-        const tDrain = DRAINAGE_FILM_FACTOR * vc * Re * m;
-        const contact = (this.contactDrain.get(key) ?? 0) + dt;
-        this.contactDrain.set(key, contact);
-        if (contact < tDrain) continue;
-        this.contactDrain.delete(key);
-        const wa = a.r * a.r, wc = c.r * c.r;
-        // Merged into the one on the straw, it stays on the straw.
-        const pin = heldNow.has(a) ? a : heldNow.has(c) ? c : null;
-        const ex = dist > 1e-6 ? ddx / dist : 1, ey = dist > 1e-6 ? ddy / dist : 0;
-        const Rm = Math.sqrt(wa + wc);
-        // End to end the pair was dist + a.r + c.r long: an ellipse that long of the pair's area.
-        const s = Math.min(stretchOf(0.95), Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1));
-        a.x = pin ? pin.x : (a.x * wa + c.x * wc) / (wa + wc);
-        a.y = pin ? pin.y : (a.y * wa + c.y * wc) / (wa + wc);
-        // Every bit of both: air leaves only by the rim, a drop or dissolving.
-        a.r = Rm;
-        a.film = (a.film * wa + c.film * wc) / (wa + wc);
-        a.venting = a.venting || c.venting;
-        if (c.straw) { a.straw = true; a.held = c.held; if (this.strawBubble === c) this.strawBubble = a; }
-        a.age = Math.min(a.age, c.age);
-        a.sx = ex * s;
-        a.sy = ey * s;
-        this.events.push({ kind: 'merge', x: a.x, y: a.y, r: a.r });
-        bs.splice(j, 1);
-      }
-    }
-    if (this.contactDrain.size > 0) {
-      for (const key of this.contactDrain.keys()) {
-        if (!this.touchingNow.has(key)) this.contactDrain.delete(key);
-      }
-    }
-
-    /*
-      Crowding (Durian's bubble model, PLAN 38g). Two pockets pressed into
-      each other push back with a stiffness of their Laplace pressure over
-      the contact, k = σ·b/R̃ for their reduced radius R̃, and each gives
-      way against its own drag in the gap, ξ = 6πμR²/b, so the overlap
-      relaxes at τ = 1/(k(1/ξa + 1/ξc)) and the small one moves the more.
-      For two of a size that is 3π/8 of their τ₂ (above): a fraction of a
-      millisecond for millimetre pockets, which stay round and edge to edge,
-      and a tenth of a second or more for big ones, which a push squeezes
-      flat against each other. It was a push to 0.98 of
-      their radii every step, half each, whatever their sizes.
-    */
-    for (let i = 0; i < bs.length; i++) {
-      for (let j = i + 1; j < bs.length; j++) {
-        const a = bs[i], c = bs[j];
-        const ddx = c.x - a.x, ddy = c.y - a.y;
-        const dist = hypot(ddx, ddy) || 1e-3;
-        const over = a.r + c.r - dist;
-        if (over <= 0) continue;
-        const Ra = Math.max(a.r, 0.3) * m, Rc = Math.max(c.r, 0.3) * m;
-        const la = this.ringAt(a, this.hereA), lc = this.ringAt(c, this.hereC);
-        const sigmaPair = la.sigma === lc.sigma ? la.sigma : 0.5 * (la.sigma + lc.sigma);
-        const k = (sigmaPair * gap * (Ra + Rc)) / (Ra * Rc);
-        // A held bubble does not give: the other takes the whole of the move.
-        const ma = heldNow.has(a) ? 0 : gap / (6 * Math.PI * la.mu * Ra * Ra);
-        const mc = heldNow.has(c) ? 0 : gap / (6 * Math.PI * lc.mu * Rc * Rc);
-        if (ma + mc <= 0) continue;
-        const close = over * (1 - Math.exp(-dt * k * (ma + mc)));
-        const pa = close * ma / (ma + mc), pc = close * mc / (ma + mc);
-        a.x -= (ddx / dist) * pa; a.y -= (ddy / dist) * pa;
-        c.x += (ddx / dist) * pc; c.y += (ddy / dist) * pc;
-      }
-    }
+    stepBubbleMotions(this.stepHost, scratch, velocity, MAX_BUBBLES);
+    stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR);
+    stepBubbleCrowding(this.stepHost, scratch);
+    held.length = 0;
   }
 
   /** Fill `packed`, `packedShape` and `packedFinger`; returns how many entries are live. */
