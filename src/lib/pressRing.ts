@@ -14,6 +14,8 @@
  */
 
 /** The ring runs from the palm's rim to this many palms out. */
+import { hypot } from './hypot.ts';
+
 export const PRESS_RING = 1.7;
 
 /**
@@ -27,7 +29,7 @@ export const PRESS_STRETCH = PRESS_RING * PRESS_RING - 1;
 
 /** Whether a palm point (dx, dy from the palm's middle, cells) lands on a plate of N cells. */
 function landsOnPlate(cx: number, cy: number, dx: number, dy: number, R: number, N: number, K = PRESS_STRETCH): boolean {
-  const s = Math.hypot(dx, dy);
+  const s = hypot(dx, dy);
   const f = Math.sqrt(R * R + s * s * K) / Math.max(s, 1e-9);
   const x = cx + dx * f, y = cy + dy * f;
   // A cell x covers x - 0.5 to x + 0.5; the kernel asks the same of (x + 0.5) / N in 0..1.
@@ -111,7 +113,7 @@ function pressCells(N: number, cx: number, cy: number, R: number, ring = PRESS_R
   const gets: number[] = [];
   for (let y = yl; y <= yh; y++) {
     for (let x = xl; x <= xh; x++) {
-      const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy);
+      const dx = x - cx, dy = y - cy, r = hypot(dx, dy);
       if (r < R) {
         if (!landsOnPlate(cx, cy, dx, dy, R, N, K)) continue;
         disc.push(x + y * N);
@@ -120,7 +122,7 @@ function pressCells(N: number, cx: number, cy: number, R: number, ring = PRESS_R
         const qx = Math.floor(cx + dx * f + 0.5), qy = Math.floor(cy + dy * f + 0.5);
         if (qx < 0 || qy < 0 || qx >= N || qy >= N) continue;
         // Only from a palm cell that gives: one whose own landing is on the plate.
-        if (Math.hypot(qx - cx, qy - cy) >= R || !landsOnPlate(cx, cy, qx - cx, qy - cy, R, N, K)) continue;
+        if (hypot(qx - cx, qy - cy) >= R || !landsOnPlate(cx, cy, qx - cx, qy - cy, R, N, K)) continue;
         gets.push(x + y * N, qx + qy * N);
       }
     }

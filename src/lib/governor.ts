@@ -560,6 +560,8 @@ export class QualityGovernor {
   private ambientOwn = false;
   /** What `ambient` last answered, so a change in either switch is seen once, when it happens. */
   private ambientSeen: boolean | null = null;
+  /** Ambient mode just turned off; give sixty steps a fresh settling window on the next `sample(..., now)`. */
+  private ambientResetPending = false;
   /** Set each frame by the renderer: whether a heavy post pass is on. */
   heavyPost = false;
   /** What the carries said (PLAN 53-2, lib/carryWatch.ts): heard each frame (`hearCarry`), read by the moves below. */
@@ -664,6 +666,8 @@ export class QualityGovernor {
     for (const [k, c] of from.failCounts.steps) next.failCounts.steps.set(k, c);
     next.heavyPost = from.heavyPost;
     next.ambientOwn = from.ambientOwn;
+    next.ambientSeen = from.ambientSeen;
+    next.ambientResetPending = from.ambientResetPending;
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
     // What each grid's step cost is the plate's too (PLAN 47p-7c-2r): a wall coming does not make a grid cheaper.
@@ -706,10 +710,16 @@ export class QualityGovernor {
     if (on !== this.ambientSeen) {
       this.ambientSeen = on;
       if (on) {
+        this.ambientResetPending = false;
         if (this.index < this.start) this.index = this.start;
       } else {
         this.steps = SIXTY;
         this.stepsFailed.clear();
+        // Clear slowness/miss timers and EMAs built up during ambient mode so the
+        // first frame back at sixty does not step straight down to thirty before
+        // the exit gets a clean settling window (Mac ambient TV check).
+        this.resetWindow(null);
+        this.ambientResetPending = true;
       }
     }
     return on;
@@ -884,7 +894,14 @@ export class QualityGovernor {
     this.lagNext = 0;
     this.carries.hear(this.carryNext, now);
     this.carryNext = null;
-    if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
+    if (!this.ambient) {
+      if (this.ambientResetPending) {
+        this.ambientResetPending = false;
+        this.lastMoveAt = now;
+        this.settleUntil = now + SETTLE_S;
+      }
+      return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
+    }
     // Ambient: judged as if already at the floor step rate, so it neither
     // gives up a step rate nor climbs one, and the step rate it had is put
     // back untouched. The ladder may not end above the opening rung.
@@ -1535,27 +1552,32 @@ export class QualityGovernor {
     }
   }
 
+  private resetWindow(now: number | null): void {
+    this.overSince = null;
+    this.slowSince = null;
+    this.droppingSince = null;
+    this.fastSince = null;
+    this.missShare = 0;
+    this.refreshMissShare = 0;
+    // The averages carry the prior rate/rung's numbers; restart them at "fine" so
+    // an exit or downward move isn't judged again on stale slowness.
+    this.emaFrame = 16.7;
+    this.emaWork = Math.min(this.emaWork, WORK_BUDGET_MS);
+    // Any queued lag drains through the settling period so old readings do not seed it.
+    this.emaLag = 0;
+    if (now !== null) {
+      this.lastMoveAt = now;
+      this.settleUntil = now + SETTLE_S;
+    }
+  }
+
   private moved(now: number, why: GovernorMove['why'], predictedMs: number | null = null): boolean {
     // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
     if (now >= this.settleUntil) this.remember(now, true);
     this.driftSince = null;
-    this.lastMoveAt = now;
-    this.overSince = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });
     if (this.moveLog.length > MOVE_LOG) this.moveLog.splice(0, this.moveLog.length - MOVE_LOG);
-    this.settleUntil = now + SETTLE_S;
-    this.slowSince = null;
-    this.droppingSince = null;
-    this.missShare = 0;
-    this.refreshMissShare = 0;
-    this.fastSince = null;
-    // The averages carry the old rung's numbers; restart them at "fine" so a
-    // downward move isn't judged again on stale slowness.
-    this.emaFrame = 16.7;
-    this.emaWork = Math.min(this.emaWork, WORK_BUDGET_MS);
-    // The old rung's queue drains through the settling period: the lag starts again from none and is
-    // averaged up at a tenth a frame, so the old rung's last reading does not seed the new rung's.
-    this.emaLag = 0;
+    this.resetWindow(now);
     return true;
   }
 }

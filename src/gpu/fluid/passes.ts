@@ -1113,7 +1113,8 @@ export class FluidPasses extends FluidFields {
 
   /**
    * How many substeps this step's carries take on a thin gap, decided on the
-   * GPU (carryCourant, carryPlan in wgsl/fluid.ts): after the velocity the
+   * GPU (carryCourant in wgsl/fluid/carry.ts, its Courant pass then its plan,
+   * one pipeline since PLAN 53-12d-3b): after the velocity the
    * carries ride is final, before the first of them. carryCourant also keeps
    * every face it built in carryFaces, which each planned carry and airGive
    * read in place of the solve's faces (PREBUILT_FACE in wgsl/fluid/shared.ts,
@@ -1124,8 +1125,9 @@ export class FluidPasses extends FluidFields {
   protected planCarry(pass: GPUComputePassEncoder, disp: number): void {
     this.ensureThinGap();
     const ride = this.ride();
+    // The plan's bindings first, the ride last (carry.ts): its plan slots unused here, the mix a blank.
     this.hsRun(pass, 'carryCourant', this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
+      [this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, this.blank('rgba'), ride]);
     this.runCarryPlan(pass);
     this.clampCarried(pass, disp);
   }
@@ -1591,7 +1593,7 @@ export class FluidPasses extends FluidFields {
       this.hsLevels.push({
         mob,
         smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1], r, z] : [z, this.hsP!, mob, z, this.div, jump],
-        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b, jump],
+        restrict: !below ? [] : here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1], r, z, below.b] : [z, this.hsP!, mob, z, this.div, jump, below.b],
         prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
         zero: below ? [below.p] : [],
         /*
@@ -1634,7 +1636,7 @@ export class FluidPasses extends FluidFields {
     const below = this.mg[l];
     const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
+      this.hsRun(pass, 'hsRestrict', this.arg4('hs restrict 0', 0, 0, this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
     } else {
       this.hsRun(pass, 'hsRestrict', this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
     }

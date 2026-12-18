@@ -12,6 +12,7 @@
  */
 import { makeRng, showSeed, stream, type Rng } from './rng';
 import { DISH_GAP_METRES, DISH_METRES, OPEN_RIM } from './turntable';
+import { hypot } from './hypot.ts';
 
 export interface Bead {
   x: number;   // logical grid cells
@@ -566,7 +567,7 @@ export class BeadField {
       if (b.sx !== undefined) {
         const f = Math.exp(-dt / (this.liquidSet ? this.patersonTau(b.r) : mergeRelax(b.r, N)));
         b.sx *= f; b.sy = (b.sy ?? 0) * f;
-        if (Math.hypot(b.sx, b.sy) < 0.005) { delete b.sx; delete b.sy; }
+        if (hypot(b.sx, b.sy) < 0.005) { delete b.sx; delete b.sy; }
       }
     }
     if (this.drops > 0 && this.palette.length) {
@@ -668,6 +669,8 @@ export class BeadField {
             if (oi === bi || gone[oi]) continue;
             const o = bs[oi];
           const dx = o.x - b.x, dy = o.y - b.y;
+          // Kept on Math.hypot until RINGS_FINGERPRINT in scripts/drops.mjs is re-pinned (46j-2b):
+          // Math.sqrt(dx * dx + dy * dy) shifts float64 by 1 ULP over 1,200 steps (0b4779a9 vs 64fc541f).
           const d = Math.hypot(dx, dy) || 1e-3;
           /*
             Oil beads meet rim to rim and stay there: two beads share a border,
@@ -741,7 +744,7 @@ export class BeadField {
             } else {
               if (d < touch * 0.7 - press && touch < 7) {
                 const mergeProb = dropsMode
-                  ? 1 - Math.exp(-dt / (this.liquidSet ? this.patersonTau(Math.hypot(b.r, o.r)) : mergeRelax(Math.hypot(b.r, o.r), N)))
+                  ? 1 - Math.exp(-dt / (this.liquidSet ? this.patersonTau(hypot(b.r, o.r)) : mergeRelax(hypot(b.r, o.r), N)))
                   : 0.02;
                 shouldMerge = this.rng.float() < mergeProb;
               }
@@ -774,7 +777,7 @@ export class BeadField {
               const wb = bigR * bigR / (big.r * big.r), ws = 1 - wb;
               big.x = wb * big.x + ws * small.x; big.y = wb * big.y + ws * small.y;
               const st = mergeStretch(bigR, small.r, big.r);
-              const had = Math.hypot(big.sx ?? 0, big.sy ?? 0);
+              const had = hypot(big.sx ?? 0, big.sy ?? 0);
               if (st > had) {
                 const sign = big === b ? 1 : -1;
                 big.sx = sign * dx / d * st; big.sy = sign * dy / d * st;
@@ -795,13 +798,13 @@ export class BeadField {
             if (this.drops > 0 && !small.tiny && !big.tiny && small.r < bigR * 0.7 && (!big.inner || big.inner.r < small.r)) {
               let dx = small.x - big.x, dy = small.y - big.y;
               const room = Math.max(0, (big.r - small.r) * 0.8);
-              const dl = Math.hypot(dx, dy);
+              const dl = hypot(dx, dy);
               if (dl > room) { dx *= room / dl; dy *= room / dl; }
               const c = small.color ?? this.slotColour(small.seed) ?? [1, 1, 1];
               big.inner = { dx, dy, r: small.r, seed: small.seed, color: [c[0], c[1], c[2]], age: 0 };
             } else if (big.inner) {
               // The drop grew round what it holds; keep it inside the new rim.
-              const room = Math.max(0, (big.r - big.inner.r) * 0.8), dl = Math.hypot(big.inner.dx, big.inner.dy);
+              const room = Math.max(0, (big.r - big.inner.r) * 0.8), dl = hypot(big.inner.dx, big.inner.dy);
               if (dl > room) { big.inner.dx *= room / dl; big.inner.dy *= room / dl; }
             }
             gone[smallIdx] = 1;
@@ -844,7 +847,7 @@ export class BeadField {
           if (o.tiny || o === t) continue;
           const dx = t.x - o.x, dy = t.y - o.y;
           if (Math.abs(dx) > o.r || Math.abs(dy) > o.r) continue;
-          const d = Math.hypot(dx, dy);
+          const d = hypot(dx, dy);
           if (d >= o.r) continue;
           // Out along the line from the drop's centre (any way at all from the
           // centre itself), to sit a little into its rim.
@@ -857,7 +860,7 @@ export class BeadField {
       // Beads reaching the open circular rim leave the dish rather than piling at a square clamp.
       const cx0 = N / 2, cy0 = N / 2, rimR = OPEN_RIM * N;
       for (let i = bs.length - 1; i >= 0; i--) {
-        if (Math.hypot(bs[i].x - cx0, bs[i].y - cy0) >= rimR) bs.splice(i, 1);
+        if (hypot(bs[i].x - cx0, bs[i].y - cy0) >= rimR) bs.splice(i, 1);
       }
     } else {
       for (let i = 0; i < bs.length; i++) {
@@ -1078,7 +1081,7 @@ export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out
     const b = beads[i];
     cx[i] = b.x * k; cy[i] = b.y * k; cr[i] = Math.max(1, b.r * k);
     // How far past its radius a merge's oval reaches (below), drawn in by the slider.
-    cA[i] = 1 + (b.sx !== undefined ? amount * Math.hypot(b.sx, b.sy ?? 0) : 0);
+    cA[i] = 1 + (b.sx !== undefined ? amount * hypot(b.sx, b.sy ?? 0) : 0);
   }
   // The walls of the drop being drawn, grown when a drop has more than 32:
   // each a direction, its apex along it, and its arc (dropWall).
@@ -1135,7 +1138,7 @@ export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out
       merge is a twentieth of an oval, and moving the slider reshapes the
       ovals already there.
     */
-    const st0 = b.sx !== undefined ? Math.hypot(b.sx, b.sy ?? 0) : 0, st = amount * st0;
+    const st0 = b.sx !== undefined ? hypot(b.sx, b.sy ?? 0) : 0, st = amount * st0;
     const A = 1 + st, ux = st > 0 ? b.sx! / st0 : 1, uy = st > 0 ? (b.sy ?? 0) / st0 : 0;
     const ext = R * A + 1;
     const xa = Math.max(0, Math.floor(x0 - ext)), xb = Math.min(S - 1, Math.ceil(x0 + ext));

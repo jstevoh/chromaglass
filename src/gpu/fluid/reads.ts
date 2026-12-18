@@ -17,6 +17,9 @@ import { FluidInputs } from './inputs';
 /** What the carries' pairs peak keeps a landed copy (PLAN 47p-7c-2w-d): half in about thirty, half a second at sixty steps. */
 const PAIRS_FADE = 0.977;
 
+/** The two readback rings `askRead` drains; kept at module scope to avoid per-frame array literals. */
+const READ_FIELDS = ['dye', 'vel'] as const;
+
 /** A face of the solver's grid: the west or south cell's x and y, and which of its faces (PLAN 47p-7c-2w-d-3). */
 export interface CarryFace { x: number; y: number; axis: 'east' | 'north'; r: number }
 /**
@@ -516,6 +519,9 @@ export class FluidReads extends FluidInputs {
   private rideEpoch = -1;
   private readAsked = false;
   private readonly readBufs: [GPUBuffer | null, GPUBuffer | null] = [null, null];
+  private rbPair: [ReadbackRing, ReadbackRing] | null = null;
+  /** Kept views over `rbRings` (`dye`, `vel`), rebuilt only when `ArrayBuffer` identity changes. */
+  private readonly rbViews: { dye: Float32Array | null; vel: Float32Array | null } = { dye: null, vel: null };
   /** What the stage's frame carries for this solver: the asked read, encoded before the paint, collected after the submit. */
   readonly frameRider: FrameRider = {
     before: (enc) => {
@@ -571,7 +577,7 @@ export class FluidReads extends FluidInputs {
     // 14ab-3, H2c-7): when a ring is full, nothing is encoded and askedNow is
     // held back so the next frame asks again.
     const rings = this.rbRings;
-    if (this.reads.wants([rings.dye, rings.vel]) && rings.dye.hasFree && rings.vel.hasFree) {
+    if (this.reads.wants(this.rbPair ??= [rings.dye, rings.vel]) && rings.dye.hasFree && rings.vel.hasFree) {
       if (ride && !this.readAsked && this.rideEpoch === readbackEpoch()) {
         this.readAsked = true;
       } else {
@@ -585,15 +591,27 @@ export class FluidReads extends FluidInputs {
       }
     }
     let fresh = false;
-    for (const which of ['dye', 'vel'] as const) {
+    const rowFloats = this.L * 4;
+    const stride = this.rbRow / 4;
+    for (let k = 0; k < READ_FIELDS.length; k++) {
+      const which = READ_FIELDS[k];
       const data = this.reads.take(rings[which]);
       if (!data) continue;
-      const src = new Float32Array(data);
+      // ReadbackRing.latest is one ArrayBuffer overwritten in place (kit.ts, 53-13-3d); keep one view per ring,
+      // rebuilt only on identity change, and copy strided rows by index to avoid per-row subarray views.
+      let src = this.rbViews[which];
+      if (!src || src.buffer !== data) {
+        src = new Float32Array(data);
+        this.rbViews[which] = src;
+      }
       const dst = which === 'dye' ? this.rbDye : this.rbVel;
-      const rowFloats = this.L * 4;
-      const stride = this.rbRow / 4;
       if (stride === rowFloats) dst.set(src);
-      else for (let y = 0; y < this.L; y++) dst.set(src.subarray(y * stride, y * stride + rowFloats), y * rowFloats);
+      else {
+        for (let y = 0; y < this.L; y++) {
+          const s0 = y * stride, d0 = y * rowFloats;
+          for (let i = 0; i < rowFloats; i++) dst[d0 + i] = src[s0 + i];
+        }
+      }
       if (which === 'dye') this.rbDyeSeq = rings.dye.landed;
       fresh = true;
     }
