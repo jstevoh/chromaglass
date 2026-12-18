@@ -259,8 +259,12 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
  * profile, reads its rim 0.023 cells from round at 0.40 (over the 0.018 bar before any
  * physics), 0.013 at 0.60 and 0.009 at 0.75. Measured 2026-12-18 on the cloud lab: at 0.75
  * (with the isotropic curvature in capillary.ts) cellround passes, stray 0.013; but pinch's
- * 3.5-cell threads, nearly all interface at this width, bead 5.55 widths apart against the
- * law's 4.7 (bar 15%), so this value is not landed until the owner chooses (53-16).
+ * 3.5-cell threads, nearly all interface at this width, beaded 5.55 widths apart against the
+ * law's 4.7 (bar 15%) while the edge force still read the oil through mixSmooth's five-cell
+ * blur: the wider edge plus that blur spread the pull too far across a thin thread. With the
+ * force read through mixSmooth3's three cells (oil.ts says why) both pass: pinch 5.06 pooled
+ * (threads 4.31 5.18 5.49 5.66), cellround stray 0.014. 0.70 passes too but sits on the
+ * cellround bar (stray 0.018), and 0.40 with any blur strays 0.042.
  */
 export const MIX_PHASE_EPS = 0.75;
 /** Baseline interface regularization speed in m/s at rest (paced by seconds/dx, matching oilpace's n/384 scaling). */

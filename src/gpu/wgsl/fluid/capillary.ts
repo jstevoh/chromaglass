@@ -209,6 +209,11 @@ export const THREAD_PULL = 8;
   difference) made the diamond worse (+0.0019): the blur's lean was against
   it, not its cause. Curvature from the log-ratio ψ = ln(c/(1 − c)) the phase
   field steers by, worse again (+0.0019).
+
+  The numbers above were read with the five-cell blur. Since the edge force
+  reads mixSmooth3's three (oil.ts), cellround reads fourfold 0.0010, signed
+  −0.0005, stray 0.014 (12-18, cloud lab), with the old curvature as its
+  control still failing (0.0045, −0.0045, 0.025).
 */
 export const CAPILLARY = /* wgsl */ `
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
@@ -686,8 +691,9 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
 
     **Capillary force**, σ κ ∇c̃ (continuum surface force, Brackbill 1992):
     surface tension as a push along the edge's normal, as strong as the edge
-    is curved, with κ = −∇·(∇c̃/|∇c̃|) and c̃ the oil blurred [1 4 6 4 1]²
-    (mixSmooth). It is what makes an oil blob in water pull itself round and
+    is curved, with κ = −∇·(∇c̃/|∇c̃|) and c̃ the oil blurred [1 2 1]²
+    (mixSmooth3; five cells wide, mixSmooth, until 53-16 widened the oil's
+    own edge: oil.ts says why). It is what makes an oil blob in water pull itself round and
     carry the dye inside it along. A.a.x = σ (in cells, so the host scales it
     by N² for the same force on every grid), A.a.y the most it may add.
 
@@ -845,7 +851,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     physics). The disjoining pressure is a pressure, so the film pushes on
     the liquid as well as costing the oil: without this, two drops a few
     cells apart were pulled together by the capillary force itself, which is
-    taken from the oil blurred five cells wide (mixSmooth) and so reads two
+    taken from the oil blurred (mixSmooth3, five cells wide when this was
+    written) and so reads two
     drops that close as one body with a waist, whose curvature pulls the
     waist shut. That is the numerical coalescence every smoothed-interface
     solver has, and it is cured the way Montessori, Lauricella, Tirelli and

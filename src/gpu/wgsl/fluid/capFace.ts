@@ -126,7 +126,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   everything above half a cell a step, small drops' rounding with it.
   Spreading κ along the edge by a Gaussian of width s cuts a wave's pull by
   exp(−k²s²/2), so capSpreadFor finds the narrowest s that holds the most
-  of λΔt over every k, with mixSmooth's own blur of the oil in it, at
+  of λΔt over every k, with mixSmooth3's own blur of the oil in it, at
   1.5 (under the overshoot at 2, with room; CAP_LIMIT is now the step's own
   bound, below), M the pair's
   reduced mobility (capFaces in ../../fluid/passes.ts works it out): about
@@ -430,14 +430,17 @@ let spreadNext = 0;
 // The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound).
 function mostWave(S: number, w: number): number {
   let m = 0;
-  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 2 + 2));
   return m;
 }
 /**
  * The narrowest Gaussian spread, in cells, that holds every wave along an
  * edge under CAP_LIMIT: g·(3λΔt + 2) with g = exp(−k²s²/2) and
- * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ (the pair's reduced
- * mobility), cos⁴(k/2) mixSmooth's own blur of the oil along the edge. Zero
+ * λΔt = S·k³·cos²(k/2) for k up to π, S = MσΔt in cells³ (the pair's reduced
+ * mobility), cos²(k/2) mixSmooth3's own [1 2 1] blur of the oil along the edge
+ * (cos⁴ while the edge force read mixSmooth's five-cell blur, before 53-16:
+ * the lighter blur lets more of each short wave through, and the bound has to
+ * know it or it trusts a damping that is no longer there). Zero
  * where the blur alone holds them (a weak tension, or a slow pair).
  * Bisected, and the last two kept (S to 1%), so a step with the same tension works nothing out.
  */

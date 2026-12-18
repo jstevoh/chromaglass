@@ -723,4 +723,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) wg
   } }
   textureStore(dst, p, vec4f(t / 256.0, 0.0, 0.0, 0.0));
 }`,
+  /*
+    The oil blurred [1 2 1]², three cells wide, for the oil's own edge force:
+    mixForce's pull, the rim's φ and capFace's faces read the edge from this
+    (53-16). The pull is σκ∇c̃, and how wide it is spread across the edge is
+    the oil profile's own width plus the blur's: a tanh edge of half-width ε
+    has a variance of π²ε²/3 cells², [1 4 6 4 1] adds 1.0 and [1 2 1] 0.5.
+    Under Cahn-Hilliard the edge was 0.40 cells and the five-cell blur made
+    1.5 cells²; Jain's phase field (mixPhase) needs a 0.75-cell edge to keep a
+    drop round on the grid (cellround), and with the five-cell blur still on
+    top that is 2.85: a thread 3.5 cells across then feels its short waves too
+    softly, beads late and at too long a wave, and pinch's Plateau-Rayleigh law
+    fails (5.55 widths against 4.7; thread 3 at 10.9). Three cells brings the
+    spread back to 2.35 and pinch passes (5.06, each thread within 25%) with
+    cellround still round (stray 0.014 against 0.018). No blur at all is worse,
+    not better: the grid's own noise then drives the breakup and threads shatter
+    into beads 0.57 widths apart, so the edge force needs some blur, and this is
+    the least that holds. The phase field's capillary and the bodies' reach keep
+    mixSmooth: they read a different, wider field and were measured with it.
+  */
+  mixSmooth3: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+var<workgroup> tile: array<f32, 144>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(local_invocation_index) lidx: u32) {
+  let base = vec2i(wg.xy) * 8 - 2;
+  for (var idx = i32(lidx); idx < 144; idx += 64) {
+    let tp = base + vec2i(idx % 12, idx / 12);
+    tile[idx] = clamp(textureLoad(src, clampP(tp, S.n), 0).r, 0.0, 1.0);
+  }
+  workgroupBarrier();
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let lx = i32(lid.x) + 2;
+  let ly = i32(lid.y) + 2;
+  let w = array<f32, 3>(1.0, 2.0, 1.0);
+  var t = 0.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    t += w[i + 1] * w[j + 1] * tile[(ly + j) * 12 + (lx + i)];
+  } }
+  textureStore(dst, p, vec4f(t / 16.0, 0.0, 0.0, 0.0));
+}`,
 };

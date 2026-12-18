@@ -169,6 +169,7 @@ export class WebGPUFluid extends FluidAlcohol {
         plate's gravity or thin-gap phase.
       */
       ['mixSmooth', [R32], open.gravity || (open.phase && open.thinGap) || open.oilPull],
+      ['mixSmooth3', [R32], open.gravity || (open.phase && open.thinGap) || open.oilPull],
       // The oil's pressure along the open rim, which mixForce reads (PLAN 18g-6): with it, as it runs with it.
       ['rimLaplace', [R32], open.gravity || open.oilPull],
       /*
@@ -788,7 +789,8 @@ export class WebGPUFluid extends FluidAlcohol {
         and the cold glass above cools it till it sinks (27f-9e).
       */
       const smooth = this.scratch();
-      this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
+      // Three cells, not mixSmooth's five: Jain's wider oil edge already spreads the pull, and the five-cell blur on top beads thin threads late (53-16, oil.ts mixSmooth3).
+      this.run(pass, 'mixSmooth3', smooth, [mix!.read], none);
       const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.

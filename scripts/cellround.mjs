@@ -35,6 +35,13 @@
  *   no capillary step (Oil Tension 0; a scratch probe, drops placed apart)
  *                                           0.0004     0.0000   0.011
  *
+ * Measured, SwiftShader, 2026-12-18, Jain's phase field (53-16):
+ *
+ *   edge 0.40 cells, as it came (#1715)     fails: stray 0.042
+ *   edge 0.75, curvature as a divergence of nine round normals, the edge
+ *   force read through mixSmooth3        0.0010    -0.0005   0.014
+ *   the control (axis normals, gradIn too)  0.0045    -0.0045   0.025
+ *
  * Asked:
  *
  *   1. the drops are round: their mean fourfold part ≤ ROUND4

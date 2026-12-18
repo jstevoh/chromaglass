@@ -2,7 +2,7 @@
 Need: mac
 Mac: air
 Item: 47z-2c
-Run: npm run wgsl && npm run stircount && npm run oilpace && npm run droplaw && npm run bodies && npm run oilride && npm run lavaround && npm run lavacycle
+Run: npm run wgsl && npm run pinch && npm run cellround && npm run stircount && npm run oilpace && npm run droplaw && npm run bodies && npm run oilride && npm run lavaround && npm run lavacycle
 Waits: stircount lines 0..3 at 512^2 on Metal (and clearing green ids out of --owed in scripts/checks.json), 768^2 oilpace step cost within +10% of main, and oil regression checks (plus mixCompress Rung 2 step 1 comparison on Metal)
 Added: 2026-12-18
 
