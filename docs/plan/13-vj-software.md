@@ -498,26 +498,52 @@ built beside Gate A and never in its way.
     3.75 moved the frame 36.0 levels, Turbulence 0 to 1 (stir 0 to 4) 4.7 levels after six
     frames; lags 0.7 to 1.5 ms over the pipe. The app's Swift side still opens the helper
     with 6a's `open`: the web view's messages reaching it is 13-native-6b-2.
-  - **13-native-6b-5** *(M, with 13-native-6b)*: the helper's step takes the look as the
-    app does. 6b-1's lane steps the lab's solver with the eleven liquid settings `classicdish`
-    steps a look with (`stepOver`); the app derives its step in `FluidSimulation.deriveStep`,
-    which reads more (the music's cords, the slosh, the magnet, the back layer). And the desk
-    the helper keeps (the layer in hand, whether the show runs) is read by nothing until the
-    engine's frame loop (`src/engine/frame/loop.ts`) runs in the helper in place of the lab:
-    then a setting the step reads only there, and the desk, reach the Metal plate too. Also
-    the look's own dish: `open` lays Classic's whatever the settings, until `command`'s
-    `applyPreset` is served.
+    - 2026-12-17, #1672: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
   - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
     to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
     lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
     fixed delay must sit above that hop's worst.
+    - 2026-12-17, #1688: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
   - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
     decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
     with AVFoundation into IOSurfaces and sends their ids (`PictureRef.surface`), the road
     6a built for the plate going the other way.
+    - 2026-12-17, #1688: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
   - **13-native-6b-4** *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
     (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
     the page only for the desks, instead of through the page and back.
+  - 2026-12-17, #1672: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+
+- **13-native-6b-8** (S, open): once the MacBook Pro reads 6b-6 green, delete 6b-5's `openLook`,
+  `stepApp`, `camOf` and `takeLane` from `dawnplate-entry.ts` and the host's 6b-5 path.
+
+- **13-native-6b-9** (S, open): the helper's surfaces are 8-bit; the app's HDR plate format
+  (rgba16float on the XDR) is not yet asked of the helper.
+
+- **13-native-6b-10** (S, open): an IOSurface imported by the helper has no COPY_SRC, so the
+  engine's `grabFrame` (the record button, the snapshot) cannot read it; read through a copy.
+
+- **13-native-6b-11** (S, open): a lost device remounts the engine on a fresh device, but the
+  imported surfaces belong to the old one; the helper must import them again.
+
+- **13-native-6b-12** (S, open): Mesa's llvmpipe once printed a SPIR-V error ("Operand cannot be a type", OpFunction) on
+  standard output from one of the app's pipelines in a full run; it did not repeat. The check
+  now passes such lines to standard error instead of failing to parse them; find which
+  pipeline's SPIR-V it was (Metal and Chrome take it).
+
+- **13-native-6b-13** (S, open, with 13-native-6b): the page plate opens again when it is
+  rebuilt (a reload, a GPU-loss retry that remounts); the helper takes one `open` a run, so
+  the app refuses a second with a `fault` the page logs. Let the helper close its engine and
+  open a new one on the same surfaces.
+
+- **13-native-6b-14** (S, open): in page mode the Dawn window is its own square window beside
+  the page's (blank) canvas; the page's pointer samples are the page canvas's box, not the
+  helper's square. Put the helper's surfaces where the page's canvas is (the IOSurface under
+  the web view, 13-native-6c's wall) so the hands land where they are drawn.
+
+- **13-native-6b-15** (S, open): the ear crosses as `ear` messages at sixty a second, not the
+  worklet's port (a port cannot cross); measure what the hop costs against the worker's port
+  (with 13-native-6b-2's hop timing).
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
 - **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
   Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.
@@ -773,4 +799,29 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   away, none of which has been tried) it holds its newest frame for ever and reports
   nothing wrong. Count a stall in `stateAndReset:` (frames replaced with no refresh
   between them) and decide with 13.8d what the app does about one.
+
+- **13-train-2** *(S)* A script for the smoke run on a held release: download the drafts, run the
+  packed Electron app (`npm run soak -- --packaged`), and an update round trip from the draft's
+  `latest-mac.yml` through `CHROMAGLASS_UPDATE_FEED` on a local server, printing ok/FAIL per line.
+
+- **13-train-3** *(S)* The native app's half of that round trip waits on 13-native-4e (an update
+  round trip proven on a real Mac): there is no tested way yet to point an installed native app at a
+  draft appcast (`SUFeedURL` is read from Info.plist; a `defaults` override is untried).
+
+- **13-train-4** *(S)* Releases from before this change carry no `appcast.xml`, so `promote` cannot
+  roll the native feed back to one of them; the first held release is the earliest native rollback
+  point.
+
+- **13-train-6** (M) A Latest channel for the Mac apps too: the Electron updater's feed and the
+  native app's Sparkle appcast each offer only one build today. A setting that opts a Mac into the
+  newest build would mirror the web, once the native update round trip (13-train-3) is proven.
+
+- **13-train-7** (S) Both channels share one origin's storage (saved looks, settings, sign-in).
+  Good for trying Latest with your own looks, but a setting Latest writes in a newer shape reaches
+  Stable too. Settings already load through defaults for unknown keys; a check that Stable loads
+  what Latest saved would make that a rule.
+
+- **13-train-8** (S) Each release uploads the public media twice (/ and /latest/, about 80 MB of
+  music, press and landing). Hosting stores files by hash, so the second copy should cost no
+  upload time; if deploys slow, serve /latest/'s copies of those folders from the root instead.
 

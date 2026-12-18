@@ -123,6 +123,41 @@ export function ownDye(sim: FluidSimulation, x: number, y: number, r: number, g:
   return apart.oils[Math.abs(Math.round(x) * 7 + Math.round(y) * 13) % apart.oils.length];
 }
 
+/*
+  How strongly a water drop of the feeds is inked, as a share of the dye it
+  was asked to carry (owner, 12-18: Clock Glass's violet, once it stopped
+  browning, read flat beside the brown frames). On a look that records
+  `inks` (seeds.dyedApart, Clock Glass's CLOCK_GLASS_INKS) the water drops
+  take them in turn, strong, house, clear, as an artist's dropper is loaded
+  full, half or not at all; the same purple at another strength is another
+  shade of it by Beer-Lambert, and the clear drop dilutes where it lands. A
+  liquid that will not mix with water (polarity -1) and every other look keep
+  1. Called once per drop that lands, so a trickle held at the tip takes one
+  strength when it falls, not one per call.
+*/
+/*
+  Only the feeds' drops take a turn: Keep Full, the resting feed and Evolve
+  mark theirs with feedDrops(true) ... feedDrops(false) round the one call
+  that lays them. A performer's own dropper, a phone's or a remote's drop and
+  the music's drops are the performer's colour at full strength: a clear
+  drop every third press of the dropper would read as the dropper failing.
+  A flag and not an argument, so layDrop's callers and autoInject keep their
+  shape; set and cleared within one call, it never leaks to the next drop.
+*/
+let feeding = false;
+/** Marks the drops laid until `feedDrops(false)` as a feed's, which take Clock Glass's strengths in turn. */
+export function feedDrops(on: boolean): void { feeding = on; }
+
+/** The share of its dye a drop of `what` (water when left out) carries on this dish. */
+export function waterInk(sim: FluidSimulation, what?: LiquidDeposit): number {
+  const apart = sim.seeds.dyedApart;
+  const inks = apart?.inks;
+  if (!feeding || !apart || !inks || inks.length === 0 || (what?.polarity ?? 0) <= -0.5) return 1;
+  const t = apart.turn ?? 0;
+  apart.turn = t + 1;
+  return inks[t % inks.length];
+}
+
 /**
  * A drop of `amount` at the cell (x, y), of colour (r, g, b), `dye` the share
  * of it that is colour. `volume` false for a drop that brings none (a fresh
@@ -155,7 +190,7 @@ export function layDrop(sim: FluidSimulation, x: number, y: number, amount: numb
     const fall = dropTrickle(sim.drops, amount, tateDropAmount(what), stepMass, r, g, b);
     if (!(fall > 0)) return false;
     const td = consumeTrickleDye(sim.drops);
-    const queued = queueDrop(sim.drops, sim.size, x, y, fall, td.dye, td.r, td.g, td.b, sim.dtSeconds, null, null);
+    const queued = queueDrop(sim.drops, sim.size, x, y, fall, td.dye * waterInk(sim), td.r, td.g, td.b, sim.dtSeconds, null, null);
     const crater = craterProfile(fall, h, gap, null);
     if (crater.depth > 0) sim.applySquish(x, y, crater.radius, crater.depth, sim.dropFingering, !sim.thinGap, sim.thinGap ? 'press' : 'splash');
     return queued;
@@ -171,6 +206,8 @@ export function layDrop(sim: FluidSimulation, x: number, y: number, amount: numb
     drop's five steps is not a show running.
   */
   if (pours && !dropSlotFree(sim.drops)) return false;
+  // The drop lands: its strength of ink, here so a let-go drop takes no turn.
+  if (volume && dye > 0) dye *= waterInk(sim, what);
 
   const S = sim.size;
   const inside = (px: number, py: number) => px >= 2 && px < S - 2 && py >= 2 && py < S - 2;

@@ -6,6 +6,7 @@ import { forgetTvKey, keepTvKey, keptTvKey } from '../lib/tvKey';
 import type { TvLook } from '../lib/tvLooks';
 import { TV_FILMS, tvFilmUrl } from '../lib/tvFilms';
 import TvRemote from './TvRemote';
+import { at } from '../lib/basePath';
 
 /**
  * A TV at home (PLAN 12-tv, route 2): the laptop's plate, played as video.
@@ -50,7 +51,7 @@ import TvRemote from './TvRemote';
  */
 
 /** The brand's mark, as the TV app's loading screen shows it. */
-export const TV_LOGO = '/brand/chromaglass-logo-512.png';
+export const TV_LOGO = at('/brand/chromaglass-logo-512.png');
 /**
  * How long the TV waits for a connection once the show says it is here, before
  * it starts over: an offer lost, or ICE that found no road. Ten seconds is

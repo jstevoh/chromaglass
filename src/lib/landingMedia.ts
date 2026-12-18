@@ -21,6 +21,7 @@
  */
 
 import type { VisualizerSettings } from '../types';
+import { at } from './basePath';
 
 export interface LandingLook {
   /** The card's id, its still's file name, and the look it photographs unless `look` says another. */
@@ -80,8 +81,8 @@ export const LANDING_LOOKS: readonly LandingLook[] = [
  * frame, so the change from still to moving is not seen.
  */
 export const LANDING_HERO = {
-  wide: { webm: '/landing/hero/wide.webm', mp4: '/landing/hero/wide.mp4', poster: '/landing/hero/wide.webp', size: [1280, 720] as const },
-  tall: { webm: '/landing/hero/tall.webm', mp4: '/landing/hero/tall.mp4', poster: '/landing/hero/tall.webp', size: [720, 1280] as const },
+  wide: { webm: at('/landing/hero/wide.webm'), mp4: at('/landing/hero/wide.mp4'), poster: at('/landing/hero/wide.webp'), size: [1280, 720] as const },
+  tall: { webm: at('/landing/hero/tall.webm'), mp4: at('/landing/hero/tall.mp4'), poster: at('/landing/hero/tall.webp'), size: [720, 1280] as const },
   /** A screen narrower than this aspect (width over height) gets the tall loop. */
   tallBelow: 0.8,
   /** Each file's ceiling in bytes: a visitor on a phone's data plan pays for this before the first scroll. */
@@ -112,9 +113,9 @@ export const LANDING_HERO = {
  * licence asks for, in the form the channel's films carry it.
  */
 export const LANDING_MUSIC = {
-  webm: '/landing/music/clip.webm',
-  mp4: '/landing/music/clip.mp4',
-  poster: '/landing/music/clip.webp',
+  webm: at('/landing/music/clip.webm'),
+  mp4: at('/landing/music/clip.mp4'),
+  poster: at('/landing/music/clip.webp'),
   maxBytes: 3_000_000,
   look: 'Splodascope',
   title: 'Werq',

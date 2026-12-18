@@ -296,8 +296,8 @@ try {
       out[`lamp${m}`] = await R({ lightModel: m });
       out[`side${m}`] = await R({ sideLight: 1, lightModel: m });
       out[`chain${m}`] = await R({ sideLight: 1, lightModel: m }, { chain: true });
-      out[`cam${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false, falloff: false } });
-      out[`bloom${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 1 }, { chain: { sensor: false, falloff: false } });
+      out[`cam${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false, falloff: false, grain: false } });
+      out[`bloom${m}`] = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 1 }, { chain: { sensor: false, falloff: false, grain: false } });
       // With the lens's fall-off in, as the app draws it: line 10's highlights past the lamp are read here.
       if (m === 1) out.lit1 = await R({ sideLight: 1, lightModel: m, ...lens, bloom: 0 }, { chain: { sensor: false } });
       out[`film${m}`] = await R({ thinFilm: 1, sideLight: LENS_ON, lightModel: m });
@@ -370,7 +370,13 @@ try {
       (main had 0.41, one curve on both) though the bloom had not moved.
       The fall-off multiplies the light after the bloom is added, so taking
       it out of both leaves each bloom whole, where with it in, Physical's
-      darker corners shrank its own sum. Whether a highlight is still past
+      darker corners shrank its own sum. The camera's grain is out of both too
+      (\`grain: false\`): since PLAN 52-10 Physical's is a sensor's shot and
+      read noise in light and Classic's a hash on the display value, two
+      draws that no longer agree pixel for pixel, which put the pictures
+      under the bloom 4.15 levels apart where they were within one (the
+      #1578 review: both cameras without grain here). The bloom adds light,
+      not noise, so it is read the same without either. Whether a highlight is still past
       the lamp is read with the fall-off in (`lit1`), the picture the app
       draws, so that half asks what it asked before.
     */
@@ -460,7 +466,22 @@ try {
     const ends = (src.match(/return pictureOut\(shown, U\.lensFinish,/g) ?? []).length;
     if (ends !== (name === 'focus' ? 2 : 1)) miss.push(`${name}'s end${name === 'focus' ? 's' : ''} (${ends})`);
   }
-  if (!/if \(physicalOn\(\)\) \{\s*var shown = physDisplay\(col \* pow\(vig, 2\.2\)\);/.test(camera)) miss.push("the camera's sensor");
+  /*
+    The camera on Physical takes the light under the lens's fall-off and
+    hands its sensor's reading on in light, uncut (PLAN 52-10: the reading is
+    a photon count and read noise in light, \`sensed\`), with no hash laid
+    on a display value anywhere in that branch: the old grain, \`hash(\` on
+    \`physDisplay\`'s value, was what 52-10 took out.
+  */
+  const physCam = camera.match(/if \(physicalOn\(\)\) \{\s*let lin = max\(col \* pow\(max\(vig, 0\.0\), 2\.2\), vec3f\(0\.0\)\);[\s\S]*?return vec4f\(mix\(max\(tex2\(scene, uv\)\.rgb, vec3f\(0\.0\)\), sensed, U\.amount\), 1\.0\);\s*\}/);
+  // The frame alone would pass a branch cut to \`var sensed = lin;\`, or a display
+  // hash moved into the sensor's own function: so the three channels must be
+  // read through \`sensorChannel\`, and its body must count photons (Poisson)
+  // and carry no display hash either.
+  const sensorFn = camera.match(/fn sensorChannel\([^)]*\) -> f32 \{[\s\S]*?\n\}/);
+  if (!physCam || /hash\(|physDisplay\(/.test(physCam[0])
+    || !/sensed = vec3f\(\s*sensorChannel\(lin\.r,[^)]*\),\s*sensorChannel\(lin\.g,[^)]*\),\s*sensorChannel\(lin\.b,/.test(physCam[0])
+    || !sensorFn || /hash\(|physDisplay\(/.test(sensorFn[0]) || !/sensorPoisson\(mu,/.test(sensorFn[0])) miss.push("the camera's sensor");
   if (!/if \(physicalOn\(\)\) \{ c = physDisplay\(c \* /.test(post) || !/if \(physicalOn\(\)\) \{ return vec4f\(mix\(tonedOf\(plain\), physLight\(c\), amt\), 1\.0\); \}/.test(post)) miss.push('the film stock');
   if (!/return pictureOut\(tex2\(picture, in\.uv\)\.rgb, 1,/.test(post)) miss.push('the finish');
   /*

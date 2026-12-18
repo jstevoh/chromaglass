@@ -33,6 +33,7 @@ import { Bottle, LiveBottle } from '../ui/Playful';
 import { LookChip } from '../ui/LookChip';
 import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
+import { at } from '../../lib/basePath';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
 import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
 
@@ -1168,7 +1169,7 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
   const localUrl = info ? `http://localhost:${info.port}/` : '';
   const url = hasRelay && info
     ? `http://${info.hosts[0]}:${info.port}/?remote=1${info.key ? `&key=${info.key}` : ''}`
-    : `${window.location.origin}${SHOW_PATH}`;
+    : `${window.location.origin}${at(SHOW_PATH)}`;
 
   const showCode = p.status.phone === 0 || moreOpen;
 
