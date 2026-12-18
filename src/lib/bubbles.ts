@@ -23,6 +23,7 @@
 import { stream, type Rng } from './rng';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
 import { plateSin } from './plateRock';
+import { hypot } from './hypot';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 
 export { DISH_METRES, DISH_REST_GAP };
@@ -173,6 +174,9 @@ const CONTACT = 0.05;
 /** Eight directions round a pocket, for the ring its drift reads the liquid on (step). */
 const RING_COS = Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4));
 const RING_SIN = Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
+/** The strain's four taps about a pocket, in units of its reach h: right, left, down, up. */
+const STRAIN_DX = [1, -1, 0, 0];
+const STRAIN_DY = [0, 0, 1, -1];
 
 /** Solver velocity units → cells per second: one step moves v·dt·(N−2) cells at 60 steps/s. */
 const CELLS_PER_UNIT = 0.05 * 190 * 60;
@@ -249,6 +253,8 @@ export class BubbleField {
   private readonly hereC: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   /** Reused (vx, vy) pair handed to the velocity sampler so each tap allocates no tuple. */
   private readonly velScratch: [number, number] = [0, 0];
+  /** The strain's four taps, (ux, uy) each, in `step`: (+h, 0), (−h, 0), (0, +h), (0, −h). */
+  private readonly strainScratch = new Float64Array(8);
 
   /**
    * Hand the field a downsampled species snapshot and the last-poured
@@ -521,7 +527,7 @@ export class BubbleField {
     this.syncGap();
     const gap = this.areaGap;
     let b = this.strawBubble;
-    if (b && (!this.bubbles.includes(b) || Math.hypot(b.x - x, b.y - y) > b.r + 3)) {
+    if (b && (!this.bubbles.includes(b) || hypot(b.x - x, b.y - y) > b.r + 3)) {
       // Gone, or the straw has moved off it: the next breath is a new bubble.
       b = this.strawBubble = null;
     }
@@ -574,7 +580,7 @@ export class BubbleField {
     const bs = this.bubbles;
     for (let i = bs.length - 1; i >= 0; i--) {
       const b = bs[i];
-      if (b.age <= 0.3 || Math.hypot(b.x - x, b.y - y) >= r + b.r * 0.6) continue;
+      if (b.age <= 0.3 || hypot(b.x - x, b.y - y) >= r + b.r * 0.6) continue;
       // No spray of daughters: that was a free soap film's rim retracting
       // (Culick), and a pocket between glasses has no film to retract.
       this.events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
@@ -684,18 +690,18 @@ export class BubbleField {
           vx += (res ? res[0] : v[0]) * 0.125;
           vy += (res ? res[1] : v[1]) * 0.125;
         }
-        const vMag = Math.hypot(vx, vy) * CELLS_PER_UNIT;
+        const vMag = hypot(vx, vy) * CELLS_PER_UNIT;
         const Ca = (mu * vMag * m) / sigma;
         const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
         dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
         dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
-        const fast = Math.hypot(dx, dy);
+        const fast = hypot(dx, dy);
         const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
         b.x += dx * h;
         b.y += dy * h;
         left -= h;
       }
-      const speed = Math.hypot(dx, dy);
+      const speed = hypot(dx, dy);
       const R = b.r * m;
 
       /*
@@ -730,18 +736,29 @@ export class BubbleField {
         // Twice the radius out, where the pocket's own disturbance of a
         // strain (R⁴/r³) is an eighth of what it is at the rim (PLAN 15g-8d).
         const h = Math.max(1, 2 * b.r);
-        let res = velocity(b.x + h, b.y, v);
-        const ux1 = res ? res[0] : v[0], uy1 = res ? res[1] : v[1];
-        res = velocity(b.x - h, b.y, v);
-        const ux0 = res ? res[0] : v[0], uy0 = res ? res[1] : v[1];
-        res = velocity(b.x, b.y + h, v);
-        const ux3 = res ? res[0] : v[0], uy3 = res ? res[1] : v[1];
-        res = velocity(b.x, b.y - h, v);
-        const ux2 = res ? res[0] : v[0], uy2 = res ? res[1] : v[1];
+        /*
+          One call site for the four taps, in a loop, not four calls (PLAN
+          46j). The step is long enough that V8 spends its inlining budget
+          before the fourth or fifth site of the same callback: measured
+          2026-12-17 with --trace-turbo-inlining, the sampler was inlined at
+          the ring's site and not at these four, and a call that is not
+          inlined boxes each double it is handed: 183 B a bubble a step once
+          Math.hypot was gone, 145 with the taps at one site (a field of twelve
+          on a swirl, warm, least of three windows). The taps land in a scratch
+          and the strain below reads them in the same order as before, so the
+          numbers are the same bit for bit.
+        */
+        const u = this.strainScratch;
+        for (let k = 0; k < 4; k++) {
+          const res = velocity(b.x + h * STRAIN_DX[k], b.y + h * STRAIN_DY[k], v);
+          u[2 * k] = res ? res[0] : v[0];
+          u[2 * k + 1] = res ? res[1] : v[1];
+        }
+        const ux1 = u[0], uy1 = u[1], ux0 = u[2], uy0 = u[3], ux3 = u[4], uy3 = u[5], ux2 = u[6], uy2 = u[7];
         const k2h = CELLS_PER_UNIT / (2 * h);
         half = 0.5 * ((ux1 - ux0) - (uy3 - uy2)) * k2h;
         exy = 0.5 * ((ux3 - ux2) + (uy1 - uy0)) * k2h;
-        eps = Math.hypot(half, exy);                         // principal strain rate, 1/s
+        eps = hypot(half, exy);                         // principal strain rate, 1/s
       }
       const D0 = 2 * eps * tau2;
       let tx = 0, ty = 0;
@@ -782,7 +799,7 @@ export class BubbleField {
         fifth at 2 mm. It used to pop where its disc
         touched the square around the dish.
       */
-      if (!b.venting && Math.hypot(b.x - cx0, b.y - cy0) + b.r >= rimR) {
+      if (!b.venting && hypot(b.x - cx0, b.y - cy0) + b.r >= rimR) {
         b.venting = true;
         this.events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
       }
@@ -795,7 +812,7 @@ export class BubbleField {
         side along the axis. It was a 0.3-a-second dice roll on any bubble
         over five cells stretched past 0.36, the halves flung apart.
       */
-      const sMag = Math.hypot(b.sx, b.sy);
+      const sMag = hypot(b.sx, b.sy);
       if (D0 >= SPLIT_D && sMag >= 0.9 * stretchOf(SPLIT_D) && bs.length < MAX_BUBBLES) {
         const ux = b.sx / sMag, uy = b.sy / sMag;
         const r2 = b.r / Math.SQRT2;
@@ -819,7 +836,7 @@ export class BubbleField {
       for (let j = bs.length - 1; j > i; j--) {
         const a = bs[i], c = bs[j];
         const ddx = a.x - c.x, ddy = a.y - c.y;
-        const dist = Math.hypot(ddx, ddy);
+        const dist = hypot(ddx, ddy);
         if (dist >= a.r + c.r + CONTACT || a.inject > 0 || c.inject > 0) continue;
         const key = Math.min(a.id, c.id) * (2 ** 26) + Math.max(a.id, c.id);
         this.touchingNow.add(key);
@@ -875,7 +892,7 @@ export class BubbleField {
       for (let j = i + 1; j < bs.length; j++) {
         const a = bs[i], c = bs[j];
         const ddx = c.x - a.x, ddy = c.y - a.y;
-        const dist = Math.hypot(ddx, ddy) || 1e-3;
+        const dist = hypot(ddx, ddy) || 1e-3;
         const over = a.r + c.r - dist;
         if (over <= 0) continue;
         const Ra = Math.max(a.r, 0.3) * m, Rc = Math.max(c.r, 0.3) * m;
