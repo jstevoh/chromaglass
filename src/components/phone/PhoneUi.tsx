@@ -1,10 +1,12 @@
-import { memo, type ComponentType, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { useEscape } from '../../hooks/useEscape';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import type { VisualizerSettings } from '../../types';
 import { LIT, LIVE } from '../ui';
+
+export type PhoneSheetStop = 'half' | 'tall';
 
 const rangeOf = (k: keyof VisualizerSettings) => {
   const r = PIN_RANGE.get(k);
@@ -16,26 +18,64 @@ export function pinSlider(k: keyof VisualizerSettings, val: number) {
   return { min, max, display: readSetting(k, val, min, max), midiKey: `setting:${k}` };
 }
 
-/** A sheet from the bottom: over the lower part of the plate, gone with a tap above it. */
-export function PhoneSheet({ title, onClose, onBack, children, testId }: {
+/**
+ * A sheet from the bottom: stops at half height (~50dvh) or tall (72dvh,
+ * 88dvh landscape) so sheets with sliders can open at half height and leave
+ * the plate in view while tuning (PLAN 55-12). Tapping the handle toggles
+ * between stops; dragging up expands, dragging down collapses or closes.
+ */
+export function PhoneSheet({ title, onClose, onBack, children, testId, initialStop = 'tall' }: {
   title: string;
   onClose: () => void;
   onBack?: () => void;
   children: ReactNode;
   testId: string;
+  initialStop?: PhoneSheetStop;
 }) {
   // As the desk's Sheet: listened for once, or the key can be dropped (useEscape).
   useEscape(onClose);
+  const [stop, setStop] = useState<PhoneSheetStop>(initialStop);
+  useEffect(() => { setStop(initialStop); }, [testId, initialStop]);
+  const swipeY = useRef<number | null>(null);
+  const swiped = useRef(false);
   return (
     // pointer-events-auto: the stage around it is click-through so the plate
     // under it takes fingers, and a sheet inherited that and took none.
     <div className="pointer-events-auto fixed inset-0 z-[55] flex flex-col justify-end" data-testid={testId}>
       <button className="min-h-0 flex-1 bg-black/30" aria-label="Close" onClick={onClose} data-testid="phone-sheet-scrim" />
       <div
-        className="mx-auto flex max-h-[72dvh] w-full max-w-[560px] flex-col rounded-t-xl border border-b-0 border-border-strong bg-surface/95 backdrop-blur-xl landscape:max-h-[88dvh]"
+        data-stop={stop}
+        className={`mx-auto flex w-full max-w-[560px] flex-col rounded-t-xl border border-b-0 border-border-strong bg-surface/95 backdrop-blur-xl ${
+          stop === 'half' ? 'max-h-[50dvh]' : 'max-h-[72dvh] landscape:max-h-[88dvh]'
+        }`}
         style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
-        <div className="flex items-center justify-between px-4 pt-2">
+        <button
+          type="button"
+          aria-label={stop === 'tall' ? `Half height for ${title}` : `Full height for ${title}`}
+          data-testid="phone-sheet-handle"
+          onPointerDown={(e) => { swipeY.current = e.clientY; swiped.current = false; }}
+          onPointerUp={(e) => {
+            const from = swipeY.current;
+            swipeY.current = null;
+            if (from == null) return;
+            const dy = e.clientY - from;
+            if (Math.abs(dy) < 24) return;
+            // The click that follows the lift is the same thumb: not a second toggle.
+            swiped.current = true;
+            if (dy < 0) setStop('tall');
+            else if (stop === 'tall') setStop('half');
+            else onClose();
+          }}
+          onClick={() => {
+            if (swiped.current) { swiped.current = false; return; }
+            setStop(s => (s === 'half' ? 'tall' : 'half'));
+          }}
+          className="mx-auto flex h-11 w-28 shrink-0 touch-none items-center justify-center"
+        >
+          <span className="h-1 w-9 rounded-full bg-white/30" />
+        </button>
+        <div className="flex items-center justify-between px-4">
           <div className="flex min-w-0 items-center gap-1">
             {onBack && (
               <button onClick={onBack} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-active" aria-label="Back to More" data-testid="phone-sheet-back">
