@@ -647,9 +647,8 @@ export default function App() {
   // so preset detection and the Dimmer ride's own level stay intact).
   const effectiveSettings = useMemo(() => {
     let s = musicIntel.overrides ? { ...settings, ...musicIntel.overrides } : settings;
-    if ((s.layerCount ?? 1) < stageLayers) s = { ...s, layerCount: stageLayers };
     if (blackoutGain < 1) s = { ...s, dimmer: (s.dimmer ?? 1) * blackoutGain };
-    return s;
+    return (s.layerCount ?? 1) < stageLayers ? { ...s, layerCount: stageLayers } : s;
   }, [settings, musicIntel.overrides, stageLayers, blackoutGain]);
 
   // Pin the visualizer's palette to the track's harmony (with evolution drift)
