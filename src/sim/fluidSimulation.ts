@@ -2615,11 +2615,8 @@ export class FluidSimulation {
 
   /** The slosh dish: what drives it (lib/slosh.ts SloshDrive says why). */
   private stepSlosh(settings: VisualizerSettings, p: GpuStepParams) {
-    stepPlateSlosh(
-      this.gpu, this.thinGap, settings.slosh ?? 0, frameSway(settings.frameSway),
-      this.extTiltX, this.extTiltY, this.swingX, this.swingY, this.dishSpin, p,
-      this.sloshClock, this.sloshSpin, this.dishKicks, this.sloshPresses, this.sloshDrive,
-    );
+    stepPlateSlosh(this.gpu, this.thinGap, settings.slosh ?? 0, frameSway(settings.frameSway), this.extTiltX, this.extTiltY,
+      this.swingX, this.swingY, this.dishSpin, p, this.sloshClock, this.sloshSpin, this.dishKicks, this.sloshPresses, this.sloshDrive, this.plateAngle);
   }
 
   /** This layer's spin drag (38v-4): ν, gap (m), τ = h²/12ν. */
