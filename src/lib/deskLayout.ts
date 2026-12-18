@@ -94,9 +94,10 @@ export interface PanelSpec {
   /** Its width in the deck. Four knobs fit 266. */
   deckWidth: number;
   /**
-   * The width it wants in a side column, for the panels that were whole
-   * screens (the song shows, the sequences, the music player). A column is
-   * as wide as its widest panel asks; the rest take the column as it is.
+   * The width it asks for in a side column, for the panels that were whole
+   * screens (the song shows, the sequences, the music player). `Desk` sizes
+   * each column once for a window width from the widest ask on a default tab
+   * (PLAN 55-36), so every tab shares one column width and panels fit it.
    */
   columnWidth?: number;
   /** Aliases and search terms for panels not backed by a Settings section (`⌘K` and `⌘P`). */
