@@ -52,7 +52,9 @@ on:
 # expensive: three runners, one of them for most of an hour. Superseded pull
 # request runs are cancelled. Deploys are not — `deploy.yml` has its own
 # `cancel-in-progress: false` on the live channel, and a `workflow_call` run
-# inherits the caller's group rather than this one.
+# inherits the caller's group rather than this one: main's checks job sits in
+# `main-checks-<ref>`, which since PLAN.md 50h-9d (2026-12-17) also lets a
+# running suite finish, GitHub keeping only the newest run waiting behind it.
 #
 # Except a re-run. A re-run joins the group again, and with cancel-in-progress
 # it cancelled whatever was running there, which is the PR's newest push: on
@@ -505,7 +507,10 @@ jobs:
     # whose checks pass 18 minutes, where 20 would have cancelled it, is a
     # warning on the run's page from scripts/checks.mjs (ROOM there), and a
     # check that hangs is stopped by its own timeout in scripts/checks.json.
-    timeout-minutes: 25
+    # On the owner's Mac it is 42: the first step below may wait up to fifteen
+    # minutes for a film under maclock to end (PLAN.md 50h-9e), and those
+    # minutes are not the checks' (25 + 15 + two for the step's own look).
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 42 || 25 }}
     strategy:
       fail-fast: false
       # The shards `reach` selected: every one, but for a PR whose change that
@@ -522,14 +527,19 @@ jobs:
       # times slower than the same Mac alone and went red on timing lines and
       # timeouts. It waits up to two minutes, then fails, and deploy.yml's
       # watchdog moves the deploy to GitHub's Macs (scripts/macbusy.sh,
-      # PLAN.md 19ah-9). Its name is what the watchdog reads: keep the two
+      # PLAN.md 19ah-9). A film under maclock is the exception: it ends on its
+      # own and no new one starts while this shard's mark is up, so the step
+      # waits up to fifteen minutes for it rather than failing the shard and
+      # sending the run to GitHub's Macs (PLAN.md 50h-9e; on 2026-12-17 the
+      # films failed shards on most of the day's deploys). The step's bound
+      # is 19 for that. Its name is what the watchdog reads: keep the two
       # the same (FREE_STEP in scripts/macwatch.mjs).
       # From its first line it also marks the Mac held for this shard
       # (~/.chromaglass-runner/deploy-<runner>.json), and harnesses a session
       # or a build queue starts meanwhile wait for it (PLAN.md 19ah-9a).
       - name: The owner's Mac is free of other work
         if: ${{ runner.environment == 'self-hosted' }}
-        timeout-minutes: 4
+        timeout-minutes: 19
         env:
           SHARD: ${{ matrix.shard }}
         run: bash scripts/macbusy.sh 120

@@ -1,16 +1,16 @@
 import { PhonePads } from './PhonePads';
 import { PhoneDawBridge } from './PhoneDawBridge';
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
 import { phoneStageEqual } from '../desk/deskEqual';
 import { linkLine, tempoSourceName, type TempoLabel, type TempoReading } from '../../lib/tempo';
 import type { MixTakes } from '../../lib/mixFade';
 import {
   Magnet,
-  Play, Pause, Microscope, EyeOff, X, Music, Palette, Hourglass, MoreHorizontal, ChevronDown,
+  Play, Pause, Microscope, EyeOff, Music, Palette, Hourglass, MoreHorizontal, ChevronDown,
   Mic, FileAudio, Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
-  Laptop, Save, Video, User, LogIn, Slash, Cable, FlaskConical, Sliders, Camera, Download, ArrowLeft,
+  Laptop, Save, Video, User, LogIn, Slash, Cable, FlaskConical, Sliders, Camera, Download,
   Crosshair, LayoutGrid, Share2,
 } from 'lucide-react';
 import { Slider, Segmented, LIT, LIVE } from '../ui';
@@ -18,7 +18,6 @@ import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
-import { useEscape } from '../../hooks/useEscape';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
 import { musicHandOf, withMusicHand } from '../../lib/musicCords';
@@ -29,24 +28,16 @@ const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
-import { PIN_RANGE } from '../../lib/deskPins';
-import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
-
-const rangeOf = (k: keyof VisualizerSettings) => { const r = PIN_RANGE.get(k); return { min: r?.min ?? 0, max: r?.max ?? 1 }; };
-function pinSlider(k: keyof VisualizerSettings, val: number) {
-  const { min, max } = rangeOf(k);
-  return { min, max, display: readSetting(k, val, min, max), midiKey: `setting:${k}` };
-}
 import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
-import { PhoneMoire } from './PhoneMoire';
-import { PhoneLens } from './PhoneLens';
 import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
+import { PhoneLookControls } from './PhoneLookControls';
+import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { isPackLocked } from '../../lib/tierGates';
@@ -395,65 +386,6 @@ export interface PhoneStageProps {
   flashRule?: 'flash' | 'red' | null;
 }
 
-/** A sheet from the bottom: over the lower part of the plate, gone with a tap above it. */
-function PhoneSheet({ title, onClose, onBack, children, testId }: { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; testId: string }) {
-  // As the desk's Sheet: listened for once, or the key can be dropped (useEscape).
-  useEscape(onClose);
-  return (
-    // pointer-events-auto: the stage around it is click-through so the plate
-    // under it takes fingers, and a sheet inherited that and took none.
-    <div className="pointer-events-auto fixed inset-0 z-[55] flex flex-col justify-end" data-testid={testId}>
-      <button className="min-h-0 flex-1 bg-black/30" aria-label="Close" onClick={onClose} data-testid="phone-sheet-scrim" />
-      <div
-        className="mx-auto flex max-h-[72dvh] w-full max-w-[560px] flex-col rounded-t-xl border border-b-0 border-border-strong bg-surface/95 backdrop-blur-xl landscape:max-h-[88dvh]"
-        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center justify-between px-4 pt-2">
-          <div className="flex min-w-0 items-center gap-1">
-            {onBack && (
-              <button onClick={onBack} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-active" aria-label="Back to More" data-testid="phone-sheet-back">
-                <ArrowLeft size={18} />
-              </button>
-            )}
-            <span className="truncate text-[15px] font-medium text-text">{title}</span>
-          </div>
-          <button onClick={onClose} className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted active:bg-active" aria-label={`Close ${title}`}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.12em] text-dim first:mt-1">{children}</div>;
-}
-
-/** A square button for a sheet's grid: icon over a word, 64 tall. */
-const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
-  icon: ComponentType<{ size?: number }>; label: string; on?: boolean; onPress: () => void; testId?: string; tone?: 'live';
-  /** A picture in place of the icon (Record's tape reels). */
-  glyph?: ReactNode;
-}) {
-  return (
-    <button
-      onClick={onPress}
-      aria-pressed={on}
-      data-testid={testId}
-      className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border text-[13px] transition-colors active:scale-[0.97] ${
-        tone === 'live' && on ? LIVE
-          : on ? LIT
-          : 'border-border bg-elevated text-text-2 active:bg-active'
-      }`}
-    >
-      {glyph ?? <Icon size={20} />}
-      <span className="tabular-nums">{label}</span>
-    </button>
-  );
-});
-
 export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const onMoreOpenRef = useRef(p.onMoreOpen);
@@ -468,19 +400,13 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.flashRule !== undefined ? p.flashRule : liveRule;
   const [amountOpen, setAmountOpen] = useState(false);
-  // Whether the Looks sheet opened on a printed plate: its Ben-Day slider
-  // stays for as long as the sheet is up, so taking it to 0 does not take
-  // the slider away from under the thumb.
-  const [printing, setPrinting] = useState(false);
-  /** As `printing`, for the reaction's three: read when the sheet opens, so a slider taken to 0 stays to be turned back. */
-  const [reacting, setReacting] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
   const close = () => setSheet(null);
   /** Where a look picked in the looks sheet goes: the whole plate, or the back plate alone. */
   const [lookTo, setLookTo] = useState<'all' | 'back'>('all');
   /** The Looks sheet's name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
-  const open = (s: SheetName) => { setAmountOpen(false); setSaveName(null); if (s === 'looks') { setPrinting(p.benDay > 0.001); setReacting(p.reaction.on); } setSheet(cur => (cur === s ? null : s)); };
+  const open = (s: SheetName) => { setAmountOpen(false); setSaveName(null); setSheet(cur => (cur === s ? null : s)); };
   const livePhoneRef = useRef({ open, onTool: p.onTool });
   livePhoneRef.current = { open, onTool: p.onTool };
   const openSheet = useCallback((s: SheetName) => livePhoneRef.current.open(s), []);
@@ -938,55 +864,19 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               />
             </div>
           )}
-          <div className="mt-3">
-            <Slider label="Lamp Ground" value={p.lampGround} {...pinSlider('lampGround', p.lampGround)} step={0.05} onChange={p.onLampGround}
-              touch testId="phone-lamp-ground" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">Black, or the lamp shining up through the dye: clear liquid white, deep dye dark.</p>
-          </div>
-          <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
-          <div className="mt-3">
-            <Slider label="Two Projectors" value={p.twoProjectors} {...pinSlider('twoProjectors', p.twoProjectors)} step={1} onChange={p.onTwoProjectors}
-              touch testId="phone-two-projectors" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">Each plate has its own lamp on the screen, so its clear parts wash the other's colour.</p>
-          </div>
-          <div className="mt-3">
-            <Slider label="Projector Focus" value={p.projectorFocus} {...pinSlider('projectorFocus', p.projectorFocus)} step={0.05} onChange={p.onProjectorFocus}
-              touch testId="phone-projector-focus" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
-          </div>
-          <PhoneLens settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
-          <div className="mt-3">
-            <Slider label="Dye Index Boost" value={p.mixer.settings.dyeIndexBoost ?? 1} {...pinSlider('dyeIndexBoost', p.mixer.settings.dyeIndexBoost ?? 1)} step={1} onChange={(v) => p.mixer.onSetting({ dyeIndexBoost: v })}
-              touch testId="phone-dye-index-boost" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">How much the dye bends light: ×1 is real dye, too faint to see. Turn it up for the bright and dark lines at a dye&apos;s edge.</p>
-          </div>
-          <div className="mt-3">
-            <Slider label="Heat" value={p.mixer.settings.heat ?? 0} {...pinSlider('heat', p.mixer.settings.heat ?? 0)} step={0.05} onChange={(v) => p.mixer.onSetting({ heat: v })}
-              touch testId="phone-heat" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">The projector lamp&apos;s heat in the dish: hold a finger on the glass to block the fan&apos;s air and boil the spot.</p>
-          </div>
-          {(printing || p.benDay > 0.001) && (
-            <div className="mt-3">
-              <Slider label="Ben-Day Dots" value={p.benDay} {...pinSlider('benDay', p.benDay)} step={0.05} onChange={p.onBenDay}
-                touch testId="phone-ben-day" />
-              <p className="-mt-3 text-[12px] leading-snug text-dim">The plate printed as a comic: flat inks, black lines, the pale washes in dots.</p>
-            </div>
-          )}
-          {(reacting || p.reaction.on) && (
-            <div className="mt-3" data-testid="phone-reaction">
-              <Slider label="Pattern" value={p.reaction.pattern} {...pinSlider('chemistryPattern', p.reaction.pattern)} step={0.05} onChange={(v) => p.onReaction({ chemistryPattern: v })}
-                touch testId="phone-reaction-pattern" />
-              <Slider label="Pattern Width" value={p.reaction.width} {...pinSlider('chemistryWidth', p.reaction.width)} step={0.01} onChange={(v) => p.onReaction({ chemistryWidth: v })}
-                touch testId="phone-reaction-width" />
-              <Slider label="Turing Print" value={p.reaction.print} {...pinSlider('turingPrint', p.reaction.print)} step={0.05} onChange={(v) => p.onReaction({ turingPrint: v })}
-                touch testId="phone-turing-print" />
-              <Slider label="Print Ink" value={p.reaction.ink} {...pinSlider('turingInk', p.reaction.ink)} step={0.01} onChange={(v) => p.onReaction({ turingInk: v })}
-                touch testId="phone-turing-ink" />
-              <Slider label="Print Drift" value={p.reaction.drift} {...pinSlider('turingDrift', p.reaction.drift)} step={0.05} onChange={(v) => p.onReaction({ turingDrift: v })}
-                touch testId="phone-turing-drift" />
-              <p className="-mt-3 text-[12px] leading-snug text-dim">The reaction growing on the plate: its pattern, the stripe's width, and starch in the dish, which prints it black on the lamp, or another indicator's colour.</p>
-            </div>
-          )}
+          <PhoneLookControls
+            lampGround={p.lampGround}
+            onLampGround={p.onLampGround}
+            twoProjectors={p.twoProjectors}
+            onTwoProjectors={p.onTwoProjectors}
+            projectorFocus={p.projectorFocus}
+            onProjectorFocus={p.onProjectorFocus}
+            benDay={p.benDay}
+            onBenDay={p.onBenDay}
+            reaction={p.reaction}
+            onReaction={p.onReaction}
+            mixer={p.mixer}
+          />
           {/* The second projector's look routing (§16a) is temporarily hidden per user request */}
           {groups.map(g => (
             <div key={g}>
@@ -1750,7 +1640,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
         </button>
         <button
           onClick={p.onHide}
-          aria-label="Clean screen: hide everything. Hold a finger still on the plate to bring it back."
+          aria-label="Clean screen: hide everything. Two-finger tap to bring it back."
           data-testid="phone-hide"
           className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
         >

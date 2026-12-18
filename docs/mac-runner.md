@@ -62,13 +62,21 @@ Mac is free, and on GitHub's machines as before when it is not.
   reads the run's jobs; when a shard has been queued for the owner's Mac for 15 minutes with
   none running, it starts `deploy.yml` again with `hosted` set (every shard on GitHub's
   Macs) and cancels the stalled run, which the new one replaces in the queue.
-- **Busy with the deploy this one replaces is free** (PLAN.md 50h-9). A deploy's checks
-  cancel the older deploy's, but only once the probe has answered, so on two merges close
-  together the probe used to find both runners busy with shards it was about to end, and
-  sent the newest tree to GitHub's Macs (three times on the evening of 2026-12-07). When
-  every runner is busy, the probe now reads the jobs of older deploys still running on main
-  with the run's own token; a runner busy with one of those counts as free, and the shards
-  queue the minute the cancel takes. `node scripts/macrunner.mjs --selftest`.
+- **Busy with an older deploy is free** (PLAN.md 50h-9, 50h-9d). Until 2026-12-17 a
+  deploy's checks cancelled the older deploy's, but only once the probe had answered, so on
+  two merges close together the probe used to find both runners busy with shards it was
+  about to end, and sent the newest tree to GitHub's Macs (three times on the evening of
+  2026-12-07). When every runner is busy, the probe reads the jobs of older deploys still
+  running on main with the run's own token; a runner busy with one of those counts as free.
+- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d). Merges land every 8 to
+  30 minutes and a suite takes about an hour, so cancelling the older suite meant almost
+  none finished: in the 24 hours to 2026-12-17, 40 deploys, 28 cancelled, none green, about
+  half of the job-minutes spent on jobs later cancelled, and `npm run culprit` had no green
+  run to walk back to. `deploy.yml`'s checks group now lets a running suite finish; GitHub
+  keeps only the newest run waiting behind it, and the deploy itself never waits (its own
+  group, needing only `verified`). So the probe's answer above still holds: this run's
+  shards start once the older suite ends. The watchdog waits up to its four hours behind
+  that suite, and stops when the checks are replaced before any shard of its run exists.
 - **The same move for a Mac busy with other work** (PLAN.md 19ah-9). The probe can only see
   whether the runner is idle, not whether a session, a build queue or the ChromaGlass app
   is drawing with the GPU; two deploys of 2026-11-08 ran beside such work three times
@@ -76,7 +84,9 @@ Mac is free, and on GitHub's machines as before when it is not.
   (`scripts/macbusy.sh`) looks for another test browser or the app at work (5% of a core or
   more) that is not a deploy's own, waits up to two minutes for it to end, and then fails,
   listing it; the
-  watchdog reads that failure and moves the deploy to GitHub's Macs at once. The owner's
+  watchdog reads that failure and moves the deploy to GitHub's Macs at once. A film under
+  `maclock` waits longer, up to fifteen minutes (`CG_MACBUSY_FILM_WAIT`), since it ends by
+  itself and no new film starts while the shard's mark is up (PLAN.md 50h-9e). The owner's
   own Chrome, editors and an idle Antigravity do not count. The ChromaGlass app always
   does while it is open (it never throttles, even hidden): close it, or every deploy moves
   to GitHub's Macs.

@@ -33,10 +33,16 @@ export class WebGPUFrameProbe implements FrameRider {
   private readonly ring: ReadbackRing;
   private lum: number | null = null;
   private hasTiles = false;
-  /** The kernel's arguments, written in place each frame: width, height, groups, gamut, then the top as a float. */
+  /** The kernel's arguments as the buffer last got them: width, height, groups, gamut, then the top as a float. */
   private readonly argsBytes = new ArrayBuffer(ARGS_BYTES);
   private readonly argsU32 = new Uint32Array(this.argsBytes);
   private readonly argsF32 = new Float32Array(this.argsBytes);
+  /** False until the arguments are first written: a fresh buffer is zeros, which no frame's arguments are. */
+  private argsWritten = false;
+  /** The readback's bytes as floats, made once for the ring's one buffer (`submitted`), and the copy last read from it. */
+  private latestBytes: ArrayBuffer | null = null;
+  private latestView: Float32Array | null = null;
+  private unpackedLanded = -1;
   private readonly tileStore: FlashGuardTiles = {
     cols: 8,
     rows: 8,
@@ -73,16 +79,42 @@ export class WebGPUFrameProbe implements FrameRider {
    * light the room gets on an HDR screen and not a copy clipped at SDR white.
    */
   private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number): void {
+    /*
+      Written only when they change (53-13-3). They are the frame's size,
+      the screen's gamut and its top: the same for minutes at a time, and
+      the buffer keeps what it was given, so a `writeBuffer` every frame was
+      a staging copy and a queue command a frame that told the GPU nothing
+      new. `npm run devicecalls` counts the writes: one on the first frame and
+      one on each frame whose size, gamut or top moved, none on the rest.
+      Compared as the buffer holds them (u32s, and the top rounded to f32),
+      so a top that rounds to the same float is no change and a NaN is
+      always one. Set by index rather than from an array literal: no new
+      object in the frame.
+    */
     const { width, height } = frame;
-    this.argsU32.set([width, height, PROBE_GROUPS, gamut ? 1 : 0]);
-    this.argsF32[4] = Math.max(1, top);
-    this.device.queue.writeBuffer(this.args, 0, this.argsBytes);
+    const u = this.argsU32, f = this.argsF32;
+    const g = gamut ? 1 : 0, t = Math.fround(Math.max(1, top));
+    if (!this.argsWritten || u[0] !== width || u[1] !== height || u[2] !== PROBE_GROUPS || u[3] !== g || f[4] !== t) {
+      u[0] = width; u[1] = height; u[2] = PROBE_GROUPS; u[3] = g; f[4] = t;
+      this.device.queue.writeBuffer(this.args, 0, this.argsBytes);
+      this.argsWritten = true;
+    }
 
     const tiles = this.pipelines.computePipeline('probeTiles', PROBE_KERNELS.probeTiles);
     if (!tiles) return;
 
     const pass = encoder.beginComputePass({ label: 'probe' });
     pass.setPipeline(tiles);
+    /*
+      One view and one bind group a frame, and they stay (53-13-3 asked).
+      The frame is the canvas's `getCurrentTexture()`, a new texture every
+      frame, so there is no last frame's view or group to reuse: a cache
+      keyed on the texture (`groupOf` / `viewOf` in `groupCache.ts`) would
+      miss every frame and add a WeakMap entry to the garbage besides. The
+      saving left is the stage's own view of the canvas, which it already
+      makes to paint into; sharing it needs `FrameRider.after` to carry it,
+      which is the stage's export (53-13-3c in the plan).
+    */
     pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, frame.createView(), this.result]));
     pass.dispatchWorkgroups(PROBE_GROUPS);
     pass.end();
@@ -144,10 +176,24 @@ export class WebGPUFrameProbe implements FrameRider {
 
   submitted(): void {
     if (this.slot) { this.ring.collect(this.slot); this.slot = null; }
+    /*
+      Unpacked once per reading that lands, not once per frame. The ring
+      hands back one ArrayBuffer for its life, overwritten in place as each
+      copy lands, and `landed` rises with each; a frame whose copy is still
+      in flight (most of them: a readback is a frame or two behind) has
+      nothing new to read, and the old code made a Float32Array over the same
+      bytes and summed the same 64 tiles again. The view is made once and
+      remade only if the ring ever hands back another buffer.
+    */
     const latest = this.ring.latest;
     if (latest) {
-      const lum = WebGPUFrameProbe.unpack(new Float32Array(latest), this.tileStore);
-      if (lum !== null) { this.lum = lum; this.hasTiles = true; }
+      const landed = this.ring.landed;
+      if (latest !== this.latestBytes) { this.latestBytes = latest; this.latestView = new Float32Array(latest); this.unpackedLanded = -1; }
+      if (landed !== this.unpackedLanded && this.latestView) {
+        this.unpackedLanded = landed;
+        const lum = WebGPUFrameProbe.unpack(this.latestView, this.tileStore);
+        if (lum !== null) { this.lum = lum; this.hasTiles = true; }
+      }
     }
   }
 

@@ -250,6 +250,15 @@ same engine runs on the page and each message is a call (Safari's worker support
   half of the pointer and offers `window.__chromaglassFrame`, and
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
   videos' new frames each page frame.
+- `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
+  whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
+  reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
+  surfaces target the app fills; resize, the page canvas's box, frame asks, ports, bitmaps,
+  films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
+  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
+  `npm run enginewire`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,

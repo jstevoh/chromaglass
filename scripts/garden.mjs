@@ -116,9 +116,12 @@ const WALL_SLOW = 0.2;
   hundred (lib/garden.ts GARDEN_LN_DRAG, PLAN 48t-8) 0.238, and 0.207 at
   seven hundred, with 4 itself at 0.177; 0.254 at four hundred, the drag
   that shipped. The owner chose, 2026-12-05, to hold it at 0.3 of the salt's
-  speed: still a wall, and still a tenth of the no-drag build's 2.98.
+  speed: still a wall, and still a tenth of the no-drag build's 2.98. With
+  the thin solve's Krylov step (PLAN 48t-9, gpu/fluid/thinSolve.ts) the drag
+  is back at a thousand and so is this bar, as 48t-9 said it would be: 0.192
+  there (2026-12-17, 4 itself 0.138), the no-drag build 2.57.
 */
-const WHOLE_SLOW = 0.3;
+const WHOLE_SLOW = 0.2;
 /** The ring's inner radius round the pour, its spread over its mean: four times a round ring's. */
 const LOBED = 0.12;
 
@@ -424,8 +427,9 @@ const DISC = drawn(0.5, 0.5, (r) => r < 0.128);
 // The inner edge must sit at least RING_INNER of the way out to the outer edge, or the shape is a
 // disc with a lumpy rim rather than a ring of walls. The bar was 0.4; the owner chose 0.3 on
 // 2026-12-05, when the walls at four hundred times the drag (48t-8) grew a little thicker inward
-// and the garden read 0.37. The filled-disc control reads 0.17, so 0.3 still tells a ring from a disc.
-const RING_INNER = 0.3;
+// and the garden read 0.37. The filled-disc control reads 0.17. With the drag back at a thousand
+// (48t-9's Krylov solve) the bar is back at 0.4: the garden reads 0.45 (0.054 against 0.121).
+const RING_INNER = 0.4;
 const fingered = (x) => x.I.n >= 28 && x.I.cv > LOBED && x.I.m > RING_INNER * x.E.m;
 
 const grains = consts.grain.reduce((g, v) => ({ lo: Math.min(g.lo, v), hi: Math.max(g.hi, v), mean: g.mean + v / consts.grain.length }), { lo: Infinity, hi: 0, mean: 0 });
@@ -435,7 +439,7 @@ const others = app.PRESETS.filter((p) => p.id !== 'chemical-garden' && ((p.setti
 if (asked('grow')) {
   check('0. the constants are the argued ones, and the look and bottles carry them',
     G.SILICATE_MOLAR === 1.25 && G.METAL_MOLAR === 0.5 && G.GARDEN_RATE === 10 && G.GARDEN_SEAL === 0.05
-    && Math.abs(G.GARDEN_LN_DRAG - Math.log(400)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
+    && Math.abs(G.GARDEN_LN_DRAG - Math.log(1000)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
     && G.GARDEN_GRAIN === 0.6 && grains.lo >= 0.4 && grains.hi <= 1.6 && Math.abs(grains.mean - 1) < 0.01 && grains.hi - grains.lo > 1.1
     && Math.abs(G.gardenStep(0.3, 1, 1 / 60) - 0.3 * (1 - Math.exp(-10 / 60))) < 1e-12
     && salt?.behaviour?.metal === 1 && glass?.behaviour?.silicate === 1

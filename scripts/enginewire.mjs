@@ -65,6 +65,9 @@ import { SCENE_LATTICE } from '../src/lib/sceneSense.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { stream } from '../src/lib/rng.ts';
 import { renderBand } from './band.mjs';
+import { runInNewContext } from 'node:vm';
+import { wireOf, MAC_WORKER_WORDS } from '../src/engine/macWire.ts';
+import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -326,6 +329,202 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
   const missing = ENGINE_IN_TYPES.filter((t) => !sw.labels.includes(t));
   check('control: a switch missing cases is read as missing them, and a held clause as held',
     missing.includes('desk') && !missing.includes('settings') && sw.held.join() === 'hello,render', `missing ${missing.length}, held ${sw.held.join(', ')}`);
+}
+
+// ─── The page's plate on the Mac helper (PLAN 13-native-6b-7) ─────────────
+/*
+ * In the Mac app's page mode the page plays its worker plate, but the worker's
+ * messages go to the Dawn helper as JSON lines through the app (engine.js's door,
+ * plateMac.ts, macWire.ts, ShowWindow.swift, DawnPlate.swift), and the helper's
+ * typed lines come back the same way. Swift cannot be built here, so what this can
+ * hold is every piece the cloud can run, and the seams between them:
+ *
+ * - `wireOf` decides, for every message the page can send its worker, whether it
+ *   crosses as a line or stays on the page with a reason. Every type, from the
+ *   lane's own list (the reader above), so a new ToWorker type with no example
+ *   fails here as well as in the typecheck's `never`.
+ * - What crosses is what went in, byte for byte through JSON: the wire never
+ *   rewrites a message, except `open`, which crosses as the engine's OpenMsg and
+ *   nothing of the worker's (no counts, globals, rect, frame or calls: the helper
+ *   has its own surfaces and no page), with the settings and desk unchanged.
+ * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
+ *   helper routes them past the engine's reader (dawnplate-host.mjs).
+ * - The door itself: engine.js run in a stand-in window, its line reaching the
+ *   app's wire as `{ name: 'engine', body }`, the app's reply (Bridge.emit's very
+ *   shape) reaching the page's listener, and the door absent off this Mac.
+ *
+ * Controls: a wire that passes the worker's open through whole fails the open's
+ * check; a stand-in window on the web's address gets no door.
+ */
+// Stand-ins that do not survive JSON, as the real port and bitmap do not: if either crossed,
+// the "crosses unchanged" check below would read it changed and fail.
+const earChannel = new MessageChannel();
+const earPortStandIn = earChannel.port1;
+class BitmapStandIn { constructor() { this.width = 64; this.height = 32; } close() {} }
+const worker = {
+  open: {
+    ...IN.open,
+    counts: { seeds: 3, clears: 1, drains: 0 },
+    globals: { href: 'http://localhost:5173/?plate=worker', origin: 1700000000000.5, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, storage: {}, media: {}, visibility: 'visible' },
+    rect: { left: 0, top: 0, width: 1440, height: 900 },
+    frame: null,
+    calls: { aim: true, pinch: false },
+  },
+  cover: { type: 'cover', layer: 1, hand: 0.6 },
+  tilt: { type: 'tilt', x: 0.12, y: -0.3, at: 81234.567 },
+  film: { type: 'film', kind: 'camera' },
+  pour: { type: 'pour', frame: null },
+  draw: { type: 'draw', ts: 81234.567 },
+  earPort: { type: 'earPort', port: earPortStandIn },
+  rect: { type: 'rect', rect: { left: 0, top: 0, width: 1440, height: 900 } },
+  frame: { type: 'frame', frame: { top: 10, left: 20, width: 600, height: 400 } },
+  calls: { type: 'calls', calls: { aim: true, pinch: true } },
+  visibility: { type: 'visibility', visibility: 'hidden' },
+  license: { type: 'license' },
+  retry: { type: 'retry' },
+};
+const toWorker = { ...IN, ...worker };
+const ownTypes = toW?.own ?? [];
+check('6b-7: every message the page can send its worker has a Mac wire example', !!toW && same(Object.keys(toWorker), [...ENGINE_IN_TYPES, ...ownTypes].filter((t, i, a) => a.indexOf(t) === i)),
+  `${Object.keys(toWorker).length} examples; lane's own ${ownTypes.join(', ')}; missing ${[...ENGINE_IN_TYPES, ...ownTypes].filter((t) => !(t in toWorker)).join(',') || 'none'}`);
+
+const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk'];
+const openIsEngineOnly = (line, from) => {
+  const back = JSON.parse(JSON.stringify(line));
+  const keys = Object.keys(back);
+  const errs = [];
+  if (!same(keys, OPEN_KEYS)) errs.push(`keys ${keys.join(',')}`);
+  if (back.target?.kind !== 'surfaces' || !Array.isArray(back.target.ids) || back.target.ids.length) errs.push(`target ${JSON.stringify(back.target)}`);
+  try { deepStrictEqual(back.settings, from.settings); deepStrictEqual(back.desk, from.desk); } catch { errs.push('settings or desk changed'); }
+  if (back.width !== from.width || back.height !== from.height || back.dpr !== from.dpr || back.role !== from.role) errs.push('size or role changed');
+  return errs;
+};
+const crossed = [], stayed = [];
+for (const [k, m] of Object.entries(toWorker)) {
+  const w = wireOf(m);
+  if ('drop' in w) { stayed.push(k); check(`6b-7: "${k}" stays on the page with its own reason`, typeof w.drop === 'string' && w.drop.length > 10 && !w.drop.startsWith('no Mac wire for'), w.drop); continue; }
+  crossed.push(k);
+  if (k === 'open') {
+    const errs = openIsEngineOnly(w.line, m);
+    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings and desk unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
+  } else {
+    let err = null;
+    try { deepStrictEqual(JSON.parse(JSON.stringify(w.line)), m); } catch (e) { err = String(e.message).split('\n').slice(0, 3).join(' '); }
+    check(`6b-7: "${k}" crosses to the helper unchanged`, w.line === m && !err, err ?? '');
+  }
+}
+console.log(`  crosses: ${crossed.join(', ')}\n  stays on the page: ${stayed.join(', ')}`);
+earChannel.port1.close();
+// Which stay is a decision, written here: each of these has no meaning off the page (its
+// canvas, its frame asks, a port, pixels that are the IOSurface lane's) or would reach a
+// reader that refuses it. A new crossing or a new staying type changes this list on purpose.
+const STAYS = ['resize', 'film', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
+check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
+  `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
+check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
+  `engine types staying: ${ENGINE_IN_TYPES.filter((t) => !crossed.includes(t)).join(', ') || 'none'}`);
+{
+  const bitmap = { ...IN.picture, picture: { kind: 'bitmap', bitmap: new BitmapStandIn(), width: 64, height: 32 } };
+  const w = wireOf(bitmap);
+  check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
+}
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes',
+  MAC_WORKER_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS]),
+  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${MAC_WORKER_WORDS.join(', ')}`);
+{
+  const host = readFileSync('scripts/dawnplate-host.mjs', 'utf8');
+  const entry = readFileSync('scripts/dawnplate-entry.ts', 'utf8');
+  // The engine lane's handler, from its head to the next top-level function: the words'
+  // guard must be its first statement's kind and come before the engine's reader, which
+  // refuses a type it does not have (a fault). Text, not a run: the host needs Dawn.
+  const head = host.indexOf('async function engineIn');
+  const body = head < 0 ? '' : host.slice(head, host.indexOf('\nfunction ', head + 1) > 0 ? host.indexOf('\nfunction ', head + 1) : undefined);
+  const guard = body.indexOf('if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {');
+  const reader = body.indexOf('plate.readEngineIn(raw)');
+  const sends = guard >= 0 ? body.slice(guard, body.indexOf('}', guard)) : '';
+  check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
+    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
+    `guard at ${guard}, reader at ${reader} in engineIn`);
+}
+
+// Control: a wire that passes the worker's open through whole is caught.
+{
+  const errs = openIsEngineOnly(worker.open, worker.open);
+  check('control: the worker\'s whole open (counts, globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+}
+
+// macThread over a fake door: what it posts, what it keeps, what it hears.
+{
+  const posted = []; let heard = null; const logs = []; const got = [];
+  const door = { post: (line) => { posted.push(line); return true; }, listen: (fn) => { heard = fn; } };
+  const thread = macThread(door, (m) => got.push(m), (s) => logs.push(s));
+  for (const k of ['open', 'settings', 'desk', 'draw', 'draw', 'rect', 'cover', 'resize']) thread.postMessage(toWorker[k]);
+  heard?.(JSON.stringify({ type: 'ready', adapter: 'x', features: [], grid: 256, stepRate: 60 }));
+  heard?.('not json'); heard?.('{"no":"type"}');
+  const sentTypes = posted.map((l) => JSON.parse(l).type);
+  check('6b-7: the page thread posts the crossing messages as JSON lines, in order',
+    sentTypes.join() === 'open,settings,desk,cover' && JSON.parse(posted[1]).patch !== undefined
+      && !openIsEngineOnly(JSON.parse(posted[0]), toWorker.open).length, sentTypes.join(', '));
+  check('6b-7: it keeps the rest, counted, and says why once a type',
+    thread.counts.kept.draw === 2 && thread.counts.kept.rect === 1 && thread.counts.kept.resize === 1 && logs.length === 3, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
+  check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
+    got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+// engine.js in a stand-in window, then the page's door finder and thread over it.
+{
+  const doorScript = readFileSync('mac/Sources/ChromaGlassShellCore/Resources/engine.js', 'utf8');
+  const standIn = (hostname) => {
+    const wired = [];
+    const win = { location: { hostname }, setTimeout, Promise, Object, webkit: { messageHandlers: { chromaglass: { postMessage: (x) => { wired.push(x); return Promise.resolve(); } } } } };
+    win.window = win;
+    runInNewContext(doorScript, win);
+    return { win, wired };
+  };
+  const { win, wired } = standIn('localhost');
+  const door = win.__cgMacEngine;
+  check('6b-7: engine.js gives the app\'s page a door', !!door && typeof door.post === 'function' && typeof door.listen === 'function');
+  let replaced = true;
+  try { win.__cgMacEngine = null; replaced = win.__cgMacEngine === null; } catch { replaced = false; }
+  check('6b-7: the page cannot replace the door', !replaced && Object.isFrozen(door));
+  const was = globalThis.window;
+  globalThis.window = win;
+  const found = macEngineDoor();
+  const got = [];
+  const thread = found && macThread(found, (m) => got.push(m), () => {});
+  globalThis.window = was;
+  thread?.postMessage(toWorker.settings);
+  check('6b-7: a message the page plate posts reaches the app\'s wire as { name: engine, body: its line }',
+    !!found && wired.length === 1 && wired[0].name === 'engine' && JSON.parse(wired[0].body).type === 'settings', JSON.stringify(wired[0] ?? null).slice(0, 80));
+  // The app's reply, written the way Bridge.emit writes it for the door __cgNativeEngine.
+  const line = JSON.stringify({ type: 'fault', kind: 'crash', message: 'a second open' });
+  const emit = (channel, payload) => `window.__cgNativeEngine && window.__cgNativeEngine(...${JSON.stringify([channel, payload])})`;
+  runInNewContext(emit('engine', line), win);
+  runInNewContext(emit('fill-projector', line), win);
+  check('6b-7: the helper\'s line the app emits reaches the page plate, and no other channel does',
+    got.length === 1 && got[0].type === 'fault' && got[0].kind === 'crash', `${got.length} heard`);
+  const off = standIn('chromaglass.art');
+  check('control: on the web\'s address the stand-in window gets no door', !off.win.__cgMacEngine && !off.win.__cgNativeEngine);
+}
+
+// The Swift side cannot build here (no toolchain): hold that its pieces name each other.
+{
+  const read = (p) => readFileSync(p, 'utf8');
+  const show = read('mac/Sources/ChromaGlassNative/ShowWindow.swift');
+  const plate = read('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
+  const bridge = read('mac/Sources/ChromaGlassShellCore/Bridge.swift');
+  const pkg = read('mac/Package.swift');
+  const seams = {
+    'Package.swift copies engine.js': /\.copy\("Resources\/engine\.js"\)/.test(pkg),
+    'Bridge reads it': /func engineScript\(\)/.test(bridge) && /resource\("engine", "js"\)/.test(bridge),
+    'ShowWindow takes the page\'s "engine" lines': /case "engine":/.test(show) && /engine\(line\)/.test(show),
+    'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
+    'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
+    'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
+  };
+  const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
+  check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');
 }
 
 const failed = checks.filter((c) => !c.ok);

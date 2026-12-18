@@ -37,7 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.launch = launch
         // The plate drawn by Dawn outside the page (DawnPlate.swift, PLAN 13-native-6a): a
-        // debug build's measuring run, in place of the show.
+        // debug build's measuring run, in place of the show. With `--from-page` (13-native-6b-7)
+        // the show opens too, and its page's plate is what the helper plays (serverReady wires them).
         if #available(macOS 14.0, *), let asked = DawnPlate.options(packed: launch.packed) {
             let repository = launch.config.serverRoot.deletingLastPathComponent()
             guard let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) else {
@@ -45,8 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             dawnPlate = plate
-            do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)") }
-            return
+            do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)"); return }
+            if !asked.page { return }
         }
         // The Show menu, and the controller and system sound the page asks for
         // (ShowHost). In the bar before the server is up: its items are there, grey
@@ -92,6 +93,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
             self.show = show
             host.show = show
+            // The page's plate on the Dawn helper (DawnPlate.swift, PLAN 13-native-6b-7): its
+            // lines to the helper, the helper's lines to it. Only a debug `--from-page` launch.
+            if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate {
+                show.engine = { [weak plate] line in plate?.fromPage(line) }
+                plate.toPage = { [weak show] line in show?.engineSays(line) }
+            }
             if let updater {
                 show.updater = updater
                 updater.busy = { [weak show] in show?.busyWhy }

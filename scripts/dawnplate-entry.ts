@@ -18,11 +18,13 @@
  * that WGSL written for the page compiles and draws on Dawn outside it and
  * reaches the screen without a copy, holds for the engine when it moves.
  *
- * Since 13-native-6b-5 the engine lane's plate (openLook) is stepped by the
- * app's own FluidSimulation on the lab's solver, so a look moves at the pace
- * and with the step the app derives for it; the lab still draws. The rest of
- * the frame loop (cords, hands, bubbles, music, evolve, the back layer) is
- * still the page's: 13-native-6b-6.
+ * Since 13-native-6b-6 the engine lane no longer plays a look from here: it
+ * mounts the app's own engine, frame loop and all (openApp, in
+ * dawnplate-app.ts), so the cords, the hands, the bubbles, the music, the
+ * dish's turning, the rings, evolve, the back layer, the phrase and the pace
+ * run as they do in the page. What stays here is 6a's frame lane (Classic on
+ * the lab, which the Mac app's DawnPlate.swift drives) and 6b-5's openLook,
+ * kept until the owner's Mac has read 6b-6 against it (the plan's needs list).
  */
 import './lab-entry';
 import { createNoise2D } from 'simplex-noise';
@@ -36,6 +38,10 @@ import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { stepOver, type EngineLane } from './dawnplate-engine';
 // The engine's messages the helper serves (PLAN 13-native-6b-1), for scripts/dawnplate-host.mjs.
 export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnplate-engine';
+// The app's engine on a canvas facade (PLAN 13-native-6b-6), for the engine lane.
+export { openApp } from './dawnplate-app';
+// The worker's own words the page's plate sends besides the engine shape's (PLAN 13-native-6b-7).
+export { MAC_WORKER_WORDS } from '../src/engine/macWire';
 
 /* The lab's API as lab-entry puts it on the global (window.lab in a page). */
 type LabApi = {
