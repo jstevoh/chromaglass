@@ -58,8 +58,6 @@
  * the check runs it in node as the app does.
  */
 
-import { hypot, hypot3 } from './hypot.ts';
-
 const TAU = Math.PI * 2;
 /** The most points a ring is ever re-laid at. */
 export const MAX_POINTS = 220;
@@ -153,7 +151,7 @@ export function ringLength(r: Ring): number {
   const p = r.p, n = r.n;
   for (let j = 0; j < n; j++) {
     const k = j + 1 === n ? 0 : j + 1;
-    L += hypot3(p[k * 3] - p[j * 3], p[k * 3 + 1] - p[j * 3 + 1], p[k * 3 + 2] - p[j * 3 + 2]);
+    L += Math.hypot(p[k * 3] - p[j * 3], p[k * 3 + 1] - p[j * 3 + 1], p[k * 3 + 2] - p[j * 3 + 2]);
   }
   return L;
 }
@@ -219,7 +217,7 @@ function relay(r: Ring, ds: number): void {
   const p = r.p, n = r.n, cum = new Float64Array(n + 1);
   for (let j = 0; j < n; j++) {
     const k = (j + 1) % n;
-    cum[j + 1] = cum[j] + hypot3(p[k * 3] - p[j * 3], p[k * 3 + 1] - p[j * 3 + 1], p[k * 3 + 2] - p[j * 3 + 2]);
+    cum[j + 1] = cum[j] + Math.hypot(p[k * 3] - p[j * 3], p[k * 3 + 1] - p[j * 3 + 1], p[k * 3 + 2] - p[j * 3 + 2]);
   }
   const L = cum[n];
   const M = Math.min(MAX_POINTS, Math.max(n, Math.ceil(L / Math.min(ds, Math.sqrt(r.a2)))));
@@ -307,7 +305,7 @@ export function ringRadius(r: Ring): number {
   for (let j = 0; j < r.n; j++) { cx += r.p[j * 3]; cy += r.p[j * 3 + 1]; }
   cx /= r.n; cy /= r.n;
   let R = 0;
-  for (let j = 0; j < r.n; j++) R += hypot(r.p[j * 3] - cx, r.p[j * 3 + 1] - cy);
+  for (let j = 0; j < r.n; j++) R += Math.hypot(r.p[j * 3] - cx, r.p[j * 3 + 1] - cy);
   return R / r.n;
 }
 
