@@ -23,6 +23,8 @@ The train itself (which commit, when to skip, the smoke run, the review page) is
 project's scheduled run, not from this repository, since it needs the owner's Macs.
 
 ## Found
+- **13-train-1** *(S)* Mac releases can wait in drafts (`hold_feed`) until a smoke run passes,
+  then go live with `promote=<version>`; promoting a live version again is the rollback.
 - **13-train-2** *(S)* A script for the smoke run on a held release: download the drafts, run the
   packed Electron app (`npm run soak -- --packaged`), and an update round trip from the draft's
   `latest-mac.yml` through `CHROMAGLASS_UPDATE_FEED` on a local server, printing ok/FAIL per line.
