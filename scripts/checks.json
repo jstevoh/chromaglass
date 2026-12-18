@@ -6975,7 +6975,7 @@
     {
       "name": "The site opens offline once visited",
       "shard": "browser3",
-      "run": "node scripts/offline.mjs --owed=chunks,font,keep",
+      "run": "node scripts/offline.mjs",
       "env": {
         "PW_WEBGPU": "1"
       },

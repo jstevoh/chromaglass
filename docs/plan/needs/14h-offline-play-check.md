@@ -1,10 +1,12 @@
-# 14h: offline play check in the browser
+# 14h: offline play check for the cast and remote routes
 Need: check
 Item: 14h
-Waits: check owed: offline play (14h)
+Waits: check owed: offline cast and phone-remote reload (14h)
 Added: 2026-12-17
 
-Add the browser check (for example extending `npm run sw`) that loads the built site with the
-service worker in control, goes offline, opens `/?cast=true` and `/?remote=1` and reloads to
-confirm the show and phone remote keep rendering, self-hosted Geist fonts are loaded, and an
-offline chunk failure leaves the service worker and caches intact.
+`npm run offline` (50r-5) now proves the desk reloads with the network off, every script and
+stylesheet of the build loads from the store, the self-hosted Geist face is drawn, and a
+chunk failure offline leaves the worker and store intact (7/7 since the 14h re-carry). What
+it does not do yet is reload `/?cast=true` and `/?remote=1` offline and confirm each renders:
+line 1 shows their files are stored, not that the routes start. Add that as a line of
+`npm run offline`.
