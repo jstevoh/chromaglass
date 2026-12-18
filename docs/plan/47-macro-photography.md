@@ -698,18 +698,10 @@ The physics, in the order to build (each its own thread and PR):
   `oilpace` / `bodies` / `oilride` / `lavaround` / `lavacycle`, and real-GPU look review). A Metal
   GPU stir probe queued under `maclock` timed out at the 40-min foreground cap (`2398.3s`) waiting
   behind active `deploy.yml` shards on `owner-mac`.
-  - **47z-2c. The count from a stir.** With 38e-2 in, stir a pool at three rates and count
-    the drops and their sizes after five seconds; the count rises with the rate, the largest
-    surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
-    (the beads at the gap's scale, the bodies the stir could not stretch). What a ribbon
-    thinned to the gap does next is 47k's; what dissolves under three cells is 28k-3's.
-    *2026-12-11:* #1451's `npm run stircount` got CHANGES. Its span line reads the smallest
-    labelled region, which is always the 6-cell speck floor (radius 1.38), so "span ≥ 10" is only
-    "the largest drop is over 13.8 cells and one speck survived". It should count drops from
-    about half the gap (radius 2.5). No zero-tension control runs in the script either, and
-    zero tension reads the same exponent (−0.352 against −0.351).
-    Closed 2026-12-12 with no push since (rule (c)); the branch
-    `antigravity/feed-47z-2c-stir-count` keeps the script for the next build.
+  - 2026-12-17, #1663: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+- **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
+  on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
+  the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.
 - **47z-4. Each drop a lens.** A drop's curved meniscus bends the light: the projected drop
   has a bright core and a thin dark rim where light is turned out of the lens's aperture.
   That is **47y**'s rims, **18c-4** (lens or film by the spreading coefficient), **47j**
@@ -769,3 +761,12 @@ cosmo-packed-foam-cells` for 47z-5), the
 number it moves printed before and after.
 
 47p, 47q and the section's order are in `47-macro-photography-2.md`.
+
+- **47b-11f** (S, open, owner): *Classic's headroom to the focus pass.* Classic clips the scene at
+  the lamp's white before the focus pass (`gradeOut`, display.ts), so any back light behind a white
+  front is lost before it is blurred; Physical keeps 64× headroom. Whether Classic should keep
+  headroom to the focus pass is a look question for the owner.
+
+- **47b-11g** (S, open): *The check's back is a plain box.* Light 1's law residual (0.081) is three
+  times Light 0's; part of it is 52-6's refraction offset, which `npm run backfoam`'s model of the
+  back leaves out (zeroing the offset cut Light 1's residual cells from 0.113 to 0.096 at ×0.5).

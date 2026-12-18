@@ -1,4 +1,4 @@
-import { at, appPath } from './basePath';
+import { at, appPath } from './basePath.ts';
 
 /**
  * Where the show lives on the hosted site, and where the webpage does.

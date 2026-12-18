@@ -131,13 +131,21 @@ const LOBED = 0.12;
   part, so none of its lines reported. Five whole gardens grow in it (the
   look's, and the four control builds of 7, 7b and 8), each a fresh lab:
   `--part=grow` is the look's garden with the plain-water, no-garden and
-  governor's-move runs (lines 0 to 6, 9 and 10), `--part=fail` the four
-  control builds (7, 7b and 8, which read only their own runs against the
+  governor's-move runs (lines 0 to 6, 9 and 10), the four
+  control builds in two parts below (7, 7b and 8, which read only their own runs against the
   same bars), and `--part=pour` the slow pour, the tear and the pump (11 to
   13). No line reads another part's run, so the lines are the same lines on
   the same bars; a run with no `--part` runs every line, as before.
+
+  The four control builds are two parts since 2026-12-18 (PLAN 19ak-65c):
+  `--part=sums` the two reactions that break the sums (7 and 7b) and
+  `--part=drag` the two seals that test the walls' drag (8). The thin
+  solve's Krylov step (48t-9, #1678) made every garden two to three times
+  dearer on the software GPU, and the four builds together, 7 to 14 minutes
+  before it, ran past 22 on main's runners on every deploy after it. Each
+  pair reads only its own two runs, so the split moves no line and no bar.
 */
-const PARTS = ['grow', 'fail', 'pour'];
+const PARTS = ['grow', 'sums', 'drag', 'pour'];
 const partArg = process.argv.find((a) => a.startsWith('--part='));
 const only = partArg ? partArg.slice('--part='.length).split(',').filter(Boolean) : PARTS;
 const unknownPart = only.filter((p) => !PARTS.includes(p));
@@ -342,11 +350,17 @@ const swap = (name, at, to, file = /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]garden\.t
   },
 });
 let more, loose, thirsty, whole;
-if (asked('fail')) {
+if (asked('sums')) {
   {
     const { page, close } = await openLab({ plugins: [swap('more-precipitate', 'was.a - tear + r)', 'was.a - tear + 1.02 * r)')], tag: 'garden-more' });
     try { more = await gardenRun(page); } finally { await close(); }
   }
+  {
+    const { page, close } = await openLab({ plugins: [swap('more-silicate', 'was.b - r,', 'was.b - 2.0 * r,')], tag: 'garden-thirsty' });
+    try { thirsty = await gardenRun(page); } finally { await close(); }
+  }
+}
+if (asked('drag')) {
   {
     // The tear reads the push the drag would make (GARDEN_TEAR_PA, PLAN 48t-2): with no drag handed the solve, every wall reads a thousand times its real push and tears, and 8 would find no sealed columns to time. So the control holds the membrane whole as well, and asks only whether the drag is what holds the walls.
     const { page, close } = await openLab({ plugins: [swap('no-drag', 'vec4f(0.0, ${GARDEN_LN_DRAG.toFixed(4)},', 'vec4f(0.0, 0.0,'), swap('no-tear', 'pa, GARDEN_TEAR_PA, (', 'pa, 0, (', /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/)], tag: 'garden-loose' });
@@ -356,10 +370,6 @@ if (asked('fail')) {
     // 8's other half: the membrane held whole with the drag kept, so 4 against 8 differ by the drag alone.
     const { page, close } = await openLab({ plugins: [swap('no-tear', 'pa, GARDEN_TEAR_PA, (', 'pa, 0, (', /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/)], tag: 'garden-whole' });
     try { whole = await gardenRun(page); } finally { await close(); }
-  }
-  {
-    const { page, close } = await openLab({ plugins: [swap('more-silicate', 'was.b - r,', 'was.b - 2.0 * r,')], tag: 'garden-thirsty' });
-    try { thirsty = await gardenRun(page); } finally { await close(); }
   }
 }
 
@@ -465,11 +475,13 @@ if (asked('grow')) {
   check('6. a plate with no garden makes no garden field and is handed the species itself',
     plain.typed && !plain.live && !plain.made && plain.same && plain.scatter > 0, `scatter in the species ${plain.scatter.toFixed(2)}`);
 }
-if (asked('fail')) {
+if (asked('sums')) {
   check('7. control: a reaction that makes 2% more precipitate than it takes fails 1',
     KM.grew > 0.1 && Number.isFinite(KM.metal) && !(KM.metal < SUM_TOL && Math.abs(KM.sil) < SUM_TOL), `metal ${KM.metal.toExponential(2)}, silicate ${KM.sil.toExponential(2)}, precipitate grew ${KM.grew.toFixed(2)}`);
   check('7b. control: a reaction that takes twice the silicate it should fails 1',
     KS.grew > 0.1 && Number.isFinite(KS.sil) && !(KS.metal < SUM_TOL && Math.abs(KS.sil) < SUM_TOL), `metal ${KS.metal.toExponential(2)}, silicate ${KS.sil.toExponential(2)}, precipitate grew ${KS.grew.toFixed(2)}`);
+}
+if (asked('drag')) {
   check(`8. control: a seal that hands the solve no drag fails 4, and the same build with the drag kept moves its walls at under ${WHOLE_SLOW} of the salt's speed`,
     loose.nSlow > 100 && loose.nFast > 100 && loose.fast > 0 && loose.slow / loose.fast >= WALL_SLOW
       && whole.nSlow > 100 && whole.nFast > 100 && whole.slow < WHOLE_SLOW * whole.fast,

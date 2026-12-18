@@ -67,18 +67,38 @@
  * classic one, so a check that took it would pass in CI and mean nothing on
  * the Mac.
  *
- * ## macro (35c-6b): the closeup's own dials start on the screen
+ * ## macro (35c-6b, 55-39): Macro's dials are one click away
  *
- * On Perform at 1440×900 the deck's panels run Dyes, Tools, Recipe, Physics,
+ * On Perform at 1440×900 the deck's panels ran Dyes, Tools, Recipe, Physics,
  * Squish, Camera, Macro, Patches, and Macro (aim, camera, depth, the
- * closeup's dials) starts at x = 1874, off the screen, as hard to find as its
- * zoom was. Asked: with the deck scrolled to its start, at 1440×900 every one
- * of the Macro panel's dials (its inputs outside the panel's head, eleven on
- * main) lies wholly on the screen and is what is drawn at its middle (or its
- * knob is), so a folded body or a panel wrapped under the fold cannot pass;
- * and Dyes, Tools and Recipe, wholly on the screen on main, stay so, so
- * Macro is not brought in by pushing the playing panels out. Physics, Squish
- * and Camera may move right, reached through the deck's mark.
+ * closeup's dials) started at x = 1874, off the screen, as hard to find as
+ * its zoom was. The first bar asked for every Macro dial on the screen with
+ * the deck unscrolled. 55-39 answered it another way, on purpose: the
+ * playing panels (Tools, Dyes, Patches) come first and Macro follows them,
+ * and a row of the deck's panel names (`deck-names`, one `deck-nav-<id>` per
+ * panel) sits above the deck, where a click scrolls that panel into view.
+ * So the bar is now: with the deck unscrolled, Tools, Dyes and Patches lie
+ * wholly on the screen (Macro is not brought in by pushing the playing
+ * panels out); Macro's name in the row is wholly on the screen and drawn at
+ * its middle; and one click on it leaves every one of the Macro panel's
+ * dials (its inputs outside the panel's head) wholly on the screen and
+ * drawn at its middle (or its knob is), so a folded body or a panel wrapped
+ * under the fold cannot pass.
+ *
+ * ## deck names, the last panel, the desk hint (55-39, 55-43, 55-4)
+ *
+ * Lines with no --owed id, in `scripts/deskreachDeck.mjs` (this file is near
+ * its size line). At 1280×800 every panel name in the row is whole and
+ * drawn, and a click on the name of a panel the deck hides brings it whole
+ * into the deck and the window (55-39). At 1440×900 "+ Panel here" is
+ * absent while playing and present in edit mode, where it opens the panel
+ * browser; and the deck's last panel, on a tab whose panels leave room,
+ * grows to between its width and twice it, filling the deck to its end
+ * unless it reached its cap (55-43). On a fresh desk the plate's hint holds
+ * its three lines inside the preview without taking the pointer, goes on
+ * the first press on the plate and is not drawn on the next load, and with no sound the
+ * sound dot reads "No sound · pick a source" and opens the sound input
+ * (55-4).
  *
  * ## remote (12 step 4a): the iPad app's full layout can become the remote
  *
@@ -98,6 +118,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
+import { deckLines } from './deskreachDeck.mjs';
 
 const PORT = port(4393, 'DESKREACH_PORT');
 const URL = `http://localhost:${PORT}/?debug&look=classic&dpr=0.35`;
@@ -316,42 +337,59 @@ try {
   {
     const { ctx, page } = await open(1440, 900);
     /*
-      The Macro panel's own dials, each wholly on the screen and drawn at its
-      middle (not a header with its body folded away, not a panel wrapped
-      under the fold), and the panels a player reaches first on main (Dyes,
-      Tools, Recipe) still wholly on the screen: Macro brought in by pushing
-      the playing panels out is no fix.
+      Since 55-39 (the owner's red team, 2026-12-17) the deck runs Tools,
+      Dyes and Patches first, the panels a player plays from, and Macro after
+      them, past x = 1440 on purpose; what brings Macro on is its name in the
+      deck's row of names, one click away. So the line asks: with the deck
+      unscrolled, Tools, Dyes and Patches wholly on the screen; Macro's name
+      wholly on the screen and drawn at its middle; and one click on it brings
+      every Macro dial wholly on the screen and drawn at its middle (not a
+      header with its body folded away, not a panel wrapped under the fold).
+      Before 55-39 it asked for the dials unscrolled; that bar is the
+      deck's order 55-39 changed on purpose, not a fault it hid.
     */
-    const m = await page.evaluate(() => {
+    const dialsSeen = () => page.evaluate(() => {
       const deck = document.querySelector('[data-testid="desk-deck"]');
       if (!deck) return null;
-      deck.scrollLeft = 0;
       const whole = (r) => r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      const drawn = (e, row = e) => {
+        const q = e.getBoundingClientRect();
+        const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        return !!at && (e.contains(at) || row.contains(at));
+      };
       const p = deck.querySelector('[data-panel="macro"]');
       if (!p) return { found: false };
       const r = p.getBoundingClientRect();
       const dials = [...p.querySelectorAll('input, select')].filter((e) => !e.closest('[data-panel-head]'));
-      const seen = dials.filter((e) => {
-        const q = e.getBoundingClientRect();
-        if (!whole(q)) return false;
-        const at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
-        const row = e.closest('[data-knob]') ?? e.parentElement ?? e;
-        return !!at && (e.contains(at) || row.contains(at));
-      });
-      const first = ['dyes', 'tools', 'recipe'].filter((id) => {
+      const seen = dials.filter((e) => whole(e.getBoundingClientRect()) && drawn(e, e.closest('[data-knob]') ?? e.parentElement ?? e));
+      const nav = document.querySelector('[data-testid="deck-nav-macro"]');
+      const first = ['tools', 'dyes', 'patches'].filter((id) => {
         const q = deck.querySelector(`[data-panel="${id}"]`)?.getBoundingClientRect();
         return !q || !whole(q);
       });
-      return { found: true, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, dials: dials.length, seen: seen.length, pushed: first };
+      return { found: true, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, dials: dials.length, seen: seen.length, pushed: first,
+        nav: !!nav && whole(nav.getBoundingClientRect()) && drawn(nav) };
     });
+    await page.evaluate(() => { const d = document.querySelector('[data-testid="desk-deck"]'); if (d) d.scrollLeft = 0; });
+    const m = await dialsSeen();
     check('Perform\'s deck has the Macro panel and its dials (what macro measures is there)', !!m && m.found && m.dials >= 3, m ? (m.found ? `${m.dials} dials` : 'no Macro panel') : 'no desk-deck');
     if (m && m.found && m.dials >= 3) {
-      owedCheck('macro', 'at 1440×900 on Perform, the deck unscrolled, every Macro dial lies wholly on the screen, and Dyes, Tools and Recipe stay on it (35c-6b)',
-        m.seen === m.dials && m.pushed.length === 0,
-        `Macro at x ${m.left} to ${m.right} of ${m.vw}, ${m.seen} of ${m.dials} dials whole on the screen${m.pushed.length ? `; pushed off: ${m.pushed.join(', ')}` : ''}`);
+      let after = null;
+      if (m.nav) {
+        await page.getByTestId('deck-nav-macro').click();
+        await page.waitForTimeout(1200); // the deck scrolls smoothly
+        after = await dialsSeen();
+      }
+      owedCheck('macro', 'at 1440×900 on Perform, the deck unscrolled, Tools, Dyes and Patches lie wholly on the screen, Macro\'s name in the deck\'s row is on it, and one click on it brings every Macro dial wholly on the screen (35c-6b, 55-39)',
+        m.pushed.length === 0 && m.nav && !!after && after.found && after.dials > 0 && after.dials === m.dials && after.seen === after.dials,
+        `unscrolled: Macro at x ${m.left} to ${m.right} of ${m.vw}${m.pushed.length ? `, pushed off: ${m.pushed.join(', ')}` : ', Tools, Dyes and Patches on'}; Macro's name ${m.nav ? 'on the screen' : 'not drawn whole on the screen'}${after ? `; after its click Macro at x ${after.left} to ${after.right}, ${after.seen} of ${after.dials} dials whole on the screen` : ''}`);
     }
     await ctx.close();
   }
+
+  // ── the deck's names, last panel and "+ Panel here"; the first visit ──
+  // (55-39, 55-43, 55-4: scripts/deskreachDeck.mjs)
+  await deckLines(open, check);
 
   // ── remote ──
   for (const [w, h] of [[1024, 1366], [1366, 1024]]) {
