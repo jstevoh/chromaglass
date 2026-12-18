@@ -6973,6 +6973,37 @@
       ]
     },
     {
+      "name": "The Latest channel boots under /latest/",
+      "shard": "browser3",
+      "run": "node scripts/latestpath.mjs",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 10,
+      "why": [
+        "PLAN 13-train-5: one Firebase site carries two channels, Stable at the",
+        "root and every merge's build under /latest/, so a path the app writes",
+        "as '/x' instead of through basePath's at() fetches Stable's copy from a",
+        "Latest page. The root build and a build with base /latest/ are served",
+        "as firebase.json serves them (its redirects and rewrites read from the",
+        "file). Line 0 is the control: the root boots, and the stray count",
+        "must see 20+ of its requests as outside /latest/, so a count that",
+        "sees nothing cannot pass. 1: /latest/ boots the desk (100+ buttons; a",
+        "sign-in page has a dozen) with no request outside /latest/ but the",
+        "show server's own paths and no page error. 2a: /latest answers 301 to",
+        "/latest/. 2b: /latest/show, /tv and /profile land on Latest's",
+        "index.html and show their own view (the TV page for /tv). 3: Play free",
+        "on a keyed Latest build goes to /latest/show and its landing page asks",
+        "nothing of the root. 4: each channel's page is run by its own service",
+        "worker. 4b: the root worker, activating after Latest's, keeps Latest's",
+        "caches. 5: the phone layout boots under /latest/. Planted faults: a",
+        "root-base build at /latest/ scores 3/10, no /latest/** rewrite 7/10,",
+        "Play or the landing films without at() 9/10 (line 3), a root worker",
+        "that deletes every cache 9/10 (4b), the TV route read from the raw",
+        "pathname 9/10 (2b /tv). Two vite builds, about 30 s."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",

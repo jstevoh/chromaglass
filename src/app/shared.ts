@@ -1,3 +1,4 @@
+import { appPath } from '../lib/basePath';
 import { type MusicSettings, DEFAULT_MUSIC_SETTINGS } from '../lib/musicTypes';
 import { findPreset, PRESETS } from '../presets';
 import { RIG_KEYS } from '../lib/lookFade';
@@ -171,6 +172,6 @@ export const hasAccountOrLicenseUI =
 
 export const isProfileRoute = () =>
   typeof window !== 'undefined' &&
-  (/^\/(profile|account|unsubscribe)\/?$/i.test(window.location.pathname) ||
+  (/^\/(profile|account|unsubscribe)\/?$/i.test(appPath()) ||
     new URLSearchParams(window.location.search).has('profile') ||
     new URLSearchParams(window.location.search).has('unsubscribe'));
