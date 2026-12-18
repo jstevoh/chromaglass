@@ -219,24 +219,35 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       whichever buffer each stands in, swapped or not) after the pass less before it. bodyWater
       and dyeDisperse write the water and its spread into the two fields' scratch buffers, which
       are not the fields: they are passed over, and bodyJoin's row is the whole stage's.
+
+      The same holds for every split, not only the dispersion's (12-tv-loops-5u-c): between a
+      bodyWater and its bodyJoin the dye holds the water alone, so a pass there (the slump's
+      slumpApply, the carry's) read against the share would show the oil's whole colour leaving
+      and the join's row bringing it back. The gap before the split is taken at bodyWater, while
+      its inputs still stand (the scratch buffers inside may be the very ones the dye stood in),
+      the passes inside write their field rows but no gapd row, and the join's gapd row is the
+      split's whole opening against that.
     */
-    let latest = null;
+    let latest = null, split = -1;
     const after = (pass, name, dsts) => {
       if (!armed || depth) return;
       for (const t of dsts) { const f = t && fieldOf(t); if (f) armed.rows.push([f[0], name, sum(armed, pass, t), sum(armed, pass, f[1])]); }
       // bodyWater writes dye.write; its inputs, dye.read and od.read, still stand as the pass read them.
-      if (name === 'bodyWater' && gp.oilDye) armed.rows.push(['gap', name, gap(armed, pass, gp.dye.read, gp.oilDye.read), -2]);
+      if (name === 'bodyWater' && gp.oilDye) { split = gap(armed, pass, gp.dye.read, gp.oilDye.read); armed.rows.push(['gap', name, split, -2]); }
       if (!gp.oilDye || name === 'bodyWater' || name === 'dyeDisperse') return;
       const fs = dsts.map((t) => t && fieldOf(t)).filter(Boolean);
-      if (!fs.length) return;
+      if (!fs.length || (split >= 0 && name !== 'bodyJoin')) return;
       if (!latest) latest = { dye: gp.dye.read, od: gp.oilDye.read };
-      const was = gap(armed, pass, latest.dye, latest.od);
+      const was = split >= 0 ? split : gap(armed, pass, latest.dye, latest.od);
+      split = -1;
       fs.forEach((f, i) => { latest[f[0]] = dsts.filter((t) => t && fieldOf(t))[i]; });
       // bodyJoin read the share from od.read and left it there; od.write holds the spread water.
       if (name === 'bodyJoin') latest.od = gp.oilDye.read;
       armed.rows.push(['gapd', name, gap(armed, pass, latest.dye, latest.od), was]);
     };
-    for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]]]) {
+    for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]],
+      // The slump's own dispatch (runSlump): only slumpApply writes a field, its textures' second (dye.write).
+      ['runSlump', (a) => (a[1] === 'slumpApply' ? [a[3][1]] : [])]]) {
       const fn = gp[m]; if (typeof fn !== 'function') continue;
       gp[m] = function (...a) { depth++; try { return fn.apply(this, a); } finally { depth--; after(a[0], a[1], dstsOf(a)); } };
     }
@@ -272,7 +283,7 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
         const A = { used: 0, rows: [], over: false };
         const enc = dev.createCommandEncoder(), p = enc.beginComputePass();
         A.s0 = both(A, p); p.end(); dev.queue.submit([enc.finish()]);
-        armed = A; latest = null;
+        armed = A; latest = null; split = -1;
       }
       try { return step.apply(this, a); } finally {
         const A = armed; armed = null;
