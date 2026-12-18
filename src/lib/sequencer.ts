@@ -157,6 +157,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['quarterWave', 0.05],
   ['birefringence', 0.05],
   ['dishStress', 0.05],
+  ['cellophaneLayers', 1],
+  ['cellophaneAngle', 5],
   ['tank', 0.05],
   ['tankFeed', 0.1],
   ['tankWeight', 0.05],

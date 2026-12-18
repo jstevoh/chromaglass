@@ -122,6 +122,8 @@ const UNITS: Record<string, (v: number) => string> = {
   rheinbergOuter: v => `${Math.round(v)}°`,
   backDepth:  v => (v > 0.005 ? `${Math.round(backDz(v) * 1000)} mm below` : 'Level'),
   analyserAngle: v => `${Math.round(v)}°`,
+  cellophaneLayers: v => { const n = Math.round(v); return n <= 0 ? 'Off' : `${n} ${n === 1 ? 'layer' : 'layers'}`; },
+  cellophaneAngle: v => `${Math.round(v)}°`,
   tankFeed:   v => `${v.toFixed(1)} cm/s`,
   tankWeight: v => `${v.toFixed(2)}%`,
   tankHue:    v => `${Math.round(v)}°`,
