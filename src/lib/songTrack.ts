@@ -108,6 +108,9 @@ export class SongEar {
     const end = Math.round((i * sampleRate) / fps);
     const { bins: db, timeDomainData } = analyser.frame(pcm, end, 1 / fps);
     const reading = this.features.update({ bins: db, timeDomainData, scale: 'db', sampleRate, fftSize: analyser.fftSize }, i / fps);
+    reading.bands = reading.bands.slice();
+    reading.chroma = reading.chroma.slice();
+    if (reading.spectrum) reading.spectrum = reading.spectrum.slice();
     // The hook's dt: the time since its previous frame, 0 on the first, at
     // most a quarter of a second.
     const dt = i === 0 ? 0 : Math.min(0.25, 1 / fps);
