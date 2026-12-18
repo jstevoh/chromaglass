@@ -116,9 +116,15 @@ try {
       const row = Math.floor(N / 2) * N;
       const centres = Math.min(f0[(row + Math.round(cx1 * N)) * 4], f0[(row + Math.round(cx2 * N)) * 4]);
       const all0 = sum(f0);
-      // dt is the frame's own (the capillary pull's S = MσΔt reads it); only
-      // the seconds the paced passes read (magnetSeconds: the Cahn-Hilliard
-      // plan, the film) are handed as stepRate's, as oilpace's control does.
+      // dt is the frame's own; magnetSeconds, the seconds the paced passes
+      // read (the Cahn-Hilliard plan, the film), is stepRate's, as oilpace's
+      // control does. The capillary pull reads magnetSeconds too: the step's
+      // displacement cancels out of S = MσΔt (fluid.ts), so S is σ times
+      // magnetSeconds times the grid's cube. The stepped arm below therefore
+      // hands the pull sixty's S as well, and capPaceOf (1/60) is 1 there: that
+      // arm is blind to 53-3k-1's law and fails line 3's band for its halved
+      // seconds alone. That the band fails without the law is the 1.20 and
+      // 1.19 main read before it (the plan log, 53-3k-1).
       const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: 1 / stepRate };
       let joined = -1, most = between, f = f0, prev = between;
       for (let k = 1; k <= Math.round(seconds * rate); k++) {
@@ -147,11 +153,13 @@ try {
     `${r.a60.joined.toFixed(3)} s`);
   // Two-sided, in log: a rate that joins much faster is as wrong as one that
   // joins slower (a pull that grows with Δt would pass a one-sided bar).
-  const slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined;
+  // And 30 against 120 itself: two neighbouring bands alone would let the
+  // ends drift apart by the band squared (1.05² = 1.1025).
+  const slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined, wide = r.a30.joined / r.a120.joined;
   const band = (x) => x > 0 && Math.abs(Math.log(x)) <= Math.log(PACE_MOST);
-  check(`at 30 and 120 steps a second the join keeps within a factor ${PACE_MOST} of the next rate's seconds, either way (PLAN 53-3k, 53-3k-1)`,
-    r.a30.joined > 0 && r.a120.joined > 0 && band(slow30) && band(slow60),
-    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s; 30 takes ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's`);
+  check(`at 30, 60 and 120 steps a second the join keeps within a factor ${PACE_MOST} of every other rate's seconds, either way (PLAN 53-3k, 53-3k-1)`,
+    r.a30.joined > 0 && r.a120.joined > 0 && band(slow30) && band(slow60) && band(wide),
+    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s; 30 takes ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's, 30 ${wide.toFixed(3)} of 120's`);
   const stepped = r.stepped.joined / r.a60.joined;
   check(`the lines can fail: with the oil's tension off nothing pulls (the laying alone never joins them in ${LONGEST} s; the oil between them stays under ${STILL_MOST}), and thirty's plate with its paced passes handed sixty's seconds joins and falls outside line 3's band`,
     r.still.joined < 0 && r.still.most < STILL_MOST && r.stepped.joined > 0 && !band(stepped),

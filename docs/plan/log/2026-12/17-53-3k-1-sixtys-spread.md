@@ -32,10 +32,16 @@ joins at 2.023 of sixty's). The thread law (`spreadOf(S * slow)`) is untouched.
 - **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
   on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
   the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.
+- **53-3k-3** (S, idea): a law-off arm for `npm run joinpace`. Its stepped control hands the
+  capillary pull sixty's S too, so it can never go red because of `capPaceOf`; today only the
+  1.20 read before this item shows the band failing without the law. A lab-only switch that
+  makes `capPaceOf` return 1, run at thirty, would show it on every run.
 
 ## Notes
 - **53-3k-1**: 120 steps a second now joins at sixty's pace too (0.756 s against 0.641 before),
   so no rate joins faster than the look the presets were tuned on. Metal's read of joinpace and
   filmrate at thirty waits in docs/plan/needs/53-3k-1-joinpace-mac.md.
-- **53-3k**: `npm run joinpace`'s PACE_MOST 1.3 → 1.05, as the item said.
+- **53-3k**: `npm run joinpace`'s PACE_MOST 1.3 → 1.05, as the item said, and line 3 now bands
+  30 against 120 as well (1.045). The margin at thirty is about 1.7% on SwiftShader, so Metal
+  may read near the bar.
 - **53-5b-3**: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
