@@ -20,9 +20,10 @@ levels, Classic laid again 130.41; the dish turning 0.0182 rad, shot 0.0174, 3.9
 (6 steps, clock 0.0059 s, under the bare run's 12 steps and 0.0118 s), but its bar wanted the
 forty-frame bare clock at four times the six-frame one, a multiple set on software Vulkan,
 where slow frames ramp the pace's dt (46 steps, 0.0797 s). On Metal the pace sits at its floor
-and 40 steps reached 0.0394 s, 3.3×. That bar is the owner's call, so it is unchanged here:
-the case for reading the running clock from the run's own steps is in
-`docs/plan/needs/13-native-6b-8-hold-bar-owner.md`. No phone version: this is the Mac helper's plumbing.
+and 40 steps reached 0.0394 s, 3.3×. The bar now reads how far a running clock gets from the
+steps: at least 0.8 of the six-frame run's time a step over the forty-frame run's steps, over at
+least twice its steps (Metal's numbers pass it; a clock that ran on through the hold still
+fails the hold's own terms). The owner chose this bar (12-18) over keeping the four. No phone version: this is the Mac helper's plumbing.
 
 ## Found
 - **13-native-6b-16** (S, open): `npm run enginehelper` on Mesa's software Vulkan fails one line
@@ -33,5 +34,5 @@ the case for reading the running clock from the run's own steps is in
 
 ## Notes
 - **13-native-6b-6**: read on Metal on the owner's MacBook Pro (numbers above); its needs file
-  is removed, the held show's bar going to the owner as its own need.
+  is met and removed.
 - **13-native-6b-12**: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
