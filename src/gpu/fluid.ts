@@ -160,8 +160,7 @@ export class WebGPUFluid extends FluidAlcohol {
       // The mix's carry on the old plate; on a thin gap it is carried in
       // substeps (mixAdvectSub, below), so a look opening on one never asks.
       ['mixAdvect', [RGBA32], (open.mix || open.oil) && !open.thinGap],
-      ['mixMu', [RGBA32], open.mix || open.oil],
-      ['mixUpdate', [RGBA32], open.mix || open.oil],
+      ...FluidFilmDrain.mixBuilds(open),
       /*
         Oil Bodies, and the oil's smoothed shape read by reach and mixForce:
         settings alone do not wait (Oil & Water pours nothing at open); a
