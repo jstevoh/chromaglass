@@ -6,6 +6,7 @@ import { Button, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
 import { LensCap } from '../ui/Playful';
 import { PanelGuard } from '../PanelGuard';
+import { MidiFooterReadout } from '../MidiActivity';
 import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
@@ -57,6 +58,11 @@ import { readEngineStatus } from '../../lib/readout';
  */
 const DECK_H = { knobs: 268, other: 236 } as const;
 const STRIP_H = 36;
+/**
+ * The row of the deck panels' names (55-39), 36 px. Beside a column it is a
+ * grid row of its own over the plate and the left column, not a row inside
+ * the deck: see `namesApart` for why.
+ */
 const DECK_NAMES_H = 36;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
@@ -126,7 +132,20 @@ export function Desk(p: DeskProps) {
     else if (p.plateRef && typeof p.plateRef === 'object') (p.plateRef as { current: HTMLDivElement | null }).current = el;
   }, [p.plateRef]);
   const deckScroll = useScrollEdges('x', [l.deck.join('|'), l.deckCollapsed, editMode, windowW]);
-  const scrollDeckPanel = useCallback((id: string) => {
+  /*
+    Brings a deck panel whole into view (a click on its name, 55-39). The
+    target is clamped to the deck's furthest scroll, and that furthest scroll
+    moves under the scroll itself: once the deck leaves its start, the ‹
+    button comes in at its left and takes 28 px of the scroller's width, so
+    the scroller's clientWidth drops (1224 to 1196 px at 1280×800) and its
+    furthest scroll grows by the same 28. A target clamped before the scroll
+    stops 28 px short, and at 1280×800 Film, the last panel, stayed 20 px past
+    the deck's right edge (`npm run deskreach`'s 55-39 line). So once the
+    smooth scroll has ended, it measures again and finishes the move if the
+    panel is still cut: once, since the second scroll starts from a deck
+    whose buttons are already where they will stay.
+  */
+  const scrollDeckPanel = useCallback((id: string, again = true) => {
     const box = deckScroll.ref.current;
     const el = box?.querySelector<HTMLElement>(`[data-panel="${CSS.escape(id)}"]`);
     if (!box || !el) return;
@@ -138,6 +157,19 @@ export function Desk(p: DeskProps) {
     if (left >= viewL + (viewL > 0 ? pad : 0) && right <= viewR - (right < box.scrollWidth ? pad : 0)) return;
     const target = Math.max(0, Math.min(box.scrollWidth - box.clientWidth, left - (box.clientWidth - el.offsetWidth) / 2));
     box.scrollTo({ left: target, behavior: 'smooth' });
+    if (!again) return;
+    // `scrollend` where the browser has it; a timer past a smooth scroll's
+    // length where it does not (Safari before 18.2), whichever comes first.
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      box.removeEventListener('scrollend', finish);
+      clearTimeout(timer);
+      requestAnimationFrame(() => scrollDeckPanel(id, false));
+    };
+    const timer = setTimeout(finish, 900);
+    box.addEventListener('scrollend', finish);
   }, [deckScroll.ref]);
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.status.flashRule !== undefined ? p.status.flashRule : liveRule;
@@ -364,6 +396,31 @@ export function Desk(p: DeskProps) {
   const dashed = dropping ? 'outline-dashed outline-1 outline-offset-[-4px] outline-accent-border' : '';
 
   const sideIds = narrow ? [...l.left, ...l.right] : [];
+
+  /*
+    Where the deck's row of names stands (55-39, PLAN 19ak-65a). It came in as
+    a 36 px row inside the deck, and the deck spans every column, so the 36 px
+    came out of the right column: at 1280×800 the Rides under the Bottles lost
+    exactly the room their last two rows had, and Macro zoom and Automate
+    rate went under the fold (`npm run deskreach`'s rides1280, 35c-6a: 8 of 8
+    rides in view before, 6 of 8 after; the rides' scroller ended at y 413
+    with Automate rate's row at 424–448). The deck itself has no height to
+    give: every panel in it already overflows its 268 px.
+
+    So beside a column the names are a grid row of their own, directly over
+    the deck, under the left column and the plate only, and the right column
+    runs down beside it to the deck. The rows above keep the height they had
+    (row 2 is still 420 px at 1280×800: the names' 36 px row plus the 268 px
+    deck is the 304 px deck it was), and the right column gets back the 36 px
+    the names row held under it, so it ends at 504 again: the Bottles whole
+    and 8 of 8 rides in view. The names keep the deck's top edge, one click
+    from each panel, and nine names fit in the 968 px the row has at
+    1280×800 with none scrolled away. Stacked (under 768 px) there are no
+    side columns to keep, and the row stays inside the deck as it was.
+  */
+  const namesApart = !stacked && !l.deckCollapsed && l.deck.length > 0;
+  const sideSpan: CSSProperties | undefined = namesApart ? { gridRow: '2 / 4', gridColumn: '-2 / -1' } : undefined;
+  const sideThere = narrow ? sideIds.length > 0 : l.right.length > 0;
   const sideWidth = (ids: string[]): number =>
     Math.max(
       LEFT_WIDTH,
@@ -379,7 +436,7 @@ export function Desk(p: DeskProps) {
   const column = (slot: 'left' | 'right') => {
     const ids = l[slot];
     if (ids.length === 0) return null;
-    return <DeskColumn key={slot} slot={slot} ids={ids} collapsed={l.collapsed} dashed={dashed} renderFrame={frame} />;
+    return <DeskColumn key={slot} slot={slot} ids={ids} collapsed={l.collapsed} dashed={dashed} renderFrame={frame} style={slot === 'right' ? sideSpan : undefined} />;
   };
 
   /**
@@ -397,6 +454,7 @@ export function Desk(p: DeskProps) {
     return (
       <aside
         className={`flex min-h-0 flex-col gap-2 overflow-y-auto overflow-x-hidden cg-scroll ${stacked ? 'border-t' : 'border-l'} border-border p-2 ${dashed}`}
+        style={sideSpan}
         data-slot="right"
         data-testid="desk-right"
       >
@@ -413,10 +471,32 @@ export function Desk(p: DeskProps) {
   };
 
   const rawDeckH = l.deck.length === 0 ? 44 : l.deckCollapsed ? STRIP_H
-    : DECK_H[l.deck.some(id => PANEL_BY_ID.get(id)?.kind === 'knobs') ? 'knobs' : 'other'] + DECK_NAMES_H;
+    : DECK_H[l.deck.some(id => PANEL_BY_ID.get(id)?.kind === 'knobs') ? 'knobs' : 'other'] + (stacked ? DECK_NAMES_H : 0);
   const deckH = stacked && !l.deckCollapsed && l.deck.length > 0
     ? Math.min(rawDeckH, Math.max(120, Math.round(windowH * 0.28)))
     : rawDeckH;
+  // The deck panels' names (55-39): inside the deck when stacked, a grid row
+  // of their own over the deck otherwise (`namesApart`).
+  const deckNames = () => (
+    <div
+      className={`flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto cg-scroll ${namesApart ? 'border-t' : 'border-b'} border-border px-2`}
+      style={namesApart ? { gridRow: 3, gridColumn: sideThere ? '1 / -2' : '1 / -1' } : undefined}
+      data-testid="deck-names"
+    >
+      {l.deck.map(id => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => scrollDeckPanel(id)}
+          className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
+          data-testid={`deck-nav-${id}`}
+          title={`Jump to ${PANEL_BY_ID.get(id)?.name ?? id}`}
+        >
+          {PANEL_BY_ID.get(id)?.name ?? id}
+        </button>
+      ))}
+    </div>
+  );
   const left = l.left.length > 0, right = l.right.length > 0;
   const live = l.plateMode === 'live';
   // Live, the plate is the wall's look; in Preview, the look being built.
@@ -500,7 +580,9 @@ export function Desk(p: DeskProps) {
             : `${left ? `${columnWidth('left', l.left, windowW)}px ` : ''}minmax(0, 1fr)${right ? ` ${columnWidth('right', l.right, windowW)}px` : ''}`,
         gridTemplateRows: stacked
           ? `minmax(48px, auto) ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
-          : `48px minmax(0, 1fr) ${deckH}px 28px`,
+          : namesApart
+            ? `48px minmax(0, 1fr) ${DECK_NAMES_H}px ${deckH}px 28px`
+            : `48px minmax(0, 1fr) ${deckH}px 28px`,
       }}
       // The tab's id, which a rename never changes: `perform-desk`,
       // `sequence-desk`, `setup-desk`, or a tab of the owner's own.
@@ -637,6 +719,8 @@ export function Desk(p: DeskProps) {
 
       {narrow ? foldedColumn() : column('right')}
 
+      {namesApart && deckNames()}
+
       {/* ── The deck ──────────────────────────────────────────────── */}
       {l.deckCollapsed && l.deck.length > 0 ? (
         <div className="col-[1/-1] flex items-center gap-1.5 overflow-x-auto cg-scroll border-t border-border px-2" data-slot="deck" data-testid="deck-strip">
@@ -667,25 +751,7 @@ export function Desk(p: DeskProps) {
         </div>
       ) : (
         <div className="relative col-[1/-1] flex min-h-0 flex-col border-t border-border">
-          {l.deck.length > 0 && (
-            <div
-              className="flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto cg-scroll border-b border-border px-2"
-              data-testid="deck-names"
-            >
-              {l.deck.map(id => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => scrollDeckPanel(id)}
-                  className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
-                  data-testid={`deck-nav-${id}`}
-                  title={`Jump to ${PANEL_BY_ID.get(id)?.name ?? id}`}
-                >
-                  {PANEL_BY_ID.get(id)?.name ?? id}
-                </button>
-              ))}
-            </div>
-          )}
+          {l.deck.length > 0 && !namesApart && deckNames()}
           <div className="relative flex min-h-0 flex-1 items-stretch">
             {deckScroll.start && (
               <button
@@ -831,6 +897,7 @@ export function Desk(p: DeskProps) {
             {p.status.sequence && ` · ${p.status.sequence}`}
             {p.status.song && <span data-testid="status-song">{` · ${p.status.song}`}</span>}
           </span>
+          {p.status.midiActivity !== false && <MidiFooterReadout savedLooks={p.savedLooks} />}
         </span>
         <span className="flex min-w-0 items-center gap-3">
           <span className="truncate" data-testid="status-running">
@@ -1031,8 +1098,9 @@ const DeskPanelSlot = memo(function DeskPanelSlot({
   )),
 );
 
-function DeskColumn({ slot, ids, collapsed, dashed, renderFrame }: {
+function DeskColumn({ slot, ids, collapsed, dashed, renderFrame, style }: {
   slot: 'left' | 'right';
+  style?: CSSProperties;
   ids: string[];
   collapsed: string[];
   dashed: string;
@@ -1049,7 +1117,7 @@ function DeskColumn({ slot, ids, collapsed, dashed, renderFrame }: {
     }
   }
   return (
-    <div className={`relative flex min-h-0 flex-col ${slot === 'left' ? 'border-r' : 'border-l'} border-border`}>
+    <div className={`relative flex min-h-0 flex-col ${slot === 'left' ? 'border-r' : 'border-l'} border-border`} style={style}>
       <aside
         ref={scroll.ref}
         className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden cg-scroll p-2 ${dashed}`}

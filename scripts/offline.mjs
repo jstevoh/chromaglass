@@ -78,6 +78,16 @@
  *       worker is still registered, a marker put in the store before is still
  *       there, and the store holds at least as many entries less one. Then
  *       the server comes back, and a reload brings the desk up.
+ *   4.  with the network off (in line 1's session), `/?cast=true` and
+ *       `/?remote=1` each open in a fresh tab and render their own screen
+ *       (PLAN 14h): the route's root element is in the page, its own chunk
+ *       was answered from the store, App's chunk did not run, and the browser
+ *       is on our origin, not its offline page. Line 1 shows the routes'
+ *       files are stored; this shows the routes start from them: a display
+ *       at a venue and the phone remote reload through a dropped uplink too.
+ *   4b. control: the same two routes, with their chunks taken out of the
+ *       store and the browser's cache emptied, do not render. Line 4 can
+ *       fail, and its probe is not reading the desk or a live network.
  *
  * Owed lines (PLAN.md 50r): an id in `--owed=` prints `owed` while its line
  * fails, and turns the run red once it passes, so the PR that makes it pass
@@ -235,6 +245,44 @@ const pageState = (page) => page.evaluate(async () => {
 /** The desk is up: App's chunk ran and the page is not the gate. */
 const deskUp = (s) => s.app && !s.gate && s.buttons >= 10;
 
+/*
+  Line 4's routes (PLAN 14h). The worker answers every navigation with the
+  stored index.html whatever its query, and main.tsx then imports the route's
+  own chunk instead of App's: a display on the venue network opens
+  `/?cast=true`, the phone remote `/?remote=1`. Line 1 shows their files are
+  in the store; only opening them shows the routes start from it. A route is
+  up when its own chunk was fetched (from the worker, the network being off),
+  its root element is in the page, App's chunk was not (the desk is not what
+  rendered), and the browser is on our origin, not its own offline page.
+*/
+const ROUTES = [
+  { path: '/?cast=true', chunk: /^\/assets\/CastDisplay-[^/]*\.js$/, root: '[data-testid="cast-display"]' },
+  // The remote opens on its Draw pad or its controls (which view it starts
+  // in is its own choice, RemoteControl.tsx's `view`): either is the remote.
+  { path: '/?remote=1', chunk: /^\/assets\/RemoteControl-[^/]*\.js$/, root: '[data-testid="remote-pad"], [data-testid="remote-main"]' },
+];
+// A failed import leaves a resource entry too (measured: 4b's routes read
+// "fetched" with their chunk gone), so only an answered one counts.
+const routeState = (page, r) => page.evaluate(({ root, chunk }) => ({
+  href: location.href,
+  root: !!document.querySelector(root),
+  own: performance.getEntriesByType('resource').some((e) => new RegExp(chunk).test(new URL(e.name).pathname) && e.responseStatus === 200),
+  app: performance.getEntriesByType('resource').some((e) => /\/assets\/App-[^/]*\.js$/.test(e.name)),
+  text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+}), { root: r.root, chunk: r.chunk.source }).catch((e) => ({ href: page.url(), root: false, own: false, app: false, text: '', error: String(e.message).slice(0, 60) }));
+/** A fresh tab on the route, given time for the lazy chunk and a recovery reload. */
+async function openRoute(ctx, r) {
+  const p = await ctx.newPage();
+  await p.goto(`${ORIGIN}${r.path}`, { waitUntil: 'load', timeout: 60000 }).catch(() => {});
+  await p.waitForTimeout(6000);
+  const s = await routeState(p, r);
+  await p.close();
+  return s;
+}
+const routeUp = (r, s) => s.href.startsWith(ORIGIN) && s.root && s.own && !s.app;
+const routeSays = (r, s) => s.error ? `the probe failed (${s.error})` : !s.href.startsWith(ORIGIN) ? `the browser shows ${s.href}`
+  : `root ${s.root ? 'drawn' : 'missing'}, its chunk ${s.own ? 'loaded' : 'not loaded'}${s.app ? ', App ran' : ''}${s.root ? '' : `, page says "${s.text}"`}`;
+
 /** One visit, then a reload so the worker is in control: what a returning browser has. */
 async function visit(ctx) {
   const page = await ctx.newPage();
@@ -319,6 +367,25 @@ try {
       geistFiles.length > 0 && good.length > 0 && geist.some((f) => f.status === 'loaded') && font.differs,
       !geistFiles.length ? `the built stylesheets have no @font-face for Geist with a same-origin .woff2 in /assets/ (${geist.length} Geist faces on the page: ${geist.map((f) => f.status).join(', ') || 'none'})`
         : `files ${font.files.map((f) => `${f.url.replace('/assets/', '')} (${f.stored ? 'stored' : 'not stored'}, ${f.fetched ? 'loaded' : 'not loaded'})`).join(', ')}; faces ${geist.map((f) => f.status).join(', ') || 'none'}; text ${font.differs ? 'differs from' : 'measures the same as'} the fallback`);
+
+    // Line 4, then its control 4b: the network still off, each route opened
+    // fresh in a new tab, then again with its chunk taken out of the store.
+    const routes = [];
+    for (const r of ROUTES) routes.push({ ...r, url: BUILT.find((a) => r.chunk.test(a.url))?.url, on: await openRoute(ctx, r) });
+    check(`4. with the network off, ${ROUTES.map((r) => r.path).join(' and ')} each open and render their own screen`,
+      routes.every((r) => r.url && routeUp(r, r.on)),
+      routes.map((r) => `${r.path}: ${routeSays(r, r.on)}`).join('; '));
+
+    const taken = await page.evaluate(async (urls) => {
+      let n = 0;
+      for (const key of await caches.keys()) for (const u of urls) if (await (await caches.open(key)).delete(u)) n++;
+      return n;
+    }, routes.map((r) => r.url).filter(Boolean)).catch(() => 0);
+    await cdp.send('Network.clearBrowserCache').catch(() => {});
+    for (const r of routes) r.gone = await openRoute(ctx, r);
+    control(`4b. with its chunk taken out of the store, neither route renders (line 4 can fail)`,
+      taken >= routes.length && routes.every((r) => !r.gone.error && !routeUp(r, r.gone)),
+      `${taken} stored chunks taken out; ${routes.map((r) => `${r.path}: ${routeSays(r, r.gone)}`).join('; ')}`);
     await ctx.close();
   }
 

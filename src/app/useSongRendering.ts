@@ -1,6 +1,7 @@
 import { useMemo, useState, useCallback, useRef, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { AudioData } from '../hooks/useAudioAnalyzer';
 import { clearShowInterval, type ShowIntervalHandle } from '../lib/showClock';
+import { clearLookFadeRing } from '../lib/lookFadeRing';
 import { flushSync } from 'react-dom';
 import { useSongRender } from '../hooks/useSongRender';
 import { useLoopRender } from './loopRender';
@@ -85,7 +86,7 @@ export function useSongRendering({
       const el = musicElRef.current;
       if (showSequencerRef.current.status.sequenceId !== null) showSequencerRef.current.stop();
       songRuntimeRef.current.stop();
-      if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; }
+      if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; clearLookFadeRing(); }
       if (fadeRef.current) { clearShowInterval(fadeRef.current); fadeRef.current = null; }
       for (const t of glidesRef.current.values()) clearShowInterval(t);
       glidesRef.current.clear();
@@ -109,7 +110,7 @@ export function useSongRendering({
           reads as not begun and extrapolates, and writes over the settings
           and the dimmer this very function is about to put back.
         */
-        if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; }
+        if (lookFadeRef.current) { clearShowInterval(lookFadeRef.current); lookFadeRef.current = null; clearLookFadeRing(); }
         if (fadeRef.current) { clearShowInterval(fadeRef.current); fadeRef.current = null; }
         for (const t of glidesRef.current.values()) clearShowInterval(t);
         glidesRef.current.clear();

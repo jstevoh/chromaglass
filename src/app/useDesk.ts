@@ -42,15 +42,14 @@ export function useDesk() {
     set(prev => togglePin(prev, key, on));
   }, []);
   /*
-    The controller's own readout, and whether it is up.
+    The controller's own readout in the desk footer, and whether it is enabled.
 
-    A property of this desk rather than of a look: whether you want to see what
-    the hardware is doing depends on how well you know the map, not on which
-    preset is loaded. Remembered, because someone who wants it wants it all
-    night and someone who does not should not have to hide it every time.
+    Nothing is shown until a message arrives; when one does, the last message
+    sits beside the sound readout in the footer. Kept enabled by default so
+    plugging a controller in works at once, and still remembered when hidden.
   */
   const [showActivity, setShowActivity] = useState<boolean>(() => {
-    try { return localStorage.getItem(MIDI_ACTIVITY_KEY) === '1'; } catch { return false; }
+    try { return localStorage.getItem(MIDI_ACTIVITY_KEY) !== '0'; } catch { return true; }
   });
   useEffect(() => {
     try { localStorage.setItem(MIDI_ACTIVITY_KEY, showActivity ? '1' : '0'); } catch { /* private window */ }
