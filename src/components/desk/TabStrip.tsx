@@ -22,19 +22,23 @@ import { useEscape } from '../../hooks/useEscape';
  * chip renamed by a double click is a chip that a double click mid-show
  * renames, and arrows are what a touch screen and a keyboard both have.
  */
-export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, height = 32, touch = false }: {
+export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, onEditingChange, height = 32, touch = false }: {
   tabs: { id: string; name: string }[];
   tab: string;
   onTab: (id: string) => void;
   onEdit: (e: TabEdit) => void;
   /** The panel browser, for the tab that is up. */
   onAddPanel?: () => void;
+  /** Fires when the pencil's edit mode opens or closes. */
+  onEditingChange?: (editing: boolean) => void;
   height?: number;
   /** The phone's: 48 px to press, and the editor in its own sheet rather than hung under the pencil. */
   touch?: boolean;
 }) {
   const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
   const pencil = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { onEditingChange?.(open !== null); }, [open, onEditingChange]);
+  useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
   const toggle = () => {
     const r = pencil.current?.getBoundingClientRect();
     setOpen(o => (o ? null : { top: (r?.bottom ?? 48) + 6, left: Math.max(8, Math.min(window.innerWidth - 328, (r?.left ?? 8) - 140)) }));
@@ -105,6 +109,11 @@ function TabEditor({ tabs, tab, onEdit, onAddPanel, onClose, at, pencilRef, touc
     const away = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (editorRef.current?.contains(t) || pencilRef.current?.contains(t)) return;
+      // Let a click on "+ Panel here" in the deck land before edit mode closes.
+      if ((t as Element | null)?.closest?.('[data-testid="deck-add"]')) {
+        window.addEventListener('pointerup', () => setTimeout(onClose, 0), { once: true });
+        return;
+      }
       onClose();
     };
     window.addEventListener('pointerdown', away);

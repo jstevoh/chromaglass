@@ -56,6 +56,7 @@ import { readEngineStatus } from '../../lib/readout';
  */
 const DECK_H = { knobs: 268, other: 236 } as const;
 const STRIP_H = 36;
+const DECK_NAMES_H = 36;
 const SCREENS = new Set(['songs', 'sequences']);
 const FLEX_COLUMN_PANELS = new Set(['cues', 'rides', 'recipe', 'audio-input']);
 const COLUMN_W = { left: LEFT_WIDTH, right: RIDES_WIDTH } as const;
@@ -115,8 +116,22 @@ export function Desk(p: DeskProps) {
    * app and wrote storage sixty times a second, mid-show.
    */
   const [gesture, setGesture] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
+  const [editMode, setEditMode] = useState(false);
   const browserButton = useRef<HTMLButtonElement | null>(null);
-  const deckScroll = useScrollEdges('x', [l.deck.join('|'), l.deckCollapsed, windowW]);
+  const deckScroll = useScrollEdges('x', [l.deck.join('|'), l.deckCollapsed, editMode, windowW]);
+  const scrollDeckPanel = useCallback((id: string) => {
+    const box = deckScroll.ref.current;
+    const el = box?.querySelector<HTMLElement>(`[data-panel="${CSS.escape(id)}"]`);
+    if (!box || !el) return;
+    const pad = 44;
+    const left = el.offsetLeft;
+    const right = left + el.offsetWidth;
+    const viewL = box.scrollLeft;
+    const viewR = viewL + box.clientWidth;
+    if (left >= viewL + (viewL > 0 ? pad : 0) && right <= viewR - (right < box.scrollWidth ? pad : 0)) return;
+    const target = Math.max(0, Math.min(box.scrollWidth - box.clientWidth, left - (box.clientWidth - el.offsetWidth) / 2));
+    box.scrollTo({ left: target, behavior: 'smooth' });
+  }, [deckScroll.ref]);
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.status.flashRule !== undefined ? p.status.flashRule : liveRule;
 
@@ -391,7 +406,7 @@ export function Desk(p: DeskProps) {
   };
 
   const rawDeckH = l.deck.length === 0 ? 44 : l.deckCollapsed ? STRIP_H
-    : DECK_H[l.deck.some(id => PANEL_BY_ID.get(id)?.kind === 'knobs') ? 'knobs' : 'other'];
+    : DECK_H[l.deck.some(id => PANEL_BY_ID.get(id)?.kind === 'knobs') ? 'knobs' : 'other'] + DECK_NAMES_H;
   const deckH = stacked && !l.deckCollapsed && l.deck.length > 0
     ? Math.min(rawDeckH, Math.max(120, Math.round(windowH * 0.28)))
     : rawDeckH;
@@ -494,6 +509,7 @@ export function Desk(p: DeskProps) {
         tab={p.tab}
         onTab={p.onTab}
         onTabEdit={p.onTabEdit}
+        onTabEditingChange={setEditMode}
         onAddPanel={openBrowser}
         dots={p.dots}
         midiName={p.midiName}
@@ -620,7 +636,10 @@ export function Desk(p: DeskProps) {
           {l.deck.map(id => (
             <button
               key={id}
-              onClick={() => set(x => ({ ...x, deckCollapsed: false }))}
+              onClick={() => {
+                set(x => ({ ...x, deckCollapsed: false }));
+                requestAnimationFrame(() => scrollDeckPanel(id));
+              }}
               className="inline-flex h-7 shrink-0 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-text-2 hover:bg-hover"
               data-testid={`deck-chip-${id}`}
               data-panel-wrap={id}
@@ -640,75 +659,102 @@ export function Desk(p: DeskProps) {
           </button>
         </div>
       ) : (
-        <div className="relative col-[1/-1] flex min-h-0 items-stretch border-t border-border">
-          {deckScroll.start && (
-            <button
-              type="button"
-              onClick={() => deckScroll.scrollBy(-320)}
-              className="flex w-7 shrink-0 items-center justify-center border-r border-border bg-surface text-[16px] text-text-2 transition-colors hover:bg-hover hover:text-text"
-              title="More panels to the left"
-              aria-label="Scroll deck left"
-              data-testid="deck-scroll-left"
-            >‹</button>
-          )}
-          <div className="relative flex min-h-0 min-w-0 flex-1 items-stretch">
+        <div className="relative col-[1/-1] flex min-h-0 flex-col border-t border-border">
+          {l.deck.length > 0 && (
             <div
-              ref={deckScroll.ref}
-              className={`flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden cg-scroll p-2 ${dashed}`}
-              data-slot="deck"
-              data-testid="desk-deck"
+              className="flex h-9 shrink-0 items-center gap-1.5 overflow-x-auto cg-scroll border-b border-border px-2"
+              data-testid="deck-names"
             >
-              {l.deck.map(id => {
-                const spec = PANEL_BY_ID.get(id);
-                const folded = l.collapsed.includes(id);
-                const w = stacked
-                  ? Math.min(spec?.deckWidth ?? 266, Math.max(220, windowW - 72))
-                  : (spec?.deckWidth ?? 266);
-                return frame(id, { className: `shrink-0 ${folded ? 'self-start' : ''}`, style: { width: w } });
-              })}
-              <button
-                onClick={openBrowser}
-                className="min-w-[180px] flex-1 rounded-lg border border-dashed border-border-strong text-[13px] text-dim transition-colors hover:bg-hover hover:text-text-2"
-                data-testid="deck-add"
-              >
-                + Panel here
-              </button>
+              {l.deck.map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => scrollDeckPanel(id)}
+                  className="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
+                  data-testid={`deck-nav-${id}`}
+                  title={`Jump to ${PANEL_BY_ID.get(id)?.name ?? id}`}
+                >
+                  {PANEL_BY_ID.get(id)?.name ?? id}
+                </button>
+              ))}
             </div>
-            {deckScroll.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-bg/85 to-transparent" aria-hidden />}
-            {/*
-              `data-more-mark` is the contract `npm run deskreach` (deckmark,
-              PLAN 35c-6b) holds every scroller with more past its edge to:
-              a mark drawn inside the edge, seen in its pixels, gone at the
-              end. The deck's scrollbar is hidden, and on the Mac overlay
-              scrollbars show only while something moves, so this fade and
-              the › beside it are the only signs that panels lie off the
-              screen.
-            */}
-            {deckScroll.end && (
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-gradient-to-l from-bg to-transparent pr-1" data-more-mark="right" aria-hidden>
-                <span className="rounded-full border border-border-strong bg-elevated px-1 py-2 font-mono text-[10px] leading-none text-text-2 [writing-mode:vertical-rl]">more →</span>
+          )}
+          <div className="relative flex min-h-0 flex-1 items-stretch">
+            {deckScroll.start && (
+              <button
+                type="button"
+                onClick={() => deckScroll.scrollBy(-320)}
+                className="flex w-7 shrink-0 items-center justify-center border-r border-border bg-surface text-[16px] text-text-2 transition-colors hover:bg-hover hover:text-text"
+                title="More panels to the left"
+                aria-label="Scroll deck left"
+                data-testid="deck-scroll-left"
+              >‹</button>
+            )}
+            <div className="relative flex min-h-0 min-w-0 flex-1 items-stretch">
+              <div
+                ref={deckScroll.ref}
+                className={`flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden cg-scroll p-2 ${dashed}`}
+                data-slot="deck"
+                data-testid="desk-deck"
+              >
+                {l.deck.map((id, i) => {
+                  const spec = PANEL_BY_ID.get(id);
+                  const folded = l.collapsed.includes(id);
+                  const w = stacked
+                    ? Math.min(spec?.deckWidth ?? 266, Math.max(220, windowW - 72))
+                    : (spec?.deckWidth ?? 266);
+                  const growLast = !stacked && !folded && i === l.deck.length - 1;
+                  return frame(id, {
+                    className: `${growLast ? '' : 'shrink-0'} ${folded ? 'self-start' : ''}`,
+                    style: growLast ? { flexGrow: 1, flexShrink: 0, flexBasis: w, minWidth: w, maxWidth: w * 2 } : { width: w },
+                  });
+                })}
+                {editMode && (
+                  <button
+                    onClick={openBrowser}
+                    className="min-w-[180px] flex-1 rounded-lg border border-dashed border-border-strong text-[13px] text-dim transition-colors hover:bg-hover hover:text-text-2"
+                    data-testid="deck-add"
+                  >
+                    + Panel here
+                  </button>
+                )}
               </div>
+              {deckScroll.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-bg/85 to-transparent" aria-hidden />}
+              {/*
+                `data-more-mark` is the contract `npm run deskreach` (deckmark,
+                PLAN 35c-6b) holds every scroller with more past its edge to:
+                a mark drawn inside the edge, seen in its pixels, gone at the
+                end. The deck's scrollbar is hidden, and on the Mac overlay
+                scrollbars show only while something moves, so this fade and
+                the › beside it are the only signs that panels lie off the
+                screen.
+              */}
+              {deckScroll.end && (
+                <div className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-gradient-to-l from-bg to-transparent pr-1" data-more-mark="right" aria-hidden>
+                  <span className="rounded-full border border-border-strong bg-elevated px-1 py-2 font-mono text-[10px] leading-none text-text-2 [writing-mode:vertical-rl]">more →</span>
+                </div>
+              )}
+            </div>
+            {deckScroll.end && (
+              <button
+                type="button"
+                onClick={() => deckScroll.scrollBy(320)}
+                className="flex w-7 shrink-0 items-center justify-center border-l border-border bg-surface text-[16px] text-text-2 transition-colors hover:bg-hover hover:text-text"
+                title="More panels to the right"
+                aria-label="Scroll deck right"
+                data-testid="deck-scroll-right"
+              >›</button>
+            )}
+            {l.deck.length > 0 && (
+              <button
+                onClick={() => set(x => ({ ...x, deckCollapsed: true }))}
+                className="flex w-7 shrink-0 items-center justify-center border-l border-border bg-surface text-[13px] text-muted transition-colors hover:bg-hover hover:text-text"
+                title="Fold the deck to a strip (⌥D): the plate takes its height"
+                aria-label="Fold the deck"
+                data-testid="deck-fold"
+              >⌄</button>
             )}
           </div>
-          {deckScroll.end && (
-            <button
-              type="button"
-              onClick={() => deckScroll.scrollBy(320)}
-              className="flex w-7 shrink-0 items-center justify-center border-l border-border bg-surface text-[16px] text-text-2 transition-colors hover:bg-hover hover:text-text"
-              title="More panels to the right"
-              aria-label="Scroll deck right"
-              data-testid="deck-scroll-right"
-            >›</button>
-          )}
-          {l.deck.length > 0 && (
-            <button
-              onClick={() => set(x => ({ ...x, deckCollapsed: true }))}
-              className="flex w-7 shrink-0 items-center justify-center border-l border-border bg-surface text-[13px] text-muted transition-colors hover:bg-hover hover:text-text"
-              title="Fold the deck to a strip (⌥D): the plate takes its height"
-              aria-label="Fold the deck"
-              data-testid="deck-fold"
-            >⌄</button>
-          )}
         </div>
       )}
 
@@ -966,6 +1012,9 @@ const DeskPanelSlot = memo(function DeskPanelSlot({
   a.dragging === b.dragging &&
   a.className === b.className &&
   a.style?.width === b.style?.width &&
+  a.style?.maxWidth === b.style?.maxWidth &&
+  a.style?.flexGrow === b.style?.flexGrow &&
+  a.style?.flexBasis === b.style?.flexBasis &&
   a.style?.maxHeight === b.style?.maxHeight &&
   a.actions === b.actions &&
   (a.poppedAway || (
