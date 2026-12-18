@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -4927,8 +4927,8 @@
       "name": "The chemical garden grows fingered walls and keeps its metal: the look's garden with plain water, no garden and the governor's move",
       "shard": "lab20",
       "run": "npm run garden -- --part=grow",
-      "minutes": 5.4,
-      "timeout": 15,
+      "minutes": 12,
+      "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
@@ -4942,14 +4942,18 @@
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
         "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=grow`",
         "here runs the look's garden with plain water, no garden and the governor's move (lines 0 to 6, 9",
-        "and 10)."
+        "and 10).",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved."
       ]
     },
     {
-      "name": "The chemical garden grows fingered walls and keeps its metal: the four control builds",
+      "name": "The chemical garden grows fingered walls and keeps its metal: the two control builds that break the sums",
       "shard": "lab36",
-      "run": "npm run garden -- --part=fail",
-      "minutes": 10.4,
+      "run": "npm run garden -- --part=sums",
+      "minutes": 11,
       "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
@@ -4962,16 +4966,47 @@
         "nothing torn stays inside), and the look's own pump driven on node.",
         "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
-        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=fail`",
-        "here runs the four control builds (lines 7, 7b and 8)."
+        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. Until 12-18",
+        "`--part=fail` ran the four control builds (lines 7, 7b and 8) in one part.",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved.",
+        "`--part=sums` runs the two reactions that break the sums (lines 7 and 7b)."
+      ]
+    },
+    {
+      "name": "The chemical garden grows fingered walls and keeps its metal: the two control builds of the walls' drag",
+      "shard": "lab42",
+      "run": "npm run garden -- --part=drag",
+      "minutes": 11,
+      "timeout": 22,
+      "why": [
+        "PLAN 48t: metal salt meeting water glass precipitates one for one,",
+        "metal + precipitate and silicate + precipitate kept, none where the",
+        "two did not meet; the plate handed the seal's drag, scatter and index;",
+        "sealed walls hold the flow; a held pour grows a fingered ring, not a",
+        "disc (two control builds: extra precipitate, no drag). PLAN 48t-5 and",
+        "48t-2: a slow pour lands its salt (control: the old lay lands none), the",
+        "membrane tears and the garden runs out past the disc it pumped (control:",
+        "nothing torn stays inside), and the look's own pump driven on node.",
+        "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
+        "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
+        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. Until 12-18",
+        "`--part=fail` ran the four control builds (lines 7, 7b and 8) in one part.",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved.",
+        "`--part=drag` runs the two seals that test the walls' drag (line 8)."
       ]
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal: the slow pour, the tear and the pump",
-      "shard": "lab20",
+      "shard": "lab43",
       "run": "npm run garden -- --part=pour",
-      "minutes": 6,
-      "timeout": 12,
+      "minutes": 12,
+      "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
@@ -4984,15 +5019,19 @@
         "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
         "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=pour`",
-        "here runs the slow pour, the tear and the pump (lines 11 to 13)."
+        "here runs the slow pour, the tear and the pump (lines 11 to 13).",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved."
       ]
     },
     {
       "name": "Chemical Garden's pump left running keeps the liquid",
-      "shard": "lab35",
+      "shard": "lab44",
       "run": "npm run gardenpump",
-      "minutes": 10.1,
-      "timeout": 12,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
         "(grey, or a white negative with grid lattices): its salt piled past what",
@@ -5002,7 +5041,9 @@
         "Its own script,",
         "not a line of garden, whose shard is full; lab5 has three checks.",
         "In lab35 since 19ak-57 (2026-12-14), out of lab19: beside foamoptics (15) it was cut at 25 on",
-        "three of six deploys."
+        "three of six deploys.",
+        "19ak-65c (2026-12-18): after the Krylov step (#1678) it hit its 12-minute bound on every deploy;",
+        "14.4 minutes on a 4-core cloud box (1.006, control 2.370). Alone in lab44 with a 22-minute bound."
       ]
     },
     {
