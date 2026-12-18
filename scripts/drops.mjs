@@ -103,9 +103,18 @@ function crowd(drops, { palette = FILLMORE, frames = 1200, s = 4242 } = {}) {
   step, 4 px rms at 6x; lib/beads.ts, `npm run steadycam`), and with it the
   two draws a drop made from the `plate.beads` stream each step, so the same
   seed lays its drops in other places and the crowd on this plate has 341 of
-  them where it had 336. 64fc541f:341 is that code on show seed 4242.
+  them where it had 336. 64fc541f:341 was that code on show seed 4242.
+
+  Re-pinned a third time, for arithmetic alone (PLAN 46j-2b): the beads'
+  neighbour distance in lib/beads.ts went from Math.hypot to lib/hypot.ts's
+  Math.sqrt(dx*dx + dy*dy), which allocates nothing in a frame (46j-2). The
+  two differ in the last bit of a float64 now and then, and over the 1,200
+  steps of this plate those last bits reach the positions the fingerprint
+  hashes: the count stays 341, and every other line here (where the drops sit,
+  how they meet, the mask) passes unchanged on both. 0b4779a9:341 is the
+  hypot code on show seed 4242.
 */
-const RINGS_FINGERPRINT = '64fc541f:341';
+const RINGS_FINGERPRINT = '0b4779a9:341';
 const fingerprint = (bs) => {
   const f = new Float64Array(bs.length * 3);
   bs.forEach((b, i) => { f[3 * i] = b.x; f[3 * i + 1] = b.y; f[3 * i + 2] = b.r; });

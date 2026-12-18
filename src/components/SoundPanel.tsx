@@ -36,7 +36,7 @@ import { isDesktopApp } from '../lib/platform';
 
 export type AudioSource = 'none' | 'microphone' | 'system' | 'file' | 'simulated' | 'drone' | 'daw';
 
-const SOURCES: ReadonlyArray<{
+export const SOUND_SOURCES: ReadonlyArray<{
   id: AudioSource; label: string; icon: typeof Mic; blurb: string;
 }> = [
   { id: 'none', label: 'Silent', icon: Slash,
@@ -54,6 +54,19 @@ const SOURCES: ReadonlyArray<{
   { id: 'simulated', label: 'A band in a box', icon: Drum,
     blurb: 'A synthesised band — kick, snare, hats, bass and a pad, in verses and choruses. No device, no permission, nothing to be asked for.' },
 ];
+
+/** The sound sources, with System audio replacing Another tab in the desktop app. */
+export function soundSourcesFor(desktop: boolean) {
+  return SOUND_SOURCES.map(s => (
+    s.id === 'system' && desktop
+      ? {
+          ...s,
+          label: 'System audio',
+          blurb: 'Whatever this Mac plays (a streaming app, a music library, a DAW), heard directly in stereo with no tab to share.',
+        }
+      : s
+  ));
+}
 
 export function SoundPanel({
   source, onSource, inputPicker,
@@ -89,15 +102,7 @@ export function SoundPanel({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const desktop = isDesktopApp();
-  const sources = SOURCES.map(s => (
-    s.id === 'system' && desktop
-      ? {
-          ...s,
-          label: 'System audio',
-          blurb: 'Whatever this Mac plays (a streaming app, a music library, a DAW), heard directly in stereo with no tab to share.',
-        }
-      : s
-  ));
+  const sources = soundSourcesFor(desktop);
   const chosen = sources.find(s => s.id === source) ?? sources[0];
 
   return (
@@ -136,7 +141,7 @@ export function SoundPanel({
                 data-testid={`sound-source-${s.id}`}
               >
                 <Icon size={16} />
-                <span className="text-[12px] font-bold uppercase tracking-wider">{s.label}</span>
+                <span className="text-[12px] font-medium">{s.label}</span>
                 {locked && <span className="text-[11px] text-amber-200/80">Home</span>}
               </button>
             );

@@ -1,0 +1,16 @@
+# 18a-13e-2: turn phone tilt and Plate Rock into the dish's fluid frame
+
+Ships: 18a-13e-2
+
+Turned the phone's tilt, Evolve's resting tip, and Plate Rock's swing into each layer's fluid frame by `plateAngle`, matching `downhill()` and the Tilt knobs (`src/lib/handTilt.ts`, `src/lib/slosh.ts`, `src/sim/sloshStep.ts`, `src/sim/fluidSimulation.ts`, `src/engine/pointer.ts`). Previously `tipPlate` turned only the Tilt knobs (`h[0], h[2]`) by `plateAngle` while leaving `h[PHONE_X]`, `h[REST_X]`, `swingX` (`p.tiltX`, `p.rockX = swingX + x * 1.1`, `p.extTiltX`) in screen axes, and `stepPlateSlosh` handed `swingX, swingY` to `rockAccel` unturned. Because `tipPlate` now turns `externalTiltRef` every step, the 5-finger grab in `src/engine/pointer.ts` no longer pre-turns `(sx, sy)` by `view.turn(view.layer())`.
+
+Measured with `scratch/18a-13e-tiltframe.mjs` (`tipPlate` + `FluidSimulation.step` -> `stepPlateSlosh` -> `setSlosh` and `rockX, rockY`):
+- On `origin/main` with phone tipped toward screen-right `(1, 0)`: turntable `0°` -> slosh screen angle `0.0°` (`0.4905, 0.0000`), rock `0.0°` (`0.2650, 0.0000`); `90°` -> slosh `90.0°` (`0.0000, 0.4905`), rock `90.0°` (`0.0000, 0.2650`); `180°` -> slosh `180.0°` (`-0.4905, 0.0000`), rock `180.0°` (`-0.2650, 0.0000`). Plate Rock `swing = (1, 0), sway = 1` was off by the same turntable angle (`0.0°`, `90.0°`, `180.0°`).
+- On branch: phone tipped toward screen-right `(1, 0)` gives slosh screen `(0.4905, 0.0000)` (`0.0°`) and rock screen `(0.2650, 0.0000)` (`0.0°`) at all three angles (`0°`, `90°`, `180°`), matching `Gravity` (`plateUpright = 1, tiltDirection = 90`). Plate Rock `swing = (1, 0), sway = 1` likewise gives slosh screen `(0.4905, 0.0000)` (`0.0°`) and rock screen `(0.2400, 0.0000)` (`0.0°`) at all three angles.
+
+## Found
+- **18a-13e-2** (S, open): the second half of `18a-13e` — turning the phone's tilt, Evolve's resting tip, and Plate Rock (`swingX, swingY` and `x * 1.1`) into the dish's fluid frame by `plateAngle`, alongside `downhill()` and the Tilt knobs.
+
+## Notes
+- **18a-13e**: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
+- **18a-13e-2**: the check moves it owed are in the same PR (landed by Claude as a re-carry of #1717), so `docs/plan/needs/18a-13e-tiltframe-check.md` is answered and deleted. `npm run handtilt`: the "no change" line now turns `before`'s outputs by each plate's angle, as `downhill()` does (reads `8.9e-16` against its `< 1e-15` bar, was `FAIL 4.7e+0`), and a new line "with the turntable at 0°, 90° and 180°, a phone tipped toward the screen's right and Plate Rock swung that way push the slosh and the rock toward the screen's right" drives `step()` at 0°, 90° and 180° and reads `0.0°` at all three (it fails on main's `src`, reading 90° and 180°). `npm run oillift`: the source pin for the phone's lift reads the turned lines (`const hx = h[PHONE_X] +`, `let x = hx * c + hy * s`, `const rx = swingX * c + swingY * s`, `p.rockX = rx + x * PHONE_ROCK`); its lab lines are unchanged since the default angle is 0.

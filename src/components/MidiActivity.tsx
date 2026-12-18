@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { subscribeAllTouches, type TouchEvent } from '../lib/midiTouch';
 import { ACTION_LABELS, type MidiAction } from '../lib/midi';
 import { PIN_RANGE } from '../lib/deskPins';
@@ -118,26 +118,73 @@ function readingFor(key: string, value: number | undefined): { pct: number; text
 /**
  * The last controller message, shown in the desk footer beside the sound readout.
  * Renders nothing until a message arrives, and clears after `KEEP_MS` of quiet.
+ *
+ * ## Why the words are painted, not rendered
+ *
+ * The first version rendered the line from the store, so a fader sweep (a new
+ * value every flush, ten a second) committed the footer ten times a second,
+ * and its "now" state, reset on each message, committed it again. `npm run
+ * renders` measured the laptop's fader at 31 commits a second against the 11
+ * the desk's own value costs (10 renders and the clock), and 11 with the line
+ * taken out: the readout alone was twenty a second, for a line that is read
+ * a few times a second at most. Here React is asked only two things, whether
+ * the line is up (a boolean, so a sweep flips it once, not ten times a second)
+ * and, by a timer, whether it has been quiet for `KEEP_MS`; the name and the
+ * percentage are written into the line's own text nodes as the store flushes.
  */
 export function MidiFooterReadout({ savedLooks = [] }: {
   savedLooks?: readonly { id: string; name: string }[];
 }) {
-  const lines = useSyncExternalStore(subscribeLines, getLines, getLines);
-  const [now, setNow] = useState(() => performance.now());
-  const latest = lines[0];
+  const [up, setUp] = useState(false);
+  const looks = useRef(savedLooks);
+  looks.current = savedLooks;
+  const swatchRef = useRef<HTMLSpanElement>(null);
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const lastRef = useRef<Line | undefined>(undefined);
+
+  const paint = () => {
+    const latest = lastRef.current;
+    const name = nameRef.current;
+    const swatchEl = swatchRef.current;
+    if (!latest || !name || !swatchEl) return;
+    const { name: label, swatch } = labelFor(latest.key, looks.current);
+    const reading = latest.key.startsWith('setting:') ? readingFor(latest.key, latest.value) : null;
+    const text = `${label}${reading ? ` ${latest.pickup ? `pick up at ${reading.text}` : reading.text}` : ''}`;
+    if (name.textContent !== text) name.textContent = text;
+    const testId = `midi-activity-${latest.key}`;
+    if (name.getAttribute('data-testid') !== testId) name.setAttribute('data-testid', testId);
+    swatchEl.style.display = swatch ? '' : 'none';
+    if (swatch) swatchEl.style.background = swatch;
+  };
 
   useEffect(() => {
-    if (!latest) return;
-    setNow(performance.now());
-    const remain = Math.max(0, latest.at + KEEP_MS - performance.now()) + 20;
-    const id = setTimeout(() => setNow(performance.now()), remain);
-    return () => clearTimeout(id);
-  }, [latest]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const see = () => {
+      const latest = snapshot[0];
+      lastRef.current = latest;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      const fresh = !!latest && performance.now() - latest.at <= KEEP_MS;
+      // The same value again is no commit, so a sweep costs nothing here.
+      setUp(fresh);
+      if (!latest || !fresh) return;
+      paint();
+      timer = setTimeout(see, Math.max(0, latest.at + KEEP_MS - performance.now()) + 20);
+    };
+    const unsubscribe = subscribeLines(see);
+    see();
+    return () => {
+      unsubscribe();
+      if (timer !== null) clearTimeout(timer);
+    };
+    // `paint` reads refs only; it is not a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  if (!latest || now - latest.at > KEEP_MS) return null;
+  // The line has just come up: its text nodes exist now, so write them.
+  useLayoutEffect(() => { if (up) paint(); });
 
-  const { name, swatch } = labelFor(latest.key, savedLooks);
-  const reading = latest.key.startsWith('setting:') ? readingFor(latest.key, latest.value) : null;
+  if (!up) return null;
 
   return (
     <span
@@ -145,11 +192,8 @@ export function MidiFooterReadout({ savedLooks = [] }: {
       data-testid="midi-footer-activity"
     >
       <span className="shrink-0 text-dim">{'Controller · '}</span>
-      {swatch && <span className="h-2.5 w-2.5 shrink-0 rounded-xs" style={{ background: swatch }} />}
-      <span className="truncate" data-testid={`midi-activity-${latest.key}`}>
-        {name}
-        {reading ? ` ${latest.pickup ? `pick up at ${reading.text}` : reading.text}` : ''}
-      </span>
+      <span ref={swatchRef} className="h-2.5 w-2.5 shrink-0 rounded-xs" style={{ display: 'none' }} />
+      <span ref={nameRef} className="truncate" />
     </span>
   );
 }

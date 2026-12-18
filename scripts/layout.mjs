@@ -21,6 +21,7 @@ import { chromium } from 'playwright';
 import { TIP_DELAY_MS } from '../src/lib/tipDelay.ts';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
+import { deskOwedLines } from './layoutOwed.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
@@ -84,6 +85,26 @@ const appears = async (testId) => {
   }
   return false;
 };
+/*
+  55-41: a panel's menu, pop-out, float or dock, and close buttons are drawn
+  (display: none, not just faded) only while the pointer is over the panel, a
+  control in it has focus, or the desk's tabs are being edited: at rest a
+  panel shows its grip, its title and its fold, and nothing else. A hand rests
+  on the panel before it reaches for one of them, so a check does the same:
+  the pointer goes to the panel's header first and the click follows. Without
+  it `clickAt` finds a box of zero size and clicks the page's corner.
+*/
+const clickHead = async (id, what) => {
+  const at = await page.evaluate((id) => {
+    const head = document.querySelector(`[data-panel="${id}"] [data-panel-head]`);
+    if (!head) return null;
+    head.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    const r = head.getBoundingClientRect();
+    return { x: r.x + Math.min(40, r.width / 2), y: r.y + r.height / 2 };
+  }, id);
+  if (at) { await page.mouse.move(at.x, at.y); await settle(150); }
+  await clickOn(`panel-${id}-${what}`);
+};
 /** Which tab the desk is drawing: a switch that did nothing re-measures the last one. */
 const layoutIs = (tab) => page.evaluate((want) => document.querySelector('[data-desk]')?.getAttribute('data-layout') === want, tab);
 /**
@@ -125,6 +146,42 @@ const measureIn = (sel) => page.evaluate((sel) => {
 */
 const visibleControls = () => page.evaluate(() => [...document.querySelectorAll('button, input, select')]
   .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length);
+/*
+  55-15: the header's status pills, read as an eye in a dark room reads them.
+  A 6 px dot under an 11 px label is a field too small for its colour to be
+  told apart reliably in a dark room, and on and off rested on that hue alone. Each pill is now 24 px tall with 12 px words,
+  carries no 6 px dot, and says off in its shape: a dashed hollow outline. "No
+  sound" carries the warn tone and a glyph. What a pill is (off or on) is read
+  from its title, which the header writes from the state, never from its
+  look, so a pill drawn wrong cannot pass by also being titled wrong.
+*/
+const pillsIn = (sel) => page.evaluate((sel) => {
+  const probe = document.createElement('span');
+  probe.className = 'text-warn';
+  document.body.appendChild(probe);
+  const warn = getComputedStyle(probe).color;
+  probe.remove();
+  return [...document.querySelectorAll(`${sel} [data-testid^="dot-"]`)]
+    .filter((el) => !/^dot-(fold|fold-list)$/.test(el.getAttribute('data-testid')))
+    .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+    .map((el) => {
+      const cs = getComputedStyle(el);
+      const words = [...el.querySelectorAll('span')].filter((s) => s.getBoundingClientRect().width > 0 && s.textContent.trim());
+      // The old status dot was a bare span (h-1.5 w-1.5). The warn glyph is an svg whose own
+      // circle and short strokes measure under 6.5 px too, so parts inside an svg are not dots.
+      const dot6 = [...el.querySelectorAll('*')].some((d) => { if (d.closest('svg')) return false; const q = d.getBoundingClientRect(); return q.width > 0 && q.width <= 6.5 && q.height <= 6.5 && q.height > 0; });
+      return {
+        id: el.getAttribute('data-testid'),
+        title: el.getAttribute('title') ?? '',
+        h: Math.round(el.getBoundingClientRect().height),
+        font: Math.min(...words.map((s) => parseFloat(getComputedStyle(s).fontSize))),
+        dot6,
+        dashed: cs.borderTopStyle === 'dashed',
+        glyph: !!el.querySelector('svg'),
+        warn: cs.color === warn,
+      };
+    });
+}, sel);
 const seenIds = {};
 const noteIds = async () => {
   const now = await page.evaluate(() => {
@@ -255,6 +312,97 @@ try {
     check(`on ${mode}, the Alpha label sits by the name`, alpha.ok, alpha.why);
   }
 
+  // ── 55-15, 55-41: what the desk shows before a hand is on it ──
+  {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await clickOn('mode-segmented-perform');
+    await settle(1000);
+    // The pointer parked on the plate, clear of every panel and the header.
+    const park = await page.evaluate(() => {
+      for (let y = 120; y < innerHeight - 40; y += 30) for (let x = 40; x < innerWidth - 40; x += 40) {
+        const el = document.elementFromPoint(x, y);
+        if (el && !el.closest('[data-panel], header, button, input, select, a, [role="menu"]')) return { x, y };
+      }
+      return null;
+    });
+    if (park) await page.mouse.move(park.x, park.y);
+    await settle(300);
+    /*
+      dot-sound is left out here on purpose: with nothing listening the bar
+      still draws the older no-sound chip (32 px, a 6 px dot, solid), which is
+      55-15b and still open. The folded list's No sound pill is checked at
+      1280 below. When 55-15b ships, drop this filter.
+    */
+    const pills = (await pillsIn('header')).filter((p) => p.id !== 'dot-sound');
+    const off = pills.filter((p) => /^(No|Not) /.test(p.title));
+    check('at 1440×900 the header\'s status pills (but the no-sound chip, 55-15b) are 24 px tall with 12 px words and no 6 px dot, and each one that is off says so as a dashed outline',
+      pills.length >= 3 && off.length >= 2
+        && pills.every((p) => p.h >= 24 && p.font >= 12 && !p.dot6)
+        && off.every((p) => p.dashed),
+      pills.map((p) => `${p.id} ${p.h}px/${p.font}px${p.dot6 ? ' 6px dot' : ''}${p.dashed ? ' dashed' : ' solid'}`).join(', ') || 'no pills');
+
+    /*
+      55-41: a panel's menu, pop-out, float and close buttons wait for a hand.
+      At rest each panel shows its grip, title and fold; the pointer on a
+      panel shows that panel's own four; opening the tabs' editor (the pencil)
+      shows every panel's. A docked panel has four (menu, pop-out, float,
+      close), so nine docked panels hide 36 at rest: the owed note's "forty"
+      was a round guess, the bar is four per panel counted. Counted per panel in the deck, so a panel that
+      dropped its chrome altogether, or one that still shows it at rest,
+      fails by name.
+    */
+    const HEAD = ['menu', 'popout', 'float', 'dock', 'close'];
+    const chrome = () => page.evaluate((HEAD) => Object.fromEntries(
+      [...document.querySelectorAll('[data-testid="desk-deck"] [data-panel]')].map((p) => {
+        const id = p.getAttribute('data-panel');
+        return [id, HEAD.filter((h) => {
+          const b = p.querySelector(`[data-testid="panel-${id}-${h}"]`);
+          if (!b) return false;
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }).length];
+      })), HEAD);
+    const atRest = await chrome();
+    const ids = Object.keys(atRest);
+    const restN = await visibleControls();
+    const first = ids[0];
+    if (first) {
+      const head = await page.evaluate((id) => {
+        const h = document.querySelector(`[data-testid="desk-deck"] [data-panel="${id}"] [data-panel-head]`);
+        h?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        const r = h?.getBoundingClientRect();
+        return r ? { x: r.x + Math.min(40, r.width / 2), y: r.y + r.height / 2 } : null;
+      }, first);
+      if (head) await page.mouse.move(head.x, head.y);
+      await settle(300);
+    }
+    const hovered = await chrome();
+    if (park) await page.mouse.move(park.x, park.y);
+    await clickOn('tabs-edit');
+    await settle(500);
+    const editing = await chrome();
+    const editN = await page.evaluate(() => document.querySelector('[data-testid="tabs-edit"]')?.getAttribute('aria-expanded'));
+    // Closed by the pencil itself, or the scrim under the editor if the pencil is under it.
+    await page.keyboard.press('Escape').catch(() => {});
+    await settle(300);
+    if (await page.evaluate(() => document.querySelector('[data-testid="tabs-edit"]')?.getAttribute('aria-expanded') === 'true')) {
+      if (await page.getByTestId('tabs-editor-scrim').count()) await clickOn('tabs-editor-scrim'); else await clickOn('tabs-edit');
+      await settle(300);
+    }
+    const closedAgain = await page.evaluate(() => document.querySelector('[data-testid="tabs-edit"]')?.getAttribute('aria-expanded') !== 'true');
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const hidden = sum(editing) - sum(atRest);
+    check('at 1440×900 on Perform a panel\'s menu, pop-out, float and close wait for a hand: none shows at rest, the pointer on a panel shows its own, and editing the tabs shows every panel\'s, four fewer controls per panel at rest',
+      ids.length >= 8 && sum(atRest) === 0
+        && hovered[first] >= 3 && ids.every((id) => id === first || hovered[id] === 0)
+        && editN === 'true' && ids.every((id) => editing[id] >= 4) && hidden >= 4 * ids.length && closedAgain,
+      `${ids.length} panels, ${restN} controls at rest; ${sum(atRest)} header buttons at rest, ${hovered[first] ?? 0} on ${first} under the pointer `
+        + `(${ids.filter((id) => id !== first && hovered[id] > 0).join(', ') || 'no other'} showing), ${sum(editing)} while editing the tabs (${hidden} hidden at rest)`
+        + `${closedAgain ? '' : ', the editor would not close'}`);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await settle(600);
+  }
+
   // ── Desk v2: one desk, its panels moved about ──────────────────
   /*
     The two desks became one desk in three layouts, and its panels can be
@@ -321,14 +469,14 @@ try {
       const m = await measureIn('[data-testid="floating-mixer"]');
       check('and the floating panel is readable and big enough to use',
         m.n >= 20 && m.bad.length === 0, m.bad.slice(0, 5).join(', ') || `${m.n} controls in it`);
-      await clickOn('panel-mixer-collapse');
+      await clickHead('mixer', 'collapse');
       await settle(500);
       const folded = await boxOf('floating-mixer');
       check('folding a panel leaves its header', !!folded && folded.h <= 40 && folded.h >= 24, folded ? `${folded.h}px tall` : 'gone');
       const count = async () => Number(/(\d+) panels?/.exec(await page.getByTestId('status-running').textContent())?.[1] ?? NaN);
       const before = await count();
       const there = await shown('panel-mixer');
-      await clickOn('panel-mixer-close');
+      await clickHead('mixer', 'close');
       await settle(500);
       const after = await count();
       check('and closing it takes it away', there === 1 && (await shown('floating-mixer')) === 0 && (await shown('panel-mixer')) === 0 && after === before - 1,
@@ -345,7 +493,7 @@ try {
     const inDeck = await page.evaluate(() => !!document.querySelector('[data-testid="desk-deck"] [data-testid="panel-mixer"]'));
     check('Enter docks a panel in the deck', inDeck);
     await noteIds();
-    if (inDeck) { await clickOn('panel-mixer-close'); await settle(500); }
+    if (inDeck) { await clickHead('mixer', 'close'); await settle(500); }
 
     // The deck folds to a strip and the plate takes its height.
     const tall = await boxOf('desk-preview');
@@ -1140,6 +1288,7 @@ try {
       await extra(true, Math.max(0, at1280.gap ?? 0) + 8); await settle(600);
       const more1280 = await cluster();
       let listed = false;
+      let noSound = null;
       if (more1280.button) {
         await clickOn('dot-fold');
         await settle(300);
@@ -1151,12 +1300,13 @@ try {
           const top = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           return !!top && (top === el || el.contains(top));
         }));
+        noSound = (await pillsIn('[data-testid="dot-fold-list"]')).find((p) => p.id === 'dot-sound') ?? null;
         // Closed by its own button: Escape would also run the app's Escape, which closes panels.
         await clickOn('dot-fold');
       }
       await extra(false); await settle(900);
       const back1280 = await cluster();
-      rows.push({ mode, roomy, dotW, at1024, folding, more1024, rec1024, at1280, more1280, listed, back1280 });
+      rows.push({ mode, roomy, dotW, at1024, folding, more1024, rec1024, at1280, more1280, listed, noSound, back1280 });
     }
     check('at 1024 the header\'s right side is clear of the centred switch, in every layout, and still clear with a seventh dot in it',
       rows.every(r => r.dotW > 10 && r.at1024.gap >= 0 && r.more1024.gap >= 0 && r.more1024.fold === '2'
@@ -1167,6 +1317,11 @@ try {
     check('where the dots fit, something wider than the room left folds them into one Status button clear of the switch, which opens every dot, and they unfold when it goes',
       rows.every(r => r.roomy.found && r.at1280.fold === '1' && r.more1280.fold === '2' && r.more1280.gap >= 0 && r.listed && r.back1280.fold === r.at1280.fold),
       rows.map(r => `${r.mode} at ${r.roomy.w}${r.roomy.found ? '' : ' (never level 1)'}: level ${r.at1280.fold} → ${r.more1280.fold} (${r.more1280.gap}px) → ${r.back1280.fold}${r.listed ? '' : ', not listed'}`).join('; '));
+    // 55-15: folded, Sound is a pill like the rest, and "No sound" asks for attention in the warn tone with its glyph, solid, not a dashed off.
+    check('in the folded Status list, No sound is a 24 px pill with 12 px words in the warn tone, with its glyph and a solid outline',
+      rows.every(r => r.noSound && /^Nothing is listening/.test(r.noSound.title) && r.noSound.h >= 24 && r.noSound.font >= 12 && !r.noSound.dot6
+        && r.noSound.warn && r.noSound.glyph && !r.noSound.dashed),
+      rows.map(r => `${r.mode}: ${r.noSound ? `${r.noSound.h}px/${r.noSound.font}px${r.noSound.warn ? ' warn' : ' not warn'}${r.noSound.glyph ? ' glyph' : ''}${r.noSound.dashed ? ' dashed' : ''}${r.noSound.dot6 ? ' 6px dot' : ''}` : 'not listed'}`).join('; '));
     /*
       And a real dot, which is the harder case: folded, the dots are inside
       the Status button, so a dot going away changes nothing the header's
@@ -1230,7 +1385,7 @@ try {
       const deskBg = await page.evaluate((id) => getComputedStyle(document.querySelector(`[data-panel="${id}"]`)).backgroundColor, id);
       let win = null;
       try {
-        [win] = await Promise.all([page.waitForEvent('popup', { timeout: 6000 }), clickOn(`panel-${id}-popout`)]);
+        [win] = await Promise.all([page.waitForEvent('popup', { timeout: 6000 }), clickHead(id, 'popout')]);
         await win.waitForSelector(`[data-panel="${id}"][data-popped="true"] [data-knob]`, { timeout: 6000 });
       } catch { /* reported below */ }
       const there = win ? await win.evaluate((id) => {
@@ -1296,11 +1451,11 @@ try {
       // Back to the look's own value, for whatever is asked after this.
       await knobIn(page).dblclick().catch(() => {});
       await page.evaluate(() => { window.__cgOpen = window.open; window.open = () => null; });
-      await clickOn(`panel-${id}-popout`);
+      await clickHead(id, 'popout');
       await settle(600);
       const floated = await page.locator(`[data-testid="floating-${id}"]`).count();
       await page.evaluate(() => { window.open = window.__cgOpen; });
-      if (floated) { await clickOn(`panel-${id}-dock`); await settle(600); }
+      if (floated) { await clickHead(id, 'dock'); await settle(600); }
       check('with windows blocked, the button floats the panel rather than doing nothing', floated === 1, floated ? 'floated' : 'nothing happened');
     }
   }
@@ -1426,6 +1581,9 @@ try {
       out.length === 0 && panelIds.length >= 31 && controlsSeen > 1500,
       out.length ? out.slice(0, 6).join(' | ') : `${runs.length} desks, ${panelsSeen} panels, ${controlsSeen} controls`);
   }
+
+  await deskOwedLines({ browser, URL, check });
+
 
   // ── Small screens ──────────────────────────────────────────────
   await page.setViewportSize({ width: 420, height: 820 });
