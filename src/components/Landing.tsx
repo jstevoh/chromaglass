@@ -6,6 +6,7 @@ import { HeroLoop, MusicClip } from './LandingMotion';
 import { LANDING_LOOKS, LANDING_LOOK_SIZE } from '../lib/landingMedia';
 import { CHECKOUT_HOME_URL, CHECKOUT_MOIRE_URL, CHECKOUT_PRO_URL, SALES_OPEN } from '../lib/checkoutLinks';
 import { BuyLink } from './BuyLink';
+import { at } from '../lib/basePath';
 
 /*
  * The channel the looks are filmed for (PLAN 34a-8). The owner asked, on
@@ -173,7 +174,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
 
         <header className="mx-auto flex w-full max-w-[1120px] items-center justify-between px-4 pb-2 pt-[max(16px,env(safe-area-inset-top))] sm:px-8">
           <div className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="" aria-hidden="true" className="h-7 w-7" />
+            <img src={at('/favicon.svg')} alt="" aria-hidden="true" className="h-7 w-7" />
             <span className="text-[15px] font-semibold tracking-wide">ChromaGlass</span>
           </div>
           <div className="flex items-center gap-1">
@@ -242,7 +243,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             <li key={l.id} data-cg-still={l.id} className="w-[78%] shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-surface min-[560px]:w-auto">
               <div className="relative">
                 <img
-                  src={`/landing/looks/${l.id}.webp`}
+                  src={at(`/landing/looks/${l.id}.webp`)}
                   alt={`${l.name}: ${l.line}`}
                   width={LANDING_LOOK_SIZE[0]}
                   height={LANDING_LOOK_SIZE[1]}
@@ -253,7 +254,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
                 {l.picture && (
                   // The picture the dyes were taken from, small in the corner: the card is about the two together.
                   <img
-                    src={`/landing/looks/${l.id}-source.webp`}
+                    src={at(`/landing/looks/${l.id}-source.webp`)}
                     alt="The picture its colours came from"
                     width={240}
                     height={150}
@@ -372,7 +373,7 @@ export const Landing: React.FC<LandingProps> = ({ onPlay, covered }) => {
             {MOIRE.map((l) => (
               <li key={l.id} className="w-[78%] shrink-0 snap-start overflow-hidden rounded-lg border border-border min-[560px]:w-auto">
                 <img
-                  src={`/landing/moire/${l.id}.webp`}
+                  src={at(`/landing/moire/${l.id}.webp`)}
                   alt={`${l.name}: ${l.line}`}
                   width={480}
                   height={300}

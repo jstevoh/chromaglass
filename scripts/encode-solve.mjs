@@ -14,7 +14,7 @@
  * right-hand side the step solved (`div`), the pressure it found (`hsP` on a
  * thin gap, `press` on the open plate) and, on a thin gap, the mobility that
  * makes its operator. It is read by dispatching the solver's own restriction
- * kernel once more after the step (`hsRestrict0` or `mgRestrict0`, the very
+ * kernel once more after the step (`hsRestrict` at level 0 or `mgRestrict0`, the very
  * kernel the V-cycle uses to hand its residual to the level below), so the
  * operator the residual is taken against is the solver's, not a copy of it
  * written here that could drift from it. That kernel sums the residual of each
@@ -145,7 +145,8 @@ const residualsOf = async (page, thin, samples, gap) => page.evaluate(async ({ t
     is, so a read on a plate with air is the operator that plate solved with.
   */
   const restrict = (pass, p, key) => {
-    if (thin) s.hsRun(pass, 'hsRestrict0', s.arg4('encode restrict 0', s.wetDirty && s.rimIsAir ? 1 : 0), [s.div, p, s.hsMob, outB, s.wetJumpBuf()], nc * nc);
+    // Level 0's bindings as hsLevelsOf lists them (the coarse levels' slots, unused at level 0, the jumps' zero buffer); A.a.x zero picks level 0, A.a.z the open rim.
+    if (thin) s.hsRun(pass, 'hsRestrict', s.arg4('encode restrict 0', 0, 0, s.wetDirty && s.rimIsAir ? 1 : 0), [s.wetJumpZero, p, s.hsMob, s.wetJumpZero, s.div, s.wetJumpBuf(), outB], nc * nc);
     else s.dispatchBuf(pass, 'mgRestrict0', `encode ${key} open`, s.arg('none', [0, 0, 0, 0]), [s.div, p, outB], nc * nc);
   };
   const read = async (p, key) => {
@@ -230,7 +231,8 @@ export async function solveLines(page, run, check) {
   const thinStep = run.dispatches / run.steps;
   const thinTotal = (run.dispatches + run.indirect) / run.steps;
   const mgZero = per(run.by, 'mgZero', run.steps) + per(open.by, 'mgZero');
-  const cyclesThin = per(run.by, 'hsRestrict0', run.steps);
+  // A V-cycle hands its residual down from level 0 once (hsCycle): counted by the restriction's level-0 args (encode.mjs), since level 0 and the coarse levels share hsRestrict's pipeline (PLAN 53-12d-3b).
+  const cyclesThin = run.restrict0 / run.steps;
   const cyclesOpen = per(open.by, 'mgRestrict0') / 2; // two projections a step on the open plate
   const rt = median(thinRes.map((x) => x.rel)), ro = median(openRes.map((x) => x.rel));
   console.log(`  the solve: thin gap ${thinStep.toFixed(0)} dispatches a step and ${(run.indirect / run.steps).toFixed(0)} indirect (main ${MAIN_DISPATCHES} and ${MAIN_TOTAL - MAIN_DISPATCHES}), ${zeroThinOf(run)} of them mgZero; open plate ${open.dispatches.toFixed(0)}; mgZero ${mgZero.toFixed(0)} a step on the two; V-cycles a projection: thin ${cyclesThin}, open ${cyclesOpen}`);

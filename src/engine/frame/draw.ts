@@ -489,9 +489,10 @@ export function makeDraw(
         let start: (() => Promise<{ pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null>) | null = null;
         let resolveRead: ((v: { pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null) => void) | null = null;
         riders.push({
-          after(encoder, target) {
+          after(encoder, target, view) {
             grabNdiFrame((w, h) => {
-              const fn = grab.encode(encoder, target, w, h, true, true);
+              // The stage's view of the canvas: a shrink binds it rather than make a second (PLAN 53-13-3c).
+              const fn = grab.encode(encoder, target, w, h, true, true, view);
               if (!fn) return null;
               start = fn;
               return new Promise((r) => { resolveRead = r; });

@@ -48,7 +48,7 @@ import {
 } from '../../lib/restingDish';
 import { GRID_SCALE, GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
-import { dropBottle } from '../../sim/dropSplash';
+import { dropBottle, feedDrops } from '../../sim/dropSplash';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import { KEEP_FULL_DROP, stepKeepFull } from '../../sim/keepFull';
 import { areaSink, bottleDye, pourLiquid } from '../../sim/tools';
@@ -200,8 +200,10 @@ export function makeStepRest(refs: StepRefs) {
       // Each drop a little off the last, as a hand's dropper wanders.
       const x = Math.round(feed.x + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
       const y = Math.round(feed.y + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
+      feedDrops(true);
       dropBottle(af, x, y, KEEP_FULL_DROP * FEED_DROP_SHARE * bottleDye(liq), c.r, c.g, c.b, musicDyeIn(area),
         liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), FEED_DROP_SHARE);
+      feedDrops(false);
     }
     if (n.begun === 'reagent') {
       const areas = areasOf(0)?.filter(reagentArea) ?? [];

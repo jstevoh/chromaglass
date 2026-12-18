@@ -284,7 +284,10 @@ function sameElsewhere(a: DeskProps, b: DeskProps, id: string, keys: readonly (k
 }
 
 export function cuesEqual(a: DeskProps, b: DeskProps): boolean {
-  return a.cues === b.cues &&
+  const aSide = whereIs(a.layout, 'cues') === 'left' || whereIs(a.layout, 'cues') === 'right';
+  const bSide = whereIs(b.layout, 'cues') === 'left' || whereIs(b.layout, 'cues') === 'right';
+  return aSide === bSide &&
+    a.cues === b.cues &&
     a.setName === b.setName &&
     a.savedSets === b.savedSets &&
     a.songNow === b.songNow &&

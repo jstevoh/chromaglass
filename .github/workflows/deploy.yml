@@ -1,8 +1,35 @@
 name: Deploy to Firebase Hosting
 
-# Every push to main is checked, built and published to the live channel. Run
-# it by hand from the Actions tab with "Run workflow" when you want to redeploy
-# without a code change.
+# Two channels on one site (PLAN.md 13-train-5, the owner, 2026-12-18: "offer
+# the newest version as well as a stable version", the way model makers keep a
+# newest and a stable model side by side; the owner chose Latest at
+# chromaglass.art/latest over a second address):
+#
+#   - Stable, https://chromaglass.art/: the commit the Mac release train
+#     reviewed. It moves only when someone runs this workflow by hand with
+#     `promote` set to a commit on main; the train does that at 7 PM Pacific on
+#     its Tuesdays and Fridays, with the same commit it releases for the Mac. A
+#     promote of an older commit is the rollback. The show rig and the shows
+#     play Stable.
+#   - Latest, https://chromaglass.art/latest/: every push to main, within
+#     minutes, as every push used to go to chromaglass.art. The `deploy` job,
+#     still named "Build and deploy" because the scorecard, `macwatch` and
+#     `mainhold` find it by that name.
+#
+# Firebase Hosting publishes a whole site at once, so every release carries
+# both: `scripts/channelbuild.sh` builds Stable's commit at / and Latest's at
+# /latest/ (each from its own tree and its own `npm ci`, with Vite's base set
+# so every URL the build writes stays inside its channel) into one dist/. A
+# push keeps Stable where it is by reading chromaglass.art/version.json first,
+# inside the same concurrency group a promote holds, so a merge can never undo
+# a promote or race one. A promote publishes Latest as the run's own commit
+# (main's head), which keeps `deploygate.sh`'s "the newest successful run's head
+# is live on Latest" true. Each channel serves /version.json and
+# /latest/version.json (the sha and the channel), and both jobs read them back
+# after publishing, so a green run means the site really shows those commits.
+#
+# Run it by hand with `promote` empty to republish main to Latest (and Stable
+# as it is) without a code change: a changed VITE_* secret goes out that way.
 #
 # "Checked" means `checks.yml`: the numeric harnesses, the projector's
 # geometry, the flash guard, and a browser walked through a show night. Nothing
@@ -57,6 +84,10 @@ on:
         description: "Every Mac shard on GitHub's Macs, none on the owner's (what the watchdog's re-run asks for)"
         type: boolean
         default: false
+      promote:
+        description: "Put this commit of main on Stable (chromaglass.art); empty publishes main to Latest (chromaglass.art/latest) as usual"
+        type: string
+        default: ''
 
 # Never let two deploys race each other onto the live channel.
 # Read-only unless a job says otherwise; what the deploy gate and the checks
@@ -92,6 +123,10 @@ jobs:
   # secret (VITE_*, above) goes live: a docs merge no longer carries one out.
   verified:
     name: Already checked on its PR
+    # A promote run publishes a commit that already went out on Latest and was
+    # checked there: it runs the `promote` job alone. Skipping this skips
+    # everything that needs it (the Mac, the checks, the Latest deploy).
+    if: ${{ !inputs.promote }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -237,15 +272,17 @@ jobs:
   # checks), and the build here, which publishes nothing if it fails.
   # `nothing` publishes nothing: the live site is already this build's. The
   # watchdog's re-run (`hosted`) is for the Mac shards alone; the tree it would
-  # publish went live with the run that started it.
+  # publish went live with the run that started it. Since PLAN.md 13-train-5
+  # this job publishes main to Latest (/latest/) and Stable again as it stands.
   deploy:
     name: Build and deploy
     needs: [verified]
     if: >-
       ${{ !cancelled() && needs.verified.result == 'success' &&
           needs.verified.outputs.tested != 'nothing' && !inputs.hosted }}
-    # Never two deploys racing onto the live channel: one runs, the newest
-    # waiting one takes the next turn.
+    # One release onto the site at a time, deploys and promotes alike: each
+    # reads which commit Stable is inside this group, so a deploy queued
+    # behind a promote reads the promoted commit, never the one before it.
     concurrency:
       group: firebase-hosting-live
       cancel-in-progress: false
@@ -256,6 +293,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Stable's commit is built from its own tree, so the history must be here.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -265,12 +305,15 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Build
-        run: npm run build
+      # Stable stays the commit chromaglass.art/version.json names; the script
+      # refuses to guess when that read fails, so a network blip can never put
+      # main on Stable.
+      - name: Build both channels
+        id: build
+        run: bash scripts/channelbuild.sh build live "$GITHUB_SHA"
         env:
           VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
           VITE_FEEDBACK_URL: ${{ secrets.VITE_FEEDBACK_URL }}
-          VITE_BUILD_SHA: ${{ github.sha }}
           VITE_FIREBASE_HOSTED_SITE: '1'
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -300,3 +343,108 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: chromaglass
           channelId: live
+
+      - name: Check both channels show their commits
+        env:
+          STABLE: ${{ steps.build.outputs.stable }}
+        run: bash scripts/channelbuild.sh verify "$STABLE" "$GITHUB_SHA"
+
+  # Stable: put one commit of main on chromaglass.art (PLAN.md 13-train-5). Run
+  # by hand, or by the Mac release train at 7 PM on its days, with `promote`
+  # set to the commit it reviewed. Only a commit already on main can go out,
+  # and only from main (the `firebase-live` environment allows no other
+  # branch). Promoting an older commit of main is the rollback: Stable then
+  # shows that build again, and Latest carries on from main.
+  promote:
+    name: Promote to Stable
+    if: ${{ inputs.promote }}
+    # The deploy's group: one release onto the site at a time (see `deploy`).
+    concurrency:
+      group: firebase-hosting-live
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: firebase-live
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # The input is typed by a person or the train: read it from the
+      # environment, never pasted into the script, and accept only a commit
+      # that main already holds and that knows about the two channels. A commit
+      # from before them would put an old service worker at the root, one that
+      # deletes every cache but its own and answers for /latest/ as well.
+      - name: Is it a commit on main
+        id: pick
+        env:
+          PROMOTE: ${{ inputs.promote }}
+        run: |
+          if ! printf '%s' "$PROMOTE" | grep -Eq '^[0-9a-f]{7,40}$'; then
+            echo "::error title=Not a commit::promote must be a commit sha of main (7 to 40 hex characters)."
+            exit 1
+          fi
+          sha=$(git rev-parse --verify --quiet "$PROMOTE^{commit}") || {
+            echo "::error title=Not a commit::$PROMOTE is not a commit in this repository."
+            exit 1
+          }
+          if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
+            echo "::error title=Not on main::$sha is not on main, so it never went out on Latest."
+            exit 1
+          fi
+          if ! git cat-file -e "$sha:scripts/channelbuild.sh" 2> /dev/null; then
+            echo "::error title=Too old for channels::$sha predates the two channels (PLAN.md 13-train-5); promote a later commit."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Promoting $sha to Stable"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Stable is the promoted commit; Latest is this run's own commit, main's
+      # head when the promote was asked for.
+      - name: Build both channels
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
+          VITE_FEEDBACK_URL: ${{ secrets.VITE_FEEDBACK_URL }}
+          VITE_FIREBASE_HOSTED_SITE: '1'
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_LICENSES_URL: ${{ secrets.VITE_FIREBASE_LICENSES_URL }}
+        run: bash scripts/channelbuild.sh build "$SHA" "$GITHUB_SHA"
+
+      # The secret exists now, so a run that builds but cannot publish means it
+      # was removed or renamed. That is worth a red X: it used to be pending
+      # setup, and green-but-not-deployed is the one state nobody would notice.
+      - name: Check for deploy credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error title=Not deployed::FIREBASE_SERVICE_ACCOUNT is not set, so the build cannot be published. See the setup notes at the top of .github/workflows/deploy.yml."
+            exit 1
+          fi
+
+      - name: Publish to Stable
+        # The same pinned commit as the deploy, for the same reason.
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: chromaglass
+          channelId: live
+
+      - name: Check both channels show their commits
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: bash scripts/channelbuild.sh verify "$SHA" "$GITHUB_SHA"

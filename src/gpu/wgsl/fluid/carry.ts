@@ -81,7 +81,7 @@ fn across(d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
 `;
 
 /*
-  The fastest face's key (carryCourant) and its face again (carryPlan), PLAN
+  The fastest face's key (carryCourant) and its face again (the plan in carryCourant), PLAN
   47p-7c-2w-d-3. The Courant number goes on a log scale because what the
   key is for is telling 0.5 of a cell from 150, not 150 from 150.4: 128
   steps an octave from 2^-8 to 2^8 is 11 bits, and a number past either end
@@ -522,7 +522,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
   /*
     How far the step's flow carries anything across a face, at the most,
-    in cells: for the carries' substeps in a thin gap (carryPlan, and why).
+    in cells: for the carries' substeps in a thin gap (the plan below, and why).
 
     The face velocity is the thin carries' own (THIN_FACE, the faces the
     thin solve made conserve liquid), so the number is the Courant number
@@ -559,55 +559,20 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     256 cells, a step of half a percent) and the face below them, its cell
     and its axis (21 bits, a cell of every grid to 1024²; past that a cell
     of the grid halved until it fits). The largest key is the fastest face
-    to within that half percent, and carryPlan reads what lies there.
-  */
-  carryCourant: `${HEAD}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read> flow: array<vec4f>;
-@group(0) @binding(4) var<storage, read_write> most: array<atomic<u32>>;
-@group(0) @binding(5) var sq: texture_2d<f32>;
-@group(0) @binding(6) var<storage, read> mob: array<f32>;
-@group(0) @binding(7) var<storage, read_write> faces: array<vec4f>;
-${THIN_FACE}
-var<workgroup> wgMost: atomic<u32>;
-var<workgroup> wgWhere: atomic<u32>;
-fn faceCourant(a: vec2i, e: vec2i, v: f32, n: i32) -> f32 {
-  let b = a + e;
-  if (mob[a.x + a.y * n] < 0.0 || mob[b.x + b.y * n] < 0.0) { return 0.0; }
-  return abs(v * A.b.y * f32(n));
-}
-${COURANT_KEY}
-${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
-  // No early return: the barriers below have to be reached by the whole workgroup.
-  if (li == 0u) { atomicStore(&wgMost, 0u); atomicStore(&wgWhere, 0u); }
-  workgroupBarrier();
-  if (inGrid(id)) {
-    let p = vec2i(id.xy);
-    let n = i32(S.n);
-    var c = 0.0;
-    var ax = 0u;
-    // The faces themselves, kept for the step's carries (PREBUILT_FACE in shared.ts); nothing through the grid's wall.
-    var east = 0.0;
-    var north = 0.0;
-    if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); c = max(c, faceCourant(p, vec2i(1, 0), east, n)); }
-    if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); let cn = faceCourant(p, vec2i(0, 1), north, n); if (cn > c) { c = cn; ax = 1u; } }
-    // And what all four of its faces carry out, summed, for the carries' held outflow (wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
-    var west = 0.0;
-    var south = 0.0;
-    if (p.x > 0) { west = thinFaceVel(p, vec2i(-1, 0), n); }
-    if (p.y > 0) { south = thinFaceVel(p, vec2i(0, -1), n); }
-    let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);
-    faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, out);
-    // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
-    if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); atomicMax(&wgWhere, courantKey(c, p, ax, n)); }
-  }
-  workgroupBarrier();
-  if (li == 0u) { atomicMax(&most[0], atomicLoad(&wgMost)); atomicMax(&most[1], atomicLoad(&wgWhere)); }
-}`,
+    to within that half percent, and the plan reads what lies there.
 
-  /*
-    How many substeps this step's carries take, decided on the GPU from the
-    Courant number carryCourant found, so a press is followed from its first
+    One kernel, two dispatches (PLAN 53-12d-3b): the plan below was its own
+    pipeline (carryPlan) until 53-12d-3b folded it in here, the same way
+    hsSmooth took level 0's smoother, to build one pipeline fewer on a new
+    grid. The plan's dispatch is still its own, after
+    this one in the same pass, so it still reads every workgroup's
+    maximum; A.a.x tells the two apart (zero here, the substep's most in
+    the plan). Its bindings come first and the ride (\`vel\`) last, so a
+    check that binds the plan alone (\`npm run carryheld\`) binds what it
+    always did and a blank for the ride.
+
+    The plan (carryPlanOnce): how many substeps this step's carries take,
+    decided on the GPU from the Courant number the pass above found, so a press is followed from its first
     step with nothing read back.
 
     The carries move an amount across each face, upwind and limited, and a
@@ -695,7 +660,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     far more than its own dent did not conserve, and a pair of big faces in
     and out on the same line is a channel.
   */
-  carryPlan: `${HEAD}
+  carryCourant: `${HEAD}
 @group(0) @binding(2) var<storage, read_write> most: array<atomic<u32>>;
 @group(0) @binding(3) var<storage, read_write> ind: array<u32>;
 @group(0) @binding(4) var<storage, read_write> sub: array<f32>;
@@ -703,11 +668,20 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
 @group(0) @binding(6) var<storage, read> mob: array<f32>;
 @group(0) @binding(7) var<storage, read> flow: array<vec4f>;
 @group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
-@group(0) @binding(9) var<storage, read> faces: array<vec4f>;
+@group(0) @binding(9) var<storage, read_write> faces: array<vec4f>;
 @group(0) @binding(10) var mixT: texture_2d<f32>;
+@group(0) @binding(11) var vel: texture_2d<f32>;
+${THIN_FACE}
+var<workgroup> wgMost: atomic<u32>;
+var<workgroup> wgWhere: atomic<u32>;
+fn faceCourant(a: vec2i, e: vec2i, v: f32, n: i32) -> f32 {
+  let b = a + e;
+  if (mob[a.x + a.y * n] < 0.0 || mob[b.x + b.y * n] < 0.0) { return 0.0; }
+  return abs(v * A.b.y * f32(n));
+}
 ${COURANT_KEY}
-@compute @workgroup_size(1)
-fn main() {
+// The plan: one thread, after every workgroup of the Courant pass has handed in its maximum.
+fn carryPlanOnce() {
   let c = bitcast<f32>(atomicLoad(&most[0]));
   let key = atomicLoad(&most[1]);
   // Ready for the next step's maximum.
@@ -785,6 +759,38 @@ fn main() {
       sub[o + 3u] = select(0.0, -flow[at - g].y, q.y > 0) * per;
     }
   }
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) li: u32) {
+  // The plan's dispatch (A.a.x, the substep's most, is above zero; the Courant pass's is zero): one workgroup, its first thread. A uniform branch, so every thread of a workgroup takes it or none does.
+  if (A.a.x > 0.0) {
+    if (li == 0u) { carryPlanOnce(); }
+    return;
+  }
+  // No early return: the barriers below have to be reached by the whole workgroup.
+  if (li == 0u) { atomicStore(&wgMost, 0u); atomicStore(&wgWhere, 0u); }
+  workgroupBarrier();
+  if (inGrid(id)) {
+    let p = vec2i(id.xy);
+    let n = i32(S.n);
+    var c = 0.0;
+    var ax = 0u;
+    // The faces themselves, kept for the step's carries (PREBUILT_FACE in shared.ts); nothing through the grid's wall.
+    var east = 0.0;
+    var north = 0.0;
+    if (p.x + 1 < n) { east = thinFaceVel(p, vec2i(1, 0), n); c = max(c, faceCourant(p, vec2i(1, 0), east, n)); }
+    if (p.y + 1 < n) { north = thinFaceVel(p, vec2i(0, 1), n); let cn = faceCourant(p, vec2i(0, 1), north, n); if (cn > c) { c = cn; ax = 1u; } }
+    // And what all four of its faces carry out, summed, for the carries' held outflow (wgsl/fluid/held.ts, PLAN 19ak-38d-2e).
+    var west = 0.0;
+    var south = 0.0;
+    if (p.x > 0) { west = thinFaceVel(p, vec2i(-1, 0), n); }
+    if (p.y > 0) { south = thinFaceVel(p, vec2i(0, -1), n); }
+    let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);
+    faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, out);
+    // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
+    if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); atomicMax(&wgWhere, courantKey(c, p, ax, n)); }
+  }
+  workgroupBarrier();
+  if (li == 0u) { atomicMax(&most[0], atomicLoad(&wgMost)); atomicMax(&most[1], atomicLoad(&wgWhere)); }
 }`,
 
   /*

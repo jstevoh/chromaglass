@@ -15,6 +15,7 @@ import { setGoDoor } from './setNow';
 import { keepWall, wallHasTwo } from '../lib/projectorBank';
 import { focusDraws } from '../lib/projectorFocus';
 import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
+import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
 
 /**
  * Taking a look to the stage over a fade, without a clear: Go on the armed
@@ -102,6 +103,30 @@ export function useLookFades({
   */
   const frontWait = useRef<ShowIntervalHandle | null>(null);
   const backWait = useRef<ShowIntervalHandle | null>(null);
+  const fadeRingTargetRef = useRef<{ itemId: string | null; lookId: string | null } | null>(null);
+  const liveItemRef = useRef<string | null>(null);
+  const prevItemRef = useRef<string | null>(null);
+  const startFadeRing = (itemId: string | null, lookId: string | null, seconds: number) => {
+    if (seconds > 0) {
+      fadeRingTargetRef.current = { itemId, lookId };
+      setLookFadeRing(itemId, lookId, 0);
+    } else {
+      fadeRingTargetRef.current = null;
+      clearLookFadeRing();
+    }
+  };
+  const markLiveItem = (itemId: string | null) => {
+    prevItemRef.current = liveItemRef.current;
+    liveItemRef.current = itemId;
+    setLiveItemId(itemId);
+  };
+  const revertLiveItem = (lookId: string | null, seconds: number) => {
+    const prevItem = prevItemRef.current;
+    prevItemRef.current = null;
+    liveItemRef.current = prevItem;
+    setLiveItemId(prevItem);
+    startFadeRing(prevItem, lookId, seconds);
+  };
   const stopWait = (w: RefObject<ShowIntervalHandle | null>) => { if (w.current) { clearShowInterval(w.current); w.current = null; } };
   /*
     Run a look change of `seconds`: at once, or, with Focus Dissolve up and a
@@ -143,7 +168,13 @@ export function useLookFades({
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
     // back before the swap and then swap the ring at full strength: it keeps its straight line.
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
-    if (seconds <= 0) { setSettings(prev => step(from, to, 1, prev, hold)); setFading(0); return; }
+    if (seconds <= 0) {
+      fadeRingTargetRef.current = null;
+      clearLookFadeRing();
+      setSettings(prev => step(from, to, 1, prev, hold));
+      setFading(0);
+      return;
+    }
     const started = showNow();
     const ms = seconds * 1000;
     lookFadeRef.current = showInterval(() => {
@@ -155,10 +186,13 @@ export function useLookFades({
       if (t >= 1) {
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
+        fadeRingTargetRef.current = null;
+        clearLookFadeRing();
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;
       }
+      if (fadeRingTargetRef.current) updateLookFadeRing(t);
       setSettings(prev => step(from, to, t, prev, taken));
       setFading(t);
     }, 33, 'look-fade');
@@ -225,14 +259,16 @@ export function useLookFades({
   useEffect(() => () => stopDeck(), []);
 
   const sendLook = useCallback((next: ArmedLook, seconds: number) => {
-    setLiveItemId(next.item ?? null);
+    markLiveItem(next.item ?? null);
     // A set item's own strip goes up with it.
     if (next.rides && next.rides.length) setRideKeys(next.rides);
     if (next.sequence) {
+      startFadeRing(null, null, 0);
       setCued(null);
       sequencerRef.current?.startAt(next.sequence, 0);
       return;
     }
+    startFadeRing(next.item ?? null, next.id, seconds);
     setCued(null);
     stopDeck();
     if ((settingsRef.current.projDeck ?? 0) > 0.5 && seconds > 0 && twoOnWall(settingsRef.current)) { deckGo(next, seconds); return; }
@@ -364,6 +400,7 @@ export function useLookFades({
     // A Back puts the crossfade back too (the room, lib/lookFade's backStep): a deck Go's glide stops.
     stopDeck();
     evolveLetsGo();
+    revertLiveItem(prev.id, fadeSeconds);
     if (prev.id) adoptPreset(prev.id);
     visualizerRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(prev.settings));
     // A take still walking stops where it is: the Back puts every row's level
@@ -407,7 +444,7 @@ export function useLookFades({
     return () => setGoDoor(null);
   }, [lookOfItem, sendLook, goLookNow, goBackPlate, backLookNow, backFollowsFront, cued, fadeSeconds]);
 
-  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); }, []);
+  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,

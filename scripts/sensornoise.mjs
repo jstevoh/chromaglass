@@ -2,8 +2,8 @@
 /**
  * Under Light = Physical, the camera's noise is a sensor's: shot noise and a read floor, in light (PLAN 52-10).
  *
- *   npm run sensornoise                  (every line; red on main until 52-10's noise is built)
- *   npm run sensornoise -- --owed=shot   (as checks.json runs it until then)
+ *   npm run sensornoise                  (every line, as checks.json runs it since 52-10 landed, #1683)
+ *   npm run sensornoise -- --owed=shot   (the shot lines owed: for a branch that takes the sensor out)
  *
  * The phenomenon. A camera counts photons. The count in a pixel is a
  * Poisson draw, so its variance equals its mean: in light, the noise's
@@ -55,13 +55,31 @@
  *      of one size in light fits a line too, all floor; this tells them
  *      apart; read only on a line that holds, since a curve's chord can
  *      give any share)
+ *   4. the black slide's controls: the camera lays fresh noise on the
+ *      darkest grey in these settings (its own target, read in light,
+ *      differs between the two moments in at least a fifth of the samples,
+ *      so line 5 is not green because the sensor went quiet), that grey
+ *      reads well above black through the same chain (the chain can show a
+ *      level), and a made sensor with the first draft's fault (read noise
+ *      signed, clamped at nothing, then the display curve, which lifted
+ *      black to 26 of 255 in #1578) fails line 5's bar while today's held
+ *      noise, made the same way, passes it. Since 19ak-65b (#1704) the noise
+ *      is held by a smooth gate on the signal-to-noise ratio, so black is
+ *      exactly black and there is no read noise at black to show; the made
+ *      sensors are worked in Node from the shader's constants, not rendered
+ *      (PLAN 52-10c owes a lab switch that takes the hold out)
+ *   5. a black slide through camera, stock and finish, at two moments, stays
+ *      within a level or two of black: mean at most 2 of 255, no channel of
+ *      any pixel past 3 (PLAN 52-10's black-slide bar; measured mean 0.000
+ *      and max 0 on the held sensor, so any noise or lift at black that
+ *      reaches three levels turns it red)
  *
  * The rest of 52-10 (film stock as a response curve, temporal accumulation,
  * supersampling on the strongest tier) is its own item, 52-10b, with its own
- * check owed. The owed lines print as owed while the measurement shows main's
- * signature (σ² growing faster than S^1.4, the line's intercept below zero);
- * the PR that builds it takes "shot" out of --owed in scripts/checks.json and
- * never edits a line or a bar.
+ * check owed. Owed shot lines print as owed only while the measurement shows
+ * the displayed-value grain's signature (σ² growing faster than S^1.4, the
+ * line's intercept below zero); checks.json holds every line since 52-10
+ * landed, and nothing here edits a line or a bar.
  */
 import { openLab } from './lab.mjs';
 
@@ -125,6 +143,23 @@ try {
       const sc = lab.scene();
       if (sc.n !== G) throw new Error(`sensornoise: the scene came back ${sc.n} a side, not ${G}`);
       o[`${v}${k}`] = sc.rgba;
+    }
+    /*
+      The black slide, as the app shows it: through the camera, the stock and
+      the finish (the lab's whole chain, the sensor's roll-off left as the app
+      has it), read as the finished 8 bits, at the same two times. And the
+      darkest grey the slide draws whole, through the same chain, read as 8
+      bits once and from the camera's own target at both times, for the
+      controls below.
+    */
+    const settings = { filmMix: 1, markMix: 0, lightModel: 1, camera: 1, aperture: 0, refraction: 0, chromaticAberration: 0, bloom: 0, stockGrain: 0, stockWeave: 0, stockGate: 0 };
+    for (const [k, t] of [['a', 0.137], ['b', 0.711]]) {
+      o[`black${k}`] = Array.from(await lab.render(G, settings, { film: grey(0), time: t, chain: true }));
+    }
+    o.dim = Array.from(await lab.render(G, settings, { film: grey(LEVELS[0]), time: 0.137, chain: true }));
+    for (const [k, t] of [['a', 0.137], ['b', 0.711]]) {
+      await lab.render(G, settings, { film: grey(LEVELS[0]), time: t, chain: true, readScene: true });
+      o[`nearScene${k}`] = lab.scene().rgba;
     }
     return o;
   }, [G, LEVELS]);
@@ -190,6 +225,60 @@ owedCheck('shot', `the noise is a photon transfer line in light, σ² = a·S + b
   `a ${f.a.toExponential(2)}, b ${f.b.toExponential(2)} ± ${f.seB.toExponential(2)}, worst level ${(f.worst * 100).toFixed(1)}% off; σ² grows as S^${f.slope.toFixed(2)} (shot noise alone is S^1)`);
 owedCheck('shot', 'and on that line, where the light is it is shot noise: at the brightest slide a·S is at least three quarters of σ²',
   f.shot, `a·S ${(f.topShare * 100).toFixed(0)}% of σ² ${pts[pts.length - 1].v.toExponential(2)}${f.line ? '' : ' (no line to read it from)'}`);
+
+/*
+  The black slide (PLAN 52-10's review of #1578). Read noise is signed: a
+  dark pixel's count is as often below the black level as above it. The
+  first draft clamped it at nothing and handed it to the finish, whose
+  x^(1/2.2) has an infinite slope at zero, so a few electrons of read noise
+  came out as several levels and black was lifted (26 of 255 in the
+  owner's thinlens look). Built right, the camera subtracts an optical-black
+  pedestal and lays a linear toe under the curve, and a black slide stays
+  within a level or two of black. Every channel of every pixel of both
+  finished frames: the mean at most 2 of 255, no pixel past 3.
+
+  Controls that the line reads something. Since 19ak-65b (#1704) the
+  sensor holds its noise to three sigmas of the light where the light is
+  dim, so at black it lays none, and a black frame with no noise in it is
+  what the camera is meant to draw. A camera with its noise turned off
+  would draw the same black, so the first control shows the noise is on in
+  these same settings: the darkest grey the slide draws whole (the plate
+  crushes a slide darker than that to nothing before the camera, so a
+  grey 4 slide reads no light at all), read in light at the two moments,
+  differs in at least a fifth of its samples, where a camera with no noise
+  differs in none. And that the
+  finished frame shows light where there is some: the darkest grey the
+  slide draws whole, through the same chain, reads ten levels and more on
+  average. And a made one that the bar is tight enough to see the fault:
+  the first draft's black, read noise of 1.5 electrons at 6000 to the lamp
+  (the camera's at its grain of 0.6) clamped at nothing and put through the
+  finish's 1/2.2, fails it, where today's sensor, made the same way (the
+  noise held by mu over three sigmas), passes it. Both made ones are worked
+  here from the shader's constants, not rendered (PLAN 52-10c).
+*/
+{
+  const levels = (a) => { let s = 0, m = 0, n = 0; const h = [0, 0, 0, 0, 0]; for (let q = 0; q < a.length; q += 4) for (let c = 0; c < 3; c++) { s += a[q + c]; m = Math.max(m, a[q + c]); h[Math.min(4, a[q + c])]++; n++; } return { mean: s / n, max: m, h }; };
+  const ba = levels(img.blacka), bb = levels(img.blackb), dim = levels(img.dim);
+  let moved = 0, all = 0;
+  for (let q = 0; q < img.nearScenea.length; q += 4) for (let c = 0; c < 3; c++) { all++; if (img.nearScenea[q + c] !== img.nearSceneb[q + c]) moved++; }
+  const n = 200000, e = 6000, rn = 1.5;
+  let fs = 0, fm = 0, hs = 0, hm = 0;
+  for (let q = 0; q < n; q++) {
+    const readE = rn * gauss();
+    const draft = Math.round(255 * Math.max(0, readE / e) ** (1 / 2.2));
+    // Today's sensor at black: mu is nothing, so the noise is held to nothing.
+    const mu = 0, held = Math.min(1, Math.max(0, mu / (3 * Math.sqrt(mu + rn * rn))));
+    const kept = Math.round(255 * Math.max(0, (readE * held) / e) ** (1 / 2.2));
+    fs += draft; fm = Math.max(fm, draft); hs += kept; hm = Math.max(hm, kept);
+  }
+  const bar = (m) => m.mean <= 2 && m.max <= 3;
+  check('the controls: the camera lays fresh noise on the darkest grey in these settings, the darkest grey reads well above black through the same chain, and the first draft\'s clamped read noise, made, fails the black bar where today\'s held noise passes',
+    moved >= all * 0.2 && dim.mean >= 10 && !bar({ mean: fs / n, max: fm }) && bar({ mean: hs / n, max: hm }),
+    `${moved} of ${all} samples of grey ${LEVELS[0]} differ between the two moments (${(100 * moved / all).toFixed(1)}%); grey ${LEVELS[0]} reads ${dim.mean.toFixed(1)} levels; made draft mean ${(fs / n).toFixed(2)}, max ${fm}; made held mean ${(hs / n).toFixed(2)}, max ${hm}`);
+  check('a black slide through the camera, the stock and the finish stays within a level or two of black: mean at most 2 of 255, no pixel past 3',
+    bar(ba) && bar(bb),
+    `mean ${ba.mean.toFixed(3)} and ${bb.mean.toFixed(3)}, max ${ba.max} and ${bb.max}; samples at levels 1, 2, 3, 4+: ${ba.h.slice(1).join(', ')} and ${bb.h.slice(1).join(', ')}`);
+}
 
 const failed = checks.filter((x) => !x).length;
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);

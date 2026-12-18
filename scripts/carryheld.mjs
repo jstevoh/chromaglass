@@ -202,8 +202,8 @@ try {
   const plan = await page.evaluate(async () => {
     const s = lab.solver();
     const device = s.device;
-    const pipe = s.thinPipe('carryPlan');
-    if (!pipe) return { error: 'carryPlan is not built' };
+    const pipe = s.thinPipe('carryCourant');
+    if (!pipe) return { error: 'carryCourant (whose plan this is, PLAN 53-12d-3b) is not built' };
     const PAIRS = 1, W = 8;
     const out = [];
     for (const c of [0.3, 0.8, 5]) {
@@ -218,7 +218,7 @@ try {
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, s.squeeze.read, s.hsMob, s.hsFlow, s.hsFlowStar, s.carryFaces, s.blank('rgba')].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, s.squeeze.read, s.hsMob, s.hsFlow, s.hsFlowStar, s.carryFaces, s.blank('rgba'), s.blank('rgba')].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) }));
       pass.dispatchWorkgroups(1);
       pass.end();
       enc.copyBufferToBuffer(ind, 0, back, 0, 12 * (PAIRS + 1));
@@ -252,8 +252,8 @@ try {
   const placed = await page.evaluate(async () => {
     const s = lab.solver();
     const device = s.device, n = s.N;
-    const pipe = s.thinPipe('carryPlan');
-    if (!pipe) return { error: 'carryPlan is not built' };
+    const pipe = s.thinPipe('carryCourant');
+    if (!pipe) return { error: 'carryCourant (whose plan this is, PLAN 53-12d-3b) is not built' };
     const key = (c, x, y, ax) => ((Math.min(2047, Math.max(1, Math.round((Math.log2(c) + 8) * 128))) << 21) | (((x + y * n) << 1) | ax)) >>> 0;
     const sqData = new Float32Array(n * n * 4);
     for (let i = 0; i < n * n; i++) sqData[i * 4] = 0.03;
@@ -294,7 +294,7 @@ try {
     mixData[cellA * 4] = 0.9; mixData[(cellA + n) * 4] = 0.1;
     const mixT = device.createTexture({ size: [n, n], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: mixT }, mixData, { bytesPerRow: n * 16 }, [n, n]);
-    const group = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, sq, mob, flow, flowStar, faces, mixT].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) });
+    const group = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [s.sim, args, most, ind, sub, sq, mob, flow, flowStar, faces, mixT, s.blank('rgba')].map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r.createView() })) });
     const after = async (c, x, y, ax) => {
       const m = new Uint32Array([new Uint32Array(new Float32Array([c]).buffer)[0], key(c, x, y, ax), 0, 0]);
       device.queue.writeBuffer(most, 0, m);

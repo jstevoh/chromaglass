@@ -15,5 +15,5 @@ The work lives in [src/lib/audioFeatures.ts](src/lib/audioFeatures.ts) and a new
 
 ## Notes
 
-- **54i-3e** Mac Air node reading is still owed in `docs/plan/needs/54i-3c-onsettime-mac.md` (which now carries a second `Run:` line with the `54i-3e` cloud-node median); check bar tightening (`onsettime` hop bar 200 µs / 0.04 of hop) is tracked in `docs/plan/needs/54i-3e-onsettime-bar.md`.
+- **54i-3e** Mac Air node reading is owed in `docs/plan/needs/54i-3e-onsettime-mac.md` (`54i-3c` measured 75 µs / 76 µs on the Air in `docs/plan/log/2026-12/18-air-readings-batch.md`); check bar tightening (`onsettime` hop bar 200 µs / 0.04 of hop) is tracked in `docs/plan/needs/54i-3e-onsettime-bar.md`.
 - **54i-3b** Phone worklet timing still waits on `onsettime -- --app` WebKit half; phone and desk share the worklet, so no phone UI files changed.
