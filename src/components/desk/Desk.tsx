@@ -6,6 +6,7 @@ import { Button, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
 import { LensCap } from '../ui/Playful';
 import { PanelGuard } from '../PanelGuard';
+import { MidiFooterReadout } from '../MidiActivity';
 import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
@@ -785,6 +786,7 @@ export function Desk(p: DeskProps) {
             {p.status.sequence && ` · ${p.status.sequence}`}
             {p.status.song && <span data-testid="status-song">{` · ${p.status.song}`}</span>}
           </span>
+          {p.status.midiActivity !== false && <MidiFooterReadout savedLooks={p.savedLooks} />}
         </span>
         <span className="flex min-w-0 items-center gap-3">
           <span className="truncate" data-testid="status-running">
