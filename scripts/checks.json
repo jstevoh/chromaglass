@@ -3281,6 +3281,20 @@
       ]
     },
     {
+      "name": "The momentum carry laid open empties the stirred dish (control)",
+      "shard": "lab35",
+      "run": "npm run rimstir -- --part=carry",
+      "minutes": 5,
+      "timeout": 10,
+      "why": [
+        "rimstir's 1b (PLAN 19ak-40c): the stir closed but the liquid's momentum carried",
+        "into the open solve, as #1255 laid it, loses the dish (90.82% left, bar under 97%),",
+        "so the stir's line 1 sees the carry's closing. Out of the turb part in lab11 on",
+        "2026-12-18, where it was one lab and one run of four that sat at nine tenths of",
+        "the 20-minute bound: 215 of 757 seconds in a cloud lab, about 5 of main's 17.5."
+      ]
+    },
+    {
       "name": "The mix's acidity and its oil's packing in real seconds and metres",
       "shard": "lab35",
       "run": "npm run mixpace",
@@ -5073,7 +5087,7 @@
       "name": "Turbulence and the comet stir the dish without emptying it",
       "shard": "lab11",
       "run": "npm run rimstir -- --part=turb",
-      "minutes": 16.8,
+      "minutes": 12.5,
       "timeout": 20,
       "why": [
         "Lacing Run and Classical Vibe left dim (PLAN 18a-25): the Turbulence's",
@@ -5081,8 +5095,10 @@
         "through-flows and ran the dish out over its rim (7% and 0.04% left in",
         "the lab); both are now the closed dish's circulation, as strong inside.",
         "The stir's half, with the momentum carry closed on the dish beside it",
-        "(PLAN 19ak-40c: carried open, as #1255 laid it, 90.71% left; 1b holds",
-        "that control red)."
+        "(PLAN 19ak-40c). With 1b's control in it this part took 11.75 to 19.9",
+        "minutes on main and ran past its 20 on ed31703 (2026-12-18), so 1b",
+        "moved to its own part in lab35: three runs of the four, 566 of 757",
+        "seconds in a cloud lab, about 12.5 of main's 17.5."
       ]
     },
     {
