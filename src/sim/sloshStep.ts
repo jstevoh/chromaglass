@@ -39,6 +39,7 @@ export function stepPlateSlosh(
   dishKicks: DishKick[],
   presses: SloshPress[],
   drive: SloshDrive,
+  plateAngle = 0,
 ): void {
   if (!gpu) return;
   const dt = p.magnetSeconds ?? 1 / 60;
@@ -51,7 +52,7 @@ export function stepPlateSlosh(
     return;
   }
   const [hx, hy] = sloshAccel(sloshDial, p.plateUpright ?? 0, p.gravityX ?? 0, p.gravityY ?? 0, extTiltX, extTiltY, ACCEL_H_SCRATCH);
-  const [rx, ry] = rockAccel(swingX, swingY, sway, ACCEL_R_SCRATCH);
+  const [rx, ry] = rockAccel(swingX, swingY, sway, ACCEL_R_SCRATCH, plateAngle);
   const ax = hx + rx, ay = hy + ry;
   /*
     Only the rhythm sheet's one-radius dent (k.radii.length === 1, PLAN

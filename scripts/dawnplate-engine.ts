@@ -16,34 +16,29 @@
  * sends. With these a desk drives a look on the Metal plate; the hop from
  * the web view to Swift to this pipe is 13-native-6b-2's.
  *
- * Where a setting lands. A plate opened as the app opens one (openLook in
- * scripts/dawnplate-entry.ts, PLAN 13-native-6b-5) is stepped by the app's
- * own FluidSimulation: every step derives its GpuStepParams from the whole
- * look in FluidSimulation.deriveStep, as the page's does, so a patch reaches
- * the step through every setting the app's step reads (globalSpeed's
- * timestep, the drift, the stir, the slosh, a look's magnet) and the plate's
- * shader takes the settings whole, as the app's draw does. What the page's
- * frame loop does around that step (the patch bay's cords, the hands, the
- * music, the back layer) is not here: the page sends its settings already
- * folded, and the rest waits for the loop itself to run in the helper
- * (13-native-6b-6). `stepOver` below is the older lane's step, the eleven
- * liquid settings the dish check (classicdish) steps the lab's solver with;
- * 6a's frame lane still steps with it, and the engine lane reports it beside
- * the app's step so the two can be compared.
+ * Where a setting lands. Since 13-native-6b-6 the engine lane's `open`
+ * mounts the app's own engine (openApp, scripts/dawnplate-app.ts) and every
+ * message after it goes to that engine whole, so a patch reaches the step
+ * (FluidSimulation.deriveStep, every setting the app's step reads) and the
+ * draw, the cords, the hands and the music as it does in the page. This lane
+ * keeps beside it what a check reads back: the look and desk last sent, each
+ * patch's lag, the looks sent. `stepOver` below is the older lane's step, the
+ * eleven liquid settings the dish check (classicdish) steps the lab's solver
+ * with; 6a's frame lane still steps with it. (6b-5's openLook, the app's
+ * FluidSimulation stepped on the lab's solver with none of the loop's other
+ * stages, stood between the two until 13-native-6b-8 removed it.)
  *
- * The desk's state is kept and answered, and the plate reads one piece of it:
- * whether the show runs (isActive). A held show is drawn and not stepped, and
- * its clock stands still, as the app's does. The rest (the layer and liquid
- * in hand, the projector's geometry) is read by the loop's hands and output
- * stages, which are the page's until the loop runs here.
+ * The desk's state is kept and answered for the readback; the engine, sent
+ * the same message, is what plays it (whether the show runs, the layer and
+ * liquid in hand, the projector's geometry).
  *
- * A look laid. `command` carries the desk's acts; the one the helper serves is
- * `applyPreset`, the look the page laid, which this lane queues and the host
- * lays between two frames (takeLane), as a patch lands. The look's settings
- * come as a `settings` message of their own, as the page sends them; the
- * command lays the dish. The phase (a glide or a fade from the old dish) is
- * the loop's, so a look lands here as a fresh dish. Every other act is
- * counted as unserved, by its op.
+ * A look laid. `command` carries the desk's acts; the one this lane reads is
+ * `applyPreset`, the look the page laid, which it queues (takeLooks) and
+ * counts for the readback, while the engine, sent the same command, lays it
+ * with its phase as the page does. The look's settings come as a `settings`
+ * message of their own, as the page sends them. With no engine behind the
+ * lane (the lane alone, as `npm run enginehelper -- --lane-only` drives it)
+ * every other act is counted as unserved, by its op.
  *
  * Stamps. Every `settings` and `desk` carries `at`, when it happened on the
  * page's clock, and the page said in `hello` where that clock starts. The

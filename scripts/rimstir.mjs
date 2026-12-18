@@ -2,7 +2,8 @@
 /**
  * Turbulence and the comet's pull stir the dish without emptying it (PLAN
  * 18a-25; `npm run rimstir`, the lab, 10 to 18 minutes on SwiftShader,
- * seconds on Metal; `-- --part=turb` or `-- --part=comet` for half each).
+ * seconds on Metal; `-- --part=turb`, `-- --part=comet` or `-- --part=carry`
+ * for a part each).
  *
  * What was reported (the looks' re-tune, 28i-8, 2026-11-27): Lacing Run
  * stayed dim whatever its dials did. Measured on the owner's Mac, on
@@ -129,14 +130,26 @@ const run = (page, over) => page.evaluate(async ({ over, steps }) => {
 /*
   The parts, for CI's bound (PLAN 19ak-40c): whole, the seven runs (eight
   with 1b's) took 10.5 to 18.4 minutes on main's runners against a 20-minute
-  timeout. `--part=turb` is the stir's lines (0-3, 1b, 6's first half),
-  `--part=comet` the comet's (0, 4, 5, 6's second half); no flag runs both.
+  timeout. `--part=turb` is the stir's lines (0-3, 6's first half),
+  `--part=comet` the comet's (0, 4, 5, 6's second half), `--part=carry` 1b's
+  control (0, 1b); no flag runs all three.
+
+  Why 1b is a part of its own (2026-12-18): with it, the turb part built
+  three labs and ran four times, and on main's runners it took 11.75 to
+  19.9 minutes on the deploys around ed31703, where it ran past its
+  20-minute timeout. That merge, the cellophane's third retarder, adds
+  nothing to a frame at its defaults, and the next deploy, with the same
+  merge in it, was green in 17.5: the bound was a shared runner's noise on
+  a part that sat at nine tenths of it. 1b's run is the only one in its
+  lab (OPEN_CARRY, a build-time edit, so its own bundle and its own page),
+  and its bar, under 97% kept, reads no other run. So it moves out whole,
+  a lab and a run fewer for turb, to a shard with room.
 */
-const PARTS = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 'turb,comet').split(',');
-for (const q of PARTS) if (q !== 'turb' && q !== 'comet') throw new Error(`rimstir: no part "${q}" (turb, comet)`);
-const T = PARTS.includes('turb'), C = PARTS.includes('comet');
+const PARTS = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 'turb,comet,carry').split(',');
+for (const q of PARTS) if (q !== 'turb' && q !== 'comet' && q !== 'carry') throw new Error(`rimstir: no part "${q}" (turb, comet, carry)`);
+const T = PARTS.includes('turb'), C = PARTS.includes('comet'), K = PARTS.includes('carry');
 let still, turb, draught, comet, pull, openTurb, openComet, openCarry;
-{
+if (T || C) {
   const { page, close } = await openLab();
   try {
     still = await run(page, {});
@@ -148,14 +161,14 @@ let still, turb, draught, comet, pull, openTurb, openComet, openCarry;
     }
   } finally { await close(); }
 }
-{
+if (T || C) {
   const { page, close } = await openLab({ plugins: [OPEN], tag: 'open-stir' });
   try {
     if (T) openTurb = await run(page, { turbScale: TURB, turbDetail: 4 });
     if (C) openComet = await run(page, { air: 0.35, cometX: COMET });
   } finally { await close(); }
 }
-if (T) {
+if (K) {
   const { page, close } = await openLab({ plugins: [OPEN_CARRY], tag: 'open-carry' });
   try { openCarry = await run(page, { turbScale: TURB, turbDetail: 4 }); } finally { await close(); }
 }
@@ -169,8 +182,6 @@ if (T) {
   const pct = (x) => `${(100 * x).toFixed(2)}%`;
   check('1. Turbulence 0.5 keeps the dish\'s dye', turb.kept >= 0.97,
     `${pct(turb.kept)} left after ${STEPS} steps (bar 97%; laid open ${pct(openTurb.kept)}; still ${pct(still.kept)})`);
-  check('1b. control: the stir closed but the momentum carry laid open, as #1255 laid it, loses dye', openCarry.kept < 0.97,
-    `${pct(openCarry.kept)} left (the carry closed: ${pct(turb.kept)})`);
   let moved = 0, total = 0;
   for (let k = 0; k < turb.field.length; k++) { moved += Math.abs(turb.field[k] - still.field[k]); total += still.field[k]; }
   check('2a. and still stirs the middle as hard as the open curl did', Math.abs(turb.mid / openTurb.mid - 1) <= 0.25 && turb.mid > 10 * still.mid,
@@ -181,6 +192,11 @@ if (T) {
   check('3. with no ring at the rim: its wall flow against the middle\'s no more than half again the open curl\'s', ringOf(turb) < 1.5 * ringOf(openTurb),
     `rms between r 0.38 and 0.49 over the middle's: ${ringOf(turb).toFixed(2)}, the open curl's ${ringOf(openTurb).toFixed(2)} (bar 1.5x it)`);
   check('6a. control: the stir laid open again loses its dish', openTurb.kept < 0.5, `${pct(openTurb.kept)} left`);
+}
+if (K) {
+  const pct = (x) => `${(100 * x).toFixed(2)}%`;
+  check('1b. control: the stir closed but the momentum carry laid open, as #1255 laid it, loses dye', openCarry.kept < 0.97,
+    `${pct(openCarry.kept)} left${turb ? ` (the carry closed: ${pct(turb.kept)})` : ' (bar under 97%; line 1, in --part=turb, holds it closed)'}`);
 }
 if (C) {
   const pct = (x) => `${(100 * x).toFixed(2)}%`;

@@ -49,6 +49,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BassPress, squishDisc } from '../src/lib/squish.ts';
 import { BarGrid } from '../src/lib/barGrid.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
+import { busyBubbles, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -253,21 +254,18 @@ if (!gc) {
     // may be shared between checkouts, and two runs at once would import each
     // other's bubbles.
     const out = join(tmpdir(), `eargc-bubbles-${process.pid}.mjs`);
-    await build({ entryPoints: [fileURLToPath(new URL('../src/lib/bubbles.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
-    const { BubbleField } = await import(pathToFileURL(out).href);
+    // The busy line below seeds its field with `makeRng`, so the bundle exports
+    // that beside the field (one bundle, one copy of the rng module).
+    await build({ stdin: { contents: "export { BubbleField } from './src/lib/bubbles'; export { makeRng } from './src/lib/rng';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+    const { BubbleField, makeRng } = await import(pathToFileURL(out).href);
+    rmSync(out, { force: true });
     const N = 192;
     // The plate's own sampler, as speciesPoll's samplePlateVelocity: the field
     // read into the caller's pair (main's step took a returned pair, so that
     // too), a slow swirl about the middle that keeps the bubbles on the plate.
     const vx = new Float32Array(N * N), vy = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { vx[x + y * N] = -(y - N / 2) * 0.002; vy[x + y * N] = (x - N / 2) * 0.002; }
-    const pair = [0, 0];
-    const sample = (bx, by, out) => {
-      const idx = Math.max(0, Math.min(N - 1, Math.round(bx))) + Math.max(0, Math.min(N - 1, Math.round(by))) * N;
-      const o = out ?? pair;
-      o[0] = vx[idx]; o[1] = vy[idx];
-      return o;
-    };
+    const sample = plateSampler(N, vx, vy);
     /*
       Garbage is measured on optimized code: in V8's interpreter every
       intermediate double is a boxed number on the heap, so a cold function
@@ -285,10 +283,16 @@ if (!gc) {
       optimized or not; `src/lib/hypot.ts`), and the strain's four taps, whose
       four call sites spent V8's inlining budget so three of them boxed every
       double they passed. With both gone this line reads 54 B a bubble a step,
-      against 1622 just before (main 080c2fc) and 2.0 KB before 46j. The bar
-      is 400 B:
-      well over this harness's reading, far under the `Math.hypot` code put
-      back.
+      against 1622 just before (main 080c2fc) and 2.0 KB before 46j.
+
+      46j-4 (#1713) then moved the drainage table and the sampled pair off the
+      heap, and this line fell again: 3 B a bubble a step, against
+      54 to 202 on the code just before it (6f07a97^, two runs). The bar was 400 B until
+      2026-12-18 and is now 25 B, which sits between the two: the needs note
+      asked for 50, but the code before #1713 reads 50 to 54 B here, so a bar
+      of 50 would pass it on a good run. Most of #1713's gain is in parts this
+      field never reaches (nothing touches), and the busy line after this one
+      holds those.
     */
     const seed = (fl) => { for (let i = 0; i < 12; i++) fl.spawn(50 + (i % 4) * 30, 50 + Math.floor(i / 4) * 40, 4, 1, 0); };
     const go = (fl, n) => { for (let i = 0; i < n; i++) fl.step(1 / 60, sample, 0, 0); };
@@ -303,8 +307,27 @@ if (!gc) {
     });
     ({ n: n0, moved, left } = s);
     const perBubble = (s.kb * 1024) / 100 / Math.max(1, n0);
-    check('46j: the bubbles\' step makes under 400 B a bubble a step (1.6 KB with Math.hypot, 2.0 KB before 46j), and every bubble was there and moved', s.during === 0 && perBubble < 400 && moved,
+    check('46j: the bubbles\' step makes under 25 B a bubble a step (about 50 before #1713, 1.6 KB with Math.hypot, 2.0 KB before 46j), and every bubble was there and moved', s.during === 0 && perBubble < 25 && moved,
       `${perBubble.toFixed(0)} B a bubble a step over ${n0} bubbles (${(s.kb * 1024 / 100 / 1024).toFixed(1)} KB a step), ${s.during} collections; ${left} left, moved ${moved}`);
+
+    /*
+      PLAN 46j-4: the same step on a busy field, twenty bubbles in clusters
+      that touch, drain their films and merge in a sheared swirl
+      (`scripts/eargcbubbles.mjs` says why, and how the field is made). This is
+      where #1713's drainage table and sampled pair live, which the line above
+      never reaches. Measured 2026-12-18: 0.3 B a bubble a step on
+      #1713's code, 41.7 B on the code just before it (6f07a97^), with the
+      same merges on both. The bar is 20 B. Its controls are what make it a
+      busy field: twenty bubbles at the window's start, at least two merges in
+      the window (four on this seed), every bubble still its own moved, and
+      the flow stretched them (a field that never touched, or a step that
+      returned early, makes no garbage too and would pass the bar alone).
+    */
+    const b = await busyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf3 });
+    const busyPer = (b.kb * 1024) / BUSY_STEPS / Math.max(1, b.n);
+    check(`46j-4: a busy field of ${BUSY_BUBBLES} bubbles, touching, draining and merging in a sheared swirl, makes under 20 B a bubble a step (about 42 before #1713), with merges in the window, every bubble moved and stretched`,
+      b.during === 0 && busyPer < 20 && b.n === BUSY_BUBBLES && b.merges >= 2 && b.moved && b.stretch > 0.005,
+      `${busyPer.toFixed(1)} B a bubble a step over ${b.n} bubbles, ${b.during} collections; ${b.merges} merges, ${b.left} left, moved ${b.moved}, largest stretch ${b.stretch.toFixed(3)}`);
   }
   {
     /*

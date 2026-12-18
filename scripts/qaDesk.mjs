@@ -95,3 +95,47 @@ export async function presetChecks({ page, clickOn, settle, check, firstVisible 
     check('a preset reaches the plate', false, 'Crowd Plate not in the cue list');
   }
 }
+
+/**
+ * Pin a setting to Rides the hand's way and read back that it says so (55-26).
+ *
+ * The two chips per slider (P and D) became one pin button per setting, which
+ * opens a small menu (Rides, Recipe) whose items are checkboxes. This walks it
+ * as a hand does: the pin, then Rides. Choosing closes the menu, so "says so"
+ * is read twice, from what is left on the row (the pin's own name, "Pinned to
+ * Rides") and from the menu opened again (Rides checked). Escape then closes
+ * the menu, and the caller's own Escape closes the panel: the menu takes the
+ * first one for itself. Here rather than in qa.mjs, which is held at its size
+ * ceiling (`npm run sizes`). Returns { offered, named, checked } for the line.
+ */
+export async function pinToRides(page, clickOn, settle, key) {
+  const pin = page.getByTestId(`pin-menu-${key}`);
+  const chip = page.getByTestId(`pin-perform-${key}`);
+  await clickOn(pin);
+  await settle(300);
+  const offered = await chip.count() > 0 && await chip.isVisible();
+  if (offered) await clickOn(chip);
+  await settle(400);
+  const named = await pin.getAttribute('aria-label');
+  await clickOn(pin);
+  await settle(300);
+  const checked = await chip.count() ? await chip.getAttribute('aria-checked') : null;
+  await page.keyboard.press('Escape');
+  await settle(300);
+  return { offered, named, checked };
+}
+
+/** Unpin it again: open the pin's menu and take Rides off. */
+export async function unpinRides(clickOn, settle, key) {
+  await clickOn(`pin-menu-${key}`);
+  await settle(300);
+  await clickOn(`pin-perform-${key}`);
+  await settle(400);
+}
+
+/** The settings riding on the Perform desk's Rides strip, by test id (not its picker). */
+export function ridesShown(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="rides"] [data-testid^="ride-"]')]
+      .map(e => e.dataset.testid).filter(t => t.startsWith('ride-') && !t.startsWith('ride-pick')));
+}
