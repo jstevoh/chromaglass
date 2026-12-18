@@ -31,6 +31,7 @@
  * (mixed content), which is why the show server serves its own copy.
  */
 import { SHOW_PATH } from './showPath';
+import { at } from './basePath';
 
 /** Where the remembered laptop lives, per device. */
 const STORE_KEY = 'chromaglass-laptop';
@@ -114,7 +115,7 @@ export function relaySocketUrl(relay: string, path: string): string {
 export function remoteHref(link: LaptopLink): string {
   const q = new URLSearchParams({ remote: '1', relay: link.relay });
   if (link.key) q.set('key', link.key);
-  return `/?${q.toString()}`;
+  return at(`/?${q.toString()}`);
 }
 
 /** The laptop this phone was last a remote for, if any. */
@@ -139,14 +140,14 @@ export function saveLaptop(link: LaptopLink): void {
 /** Switch the app to being the laptop's remote: straight to it if one is remembered, else to the form that asks. */
 export function goRemote(): void {
   const saved = savedLaptop();
-  window.location.href = saved ? remoteHref(saved) : '/?remote=1';
+  window.location.href = saved ? remoteHref(saved) : at('/?remote=1');
 }
 
 /** Switch the app back to playing the show itself. */
 export function goPlay(): void {
   // The site's show is at /show, past the webpage at / (lib/showPath.ts); the
   // phone apps have no webpage, and their own files answer / for certain.
-  window.location.href = isPhoneApp() ? '/' : SHOW_PATH;
+  window.location.href = isPhoneApp() ? '/' : at(SHOW_PATH);
 }
 
 /**

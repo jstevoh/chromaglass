@@ -9,6 +9,7 @@ import { TIER_LOCK_SPECS, TierLockBadge, clearTierLock, useTierLock } from './Ti
 import { isDesktopApp } from '../lib/platform';
 import { cloudSync } from '../lib/cloudSyncApp';
 import { ACCOUNTS_ON, useSignedIn } from '../lib/useSignedIn';
+import { appPath } from '../lib/basePath';
 import { allowAccountKeys, declineAccountKey, lastAccountLicense, syncAccountLicense, type AccountLicenseResult } from '../lib/accountLicense';
 import {
   useAccountShows,
@@ -59,7 +60,7 @@ interface AccountSheetProps {
 
 const isUnsubscribeUrl = () =>
   typeof window !== 'undefined' &&
-  (/^\/unsubscribe\/?$/i.test(window.location.pathname) ||
+  (/^\/unsubscribe\/?$/i.test(appPath()) ||
     new URLSearchParams(window.location.search).has('unsubscribe'));
 
 const TIER_NAME = { free: 'Free', home: 'Home', pro: 'Pro' } as const;

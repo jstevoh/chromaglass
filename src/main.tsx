@@ -4,6 +4,7 @@ import './index.css';
 import { install as installCrashLog, record as crashRecord } from './lib/crashLog';
 import { isPhoneApp } from './lib/appLink';
 import { SHOW_PATH, isLandingAddress } from './lib/showPath';
+import { BASE, at, appPath } from './lib/basePath';
 import { macAppLicensed, handoffFromUrl } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
 import { installIntro, introOut } from './lib/intro';
@@ -28,7 +29,7 @@ installCrashLog();
 const params = new URLSearchParams(window.location.search);
 // A TV at home (PLAN 12-tv): `/tv` on the laptop's show server plays the
 // show's picture as video, with no visualizer and no GPU of its own.
-const tv = /^\/tv\/?$/.test(window.location.pathname);
+const tv = /^\/tv\/?$/.test(appPath());
 const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !tv;
 // The intro `index.html` painted, listened to from here on: a key or a press
 // on it takes it away, and the plate's first frame does (lib/intro.ts).
@@ -79,7 +80,8 @@ const LazyLanding = lazy(() => import('./components/Landing'));
 function landingFirst(mustSignIn: boolean): boolean {
   if (!LazySignIn || isPhoneApp() || requiresDesktopSignInSync() || hasEmailSignInLink()) return false;
   try { if (sessionStorage.getItem('chromaglass-redirect-pending') === '1') return false; } catch { /* no session storage: the page is shown */ }
-  const { pathname, search } = window.location;
+  const { search } = window.location;
+  const pathname = appPath();
   if (pathname.replace(/\/$/, '') === SHOW_PATH) return false;
   return mustSignIn || isLandingAddress(pathname, search);
 }
@@ -151,7 +153,12 @@ if (show && !meetsLanding) {
 // iPhone app, whose files are already on the phone (lib/appLink.ts): a worker
 // there would only be a second copy that can go stale.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !isPhoneApp()) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => { /* http on a LAN address: no worker, no harm */ }); });
+  // Each channel's worker is scoped to its own base (PLAN.md 13-train-5):
+  // Stable's at `/`, Latest's at `/latest/`. The browser hands a page to the
+  // registration with the longest matching scope, so Latest's pages are
+  // Latest's worker's alone, and Stable's worker steps around /latest/
+  // itself (public/sw.js) for the first visit before Latest's is installed.
+  window.addEventListener('load', () => { navigator.serviceWorker.register(at('/sw.js'), { scope: BASE, updateViaCache: 'none' }).catch(() => { /* http on a LAN address: no worker, no harm */ }); });
 }
 
 /**
@@ -165,7 +172,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isPhoneApp()) {
 async function canReachIndex(): Promise<boolean> {
   if (!navigator.onLine) return false;
   try {
-    const res = await fetch(`/?cg-online-check=${Date.now()}`, {
+    const res = await fetch(`${BASE}?cg-online-check=${Date.now()}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(4000),
     });
@@ -187,16 +194,26 @@ async function canReachIndex(): Promise<boolean> {
  * would destroy a working offline show and leave the browser stranded.
  */
 const RESET_ONCE = 'chromaglass-recovered';
+/** Whether a cache belongs to this build's channel: `chromaglass-…` at `/`, `chromaglass@latest-…` at `/latest/`. */
+function ownCache(key: string): boolean {
+  const tag = BASE.replace(/^\/|\/$/g, '').replace(/\//g, '-');
+  return tag ? key.startsWith(`chromaglass@${tag}-`) : !key.includes('@');
+}
 async function startOver(): Promise<boolean> {
   if (sessionStorage.getItem(RESET_ONCE) === '1') return false;
   if (!(await canReachIndex())) return false;
   sessionStorage.setItem(RESET_ONCE, '1');
   try {
+    // Only this channel's worker and caches. Stable and Latest share one
+    // origin, so "everything this origin has stored" would also take the
+    // other channel's offline copy, which may be the one a show is running
+    // on in another tab. The cache names say whose they are (public/sw.js).
     if ('serviceWorker' in navigator) {
-      for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
+      const ours = new URL(BASE, location.origin).href;
+      for (const reg of await navigator.serviceWorker.getRegistrations()) if (reg.scope === ours) await reg.unregister();
     }
     if ('caches' in window) {
-      for (const key of await caches.keys()) await caches.delete(key);
+      for (const key of await caches.keys()) if (ownCache(key)) await caches.delete(key);
     }
   } catch { /* private window, or storage refused: the reload is still worth a try */ }
   location.reload();
@@ -305,10 +322,10 @@ function Loading() {
   return (
     <div className="flex h-screen w-full flex-col items-center justify-center gap-4 bg-black px-6 text-center" data-testid="app-loading">
       <div className="relative h-24 w-24" aria-hidden="true">
-        <img src="/intro-burst.svg" alt="" className="absolute inset-0 h-full w-full" />
-        <img src="/intro-hub.svg" alt="" className="absolute" style={{ left: '31.43%', top: '31.43%', width: '37.14%', height: '37.14%' }} />
+        <img src={at('/intro-burst.svg')} alt="" className="absolute inset-0 h-full w-full" />
+        <img src={at('/intro-hub.svg')} alt="" className="absolute" style={{ left: '31.43%', top: '31.43%', width: '37.14%', height: '37.14%' }} />
       </div>
-      <img src="/intro-name.svg" alt="ChromaGlass" className="h-7 w-auto" />
+      <img src={at('/intro-name.svg')} alt="ChromaGlass" className="h-7 w-auto" />
       {!slow && <p className="font-mono text-[12px] text-white/60">Loading</p>}
       {slow && (
         <>
@@ -387,8 +404,8 @@ function SiteGate() {
     preloadApp();
     if (phase === 'app') requestGpuEarly();
     try {
-      if (window.location.pathname === '/') {
-        window.history.pushState(window.history.state, '', `${SHOW_PATH}${window.location.search}${window.location.hash}`);
+      if (appPath() === '/') {
+        window.history.pushState(window.history.state, '', `${at(SHOW_PATH)}${window.location.search}${window.location.hash}`);
       }
     } catch { /* a sandboxed frame: the address stays, the show still opens */ }
     if (phase === 'app') setLanding(false); else setAsking(true);
@@ -398,8 +415,8 @@ function SiteGate() {
     setAsking(false);
     setLanding(true);
     try {
-      if (window.location.pathname.replace(/\/$/, '') === SHOW_PATH) {
-        window.history.pushState(window.history.state, '', `/${window.location.search}${window.location.hash}`);
+      if (appPath().replace(/\/$/, '') === SHOW_PATH) {
+        window.history.pushState(window.history.state, '', `${BASE}${window.location.search}${window.location.hash}`);
       }
     } catch { /* a sandboxed frame: the address stays, landing still shows */ }
   };
@@ -410,7 +427,7 @@ function SiteGate() {
   useEffect(() => {
     if (!landing) return;
     const onPop = () => {
-      if (window.location.pathname === '/') setAsking(false);
+      if (appPath() === '/') setAsking(false);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
