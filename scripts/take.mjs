@@ -49,6 +49,36 @@ try {
   await waitForEngine(page);
 
   const dot = page.locator('[data-testid=dot-rec]');
+  /*
+    Where the one Rec dot is read. The header folds its dots into one Status
+    button when they do not fit beside the words (DeskHeader's fold), and since
+    the No sound chip took the grey Sound dot's place (PLAN 55-4) the header at
+    this 1440 px window folds the moment the Rec dot joins it: measured in the
+    cloud, fold level 1 idle and level 2 once T is pressed, where at 1600 px it
+    stays at 1. Folded, the dot lives only in the list the Status button opens,
+    so `dot` above found nothing and the run timed out on its first read.
+
+    So the dot is read where the header put it: in the bar when it is there,
+    else by opening the Status list, reading the dot inside it, and closing the
+    list again. And "stopped" is asked of both places: no Rec dot in the bar,
+    and no "recording" on the Status button, so a folded header cannot pass a
+    take that never stopped just because its dot is hidden.
+  */
+  const fold = page.locator('[data-testid=dot-fold]');
+  const recTitle = async () => {
+    if (await dot.count()) return (await dot.first().getAttribute('title')) ?? '';
+    if (!(await fold.count())) return '';
+    await fold.first().click();
+    const inList = page.locator('[data-testid=dot-fold-list] [data-testid=dot-rec]');
+    const t = (await inList.first().getAttribute('title', { timeout: 5000 }).catch(() => '')) ?? '';
+    await fold.first().click();
+    // Give the keys back to the page without a click, which on the plate
+    // would be a stroke in the take being measured.
+    await page.evaluate(() => (document.activeElement)?.blur?.());
+    return t;
+  };
+  const recording = async () => (await dot.count()) > 0
+    || (await fold.count() > 0 && /recording/.test((await fold.first().getAttribute('title')) ?? ''));
   const stored = () => page.evaluate(() => new Promise((res) => {
     const r = indexedDB.open('chromaglass-music');
     r.onsuccess = () => {
@@ -77,7 +107,7 @@ try {
   await page.mouse.click(5, 5);
   await page.keyboard.press('t');
   await settlePlate(page, 1500);
-  const liveTitle = (await dot.first().getAttribute('title')) ?? '';
+  const liveTitle = await recTitle();
   check('T starts a take, and the one Rec dot says so', /^Recording Take /.test(liveTitle), liveTitle.slice(0, 60));
   const liveLabel = (await button.first().textContent().catch(() => '')) ?? '';
   check('and the button turns to Stop with the clock', /Stop · \d+:\d\d/.test(liveLabel), liveLabel);
@@ -85,9 +115,13 @@ try {
   // 1b. The one Record button stops a take that T started, and with Take
   //     chosen it starts one: R is Record, T is a take by itself.
   await page.keyboard.press('r');
+  // The note is a 4 s toast: start waiting for it at once, before the
+  // stopped header is read, since in software each read of the header can
+  // take a second and the toast was gone by the time the old order asked.
+  const emptyNote = note();
   await page.waitForTimeout(800);
-  check('Record stops a take that T started', (await dot.count()) === 0, `${await dot.count()} Rec dots`);
-  const empty = await note();
+  check('Record stops a take that T started', !(await recording()), `${await dot.count()} Rec dots, Status ${(await fold.count()) ? await fold.first().getAttribute('title') : 'unfolded'}`);
+  const empty = await emptyNote;
   await page.evaluate(() => localStorage.setItem('chromaglass-record-choice', JSON.stringify({ video: false, take: true })));
   await page.reload({ waitUntil: 'load' });
   await settlePlate(page, 8000);
@@ -95,11 +129,11 @@ try {
   await page.mouse.click(5, 5);
   await page.keyboard.press('r');
   await settlePlate(page, 1200);
-  const viaR = (await dot.first().getAttribute('title').catch(() => '')) ?? '';
+  const viaR = await recTitle().catch(() => '');
   check('with Take chosen, R starts a take and nothing else', /^Recording Take /.test(viaR), viaR.slice(0, 50));
   await page.keyboard.press('r');
   await settlePlate(page, 800);
-  check('and R stops it', (await dot.count()) === 0);
+  check('and R stops it', !(await recording()));
   await page.evaluate(() => localStorage.removeItem('chromaglass-record-choice'));
 
   // 2. Stopped with nothing painted.
