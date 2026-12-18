@@ -78,3 +78,27 @@ What route 2 still needs, found while building 12-tv-1:
 - **12-tv-loops-3: the loops on the channel (shipped 2026-11-21: all six public on the channel, silent).** The same six files to
   YouTube as ambient films (uploading is a standing OK), titled by look, so the
   channel has a long calm film of each.
+- **12-tv-loops-5u: a film render makes blue-absorbing dye in Clock Glass's water.** — **Shipped** 2026-12-17, #1673 (`docs/plan/log/2026-12/17-water-spreads-own-colour.md`). Found
+  with `npm run dyeprobe` on the MacBook Pro (768, seed 1102, silent): in render mode the
+  water's third channel (the absorbance of blue, which turns purple to maroon and brown)
+  climbs from about 13k to 120k–143k in 8 min, Evolve on or off, from about minute 3, while
+  the plate's total in the other two channels holds or falls: dye made, not moved, since the
+  oil lost only 5k of its own. The live plate on the same build, four minutes: no climb
+  (14k to 10k). Off in a render, one at a time: Rotation, Bubbles, Plate Pressure change
+  nothing (ends within 0.1%); the music settings off (scene and audio mappings, Audio
+  Impact) bring it on at under a minute. A render re-lays the look on a new solver at its
+  start and syncs from the GPU every second step, where live syncs every step. Next: hook
+  the render's own solver (the probe's census counts only the first), and look for a clamp
+  that makes dye from a negative in the least-filled channel (bodyPartition's `max(out, 0)`,
+  the carries' floors).
+- **12-tv-loops-5u-b** — **Shipped** 2026-12-18, #1698 (`docs/plan/log/2026-12/18-fade-takes-water-colour.md`). (S, Claude, open) `decay` (the regulator's fade, the a = 6 cap and the
+  open rim's drain) acts on the dye alone and never on the oil's share, so the next step's join
+  puts the oil's colour back: the oil is immune to all three. The ledger shows it as a large
+  balanced pair (about 500 blue a step each way by step 5,500). Scale the oil's share by the
+  same factor in the same pass. Overlaps 12-tv-loops-5l (keep the oil's own dye out of the
+  fade), which wants the opposite for the fade alone: decide them together.
+- **12-tv-loops-5u-c** — **Shipped** 2026-12-18, #1698 (`docs/plan/log/2026-12/18-fade-takes-water-colour.md`). (S, Claude, open) `npm run dyeprobe`'s run hooks miss the slump's
+  `slumpApply`, which goes through `runSlump`, so its `gapd` row reads the slump and `decay`
+  as one, and the `bodyWater` inside `stepSlump` is not hooked either, so with this fix
+  `slumpApply`'s row carries the oil's whole share out and the second join's puts it back. Hook
+  `runSlump` and the split there too.

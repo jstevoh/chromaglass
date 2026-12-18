@@ -111,3 +111,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 ## Second pass: the real phenomena still missing (2026-11-27)
 
 - ~~**48y. Drops drift towards the lamp's heat**~~ **shipped** (`antigravity/pq-heat`; sharpens **18f-2** and **38f**): `mixForce` (`src/gpu/wgsl/fluid/capillary.ts`) adds tangential thermocapillary drift (`OIL_THERMAL_DSIGMA = 6e-5` N/(m·K)) on oil drop rims. Probe: `+0.0160` cells at `1×` gradient, `+0.0315` at `2×` (`1.97×` ratio), `−0.0159` reversed, `−4.3e-7` on uniform plate. Check owed (`scripts/`).
+- **48t-9. The thin solve carries a thousandfold jump** — **Shipped** 2026-12-17, #1678 (`docs/plan/log/2026-12/17-thin-krylov-48t-9.md`). (M). The garden's walls are held at
+  four hundred times the liquid's drag (48t-8) because the thin multigrid loses liquid in a
+  pocket walled in a thousand times tighter. More cycles, more fine sweeps and a simple
+  wall-aware prolongation did not fix it; try a Krylov solve with the V-cycle as its
+  preconditioner, or de Zeeuw's matrix-dependent transfers on every level. Measure with
+  `npm run gardenpump`'s control (the old drag), `npm run thingap` and `npm run bubbledye`.
+  When it lands, put the drag back to a thousand and `npm run garden`'s two bars back where they
+  were: 8's WHOLE_SLOW 0.3 → 0.2 and 5's RING_INNER 0.3 → 0.4. Line 4 (WALL_SLOW 0.2) reads
+  0.229 since #1301 thinned the salt in the fastest cells (19ak-40g, the owner's card).
+  - 2026-12-17, #1652: (garden line 4, "the walls hold", bar 0.2): on main it reads 0.236 (sealed 0.139 against   salt 0.588, 1135 and 1051 cell reads); every other grow line is green. A copy of the grow run   with the thin solve's V-cycles per step raised (`hsCycles`, 2 by default) reads 0.218 at 8   cycles and 0.215 at 32, with the drag at ln 400. With the drag back at ln 1000 and 2 cycles it   reads 0.139. So the walls do not slip because the solve is unconverged: a converged solve at   ln 400 still lets the pour's injected volume through the walls at about a fifth of the salt's   speed. The wall's stiffness is the lever, and ln 1000 waits on 48t-9's robust solve (gardenpump   loses liquid in walled pockets at ln 1000). More cycles are not a way round it: 48t-9, then   the drag back to ln 1000, is this red's real fix.
+  - 2026-12-17, #1678: garden line 4 (the main red of 19ak-40g) reads 0.138 against 0.2; green on the   cloud lab, to be read on main's deploy and on the Air (`docs/plan/needs/48t-9-krylov-garden-air.md`).   Line 8's kept-walls half sits close to its bar (0.192 against 0.2); if a real GPU   reads it over, the lever is the solve's cycles on a garden plate, not the bar.
