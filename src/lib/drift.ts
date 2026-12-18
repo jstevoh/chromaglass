@@ -264,7 +264,7 @@ const NOT_THE_LOOK = new Set([
     would black the plate out under nobody's hand (crossed, a still plate
     is dark); left out, the pool and Evolve's pace are as they were.
   */
-  'polariser', 'analyserAngle', 'quarterWave', 'birefringence', 'dishStress',
+  'polariser', 'analyserAngle', 'quarterWave', 'birefringence', 'dishStress', 'cellophaneLayers', 'cellophaneAngle',
   /*
     Dark field and its ring (PLAN 47b) for the same reason: the lamp is moved
     by a hand at the projector, and wandering in it would black every level
