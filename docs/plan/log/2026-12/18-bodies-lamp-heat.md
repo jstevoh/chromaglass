@@ -29,7 +29,7 @@ saw the same: no dye kept mix and vel bit-identical, and laying dye parted vel a
 **Change (the recommended option, on the owner's card 2026-12-18).** The line now compares a second pair of runs with the
 lamp dark (dimmer 0), where the dye moves nothing and what is left to differ is the carry. The bar
 stays 1e-3. The lit pair and every other line are unchanged, and the lit gap is printed beside the
-line, not held. "The plate moved" now holds the dark pair too, so a stalled dark stir cannot pass the line on nothing. Cost: two more 360-step runs. Software WebGPU, fe1a7b8 plus this: 17/17, the dark pair 0.0e+0 apart, the lit pair 7.0e-4, body moved 44.4%, 11 min.
+line, not held. "The plate moved" now holds the dark pair too, so a stalled dark stir cannot pass the line on nothing. Cost: two more 360-step runs. Software WebGPU, fe1a7b8 plus this: 17/17, the dark pair 0.0e+0 apart, the lit pair 7.0e-4, body moved 44.4%, 11 min. The Air on Metal, 28ebfe0: 17/17, the dark pair 0.0e+0, the lit pair 1.3e-3 (printed, not held), all four arms moved 44.4%.
 
 ## Notes
 - **19ak-51**: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":
