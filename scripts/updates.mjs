@@ -487,7 +487,18 @@ check('the release notes say how to open a build Gatekeeper refuses, before it i
     && /\n      gatekeeper: \$\{\{ steps\.build\.outputs\.gatekeeper \}\}\n/.test(buildJob)
     && /GATEKEEPER: \$\{\{ needs\.build\.outputs\.gatekeeper \}\}/.test(releaseJob)
     && notesIf > 0 && /Open Anyway[^\n]*>> notes\.md/.test(releaseJob.slice(notesIf)) && notesIf < releaseJob.indexOf('gh release create'));
-check('gh release create uploads the feed, the zip, the blockmaps and the fixed-name dmg', ['latest-mac.yml', '*.zip', '*.blockmap', DMG].every((f) => create.includes(f)) && create.includes('--latest'), create.replace(/\s+/g, ' '));
+// Since 13-train-1 a release may be held: published as a draft, which no
+// installed app sees, until the promote job makes it live. So "marked latest"
+// is now two facts, both read here: an unheld run marks the release latest as
+// it is made (the old behaviour, a hand release or a hotfix), and promote marks
+// a held one latest as it undrafts it. Either missing, an installed app never
+// learns of the build, which is what this line was written to catch.
+const promoteJob = jobAt('promote') > 0 ? wf.slice(jobAt('promote')) : '';
+const liveFlag = /if \[ -n "\$HOLD" \]; then live=--draft; else live=--latest; fi\n\s+gh release create /.test(releaseJob) && /\$live \\$/m.test(create);
+const promoteLatest = /gh release edit "\$d" --draft=false --latest\n/.test(promoteJob) && /d="desktop-v\$VERSION"/.test(promoteJob);
+check('gh release create uploads the feed, the zip, the blockmaps and the fixed-name dmg, and the release goes out as latest (at once, or held and then promoted)',
+  ['latest-mac.yml', '*.zip', '*.blockmap', DMG].every((f) => create.includes(f)) && (create.includes('--latest') || (liveFlag && promoteLatest)),
+  `${create.replace(/\s+/g, ' ')} | held flag ${liveFlag ? 'ok' : 'missing'}, promote marks latest ${promoteLatest ? 'ok' : 'missing'}`);
 
 console.log(`\n${failed ? `FAIL  ${failed} line(s)` : 'ok    every line'}`);
 process.exit(failed ? 1 : 0);
