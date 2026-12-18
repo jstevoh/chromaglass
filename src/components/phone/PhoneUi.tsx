@@ -99,7 +99,7 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 }
 
 /** A square button for a sheet's grid: icon over a word, 64 tall. */
-export const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
+export const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph, disabled, title, note }: {
   icon: ComponentType<{ size?: number }>;
   label: string;
   on?: boolean;
@@ -108,20 +108,26 @@ export const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress,
   tone?: 'live';
   /** A picture in place of the icon (Record's tape reels). */
   glyph?: ReactNode;
+  disabled?: boolean;
+  title?: string;
+  note?: string;
 }) {
   return (
     <button
       onClick={onPress}
       aria-pressed={on}
+      disabled={disabled}
+      title={title}
       data-testid={testId}
-      className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border text-[13px] transition-colors active:scale-[0.97] ${
+      className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 text-[13px] transition-colors active:scale-[0.97] disabled:opacity-45 ${
         tone === 'live' && on ? LIVE
           : on ? LIT
           : 'border-border bg-elevated text-text-2 active:bg-active'
       }`}
     >
       {glyph ?? <Icon size={20} />}
-      <span className="tabular-nums">{label}</span>
+      <span className="tabular-nums leading-tight">{label}</span>
+      {note && <span className="text-[12px] text-amber-200/80">{note}</span>}
     </button>
   );
 });
