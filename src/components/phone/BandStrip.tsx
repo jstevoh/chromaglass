@@ -25,6 +25,28 @@ const xToHz = (x: number): number =>
 const fmtHz = (hz: number): string =>
   hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)}k` : `${Math.round(hz)}`;
 
+type BandStripProps = {
+  band?: [number, number];
+  feature: string;
+  gain?: number;
+  threshold?: number;
+  readEar?: () => AudioReading | null;
+  onChange: (band: [number, number] | undefined, feature: BandSource) => void;
+  testId?: string;
+};
+
+function bandStripEqual(a: BandStripProps, b: BandStripProps): boolean {
+  const ab = a.band, bb = b.band;
+  const sameBand = ab === bb || (Array.isArray(ab) && Array.isArray(bb) && ab.length === 2 && bb.length === 2 && ab[0] === bb[0] && ab[1] === bb[1]);
+  return sameBand
+    && a.feature === b.feature
+    && a.gain === b.gain
+    && a.threshold === b.threshold
+    && a.testId === b.testId
+    && a.onChange === b.onChange
+    && !!a.readEar === !!b.readEar;
+}
+
 /**
  * Live log-frequency spectrum strip (`40 Hz`–`16 kHz`) for a `bands` patch cord
  * on the desk and the phone (PLAN 30a).
@@ -36,7 +58,7 @@ const fmtHz = (hz: number): string =>
  * [loHz, hiHz]` and writes `feature` as the named band holding the drag's
  * geometric middle so an older build falls back cleanly.
  */
-export function BandStrip({
+export const BandStrip = React.memo(function BandStrip({
   band,
   feature,
   gain = 1,
@@ -44,15 +66,7 @@ export function BandStrip({
   readEar,
   onChange,
   testId,
-}: {
-  band?: [number, number];
-  feature: string;
-  gain?: number;
-  threshold?: number;
-  readEar?: () => AudioReading | null;
-  onChange: (band: [number, number] | undefined, feature: BandSource) => void;
-  testId?: string;
-}) {
+}: BandStripProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const rangeRef = useRef(new BandRange());
@@ -341,4 +355,4 @@ export function BandStrip({
       </div>
     </div>
   );
-}
+}, bandStripEqual);
