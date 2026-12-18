@@ -1,6 +1,8 @@
 # The cellophane lab lines in `npm run polar`
 
-Ships: 31p-3b (the owed lab lines of its check; the feature itself shipped in #1721)
+Ships: 31p-3b
+
+The owed lab lines of 31p-3b's check; the feature itself shipped in an earlier PR.
 
 `npm run polar` section F4 puts the cellophane through the real plate shader on software WebGPU,
 six lines, each against the laws in `lib/polarDish.ts`: one and two layers alone are the
@@ -22,7 +24,7 @@ bytes and is not told apart by any picture line. The numbers are in the comment 
 - **31p-3b-gap** (S, open): the cellophane branch taken at 0 layers costs a three-retarder
   evaluation for nothing and no check can see it, because its picture is the same bytes. A
   per-frame cost reading would be the only line that could.
-- `scripts/polar.mjs` is 58 KB, over the 40 KB warning. Its lab block is one `page.evaluate`; the
+- **31p-3b-size** (S, open): `scripts/polar.mjs` is 58 KB, over the 40 KB warning. Its lab block is one `page.evaluate`; the
   next part added should go in a file of its own (`scripts/polar*.mjs`), not here.
 - **31p-3b-rot** (S, open): no F4 line renders the plate turned, so nothing tells a cellophane
   angle fixed on the wall from one that turns with the plate (the dish and liquid angles go
