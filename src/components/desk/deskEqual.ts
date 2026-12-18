@@ -327,6 +327,7 @@ export function ridesEqual(a: DeskProps, b: DeskProps, sameNarrow = true): boole
     (whereIs(a.layout, 'mixer') !== null) === (whereIs(b.layout, 'mixer') !== null) &&
     sameStringList(a.rideKeys, b.rideKeys) &&
     a.automated === b.automated &&
+    a.blackout === b.blackout &&
     a.midiName === b.midiName &&
     a.hasFilm === b.hasFilm &&
     a.hasMark === b.hasMark &&

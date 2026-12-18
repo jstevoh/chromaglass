@@ -27,8 +27,8 @@ comments, which moved with it.
 | `useSetListState` | the set list, the armed look, the Go's fade; publishes them to `setNow.ts` for the assistant, and its fade and cancel |
 | `usePhoneLayout` | phone or desks (the old narrow overlay and its `overlayUp` were deleted, PLAN 49c-2); Live or Preview |
 | `useCleanScreenTouch` | two-finger tap return from clean screen on touch (PLAN 55-24) |
-| `useWallLook` | Preview's copy for the wall, and Send to wall |
-| `useBlackout` | blackout and the dimmer's fades |
+| `useWallLook` | Preview's copy for the wall, and Send to wall (accepts `blackoutGainRef` so rides never bypass blackout) |
+| `useBlackout` | blackout as its own state beside the dimmer (`blackout`, `blackoutRef`, `blackoutGain`, `blackoutGainRef`, `fadeRef`, `toggleBlackout`, PLAN 55-25) |
 | `useLookFades` | Go, Go now, the back plate, Revert; sets `setNow.ts`'s Go door for the assistant; with Focus Dissolve up, a Go's look change waits inside the visualizer's `rack` (PLAN 51c); with Decks on and two projectors, a Go goes to the dark one, its dish there, the crossfade glided over and the racks from the visualizer's `deck` (`pinBack` keeps a lit back plate's look, PLAN 51c-2) |
 | `useTimecode` | MIDI timecode, for the sequence |
 | `useShowLibrary` | songs' shows, action sets, what a cloud sync reloads; Follow songs for the assistant (`songShowNow.ts`) |

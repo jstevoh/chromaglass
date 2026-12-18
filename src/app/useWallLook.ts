@@ -64,6 +64,7 @@ interface WallLookDeps {
   startCast: (mode?: "window" | "device", screen?: ScreenLike | null | undefined) => Promise<void>;
   effectiveSettings: VisualizerSettings;
   deskLayout: DeskLayout;
+  blackoutGainRef: RefObject<number>;
 }
 
 export function useWallLook({
@@ -72,7 +73,7 @@ export function useWallLook({
   backLook, docId, setSeedCount, setClearTrigger, setDrainTrigger, setSpinFlick, setSettings,
   setPinnedPresetId, setPresetSeq, setBackLook, setDocId, setDocDirty, adoptPreset, stageRef,
   paletteLock, lookPhase, markUrlRef, fadeSeconds, setToast, startCast, effectiveSettings,
-  deskLayout,
+  deskLayout, blackoutGainRef,
 }: WallLookDeps) {
   /*
     ── Preview, for real (PLAN.md 8b) ─────────────────────────────────
@@ -128,11 +129,16 @@ export function useWallLook({
     const wallTakes = (k: string) => deskTakes(k) && (!wallLookRef.current || RIG_KEYS.has(k as keyof VisualizerSettings));
     const deskSlot = rideSlot(), wallSlot = rideSlot();
     type Live = Record<string, unknown>;
-    return {
-      desk: (base: VisualizerSettings) => ride.lay(base as unknown as Live, deskTakes, deskSlot) as unknown as VisualizerSettings,
-      wall: (base: VisualizerSettings) => ride.lay(base as unknown as Live, wallTakes, wallSlot) as unknown as VisualizerSettings,
+    const capBlackout = (base: VisualizerSettings, laid: VisualizerSettings): VisualizerSettings => {
+      const g = blackoutGainRef.current;
+      if (g >= 1 || laid === base || laid.dimmer === base.dimmer) return laid;
+      return { ...laid, dimmer: (laid.dimmer ?? 1) * g };
     };
-  }, [ride]);
+    return {
+      desk: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, deskTakes, deskSlot) as unknown as VisualizerSettings),
+      wall: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, wallTakes, wallSlot) as unknown as VisualizerSettings),
+    };
+  }, [ride, blackoutGainRef]);
   const drafting = draftWanted && wallLook !== null;
   /*
     The wall's engine and a receiver follow `wallLook` for as long as it is

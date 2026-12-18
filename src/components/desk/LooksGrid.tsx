@@ -21,44 +21,60 @@ export const LooksGrid = memo(function LooksGrid({
   label = 'Looks',
   activeLookId,
   onSelectLook,
+  open: controlledOpen,
+  onClose,
 }: {
   label?: string;
   activeLookId: string | null;
   onSelectLook: (id: string) => void;
+  /** When provided, the caller (the header's look menu) owns opening and closing. */
+  open?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : internalOpen;
+  const close = () => {
+    if (controlled) onClose?.();
+    else setInternalOpen(false);
+  };
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        if (controlled) onClose?.();
+        else setInternalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, controlled, onClose]);
 
   const groups = groupedShippedLooks();
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(v => !v)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Browse all looks"
-        data-testid="looks-grid-open"
-        className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-medium transition-colors ${
-          open ? LIT : 'text-text-2 hover:bg-hover hover:text-text'
-        }`}
-      >
-        <span>{label}</span>
-        <span className="text-[12px]" aria-hidden="true">▾</span>
-      </button>
+      {!controlled && (
+        <button
+          type="button"
+          onClick={() => setInternalOpen(v => !v)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          title="Browse all looks"
+          data-testid="looks-grid-open"
+          className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-medium transition-colors ${
+            open ? LIT : 'text-text-2 hover:bg-hover hover:text-text'
+          }`}
+        >
+          <span>{label}</span>
+          <span className="text-[12px]" aria-hidden="true">▾</span>
+        </button>
+      )}
       {open && createPortal(
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-6 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
+          onClick={close}
         >
           <div
             role="dialog"
@@ -71,7 +87,7 @@ export const LooksGrid = memo(function LooksGrid({
               <span className="text-[14px] font-medium text-text">Looks</span>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 aria-label="Close looks"
                 data-testid="looks-grid-close"
                 className="flex h-7 w-7 items-center justify-center rounded-md text-[14px] text-text-2 hover:bg-hover hover:text-text"
@@ -98,7 +114,7 @@ export const LooksGrid = memo(function LooksGrid({
                           onClick={() => {
                             if (locked) openTierLock('moire', { itemName: item.name });
                             else onSelectLook(item.id);
-                            setOpen(false);
+                            close();
                           }}
                           title={item.description}
                           className={`flex flex-col overflow-hidden rounded-lg border p-2 text-left transition-colors ${

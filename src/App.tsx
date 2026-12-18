@@ -109,6 +109,7 @@ import { usePhoneLayout } from './app/usePhoneLayout';
 import { useCleanScreenTouch } from './app/useCleanScreen';
 import { useWallLook } from './app/useWallLook';
 import { useBlackout } from './app/useBlackout';
+import { BlackoutChip } from './components/BlackoutChip';
 import { useLookFades } from './app/useLookFades';
 import { useTimecode } from './app/useTimecode';
 import { useShowLibrary } from './app/useShowLibrary';
@@ -637,15 +638,19 @@ export default function App() {
     visualizerRef.current?.applyPreset(OPENING_LOOK);
   }, []);
 
-  // Overlay music-driven parameters onto the user's settings for rendering only
-  // (the settings state itself is untouched, so preset detection keeps working).
-  // And a back plate with a look of its own is on the stage whatever the front
-  // look's plate count says: a Go on the front to a one-plate look would
-  // otherwise drop the plate someone just sent a look to.
+  const {
+    blackout, blackoutRef, blackoutGain, blackoutGainRef, fadeRef, toggleBlackout,
+  } = useBlackout();
+
+  // Overlay music-driven parameters, stage layer count, and blackout dimming onto
+  // the user's settings for rendering only (settings state itself stays untouched
+  // so preset detection and the Dimmer ride's own level stay intact).
   const effectiveSettings = useMemo(() => {
-    const s = musicIntel.overrides ? { ...settings, ...musicIntel.overrides } : settings;
-    return (s.layerCount ?? 1) < stageLayers ? { ...s, layerCount: stageLayers } : s;
-  }, [settings, musicIntel.overrides, stageLayers]);
+    let s = musicIntel.overrides ? { ...settings, ...musicIntel.overrides } : settings;
+    if ((s.layerCount ?? 1) < stageLayers) s = { ...s, layerCount: stageLayers };
+    if (blackoutGain < 1) s = { ...s, dimmer: (s.dimmer ?? 1) * blackoutGain };
+    return s;
+  }, [settings, musicIntel.overrides, stageLayers, blackoutGain]);
 
   // Pin the visualizer's palette to the track's harmony (with evolution drift)
   // — unless the user has locked a palette themselves.
@@ -1232,7 +1237,7 @@ export default function App() {
     backLook, docId, setSeedCount, setClearTrigger, setDrainTrigger, setSpinFlick, setSettings,
     setPinnedPresetId, setPresetSeq, setBackLook, setDocId, setDocDirty, adoptPreset, stageRef,
     paletteLock, lookPhase, markUrlRef, fadeSeconds, setToast, startCast, effectiveSettings,
-    deskLayout,
+    deskLayout, blackoutGainRef,
   });
 
   /*
@@ -1320,12 +1325,6 @@ export default function App() {
 
   const liveItemIdRef = useRef<string | null>(null);
   liveItemIdRef.current = liveItemId;
-
-  const {
-    blackout, blackoutRef, fadeRef, toggleBlackout,
-  } = useBlackout({
-    settingsRef, setSettings, laterWrites,
-  });
 
   const {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
@@ -2263,7 +2262,7 @@ export default function App() {
         </div>
       )}
       {blackout && overlaysVisible && (
-        <div className="pointer-events-none fixed top-3 right-1/2 translate-x-[120px] z-40 rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-red-200" data-testid="blackout-chip">Blackout · B</div>
+        <BlackoutChip frame={preview.frame} phone={phone} zoomed={(settings.macroZoom ?? 1) > 1.05 && !phone} />
       )}
 
       <TvAsks tv={tv} />

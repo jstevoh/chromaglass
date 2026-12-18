@@ -91,15 +91,16 @@ export const PinChips = React.memo(function PinChips({ settingKey }: { settingKe
  * meant. The curve comes from `LEARNABLE_SETTINGS` so the phone, a MIDI
  * fader and its LED ring all bend the same way; see `curveOf` in `midi.ts`.
  */
-export const Slider = React.memo(({ label, value, min, max, step, onChange, icon: Icon, disabled, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; settingKey?: keyof VisualizerSettings }) => {
+export const Slider = React.memo(({ label, value, min, max, step, onChange, icon: Icon, disabled, muted, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; muted?: string | false; settingKey?: keyof VisualizerSettings }) => {
   const safeValue = value ?? 0;
   const curve = settingKey ? curveOf(settingKey) : 1;
   // What the control does, as the desk's hover card says it (PLAN.md 8j); a
   // tap on the name opens it where there is no hover.
   const line = helpFor(settingKey);
-  const tip = useControlTip({ name: label, help: line, value: disabled ? undefined : readSetting(String(settingKey ?? ''), safeValue, min, max), disabled: !!disabled });
+  const greyed = !!(disabled || muted);
+  const tip = useControlTip({ name: label, help: line, value: disabled ? undefined : readSetting(String(settingKey ?? ''), safeValue, min, max), disabled: !!disabled, hint: muted || undefined });
   return (
-    <div ref={el => { tip.anchor.current = el; }} {...tip.bind} className={`mb-3 flex min-w-0 flex-col gap-1 ${disabled ? 'opacity-65' : ''}`} title={disabled || undefined} data-disabled={disabled ? 'true' : undefined} data-slider="">
+    <div ref={el => { tip.anchor.current = el; }} {...tip.bind} className={`mb-3 flex min-w-0 flex-col gap-1 ${greyed ? 'opacity-65' : ''}`} title={muted || disabled || undefined} data-disabled={disabled ? 'true' : undefined} data-muted={muted ? 'true' : undefined} data-slider="">
       {tip.card}
       <div className="flex items-center justify-between gap-2">
         {/*
@@ -110,7 +111,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
           controls. Section headings keep their uppercase eyebrow, which the
           rail's category headers share — that is a level, not a label.
         */}
-        <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-text-2">
+        <div className={`flex min-w-0 items-center gap-2 text-[13px] font-medium ${greyed ? 'text-dim' : 'text-text-2'}`}>
           {Icon && <Icon size={14} />}
           {line ? (
             <button
@@ -133,7 +134,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
             with the next column's P/D chips; the reason sits on its own
             line below (H6-02).
           */}
-          <span className="min-w-[44px] rounded-md bg-white/[0.06] px-1.5 py-0.5 text-center font-mono text-[12px] font-medium tabular-nums text-text">
+          <span className={`min-w-[44px] rounded-md bg-white/[0.06] px-1.5 py-0.5 text-center font-mono text-[12px] font-medium tabular-nums ${greyed ? 'text-dim' : 'text-text'}`}>
             {disabled ? 'Off' : readSetting(String(settingKey ?? ''), safeValue, min, max)}
           </span>
         </div>
@@ -156,7 +157,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
             // Three figures, not the setting's step: see handValueAt.
             onChange(handValueAt(raw, min, max, curve));
           }}
-          className="set-range"
+          className={`set-range ${muted ? 'is-muted' : ''}`}
           style={{ '--fill': `${Math.round(100 * (curve === 1 ? (safeValue - min) / Math.max(1e-9, max - min) : travelOf(safeValue, min, max, curve)))}%` } as React.CSSProperties}
         />
       </PaceTrack>
