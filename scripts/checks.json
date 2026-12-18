@@ -6945,6 +6945,60 @@
         "--owed=loop until 43b's render ships; the PR that builds it takes the",
         "id out. While owed it prints its lines and launches nothing."
       ]
+    },
+    {
+      "name": "A stirred pool breaks into more, smaller drops by the confined law (sigma/rate)^(1/3)",
+      "shard": "plate",
+      "run": "npm run stircount -- --owed=count,exponent,span",
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-2c (rebuilt from #1451's branch with its review answered, 50r-5):",
+        "a pool of oil on the thin gap at 512^2, stirred at turbScale 2, 4, 8 for",
+        "5 s, should break into more drops as the stir rises, the largest falling",
+        "as rate^(-1/3) (eps = rate R^3/(6 M sigma), M = h^2/12mu), sizes spanning",
+        "ten at the top rate. A drop is a 4-connected region at c >= 0.5 wholly",
+        "inside the dish, at least half the gap across (radius 2.5 cells), holding",
+        "most of its own oil (share 0.70, mean c 0.85), so a smear's thin tail never",
+        "counts. On main the stir smears the pool (lines 1-3 owed until 53-16 keeps",
+        "drops as drops). Line 2 also needs the largest drop at tension sigma/8 to",
+        "read half the full-tension one at the same rate, as (sigma)^(1/3) says: a",
+        "build that sharpens every edge whatever its tension cannot pass it. Not",
+        "zero tension as the control, because oilTension > 0 switches stages on and",
+        "the smear's own exponent (-0.352) already lands near -1/3. Controls, not",
+        "owed: the pool laid and oil kept, speed scaling with the rate (0); the",
+        "still pool read back as one drop of R 64 (0b); a known painted set of",
+        "4 drops, 2 specks and a thread read back exactly (0c). Six runs; the",
+        "Metal time is not yet measured (a needs file asks the Air for it).",
+        "SwiftShader takes about 5 s a step at 512^2, so never a lab part."
+      ]
+    },
+    {
+      "name": "The site opens offline once visited",
+      "shard": "browser3",
+      "run": "node scripts/offline.mjs --owed=chunks,font,keep",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 8,
+      "why": [
+        "PLAN 14h (50r-5): the built site served as Firebase serves it, visited",
+        "once, then the network cut and the browser's HTTP cache emptied, so only",
+        "the worker's store can answer. Controls (not owed, hold today): the worker",
+        "takes control (0); a URL it never answered and a built-looking asset that",
+        "was never built both fail offline (0b); an offline reload brings the desk",
+        "back (0c); online, with a chunk missing from the store and the server",
+        "answering index.html for it (a stale tab after a deploy), the start-over",
+        "still wipes the store (0d), so line 3 cannot pass by never wiping. Owed",
+        "until 14h ships: every script and stylesheet of the build is stored and",
+        "loads offline (10 of 21 on main: the worker keeps only what the page",
+        "happened to fetch); a self-hosted Geist woff2 under /assets/ is stored,",
+        "fetched offline and drawn (on main the font @import comes after",
+        "tailwind's and the build drops it); and a chunk missing from the store",
+        "while the server is down (navigator.onLine still true) leaves the stored",
+        "site in place (on main the start-over wipes worker and store and the tab",
+        "lands on Chrome's error page). The site \"The load\" just built, not built",
+        "again (`npm run offline` builds first, for a run by hand)."
+      ]
     }
   ]
 }

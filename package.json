@@ -285,6 +285,8 @@
     "domedrift": "node scripts/domedrift.mjs",
     "gelpool": "node scripts/gelpool.mjs",
     "droplaw": "node scripts/droplaw.mjs",
+    "stircount": "node scripts/stircount.mjs",
+    "offline": "npm run build && node scripts/offline.mjs",
     "capwave": "node scripts/capwave.mjs",
     "rings": "node scripts/rings.mjs",
     "vortexrings": "node --experimental-strip-types scripts/vortexrings.mjs",
