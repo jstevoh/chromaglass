@@ -65,6 +65,16 @@
  *      pixel is the series law with the dish first and both axes on the
  *      wall; and on a laid flow with the dish in, crossed and parallel still
  *      add to the open plate.
+ *
+ *   F4. Cellophane in the lab (PLAN 31p-3b, section F3 has it in numbers):
+ *      one and two layers alone are the one-retarder law at N times
+ *      CELLOPHANE_NM at the cellophane's own angle; at the dish ring where
+ *      the dish retards one layer, a layer along the dish's hoop adds to it
+ *      and a layer across it cancels, on all four axes; a laid flow with the
+ *      dish and a layer is the three retarders in series (dish, liquid,
+ *      cellophane) and with no dish the two; at 0 layers the angle changes no
+ *      byte and at Polarisers 0 the layers change none, each with a control
+ *      that the dial does reach the picture elsewhere.
  */
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
@@ -345,7 +355,10 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 // ── B to E: the real shaders, in the lab ──────────────────────────
 const { page, close } = await openLab();
 try {
-  const out = await page.evaluate(async () => {
+  // F4's ring: the dish stress at which the dish alone retards one layer of cellophane (400 nm) at radius 0.15 of the plate.
+  const CELL_R = 0.15;
+  const cellS1 = L.CELLOPHANE_NM / L.dishRetardation(0.5 + CELL_R, 0.5, 1)[0];
+  const out = await page.evaluate(async (cellArgs) => {
     const S = 192;
     const C = S >> 1;
     const stats = (px, ref) => {
@@ -479,6 +492,39 @@ try {
     }
     res.dish.lit = stats(dQ);
     /*
+      F4. Cellophane (PLAN 31p-3b) on the same still plate: the liquid retards
+      nothing, so the third retarder stands alone or beside the dish. The
+      saturation grade is left out (1) so the sum reads the sheets' light.
+      (a) One and two layers, under plane sheets crossed at the default 45
+      degrees and under the quarter-wave half in with the analyser at 60 and
+      the cellophane at 30 (a mirrored angle is invisible to the first and
+      shows in the second). (b) The dish at the stress that retards one layer
+      at radius CELL_R: its hoop is vertical on the plate's horizontal axis and
+      horizontal on its vertical axis, so one layer laid at 90 degrees adds to
+      it on the first and cancels it on the second, and the layer at 0 the
+      reverse; the same ring reads both.
+    */
+    res.cell = { alone: [], ring: [] };
+    for (const N of [1, 2]) {
+      for (const [q, al, ang] of [[0, 90, 45], [0.5, 60, 30]]) {
+        const img = await lab.render(S, { ...lamp, polariser: 1, quarterWave: q, analyserAngle: al, cellophaneLayers: N, cellophaneAngle: ang, saturationBoost: 1 });
+        const pts = [];
+        for (let y = S / 4; y < (3 * S) / 4; y += 6) for (let x = S / 4; x < (3 * S) / 4; x += 6) pts.push({ off: px3(dOff, [x, y]), got: px3(img, [x, y]) });
+        res.cell.alone.push({ N, q, al, ang, pts });
+      }
+    }
+    {
+      const base = { ...lamp, polariser: 1, quarterWave: 0.5, analyserAngle: 60, saturationBoost: 1 };
+      const both = async (ang) => Array.from(await lab.render(S, { ...base, dishStress: cellArgs.s1, cellophaneLayers: 1, cellophaneAngle: ang }));
+      const c90 = await both(90), c0 = await both(0);
+      const none = Array.from(await lab.render(S, base));
+      for (const [ux, uy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+        const [x, y] = toPx(0.5 + cellArgs.r * ux, 0.5 + cellArgs.r * uy);
+        const fx = 0.5 + (x + 0.5 - S / 2) / (1.5 * S), fy = 0.5 + (y + 0.5 - S / 2) / (1.5 * S);
+        res.cell.ring.push({ fx, fy, horizontal: uy === 0, off: px3(dOff, [x, y]), c90: px3(c90, [x, y]), c0: px3(c0, [x, y]), none: px3(none, [x, y]) });
+      }
+    }
+    /*
       The dish in series with a gentle flow, pixel by pixel. A streamfunction
       A (sin pi X sin pi Y + 0.6 sin 2 pi X sin 2 pi Y) puts no flux through
       the walls, so the solver's projection keeps it, and its strain turns
@@ -500,6 +546,27 @@ try {
       const vel = await lab.field('vel');
       const sOff = Array.from(await lab.render(S, { ...lamp, saturationBoost: 1 }));
       const sDish = Array.from(await lab.render(S, { ...lamp, polariser: 1, quarterWave: 0.5, analyserAngle: 60, dishStress: 0.3, saturationBoost: 1 }));
+      // F4 on the same flow: one layer at 30 degrees after the dish and the liquid, and the two ways the branch must stay shut.
+      const sCell = Array.from(await lab.render(S, { ...lamp, polariser: 1, quarterWave: 0.5, analyserAngle: 60, dishStress: 0.3, cellophaneLayers: 1, cellophaneAngle: 30, saturationBoost: 1 }));
+      const sCellLiquid = Array.from(await lab.render(S, { ...lamp, polariser: 1, quarterWave: 0.5, analyserAngle: 60, cellophaneLayers: 1, cellophaneAngle: 30, saturationBoost: 1 }));
+      const sNoDish = Array.from(await lab.render(S, { ...lamp, polariser: 1, quarterWave: 0.5, analyserAngle: 60, saturationBoost: 1 }));
+      const rr = (over) => lab.render(S, { ...lamp, saturationBoost: 1, ...over }).then(Array.from);
+      const P1 = { polariser: 1, quarterWave: 0.5, analyserAngle: 60 };
+      res.cellZero = {
+        angleDish: [], angleOpen: [],
+        // Polarisers 0: the layers reach nothing, with the dish in and out.
+        polDish: same(sOff, await rr({ polariser: 0, dishStress: 0.3, cellophaneLayers: 3, cellophaneAngle: 20 })),
+        polOpen: same(sOff, await rr({ polariser: 0, cellophaneLayers: 3, cellophaneAngle: 20 })),
+        // Controls: at Polarisers 1 the layers, and their angle, move the picture.
+        layersMove: !same(sDish, sCell), layersMoveNoDish: !same(sNoDish, sCellLiquid),
+        twoMove: !same(sCell, await rr({ ...P1, dishStress: 0.3, cellophaneLayers: 2, cellophaneAngle: 30 })),
+        angleMoves: !same(sCell, await rr({ ...P1, dishStress: 0.3, cellophaneLayers: 1, cellophaneAngle: 120 })),
+      };
+      // Layers 0: the angle reaches nothing, with the dish in and out.
+      for (const ang of [0, 90, 135]) {
+        res.cellZero.angleDish.push(same(sDish, await rr({ ...P1, dishStress: 0.3, cellophaneLayers: 0, cellophaneAngle: ang })));
+        res.cellZero.angleOpen.push(same(sNoDish, await rr({ ...P1, cellophaneLayers: 0, cellophaneAngle: ang })));
+      }
       const samp = (fx, fy) => {
         const gx = fx * Lf - 0.5, gy = fy * Lf - 0.5, i0 = Math.floor(gx), j0 = Math.floor(gy), tx = gx - i0, ty = gy - j0;
         const at = (i, j, c) => vel[(Math.min(Lf - 1, Math.max(0, i)) + Math.min(Lf - 1, Math.max(0, j)) * Lf) * 4 + c];
@@ -512,11 +579,12 @@ try {
         const ux1 = samp(fx + h, fy), ux0 = samp(fx - h, fy), uy1 = samp(fx, fy + h), uy0 = samp(fx, fy - h);
         const du = [(ux1[0] - ux0[0]) / (2 * h), (ux1[1] - ux0[1]) / (2 * h)], dv = [(uy1[0] - uy0[0]) / (2 * h), (uy1[1] - uy0[1]) / (2 * h)];
         const a = 0.5 * (du[0] - dv[1]), b = 0.5 * (dv[0] + du[1]);
-        res.series.push({ fx, fy, e: Math.hypot(a, b), tf: 0.5 * Math.atan2(b, a), off: px3(sOff, [x, y]), got: px3(sDish, [x, y]) });
+        res.series.push({ fx, fy, e: Math.hypot(a, b), tf: 0.5 * Math.atan2(b, a), off: px3(sOff, [x, y]), got: px3(sDish, [x, y]), cell: px3(sCell, [x, y]), cellL: px3(sCellLiquid, [x, y]) });
       }
     }
     return res;
-  });
+  }, { s1: cellS1, r: CELL_R });
+  out.cellS1 = cellS1;
   const f = (s) => `mean ${s.mean.toFixed(1)}, max ${s.max}, dark ${(100 * s.dark).toFixed(1)}%, coloured ${(100 * s.sat).toFixed(1)}%`;
   check('Polarisers at 0 is the plate to the byte with the analyser, quarter wave and Birefringence moved', out.offIsOff);
   check('control: Polarisers at 1 is not the same bytes', out.control);
@@ -627,6 +695,100 @@ try {
       const p95 = [...errs].sort((a, b) => a - b)[Math.floor(0.95 * errs.length)];
       check('a flow with the dish in: each pixel is the two retarders in series, dish first, liquid second, both axes on the wall',
         errs.length > 500 && mean <= 8 && p95 <= 20, `mean ${mean.toFixed(2)}, 95th percentile ${p95.toFixed(1)} levels over ${errs.length} pixels`);
+    }
+    /*
+      F4. Cellophane in the lab (PLAN 31p-3b), the shader against the laws
+      lib/polarDish.ts keeps. The expected pixel is the law's colour, encoded,
+      times the open plate's own pixel; the saturation grade is left out.
+      The bars are set from measured numbers, each against the shader as it is
+      and against mutants made in platePolar.ts and put back (2026-12-18, cloud
+      lab, software WebGPU). Shader: one retarder alone worst 1.1 levels; dish
+      and layer on the ring worst 2.0; laid flow with the dish, mean 3.17 and
+      95th percentile 8.4; laid flow with no dish, 2.46 and 6.1. Mutants: the
+      cellophane angle mirrored (the alone line 18.3, the two flow lines mean
+      24.0 and 16.3); layers capped at one (alone 28.8, and 1 against 2 layers
+      apart by 0 levels); the layer's 400 nm at 300 (alone 64.6, ring 20.2,
+      flows mean 11.0 and 9.2, p95 22.4 and 20.4); dish and liquid swapped in
+      the three-retarder series (mean 10.8, p95 24.3); the layer dropped under
+      the dish (ring 40.0, flow mean 15.4, and the controls that a layer moves
+      the picture fail); 20 nm of stray retardation at 0 layers (alone 17.2,
+      ring 7.0, and the 0-byte line, which no other line sees, fails with
+      every angle moving bytes); the liquid and the cellophane swapped in the
+      series (flow with the dish mean 24.1, p95 47.3; with no dish 31.1 and
+      42.5). The ring line's four points are two cases, since the dish axis
+      and the layer angles (0 and 90) are unchanged by a mirror: it tells
+      add from cancel, and the flow lines carry the sign of the angle; the
+      cancelled pixel is also held within 4 levels of the plate with neither
+      layer (2 on the shader, 5 with the stray 20 nm). One mutant is equivalent and not caught: the
+      branch taken at 0 layers instead of skipped gives the same bytes, since
+      zero retardation is the series law without the sheet, so only the
+      shader's cost (not its picture) can tell the two, and no line here claims
+      it. The bars sit between: 4 levels for one retarder, 4 on the ring, a
+      mean of 6 and a 95th percentile of 14 for a laid flow.
+    */
+    {
+      const deg = (v) => (v * Math.PI) / 180;
+      const lvl = (want, p) => Math.max(...want.map((w, c) => Math.abs(w * p.off[c] - p.got[c])));
+      // (a) One and two layers alone are the one-retarder law at N * CELLOPHANE_NM, at the cellophane's own angle.
+      let worstA = 0, atA = '';
+      for (const r of out.cell.alone) {
+        const want = L.polarColour(r.N * L.CELLOPHANE_NM, deg(r.ang), deg(r.al), r.q).map(enc);
+        for (const p of r.pts) {
+          const e = lvl(want, p);
+          if (!(e <= worstA)) { worstA = e; atA = `${r.N} layer, quarter wave ${r.q}, analyser ${r.al}, angle ${r.ang}: [${p.got.join(' ')}] against [${want.map((v, c) => (v * p.off[c]).toFixed(0)).join(' ')}]`; }
+        }
+      }
+      const spread = (a, b) => Math.max(...a.pts.map((p, i) => Math.max(...p.got.map((v, c) => Math.abs(v - b.pts[i].got[c])))));
+      const one = out.cell.alone.filter((r) => r.N === 1), two = out.cell.alone.filter((r) => r.N === 2);
+      const apart = Math.min(...one.map((r, i) => spread(r, two[i])));
+      check('cellophane alone, 1 and 2 layers, plane sheets crossed and the quarter wave half in: each pixel is the one-retarder law at N times CELLOPHANE_NM',
+        worstA <= 4 && apart > 10, `worst ${worstA.toFixed(1)} levels (${atA}); 1 layer and 2 differ by at least ${apart} levels`);
+      // (b) The dish and one layer on one axis add; crossed, they cancel.
+      const oneAxis = (Ga, tha, Gb, thb, alpha, q, crossed) => {
+        if (!crossed) return L.polarColour(Ga + Gb, tha, alpha, q);
+        return Ga >= Gb ? L.polarColour(Ga - Gb, tha, alpha, q) : L.polarColour(Gb - Ga, thb, alpha, q);
+      };
+      let worstB = 0, atB = '', cancelled = 0, added = 0, apartB = 1e9, nearNone = 0;
+      for (const p of out.cell.ring) {
+        const [G1, thUv] = L.dishRetardation(p.fx, p.fy, out.cellS1);
+        const th1 = -thUv, G3 = L.CELLOPHANE_NM;
+        // The dish's hoop is vertical on the horizontal axis and horizontal on the vertical one.
+        const addsAt90 = p.horizontal;
+        for (const [ang, got] of [[90, p.c90], [0, p.c0]]) {
+          const crossed = (ang === 90) !== addsAt90;
+          const want = oneAxis(G1, th1, G3, deg(ang), deg(60), 0.5, crossed).map(enc);
+          const e = Math.max(...want.map((w, c) => Math.abs(w * p.off[c] - got[c])));
+          if (!(e <= worstB)) { worstB = e; atB = `${crossed ? 'crossed' : 'one axis'}: dish ${G1.toFixed(0)} nm + layer 400 nm, [${got.join(' ')}] against [${want.map((v, c) => (v * p.off[c]).toFixed(0)).join(' ')}]`; }
+        }
+        const sum = addsAt90 ? p.c90 : p.c0, cancel = addsAt90 ? p.c0 : p.c90;
+        apartB = Math.min(apartB, Math.max(...sum.map((v, c) => Math.abs(v - cancel[c]))));
+        nearNone = Math.max(nearNone, Math.max(...cancel.map((v, c) => Math.abs(v - p.none[c]))));
+      }
+      check('the dish and a layer on one axis add, crossed they cancel: at the ring where the dish retards one layer, the four axis points match the law and the two differ',
+        out.cell.ring.length === 4 && worstB <= 4 && apartB > 10 && nearNone <= 4, `worst ${worstB.toFixed(1)} levels (${atB}); added and cancelled differ by at least ${apartB} levels; the cancelled pixel is ${nearNone} levels from the plate with neither`);
+      // (c) Dish, flow and cellophane in series, pixel by pixel, against the three-retarder law; and the liquid with cellophane and no dish.
+      const e3 = [], eL = [];
+      for (const p of out.series) {
+        const [G1, thUv] = L.dishRetardation(p.fx, p.fy, 0.3);
+        const G2 = 0.75 * L.BIREF_NM_PER_STRAIN * p.e;
+        const w3 = L.series3Colour(G1, -thUv, G2, -p.tf, L.CELLOPHANE_NM, deg(30), deg(60), 0.5).map(enc);
+        e3.push(Math.max(...w3.map((w, c) => Math.abs(w * p.off[c] - p.cell[c]))));
+        const wL = L.seriesColour(G2, -p.tf, L.CELLOPHANE_NM, deg(30), deg(60), 0.5).map(enc);
+        eL.push(Math.max(...wL.map((w, c) => Math.abs(w * p.off[c] - p.cellL[c]))));
+      }
+      const mean3 = e3.reduce((s, e) => s + e, 0) / e3.length, p953 = [...e3].sort((a, b) => a - b)[Math.floor(0.95 * e3.length)];
+      const meanL = eL.reduce((s, e) => s + e, 0) / eL.length, p95L = [...eL].sort((a, b) => a - b)[Math.floor(0.95 * eL.length)];
+      check('a flow with the dish and a layer: each pixel is the three retarders in series, dish, liquid, cellophane, all axes on the wall',
+        e3.length > 500 && mean3 <= 6 && p953 <= 14, `mean ${mean3.toFixed(2)}, 95th percentile ${p953.toFixed(1)} levels over ${e3.length} pixels`);
+      check('and a flow with a layer and no dish is the liquid then the cellophane, two retarders in series',
+        eL.length > 500 && meanL <= 6 && p95L <= 14, `mean ${meanL.toFixed(2)}, 95th percentile ${p95L.toFixed(1)} levels over ${eL.length} pixels`);
+      // (d), (e) The branch stays shut at 0 layers and at Polarisers 0, to the byte, and each control moves the picture.
+      const z = out.cellZero;
+      check('Cellophane Layers at 0 leaves Cellophane Angle changing 0 bytes, with the dish in and out of the picture',
+        z.angleDish.every(Boolean) && z.angleOpen.every(Boolean) && z.layersMove && z.layersMoveNoDish && z.angleMoves,
+        `angle 0, 90, 135: dish in ${z.angleDish.join(' ')}, out ${z.angleOpen.join(' ')}; controls: one layer moves the picture ${z.layersMove} (no dish ${z.layersMoveNoDish}), the angle moves it at one layer ${z.angleMoves}`);
+      check('Polarisers at 0 leaves Cellophane Layers (and the angle) changing 0 bytes, with the dish in and out; the layers move it at 1',
+        z.polDish && z.polOpen && z.twoMove, `dish in ${z.polDish}, out ${z.polOpen}; two layers against one moves the picture at Polarisers 1: ${z.twoMove}`);
     }
     /*
       Crossed and parallel with the dish in add to the open plate wherever
