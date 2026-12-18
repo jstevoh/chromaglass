@@ -20,6 +20,10 @@
  * definition, which is the whole reason the compiler is the right instrument
  * — so what is added here is the sentence, on the failure that already
  * happens.
+ *
+ * After tsc it runs `scripts/linthypot.mjs`, which refuses a new `Math.hypot`
+ * under `src/` (PLAN 46j-2a): the frame's lengths were swapped to the
+ * garbage-free `hypot` in `src/lib/hypot.ts`, and that file holds the swap.
  */
 import { spawnSync } from 'node:child_process';
 
@@ -43,4 +47,8 @@ if (tsc.status !== 0) {
       `  Write names in WGSL comments without backticks.\n`);
   }
 }
-process.exit(tsc.status ?? 1);
+
+// PLAN 46j-2a: no new Math.hypot under src/ (the reason is in that file).
+// Run even when tsc failed, so one run says everything that is wrong.
+const hypot = spawnSync(process.execPath, ['scripts/linthypot.mjs'], { stdio: 'inherit' });
+process.exit((tsc.status ?? 1) || (hypot.status ?? 1));
