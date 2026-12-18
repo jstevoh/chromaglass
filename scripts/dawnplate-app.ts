@@ -16,7 +16,7 @@
  * size and media queries, and a `requestAnimationFrame`. So the helper hands
  * the engine exactly a worker's world, and the engine runs unchanged. Until
  * 6b-6 the helper's engine lane stepped the app's FluidSimulation itself
- * (openLook in dawnplate-entry.ts) and drew with the lab's plate: the look's
+ * (6b-5's openLook, removed in 13-native-6b-8) and drew with the lab's plate: the look's
  * step, and none of the loop's other stages.
  *
  * What stands in for the page's.

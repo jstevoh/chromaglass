@@ -669,9 +669,7 @@ export class BeadField {
             if (oi === bi || gone[oi]) continue;
             const o = bs[oi];
           const dx = o.x - b.x, dy = o.y - b.y;
-          // Kept on Math.hypot until RINGS_FINGERPRINT in scripts/drops.mjs is re-pinned (46j-2b):
-          // Math.sqrt(dx * dx + dy * dy) shifts float64 by 1 ULP over 1,200 steps (0b4779a9 vs 64fc541f).
-          const d = Math.hypot(dx, dy) || 1e-3;
+          const d = hypot(dx, dy) || 1e-3;
           /*
             Oil beads meet rim to rim and stay there: two beads share a border,
             they do not slide over each other. This used to rest them at 55-90%
