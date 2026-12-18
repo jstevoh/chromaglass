@@ -46,6 +46,7 @@ import { splatKernel } from './wgsl/splat';
 import { STATS_KERNELS } from './wgsl/stats';
 import type { GpuStepParams } from './solverTypes';
 import { stepDisplacement } from '../lib/detailFlow';
+import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
@@ -455,7 +456,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[28] = thin ? 0 : fin(p.rockX, 0); f[29] = thin ? 0 : fin(p.rockY, 0);
     f[30] = fin(p.plateCurve, 0); f[31] = fin(p.gapSpring, 0.05); f[32] = fin(p.gapMemory, 0.5); f[33] = fin(p.cometY, 0);
     const gx = fin(p.gravityX, 0), gy = fin(p.gravityY, -1);
-    const gl = Math.hypot(gx, gy) || 1;
+    const gl = hypot(gx, gy) || 1;
     // S.up points upward along the plate (opposite to in-plane gravity). In-plane buoyancy is gated on upright.
     f[34] = -gx / gl; f[35] = -gy / gl;
     writeExtraMagnets(f, p);
@@ -678,7 +679,7 @@ export class WebGPUFluid extends FluidAlcohol {
     stage('thin gap keep', (pass) => {
       this.run(pass, 'scaleDye', this.ensureThinGap(), [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
     }, thin);
-    const liquidDriveOn = thin && this.liquidsLive && Math.hypot(p.rockX, p.rockY) > 1e-5;
+    const liquidDriveOn = thin && this.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
     stage('liquid drive', (pass) => this.driveLiquids(pass, p, disp), liquidDriveOn);
 
     // 4. Project, 5. advect velocity by itself, 6. project again
@@ -807,7 +808,7 @@ export class WebGPUFluid extends FluidAlcohol {
       capillary, mix and hsBody) keeps hsMid for hsPrep (PLAN 18a-2, 15e-14).
     */
     const mixOn = !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001);
-    const rockOn = thin && Math.hypot(p.rockX, p.rockY, p.cometX || 0, p.cometY || 0) > 1e-5;
+    const rockOn = thin && hypot(hypot(p.rockX, p.rockY), hypot(p.cometX || 0, p.cometY || 0)) > 1e-5;
     const rockGain = p.rockGain ?? 1;
     const thinBody = thin && (dripOf(p) > 0.01 || p.air > 0.1 || !!breath || rockOn);
     if (thinBody) {

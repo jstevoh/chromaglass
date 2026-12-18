@@ -38,6 +38,8 @@
  */
 
 /** Of the pad's radius: inside this a resting thumb tips nothing. */
+import { hypot } from './hypot.ts';
+
 export const TIP_DEAD = 0.06;
 /** The Slosh a grab raises the dial to, when it is below TIP_SLOSH_FLOOR. */
 export const TIP_SLOSH = 0.5;
@@ -67,7 +69,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
  */
 export function padTilt(dx: number, dy: number, r: number): { upright: number; direction: number } {
   const x = fin(dx, 0), y = fin(dy, 0);
-  const reach = Math.hypot(x, y) / Math.max(1, fin(r, 1));
+  const reach = hypot(x, y) / Math.max(1, fin(r, 1));
   const t = clamp01((reach - TIP_DEAD) / (1 - TIP_DEAD));
   const direction = Math.round(((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360) % 360;
   return { upright: Math.round(t * t * 100) / 100, direction };
@@ -84,7 +86,7 @@ export function padDot(upright: number, direction: number, r: number): { x: numb
 
 /** A pointer at (`dx`, `dy`) held to the pad's rim. */
 export function onPad(dx: number, dy: number, r: number): { x: number; y: number } {
-  const d = Math.hypot(dx, dy);
+  const d = hypot(dx, dy);
   return d <= r || d === 0 ? { x: dx, y: dy } : { x: (dx / d) * r, y: (dy / d) * r };
 }
 
@@ -117,6 +119,6 @@ export function keysTilt(keys: ReadonlySet<string>, r: number): { x: number; y: 
   const x = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
   const y = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
   if (x === 0 && y === 0) return null;
-  const d = Math.hypot(x, y);
+  const d = hypot(x, y);
   return { x: (x / d) * TIP_KEY * r, y: (y / d) * TIP_KEY * r };
 }

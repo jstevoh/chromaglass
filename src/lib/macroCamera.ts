@@ -54,6 +54,7 @@
  */
 import { stream, type Rng } from './rng';
 import { clearLanding, newLanding, settledLanding, steerLanding } from './macroLanding';
+import { hypot } from './hypot.ts';
 
 export interface MacroField {
   /** Total dye density per cell. */
@@ -348,7 +349,7 @@ export class MacroCamera {
       const from = { x: this.beadX, y: this.beadY };
       this.acquire(field, from, opts.hold);
       this.sinceCut = 0;
-      const jumped = Math.hypot(this.beadX - from.x, this.beadY - from.y);
+      const jumped = hypot(this.beadX - from.x, this.beadY - from.y);
       // Only call it a cut if the camera actually has somewhere to travel.
       if (jumped > size * 0.06) this.whipLeft = WHIP_TIME;
       /*
@@ -433,7 +434,7 @@ export class MacroCamera {
     const { size } = field;
     const ax = clamp(Number.isFinite(opts.aimX) ? opts.aimX! : 0.5, 0, 1) * size;
     const ay = clamp(Number.isFinite(opts.aimY) ? opts.aimY! : 0.5, 0, 1) * size;
-    const aimMoved = !(Math.hypot(ax - this.lastAimX, ay - this.lastAimY) < 0.25);
+    const aimMoved = !(hypot(ax - this.lastAimX, ay - this.lastAimY) < 0.25);
     const first = !Number.isFinite(this.lastAimX);
     this.lastAimX = ax; this.lastAimY = ay;
     this.whipLeft = 0;
@@ -507,7 +508,7 @@ export class MacroCamera {
       for (let i = x0; i <= x1; i += 2) {
         const d = density[i + j * size] - this.floor;
         if (!(d >= 0.1)) continue;
-        const dist = Math.hypot(i - x, j - y);
+        const dist = hypot(i - x, j - y);
         if (dist > reach) continue;
         const score = d * (1 - 0.7 * dist / reach);
         if (score > best) { best = score; bx = i; by = j; }
@@ -578,7 +579,7 @@ export class MacroCamera {
         }
       }
       if (!snap || !(sum > 0)) break;
-      const moved = Math.hypot(sx / sum - this.beadX, sy / sum - this.beadY);
+      const moved = hypot(sx / sum - this.beadX, sy / sum - this.beadY);
       this.beadX = sx / sum; this.beadY = sy / sum;
       if (moved < 0.01) break;
     }
@@ -664,7 +665,7 @@ export class MacroCamera {
         */
         let score = d * (0.25 + compactness * 1.75);
         if (avoid) {
-          const dist = Math.hypot(i - avoid.x, j - avoid.y);
+          const dist = hypot(i - avoid.x, j - avoid.y);
           if (dist < size * 0.12) score *= 0.15;   // don't cut back to the same drop
         }
         score *= 0.75 + this.rng.float() * 0.5;       // keeps repeat runs from looking scripted
