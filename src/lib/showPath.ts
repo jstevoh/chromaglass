@@ -1,3 +1,5 @@
+import { at, appPath } from './basePath';
+
 /**
  * Where the show lives on the hosted site, and where the webpage does.
  *
@@ -15,6 +17,23 @@
  * there would get the phone's listening screen rather than the desk.
  */
 export const SHOW_PATH = '/show';
+
+/**
+ * The profile sheet's own addresses, read and written through the channel's base
+ * (lib/basePath.ts, PLAN 13-train-5), so the sheet opened on chromaglass.art/latest/
+ * writes /latest/profile and closes back to /latest/show, never into Stable's copy.
+ * They live here rather than in App.tsx, which is over its size budget.
+ */
+const PROFILE_PATHS = /^\/(profile|account|unsubscribe)\/?$/i;
+
+/** Is this page at the profile sheet's address (`/profile`, `/account`, `/unsubscribe`)? */
+export const onProfilePath = (): boolean => PROFILE_PATHS.test(appPath());
+
+/** The profile sheet's address in this channel. */
+export const profileHref = (): string => at('/profile');
+
+/** The show's address in this channel. */
+export const showHref = (): string => at(SHOW_PATH);
 
 /**
  * Query words that address the app itself, so for a visitor who need not

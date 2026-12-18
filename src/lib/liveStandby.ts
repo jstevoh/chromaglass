@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { at } from './basePath';
 
 /**
  * The stand-by card, played on the live stream by the app itself (PLAN 54r-0c).
@@ -51,7 +52,7 @@ import { useSyncExternalStore } from 'react';
  * stream started then reads the card's sound from its first chunk.
  */
 
-export const STANDBY_URL = '/live/standby.mp4';
+export const STANDBY_URL = at('/live/standby.mp4');
 
 let video: HTMLVideoElement | null = null;
 let ctx: AudioContext | null = null;

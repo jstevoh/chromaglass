@@ -42,8 +42,8 @@
  * be a frame target. Its control holds on main and after: with the camera on,
  * two targets and `auxTarget` there for the camera pass.
  *
- * H2c-9, pack only after a step. `draw` runs `packDye` and `packVel` on every
- * frame, and at 120 Hz against sixty steps half of those pack fields that
+ * H2c-9, pack only after a step. `draw` ran its packs (one kernel since,
+ * `packVel`, dye and velocity together) on every frame, and at 120 Hz against sixty steps half of those pack fields that
  * have not changed. The plate cannot see the solver, so the caller says: the
  * contract this line holds the build to is a count, `WebGPUFluid.fieldWrites`
  * (the solver's count of submits that may have changed a field, the one its

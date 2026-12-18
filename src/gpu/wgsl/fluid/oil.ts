@@ -161,27 +161,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
-    Oil Bodies: the dye's diffusion, for the water's colour only (see the
-    host's 'dye disperse' stage). In: the whole dye and the oil's share, both
-    diffused, and the oil's share before. Out: the water's colour diffused
-    with the oil's put back as it was (A.a.w = 0), or the oil's share as it
-    was (A.a.w = 1).
-  */
-  bodyUnspread: `${HEAD}
-@group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var spread: texture_2d<f32>;
-@group(0) @binding(4) var kept: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let o = max(textureLoad(kept, p, 0), vec4f(0.0));
-  let w = max(textureLoad(dye, p, 0) - textureLoad(spread, p, 0), vec4f(0.0));
-  let out = select(w + o, o, A.a.w > 0.5);
-  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
-}`,
-
-  /*
     Oil Bodies: each liquid keeps its own colour.
 
     The plate's dye is one field, and everything that reads or moves it

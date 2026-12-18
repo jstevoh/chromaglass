@@ -4,6 +4,7 @@ import { LOCKUP_URL } from '../brand';
 import { goPlay, isPhoneApp, parseLaptopAddress, parseScannedCode, remoteHref, saveLaptop, savedLaptop, scanLaptopCode, type LaptopLink as Link } from '../lib/appLink';
 import { useAccountShows, joinAccountShow } from '../lib/accountShows';
 import { SiteLink } from './SiteLink';
+import { at } from '../lib/basePath';
 
 /**
  * The iPhone app asking which laptop to be a remote for (`lib/appLink.ts`).
@@ -165,7 +166,7 @@ export function AppModeBar() {
           app shows (SiteLink.tsx). Beside them, on a 390 phone it had 153 px and showed
           "Try more free visua…" (`npm run applink` measures the box). */}
       <div className="order-last flex basis-full justify-end"><SiteLink look="bar" /></div>
-      <a href="/?remote=1" className="inline-flex min-h-11 min-w-11 items-center rounded-full border border-white/15 px-3.5 text-[11px] font-bold uppercase tracking-widest text-white/60" data-testid="app-change-laptop">
+      <a href={at('/?remote=1')} className="inline-flex min-h-11 min-w-11 items-center rounded-full border border-white/15 px-3.5 text-[11px] font-bold uppercase tracking-widest text-white/60" data-testid="app-change-laptop">
         Change laptop
       </a>
       <button onClick={goPlay} className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border border-white/25 px-3.5 text-[11px] font-bold uppercase tracking-widest text-white/90" data-testid="app-play-here">

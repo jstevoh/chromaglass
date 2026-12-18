@@ -22,6 +22,7 @@
  * is carried next to the audio rather than written in a document somewhere, so
  * the credit on screen cannot drift away from what is playing.
  */
+import { at } from './basePath';
 
 export type Track = {
   /** Served from `public/music`, so same-origin and analysable. */
@@ -50,7 +51,7 @@ export type Track = {
 */
 export const LIBRARY: readonly Track[] = [
   {
-    src: '/music/rainy-days.mp3',
+    src: at('/music/rainy-days.mp3'),
     title: 'Live On Rainy Days',
     artist: 'Ananta',
     seconds: 1884,
@@ -60,7 +61,7 @@ export const LIBRARY: readonly Track[] = [
     mustCredit: true,
   },
   {
-    src: '/music/ambisphere-c.mp3',
+    src: at('/music/ambisphere-c.mp3'),
     title: 'AmbiSphere (c)',
     artist: 'Thomas Park',
     seconds: 386,
@@ -70,7 +71,7 @@ export const LIBRARY: readonly Track[] = [
     mustCredit: false,
   },
   {
-    src: '/music/ambisphere-d.mp3',
+    src: at('/music/ambisphere-d.mp3'),
     title: 'AmbiSphere (d)',
     artist: 'Thomas Park',
     seconds: 431,
@@ -80,7 +81,7 @@ export const LIBRARY: readonly Track[] = [
     mustCredit: false,
   },
   {
-    src: '/music/ambisphere-e.mp3',
+    src: at('/music/ambisphere-e.mp3'),
     title: 'AmbiSphere (e)',
     artist: 'Thomas Park',
     seconds: 407,

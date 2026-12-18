@@ -142,6 +142,7 @@ export class WebGPUFluid extends FluidAlcohol {
       // its dish ahead of its liquid at opening (PLAN 22j, opening.ts).
       ['spinSwirl', [VEL], open.spin],
       ['decay', [dye], true],
+      ['decayBodies', [dye], open.oilBodies],
       ['packView', ['rgba32uint'], true],
       ['downsample', [RGBA32], true],
       // Pigment coordinates ride along via advect:rgba32float (counted by encode) and reseed via seedGrain.
@@ -203,12 +204,11 @@ export class WebGPUFluid extends FluidAlcohol {
       // The old plate's faces, kept once a step for its held carries (PLAN 19ak-38d-2f).
       ['pressedFaces', [R32], (open.maze || open.oilBodies) && !open.thinGap],
       ['bodyPartition', [dye], open.oilBodies],
-      ['bodyUnspread', [dye], open.oilBodies],
       ['bodyLand', [dye], open.oilBodies],
-      // The dye's two shares in one pass (PLAN 38w-33); the split and join apart only for `npm run splitcarry`.
+      // The dye's two shares in one pass (PLAN 38w-33); the split and join for the water's own spreading (12-tv-loops-5u).
       ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
-      ['bodyWater', [dye], false],
-      ['bodyJoin', [dye], false],
+      ['bodyWater', [dye], open.oilBodies],
+      ['bodyJoin', [dye], open.oilBodies],
       ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
       ['dyePress', [dye], !open.thinGap],
@@ -1587,13 +1587,18 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap) : null;
-    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba')), !!slump);
+    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn), !!slump);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
+    // With Oil Bodies up the fade takes the water's share only (12-tv-loops-5u-b, wgsl/fluid/dye.ts decayKernel).
     stage('decay', (pass) => {
-      this.run2(pass, 'decay', this.dye.write, this.vel.write, [this.dye.read, this.vel.read], this.boilLive ? this.arg('decay boil', [1, 0, 0, 0]) : none);
+      const od = bodiesOn && this.oilDye && this.pipeline('decayBodies', this.oilDye.read.format) ? this.oilDye : null;
+      const decayArgs = this.boilLive ? this.arg('decay boil', [1, 0, 0, 0]) : none;
+      if (od) this.runTo(pass, 'decayBodies', [this.dye.write, this.vel.write, od.write], [this.dye.read, this.vel.read, od.read], decayArgs);
+      else this.run2(pass, 'decay', this.dye.write, this.vel.write, [this.dye.read, this.vel.read], decayArgs);
       this.dye.swap();
       this.vel.swap();
+      od?.swap();
     });
 
     stage('carrier wet', (pass) => this.stepCarrierWet(pass, p, thin), this.carrierWetWanted(p));
