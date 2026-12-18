@@ -2,8 +2,8 @@
 /**
  * Under Light = Physical, the camera's noise is a sensor's: shot noise and a read floor, in light (PLAN 52-10).
  *
- *   npm run sensornoise                  (every line; red on main until 52-10's noise is built)
- *   npm run sensornoise -- --owed=shot   (as checks.json runs it until then)
+ *   npm run sensornoise                  (every line, as checks.json runs it since 52-10 landed, #1683)
+ *   npm run sensornoise -- --owed=shot   (the shot lines owed: for a branch that takes the sensor out)
  *
  * The phenomenon. A camera counts photons. The count in a pixel is a
  * Poisson draw, so its variance equals its mean: in light, the noise's
@@ -55,13 +55,25 @@
  *      of one size in light fits a line too, all floor; this tells them
  *      apart; read only on a line that holds, since a curve's chord can
  *      give any share)
+ *   4. the black slide's controls: at black the camera's own target still
+ *      holds light past nothing in some samples (the read noise is there to
+ *      be shown), the darkest grey reads well above black through the same
+ *      chain (the chain can show a level), and a made sensor with the first
+ *      draft's fault (read noise signed, clamped at nothing, then the display
+ *      curve, which lifted black to 26 of 255 in #1578) fails line 5's bar
+ *      while the same sensor with the pedestal and the linear toe passes it
+ *   5. a black slide through camera, stock and finish, at two moments, stays
+ *      within a level or two of black: mean at most 2 of 255, no channel of
+ *      any pixel past 3 (PLAN 52-10's black-slide bar; measured 0.005 and
+ *      max 3 on the tree that shipped it, one sample in about 98 thousand at
+ *      the bar, so a lift of even one level more in the toe turns it red)
  *
  * The rest of 52-10 (film stock as a response curve, temporal accumulation,
  * supersampling on the strongest tier) is its own item, 52-10b, with its own
- * check owed. The owed lines print as owed while the measurement shows main's
- * signature (σ² growing faster than S^1.4, the line's intercept below zero);
- * the PR that builds it takes "shot" out of --owed in scripts/checks.json and
- * never edits a line or a bar.
+ * check owed. Owed shot lines print as owed only while the measurement shows
+ * the displayed-value grain's signature (σ² growing faster than S^1.4, the
+ * line's intercept below zero); checks.json holds every line since 52-10
+ * landed, and nothing here edits a line or a bar.
  */
 import { openLab } from './lab.mjs';
 
@@ -126,6 +138,19 @@ try {
       if (sc.n !== G) throw new Error(`sensornoise: the scene came back ${sc.n} a side, not ${G}`);
       o[`${v}${k}`] = sc.rgba;
     }
+    /*
+      The black slide, as the app shows it: through the camera, the stock and
+      the finish (the lab's whole chain, the sensor's roll-off left as the app
+      has it), read as the finished 8 bits, at the same two times; the
+      camera's own target read beside it in light. And the darkest grey the
+      slide draws whole, through the same chain, for the control below.
+    */
+    const settings = { filmMix: 1, markMix: 0, lightModel: 1, camera: 1, aperture: 0, refraction: 0, chromaticAberration: 0, bloom: 0, stockGrain: 0, stockWeave: 0, stockGate: 0 };
+    for (const [k, t] of [['a', 0.137], ['b', 0.711]]) {
+      o[`black${k}`] = Array.from(await lab.render(G, settings, { film: grey(0), time: t, chain: true, readScene: true }));
+      o[`blackScene${k}`] = lab.scene().rgba;
+    }
+    o.dim = Array.from(await lab.render(G, settings, { film: grey(LEVELS[0]), time: 0.137, chain: true }));
     return o;
   }, [G, LEVELS]);
 } finally { await lab.close(); }
@@ -190,6 +215,51 @@ owedCheck('shot', `the noise is a photon transfer line in light, σ² = a·S + b
   `a ${f.a.toExponential(2)}, b ${f.b.toExponential(2)} ± ${f.seB.toExponential(2)}, worst level ${(f.worst * 100).toFixed(1)}% off; σ² grows as S^${f.slope.toFixed(2)} (shot noise alone is S^1)`);
 owedCheck('shot', 'and on that line, where the light is it is shot noise: at the brightest slide a·S is at least three quarters of σ²',
   f.shot, `a·S ${(f.topShare * 100).toFixed(0)}% of σ² ${pts[pts.length - 1].v.toExponential(2)}${f.line ? '' : ' (no line to read it from)'}`);
+
+/*
+  The black slide (PLAN 52-10's review of #1578). Read noise is signed: a
+  dark pixel's count is as often below the black level as above it. The
+  first draft clamped it at nothing and handed it to the finish, whose
+  x^(1/2.2) has an infinite slope at zero, so a few electrons of read noise
+  came out as several levels and black was lifted (26 of 255 in the
+  owner's thinlens look). Built right, the camera subtracts an optical-black
+  pedestal and lays a linear toe under the curve, and a black slide stays
+  within a level or two of black. Every channel of every pixel of both
+  finished frames: the mean at most 2 of 255, no pixel past 3.
+
+  Two controls that the line reads something. That the sensor ran at black:
+  in the camera's own target, in light, some samples are not nothing (read
+  noise past the pedestal, about one sample in forty at 2σ; a camera that
+  laid no noise at black, or a black frame read from the wrong target, has
+  none). And that the finished frame shows light where there is some: the
+  darkest grey the slide draws whole, through the same chain, reads ten
+  levels and more on average. And a made one that the bar is tight enough
+  to see the fault: the first draft's black, read noise of 1.5 electrons at
+  6000 to the lamp (the camera's at its grain of 0.6) clamped at nothing
+  and put through the finish's 1/2.2, fails it where the toe passes.
+*/
+{
+  const levels = (a) => { let s = 0, m = 0, n = 0; const h = [0, 0, 0, 0, 0]; for (let q = 0; q < a.length; q += 4) for (let c = 0; c < 3; c++) { s += a[q + c]; m = Math.max(m, a[q + c]); h[Math.min(4, a[q + c])]++; n++; } return { mean: s / n, max: m, h }; };
+  const ba = levels(img.blacka), bb = levels(img.blackb), dim = levels(img.dim);
+  let lit = 0, all = 0;
+  for (const sc of [img.blackScenea, img.blackSceneb]) for (let q = 0; q < sc.length; q += 4) for (let c = 0; c < 3; c++) { all++; if (sc[q + c] > 0) lit++; }
+  const n = 200000, e = 6000, rn = 1.5, bp = 3 / e;
+  const toeX = (() => { let x = 0.01; for (let i = 0; i < 8; i++) { const p = x ** (1 / 2.2), f = p - 12.92 * (x - bp), fp = p / (2.2 * x) - 12.92; x = Math.min(0.05, Math.max(bp + 1e-5, x - f / fp)); } return x; })();
+  let fs = 0, fm = 0, ts = 0, tm = 0;
+  for (let q = 0; q < n; q++) {
+    const raw = (rn * gauss()) / e;
+    const draft = Math.round(255 * Math.max(0, raw) ** (1 / 2.2));
+    const toe = Math.round(255 * (raw <= bp ? 0 : raw < toeX ? 12.92 * (raw - bp) : raw ** (1 / 2.2)));
+    fs += draft; fm = Math.max(fm, draft); ts += toe; tm = Math.max(tm, toe);
+  }
+  const bar = (m) => m.mean <= 2 && m.max <= 3;
+  check('the controls: at black the camera still lays read noise in light, the darkest grey reads well above black through the same chain, and the first draft\'s clamped read noise, made, fails the black bar where the toe passes',
+    lit >= all * 0.005 && dim.mean >= 10 && !bar({ mean: fs / n, max: fm }) && bar({ mean: ts / n, max: tm }),
+    `${lit} of ${all} samples of the black frames' light past nothing (${(100 * lit / all).toFixed(1)}%); grey ${LEVELS[0]} reads ${dim.mean.toFixed(1)} levels; made draft mean ${(fs / n).toFixed(2)}, max ${fm}; made toe mean ${(ts / n).toFixed(2)}, max ${tm}`);
+  check('a black slide through the camera, the stock and the finish stays within a level or two of black: mean at most 2 of 255, no pixel past 3',
+    bar(ba) && bar(bb),
+    `mean ${ba.mean.toFixed(3)} and ${bb.mean.toFixed(3)}, max ${ba.max} and ${bb.max}; samples at levels 1, 2, 3, 4+: ${ba.h.slice(1).join(', ')} and ${bb.h.slice(1).join(', ')}`);
+}
 
 const failed = checks.filter((x) => !x).length;
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);

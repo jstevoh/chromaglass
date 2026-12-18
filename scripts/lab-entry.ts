@@ -1115,8 +1115,13 @@ const api = {
         with both in, the pictures under a bloom differ by the lenses' light
         and not the bloom's. Both multiply the light after the bloom is added,
         so with both out the bloom is read as the bloom alone.
+        `grain: false` takes the camera's grain out (its \`U.grain\` to 0),
+        a third control the app never draws: since PLAN 52-10 Physical's is a
+        sensor's noise in light and Classic's a hash on the display value,
+        two different draws, so with it in, two pictures under a bloom differ
+        by their noise and not the bloom (npm run hdr's line 10).
       */
-      chain?: boolean | { sensor: boolean; falloff?: boolean };
+      chain?: boolean | { sensor: boolean; falloff?: boolean; grain?: boolean };
       /*
         Read the camera's own target back as numbers (PLAN 52-10, for `npm
         run sensornoise`): what the camera hands the chain, in light, before
@@ -1241,6 +1246,7 @@ const api = {
         fillCameraUniforms(camera.pack, { time: view.time, amount: st.camera ?? 0, refraction: st.refraction ?? 0, chromatic: st.chromaticAberration ?? 0, focus: st.focus ?? 0.5, aperture: st.aperture ?? 0, bloom: st.bloom ?? 0, dither: 0, light, lensType: cam.cameraLens, zoom: cam.cameraZoom }, size, size);
         if (typeof cam.chain === 'object' && !cam.chain.sensor) camera.pack.set('filmic', 0);
         if (typeof cam.chain === 'object' && cam.chain.falloff === false) { camera.pack.set('vignette', 0); camera.pack.set('cos4Power', 0); }
+        if (typeof cam.chain === 'object' && cam.chain.grain === false) camera.pack.set('grain', 0);
         camera.draw(enc, picture, plate.auxTarget, undefined, true, post.pictureFormat);
         if (cam.readScene) {
           if (post.pictureFormat !== 'rgba16float') throw new Error(`lab.render: readScene reads rgba16float, the chain's picture is ${post.pictureFormat}`);

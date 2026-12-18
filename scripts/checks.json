@@ -2686,8 +2686,10 @@
       "why": [
         "PLAN 52-10 (scripts/sensornoise.mjs): read from the camera's own target in light,",
         "the noise's variance is a photon transfer line (shot noise and a read floor), not",
-        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. The",
-        "shot lines owed until 52-10's noise is built. About fifteen seconds."
+        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. And a",
+        "black slide through camera, stock and finish stays at black (mean at most 2 of",
+        "255, no pixel past 3), with the first draft's lifted black, made, failing that",
+        "bar. Every line held since 52-10 landed (#1683). About fifteen seconds."
       ]
     },
     {
@@ -7034,15 +7036,15 @@
         "was never built both fail offline (0b); an offline reload brings the desk",
         "back (0c); online, with a chunk missing from the store and the server",
         "answering index.html for it (a stale tab after a deploy), the start-over",
-        "still wipes the store (0d), so line 3 cannot pass by never wiping. Owed",
-        "until 14h ships: every script and stylesheet of the build is stored and",
-        "loads offline (10 of 21 on main: the worker keeps only what the page",
-        "happened to fetch); a self-hosted Geist woff2 under /assets/ is stored,",
-        "fetched offline and drawn (on main the font @import comes after",
-        "tailwind's and the build drops it); and a chunk missing from the store",
-        "while the server is down (navigator.onLine still true) leaves the stored",
-        "site in place (on main the start-over wipes worker and store and the tab",
-        "lands on Chrome's error page). The site \"The load\" just built, not built",
+        "still wipes the store (0d), so line 3 cannot pass by never wiping. Held",
+        "since 14h shipped (each was red before it): every script and stylesheet",
+        "of the build is stored and loads offline (1; 10 of 21 before the precache",
+        "manifest); a self-hosted Geist woff2 under /assets/ is stored, fetched",
+        "offline and drawn (2); a chunk missing from the store while the server is",
+        "down (navigator.onLine still true) leaves the stored site in place (3);",
+        "and /?cast=true and /?remote=1 each open offline in a fresh tab and render",
+        "their own screen from the store (4), with control 4b showing neither",
+        "renders once its chunk is taken out. The site \"The load\" just built, not built",
         "again (`npm run offline` builds first, for a run by hand)."
       ]
     }
