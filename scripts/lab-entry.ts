@@ -25,7 +25,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
 import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
-import { clockGlassBodies, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
+import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
 import { phasePourShape, PRESET_CONTRACTS, dyesOnPlate } from '../src/presetPlate';
 import { dyeAbsorbances } from '../src/lib/dye';
@@ -568,6 +568,14 @@ const api = {
   clockGlassBodies(seed: number, dyes: number) {
     let s = seed;
     return clockGlassBodies(() => (s = s * 16807 % 2147483647) / 2147483647, dyes);
+  },
+  /** Clock Glass's bodies and then its poured ink, drawn from one seeded stream in that order as
+   *  layCrowd draws them (src/lib/oilLay.ts), so a check lays the dish the app lays. */
+  clockGlassLay(seed: number, dyes: number) {
+    let s = seed;
+    const float = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const bodies = clockGlassBodies(float, dyes);
+    return { bodies, ink: clockGlassPours(float) };
   },
   /** One cell of Clock Glass's lay, as seedPreset lays it (src/lib/oilLay.ts). */
   clockGlassCell,

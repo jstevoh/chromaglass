@@ -3827,7 +3827,12 @@
         "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
         "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
         "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
-        "the website. About a minute."
+        "the website. 2026-12-18: Macro's bar is now one click on its name in the",
+        "deck's name row (55-39 moved Macro after Patches on purpose), and lines from",
+        "scripts/deskreachDeck.mjs: every deck name whole at 1280x800 and a click brings",
+        "a hidden panel whole (55-39), + Panel here only in edit mode and the last panel",
+        "growing to fill the deck (55-43), the desk's plate hint and No sound chip (55-4).",
+        "About two minutes."
       ]
     },
     {
@@ -5937,6 +5942,21 @@
       ]
     },
     {
+      "name": "The step's fade takes the water's colour only",
+      "shard": "plate",
+      "run": "npm run bodydecay",
+      "timeout": 10,
+      "why": [
+        "PLAN 12-tv-loops-5u-b: with Oil Bodies the step's decay faded the whole",
+        "dye and left the oil's share standing over it, so bodyJoin refilled the",
+        "oil's colour from the share and past the open rim brought it back every",
+        "step. decayBodies fades the water's share only, empties both past the",
+        "rim and caps both: from one start the bodies' build matches the plain",
+        "one with no share, keeps the share, fades the water by Evaporation and",
+        "opens no gap where the plain kernel opens one."
+      ]
+    },
+    {
       "name": "Two oils merged in one body keep their colours apart",
       "shard": "plate",
       "run": "npm run oilmarble",
@@ -6970,6 +6990,37 @@
         "4 drops, 2 specks and a thread read back exactly (0c). Six runs; the",
         "Metal time is not yet measured (a needs file asks the Air for it).",
         "SwiftShader takes about 5 s a step at 512^2, so never a lab part."
+      ]
+    },
+    {
+      "name": "The Latest channel boots under /latest/",
+      "shard": "browser3",
+      "run": "node scripts/latestpath.mjs",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 10,
+      "why": [
+        "PLAN 13-train-5: one Firebase site carries two channels, Stable at the",
+        "root and every merge's build under /latest/, so a path the app writes",
+        "as '/x' instead of through basePath's at() fetches Stable's copy from a",
+        "Latest page. The root build and a build with base /latest/ are served",
+        "as firebase.json serves them (its redirects and rewrites read from the",
+        "file). Line 0 is the control: the root boots, and the stray count",
+        "must see 20+ of its requests as outside /latest/, so a count that",
+        "sees nothing cannot pass. 1: /latest/ boots the desk (100+ buttons; a",
+        "sign-in page has a dozen) with no request outside /latest/ but the",
+        "show server's own paths and no page error. 2a: /latest answers 301 to",
+        "/latest/. 2b: /latest/show, /tv and /profile land on Latest's",
+        "index.html and show their own view (the TV page for /tv). 3: Play free",
+        "on a keyed Latest build goes to /latest/show and its landing page asks",
+        "nothing of the root. 4: each channel's page is run by its own service",
+        "worker. 4b: the root worker, activating after Latest's, keeps Latest's",
+        "caches. 5: the phone layout boots under /latest/. Planted faults: a",
+        "root-base build at /latest/ scores 3/10, no /latest/** rewrite 7/10,",
+        "Play or the landing films without at() 9/10 (line 3), a root worker",
+        "that deletes every cache 9/10 (4b), the TV route read from the raw",
+        "pathname 9/10 (2b /tv). Two vite builds, about 30 s."
       ]
     },
     {

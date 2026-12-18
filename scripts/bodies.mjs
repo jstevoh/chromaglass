@@ -46,6 +46,8 @@
  *   ① the plate moved: 51.4% of the start's body cells were not body cells
  *     at the end, on and off alike                                  > 25%
  *     and the oil the same on and off, cell for cell   0.0 apart   < 1e-3
+ *     (with the lamp dark since 2026-12: under it the colour's heat moves
+ *     the oil, see the second pair below)
  *     amber in open water after the stir   0.14%   (off 7.76%)    < 0.5%, off > 10×
  *     teal inside the bodies               0.01%   (off 0.30%)    < 0.1%, off > 3×
  *     amber per unit of oil 1.225, teal per unit of water 0.801 (laid 1.2
@@ -70,7 +72,8 @@
  * which only a drift back toward the oil undoes. 10.3% → 6.5% → 2.0% → 0.14%.
  *
  * No canvas, so it runs on any adapter that computes: a Mac's Metal in CI,
- * a Linux box's software WebGPU anywhere else (about twenty minutes there).
+ * a Linux box's software WebGPU anywhere else (about half an hour there, with
+ * the lamp-dark pair).
  */
 import { openLab } from './lab.mjs';
 
@@ -165,10 +168,10 @@ try {
   }, { N, TEAL, AMBER });
 
   const stir = { oilTension: 0.9, maxCurrent: 0.01, currentDamp: 0.97 };
-  const arm = async (bodies) => {
+  const arm = async (bodies, more = {}) => {
     await lay(bodies);
     const start = await read();
-    await page.evaluate(([n, o]) => lab.step(n, o), [STEPS, { ...stir, oilBodies: bodies }]);
+    await page.evaluate(([n, o]) => lab.step(n, o), [STEPS, { ...stir, ...more, oilBodies: bodies }]);
     const end = await read();
     // How much of the plate's body moved: the start's body cells that are
     // body no longer. A step dropped whole leaves this at nothing.
@@ -178,6 +181,29 @@ try {
   };
   const off = await arm(0);
   const on = await arm(1);
+  /*
+    Whether the bodies carry the oil as the plate does without them is asked
+    of a second pair, with the lamp dark (dimmer 0). Under the lamp the dye
+    is not a passive tracer, and should not be: it takes the light and warms
+    the liquid it lies in (decay's Beer–Lambert heat, PLAN 18b/18f), and the
+    oil's tension falls where it is warm, so the drops drift toward the heat
+    (the thermal Marangoni drift in mixForce, PLAN 48y). The bodies' whole
+    point is that the amber stays in the oil and the teal in the water, which
+    puts the colour, and so the warmth, a little elsewhere than with them off,
+    and the oil then drifts a little elsewhere: a real difference, and a
+    chaotic one, since the stir amplifies it. Measured on main fe1a7b8 in the
+    cloud, the lit pair parts from step 2 (7.8e-5 of oil at step 5, 2.0e-3 at
+    step 60, 7.0e-4 at 360); on the Macs the same line read 8.2e-4 to 2.8e-3
+    across a week of merges that only moved where the dye sits (#1648, #1673),
+    against the 1e-3 this line held. With the lamp dark the two pairs are
+    0.0 apart at every step to 360, as the line read when it was written,
+    before the dye warmed the plate: the dye then moves nothing, and what is
+    left to differ is the carry, which is what the line asks about. The lit
+    pair's gap is printed beside it, not held, so a change that makes the
+    colour's heat move the oil far more shows up in the log.
+  */
+  const offDark = await arm(0, { dimmer: 0 });
+  const onDark = await arm(1, { dimmer: 0 });
   const pct = (v, n = 2) => `${(v * 100).toFixed(n)}%`;
   for (const [name, r] of [['off', off], ['on ', on]]) {
     console.log(`  ${name}: amber in open water ${pct(r.start.amberOut)} → ${pct(r.end.amberOut)}, `
@@ -187,14 +213,23 @@ try {
       + `dye ${r.start.mass.toFixed(1)} → ${r.end.mass.toFixed(1)}, oil ${r.start.oil.toFixed(1)} → ${r.end.oil.toFixed(1)}, `
       + `body moved ${pct(r.moved, 1)}, negative residue ${pct(r.end.neg)}`);
   }
-  let oilDiff = 0;
-  for (let i = 0; i < N * N; i++) oilDiff = Math.max(oilDiff, Math.abs(on.end.cs[i] - off.end.cs[i]));
+  let oilDiff = 0, litDiff = 0;
+  for (let i = 0; i < N * N; i++) {
+    oilDiff = Math.max(oilDiff, Math.abs(onDark.end.cs[i] - offDark.end.cs[i]));
+    litDiff = Math.max(litDiff, Math.abs(on.end.cs[i] - off.end.cs[i]));
+  }
+  console.log(`  under the lamp the oil differs by at most ${litDiff.toExponential(1)} a cell (the colour's heat, not held)`);
 
   // ── 1 ──
-  check('the plate moved', on.moved > MOVED && off.moved > MOVED,
-    `${pct(on.moved, 1)} of the body cells were body no longer at the end (${pct(off.moved, 1)} with it off)`);
+  // The lamp-dark pair is held too: the carry line below reads only that
+  // pair, and two dark arms whose stir stalled would sit 0.0 apart on
+  // nothing at all.
+  check('the plate moved',
+    on.moved > MOVED && off.moved > MOVED && onDark.moved > MOVED && offDark.moved > MOVED,
+    `${pct(on.moved, 1)} of the body cells were body no longer at the end (${pct(off.moved, 1)} with it off; ` +
+    `with the lamp dark ${pct(onDark.moved, 1)} and ${pct(offDark.moved, 1)})`);
   check('and the bodies moved the oil as it moves with them off', oilDiff < 1e-3,
-    `the oil differs by at most ${oilDiff.toExponential(1)} a cell`);
+    `with the lamp dark the oil differs by at most ${oilDiff.toExponential(1)} a cell`);
   check('the oil\'s colour stays out of the open water', on.end.amberOut < 0.005,
     `${pct(on.end.amberOut)} of the amber in open water after the stir`);
   check('and the water\'s colour out of the bodies', on.end.tealIn < 0.001,

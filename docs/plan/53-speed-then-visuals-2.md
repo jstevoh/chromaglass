@@ -1,7 +1,8 @@
 # 53. Speed, then visuals: one order for the solver and the picture (continued)
 
-Part 2 of 2 of §53; it begins at stage D. The section starts in `53-speed-then-visuals.md`,
-which has the sizes, the three budgets and stages A to C.
+Part 2 of 3 of §53; it begins at stage D. The section starts in `53-speed-then-visuals.md`,
+which has the sizes, the three budgets and stage A; stages B and C are in
+`53-speed-then-visuals-3.md`.
 
 ## Stage D. What every viewer sees (after step 6's baseline)
 

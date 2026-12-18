@@ -130,3 +130,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - ~~**18a-20, a jug's stream lands with its own momentum.**~~ (shipped 2026-11-28): `streamMomentum`
   (`src/sim/spraySplatter.ts`) aims horizontal impact momentum from height and drag angle in `layPour`
   (`src/engine/frame/step.ts`, `fluidSimulation.ts`).
+- **18a-13h-2. The same question for the rhythm sheet's dent** — **Shipped** 2026-12-17, #1664 (`docs/plan/log/2026-12/17-onepress-sheet-dent.md`). (the kick off the
+  whole-glass looks, kickPress's one radius): the dish's head over the dent beside the
+  gap's squeeze, and its ring past the dent, the part the gap cannot make (lib/slosh.ts
+  shortcut (h)). Check owed (Claude): `npm run onepress`'s two arms at the dent's radius,
+  the law inside the dent and the ring outside it read apart.
+  - 2026-12-17, #1664: The sheet closes its middle 1.2% short of the depth `sheetPress` reports (64.2%   of the rest gap against 65.0%), likely because the sheet lifts at step 9 while its middle is   still closing about 0.0008 of the gap a step; the glass reads its own depth exactly. Line 4   allows 5%.

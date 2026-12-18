@@ -133,6 +133,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-phone-off': 'the phone\'s own screen',
   'chromaglass-remote-view': 'the phone remote\'s own view',
   'chromaglass-play-hints': 'how many hints this machine has shown',
+  'chromaglass-desk-intro': 'whether the desk has shown its first-visit plate hint',
   'chromaglass-run-locally-dismissed': 'a card this machine dismissed',
   'chromaglass-redirect-pending': 'a sign-in in flight',
   'chromaglass-crashlog': 'this machine\'s crashes',

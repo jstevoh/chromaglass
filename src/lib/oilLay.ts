@@ -16,6 +16,14 @@
 
 import { OPEN_RIM } from './turntable';
 import { hypot } from './hypot.ts';
+import { washAt, inkAt, clockGlassPours, type ClockGlassInk } from './clockGlassInk';
+
+// The water's ink lay moved beside this file (it was past 40 KB); its names
+// are read from here as before.
+export {
+  WASH_SIGMA, CLOCK_GLASS_POURS, POUR_REACH, POUR_WIDTH, POUR_ARC, POUR_TWIST, POUR_SIGMA, POUR_FLOOR,
+  CLOCK_GLASS_INKS, clockGlassPours, type InkPour, type ClockGlassInk,
+} from './clockGlassInk';
 
 /** One body of oil: its middle and radius in plate units, and which of the look's dyes is in it. */
 export interface OilBody { x: number; y: number; r: number; dye: number }
@@ -54,11 +62,11 @@ export function clockGlassBodies(float: () => number, dyes: number): OilBody[] {
 /*
   How much dye each liquid is laid with: the water's wash at its middle, a
   Gaussian WASH_SIGMA of the plate (splatBlob's 34 in 128-grid units, which
-  the look laid its water with before), and each body's colour, flat through
-  its oil.
+  the look laid its water with before; it lives in clockGlassInk.ts beside
+  the ink's pours, which are drawn over it), and each body's colour, flat
+  through its oil.
 */
 export const WASH_AMOUNT = 1.3;
-export const WASH_SIGMA = 34 / 128;
 export const BODY_DYE = 2.6;
 
 /**
@@ -69,15 +77,20 @@ export const BODY_DYE = 2.6;
  * is laid round the bodies and not under them: under them, every body was its
  * own colour mixed with the water's. And a body's colour only in its oil:
  * laid as a Gaussian it ran out past the oil into a ring in the water.
+ * With `ink` (clockGlassPours) the wash is the poured ink's strength; without
+ * it, the even wash (a lab check's single body).
  */
-export function clockGlassCell(x: number, y: number, n: number, bodies: readonly OilBody[]): { oil: number; body: number; water: number; dye: number } {
+export function clockGlassCell(x: number, y: number, n: number, bodies: readonly OilBody[], ink?: ClockGlassInk): { oil: number; body: number; water: number; dye: number } {
   let oil = 0, body = -1;
   bodies.forEach((b, q) => {
     const c = Math.max(0, Math.min(1, (b.r - hypot(x - b.x, y - b.y)) * n + 0.5));
     if (c > oil) { oil = c; body = q; }
   });
-  const w = Math.exp(-((x - 0.5) ** 2 + (y - 0.5) ** 2) / (2 * WASH_SIGMA * WASH_SIGMA));
-  return { oil, body, water: w >= 0.01 ? WASH_AMOUNT * w * (1 - oil) : 0, dye: body >= 0 ? BODY_DYE * oil : 0 };
+  // The ink asked only where there is water to ink: under a whole body, or
+  // past the wash's edge, the cell's water is none whatever the ink says.
+  const wash = washAt(x, y);
+  const w = ink && wash > 0 && oil < 1 ? wash * ink.scale * inkAt(x, y, ink) : wash;
+  return { oil, body, water: w > 0 ? WASH_AMOUNT * w * (1 - oil) : 0, dye: body >= 0 ? BODY_DYE * oil : 0 };
 }
 
 /*
@@ -606,6 +619,7 @@ export function layCrowd(look: 'clock-glass' | 'splodascope' | 'classic', n: num
   const glass = look === 'clock-glass';
   const bodies: readonly (OilBody & { oil?: number })[] = glass ? clockGlassBodies(float, dyes)
     : look === 'classic' ? classicDiscs(float, dyes, n) : splodascopeDiscs(float, dyes);
+  const ink = glass ? clockGlassPours(float) : undefined;
   for (const b of bodies) oil(b.x, b.y, b.r, b.oil ?? 1);
   if (!glass) {
     const classic = look === 'classic';
@@ -620,7 +634,7 @@ export function layCrowd(look: 'clock-glass' | 'splodascope' | 'classic', n: num
   }
   for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const u = (x + 0.5) / n, v = (y + 0.5) / n;
-    const cell = clockGlassCell(u, v, n, bodies);
+    const cell = clockGlassCell(u, v, n, bodies, ink);
     if (cell.water > 0) water(x, y, cell.water);
     if (cell.dye > 0) inOil(x, y, cell.dye, bodies[cell.body].dye);
   }

@@ -241,6 +241,8 @@ and comes back; a stubbed `getScreenDetails` with a fake `screenschange` in
 
 ## 14h. No internet at the venue
 
+**Shipped 2026-12-17** (#1690, re-carry of #1676): a precache manifest and a versioned cache in the service worker, so the site keeps working when the connection drops mid-show. How it was built and measured is in `docs/plan/log/2026-12/17-14h-site-offline.md`.
+
 **Read in the code.**
 
 - The service worker saves nothing ahead of time (`install` only calls
@@ -359,6 +361,7 @@ machine whose capacity sinks, rung changes in ten minutes bounded.
 - *A deploy mid-show can mix versions:* a projector window opened after a deploy runs
   the new build against the old show, and the cast hello carries no build version
   (`castProtocol.ts`). Inferred; send the version and warn on a mismatch.
+  **Shipped 2026-12-17** (#1662, 14k): the receiver's hello carries its build (`castBuildTag()` in `src/lib/castBuild.ts`) and the desk names a projector window from another build; see `docs/plan/log/2026-12/17-cast-hello-build.md`.
 
 ## 14l. LiquidVisualizer.tsx is one 9,400-line component
 

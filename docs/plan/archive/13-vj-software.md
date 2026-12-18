@@ -369,3 +369,33 @@ Found on the way:
   Chromium or Safari process busy): 512² one in flight 116.1 a second, 225 missed a minute,
   two in flight 119.6 and 138. Two in flight now misses fewer, as it should. The idle rows
   are in 13-native-6a-2a's archive entry.
+- **13-native-6b-5** — **Shipped** 2026-12-17, #1672 (`docs/plan/log/2026-12/17-native-6b-5-helper-look.md`). *(M, with 13-native-6b)*: the helper's step takes the look as the
+  app does. 6b-1's lane steps the lab's solver with the eleven liquid settings `classicdish`
+  steps a look with (`stepOver`); the app derives its step in `FluidSimulation.deriveStep`,
+  which reads more (the music's cords, the slosh, the magnet, the back layer). And the desk
+  the helper keeps (the layer in hand, whether the show runs) is read by nothing until the
+  engine's frame loop (`src/engine/frame/loop.ts`) runs in the helper in place of the lab:
+  then a setting the step reads only there, and the desk, reach the Metal plate too. Also
+  the look's own dish: `open` lays Classic's whatever the settings, until `command`'s
+  `applyPreset` is served.
+  - 2026-12-17, #1679: answered on Metal, nothing to fix. Log and machine state are kept on the   MacBook Pro in `~/cg-scratch/13-native-6b-5-mbp/`. The adapter line names the driver, not the   GPU; a later helper line could print `adapter.info.device` so readings name their chip.
+  - 2026-12-17, #1684: its needs entry is replaced by 6b-6's: the same command now reads the   app's engine, so the Metal reading is of 6b-6.
+- **13-native-6b-6** — **Shipped** 2026-12-17, #1684 (`docs/plan/log/2026-12/17-native-6b-6-helper-loop.md`). (M, open, with 13-native-6b): run the engine's frame loop
+  (`src/engine/frame/loop.ts`, `makeLoop`) in the helper in place of 6b-5's step. What the
+  helper's step still skips, each a shortcut until then: the cords (the page sends settings
+  already folded), the magnet and the hands, the bubbles, the music, the dish's turning, the
+  rings, evolve, the back layer, the phrase and the pace (`paceMul` stays at neutral); a look
+  lands as a fresh dish with no phase or glide.
+
+- **13-native-6b-7** — **Shipped** 2026-12-17, #1688 (`docs/plan/log/2026-12/17-native-6b-7-page-on-helper.md`). (M, open, with 13-native-6b): the Mac app drives only 6a's frame lane;
+  nothing but `npm run enginehelper` sends the engine lane its `open`. Wire `DawnPlate.swift`
+  to open the engine lane with the page's settings and forward the page's messages to it.
+
+- **13-train-1** — **Shipped** 2026-12-18, #1692 (`docs/plan/log/2026-12/18-release-train.md`). *(S)* Mac releases can wait in drafts (`hold_feed`) until a smoke run passes,
+  then go live with `promote=<version>`; promoting a live version again is the rollback.
+
+- **13-train-5** — **Shipped** 2026-12-18, #1699 (`docs/plan/log/2026-12/18-web-channels-13-train-5.md`). (S) Two web channels on chromaglass.art: every merge publishes to /latest/,
+  the root (Stable) moves only by a `promote=<sha>` run of `deploy.yml`, made by the release train
+  after its review; rollback is a promote of an older sha.
+  - 2026-12-18, #1699: both deploy jobs share one concurrency group, and GitHub cancels a waiting run   when a newer one queues, so a promote that waits behind a deploy is cancelled if another merge   lands meanwhile. The release train's promote step reads the run's result and runs it again   when it was cancelled. Only the merge that adds `scripts/channelbuild.sh` may make itself Stable   when the root has no `version.json`; any later deploy stops there and a promote sets Stable.
+  - 2026-12-18, #1699: a promote refuses a commit from before this change (its tree lacks   `scripts/channelbuild.sh`): that build's service worker would delete every cache but its own and   answer for /latest/. A phone that already has the old root worker gets the new one on its next   visit and is right from then on.

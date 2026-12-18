@@ -2,7 +2,9 @@
 
 A liquid light show: a WebGPU fluid solver (`src/gpu/`, shaders in `src/gpu/wgsl/`)
 drawn as a projected plate, played from a Perform desk, built on a Design desk,
-driven by sound. Live at Firebase Hosting; `main` deploys on every merge.
+driven by sound. Live at Firebase Hosting in two channels: every merge to `main` publishes to Latest
+(chromaglass.art/latest), and the release train promotes a reviewed commit to Stable
+(chromaglass.art).
 
 Before starting anything that is not a bug fix, read `PLAN.md` (see `.claude/rules/plan.md`).
 `docs/roadmap.md` holds the engine's order; `docs/judging.md` lists what needs the owner's
@@ -93,11 +95,14 @@ run its lab or harness yourself. What a cloud session can and cannot verify is t
 - After a PR merges, a branch that carries on is restarted from `main`
   (`git fetch origin main && git checkout -B <branch> origin/main`), never stacked
   on merged history.
-- A merge to `main` deploys (`deploy.yml`) within minutes, without waiting for the slow
+- A merge to `main` deploys to **Latest** (`deploy.yml`, chromaglass.art/latest) within minutes, without waiting for the slow
   checks, which run beside it as a report (PLAN.md 19ak-21, the owner, 2026-11-22: ship
   fast, fix what breaks). Confirm its `Build and deploy` job finished green and report the
   time in **Pacific time**, not UTC. A red check there means a bug is live: fix it, starting from
   `npm run culprit -- --check '<name>'`, which names the merge behind it (PLAN.md 50j-3).
+- **Stable** (chromaglass.art) moves only by a hand run of `deploy.yml` with `promote=<sha>`
+  (job `Promote to Stable`), which the Mac release train makes after its review; a rollback is
+  a promote of the last good sha (PLAN.md 13-train-5). Only the release train or the owner promotes.
 - **More than one session works on this repo at once.** Before starting, look
   at open PRs (`list_pull_requests`) and recent commits on `main` so two
   sessions do not rebuild the same thing; keep to your own branch and PR.
