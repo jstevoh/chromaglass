@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
+import { useLookFadeRing } from '../../lib/lookFadeRing';
 import { useLookThumb } from '../../lib/lookThumbs';
 import { MIDI_HIT } from './index';
 
@@ -61,14 +62,19 @@ export interface LookChipProps {
    * gives them; the marks in `children` stay on the chip's own edge.
    */
   labelled?: boolean;
+  /** Set item id to watch for a filling fade ring (PLAN 55-11). */
+  fadeItemId?: string | null;
+  /** Look id to watch for a filling fade ring when not in a set item (PLAN 55-11). */
+  fadeLookId?: string | null;
 }
 
 /** How long a touch is held before it reads as asking for the name, ms. */
 export const LONG_PRESS_MS = 450;
 
-export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children, labelled }: LookChipProps) {
+export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40, state = 'idle', title, dim, onClick, onDoubleClick, onContextMenu, onLongPress, midiKey, testId, pressed, checked, children, labelled, fadeItemId, fadeLookId }: LookChipProps) {
   const still = useLookThumb(lookId);
   const hit = useMidiTouch(midiKey ?? null);
+  const fadeProgress = useLookFadeRing(fadeItemId, fadeLookId);
   const [naming, setNaming] = useState(false);
   const timer = useRef<number | null>(null);
   const longPressed = useRef(false);
@@ -79,9 +85,13 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
     return () => window.clearTimeout(t);
   }, [naming]);
   const cancel = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } };
-  const ring = state === 'live' ? 'ring-2 ring-live ring-offset-2 ring-offset-bg'
+  const ring = fadeProgress !== null ? 'ring-2 ring-live/25 ring-offset-2 ring-offset-bg'
+    : state === 'live' ? 'ring-2 ring-live ring-offset-2 ring-offset-bg'
     : state === 'next' ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
     : 'ring-1 ring-white/10 hover:ring-white/40';
+  const fadeBox = size + 8;
+  const fadeRadius = size / 2 + 3;
+  const fadeCirc = 2 * Math.PI * fadeRadius;
   const chip = (
     <span className={`${labelled ? '' : 'group '}relative inline-flex shrink-0`} style={{ width: size, height: size }}>
       <button
@@ -109,6 +119,7 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
         aria-pressed={checked !== undefined ? undefined : pressed}
         data-testid={testId}
         data-state={state}
+        data-fade-progress={fadeProgress !== null ? fadeProgress.toFixed(2) : undefined}
         data-midi-hit={hit ? 'true' : undefined}
         className={`block h-full w-full overflow-hidden rounded-full transition-shadow duration-[120ms] [-webkit-touch-callout:none] select-none ${ring} ${hit ? MIDI_HIT : ''} ${dim ? 'opacity-40' : ''}`}
         style={{ background: swatch }}
@@ -117,6 +128,28 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
         {/* The name in the chip's own text, for a screen reader and for anything that reads the list (the checks, the remote's DOM): drawn only on hover or a hold. */}
         <span className="sr-only">{name}</span>
       </button>
+      {fadeProgress !== null && (
+        <svg
+          aria-hidden="true"
+          width={fadeBox}
+          height={fadeBox}
+          viewBox={`0 0 ${fadeBox} ${fadeBox}`}
+          className="pointer-events-none absolute -inset-1"
+        >
+          <circle
+            cx={fadeBox / 2}
+            cy={fadeBox / 2}
+            r={fadeRadius}
+            fill="none"
+            stroke="var(--color-live)"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeDasharray={fadeCirc}
+            strokeDashoffset={fadeCirc * (1 - fadeProgress)}
+            transform={`rotate(-90 ${fadeBox / 2} ${fadeBox / 2})`}
+          />
+        </svg>
+      )}
       {children}
       {naming && (
         <span

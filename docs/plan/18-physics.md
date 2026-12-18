@@ -293,11 +293,13 @@ its frame rate live. "Free" means no new passes or texture reads.
       `layKick` and `stepPlateSlosh` drop `radii.length > 1` whole-glass kicks; `npm run onepress`
       4/4 with no `--owed`, worst `0.998` on down stroke and `0.1%` over cycle). Moves what `npm run squeeze`
       measures, so it wanted the owner's eyes on Beat Squeeze first (27f-3; judging skipped 2026-11-29, 54h-2).
-    - **18a-13h-2. The same question for the rhythm sheet's dent** (the kick off the
-      whole-glass looks, kickPress's one radius): the dish's head over the dent beside the
-      gap's squeeze, and its ring past the dent, the part the gap cannot make (lib/slosh.ts
-      shortcut (h)). Check owed (Claude): `npm run onepress`'s two arms at the dent's radius,
-      the law inside the dent and the ring outside it read apart.
+    - **18a-13h-3. The dish stops taking the sheet's dent too** (the fix 18a-13h-2 measured): `layKick`
+      and `stepPlateSlosh`/`sloshStep` drop the one-radius kick on a thin gap as #1639 dropped the
+      whole glass, so on Classic's thin gap the dish takes no kicks; lib/slosh.ts shortcut (h) and
+      src/sim/README.md say so; take `dent,ring` out of `--owed` (never edit a line or a bar). The
+      dish's kernel and its ring on a deep tray stay (`npm run sloshgpu` drives the kernel with its
+      own frames, not through `layKick`; `scripts/classichand.mjs` stubs `dishKicks: []`). Moves what
+      `npm run squeeze` reads on the rhythm sheet, so films on the MacBook Pro as #1639's are owed.
     - **18a-13i. A look that tips its dish waits for the dish's kernels in its opening:
       shipped** (2026-10-29; found by the first deploy run on the owner's Mac, `npm run
       startup`). `gpu/opening.ts` has a `slosh` flag read by `WebGPUSlosh.prepare` and

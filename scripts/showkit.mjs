@@ -60,6 +60,11 @@ const NOT_STORES = new Set([
   'chromaglass-version', 'chromaglass-crash-report', 'chromaglass:crash-report', 'chromaglass:license-changed', 'chromaglass:bring-to-front', 'chromaglass-feedback', 'chromaglass-recovered',
   // The song memory's IndexedDB: carried whole as `musicDb`, not as a key.
   'chromaglass-music',
+  // The site's own host name, which src/lib/releaseChannel.ts compares against
+  // location.hostname to tell the reviewed site from a preview or a dev server
+  // (13-train-5). It is shaped like a dotted key only because the domain is the
+  // app's name; nothing stores under it.
+  'chromaglass.art',
 ]);
 const files = [];
 (function walk(dir) {

@@ -59,7 +59,7 @@
  * `0` sums each of `WARM_GROUPS` workgroups' share of the six dot products,
  * `1` adds those in one workgroup and writes the two coefficients, and
  * `2` fits the pressure (and keeps P₁ as the next step's P₂ in the same
- * pass). AP is taken with hsSums0, the smoother's and hsRestrict0's own
+ * pass). AP is taken with hsSums0, the smoother's and hsRestrict's level 0's own
  * neighbour sums, so the operator is the solver's.
  */
 

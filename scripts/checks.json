@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -2686,8 +2686,10 @@
       "why": [
         "PLAN 52-10 (scripts/sensornoise.mjs): read from the camera's own target in light,",
         "the noise's variance is a photon transfer line (shot noise and a read floor), not",
-        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. The",
-        "shot lines owed until 52-10's noise is built. About fifteen seconds."
+        "the displayed-value grain's S^1.75. A made Poisson sensor is the control. And a",
+        "black slide through camera, stock and finish stays at black (mean at most 2 of",
+        "255, no pixel past 3), with the first draft's lifted black, made, failing that",
+        "bar. Every line held since 52-10 landed (#1683). About fifteen seconds."
       ]
     },
     {
@@ -3827,7 +3829,12 @@
         "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
         "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
         "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
-        "the website. About a minute."
+        "the website. 2026-12-18: Macro's bar is now one click on its name in the",
+        "deck's name row (55-39 moved Macro after Patches on purpose), and lines from",
+        "scripts/deskreachDeck.mjs: every deck name whole at 1280x800 and a click brings",
+        "a hidden panel whole (55-39), + Panel here only in edit mode and the last panel",
+        "growing to fill the deck (55-43), the desk's plate hint and No sound chip (55-4).",
+        "About two minutes."
       ]
     },
     {
@@ -4927,8 +4934,8 @@
       "name": "The chemical garden grows fingered walls and keeps its metal: the look's garden with plain water, no garden and the governor's move",
       "shard": "lab20",
       "run": "npm run garden -- --part=grow",
-      "minutes": 5.4,
-      "timeout": 15,
+      "minutes": 12,
+      "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
@@ -4942,14 +4949,18 @@
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
         "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=grow`",
         "here runs the look's garden with plain water, no garden and the governor's move (lines 0 to 6, 9",
-        "and 10)."
+        "and 10).",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved."
       ]
     },
     {
-      "name": "The chemical garden grows fingered walls and keeps its metal: the four control builds",
+      "name": "The chemical garden grows fingered walls and keeps its metal: the two control builds that break the sums",
       "shard": "lab36",
-      "run": "npm run garden -- --part=fail",
-      "minutes": 10.4,
+      "run": "npm run garden -- --part=sums",
+      "minutes": 11,
       "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
@@ -4962,16 +4973,47 @@
         "nothing torn stays inside), and the look's own pump driven on node.",
         "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
-        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=fail`",
-        "here runs the four control builds (lines 7, 7b and 8)."
+        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. Until 12-18",
+        "`--part=fail` ran the four control builds (lines 7, 7b and 8) in one part.",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved.",
+        "`--part=sums` runs the two reactions that break the sums (lines 7 and 7b)."
+      ]
+    },
+    {
+      "name": "The chemical garden grows fingered walls and keeps its metal: the two control builds of the walls' drag",
+      "shard": "lab42",
+      "run": "npm run garden -- --part=drag",
+      "minutes": 11,
+      "timeout": 22,
+      "why": [
+        "PLAN 48t: metal salt meeting water glass precipitates one for one,",
+        "metal + precipitate and silicate + precipitate kept, none where the",
+        "two did not meet; the plate handed the seal's drag, scatter and index;",
+        "sealed walls hold the flow; a held pour grows a fingered ring, not a",
+        "disc (two control builds: extra precipitate, no drag). PLAN 48t-5 and",
+        "48t-2: a slow pour lands its salt (control: the old lay lands none), the",
+        "membrane tears and the garden runs out past the disc it pumped (control:",
+        "nothing torn stays inside), and the look's own pump driven on node.",
+        "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
+        "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
+        "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. Until 12-18",
+        "`--part=fail` ran the four control builds (lines 7, 7b and 8) in one part.",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved.",
+        "`--part=drag` runs the two seals that test the walls' drag (line 8)."
       ]
     },
     {
       "name": "The chemical garden grows fingered walls and keeps its metal: the slow pour, the tear and the pump",
-      "shard": "lab20",
+      "shard": "lab43",
       "run": "npm run garden -- --part=pour",
-      "minutes": 6,
-      "timeout": 12,
+      "minutes": 12,
+      "timeout": 22,
       "why": [
         "PLAN 48t: metal salt meeting water glass precipitates one for one,",
         "metal + precipitate and silicate + precipitate kept, none where the",
@@ -4984,15 +5026,19 @@
         "19 minutes on a cloud box (2026-11-29), so lab6 (two other checks), not lab.",
         "In 3 entries since 19ak-57 (2026-12-14): whole it ran past the job's 25 minutes alone (22.9 and",
         "red on 12-09, cut at 24.9 from 12-11), five whole gardens each in a fresh lab. `--part=pour`",
-        "here runs the slow pour, the tear and the pump (lines 11 to 13)."
+        "here runs the slow pour, the tear and the pump (lines 11 to 13).",
+        "19ak-65c (2026-12-18): the thin solve's Krylov step (48t-9, #1678, 12-17) made every garden",
+        "two to three times dearer on the software GPU; on main's runners after it grow ran 9.1 to 14.7",
+        "minutes, pour 11.8, the four control builds past 22 on nearly every deploy and lab20 was cut at",
+        "the job's 25. Each part now has its own lab and a 22-minute bound; no line or bar moved."
       ]
     },
     {
       "name": "Chemical Garden's pump left running keeps the liquid",
-      "shard": "lab35",
+      "shard": "lab44",
       "run": "npm run gardenpump",
-      "minutes": 10.1,
-      "timeout": 12,
+      "minutes": 14,
+      "timeout": 22,
       "why": [
         "PLAN 48t-8: the look's pump broke the plate on the Mac after 80 to 160 s",
         "(grey, or a white negative with grid lattices): its salt piled past what",
@@ -5002,7 +5048,9 @@
         "Its own script,",
         "not a line of garden, whose shard is full; lab5 has three checks.",
         "In lab35 since 19ak-57 (2026-12-14), out of lab19: beside foamoptics (15) it was cut at 25 on",
-        "three of six deploys."
+        "three of six deploys.",
+        "19ak-65c (2026-12-18): after the Krylov step (#1678) it hit its 12-minute bound on every deploy;",
+        "14.4 minutes on a 4-core cloud box (1.006, control 2.370). Alone in lab44 with a 22-minute bound."
       ]
     },
     {
@@ -6988,6 +7036,37 @@
       ]
     },
     {
+      "name": "The Latest channel boots under /latest/",
+      "shard": "browser3",
+      "run": "node scripts/latestpath.mjs",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 10,
+      "why": [
+        "PLAN 13-train-5: one Firebase site carries two channels, Stable at the",
+        "root and every merge's build under /latest/, so a path the app writes",
+        "as '/x' instead of through basePath's at() fetches Stable's copy from a",
+        "Latest page. The root build and a build with base /latest/ are served",
+        "as firebase.json serves them (its redirects and rewrites read from the",
+        "file). Line 0 is the control: the root boots, and the stray count",
+        "must see 20+ of its requests as outside /latest/, so a count that",
+        "sees nothing cannot pass. 1: /latest/ boots the desk (100+ buttons; a",
+        "sign-in page has a dozen) with no request outside /latest/ but the",
+        "show server's own paths and no page error. 2a: /latest answers 301 to",
+        "/latest/. 2b: /latest/show, /tv and /profile land on Latest's",
+        "index.html and show their own view (the TV page for /tv). 3: Play free",
+        "on a keyed Latest build goes to /latest/show and its landing page asks",
+        "nothing of the root. 4: each channel's page is run by its own service",
+        "worker. 4b: the root worker, activating after Latest's, keeps Latest's",
+        "caches. 5: the phone layout boots under /latest/. Planted faults: a",
+        "root-base build at /latest/ scores 3/10, no /latest/** rewrite 7/10,",
+        "Play or the landing films without at() 9/10 (line 3), a root worker",
+        "that deletes every cache 9/10 (4b), the TV route read from the raw",
+        "pathname 9/10 (2b /tv). Two vite builds, about 30 s."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",
@@ -7003,15 +7082,15 @@
         "was never built both fail offline (0b); an offline reload brings the desk",
         "back (0c); online, with a chunk missing from the store and the server",
         "answering index.html for it (a stale tab after a deploy), the start-over",
-        "still wipes the store (0d), so line 3 cannot pass by never wiping. Owed",
-        "until 14h ships: every script and stylesheet of the build is stored and",
-        "loads offline (10 of 21 on main: the worker keeps only what the page",
-        "happened to fetch); a self-hosted Geist woff2 under /assets/ is stored,",
-        "fetched offline and drawn (on main the font @import comes after",
-        "tailwind's and the build drops it); and a chunk missing from the store",
-        "while the server is down (navigator.onLine still true) leaves the stored",
-        "site in place (on main the start-over wipes worker and store and the tab",
-        "lands on Chrome's error page). The site \"The load\" just built, not built",
+        "still wipes the store (0d), so line 3 cannot pass by never wiping. Held",
+        "since 14h shipped (each was red before it): every script and stylesheet",
+        "of the build is stored and loads offline (1; 10 of 21 before the precache",
+        "manifest); a self-hosted Geist woff2 under /assets/ is stored, fetched",
+        "offline and drawn (2); a chunk missing from the store while the server is",
+        "down (navigator.onLine still true) leaves the stored site in place (3);",
+        "and /?cast=true and /?remote=1 each open offline in a fresh tab and render",
+        "their own screen from the store (4), with control 4b showing neither",
+        "renders once its chunk is taken out. The site \"The load\" just built, not built",
         "again (`npm run offline` builds first, for a run by hand)."
       ]
     }

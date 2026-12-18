@@ -335,7 +335,6 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('boundaryContrast', s.boundaryContrast ?? 0.35);
   fillPlateGlintPart(pack, s);
   fillPlatePolarPart(pack, s, view.dimmerGain);
-
   // Up to LAMP_WARMTH_MAX (the halogen), not 1: the tint is the lamp's own colour, worked out here once, not in each pixel.
   const warmth = clamp(s.lampWarmth ?? 0, 0, LAMP_WARMTH_MAX);
   const tint = lampTint(warmth);

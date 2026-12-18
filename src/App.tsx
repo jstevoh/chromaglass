@@ -46,7 +46,6 @@ import { SequencerPanel } from './components/SequencerPanel';
 import { SongsPanel, type LookChoice } from './components/SongsPanel';
 import { savedLooksUsed, showsFile } from './lib/songShows';
 import { MidiPanel } from './components/MidiPanel';
-import { MidiActivity } from './components/MidiActivity';
 import { GamepadRing } from './components/GamepadRing';
 import { useFilmSense } from './hooks/useFilmSense';
 import { type SimulatedMusic } from './lib/simulatedMusic';
@@ -72,7 +71,7 @@ import { showSeed, stream } from './lib/rng';
 import { blendKey, nextBlend, raiseInMix, type MixMover, type MixSource } from './lib/mixer';
 import { RowFades, LOOK_LEVEL_KEYS, FADE_ROWS, type FadeWay } from './lib/mixFade';
 import { clearShowInterval, showInterval, showNow, type ShowIntervalHandle } from './lib/showClock';
-import { SHOW_PATH } from './lib/showPath';
+import { onProfilePath, profileHref, showHref } from './lib/showPath';
 
 /** How often Evolve listens and steps its glides (lib/slowEvolve.ts). */
 const DRIFT_STEP_MS = 500;
@@ -144,8 +143,8 @@ export default function App() {
     if (!hasAccountOrLicenseUI) return;
     setShowAccount(true);
     try {
-      if (!/^\/(profile|account|unsubscribe)\/?$/i.test(window.location.pathname)) {
-        window.history.pushState({ cgProfile: true }, '', `/profile${window.location.search}${window.location.hash}`);
+      if (!onProfilePath()) {
+        window.history.pushState({ cgProfile: true }, '', `${profileHref()}${window.location.search}${window.location.hash}`);
       }
     } catch { /* ignore history errors in sandboxed frames */ }
   }, []);
@@ -153,13 +152,13 @@ export default function App() {
   const closeProfileSheet = useCallback(() => {
     setShowAccount(false);
     try {
-      if (/^\/(profile|account|unsubscribe)\/?$/i.test(window.location.pathname)) {
+      if (onProfilePath()) {
         const params = new URLSearchParams(window.location.search);
         params.delete('profile');
         params.delete('unsubscribe');
         const qs = params.toString();
         // Back to the show's own address, not `/`: a reload there is the webpage (lib/showPath.ts).
-        window.history.replaceState(null, '', `${SHOW_PATH}${qs ? `?${qs}` : ''}${window.location.hash}`);
+        window.history.replaceState(null, '', `${showHref()}${qs ? `?${qs}` : ''}${window.location.hash}`);
       }
     } catch { /* ignore history errors */ }
   }, []);
@@ -2531,16 +2530,6 @@ export default function App() {
       </AnimatePresence>
 
       {/* ── MIDI ───────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {showActivity && overlaysVisible && (
-          <PanelGuard name="MIDI activity" onClose={() => setShowActivity(false)}>
-          <MidiActivity
-            presets={allPresets.map(p => ({ id: p.id, name: p.name }))}
-            onHide={() => setShowActivity(false)}
-          />
-          </PanelGuard>
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {showMidi && (
           <PanelGuard name="MIDI" onClose={() => setShowMidi(false)}>

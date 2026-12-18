@@ -162,6 +162,8 @@ export const CONTROL_HELP: Record<string, string> = {
   quarterWave: 'Quarter-wave plates. Full: bands with no dark lines. Down: dark pinwheel arms where the flow lines up with a sheet.',
   birefringence: 'How strongly the liquid\'s stretch turns the light. Low gives greys and straw; higher climbs the rainbow\'s orders to pinks and greens.',
   dishStress: 'The stress frozen into the moulded dish: rainbow rings round its middle, a pale bright rim, and a dark cross with Quarter Wave down.',
+  cellophaneLayers: 'Cellophane sheets laid on the dish: each adds 400 nm of retardation, climbing through the rainbow orders as you stack them.',
+  cellophaneAngle: 'The cellophane roll\'s slow axis in degrees: turn it to swing the colours or cancel part of the dish.',
   tank: 'Side-view dark-water tank in place of the dish: starts black until falling dye fills it over several seconds.',
   tankFeed: 'How fast the nozzle feeds dye into the tank. More feed, a thicker jet.',
   tankWeight: 'How much heavier the dye is than water. Heavier dye falls faster and thins to a finer thread.',

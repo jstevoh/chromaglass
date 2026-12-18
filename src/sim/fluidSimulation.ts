@@ -15,6 +15,7 @@
  * the solver's constants (`constants.ts`) and the step (`stepping.ts`).
  */
 import { layFinger, handEdge } from '../lib/handSolid';
+import { hypot } from '../lib/hypot';
 import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } from '../lib/breath';
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
@@ -865,7 +866,7 @@ export class FluidSimulation {
     const xl = Math.max(0, Math.floor(cx - R)), xh = Math.min(N - 1, Math.ceil(cx + R));
     for (let y = yl; y <= yh; y++) {
       for (let x = xl; x <= xh; x++) {
-        const d = Math.hypot(x - cx, y - cy) / R;
+        const d = hypot(x - cx, y - cy) / R;
         if (d >= 1) continue;
         const fall = (1 - d) * (1 - d);
         this.mul[x + y * N] *= 1 - (1 - k) * fall;
@@ -959,7 +960,7 @@ export class FluidSimulation {
       for (let j = 0; j < this.coverCount; j++) {
         const q = j * 4;
         const px = this.coverPacked[q] * N, py = this.coverPacked[q + 1] * N, pr = this.coverPacked[q + 2] * N;
-        if (Math.hypot(px - b.x, py - b.y) < Math.max(2, R * 0.5) && (!was || pr > was.r)) was = { x: px, y: py, r: pr };
+        if (hypot(px - b.x, py - b.y) < Math.max(2, R * 0.5) && (!was || pr > was.r)) was = { x: px, y: py, r: pr };
       }
       const reach = was ? Math.min(R, was.r) : R;
       let mass = 0, aR = 0, aG = 0, aB = 0;
@@ -1050,7 +1051,7 @@ export class FluidSimulation {
       let alive = false;
       for (let j = 0; j < count && !alive; j++) {
         const q = j * 4;
-        if (Math.hypot(packed[q] * N - x, packed[q + 1] * N - y) < Math.max(2, R * 0.5)) alive = true;
+        if (hypot(packed[q] * N - x, packed[q + 1] * N - y) < Math.max(2, R * 0.5)) alive = true;
       }
       if (alive) continue;
 
@@ -1062,11 +1063,11 @@ export class FluidSimulation {
         deficit shrinks every pass, so this drops out on its own — the count
         is a ceiling for a hole that never closes, not the schedule.
       */
-      if (!this.fillingHoles.some(h => Math.hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5))) {
+      if (!this.fillingHoles.some(h => hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5))) {
         this.fillingHoles.push({ at: this.prevPacked.slice(o, o + 4), left: 45 });
       } else {
         for (const h of this.fillingHoles) {
-          if (Math.hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5)) h.left--;
+          if (hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5)) h.left--;
         }
       }
     }
@@ -2125,7 +2126,7 @@ export class FluidSimulation {
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase = true, moved?: { x: number; y: number }): void {
     const r = Math.round(radius * GRID_SCALE);
     const r2 = r * r;
-    const len = Math.hypot(dx, dy);
+    const len = hypot(dx, dy);
     if (!(len > 1e-4)) return;
     const ux = dx / len, uy = dy / len;
     /*
@@ -2251,7 +2252,7 @@ export class FluidSimulation {
   blowDirected(x: number, y: number, radius: number, strength: number, dx: number, dy: number) {
     radius = Math.round(radius * GRID_SCALE);
     const r2 = radius * radius;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = hypot(dx, dy) || 1;
     dx /= len; dy /= len;
     for (let i = -radius; i <= radius; i++) {
       for (let j = -radius; j <= radius; j++) {
@@ -2300,7 +2301,7 @@ export class FluidSimulation {
    * moved (in the mirror's units), for `npm run tools`.
    */
   blowWind(x: number, y: number, radius: number, strength: number, dx: number, dy: number, remote = false): number {
-    const moving = Math.hypot(dx, dy) > 1e-4;
+    const moving = hypot(dx, dy) > 1e-4;
     this.lastBlowAired = false;
     /*
       On a thin gap the moving wind is air on the film (PLAN.md §15g;

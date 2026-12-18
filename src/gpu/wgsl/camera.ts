@@ -34,16 +34,34 @@ const fLit = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
  * At the default `U.grain = 0.6` and `PHYSICAL_EXPOSURE = 1`, one lamp unit
  * corresponds to 6000 photoelectrons (`SENSOR_BASE_ELECTRONS / 0.6`, a
  * 48,000-electron full well at `TONE_WHITE = 8` lamps), with 1.5 e- of
- * Gaussian read noise and a 3.0 e- (2 sigma) optical-black pedestal. Read
- * noise stays signed around black until the sRGB linear toe (`12.92` above
- * the black point, meeting `x^(1/2.2)` continuously), so dark-field read
- * noise stays within a couple of levels instead of being blown up by the
- * infinite slope of `x^(1/2.2)` at zero.
+ * Gaussian read noise.
+ *
+ * The sensor hands on light with its mean kept: whatever a pixel received is
+ * what the camera passes on, on average, at every level. 52-10's first build
+ * (#1683) held black with a 3 e- black pedestal and an sRGB-style toe in
+ * light, `pow(12.92 (raw - bp), 2.2)` below about 0.01 of the lamp. A toe
+ * like that is not the identity: it took 62% of the light at 0.005 of the
+ * lamp and all of it under the pedestal, so every dim tail the lens draws
+ * lost its light (19ak-65b, 2026-12-18, measured on SwiftShader): the glare
+ * veil's share past 0.05 of the frame went from 40.5% to 28.3% of the moved
+ * light (glarelight, lab16) and a defocused highlight kept 7.13 of its
+ * 8.05 (irisbokeh, lab38, bar 5%). No pointwise function of the noisy count
+ * can both crush black and keep the mean at every level (the Poisson family
+ * is complete: only the identity is unbiased for all of them), so the noise
+ * is held instead: it is drawn in full where the pixel's light is more than
+ * `SENSOR_FLOOR_SIGMAS` of its own noise (from about 11 electrons, 0.0018
+ * of the lamp, up: every level the photon transfer line in `sensornoise`
+ * reads), and under that its size is scaled down to that many sigmas of the
+ * light, around the light, so it is still zero-mean and a true black is
+ * drawn black (the thin lens's black between its dots stays under 3 of
+ * 255). That uses the light the pixel received, which a real sensor does
+ * not know: it stands in for a camera's black clip and shadow noise
+ * reduction, which hide the read floor in black. The plan item to replace
+ * it with a real black-level pipeline is 19ak-65c.
  */
 const SENSOR_BASE_ELECTRONS = 3600;
 const SENSOR_READ_NOISE_E = 1.5;
-const SENSOR_BLACK_E = 3.0;
-const SENSOR_TOE_SLOPE = 12.92;
+const SENSOR_FLOOR_SIGMAS = 3.0;
 
 /**
  * ISO 9358 / measured-lens Glare Spread Function (GSF) parameters (PLAN 38q-1b):
@@ -176,27 +194,23 @@ fn sensorPoisson(mu: f32, rng: ptr<function, u32>) -> f32 {
   return round(mu);
 }
 
-// Where the linear toe slope * (x - bp) meets x^(1/2.2) continuously.
-fn sensorToeX(bp: f32) -> f32 {
-  var x = 0.01;
-  for (var i = 0; i < 4; i++) {
-    let p = pow(x, 1.0 / 2.2);
-    let f = p - ${fLit(SENSOR_TOE_SLOPE)} * (x - bp);
-    let fp = p / (2.2 * x) - ${fLit(SENSOR_TOE_SLOPE)};
-    x = clamp(x - f / fp, bp + 1e-5, 0.05);
-  }
-  return x;
-}
-
-fn sensorChannel(signal: f32, px: vec2u, ch: u32, tBits: u32, electronsPerLamp: f32, bp: f32, xToe: f32) -> f32 {
+/*
+  One photosite: an exact Poisson count of the light's photoelectrons and a
+  signed Gaussian read noise, in light. Where the light is under
+  SENSOR_FLOOR_SIGMAS of its own noise (shot and read together), the noise
+  about it is scaled to that many sigmas, so the mean stays the light and a
+  black pixel stays black; the floor at zero then cuts under 0.2% of draws,
+  in the far tail (see SENSOR_FLOOR_SIGMAS above for why the noise is held
+  this way and not crushed by a toe).
+*/
+fn sensorChannel(signal: f32, px: vec2u, ch: u32, tBits: u32, electronsPerLamp: f32) -> f32 {
   var rng = camHash(px.x ^ camHash(px.y ^ camHash(ch ^ camHash(tBits))));
   let mu = signal * electronsPerLamp;
   let photons = sensorPoisson(mu, &rng);
   let readE = ${fLit(SENSOR_READ_NOISE_E)} * sensorGauss(&rng);
-  let raw = (photons + readE) / electronsPerLamp;
-  if (raw <= bp) { return 0.0; }
-  if (raw < xToe) { return pow(${fLit(SENSOR_TOE_SLOPE)} * (raw - bp), 2.2); }
-  return raw;
+  let sigmaE = sqrt(mu + ${fLit(SENSOR_READ_NOISE_E * SENSOR_READ_NOISE_E)});
+  let held = clamp(mu / (${fLit(SENSOR_FLOOR_SIGMAS)} * sigmaE), 0.0, 1.0);
+  return max(signal + (photons - mu + readE) * held / electronsPerLamp, 0.0);
 }
 
 fn hash(p: vec2f) -> f32 {
@@ -519,10 +533,10 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
     linear light, before the film stock or finish tone curve (PLAN 52-10).
     Mean photoelectrons scale with incident irradiance, exposure and the
     inverse sensor grain gain; each RGB photosite draws an exact Poisson
-    photon count plus signed Gaussian read noise around its optical-black
-    pedestal, maps sub-toe values through a linear toe so finish's 1/2.2
-    gamma does not blow up black-level read fluctuations, and hands on light
-    uncut. Classic stays untouched below for bit-exact parity.
+    photon count plus signed Gaussian read noise, held under a few sigmas of
+    the light where the light is dim so the mean is kept and black stays
+    black (sensorChannel), and hands on light uncut. Classic stays untouched
+    below for bit-exact parity.
   */
   if (physicalOn()) {
     let lin = max(col * pow(max(vig, 0.0), 2.2), vec3f(0.0));
@@ -530,14 +544,12 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
     if (U.grain > 0.001) {
       let exposure = ${fLit(PHYSICAL_EXPOSURE)};
       let electronsPerLamp = (${fLit(SENSOR_BASE_ELECTRONS)} / max(U.grain, 0.05)) * exposure;
-      let bp = ${fLit(SENSOR_BLACK_E)} / electronsPerLamp;
-      let xToe = sensorToeX(bp);
       let px = vec2u(max(floor(uv * U.resolution), vec2f(0.0)));
       let tBits = select(bitcast<u32>(U.time), 0u, U.time == 0.0);
       sensed = vec3f(
-        sensorChannel(lin.r, px, 0u, tBits, electronsPerLamp, bp, xToe),
-        sensorChannel(lin.g, px, 1u, tBits, electronsPerLamp, bp, xToe),
-        sensorChannel(lin.b, px, 2u, tBits, electronsPerLamp, bp, xToe),
+        sensorChannel(lin.r, px, 0u, tBits, electronsPerLamp),
+        sensorChannel(lin.g, px, 1u, tBits, electronsPerLamp),
+        sensorChannel(lin.b, px, 2u, tBits, electronsPerLamp),
       );
     }
     return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), sensed, U.amount), 1.0);

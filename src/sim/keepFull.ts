@@ -62,7 +62,7 @@ import { DICE } from './dice';
 import { harmonyColor } from '../constants';
 import { LIQUIDS_BY_ID } from '../presetPlate';
 import { pickArea, pointInArea, type PlateArea } from '../lib/plateAreas';
-import { dropBottle } from './dropSplash';
+import { dropBottle, feedDrops } from './dropSplash';
 import { bottleDye } from './tools';
 
 /** Below this share of the look's own amount the dish is topped up. */
@@ -223,8 +223,10 @@ export function stepKeepFull(k: KeepFullState, fluids: readonly (FluidSimulation
     }
     const liq = bestAim.liquid;
     const x = Math.round(bestAim.x), y = Math.round(bestAim.y);
+    feedDrops(true);
     dropBottle(af, x, y, KEEP_FULL_DROP * dose * bottleDye(liq), bestAim.r, bestAim.g, bestAim.b, 1,
       liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), dose);
+    feedDrops(false);
     k.lastAt[li] = now;
     k.drops++;
     laid++;

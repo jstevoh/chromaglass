@@ -148,6 +148,27 @@ try {
       if (counts.on) { counts.indirect++; counts.by[this.__kernel] = (counts.by[this.__kernel] ?? 0) + 1; }
       return indirect.call(this, buffer, offset);
     };
+    /*
+      The thin solve's level-0 restriction, counted by its args (PLAN
+      53-12d-3b): it shares hsRestrict's pipeline with the coarse levels'
+      restrictions since then, so its pipeline's label no longer tells it
+      apart, and encode-solve.mjs counts V-cycles by it (one level-0
+      restriction a cycle). The args buffer is the one hsCycle names for
+      level 0 ('hs restrict 0'); a rename reads no cycles and fails that
+      line, never passes it. Counted on the dispatch, not the call: hsRun
+      returns before dispatching when the pipeline is not built, and the
+      old count by pipeline label only ever saw dispatches that ran, so
+      this one counts a level-0 call only when the dispatch count moved by
+      one under it. Compared, not built: no garbage on the step.
+    */
+    counts.restrict0 = 0;
+    const hsRun = s.hsRun;
+    s.hsRun = function (pass, name, args, resources, count) {
+      const before = counts.dispatches;
+      const out = hsRun.call(this, pass, name, args, resources, count);
+      if (counts.on && name === 'hsRestrict' && args?.label === 'args hs restrict 0' && counts.dispatches === before + 1) counts.restrict0++;
+      return out;
+    };
     window.__encode = { counts };
   }, N);
 
@@ -183,13 +204,13 @@ try {
     const ms = [];
     const step = s.step.bind(s);
     s.step = (...a) => { const t = performance.now(); const r = step(...a); ms.push(performance.now() - t); return r; };
-    counts.writes = 0; counts.dispatches = 0; counts.indirect = 0; counts.groups = 0; counts.same = 0; counts.by = {}; counts.on = true;
+    counts.writes = 0; counts.dispatches = 0; counts.indirect = 0; counts.groups = 0; counts.same = 0; counts.by = {}; counts.restrict0 = 0; counts.on = true;
     await lab.step(steps, { thinGap: 1, holdApart: 0.5 });
     counts.on = false;
     s.step = step;
     GPUComputePassEncoder.prototype.dispatchWorkgroups = dispatch;
     ms.sort((a, b) => a - b);
-    return { writes: counts.writes, same: counts.same, groups: counts.groups, dispatches: counts.dispatches, indirect: counts.indirect, by: { ...counts.by }, msMedian: ms[ms.length >> 1], msMax: ms[ms.length - 1], steps: ms.length };
+    return { writes: counts.writes, same: counts.same, groups: counts.groups, dispatches: counts.dispatches, indirect: counts.indirect, by: { ...counts.by }, restrict0: counts.restrict0, msMedian: ms[ms.length >> 1], msMax: ms[ms.length - 1], steps: ms.length };
   }, { steps: STEPS, waste: false });
   const control = await sampled(async ({ steps, waste }) => {
     const { counts } = window.__encode;

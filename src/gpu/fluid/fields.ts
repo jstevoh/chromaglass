@@ -219,8 +219,9 @@ export class FluidFields extends FluidCore {
   }
 
   /**
-   * carryPlan (wgsl/fluid/carry.ts): the step's substeps from carryCourant's
-   * largest face, one thread. It reads the gap and the mobility at that face
+   * The plan (carryCourant's second dispatch, wgsl/fluid/carry.ts; its own
+   * pipeline, carryPlan, until PLAN 53-12d-3b): the step's substeps from the
+   * Courant pass's largest face, one thread. A.a.x above zero picks it. It reads the gap and the mobility at that face
    * for the fastest the solver has carried (PLAN 47p-7c-2w-d-3), so its bind
    * group follows the squeeze's ping-pong, and A.b.w is the rest gap. And
    * the parts of that face (PLAN 47p-7c-2w-d-3b): the solve's faces, the
@@ -228,18 +229,18 @@ export class FluidFields extends FluidCore {
    * mix's ping-pong too (a 1×1 blank with no oil, read as none).
    */
   protected runCarryPlan(pass: GPUComputePassEncoder): void {
-    const pipe = this.thinPipe('carryPlan');
+    const pipe = this.thinPipe('carryCourant');
     if (!pipe) return;
     const args = this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.capNow, this.substepPairs, REST_GAP]);
     const oil = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
     const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry plan'), args), this.squeeze.read), oil);
-    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil]);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil, this.blank('rgba')]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, at.group);
     pass.dispatchWorkgroups(1);
   }
 
-  /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryPlan and carryClamped by it. */
+  /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryCourant (for its plan) and carryClamped by it. */
   private thinPipe(name: string): GPUComputePipeline | null {
     return this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
   }

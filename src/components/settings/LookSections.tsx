@@ -916,6 +916,15 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Dish Stress" value={settings.dishStress ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ dishStress: v })}
               settingKey="dishStress"
             />
+            {/* Cellophane sheets laid on the plate (PLAN 31p-3b): 400 nm per layer, stacked to climb the orders, turned to swing the colours. */}
+            <Slider label="Cellophane" value={settings.cellophaneLayers ?? 0} min={0} max={6} step={1} onChange={(v: number) => onUpdate({ cellophaneLayers: Math.round(v) })}
+              settingKey="cellophaneLayers"
+            />
+            {(settings.cellophaneLayers ?? 0) > 0 && (
+              <Slider label="Cellophane Angle" value={settings.cellophaneAngle ?? 45} min={0} max={180} step={5} onChange={(v: number) => onUpdate({ cellophaneAngle: v })}
+                settingKey="cellophaneAngle"
+              />
+            )}
           </>
         )}
         <Slider
