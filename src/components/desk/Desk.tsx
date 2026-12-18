@@ -569,10 +569,15 @@ export function Desk(p: DeskProps) {
   // windows stay up on the other display (see `bare` in deskProps).
   if (p.bare) return <>{windows}</>;
 
+  // Dim only the desk chrome for dark rooms; never wraps <LiquidVisualizer>.
+  const deskBrightness = Math.max(0.25, Math.min(1, p.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
+
   return (
     <div
       className="fixed inset-0 z-10 grid bg-bg text-text"
       style={{
+        ...(chromeFilter ? { filter: chromeFilter } : {}),
         gridTemplateColumns: stacked
           ? 'minmax(0, 1fr)'
           : narrow
@@ -926,7 +931,7 @@ export function Desk(p: DeskProps) {
             <div
               key={f.id}
               className="fixed"
-              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i }}
+              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i, ...(chromeFilter ? { filter: chromeFilter } : {}) }}
               onPointerDown={() => set(x => raiseFloating(x, f.id))}
               data-testid={`floating-${f.id}`}
             >

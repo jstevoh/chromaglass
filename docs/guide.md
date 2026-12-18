@@ -644,6 +644,7 @@ with.
 | Dish Spread / Oil Beads / Plate Cells | Settings → Look → Show: each layer its own dish on a black screen; a field of dark-rimmed oil droplets (the dial is how much oil: merging beads grow rather than being replaced), which **Drops** (0 by default) turns into drops of colour that press flat against each other, gather droplets round the big ones and keep a swallowed drop visible for a while; a fine cell network in the dish core. The Fillmore East, 1969 preset uses all three |
 | Microphone / Another tab / Your file / A band in a box | Where the show listens, in **Sound** (`Settings → Feed → Sound`): microphone, tab or system audio, a music file played here, the live plate, or the silent synthesised band |
 | Dimmer / Blackout | Settings → Play → Master (and the desk header): the house lights for the plate; **B** fades to black and back, as does the Blackout button on the phone or from a controller |
+| Desk brightness | Settings → Play → Master (and Command Palette / MIDI learn): dims the desk and phone controls from 100% down to 25% for a dark room without dimming the plate |
 | Record | On the plate bar (`R`, or `Record a take` in `⌘K`): the show to a `.webm` or `.mp4` file, music included (plus sliders beside it for frame, quality and takes) |
 | Layer buttons | Switch between the two fluid plates (`1` / `2` on the plate bar) |
 | Wall / Preview | On the plate bar (`Wall \| Preview`): **Wall** drives the projector directly; **Preview** lets you load and tune a look on the desk before sending it to the wall (`⌘⏎`) |

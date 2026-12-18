@@ -331,6 +331,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
     );
   }
 
+  const deskBrightness = Math.max(0.25, Math.min(1, settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
+
   return (
     <Sheet title={scope === 'stage' ? 'Stage' : 'Settings'} onClose={onClose} width={scope === 'stage' ? 720 : 1000} height={scope === 'stage' ? 520 : 860} testId={scope === 'stage' ? 'stage-sheet' : 'settings-panel'}>
       <PinContext.Provider value={pins ?? null}>
@@ -351,7 +354,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
         could not be tapped (`npm run phone`): Mixer, every Inputs tab but
         Sound (Patches among them), three of Look's and four of Plate's.
       */}
-      <div className="flex min-h-0 w-full flex-1 flex-col sm:flex-row">
+      <div
+        className="flex min-h-0 w-full flex-1 flex-col sm:flex-row"
+        style={chromeFilter ? { filter: chromeFilter } : undefined}
+      >
 
         {/* ── Where you are ─────────────────────────────────── */}
         {/* Stacked vertically on <640 px so groups and section pills wrap cleanly inside 390 px without horizontal clipping (H8-02). */}

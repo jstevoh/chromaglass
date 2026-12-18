@@ -445,9 +445,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
 
   const accountShows = useAccountShows();
   const groups = [...new Set(p.looks.map(l => l.group))];
+  const deskBrightness = Math.max(0.25, Math.min(1, p.mixer.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between" data-testid="phone-stage">
+    <div
+      className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between"
+      style={chromeFilter ? { filter: chromeFilter } : undefined}
+      data-testid="phone-stage"
+    >
       {/* ── Along the top: the look, and the three things a thumb reaches for mid-show ── */}
       {/*
         The row itself lets touches through to the plate; only its two

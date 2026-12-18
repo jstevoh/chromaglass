@@ -918,6 +918,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
           <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+          <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
           {/* One Blackout on the remote: the one in the bar under the thumb (PLAN 35f). */}
           <div className="mb-6 flex gap-3">
             <button

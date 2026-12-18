@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Desk brightness dimmer for dark rooms (PLAN 55-16)
+- **Desk brightness setting (`100%` to `25%`, default `100%`)**: Added `deskBrightness` to `Settings → Play → Master`, the phone (`More → Settings` and `RemoteControl`), Command Palette (`Desk brightness`), and MIDI learn (`PATCH_MASTERS`); dims the desk and phone chrome via CSS brightness filter without ever dimming the fluid plate.
+
 ### Added — Lens Type picker and dials on desks, phone, remote, MIDI and presets (PLAN 31f-4)
 
 - **Lens Type** (`lensType`) and its dials (**f-number** `lensFNumber`, **Distortion** `lensDistortion`, **Dispersion** `lensDispersion`, and **Prism Turn** `prismAngle`): added to `Settings → Look → Lens`, the Perform desk's Lens panel, the phone's Looks sheet (`PhoneLens.tsx`), the phone remote (`RemoteControl.tsx`), MIDI Learn (both `LEARNABLE_SETTINGS` and the `lens-type` pad action), sequence glides, patch targets (dials), and saved presets. Defaults to `0` (`'classic'`, Classic overhead / today's camera), keeping old presets and default renders bit-for-bit identical.
