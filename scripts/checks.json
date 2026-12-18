@@ -3827,7 +3827,12 @@
         "Laptop remote on the iPad app's full layout (12 step 4a). Written with --owed;",
         "all five built 2026-11-29 (re-carried #762), so every line holds now. The",
         "lines with no id hold too: no mark when nothing is below, no Laptop remote on",
-        "the website. About a minute."
+        "the website. 2026-12-18: Macro's bar is now one click on its name in the",
+        "deck's name row (55-39 moved Macro after Patches on purpose), and lines from",
+        "scripts/deskreachDeck.mjs: every deck name whole at 1280x800 and a click brings",
+        "a hidden panel whole (55-39), + Panel here only in edit mode and the last panel",
+        "growing to fill the deck (55-43), the desk's plate hint and No sound chip (55-4).",
+        "About two minutes."
       ]
     },
     {
