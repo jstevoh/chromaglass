@@ -17,10 +17,17 @@ import { chooseScreenRange, halfPixels, probeScreen, SDR_SCREEN, sdrHeld, type S
  * solver's readback before the paint, the flash guard's probe after it,
  * each told once the submit has gone (a readback ring maps its slot then;
  * mapped before the submit that copies into it, the submit fails).
+ *
+ * `after` is given the frame's target and the stage's own view of it, the
+ * one the painter drew through (53-13-3c). A rider that reads the picture in
+ * a shader binds that view rather than making a second one of the same
+ * texture: the probe, and NDI Out when it shrinks the picture to the
+ * receiver's size (padGrab.ts). NDI Out at the canvas's own size copies the
+ * texture and binds nothing.
  */
 export interface FrameRider {
   before?(encoder: GPUCommandEncoder): void;
-  after?(encoder: GPUCommandEncoder, target: GPUTexture): void;
+  after?(encoder: GPUCommandEncoder, target: GPUTexture, view: GPUTextureView): void;
   submitted?(): void;
 }
 
@@ -186,23 +193,34 @@ export class WebGPUStage {
   frame(paint = this.paint): GPUTexture {
     const device = this.gpu.device;
     const target = this.context.getCurrentTexture();
+    /*
+      One view of the canvas a frame, made here and handed to everything
+      that draws into it or reads it (53-13-3c). The painter drew through one
+      and the flash guard's probe, riding after it, made a second of the same
+      texture with the same (default) descriptor to read the picture back:
+      two `createView` calls a frame for one view's worth of meaning. The
+      canvas hands out a new texture every frame (`getCurrentTexture`), so
+      this one view is the floor: nothing can keep last frame's.
+      `npm run devicecalls` drives this method and counts the views.
+    */
+    const view = target.createView();
     const encoder = device.createCommandEncoder({ label: 'frame' });
     const riders = this.riders;
     for (let i = 0; i < riders.length; i++) riders[i].before?.(encoder);
     if (paint) {
       // `=== true` rather than a truthiness test: a painter that forgets to
       // say is a painter that has not said, and guessing is what this is for.
-      this.painted = paint(encoder, target.createView()) === true;
+      this.painted = paint(encoder, view) === true;
     } else {
       this.painted = false;
       const pass = encoder.beginRenderPass({
         label: 'plate',
-        colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+        colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
         timestampWrites: this.profiler.pass('plate'),
       });
       pass.end();
     }
-    for (let i = 0; i < riders.length; i++) riders[i].after?.(encoder, target);
+    for (let i = 0; i < riders.length; i++) riders[i].after?.(encoder, target, view);
     this.profiler.resolveInto(encoder);
     device.queue.submit([encoder.finish()]);
     for (let i = 0; i < riders.length; i++) riders[i].submitted?.();
