@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Two drops join at the same pace in seconds at 120, 60 and 30 steps a
- * second, within a stated gap (PLAN 53-3k; the gap's own fix is 53-3k-1).
+ * second, within 5% (PLAN 53-3k, held there by 53-3k-1).
  *
  *   npm run joinpace
  *
@@ -31,9 +31,22 @@
  * in seconds: the neck's short waves (k 0.6 to 0.8 a cell) decay 43 and 12
  * a second at 30 against 49 and 84 at 60, and even an ideal semi-implicit
  * step 1/(1+μ) is paced by its step (about 18% at k 0.4). Holding it to
- * seconds takes the tension implicit in the thin gap's pressure solve, or
- * the tension stepped at sixty's Δt whatever the frame rate: 53-3k-1 (M to
- * L), not a dial.
+ * seconds was planned as the tension implicit in the thin gap's pressure
+ * solve, or the tension stepped at sixty's Δt whatever the frame rate.
+ *
+ * What 53-3k-1 did instead, and why (capFace.ts's pace account, capPaceOf).
+ * The bound the diagnosis broke is the linear model's, and it is
+ * conservative by more than twice: at 8/60 s a step, capwave's plate, half
+ * the step's own S's width keeps the edge's waves as today's width does,
+ * and Classic's dish at thirty on sixty's width keeps filmrate's fastest
+ * face within its bar (2.25 times sixty's, 2.4 the bar). And any one step a
+ * frame inside that bound damps the neck's waves harder a second at thirty,
+ * whatever its shape (backward Euler's, the bound caps the gain at about
+ * 0.16 at k 0.7 against sixty's 0.29): only a narrower spread or more steps
+ * move the pace. So every step's edge is spread at sixty's width, S·(1/60)/Δt
+ * into capSpreadFor, half the step's own S past 1/30 s: sixty is today's
+ * to the bit, 120 joins at sixty's pace (0.641 → 0.756 s), and thirty at
+ * 0.790 s (0.918 before), one flow solve a frame as before.
  *
  * What is held:
  *
@@ -48,9 +61,8 @@
  *    add up to 33 ms of its own.
  * 3. At 30 and at 120 steps a second the join takes within a factor
  *    PACE_MOST of the next rate's seconds, either way (a log band: a pull
- *    that grew with Δt would join faster at 30 and is as wrong). Today's
- *    gap is under the bar; the line is a guard that it does not grow until
- *    53-3k-1 closes it, when PACE_MOST comes down to 1.05.
+ *    that grew with Δt would join faster at 30 and is as wrong). 1.3 until
+ *    53-3k-1 (1.200 and 1.193 then); 1.05 since (1.032 and 1.013).
  * 4. The lines can fail:
  *    - with the oil's tension off (Oil Tension 0) nothing pulls: the laying
  *      alone never joins them in LONGEST seconds, so a join is the
@@ -61,7 +73,8 @@
  *      3's band.
  *
  * Measured 2026-12-17 on SwiftShader: see the plan log
- * docs/plan/log/2026-12/17-53-3k-joinpace.md for this script's own run.
+ * docs/plan/log/2026-12/17-53-3k-joinpace.md and 17-53-3k-1-sixtys-spread.md
+ * for this script's own runs.
  * Lab (software WebGPU, or Metal on the Mac); about five minutes on
  * SwiftShader.
  */
@@ -71,7 +84,7 @@ const N = 256, R_CELLS = 20, GAP = 4, LONGEST = 1.5, STEPPED_SECONDS = 2;
 // JOIN_LEAST and JOIN_MOST bracket sixty's join (0.767 s measured 2026-12-17):
 // under JOIN_LEAST the discs were laid touching, past JOIN_MOST the pull has
 // weakened by a third. CENTRE_LEAST: the oil at each disc's centre after laying.
-const JOIN_LEAST = 0.5, JOIN_MOST = 1.0, PACE_MOST = 1.3, STILL_MOST = 0.5, CENTRE_LEAST = 0.9, DRIFT_MOST = 1e-3;
+const JOIN_LEAST = 0.5, JOIN_MOST = 1.0, PACE_MOST = 1.05, STILL_MOST = 0.5, CENTRE_LEAST = 0.9, DRIFT_MOST = 1e-3;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -103,9 +116,15 @@ try {
       const row = Math.floor(N / 2) * N;
       const centres = Math.min(f0[(row + Math.round(cx1 * N)) * 4], f0[(row + Math.round(cx2 * N)) * 4]);
       const all0 = sum(f0);
-      // dt is the frame's own (the capillary pull's S = MσΔt reads it); only
-      // the seconds the paced passes read (magnetSeconds: the Cahn-Hilliard
-      // plan, the film) are handed as stepRate's, as oilpace's control does.
+      // dt is the frame's own; magnetSeconds, the seconds the paced passes
+      // read (the Cahn-Hilliard plan, the film), is stepRate's, as oilpace's
+      // control does. The capillary pull reads magnetSeconds too: the step's
+      // displacement cancels out of S = MσΔt (fluid.ts), so S is σ times
+      // magnetSeconds times the grid's cube. The stepped arm below therefore
+      // hands the pull sixty's S as well, and capPaceOf (1/60) is 1 there: that
+      // arm is blind to 53-3k-1's law and fails line 3's band for its halved
+      // seconds alone. That the band fails without the law is the 1.20 and
+      // 1.19 main read before it (the plan log, 53-3k-1).
       const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: 1 / stepRate };
       let joined = -1, most = between, f = f0, prev = between;
       for (let k = 1; k <= Math.round(seconds * rate); k++) {
@@ -134,11 +153,13 @@ try {
     `${r.a60.joined.toFixed(3)} s`);
   // Two-sided, in log: a rate that joins much faster is as wrong as one that
   // joins slower (a pull that grows with Δt would pass a one-sided bar).
-  const slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined;
+  // And 30 against 120 itself: two neighbouring bands alone would let the
+  // ends drift apart by the band squared (1.05² = 1.1025).
+  const slow30 = r.a30.joined / r.a60.joined, slow60 = r.a60.joined / r.a120.joined, wide = r.a30.joined / r.a120.joined;
   const band = (x) => x > 0 && Math.abs(Math.log(x)) <= Math.log(PACE_MOST);
-  check(`at 30 and 120 steps a second the join keeps within a factor ${PACE_MOST} of the next rate's seconds, either way (PLAN 53-3k; 53-3k-1 brings it to 1.05)`,
-    r.a30.joined > 0 && r.a120.joined > 0 && band(slow30) && band(slow60),
-    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s; 30 takes ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's`);
+  check(`at 30, 60 and 120 steps a second the join keeps within a factor ${PACE_MOST} of every other rate's seconds, either way (PLAN 53-3k, 53-3k-1)`,
+    r.a30.joined > 0 && r.a120.joined > 0 && band(slow30) && band(slow60) && band(wide),
+    `120: ${r.a120.joined.toFixed(3)} s, 60: ${r.a60.joined.toFixed(3)} s, 30: ${r.a30.joined.toFixed(3)} s; 30 takes ${slow30.toFixed(3)} of 60's, 60 ${slow60.toFixed(3)} of 120's, 30 ${wide.toFixed(3)} of 120's`);
   const stepped = r.stepped.joined / r.a60.joined;
   check(`the lines can fail: with the oil's tension off nothing pulls (the laying alone never joins them in ${LONGEST} s; the oil between them stays under ${STILL_MOST}), and thirty's plate with its paced passes handed sixty's seconds joins and falls outside line 3's band`,
     r.still.joined < 0 && r.still.most < STILL_MOST && r.stepped.joined > 0 && !band(stepped),
