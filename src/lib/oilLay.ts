@@ -85,7 +85,10 @@ export function clockGlassCell(x: number, y: number, n: number, bodies: readonly
     const c = Math.max(0, Math.min(1, (b.r - Math.hypot(x - b.x, y - b.y)) * n + 0.5));
     if (c > oil) { oil = c; body = q; }
   });
-  const w = washAt(x, y) * (ink ? ink.scale * inkAt(x, y, ink) : 1);
+  // The ink asked only where there is water to ink: under a whole body, or
+  // past the wash's edge, the cell's water is none whatever the ink says.
+  const wash = washAt(x, y);
+  const w = ink && wash > 0 && oil < 1 ? wash * ink.scale * inkAt(x, y, ink) : wash;
   return { oil, body, water: w > 0 ? WASH_AMOUNT * w * (1 - oil) : 0, dye: body >= 0 ? BODY_DYE * oil : 0 };
 }
 

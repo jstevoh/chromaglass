@@ -1,4 +1,4 @@
-# 12-tv-loops-5w: Clock Glass's water ink is poured, and a hand's water drops differ in strength
+# 12-tv-loops-5w: Clock Glass's water ink is poured, and the feeds' water drops differ in strength
 
 Ships: 12-tv-loops-5w
 
@@ -17,10 +17,10 @@ different strength, and the dish's turn shears each into a curl. So the lay now 
 floor (`POUR_FLOOR` 0.35 of the wash everywhere, so no hole is left clear), and the whole
 normalised to the even wash's total, so the dish holds as much ink as before and only where it
 lies changes. 38w-17 took Classic's Gaussian pours out because they laid dark blotches, so the
-lab checks the darkest cells (p95) against the even wash's. And Clock Glass's hand water drops now carry the water's
+lab checks the darkest cells (p95) against the even wash's. And Clock Glass's feed water drops (Keep Full, the resting feed, Evolve; not a performer's own dropper, a phone's or the music's drops) now carry the water's
 ink in turn at 2, 1 and 0 of the house strength (`CLOCK_GLASS_INKS`, `waterInk` in
 `dropSplash.ts`, a counter in `seeds.dyedApart`): a strong drop, a plain one, a drop of clear
-water, mean 1, so a hand adds as much ink as before. Oil drops and other looks are unchanged.
+water, mean 1, so a feed adds as much ink as before. Oil drops and other looks are unchanged.
 
 Measured in the lab (software WebGPU, the real solver, Clock Glass's lay, seed 11, 600 steps):
 the water's absorbance p90/p10 2.80 -> 3.77, coefficient of variation 0.37 -> 0.51, darkest 5%
@@ -31,9 +31,12 @@ than of the pours, which lie inside the dish), median 0.67 -> 0.74.
 
 ## Found
 
-- Hand drops at 0 strength are clear water: physically a dilution, they now open pale holes in
-  the ink where they land, which is the variation the owner asked for.
+- **12-tv-loops-5w** (S, Claude) *Clock Glass's violet water is laid as sheared pours of differing
+  strength, and its feeds' water drops differ in strength (asked 2026-12-18: "not a lot of
+  contrast and variation").* A feed drop at 0 strength is clear water: a dilution, it opens a
+  pale hole in the ink where it lands. The owner's eyes on the film are owed
+  (`docs/plan/needs/12-tv-loops-5w-violet-film.md`).
 
 ## Notes
 
-- 12-tv-loops-5t-b (oils going black) is untouched; the before/after stills show it on both.
+- **12-tv-loops-5t**: the oils going dark is untouched here; the before/after stills show it on both.

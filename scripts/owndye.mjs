@@ -19,15 +19,16 @@
  *     one of the oils', and takes one of theirs when it is not (the water's,
  *     or a bottle's own tint); the pick is by place, the same each time.
  *  4. A look not dyed apart changes nothing.
- *  5. Clock Glass's water drops take their strength of ink in turn
+ *  5. Clock Glass's feeds' water drops (feedDrops) take their strength of ink in turn
  *     (CLOCK_GLASS_INKS, sim/dropSplash.ts waterInk; the owner, 12-18: the
  *     violet read flat): the strengths differ, their mean is 1 so the feed's
  *     dye per drop is what it was, an oil drop keeps 1 and takes no turn,
- *     and Splodascope, laid the same way without inks, keeps 1.
+ *     and Splodascope, laid the same way without inks, keeps 1. A drop
+ *     not marked as a feed's (a performer's own dropper) keeps 1 too.
  *  0. The control: with the rule left out (every drop keeps its colour) the
  *     water is given the oils' colours, so line 2 can fail.
  */
-import { ownDye, waterInk } from '../src/sim/dropSplash.ts';
+import { ownDye, waterInk, feedDrops } from '../src/sim/dropSplash.ts';
 import { CLOCK_GLASS_INKS } from '../src/lib/oilLay.ts';
 import { SolverSeeds, layOilCrowdPreset } from '../src/sim/solverLay.ts';
 import { PALETTE_RGB } from '../src/constants.ts';
@@ -76,6 +77,9 @@ const tint = { r: 0.95, g: 0.85, b: 0.4 };
 const a = ownDye(sim, 40, 17, tint.r, tint.g, tint.b, OIL), b = ownDye(sim, 40, 17, tint.r, tint.g, tint.b, OIL);
 check('and a bottle\'s own tint becomes an oil\'s, the same at the same place', a && b && a === b && apart.oils.includes(a), a ? key(a) : 'kept the tint');
 // 5.
+const own = [waterInk(sim, WATER), waterInk(sim, WATER), waterInk(sim, WATER)];
+check('a performer\'s own water drop keeps its full dye and takes no turn', own.every((v) => v === 1) && (apart.turn ?? 0) === 0, `own ${own.join(' ')}, turn ${apart.turn ?? 0}`);
+feedDrops(true);
 const inks = [];
 for (let i = 0; i < 3 * CLOCK_GLASS_INKS.length; i++) inks.push(waterInk(sim, WATER));
 const mean = inks.reduce((s, v) => s + v, 0) / inks.length;
@@ -91,6 +95,7 @@ const spl = PRESET_CONTRACTS['splodascope'];
 layOilCrowdPreset('splodascope', splSeeds, null, 128, (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })(),
   spl.length, (i) => PALETTE_RGB[spl[i % spl.length]], 1, () => {}, () => {}, () => {});
 const splInks = [0, 1, 2, 3].map(() => waterInk({ seeds: splSeeds }, WATER));
+feedDrops(false);
 check('Splodascope, dyed apart without inks, keeps every drop at 1', splSeeds.dyedApart && !splSeeds.dyedApart.inks && splInks.every((v) => v === 1), splInks.join(' '));
 
 // 4.

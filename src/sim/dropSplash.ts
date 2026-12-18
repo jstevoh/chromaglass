@@ -124,7 +124,7 @@ export function ownDye(sim: FluidSimulation, x: number, y: number, r: number, g:
 }
 
 /*
-  How strongly a water drop of the hands is inked, as a share of the dye it
+  How strongly a water drop of the feeds is inked, as a share of the dye it
   was asked to carry (owner, 12-18: Clock Glass's violet, once it stopped
   browning, read flat beside the brown frames). On a look that records
   `inks` (seeds.dyedApart, Clock Glass's CLOCK_GLASS_INKS) the water drops
@@ -135,11 +135,24 @@ export function ownDye(sim: FluidSimulation, x: number, y: number, r: number, g:
   1. Called once per drop that lands, so a trickle held at the tip takes one
   strength when it falls, not one per call.
 */
+/*
+  Only the feeds' drops take a turn: Keep Full, the resting feed and Evolve
+  mark theirs with feedDrops(true) ... feedDrops(false) round the one call
+  that lays them. A performer's own dropper, a phone's or a remote's drop and
+  the music's drops are the performer's colour at full strength: a clear
+  drop every third press of the dropper would read as the dropper failing.
+  A flag and not an argument, so layDrop's callers and autoInject keep their
+  shape; set and cleared within one call, it never leaks to the next drop.
+*/
+let feeding = false;
+/** Marks the drops laid until `feedDrops(false)` as a feed's, which take Clock Glass's strengths in turn. */
+export function feedDrops(on: boolean): void { feeding = on; }
+
 /** The share of its dye a drop of `what` (water when left out) carries on this dish. */
 export function waterInk(sim: FluidSimulation, what?: LiquidDeposit): number {
   const apart = sim.seeds.dyedApart;
   const inks = apart?.inks;
-  if (!apart || !inks || inks.length === 0 || (what?.polarity ?? 0) <= -0.5) return 1;
+  if (!feeding || !apart || !inks || inks.length === 0 || (what?.polarity ?? 0) <= -0.5) return 1;
   const t = apart.turn ?? 0;
   apart.turn = t + 1;
   return inks[t % inks.length];
