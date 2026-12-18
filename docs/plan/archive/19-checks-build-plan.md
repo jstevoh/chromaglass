@@ -38,3 +38,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   each green on the runs either side). Before #655 fifth ran 17:14 and 17:48. `mirror` (85 s, the
   shard's last) moved to `show`, which ran 15:56 and 16:23 on those deploys; no bound moves. The
   same day deploy 667 was cancelled in `lab` at 24:30 of its 25, all eleven green: 19k-11 again.
+- **19ak-65** — **Shipped** 2026-12-17, #1654 (`docs/plan/log/2026-12/17-19ak-65-mac-reds.md`). (S, shipped): the Mac reds new at edde3b3 (deploy run 50079397664), each dated
+  by `npm run culprit --line` on its own Mac: flips and old reds, none from #1649 (the table above).
