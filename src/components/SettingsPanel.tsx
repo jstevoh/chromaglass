@@ -44,10 +44,10 @@ import { patchesEmbedEqual } from './desk/deskEqual';
   the full width, so a row only ever pairs two sliders that were side by
   side in the list anyway.
 */
-const SECTION_CARD = 'mb-5 scroll-mt-4 rounded-2xl border bg-white/[0.02] px-6 pb-4 pt-5 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset]';
+const SECTION_CARD = 'mb-2 scroll-mt-4 rounded-2xl border bg-white/[0.02] px-4 pb-2.5 pt-3 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset] sm:px-5';
 /** The layout of a section that is showing: two sliders to a row where there is room. Not on a hidden one, or its grid would win over `hidden`. */
-const SECTION_GRID = 'md:grid md:grid-cols-2 md:gap-x-7 [&>*]:md:col-span-2 [&>[data-slider]]:md:col-span-1';
-const SECTION_TITLE = 'mb-5 flex items-center gap-2.5 text-[16px] font-semibold tracking-tight text-text [&>svg]:h-7 [&>svg]:w-7 [&>svg]:shrink-0 [&>svg]:rounded-lg [&>svg]:bg-accent-bg [&>svg]:p-1.5 [&>svg]:text-accent-text';
+const SECTION_GRID = '@[360px]:grid @[360px]:grid-cols-2 @[360px]:gap-x-5 [&>*]:@[360px]:col-span-2 [&>[data-slider]]:@[360px]:col-span-1';
+const SECTION_TITLE = 'mb-3 flex items-center gap-2.5 text-[16px] font-semibold tracking-tight text-text [&>svg]:h-7 [&>svg]:w-7 [&>svg]:shrink-0 [&>svg]:rounded-lg [&>svg]:bg-accent-bg [&>svg]:p-1.5 [&>svg]:text-accent-text';
 
 const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>> = {
   master: MasterSection,
@@ -331,8 +331,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
     );
   }
 
+  /*
+    On the desk, Settings is a side drawer rather than a modal over the
+    plate: no dimmed, blurred scrim hides what a chemistry dial or Sound Drive
+    does while you turn it (PLAN 55-12). On a phone it stays a full-screen
+    sheet, since 632 px is wider than the phone.
+  */
   return (
-    <Sheet title={scope === 'stage' ? 'Stage' : 'Settings'} onClose={onClose} width={scope === 'stage' ? 720 : 1000} height={scope === 'stage' ? 520 : 860} testId={scope === 'stage' ? 'stage-sheet' : 'settings-panel'}>
+    <Sheet
+      title={scope === 'stage' ? 'Stage' : 'Settings'}
+      onClose={onClose}
+      docked={!phone}
+      width={phone ? (scope === 'stage' ? 720 : 1000) : (scope === 'stage' ? 560 : 632)}
+      height={phone ? (scope === 'stage' ? 520 : 860) : 900}
+      testId={scope === 'stage' ? 'stage-sheet' : 'settings-panel'}
+    >
       <PinContext.Provider value={pins ?? null}>
       {/*
         A rail and a pane, and the sheet is wider than the other two to hold
@@ -356,7 +369,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
         {/* ── Where you are ─────────────────────────────────── */}
         {/* Stacked vertically on <640 px so groups and section pills wrap cleanly inside 390 px without horizontal clipping (H8-02). */}
         <nav
-          className="flex max-h-[38%] shrink-0 flex-col border-b border-white/10 bg-black/20 sm:max-h-none sm:w-[220px] sm:border-b-0 sm:border-r"
+          className="flex max-h-[38%] shrink-0 flex-col border-b border-white/10 bg-black/20 sm:max-h-none sm:w-[176px] sm:border-b-0 sm:border-r"
           aria-label="Settings sections"
           data-testid="settings-rail"
         >
@@ -431,7 +444,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
         </nav>
 
         {/* ── What is in it ─────────────────────────────────── */}
-        <div ref={paneRef} className="min-h-0 flex-1 overflow-y-auto cg-scroll px-4 py-4 sm:px-7 sm:py-6">
+        <div ref={paneRef} className="@container min-h-0 flex-1 overflow-y-auto cg-scroll px-4 py-2.5 sm:px-4 sm:py-2.5">
 
       {/*
         A box to type into.
@@ -445,7 +458,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
         query is in the box the rail narrows to the hits and the pane shows all
         of them at once, which is what a result list is.
       */}
-      <div className="relative mb-5">
+      <div className="relative mb-3">
         <input
           type="search"
           value={query}
@@ -453,7 +466,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
           placeholder="Search every setting — try “camera”, “people”, “keystone”"
           aria-label="Search settings"
           data-testid="settings-search"
-          className="h-10 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-[13px] text-white/90 outline-none transition-colors placeholder:text-white/30 focus:border-accent-border focus:bg-white/[0.05]"
+          className="h-9 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-[13px] text-white/90 outline-none transition-colors placeholder:text-white/30 focus:border-accent-border focus:bg-white/[0.05]"
         />
         {q && (
           <button
@@ -491,7 +504,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
               {getEffectiveTier() === 'home' ? 'Upgrade to Pro →' : 'Get Home or Pro →'}
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 @[480px]:grid-cols-2">
             {APP_FEATURE_TILES.filter((t) => (getEffectiveTier() === 'home' ? t.tier === 'pro' : true)).map((tile) => (
               <div
                 key={tile.id}

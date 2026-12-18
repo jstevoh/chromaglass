@@ -653,7 +653,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
 
       {/* ── The sheets ── */}
       {sheet === 'dye' && (
-        <PhoneSheet title="Dye" onClose={close} testId="phone-sheet-dye">
+        <PhoneSheet title="Dye" onClose={close} testId="phone-sheet-dye" initialStop="half">
           <PanelGuard name="The Dye sheet" inline onClose={close}>
           {([
             ['Dye', p.liquids.filter(l => !l.behaviour)],
@@ -838,7 +838,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'looks' && (
-        <PhoneSheet title="Looks" onClose={close} testId="phone-sheet-looks">
+        <PhoneSheet title="Looks" onClose={close} testId="phone-sheet-looks" initialStop="half">
           <PanelGuard name="The Looks sheet" inline onClose={close}>
           <div className={`grid gap-1.5 ${[p.onRevert, p.onSaveLook].filter(Boolean).length === 2 ? 'grid-cols-3' : [p.onRevert, p.onSaveLook].some(Boolean) ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Shuffle} label="Random look" onPress={() => { p.onRandomLook(); close(); }} testId="phone-random-look" />
@@ -975,7 +975,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'sound' && (
-        <PhoneSheet title="Sound" onClose={close} testId="phone-sheet-sound">
+        <PhoneSheet title="Sound" onClose={close} testId="phone-sheet-sound" initialStop="half">
           <PanelGuard name="The Sound sheet" inline onClose={close}>
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="text-[13px] leading-snug text-muted">What the plate listens to. It moves with whatever is playing.</p>
@@ -1198,7 +1198,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'play' && (
-        <PhoneSheet title="Motion" onClose={close} testId="phone-sheet-play">
+        <PhoneSheet title="Motion" onClose={close} testId="phone-sheet-play" initialStop="half">
           <PanelGuard name="The Motion sheet" inline onClose={close}>
           <div className={`grid gap-1.5 ${p.tilt.supported ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Hourglass} label="Evolve" on={p.evolving} onPress={() => p.onEvolve(!p.evolving)} testId="phone-evolve" />
@@ -1338,7 +1338,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'mix' && (
-        <PhoneSheet title="Mixer" onClose={close} testId="phone-sheet-mix">
+        <PhoneSheet title="Mixer" onClose={close} testId="phone-sheet-mix" initialStop="half">
           <PanelGuard name="The Mixer sheet" inline onClose={close}>
           <MixerPanel
             settings={p.mixer.settings}
@@ -1356,7 +1356,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'tabs' && p.deskTabs && (
-        <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs">
+        <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs" initialStop="half">
           <PanelGuard name="The Tabs sheet" inline onClose={close}>
             <PhoneTabsBody t={p.deskTabs} openSheet={open} />
           </PanelGuard>
@@ -1426,7 +1426,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         </PhoneSheet>
       )}
       {sheet === 'wall' && p.deskTabs && (
-        <PhoneSheet title="Wall & Mapping" onClose={close} onBack={() => open('more')} testId="phone-sheet-wall">
+        <PhoneSheet title="Wall & Mapping" onClose={close} onBack={() => open('more')} testId="phone-sheet-wall" initialStop="half">
           <PanelGuard name="The Wall & Mapping sheet" inline onClose={close}>
             {p.onAmbientMode && (
               <div className="mb-4">
@@ -1461,21 +1461,21 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         </PhoneSheet>
       )}
       {sheet === 'patches' && p.deskTabs && (
-        <PhoneSheet title="Patches" onClose={close} onBack={() => open('more')} testId="phone-sheet-patches">
+        <PhoneSheet title="Patches" onClose={close} onBack={() => open('more')} testId="phone-sheet-patches" initialStop="half">
           <PanelGuard name="The Patches sheet" inline onClose={close}>
             {p.deskTabs.render('patches')}
           </PanelGuard>
         </PhoneSheet>
       )}
       {sheet === 'liquids' && p.deskTabs && (
-        <PhoneSheet title="Liquid Designer" onClose={close} onBack={() => open('more')} testId="phone-sheet-liquids">
+        <PhoneSheet title="Liquid Designer" onClose={close} onBack={() => open('more')} testId="phone-sheet-liquids" initialStop="half">
           <PanelGuard name="The Liquid Designer sheet" inline onClose={close}>
             {p.deskTabs.render('liquids')}
           </PanelGuard>
         </PhoneSheet>
       )}
       {sheet === 'camera' && p.deskTabs && (
-        <PhoneSheet title="Motion camera" onClose={close} onBack={() => open('more')} testId="phone-sheet-camera">
+        <PhoneSheet title="Motion camera" onClose={close} onBack={() => open('more')} testId="phone-sheet-camera" initialStop="half">
           <PanelGuard name="The Motion camera sheet" inline onClose={close}>
             {p.deskTabs.render('room')}
           </PanelGuard>
