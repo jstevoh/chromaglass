@@ -698,8 +698,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
 }`,
 
   /*
-    The oil, blurred [1 4 6 4 1]² into a scratch texture, for mixForce to
-    take the edge's direction and curvature from.
+    The oil, blurred [1 4 6 4 1]² into a scratch texture, for the thin-gap
+    phase's capillary and the bodies' reach. mixForce's own edge pull reads
+    mixSmooth3's three cells instead (below, 53-16).
   */
   mixSmooth: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;

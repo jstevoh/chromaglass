@@ -212,7 +212,7 @@ export const THREAD_PULL = 8;
 
   The numbers above were read with the five-cell blur. Since the edge force
   reads mixSmooth3's three (oil.ts), cellround reads fourfold 0.0010, signed
-  −0.0005, stray 0.014 (12-18, cloud lab), with the old curvature as its
+  −0.0005, stray 0.014 (12-18, cloud lab), with axis normals (grad and gradIn) as its
   control still failing (0.0045, −0.0045, 0.025).
 */
 export const CAPILLARY = /* wgsl */ `

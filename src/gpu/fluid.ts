@@ -163,13 +163,14 @@ export class WebGPUFluid extends FluidAlcohol {
       ['mixAdvect', [RGBA32], (open.mix || open.oil) && !open.thinGap],
       ...FluidFilmDrain.mixBuilds(open),
       /*
-        Oil Bodies, and the oil's smoothed shape read by reach and mixForce:
-        settings alone do not wait (Oil & Water pours nothing at open); a
-        look's own oil does (Opening.oilPull, oilBodies), as does a standing
-        plate's gravity or thin-gap phase.
+        Oil Bodies, and the oil's smoothed shape: mixSmooth's five cells for
+        the bodies' reach and the thin-gap phase's capillary, mixSmooth3's
+        three for mixForce's edge pull (53-16). Settings alone do not wait
+        (Oil & Water pours nothing at open); a look's own oil does
+        (Opening.oilPull, oilBodies), as does a standing plate's gravity.
       */
       ['mixSmooth', [R32], open.gravity || (open.phase && open.thinGap) || open.oilPull],
-      ['mixSmooth3', [R32], open.gravity || (open.phase && open.thinGap) || open.oilPull],
+      ['mixSmooth3', [R32], open.gravity || open.oilPull],
       // The oil's pressure along the open rim, which mixForce reads (PLAN 18g-6): with it, as it runs with it.
       ['rimLaplace', [R32], open.gravity || open.oilPull],
       /*
