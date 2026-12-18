@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SITE_FILMS, LICENCE, type SiteFilm } from '../lib/siteFilms';
+import { at } from '../lib/basePath';
 
 /**
  * The webpage's films (PLAN.md 34a-6, 34a-6d): six pieces of modern ambient
@@ -58,7 +59,7 @@ function Card({ film, playing, onWant, onOpen }: {
   const picture = (
     <div className="relative aspect-[8/5] w-full overflow-hidden bg-black">
       <img
-        src={`/landing/films/${id}.webp`}
+        src={at(`/landing/films/${id}.webp`)}
         alt={`${film.lookName}, the look playing ${music.title} by ${music.artist}`}
         width={640}
         height={400}
@@ -75,12 +76,12 @@ function Card({ film, playing, onWant, onOpen }: {
           playsInline
           preload="auto"
           aria-hidden="true"
-          poster={`/landing/films/${id}.webp`}
+          poster={at(`/landing/films/${id}.webp`)}
           onPlaying={() => setShown(true)}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
         >
-          <source src={`/landing/films/${id}.webm`} type="video/webm" />
-          <source src={`/landing/films/${id}.mp4`} type="video/mp4" />
+          <source src={at(`/landing/films/${id}.webm`)} type="video/webm" />
+          <source src={at(`/landing/films/${id}.mp4`)} type="video/mp4" />
         </video>
       )}
       {onOpen && (

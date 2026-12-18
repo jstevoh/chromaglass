@@ -799,10 +799,21 @@ export class FluidPasses extends FluidFields {
    * it is, sweeps the implicit system `plan.sweeps` times, and moves the dye
    * by the fluxes the sweeps reached. The plan is fluid/slump.ts's.
    */
-  protected stepSlump(pass: GPUComputePassEncoder, plan: SlumpPlan, oilMix: GPUTexture): void {
+  protected stepSlump(pass: GPUComputePassEncoder, plan: SlumpPlan, oilMix: GPUTexture, bodies = false): void {
     // A pipeline that failed to build is skipped by a dispatch, and a swap after a
     // skipped apply would hand the plate the other buffer's stale dye: all three, or no slump.
     if (!this.pipeline('slumpFaces', R32) || !this.pipeline('slumpSmooth', R32) || !this.pipeline('slumpApply', this.dye.write.format)) return;
+    /*
+      With Oil Bodies, only the water's colour slumps (12-tv-loops-5u): the
+      current is dense dyed water on the lower glass, and the oil's colour is
+      in the oil. It slumped the whole dye, so at a body's rim the oil's colour
+      ran out as the water's and the share it left behind stood above the dye,
+      which bodyJoin made up the next step: about 215 blue a step, measured
+      (`npm run dyeprobe` --ledger), the film's brown water.
+    */
+    const od = bodies ? this.oilDye : null;
+    if (od && !this.splitReady('bodyJoin', od)) return;
+    if (od) { this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0])); this.dye.swap(); }
     const { x, faces } = this.ensureSlump();
     const half = Math.ceil(Math.ceil(this.N / 2) / 8), w = Math.ceil(this.N / 8);
     const rates = this.arg('slump rate', [plan.visc, DYE_LAYER, GAP_METRES, 1 / -Math.log(DYE_FLOOR), plan.courant, plan.puddle, 0, 0]);
@@ -827,6 +838,7 @@ export class FluidPasses extends FluidFields {
       this.runSlump(pass, 'slumpApply', this.dye.write.format, both, bufs, none, w, w);
       this.dye.swap();
     }
+    if (od) { this.run(pass, 'bodyJoin', this.dye.write, [this.dye.read, od.read], none); this.dye.swap(); }
   }
 
   /** A slump dispatch: textures (read, then any written) and then the slump's buffers, its group found by the objects it binds. */
@@ -1101,7 +1113,8 @@ export class FluidPasses extends FluidFields {
 
   /**
    * How many substeps this step's carries take on a thin gap, decided on the
-   * GPU (carryCourant, carryPlan in wgsl/fluid.ts): after the velocity the
+   * GPU (carryCourant in wgsl/fluid/carry.ts, its Courant pass then its plan,
+   * one pipeline since PLAN 53-12d-3b): after the velocity the
    * carries ride is final, before the first of them. carryCourant also keeps
    * every face it built in carryFaces, which each planned carry and airGive
    * read in place of the solve's faces (PREBUILT_FACE in wgsl/fluid/shared.ts,
@@ -1112,8 +1125,9 @@ export class FluidPasses extends FluidFields {
   protected planCarry(pass: GPUComputePassEncoder, disp: number): void {
     this.ensureThinGap();
     const ride = this.ride();
+    // The plan's bindings first, the ride last (carry.ts): its plan slots unused here, the mix a blank.
     this.hsRun(pass, 'carryCourant', this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]),
-      [ride, this.hsFlow!, this.carryMost!, this.squeeze.read, this.hsMob!, this.carryFaces!]);
+      [this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, this.blank('rgba'), ride]);
     this.runCarryPlan(pass);
     this.clampCarried(pass, disp);
   }
@@ -1579,7 +1593,7 @@ export class FluidPasses extends FluidFields {
       this.hsLevels.push({
         mob,
         smooth: here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1], r, z] : [z, this.hsP!, mob, z, this.div, jump],
-        restrict: !below ? [] : here ? [here.p, here.b, this.hsMobC[l - 1], this.hsFaceC[l - 1], below.b] : [this.div, this.hsP!, mob, below.b, jump],
+        restrict: !below ? [] : here ? [here.b, here.p, this.hsMobC[l - 1], this.hsFaceC[l - 1], r, z, below.b] : [z, this.hsP!, mob, z, this.div, jump, below.b],
         prolong: !below ? [] : here ? [below.p, here.p, this.hsMobC[l - 1]] : [below.p, this.hsP!, mob],
         zero: below ? [below.p] : [],
         /*
@@ -1622,7 +1636,7 @@ export class FluidPasses extends FluidFields {
     const below = this.mg[l];
     const tail = this.onePass && l === this.tailLevel;
     if (l === 0) {
-      this.hsRun(pass, 'hsRestrict0', this.arg4('hs restrict 0', this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
+      this.hsRun(pass, 'hsRestrict', this.arg4('hs restrict 0', 0, 0, this.wetDirty && this.rimIsAir ? 1 : 0), at.restrict, below.n * below.n);
     } else {
       this.hsRun(pass, 'hsRestrict', this.arg4(this.nameOf('mg level ', l), this.mg[l - 1].n), at.restrict, below.n * below.n);
     }
@@ -1690,13 +1704,14 @@ export class FluidPasses extends FluidFields {
    * for bit (the previous step's `decayDye` clamped every channel to `+0.0` or
    * above, so `x + (±0.0)` is `x`).
    *
-   * Oil Bodies (`bodies`: `bodiesOn && !bodiesFresh`) stays outside the gate:
-   * `bodyUnspread` (`wgsl/fluid/oil.ts`) writes `max(dye - spread, 0) +
-   * max(kept, 0)`, and because `slump` and `decayDye` at the end of the step
-   * before act on `this.dye` alone and not `this.oilDye`, a cell where `dye`
-   * dropped below `oilDye` is raised back to `oilDye` by that clamp, and a
-   * cell with both above zero computes `(dye - od) + od` in float32, which is
-   * not bit-identical to `dye` across different exponents.
+   * Oil Bodies (`bodies`: `bodiesOn && !bodiesFresh`) spreads the water's own
+   * colour: `bodyWater` takes the water's share out of the dye, `dyeDisperse`
+   * spreads it into `od.write` (free here), `bodyJoin` adds the oil's back.
+   * It used to spread dye and oil's share apart and write `max(dye' - od',
+   * 0) + od`: the cross-term limiter makes `dyeDisperse` non-linear, so
+   * `dye' - od'` is not the water spread, and the clamp kept each positive
+   * gap. In a film render (12-tv-loops-5u, `dyeprobe --ledger`) that refill
+   * outran decay by 18 of 500 blue a step: water blue 19k to 153k in 4 min.
    */
   /**
    * Hold Apart's stress for this step's forcesB (PLAN 18d-6): the dye blurred onto the stress's own grid (four passes
@@ -1724,18 +1739,13 @@ export class FluidPasses extends FluidFields {
 
   protected disperseDye(pass: GPUComputePassEncoder, dm: number, kappaT: number, dispCells: number, dispCap: number, bodies: boolean): void {
     if (!this.disperseWanted(dm, kappaT, dispCells, bodies)) return;
-    this.run(pass, 'dyeDisperse', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read],
-      this.arg('dye disperse', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
+    const od = this.oilDye!, a = this.arg('dye disperse', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]);
+    if (!bodies) { this.run(pass, 'dyeDisperse', this.dye.write, [this.dye.read, this.velForced, this.squeeze.read], a); this.dye.swap(); return; }
+    if (!this.splitReady('bodyJoin', od)) return;
+    this.run(pass, 'bodyWater', this.dye.write, [this.dye.read, od.read], this.arg('none', [0, 0, 0, 0]));
+    this.run(pass, 'dyeDisperse', od.write, [this.dye.write, this.velForced, this.squeeze.read], a);
+    this.run(pass, 'bodyJoin', this.dye.write, [od.write, od.read], this.arg('none', [0, 0, 0, 0]));
     this.dye.swap();
-    if (bodies) {
-      const od = this.oilDye!;
-      // od.read keeps the oil's share before dispersing; disperse into od.write, no swap,
-      // so bodyUnspread reads both and od.read stays as it was.
-      this.run(pass, 'dyeDisperse', od.write, [od.read, this.velForced, this.squeeze.read],
-        this.arg('dye disperse oil', [dm, kappaT, REST_GAP, dispCells, dispCap, 0, 0, 0]));
-      this.run(pass, 'bodyUnspread', this.dye.write, [this.dye.read, od.write, od.read], this.arg('unspread dye', [0, 0, 0, 0]));
-      this.dye.swap();
-    }
   }
 
   /**

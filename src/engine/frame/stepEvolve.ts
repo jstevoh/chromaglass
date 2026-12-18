@@ -29,6 +29,7 @@ import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { pickArea, pointInArea } from '../../lib/plateAreas';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
+import { feedDrops } from '../../sim/dropSplash';
 import { EVOLVE_FLOODS, SIM_STEP, chanceIn, speedShare } from '../../sim/stepping';
 import { doseLiquid } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
@@ -168,7 +169,9 @@ export function makeStepEvolve(refs: StepRefs) {
             // an even scatter of identical drops is the flatness this
             // is here to break.
             if (evolveDt > 0.001) {
+              feedDrops(true);
               af.autoInject(style, rx, ry, (1.5 + energy * 4) * evolveDt, color.r, color.g, color.b, energy, false, musicDyeIn(area));
+              feedDrops(false);
             }
             af.addTemp(rx, ry, 0.3 + energy * 1.5);
             // A hand reaching for the dropper reaches for whatever is on

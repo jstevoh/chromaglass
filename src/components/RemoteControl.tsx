@@ -29,6 +29,7 @@ import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import { LENS_TYPE_OPTIONS, isClassicLensType, isPrismLensType, lensTypeIndex } from '../lib/lensUi';
+import { at } from '../lib/basePath';
 
 /**
  * The phone and the tablet. A control surface for a show running on the
@@ -754,7 +755,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         ? 'Finding laptop…'
         : 'Waiting for the laptop. Make sure the show is open there and both devices are on the same network.';
   const changeLaptopAction = inApp && !connected ? (
-    <a href="/?remote=1" className="inline-flex min-h-11 min-w-11 items-center rounded-full border border-white/20 px-3.5 text-[12px] font-medium text-text" data-testid="app-change-laptop">Change laptop</a>
+    <a href={at('/?remote=1')} className="inline-flex min-h-11 min-w-11 items-center rounded-full border border-white/20 px-3.5 text-[12px] font-medium text-text" data-testid="app-change-laptop">Change laptop</a>
   ) : null;
 
   if (view === 'draw') {
@@ -972,6 +973,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Quarter Wave" field="quarterWave" step={0.05} value={value('quarterWave') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Birefringence" field="birefringence" step={0.05} value={value('birefringence') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Dish Stress" field="dishStress" step={0.05} value={value('dishStress') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Cellophane" field="cellophaneLayers" step={1} value={value('cellophaneLayers') as number | undefined} {...sliderProps} connected={connected} />
+                {(settings?.cellophaneLayers ?? 0) > 0 && (
+                  <Slider label="Cellophane Angle" field="cellophaneAngle" step={5} value={value('cellophaneAngle') as number | undefined} {...sliderProps} connected={connected} />
+                )}
               </>
             )}
             {printed.current && (

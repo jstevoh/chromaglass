@@ -43,22 +43,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Show safety and what the performer sees (ranked)
 
-- **55-3** *(S, Antigravity; 27)* *The phone's Looks sheet opens on its looks.* It opens on
-  Random look and Save, then Lamp Ground, two Moiré sheet pickers, Moiré Sheets, Turn, Spin,
-  Two Projectors, the projectors' Focus, Dye Index Boost and Heat, and only then the 48 looks
-  (read from the sheet's markup, 2026-12-05). Picking a look, the sheet's whole purpose, is a
-  scroll past nine controls. **Fix:** the looks first, as large named chips; Random and Save
-  beside them; the rest folded under "Look controls". Pass mark: `npm run phone` green, and the
-  first look chip inside the first screen of the sheet at 390×844.
-- **55-4** *(S, Antigravity; 27)* *The desk's first visit says how to play and how to turn
-  sound on.* The phone teaches "tap drops, drag streaks" for its first three visits
-  (`PhonePlay.tsx:64`); the desk teaches nothing, and opens on 205 visible controls in 12 panels
-  (counted at 1440×900). Sound is off at open by the owner's rule, and the only cue is a 6 px
-  grey dot whose words are a hover tip (`DeskHeader.tsx:199-205`), so a touch screen never shows
-  them. **Fix:** a one-time, three-line hint over the plate on the desk's first visit (drag on
-  the plate to pour, pick a look, Space sends it), gone at the first stroke; and while the
-  source is Silent a visible "No sound · pick a source" chip in the header that opens Sound.
-  Pass mark: `npm run intro`, `npm run layout` and `npm run readable` green.
+- **55-3b** (S, open): Update `scripts/phone.mjs:799,825` to open `phone-look-controls-toggle` before reading `phone-ben-day` and `phone-projector-focus`, and add a 390×844 pass-mark line checking that the first look chip sits inside the first screen of `phone-sheet-looks`.
+- **55-4a** (S, open): add a permanent check line for `55-4` asserting the desk's three-line `desk-plate-hint` on first visit (gone at first canvas stroke and on reload) and the visible `No sound · pick a source` header chip opening Sound (`docs/plan/needs/55-4a-deskintro-check.md`).
 - **55-5** *(S, Antigravity; 18)* *A docked panel lands where it can be seen.* Docking the
   Live Show from the panel browser at 1440×900 put it at x 2955, y 646: two screens to the
   right of the window and below its foot, with only the status bar's "13 panels" to say it
@@ -205,12 +191,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Smaller, all surfaces
 
-- **55-24** *(S, Antigravity; 8)* *The phone's clean-screen hint fits and says the right
-  thing.* "Esc — or hold a finger down — brings the controls back" (`App.tsx:2329`) is 11 px
-  capitals at 60% with no wrap, cut off at both ends on a 390 px phone (`phone-hint.jpg`),
-  names a key a phone has not got, and asks for a held finger, which on the plate is also a
-  stroke. **Fix:** on touch, "Two-finger tap brings the controls back" (or the hold, if it is
-  kept, on the screen's edge only), wrapped, at 12 px and 80%. Pass mark: `npm run phone` green.
+- **55-24b** (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
 - **55-25** *(S, Antigravity; 8)* *Blackout's badge does not sit on the tabs.* With
   Blackout on, its "BLACKOUT · B" badge is drawn over the Perform · Sequence · Setup switch
   (`blackout-overlap.jpg`). And Blackout writes the Dimmer to 0%, so the Rides panel reads
@@ -243,10 +224,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   and a refusal gives silence with no message (`desktop/main.js:330-353`). **Fix:** "analysed on
   this Mac; a recording or a stream carries it only when you start one", the same words in both
   apps, and "System audio was refused" on the desk. `npm run desktop` reads the strings.
-- **55-31** *(S, Antigravity; 2)* *The Sequence tab has no empty hole.* Two thirds of its
-  bottom row is a dashed "+ Panel here" (`sequence.jpg`). **Fix:** the Score and Sequences
-  panels fill it by default; the placeholder appears only once a panel has been taken off the tab. Pass mark:
-  `npm run desklayout` green.
 - **55-32** *(S, Claude; 1)* *A Help menu in both Mac apps.* Neither app has one, so the
   shortcut sheet (?) and the guide have no menu route; the native Show Server Details opens a
   new panel on every press (`ShowHost.swift:184-203`). **Fix:** Help → Keyboard Shortcuts and
@@ -289,13 +266,6 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   Fade and Go. The set is what a performer reads in the dark; the library is for building.
   **Fix:** saved looks folded by default where Cues sits in a side column, the choice
   remembered. Pass mark: at least six cue rows in view at 1440×833 with saved looks present.
-- **55-39** *(S, Antigravity; 27)* *The deck's order follows the show, and names what is off
-  screen.* Perform's deck runs Dyes, Tools, Recipe, Macro, Fluid Physics, Squish, Camera, Video,
-  Patches (`deskTabs.ts:68`). Four fit at 1440, so Patches, the music's hands and a show-time
-  panel, is last and hidden, behind a 28 px arrow, while two building panels of knobs hold the
-  middle. **Fix:** Tools, Dyes and Patches first, the building knobs after; and a row of the
-  deck panels' names along its top edge (the folded strip already names all nine) so any panel
-  is one click away. Pass mark: every deck panel's name in view at 1280×800.
 - **55-40** *(M, Antigravity; 13.5)* *The show's actions in one group; Save apart and quieter.*
   Blackout is a plain button in the far top-right corner, Record at the left of the plate bar,
   Live | Preview in its middle, and Save, the desk's one white primary button
@@ -318,11 +288,6 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   side (`Desk.tsx:663-672`); aiming at the arrow on the Mac folded the whole deck away.
   **Fix:** folding goes to a grab bar on the edge between plate and deck (drag to size it,
   click to fold), and the arrow keeps the deck's full height to itself.
-- **55-43** *(S, Antigravity; 8)* *Deck panels fill their row.* On Setup the Live Show panel is
-  held to 340 px with its destination and rate rows cut off below, beside an empty 340 px
-  "+ Panel here"; Sequence's lone Score leaves two thirds of its row empty (55-31). **Fix:** the
-  last panel in a deck row grows into spare width up to twice its own deck width, and
-  "+ Panel here" shows only in the pencil's edit mode. Covers 55-31.
 - **55-44** *(M, Antigravity; 2)* *A panel keeps its home spot across tabs.* In a tab of the
   owner's own, Bottles sat bottom right in the deck while Perform keeps it top right, and Rides
   came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts

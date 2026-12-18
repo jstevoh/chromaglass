@@ -41,7 +41,8 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const PORT = port(4331);
 const argOf = (name, fallback) => {
@@ -174,6 +175,9 @@ if (LOOKS.length > 1) {
   }
 }
 if (JSON_OUT) {
+  // The Air's batch of 2026-12-18 ran in a fresh worktree, which has no git-ignored scratch/, and
+  // the write threw ENOENT after twenty minutes of readings, losing the JSON (the table had printed).
+  mkdirSync(dirname(JSON_OUT), { recursive: true });
   writeFileSync(JSON_OUT, JSON.stringify({ grid: GRID, seconds: SECONDS, set: SET, looks: summary }, null, 1));
   console.log(`\nwrote ${JSON_OUT}`);
 }

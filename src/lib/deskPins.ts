@@ -217,6 +217,8 @@ const SECTION_OF: Record<string, string> = {
   quarterWave: 'lamp',
   birefringence: 'lamp',
   dishStress: 'lamp',
+  cellophaneLayers: 'lamp',
+  cellophaneAngle: 'lamp',
   tank: 'camera',
   tankFeed: 'camera',
   tankWeight: 'camera',

@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { LIT } from './ui';
 import { useEscape } from '../hooks/useEscape';
 import { APP_VERSION } from '../lib/appVersion';
+import { ReleaseChannelLink } from './ReleaseChannelLink';
 import {
   X, BookOpen, Play, Layers, Droplets, Palette, Activity, Aperture,
   Zap, Microscope, Projector, Video, Sliders, GitMerge, History, Gauge,
@@ -835,6 +836,7 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
             </h2>
             {/* Which build this is, by the release's name (lib/appVersion.ts): the one place a performer reads it on the web and the phone, as the Mac app's About box is on the Mac. */}
             <p className="text-[10px] uppercase tracking-[0.25em] opacity-30 mt-0.5">The manual · <span data-testid="guide-version">{APP_VERSION}</span></p>
+            <ReleaseChannelLink />
           </div>
           <button
             onClick={onClose}

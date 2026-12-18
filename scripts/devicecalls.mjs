@@ -39,13 +39,24 @@
  *     of those moved;
  *   - the probe's luminance follows each reading as it lands (the cached view
  *     of the ring's buffer is a window, not a copy of the first);
- *   - the probe's view and bind group stay at one a frame: the canvas hands
- *     out a new texture every frame (`getCurrentTexture`), so a view of it
- *     and a group binding that view are the one thing a frame cannot keep.
+ *   - the probe's bind group stays at one a frame: the canvas hands out a new
+ *     texture every frame (`getCurrentTexture`), so a group binding it is the
+ *     one thing a frame cannot keep;
+ *   - one view of the canvas a frame (53-13-3c): the real `WebGPUStage.frame`
+ *     makes it, the painter draws through it and the probe binds it, where
+ *     the probe made a second view of the same texture every frame, and so
+ *     did NDI Out's shrink (padGrab.ts), ridden here after the probe as
+ *     draw.ts rides it. The groups are looked into, caught at the pass each
+ *     was set on: the view each holds is the painter's. A frame with no
+ *     painter clears through the same view and hands it on too.
  * And controls that say the measure can see what it is looking for:
  *   - the counter counts: the first frame writes both buffers;
  *   - a field packed and not written is seen by the byte comparison;
- *   - a moved dimmer, top and size each cost a write on their own frame.
+ *   - a moved dimmer, top and size each cost a write on their own frame;
+ *   - the probe ridden without a view (as framereads does) makes its own,
+ *     and the counter sees that view;
+ *   - a rider that drops the stage's view inside a real frame leaves the
+ *     probe making its own: two views of the canvas, the probe's unbound.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
@@ -68,7 +79,11 @@ Object.assign(globalThis, {
   GPUShaderStage: { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 },
 });
 
-const count = { write: 0, group: 0, view: 0 };
+const count = { write: 0, group: 0, view: 0, canvasView: 0 };   // canvasView: views of the canvas's texture alone
+// What each pass was given, caught at the pass itself rather than as "the newest group": a rider after the
+// probe (NDI Out) makes groups too, and the newest would then be its, not the probe's.
+const boundBy = new Map();        // pass label → the group its setBindGroup was given this frame
+let lastAttach = null;            // the view of the canvas the newest pass into it draws through (NDI Out's draws into its own)
 const writesTo = new Map();      // buffer label → writes this frame
 
 class GPUBuffer {
@@ -83,13 +98,13 @@ class GPUTexture {
     const s = Array.isArray(d.size) ? d.size : [d.size.width, d.size.height, d.size.depthOrArrayLayers];
     this.label = d.label ?? ''; this.width = s[0]; this.height = s[1] ?? 1; this.depthOrArrayLayers = s[2] ?? 1; this.format = d.format;
   }
-  createView(desc) { count.view++; return { texture: this, desc }; }
+  createView(desc) { count.view++; if (this.label === 'canvas') count.canvasView++; return { texture: this, desc }; }
   destroy() {}
 }
 class GPUSampler {}
 Object.assign(globalThis, { GPUBuffer, GPUTexture, GPUSampler });
 
-const pass = () => ({ setPipeline() {}, setBindGroup() {}, draw() {}, dispatchWorkgroups() {}, setScissorRect() {}, end() {} });
+const pass = (d) => ({ setPipeline() {}, setBindGroup(i, g) { if (d?.label) boundBy.set(d.label, g); }, draw() {}, dispatchWorkgroups() {}, setScissorRect() {}, end() {} });
 const pipeline = (d) => ({ label: d.label, getBindGroupLayout: () => ({}) });
 const device = {
   features: new Set(),
@@ -104,7 +119,8 @@ const device = {
   createComputePipeline: pipeline,
   createBindGroup: (d) => { count.group++; return { entries: d.entries }; },
   createCommandEncoder: () => ({
-    beginRenderPass: pass, beginComputePass: pass,
+    beginRenderPass: (d) => { const v = d?.colorAttachments?.[0]?.view; if (v?.texture?.label === 'canvas') lastAttach = v; return pass(d); }, beginComputePass: pass,
+    copyTextureToBuffer() {},
     copyBufferToBuffer(src, so, dst, dof, n) { dst.bytes.set(src.bytes.subarray(so, so + n), dof); },
     finish: () => ({}),
   }),
@@ -132,12 +148,12 @@ const device = {
 const out = `node_modules/.cache/devicecalls-${process.pid}.mjs`;
 await build({
   stdin: {
-    contents: "export { WebGPUPostChain, stockOf } from './src/gpu/post';\nexport { WebGPUFrameProbe } from './src/gpu/probe';\nexport { POST_LAYOUT } from './src/gpu/wgsl/postFields';\nexport { PROBE_GROUPS } from './src/gpu/wgsl/probe';",
+    contents: "export { WebGPUPostChain, stockOf } from './src/gpu/post';\nexport { WebGPUFrameProbe } from './src/gpu/probe';\nexport { WebGPUStage } from './src/gpu/stage';\nexport { WebGPUPadGrab } from './src/gpu/padGrab';\nexport { POST_LAYOUT } from './src/gpu/wgsl/postFields';\nexport { PROBE_GROUPS } from './src/gpu/wgsl/probe';",
     resolveDir: process.cwd(), loader: 'ts',
   },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { WebGPUPostChain, stockOf, WebGPUFrameProbe, POST_LAYOUT, PROBE_GROUPS } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { WebGPUPostChain, stockOf, WebGPUFrameProbe, WebGPUStage, WebGPUPadGrab, POST_LAYOUT, PROBE_GROUPS } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 rmSync(out, { force: true });
 /** The harness's test effect (`PostTest`): a mode past 0 and a delay into the ring, so the effects pass runs and packs. */
 const TEST = { mode: 1, delay: 1 };
@@ -152,6 +168,31 @@ const f32 = (x) => Math.fround(x);
 
 const post = new WebGPUPostChain(device, 'bgra8unorm');
 const probe = new WebGPUFrameProbe(device);
+/*
+  The real `WebGPUStage.frame`, on a stage with no browser behind it (53-13-3c). Its constructor asks the
+  screen and configures a canvas; `frame` needs only the device, the canvas's current texture, the riders and
+  the profiler, so those are what this stage has. The view the painter draws through and the one the probe
+  binds are then the stage's own doing, not this harness's, which is what the view count is about.
+*/
+let canvas = null;
+const stage = Object.assign(Object.create(WebGPUStage.prototype), {
+  gpu: { device }, context: { getCurrentTexture: () => canvas },
+  riders: [], frames: 0, painted: false,
+  profiler: { pass: () => undefined, resolveInto() {}, afterSubmit() {} },
+});
+/*
+  NDI Out as draw.ts rides it: after the probe, shrinking the canvas to the receiver's size (padGrab.ts's
+  render path, which binds the picture; at the canvas's own size it would copy and bind nothing). Without it
+  the view count would cover the painter and the probe only, and a second view made by the shrink, which
+  the app makes whenever NDI Out is on, would be outside the count.
+*/
+const grab = new WebGPUPadGrab(device, { label: 'ndi frame', slots: 2 });
+const NDI_W = 64, NDI_H = 40;
+let grabStart = null, grabbed = false, cg = null;
+const ndi = {
+  after(encoder, target, view) { cg = { ...count }; grabStart = grab.encode(encoder, target, NDI_W, NDI_H, true, true, view); },
+  submitted() { const go = grabStart; grabStart = null; grabbed = !!go; go?.(); },
+};
 const ubo = () => post.ubo;            // private in TypeScript, plain in the bundle
 const args = () => probe.args;
 const result = () => probe.result;
@@ -173,24 +214,35 @@ for (let k = 0; k < FRAMES; k++) {
   post.light = 0.5;
   const fxFrame = k, fxSeed = 1000 + k;
 
-  const encoder = device.createCommandEncoder();
   post.sceneView(size[0], size[1]);
   probe.arm(gamut, top);
-  const c0 = { ...count };
-  post.effects(encoder, fxFrame, fxSeed, testOn ? TEST : null);
-  post.stock(encoder, fxSeed, stockOf({ stock: stockOn ? 0.8 : 0, stockType: 1, stockGrain: 0.3, stockGrainSize: 2, stockWeave: 0.2, stockGate: 0.4 }, fxFrame));
-  const canvas = new GPUTexture({ label: 'canvas', size: size, format: 'bgra8unorm' });   // getCurrentTexture: a new one every frame
-  post.finish(encoder, canvas.createView(), { dimmer, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0, screenTop: top, screenGamut: gamut });
-  count.view--;                        // the stage's own view of the canvas for the painter, not the chain's
-  const c1 = { ...count };
+  canvas = new GPUTexture({ label: 'canvas', size: size, format: 'bgra8unorm' });   // getCurrentTexture: a new one every frame
+  const grey = 0.1 + 0.01 * k;
+  let cp = null, c1 = null, paintView = null;
+  // In draw.ts's order: the painter (effects, stock, finish), then the riders after the picture, then the submit.
+  const paint = (encoder, view) => {
+    cp = { ...count };
+    paintView = view;
+    post.effects(encoder, fxFrame, fxSeed, testOn ? TEST : null);
+    post.stock(encoder, fxSeed, stockOf({ stock: stockOn ? 0.8 : 0, stockType: 1, stockGrain: 0.3, stockGrainSize: 2, stockWeave: 0.2, stockGate: 0.4 }, fxFrame));
+    post.finish(encoder, view, { dimmer, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0, screenTop: top, screenGamut: gamut });
+    return true;
+  };
   // The kernel's sums, as this frame's dispatch leaves them, in place before the probe encodes its copy
   // (the fake copies when the copy is encoded): every tile the same, a grey that moves each frame.
-  const grey = 0.1 + 0.01 * k;
-  const r = new Float32Array(result().bytes.buffer);
-  for (let i = 0; i < PROBE_GROUPS; i++) r.set([grey, grey, grey, 1], i * 4);
-  probe.after(encoder, canvas);
+  const sums = {
+    after() {
+      c1 = { ...count };
+      const r = new Float32Array(result().bytes.buffer);
+      for (let i = 0; i < PROBE_GROUPS; i++) r.set([grey, grey, grey, 1], i * 4);
+    },
+  };
+  stage.riders.length = 0;
+  stage.riders.push(sums, probe, ndi);
+  boundBy.clear(); grabbed = false; cg = null;
+  const c0 = { ...count };
+  const drawn = stage.frame(paint);   // the probe's `submitted` runs inside, after the submit, as on the wall
   const c2 = { ...count };
-  device.queue.submit([encoder.finish()]);
   // At the submit: what each pass reads.
   const held = ubo().bytes;
   const packed = new Uint8Array(post.pack.bytes);
@@ -199,8 +251,12 @@ for (let k = 0; k < FRAMES; k++) {
     k, stockOn, testOn, dimmer, top, gamut, size: [...size], grey,
     postWrites: writesTo.get('post uniforms') ?? 0,
     probeWrites: writesTo.get('probe args') ?? 0,
-    postGroups: c1.group - c0.group, postViews: c1.view - c0.view,
-    probeGroups: c2.group - c1.group, probeViews: c2.view - c1.view,
+    stageViews: cp.view - c0.view, canvasViews: c2.canvasView - c0.canvasView, drawn: drawn === canvas,
+    postGroups: c1.group - cp.group, postViews: c1.view - cp.view,
+    probeGroups: cg.group - c1.group, probeViews: cg.view - c1.view,
+    probeBound: !!boundBy.get('probe')?.entries.some((e) => e.resource === paintView),
+    grabbed, grabViews: c2.view - cg.view, grabBound: !!boundBy.get('ndi frame')?.entries.some((e) => e.resource === paintView),
+    painterView: !!paintView && paintView.texture === canvas,
     sameBytes: held.length === packed.length && held.every((b, i) => b === packed[i]),
     stock: field(held, 'stock'), seed: field(held, 'seed'), stockFrame: field(held, 'stockFrame'),
     dimmerHeld: field(held, 'dimmer'), lightModel: field(held, 'lightModel'), screenTop: field(held, 'screenTop'),
@@ -208,7 +264,6 @@ for (let k = 0; k < FRAMES; k++) {
     wantFrame: stockOf({ stock: 0.8 }, fxFrame).filmFrame >>> 0, wantSeed: fxSeed,
     args: [a.getUint32(0, true), a.getUint32(4, true), a.getUint32(8, true), a.getUint32(12, true), a.getFloat32(16, true)],
   });
-  probe.submitted();
   await new Promise((res) => setTimeout(res, 0));   // the ring's maps land between frames, as they do on a real queue
   rows.at(-1).lum = probe.luminance;
 }
@@ -247,14 +302,56 @@ check('a steady frame writes the probe\'s arguments not at all',
 check('the probe\'s luminance is the newest reading, at the same lag every frame',
   lag >= 0 && lag <= 2 && rows.slice(3).every((r) => near(r.lum, rows[r.k - lag].grey)),
   `frames 10, 30, 59 read ${[10, 30, 59].map((k) => rows[k].lum?.toFixed(3)).join(', ')} (written ${[10, 30, 59].map((k) => rows[k].grey.toFixed(3)).join(', ')}), ${lag} frame${lag === 1 ? '' : 's'} behind`);
-check('the probe binds the canvas with one view and one group a frame, no more',
-  rows.every((r) => r.probeViews <= 1 && r.probeGroups <= 1), `views ${sum('probeViews', 0)}, groups ${sum('probeGroups', 0)} in ${FRAMES} frames`);
+check('the probe binds the canvas with one group a frame, and through the stage\'s view, making none of its own (53-13-3c)',
+  rows.every((r) => r.probeViews === 0 && r.probeGroups === 1 && r.probeBound), `views ${sum('probeViews', 0)}, groups ${sum('probeGroups', 0)} in ${FRAMES} frames; frames whose probe group held another view: ${rows.filter((r) => !r.probeBound).map((r) => r.k).join(',') || 'none'}`);
+check('the stage makes one view of the canvas a frame, and paints through it',
+  rows.every((r) => r.stageViews === 1 && r.canvasViews === 1 && r.painterView && r.drawn),
+  `views of the canvas: ${sum('canvasViews', 0)} in ${FRAMES} frames (the stage's ${sum('stageViews', 0)}, the probe's ${sum('probeViews', 0)}, NDI Out's none)`);
+check('NDI Out\'s shrink binds the stage\'s view every frame it reads (53-13-3c)',
+  rows.every((r) => r.grabbed && r.grabBound), `frames read ${rows.filter((r) => r.grabbed).length} of ${FRAMES}; frames whose shrink bound another view: ${rows.filter((r) => !r.grabBound).map((r) => r.k).join(',') || 'none'}`);
+{
+  /*
+    The two paths the story above does not take. A frame with no painter: the stage clears the canvas
+    through the same view it hands the riders, so a second view made for the clear pass would show here
+    and nowhere else. And the control for the hand-over itself: a rider that drops the view (as a rider
+    written before 53-13-3c did) must make the probe make its own, counted and seen unbound.
+  */
+  const once = (riders, paint) => {
+    canvas = new GPUTexture({ label: 'canvas', size: [320, 200], format: 'bgra8unorm' });
+    boundBy.clear(); lastAttach = null;
+    stage.riders.length = 0; stage.riders.push(...riders);
+    probe.arm(1, 1);
+    const c0 = { ...count };
+    let painted = null;
+    stage.frame(paint && ((e, v) => { painted = v; return paint(e, v); }));
+    const held = boundBy.get('probe')?.entries.find((e) => e.resource?.texture === canvas)?.resource ?? null;
+    return { views: count.canvasView - c0.canvasView, held, through: paint ? painted : lastAttach };
+  };
+  const bare = once([probe, ndi], null);
+  check('a frame with no painter: the stage clears through its one view, and the probe binds that same view',
+    bare.views === 1 && !!bare.through && bare.through.texture === canvas && bare.held === bare.through,
+    `views of the canvas ${bare.views}; the probe bound the clear pass's view: ${bare.held === bare.through}`);
+  const dropped = once([{ after: (e, t) => probe.after(e, t), submitted: () => probe.submitted() }], (e, v) => (post.finish(e, v, { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0, screenTop: 1, screenGamut: 1 }), true));
+  check('control: a rider that drops the stage\'s view leaves the probe making its own, counted and seen unbound',
+    dropped.views === 2 && !!dropped.held && dropped.held !== dropped.through,
+    `views of the canvas ${dropped.views}; the probe bound the painter's view: ${dropped.held === dropped.through}`);
+}
 
 check('control: the counter counts (the first frame writes both buffers)', rows[0].postWrites >= 1 && rows[0].probeWrites >= 1,
   `frame 0: post ${rows[0].postWrites}, probe ${rows[0].probeWrites}`);
 check('control: a moved dimmer, top, gamut, size and height alone each cost a write on their own frame',
   rows[45].postWrites === 1 && [50, 52, 55, 57].every((k) => rows[k].postWrites === 1 && rows[k].probeWrites === 1),
   `dimmer@45 post ${rows[45].postWrites}; ${[50, 52, 55, 57].map((k) => `${({ 50: 'top', 52: 'gamut', 55: 'size', 57: 'height' })[k]}@${k} post ${rows[k].postWrites} probe ${rows[k].probeWrites}`).join('; ')}`);
+{
+  // The probe as a harness rides it, with the texture and no view (framereads): it must make its own, so a
+  // view made where the stage's should have been used is a view the counter sees.
+  const tex = new GPUTexture({ label: 'canvas', size: [64, 64], format: 'bgra8unorm' });
+  const v0 = count.view;
+  probe.arm(0, 1);
+  probe.after(device.createCommandEncoder(), tex);
+  probe.submitted();
+  check('control: the probe given no view makes one, and the counter sees it', count.view - v0 === 1, `views ${count.view - v0}`);
+}
 {
   post.pack.set('dimmer', 0.25);       // packed, never written
   const held = ubo().bytes, packed = new Uint8Array(post.pack.bytes);

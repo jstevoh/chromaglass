@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'crypto';
-import { readdirSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
@@ -63,7 +63,7 @@ function preloadApp(signIn: boolean): Plugin {
           what it always cost.
         */
         const atLanding = signIn
-          ? `const p=location.pathname;let w=(p==='/'||p==='')&&!${JSON.stringify(APP_WORDS)}.some(k=>q.has(k))&&!(q.get('mode')==='signIn'&&q.get('oobCode'));try{if(sessionStorage.getItem('chromaglass-redirect-pending')==='1')w=false}catch{}`
+          ? `const p=location.pathname;let w=(p==='/'||p===''||p===${JSON.stringify(base)}||p===${JSON.stringify(base.replace(/\/$/, ''))})&&!${JSON.stringify(APP_WORDS)}.some(k=>q.has(k))&&!(q.get('mode')==='signIn'&&q.get('oobCode'));try{if(sessionStorage.getItem('chromaglass-redirect-pending')==='1')w=false}catch{}`
           : 'const w=false;';
         const script = `<script>(()=>{const q=new URLSearchParams(location.search);if(q.has('remote')||q.has('cast'))return;const add=h=>{const l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)};let done=false;const app=()=>{if(done)return;done=true;for(const h of ${list})add(h)};${atLanding}if(!w)return app();for(const h of ${JSON.stringify([...own].map((f) => `${base}${f}`))})add(h);window.__cgPreloadApp=app})()</script>`;
         // Before the stylesheet: a script after one waits for it to arrive,
@@ -116,10 +116,81 @@ function solverBuildHash(rootDir: string): string {
 }
 const SOLVER_BUILD = solverBuildHash(path.resolve(__dirname, 'src/gpu'));
 
+/**
+ * Build manifest for offline precaching (PLAN 14h).
+ *
+ * `public/sw.js` needs the exact list of chunks, stylesheets, workers and
+ * self-hosted fonts emitted by this build, plus a cache version that changes
+ * whenever any of them changes. Vite's built-in `.vite/manifest.json` is under
+ * a dot-directory that `firebase.json` ignores (`"**\/.*"`), so we write a
+ * plain `precache-manifest.json` at the root of `dist/` and stamp the same
+ * version string into `dist/sw.js` so the browser detects a new deploy and
+ * installs the new worker before wiping older caches.
+ */
+function precacheManifest(): Plugin {
+  let base = '/';
+  let outDir = 'dist';
+  return {
+    name: 'chromaglass-precache-manifest',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base;
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const assetsDir = path.join(outDir, 'assets');
+      const assetFiles = existsSync(assetsDir)
+        ? readdirSync(assetsDir)
+          .filter((name) => !name.endsWith('.map'))
+          .sort()
+          .map((name) => `${base}assets/${name}`)
+        : [];
+      // Every path is under the build's base: '/' for Stable, the Electron app
+      // and the Mac shell, '/latest/' for the Latest channel that rides under
+      // chromaglass.art/latest (13-train-5). The page itself is the base.
+      const shell = [
+        '',
+        'intro-burst.svg',
+        'intro-hub.svg',
+        'intro-name.svg',
+        'favicon.svg',
+        'manifest.webmanifest',
+        'icon-192.png',
+        'apple-touch-icon.png',
+      ].filter((p) => p === '' || existsSync(path.join(outDir, p))).map((p) => `${base}${p}`);
+      const files = [...shell, ...assetFiles];
+      const swPath = path.join(outDir, 'sw.js');
+      const swSource = existsSync(swPath) ? readFileSync(swPath, 'utf8') : '';
+      const h = createHash('sha256');
+      for (const f of files) {
+        const diskPath = f === base ? path.join(outDir, 'index.html') : path.join(outDir, f.slice(base.length));
+        h.update(f);
+        h.update('\0');
+        if (existsSync(diskPath)) h.update(readFileSync(diskPath));
+        h.update('\0');
+      }
+      h.update(swSource);
+      // A cache name carries its channel, so the two service workers on one
+      // origin (root and /latest/) each delete only their own old caches:
+      // 'chromaglass-<hash>' at the root, as before, and
+      // 'chromaglass@latest-<hash>' under /latest/. public/sw.js and
+      // src/main.tsx's ownCache() read the same shape.
+      const tag = base.replace(/^\/+|\/+$/g, '').replace(/\//g, '-');
+      const version = `chromaglass${tag ? `@${tag}` : ''}-${h.digest('hex').slice(0, 12)}`;
+      writeFileSync(path.join(outDir, 'precache-manifest.json'), JSON.stringify({ version, files }, null, 2) + '\n');
+      if (swSource) {
+        const stamped = swSource.replace(/const VERSION = '[^']+';/, `const VERSION = '${version}';`);
+        if (stamped === swSource) throw new Error('precacheManifest: could not stamp VERSION in dist/sw.js');
+        writeFileSync(swPath, stamped);
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   // The webpage exists only in a build with a sign-in (main.tsx, LazySignIn).
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __SOLVER_BUILD__: JSON.stringify(SOLVER_BUILD) },
-  plugins: [react(), tailwindcss(), appVersion(), preloadApp(Boolean(loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY))],
+  plugins: [react(), tailwindcss(), appVersion(), preloadApp(Boolean(loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY)), precacheManifest()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

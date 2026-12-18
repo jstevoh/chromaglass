@@ -16,6 +16,11 @@
         "source": "/loops/:file",
         "destination": "https://github.com/jstevoh/chromaglass/releases/download/tv-loops-1/:file",
         "type": 302
+      },
+      {
+        "regex": "^/latest$",
+        "destination": "/latest/",
+        "type": 301
       }
     ],
     "rewrites": [
@@ -26,6 +31,10 @@
       {
         "source": "/press",
         "destination": "/press.html"
+      },
+      {
+        "source": "/latest/**",
+        "destination": "/latest/index.html"
       },
       {
         "source": "**",
@@ -96,6 +105,42 @@
       },
       {
         "source": "/@(intro-burst|intro-hub|intro-name|favicon).svg",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      },
+      {
+        "source": "/latest/assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
+        "source": "/latest/music/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
+        "source": "/latest/@(landing|video)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      },
+      {
+        "source": "/latest/@(intro-burst|intro-hub|intro-name|favicon).svg",
         "headers": [
           {
             "key": "Cache-Control",

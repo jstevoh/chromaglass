@@ -1,0 +1,11 @@
+# 13-native-6b-7a: the Dawn wall's presentation rate in the built app, screen unlocked
+Need: mac
+Mac: mbp
+Item: 13-native-6b-7a
+Run: build the debug app (`swift build` in mac/), launch it with `--dawn-plate <out.json> --from-page --seconds 20`, play a look and move a fader on the page (the `?debug` hooks will do)
+Waits: the screen awake and unlocked; the wall's presented frames out of drawn, its rate and latency; the Dawn window seen drawing the page's look and following the fader
+Added: 2026-12-18
+
+On 2026-12-18 the wall presented 77 of 2237 frames (11.2 Hz, about 46 ms latency) while the
+screen was locked; every other 6b-7 count was clean. Take it only with the screen unlocked and the
+GPU under 30% before the run.

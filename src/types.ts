@@ -1164,6 +1164,8 @@ export interface VisualizerSettings {
   quarterWave: number;        // quarter-wave plates with the sheets, 0 (plane: dark pinwheel arms where the stretch lines up with a sheet) to 1 (circular: colour bands only)
   birefringence: number;      // how strongly the liquid's stretch retards the light, 0 to 1 (400 nm per unit of the solver's strain rate at 1)
   dishStress: number;         // the moulded dish's own frozen stress between the sheets, 0 (none) to 1 (1200 nm at half its radius, rings tightening toward the moulding gate; PLAN 31p-3)
+  cellophaneLayers: number;   // sheets of cellophane laid on the plate (0..6 whole layers, each 400 nm; PLAN 31p-3b)
+  cellophaneAngle: number;    // slow axis of the cellophane roll in degrees (0..180; 45 lights between crossed plane sheets)
   tank: number;               // a tank of water seen through its side instead of the dish: 0 off, else the dye's glow (PLAN 47n)
   tankFeed: number;           // the nozzle's speed, cm/s: how fast dye is fed in at the surface (47n)
   tankWeight: number;         // how much heavier the dye is than water, %: what gravity pulls it down with (47n)
@@ -1528,6 +1530,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   quarterWave: 1,           // circular: the bands with no black lines through them (the owner dislikes thick black outlines)
   birefringence: 0.3,       // a Turbulence-0.35 stir in broad first- and second-order bands on the Mac (lib/polar.ts)
   dishStress: 0,            // the dish retards nothing: the sheets show the liquid alone, as before (the shader's branch; lib/polarDish.ts)
+  cellophaneLayers: 0,      // no cellophane on the plate: today's look holds to the byte (PLAN 31p-3b)
+  cellophaneAngle: 45,      // 45 degrees: bright first-order colour as soon as a sheet goes in, even with plane sheets crossed
   tank: 0,                  // the dish from above: every look but the tank's
   tankFeed: 1.5,
   tankWeight: 0.5,

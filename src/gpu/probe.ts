@@ -77,8 +77,11 @@ export class WebGPUFrameProbe implements FrameRider {
    * is shown (`WebGPUStage.screenGamut` and `screenTop`, 52-3): 1 for Display
    * P3, and the brightest value the screen shows, so the probe reads the
    * light the room gets on an HDR screen and not a copy clipped at SDR white.
+   * `view` is the stage's own view of `frame` when the probe rides the frame
+   * (`after`, 53-13-3c); `measure` and `measureNow` are given a texture alone
+   * and make their own.
    */
-  private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number): void {
+  private encode(encoder: GPUCommandEncoder, frame: GPUTexture, gamut: number, top: number, view: GPUTextureView | null = null): void {
     /*
       Written only when they change (53-13-3). They are the frame's size,
       the screen's gamut and its top: the same for minutes at a time, and
@@ -106,16 +109,19 @@ export class WebGPUFrameProbe implements FrameRider {
     const pass = encoder.beginComputePass({ label: 'probe' });
     pass.setPipeline(tiles);
     /*
-      One view and one bind group a frame, and they stay (53-13-3 asked).
-      The frame is the canvas's `getCurrentTexture()`, a new texture every
-      frame, so there is no last frame's view or group to reuse: a cache
-      keyed on the texture (`groupOf` / `viewOf` in `groupCache.ts`) would
-      miss every frame and add a WeakMap entry to the garbage besides. The
-      saving left is the stage's own view of the canvas, which it already
-      makes to paint into; sharing it needs `FrameRider.after` to carry it,
-      which is the stage's export (53-13-3c in the plan).
+      One bind group a frame, and it stays (53-13-3 asked): the frame is the
+      canvas's `getCurrentTexture()`, a new texture every frame, so there is
+      no last frame's group to reuse, and a cache keyed on the texture
+      (`groupOf` in `groupCache.ts`) would miss every frame and add a WeakMap
+      entry to the garbage besides. The view is not the probe's to make when
+      it rides the frame: the stage made one to paint through and hands it
+      to `after` (53-13-3c), so the frame has one view of the canvas, not
+      two. A view of a texture is a description of how to read it, and the
+      painter's (the whole texture, its own format, one level) is exactly
+      the read the probe's kernel wants; `npm run devicecalls` counts none
+      made here when the stage's is given.
     */
-    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, frame.createView(), this.result]));
+    pass.setBindGroup(0, bindGroup(this.device, tiles, [this.args, view ?? frame.createView(), this.result]));
     pass.dispatchWorkgroups(PROBE_GROUPS);
     pass.end();
   }
@@ -167,10 +173,11 @@ export class WebGPUFrameProbe implements FrameRider {
 
   arm(gamut = 0, top = 1): void { this.armed = true; this.gamut = gamut; this.top = top; }
 
-  after(encoder: GPUCommandEncoder, target: GPUTexture): void {
+  // `view` optional for a harness that rides the probe on a texture of its own (framereads); the stage always gives it.
+  after(encoder: GPUCommandEncoder, target: GPUTexture, view?: GPUTextureView): void {
     if (!this.armed) return;
     this.armed = false;
-    this.encode(encoder, target, this.gamut, this.top);
+    this.encode(encoder, target, this.gamut, this.top, view ?? null);
     this.slot = this.ring.copyFrom(encoder, this.result);
   }
 

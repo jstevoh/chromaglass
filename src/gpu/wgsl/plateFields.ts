@@ -195,6 +195,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'quarterWave', type: 'f32', note: 'how far the two quarter-wave plates are in, 0 plane sheets, 1 circular (no isoclinics)' },
   { name: 'birefringence', type: 'f32', note: "retardation, nm, per unit of the solver's principal strain rate" },
   { name: 'dishStress', type: 'f32', note: "the moulded dish's frozen stress, a share of DISH_STRESS_NM at half its radius (PLAN 31p-3); 0 takes no branch" },
+  { name: 'cellophaneLayers', type: 'f32', note: 'sheets of cellophane laid on the plate, each CELLOPHANE_NM (PLAN 31p-3b); 0 takes no branch' },
+  { name: 'cellophaneAngle', type: 'f32', note: "the cellophane's slow axis on the wall, radians" },
   { name: 'lensFinish', type: 'i32', note: "what finishInMain was: the lens pass lays the display's finish when it runs" },
   { name: 'lightModel', type: 'f32', note: 'Light: 0 Classic, the picture in display values and clamped; above it Physical, unclipped light handed to the finish, the dial placing the curve\'s knee (physicalLight.ts, PLAN 52-2)' },
   /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */

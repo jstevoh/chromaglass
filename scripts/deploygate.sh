@@ -329,12 +329,13 @@ unchanged() {
   # may leave $site empty without reach.mjs answering.
   site=$(printf '%s\n' "$diff" | grep -v '^$' | node "$(dirname "$0")/reach.mjs" --reaching --site) \
     || [ -z "$diff" ] || return 0
-  # Besides the site's own files: this workflow and .firebaserc, which decide
-  # how it is built and where it goes, and this gate and reach.mjs, which would
+  # Besides the site's own files: this workflow, .firebaserc and
+  # channelbuild.sh (which builds both channels), which decide how it is
+  # built and where it goes, and this gate and reach.mjs, which would
   # otherwise judge their own change (a SITE list narrowed in the same merge as
   # a change to src/ would wave that change through).
   deployable=$( { printf '%s\n' "$site"
-                  printf '%s\n' "$diff" | grep -xE '\.github/workflows/deploy\.yml|\.firebaserc|scripts/deploygate\.sh|scripts/reach\.mjs' || true; } \
+                  printf '%s\n' "$diff" | grep -xE '\.github/workflows/deploy\.yml|\.firebaserc|scripts/channelbuild\.sh|scripts/deploygate\.sh|scripts/reach\.mjs' || true; } \
                 | grep -v '^$' | sort -u || true)
   if grep -qx package.json <<<"$deployable" && scriptsonly "$live" "$sha"; then
     deployable=$(grep -vx package.json <<<"$deployable" || true)

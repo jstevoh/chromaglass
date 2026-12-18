@@ -218,110 +218,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the fourth powers themselves are 7e9, where a float32 keeps a few hundred,
     and their difference for a hundredth of a kelvin is a million.
   */
-  decay: `${HEAD}
-@group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var vel: texture_2d<f32>;
-@group(0) @binding(4) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(5) var dstVel: texture_storage_2d<rgba16float, write>;
-
-/*
-  The temperature to a half float, at random (PLAN 38f-3): the half below
-  it or the half above, the upper with the chance the remainder is of the
-  step between them, so a change of a hundredth of the last bit lands, on
-  average, in a hundredth of the steps. The store's own rounding (to the
-  nearest, or toward zero on the Mac's Metal: heatUnpack's note) threw away
-  every change under half a bit, which at the app's step is all of the
-  cooling and, past a kelvin, all of the lamp (the note at HEAT_ROOM). Done
-  on the magnitude, whose step below a power of two is half the step above
-  it, with frexp and ldexp so the steps are exact. Under the least normal
-  half (6.1e-5) the choice is that or zero: a store may flush the
-  subnormals between, and quantizeToF16 may, so a pale dye's warmth, 5e-5 K
-  a step, was lost to zero every step until this said so (\`npm run heat\`
-  line 8). The bits are a hash of the cell and the step's time, so two runs
-  of one seed round alike.
-*/
-fn heatRound(t: f32, q: vec2i) -> f32 {
-  let a = abs(t);
-  if (a == 0.0 || !finite1(a) || a > 6e4) { return t; }
-  let r = quantizeToF16(a);
-  var lo = r;
-  var hi = r;
-  if (a < 6.103515625e-5) {
-    // Under the half float's least normal the store may flush to zero, and quantizeToF16 may too.
-    lo = 0.0;
-    hi = 6.103515625e-5;
-  } else if (r == a) {
-    return t;
-  } else if (r < a) {
-    hi = r + ldexp(1.0, frexp(r).exp - 11);
-  } else {
-    let f = frexp(r);
-    lo = max(r - ldexp(1.0, f.exp - select(11, 12, f.fract == 0.5)), 6.103515625e-5);
-  }
-  var h = (u32(q.x) * 73856093u) ^ (u32(q.y) * 19349663u) ^ bitcast<u32>(S.time);
-  h = (h ^ (h >> 16u)) * 0x7feb352du;
-  h = (h ^ (h >> 15u)) * 0x846ca68bu;
-  h = h ^ (h >> 16u);
-  let u = f32(h >> 8u) * (1.0 / 16777216.0);
-  return sign(t) * select(lo, hi, u < (a - lo) / (hi - lo));
-}
-
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  var d = textureLoad(dye, p, 0);
-  // PLAN 18g: Colour leaves by flushing over the open rim (OPEN_RIM = 0.5), not by fading.
-  // Liquid and dye carried past the circular dish rim spill into the overflow trough and leave the plate.
-  if (S.thinGap > 0.5 && pastOpenRim(p)) {
-    d = vec4f(0.0);
-  } else {
-    // Named regulator shortcut (PLAN 18g / 28d-A, until 18c-2/18g-4 carry a separate
-    // solvent-thickness field): uniform d *= S.evap fades thick bodies and thin
-    // inter-body mist at the same fractional rate, leaving a grey-pastel veil across
-    // the black ground. A surface-to-volume term surf clears thin mist (d.a small)
-    // first while leaving thick dye bodies intact. It was ungated and moved every
-    // look; only ten were measured (review of #401, ask 4), so it is gated.
-    // Only where S.surfaceClear is set: a sparse dark look laid with a composition.
-    // Every other look keeps the uniform decay it always had (PLAN 28d-A).
-    let loss = max(0.0, 1.0 - S.evap);
-    let surf = S.surfaceClear * loss * 0.06 / ((d.a + 0.14) * (d.a + 0.14));
-    d *= max(0.0, S.evap - surf);
-  }
-  // Safety cap (PLAN 18g: "A safety cap stays, named as one"):
-  if (!finite4(d)) { d = vec4f(0.0); }
-  if (d.a > 6.0) { d *= 6.0 / d.a; }
-  let outD = max(d, vec4f(0.0));
-  textureStore(dstDye, p, outD);
-
-  var v = textureLoad(vel, p, 0);
-  // Before the speed limit: an infinite speed through it is inf * 0, a NaN.
-  if (!finite4(vec4f(v.xyz, 0.0))) { v = vec4f(0.0); }
-  v = vec4f(v.xy * S.damping, v.z, v.w);
-  let sp = length(v.xy);
-  if (sp > S.maxSpeed) { v = vec4f(v.xy * (S.maxSpeed / sp), v.z, v.w); }
-  if (A.a.x <= 0.0) {
-    // The air's loss, exact over the step, and the two faces' radiation (the header):
-    var temp = v.z * exp(-S.heatAir);
-    let tk = ${(HEAT_ROOM + 273.15).toFixed(2)};
-    let tw = max(tk + temp, 1.0);
-    temp -= S.heatRad * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
-    // Heat source ∝ lamp intensity × per-channel absorbed fraction (Beer–Lambert, 18b / 18f-1):
-    // evaluating exp(-outD.rgb) directly per channel avoids clamping unit transmission at 1e-4
-    // when dye density outD.a is small.
-    var absorbed = 0.0;
-    if (outD.a > 1e-4) {
-      let through = exp(-max(outD.rgb, vec3f(0.0)));
-      absorbed = clamp(1.0 - dot(through, vec3f(1.0 / 3.0)), 0.0, 1.0);
-    }
-    // The same at every point of the stage (PLAN 38a): the condenser lights the
-    // liquid evenly, and the hot-spot is light the lens's aperture turns away
-    // after it has gone through the liquid (wgsl/lampField.ts). The old
-    // 1 / (1 + 2.5 r²) here was a shortcut, centred on the plate, not the lamp.
-    temp += S.lampHeat * absorbed;
-    v.z = heatRound(temp, p);
-  }
-  textureStore(dstVel, p, vec4f(v.xyz, 0.0));
-}`,
+  decay: decayKernel(false),
+  decayBodies: decayKernel(true),
 
   /*
     The lamp's heat carried with the liquid on a thin gap (PLAN 38f). The
@@ -451,3 +349,149 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, vec2i(id.xy), textureLoad(src, vec2i(id.xy), 0) * A.a.x);
 }`,
 };
+
+/*
+  The step's decay, in two kernels from one text (12-tv-loops-5u-b).
+  `decay` is the plate without Oil Bodies. `decayBodies` is the same with
+  the oil's share of the colour (the 'oil dye' field, od) beside it, read
+  and written, so the fade, the open rim and the cap act on the two shares
+  as the liquids would:
+
+  - The fade (evaporation's regulator, PLAN 18g) takes the water's share
+    only. Before, it faded the whole dye, oil's part too, and the next
+    bodyJoin (wgsl/fluid/oil.ts) put the oil's part back from od, which the
+    fade never touched: the oil was immune by accident, through a refill,
+    and a mixed cell's water lost its own colour plus the oil's, about 500
+    blue a step each way in dyeprobe's ledger on Clock Glass. Now the oil
+    keeps its colour on purpose (a paraffin's pigment does not fade,
+    12-tv-loops-5l) and the water loses only its own.
+  - Past the open rim both shares go: the liquid has left the plate. Before,
+    the dye was zeroed and od was not, so the join refilled the oil's colour
+    out there every step, forever.
+  - The cap scales both by one factor, as before only the dye, which the
+    join then refilled to od: the cap did nothing to oil.
+
+  So decay opens no gap between the dye and its oil share, the gap that
+  bodyWater's clamp and bodyJoin turn into colour from nothing (5u). With o
+  zero the arithmetic is the plain kernel's exactly (`npm run bodydecay`).
+*/
+function decayKernel(bodies: boolean): string {
+  return `${HEAD}
+@group(0) @binding(2) var dye: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
+${bodies ? `@group(0) @binding(4) var od: texture_2d<f32>;
+@group(0) @binding(5) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(6) var dstVel: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(7) var dstOd: texture_storage_2d<DYE_FORMAT, write>;
+` : `@group(0) @binding(4) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(5) var dstVel: texture_storage_2d<rgba16float, write>;
+`}
+/*
+  The temperature to a half float, at random (PLAN 38f-3): the half below
+  it or the half above, the upper with the chance the remainder is of the
+  step between them, so a change of a hundredth of the last bit lands, on
+  average, in a hundredth of the steps. The store's own rounding (to the
+  nearest, or toward zero on the Mac's Metal: heatUnpack's note) threw away
+  every change under half a bit, which at the app's step is all of the
+  cooling and, past a kelvin, all of the lamp (the note at HEAT_ROOM). Done
+  on the magnitude, whose step below a power of two is half the step above
+  it, with frexp and ldexp so the steps are exact. Under the least normal
+  half (6.1e-5) the choice is that or zero: a store may flush the
+  subnormals between, and quantizeToF16 may, so a pale dye's warmth, 5e-5 K
+  a step, was lost to zero every step until this said so (\`npm run heat\`
+  line 8). The bits are a hash of the cell and the step's time, so two runs
+  of one seed round alike.
+*/
+fn heatRound(t: f32, q: vec2i) -> f32 {
+  let a = abs(t);
+  if (a == 0.0 || !finite1(a) || a > 6e4) { return t; }
+  let r = quantizeToF16(a);
+  var lo = r;
+  var hi = r;
+  if (a < 6.103515625e-5) {
+    // Under the half float's least normal the store may flush to zero, and quantizeToF16 may too.
+    lo = 0.0;
+    hi = 6.103515625e-5;
+  } else if (r == a) {
+    return t;
+  } else if (r < a) {
+    hi = r + ldexp(1.0, frexp(r).exp - 11);
+  } else {
+    let f = frexp(r);
+    lo = max(r - ldexp(1.0, f.exp - select(11, 12, f.fract == 0.5)), 6.103515625e-5);
+  }
+  var h = (u32(q.x) * 73856093u) ^ (u32(q.y) * 19349663u) ^ bitcast<u32>(S.time);
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  h = h ^ (h >> 16u);
+  let u = f32(h >> 8u) * (1.0 / 16777216.0);
+  return sign(t) * select(lo, hi, u < (a - lo) / (hi - lo));
+}
+
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  var d = textureLoad(dye, p, 0);
+  var o = ${bodies ? 'textureLoad(od, p, 0)' : 'vec4f(0.0)'};
+  // PLAN 18g: Colour leaves by flushing over the open rim (OPEN_RIM = 0.5), not by fading.
+  // Liquid and dye carried past the circular dish rim spill into the overflow trough and leave the plate.
+  if (S.thinGap > 0.5 && pastOpenRim(p)) {
+    d = vec4f(0.0);
+    o = vec4f(0.0);
+  } else {
+    // Named regulator shortcut (PLAN 18g / 28d-A, until 18c-2/18g-4 carry a separate
+    // solvent-thickness field): uniform d *= S.evap fades thick bodies and thin
+    // inter-body mist at the same fractional rate, leaving a grey-pastel veil across
+    // the black ground. A surface-to-volume term surf clears thin mist (d.a small)
+    // first while leaving thick dye bodies intact. It was ungated and moved every
+    // look; only ten were measured (review of #401, ask 4), so it is gated.
+    // Only where S.surfaceClear is set: a sparse dark look laid with a composition.
+    // Every other look keeps the uniform decay it always had (PLAN 28d-A).
+    // With Oil Bodies up (decayBodies, the note at decayKernel) only the
+    // water's share w fades; the oil's share oc stays, as a paraffin's
+    // pigment does. Without them o is zero, oc is zero and w is d.
+    let oc = clamp(o, vec4f(0.0), max(d, vec4f(0.0)));
+    let w = d - oc;
+    let loss = max(0.0, 1.0 - S.evap);
+    let surf = S.surfaceClear * loss * 0.06 / ((w.a + 0.14) * (w.a + 0.14));
+    d = w * max(0.0, S.evap - surf) + oc;
+  }
+  // Safety cap (PLAN 18g: "A safety cap stays, named as one"):
+  if (!finite4(d)) { d = vec4f(0.0); }
+  if (!finite4(o)) { o = vec4f(0.0); }
+  // The cap scales both shares alike, so it opens no gap between them.
+  if (d.a > 6.0) { let k = 6.0 / d.a; d *= k; o *= k; }
+  let outD = max(d, vec4f(0.0));
+  textureStore(dstDye, p, outD);${bodies ? `
+  textureStore(dstOd, p, o);` : ''}
+
+  var v = textureLoad(vel, p, 0);
+  // Before the speed limit: an infinite speed through it is inf * 0, a NaN.
+  if (!finite4(vec4f(v.xyz, 0.0))) { v = vec4f(0.0); }
+  v = vec4f(v.xy * S.damping, v.z, v.w);
+  let sp = length(v.xy);
+  if (sp > S.maxSpeed) { v = vec4f(v.xy * (S.maxSpeed / sp), v.z, v.w); }
+  if (A.a.x <= 0.0) {
+    // The air's loss, exact over the step, and the two faces' radiation (the header):
+    var temp = v.z * exp(-S.heatAir);
+    let tk = ${(HEAT_ROOM + 273.15).toFixed(2)};
+    let tw = max(tk + temp, 1.0);
+    temp -= S.heatRad * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
+    // Heat source ∝ lamp intensity × per-channel absorbed fraction (Beer–Lambert, 18b / 18f-1):
+    // evaluating exp(-outD.rgb) directly per channel avoids clamping unit transmission at 1e-4
+    // when dye density outD.a is small.
+    var absorbed = 0.0;
+    if (outD.a > 1e-4) {
+      let through = exp(-max(outD.rgb, vec3f(0.0)));
+      absorbed = clamp(1.0 - dot(through, vec3f(1.0 / 3.0)), 0.0, 1.0);
+    }
+    // The same at every point of the stage (PLAN 38a): the condenser lights the
+    // liquid evenly, and the hot-spot is light the lens's aperture turns away
+    // after it has gone through the liquid (wgsl/lampField.ts). The old
+    // 1 / (1 + 2.5 r²) here was a shortcut, centred on the plate, not the lamp.
+    temp += S.lampHeat * absorbed;
+    v.z = heatRound(temp, p);
+  }
+  textureStore(dstVel, p, vec4f(v.xyz, 0.0));
+}`;
+}

@@ -16,3 +16,8 @@ the same take reading differently the second time. `jitter` runs under the film 
 The numbers to compare are hitches a minute per look at the same `GPU done`: adopt the submit
 take only if it reads fewer on the looks and the twin; otherwise the log entry records why and
 the timer stays.
+
+2026-12-18, the Air at `6bc42b922`: all six ran (77 minutes). The submit take's controls were
+clean both times; the plain take's controls were not (twin control 747.8 and 431.6 hitches a
+minute, planted misses not found in run 4), so the two takes cannot be compared from this batch
+(numbers in `docs/plan/log/2026-12/18-air-readings-batch.md`). Run again on a quiet Air before deciding.

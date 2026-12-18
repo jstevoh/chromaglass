@@ -673,3 +673,16 @@ blur.
   1.2 s (held); both pairs join inside 22 s; the large pair's wait over the small's, each less
   its control, is 4 within 30%. Main (SwiftShader, 192²): control 0.53 and 0.27 s; with Film
   Hold 12.0 s and not by 22 s.
+- **47z-2c. The count from a stir.** — **Shipped** 2026-12-17, #1663 (`docs/plan/log/2026-12/17-50r-5-owed-checks.md`). With 38e-2 in, stir a pool at three rates and count
+  the drops and their sizes after five seconds; the count rises with the rate, the largest
+  surviving drop's radius falls as γ̇^(−1/3) within 30%, and the sizes span a factor of ten
+  (the beads at the gap's scale, the bodies the stir could not stretch). What a ribbon
+  thinned to the gap does next is 47k's; what dissolves under three cells is 28k-3's.
+  *2026-12-11:* #1451's `npm run stircount` got CHANGES. Its span line reads the smallest
+  labelled region, which is always the 6-cell speck floor (radius 1.38), so "span ≥ 10" is only
+  "the largest drop is over 13.8 cells and one speck survived". It should count drops from
+  about half the gap (radius 2.5). No zero-tension control runs in the script either, and
+  zero tension reads the same exponent (−0.352 against −0.351).
+  Closed 2026-12-12 with no push since (rule (c)); the branch
+  `antigravity/feed-47z-2c-stir-count` keeps the script for the next build.
+- 2026-12-17, #1663: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.

@@ -24,7 +24,7 @@
   or a grid no finer than the CPU's), and the caller lays on the CPU as before.
 */
 import type { PlateSolver } from '../gpu/solverTypes';
-import { layCrowd } from '../lib/oilLay';
+import { layCrowd, CLOCK_GLASS_INKS } from '../lib/oilLay';
 import { plainSeed } from '../presetPlate';
 import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
@@ -123,9 +123,12 @@ export class SolverSeeds {
    * The look's dyes by the liquid each dissolves in, as its lay put them: the
    * water's (its first dye) and the oils' (the rest), on a look whose oil and
    * water are dyed apart (layOilCrowdPreset); null on any other. A hand's drop
-   * reads it (sim/dropSplash.ts ownDye, PLAN 12-tv-loops-5s).
+   * reads it (sim/dropSplash.ts ownDye, PLAN 12-tv-loops-5s). `inks`, on a
+   * look whose water is inked in strengths (Clock Glass, CLOCK_GLASS_INKS), is
+   * the cycle a hand's water drops take their strength from and `turn` how far
+   * round it they are (sim/dropSplash.ts waterInk).
    */
-  dyedApart: { water: { r: number; g: number; b: number }; oils: { r: number; g: number; b: number }[] } | null = null;
+  dyedApart: { water: { r: number; g: number; b: number }; oils: { r: number; g: number; b: number }[]; inks?: readonly number[]; turn?: number } | null = null;
   private scale: number | null = 1;
   private laid = false;
   /** The dish mean the solver's lays added since `took` last asked (dishSum cannot see them). */
@@ -543,7 +546,10 @@ export function layOilCrowdPreset(
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
 ): number {
-  seeds.dyedApart = { water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)) };
+  seeds.dyedApart = {
+    water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)),
+    ...(presetId === 'clock-glass' ? { inks: CLOCK_GLASS_INKS, turn: 0 } : {}),
+  };
   const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea);
   if (g) return g;
   const water = col(0);
