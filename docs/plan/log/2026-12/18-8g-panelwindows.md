@@ -14,9 +14,9 @@ using `tagName` rather than `instanceof HTMLElement` across windows) keeps typin
 letting `B`/`R`/`Space` reach the show; `Tab` toggles floating panels only when the panel
 window body has focus, matching `Desk.tsx`.
 
-**8g-2 (`src/components/desk/PanelWindow.tsx`, `src/components/desk/Desk.tsx`).** Open panel
+**8g-2 (`src/components/desk/PanelWindow.tsx`, `src/components/desk/Desk.tsx`, `src/lib/showKit.ts`).** Open panel
 window IDs are stored under `chromaglass-panel-windows` in `localStorage` (`loadReopenPanels`,
-`saveReopenPanels`) whenever panels pop out or come back, and kept intact when `closeAll()` closes
+`saveReopenPanels`) whenever panels pop out or come back, carried in `BACKUP_KEYS`, and kept intact when `closeAll()` closes
 windows during `pagehide` or desk unmount. After a reload with saved IDs, `Desk` renders a
 "Reopen the windows" button in the header (`data-testid="reopen-windows"`) that reopens every
 saved panel window in one click (falling back to floating any blocked by the browser).
