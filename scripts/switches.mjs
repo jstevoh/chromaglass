@@ -115,8 +115,17 @@ const BARS = {
    * clicks are not landing (a re-render between read and click, a page that
    * stopped answering), and a run that reads one state of everything would
    * otherwise look like a run that read both.
+   *
+   * The desk's bar was 150 while every setting carried two pin chips (P and D,
+   * later Ri and Re) that flipped on a click: a run on main before 55-26 read
+   * 763 desk controls and flipped 499, most of them chips. 55-26 folded the
+   * chips into one pin button that opens a small menu, so they left the rest
+   * state: the same run then reads 333 desk controls and flips 68 (2026-12-18).
+   * 50 keeps the guard what it is for, a run whose clicks stopped landing flips
+   * next to none, at about three quarters of a working run, as the phone's 15
+   * stands to its 22. The pin menu's own items are walked by qa.mjs.
    */
-  minFlipped: { desk: 150, phone: 15 },
+  minFlipped: { desk: 50, phone: 15 },
 };
 
 /** The settings sections, as the palette lists them (`lib/settingsMap.ts`): id and the name typed to find it. */

@@ -54,6 +54,7 @@ import { PIN_RANGE, PINNABLE } from '../src/lib/deskPins.ts';
 import { PATCH_TARGETS } from '../src/lib/sceneMap.ts';
 import { DRIFTABLE } from '../src/lib/drift.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { rockAccel, sloshAccel } from '../src/lib/slosh.ts';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -208,14 +209,63 @@ function throwKnob(rate, seconds, to = 1) {
   check('the phone fades out after its last reading, and the knob stays', plate.extTiltX === h[0] && h[0] > 0.55, `3 s on: ${f3(plate.extTiltX)}, the knob's own ${f3(h[0])}`);
 }
 
+// ── turned plate (18a-13e-2) ──
+{
+  /*
+    The turntable turns the dish under the stage's glass; the phone and Plate
+    Rock's swing are on the glass. So a phone tipped toward the screen's right,
+    or the rock swung that way, must push the liquid toward the screen's right
+    whatever angle the dish stands at: in the dish's own axes the push is the
+    screen's right turned back by the dish's angle. Read at the two ends the
+    solver takes them (the slosh dish's acceleration from sloshAccel and
+    rockAccel, and the thin gap's rockX, rockY from tipPlate) and turned back
+    to the screen, the direction must be 0° at 0°, 90° and 180°. An unturned
+    path reads 0° at 0° only: 90° at 90° and 180° at 180°, so the three angles
+    are what make the line able to fail.
+  */
+  const screen = (x, y, a) => (Math.atan2(x * Math.sin(a) + y * Math.cos(a), x * Math.cos(a) - y * Math.sin(a)) * 180) / Math.PI;
+  const rows = [];
+  let worst = 0, shortest = Infinity;
+  for (const deg of [0, 90, 180]) {
+    const a = (deg * Math.PI) / 180;
+    const h = makeHandTilt();
+    for (let i = 0; i < 30; i++) step(h, { x: 1, y: 0, at: NOW }, NOW, 0, 0, 1 / 60, a);
+    const [px, py] = sloshAccel(1, 0, 0, 0, plate.extTiltX, plate.extTiltY);
+    const phone = [screen(px, py, a), screen(plate.rockX, plate.rockY, a)];
+    shortest = Math.min(shortest, Math.hypot(px, py), Math.hypot(plate.rockX, plate.rockY));
+    step(makeHandTilt(), noPhone, NOW, 0, 0, 1 / 60, a, 1, 0);
+    const [rx, ry] = rockAccel(1, 0, 1, undefined, a);
+    const rock = [screen(rx, ry, a), screen(plate.rockX, plate.rockY, a)];
+    shortest = Math.min(shortest, Math.hypot(rx, ry), Math.hypot(plate.rockX, plate.rockY));
+    for (const d of [...phone, ...rock]) worst = Math.max(worst, Math.abs(d));
+    rows.push(`${deg}°: phone slosh ${phone[0].toFixed(1)}°, rock ${phone[1].toFixed(1)}°; Plate Rock slosh ${rock[0].toFixed(1)}°, rock ${rock[1].toFixed(1)}°`);
+  }
+  check('with the turntable at 0°, 90° and 180°, a phone tipped toward the screen\'s right and Plate Rock swung that way push the slosh and the rock toward the screen\'s right',
+    worst < 1e-9 && shortest > 0, `${rows.join('; ')}`);
+}
+
 // ── no change ──
 {
-  // What the frame loop handed each plate before, from the phone alone (LiquidVisualizer before 18a-13m).
-  const before = (ext, nowS, swingX, swingY) => {
+  /*
+    What the frame loop handed each plate before, from the phone alone
+    (LiquidVisualizer before 18a-13m), then turned into the dish by its angle
+    as downhill() turns Tilt Direction. Until 18a-13e-2 the phone's tilt and
+    Plate Rock's swing reached the solver in the screen's axes, so on a turned
+    dish a phone tipped right ran the colour toward wherever the dish's right
+    had turned to; tipPlate now turns both, and this pins that it does nothing
+    else: the same tilt, rock and slosh tilt, only turned. A rotation commutes
+    with the sums, so turning the old outputs pair by pair is the same as
+    turning the phone and the swing before adding them.
+  */
+  const turn = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)];
+  const before = (ext, nowS, swingX, swingY, a) => {
     const age = nowS - ext.at;
     const k = age < 2.5 ? 1 - Math.max(0, age - 1.5) : 0;
-    return [swingX * HOLD_TILT + ext.x * 0.0045 * k, swingY * HOLD_TILT + ext.y * 0.0045 * k,
-      swingX + ext.x * 1.1 * k, swingY + ext.y * 1.1 * k, ext.x * k, ext.y * k];
+    return [
+      ...turn(swingX * HOLD_TILT + ext.x * 0.0045 * k, swingY * HOLD_TILT + ext.y * 0.0045 * k, a),
+      ...turn(swingX + ext.x * 1.1 * k, swingY + ext.y * 1.1 * k, a),
+      ...turn(ext.x * k, ext.y * k, a),
+    ];
   };
   let worst = 0, ages = [Infinity, -Infinity];
   const h = makeHandTilt();
@@ -226,11 +276,11 @@ function throwKnob(rate, seconds, to = 1) {
     ages = [Math.min(ages[0], nowS - ext.at), Math.max(ages[1], nowS - ext.at)];
     const sx = 1.5 * Math.sin(i / 11), sy = Math.cos(i / 13);
     const got = step(h, ext, nowS, DEFAULT_SETTINGS.plateTiltX, undefined, 1 / 60, i / 40, sx, sy);
-    const want = before(ext, nowS, sx, sy);
+    const want = before(ext, nowS, sx, sy, i / 40);
     const have = [got.tiltX, got.tiltY, got.rockX, got.rockY, got.extTiltX, got.extTiltY];
     for (let q = 0; q < 6; q++) worst = Math.max(worst, Math.abs(have[q] - want[q]));
   }
-  check('at the default (and absent) each plate gets exactly the phone\'s tilt, rock and slosh tilt it got before',
+  check('at the default (and absent) each plate gets the phone\'s tilt, rock and slosh tilt it got before, turned into its dish by its angle',
     worst < 1e-15 && DEFAULT_SETTINGS.plateTiltX === 0 && DEFAULT_SETTINGS.plateTiltY === 0,
     `largest difference ${worst.toExponential(1)} over phone ages ${ages[0].toFixed(1)}–${ages[1].toFixed(1)} s`);
 }

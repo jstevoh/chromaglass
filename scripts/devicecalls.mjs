@@ -57,6 +57,32 @@
  *     and the counter sees that view;
  *   - a rider that drops the stage's view inside a real frame leaves the
  *     probe making its own: two views of the canvas, the probe's unbound.
+ *
+ * The solver's own readback (53-13-3d, read 2026-12-18). `FluidReads.askRead`
+ * takes each field's newest copy from its `ReadbackRing` and copies it into
+ * `rbDye` and `rbVel`, the arrays the bead camera and the dye regulator read.
+ * The ring's `latest` is one ArrayBuffer overwritten in place on every
+ * landing (kit.ts), but askRead wrapped it in a new `Float32Array` on each
+ * landing, and where the grid's rows are padded to 256 bytes it made a
+ * `subarray` view per row besides: Antigravity measured 426 B a landing on a
+ * 192 grid and 21 KB on a 100 grid (its rows padded from 400 floats to 448).
+ * #1718 keeps one view per ring, made again only when the ring hands over
+ * another ArrayBuffer, and copies padded rows by index. Its lines here run
+ * the real `FluidReads` and `ReadGate` on two rings that are full (so askRead
+ * asks for nothing and only lands, as on a frame whose read is in flight)
+ * and whose `latest` is written in place before each landing:
+ *   - a landing makes next to no garbage, padded rows or not (node
+ *     --expose-gc, which `npm run devicecalls` passes, and a young
+ *     generation big enough that no collection falls in the window);
+ *   - rbDye and rbVel hold the ring's numbers exactly after every landing,
+ *     padded rows without their padding, the second landing's numbers
+ *     written in place into the same buffer included (a view kept is a
+ *     window on the buffer, not a copy of the first landing), and rbDyeSeq
+ *     is the dye ring's landed count;
+ *   - a ring that hands over another ArrayBuffer is read from that one;
+ *   - a call with nothing new landed copies nothing.
+ * And a control: a reader made to drop its kept view before every landing
+ * (the old way's one `new Float32Array` a landing) is measured making it.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
@@ -148,12 +174,12 @@ const device = {
 const out = `node_modules/.cache/devicecalls-${process.pid}.mjs`;
 await build({
   stdin: {
-    contents: "export { WebGPUPostChain, stockOf } from './src/gpu/post';\nexport { WebGPUFrameProbe } from './src/gpu/probe';\nexport { WebGPUStage } from './src/gpu/stage';\nexport { WebGPUPadGrab } from './src/gpu/padGrab';\nexport { POST_LAYOUT } from './src/gpu/wgsl/postFields';\nexport { PROBE_GROUPS } from './src/gpu/wgsl/probe';",
+    contents: "export { WebGPUPostChain, stockOf } from './src/gpu/post';\nexport { WebGPUFrameProbe } from './src/gpu/probe';\nexport { WebGPUStage } from './src/gpu/stage';\nexport { WebGPUPadGrab } from './src/gpu/padGrab';\nexport { POST_LAYOUT } from './src/gpu/wgsl/postFields';\nexport { PROBE_GROUPS } from './src/gpu/wgsl/probe';\nexport { FluidReads } from './src/gpu/fluid/reads';\nexport { ReadGate } from './src/gpu/readGate';",
     resolveDir: process.cwd(), loader: 'ts',
   },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { WebGPUPostChain, stockOf, WebGPUFrameProbe, WebGPUStage, WebGPUPadGrab, POST_LAYOUT, PROBE_GROUPS } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { WebGPUPostChain, stockOf, WebGPUFrameProbe, WebGPUStage, WebGPUPadGrab, POST_LAYOUT, PROBE_GROUPS, FluidReads, ReadGate } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 rmSync(out, { force: true });
 /** The harness's test effect (`PostTest`): a mode past 0 and a delay into the ring, so the effects pass runs and packs. */
 const TEST = { mode: 1, delay: 1 };
@@ -356,6 +382,117 @@ check('control: a moved dimmer, top, gamut, size and height alone each cost a wr
   post.pack.set('dimmer', 0.25);       // packed, never written
   const held = ubo().bytes, packed = new Uint8Array(post.pack.bytes);
   check('control: a field packed and not written is seen by the byte comparison', !held.every((b, i) => b === packed[i]));
+}
+
+// ── The solver's readback landing (53-13-3d) ──────────────────────────
+{
+  /*
+    A ring stand-in with the three things askRead reads of a ReadbackRing:
+    `hasFree` false (both rings full, so ReadGate.wants says no and nothing is
+    encoded: the landing path alone, which is what #1718 changed), `latest`
+    (one ArrayBuffer, written in place as kit.ts's ring does) and `landed`.
+  */
+  const ringOf = (bytes) => ({ hasFree: false, latest: new ArrayBuffer(bytes), landed: 0 });
+  const readerOf = (L) => {
+    const rbRow = Math.ceil((L * 16) / 256) * 256;     // core.ts: rows padded to 256 bytes
+    const rings = { dye: ringOf(rbRow * L), vel: ringOf(rbRow * L) };
+    const r = Object.assign(Object.create(FluidReads.prototype), {
+      device, L, rbRow, rbRings: rings, reads: new ReadGate(), readAsked: false, rideEpoch: -1,
+      rbViews: { dye: null, vel: null }, rbDye: new Float32Array(L * L * 4), rbVel: new Float32Array(L * L * 4), rbDyeSeq: -1,
+    });
+    return { r, rings, rbRow };
+  };
+  // Each landing writes numbers that name the field, the landing and the place, padding included (as NaN, never copied).
+  const fill = (ring, field, rbRow, L) => {
+    const f = new Float32Array(ring.latest), row = rbRow / 4, used = L * 4;
+    for (let y = 0; y < L; y++) for (let i = 0; i < row; i++) f[y * row + i] = i < used ? field * 1e6 + (ring.landed % 50) * 1e4 + y * 100 + (i % 100) : NaN;
+  };
+  const exact = (dst, ring, field, rbRow, L) => {
+    const row = rbRow / 4, used = L * 4;
+    for (let y = 0; y < L; y++) for (let i = 0; i < used; i++) {
+      if (dst[y * used + i] !== Math.fround(field * 1e6 + (ring.landed % 50) * 1e4 + y * 100 + (i % 100))) return `row ${y} float ${i}: ${dst[y * used + i]}`;
+    }
+    return row >= used ? '' : 'rows shorter than the grid';
+  };
+  const land = ({ r, rings, rbRow }) => {
+    for (const [k, ring] of [[1, rings.dye], [2, rings.vel]]) { ring.landed++; fill(ring, k, rbRow, r.L); }
+    return r.readbackAsync();
+  };
+
+  // The numbers, padded and not, over three landings in place and one onto a new buffer.
+  for (const L of [192, 100]) {
+    const t = readerOf(L), { r, rings, rbRow } = t;
+    const padded = rbRow / 4 > L * 4;
+    const bad = [], kept = [];
+    let views = null;
+    for (let n = 0; n < 3; n++) {
+      if (!land(t)) bad.push(`landing ${n} not fresh`);
+      const e = exact(r.rbDye, rings.dye, 1, rbRow, L) || exact(r.rbVel, rings.vel, 2, rbRow, L);
+      if (e) bad.push(`landing ${n}: ${e}`);
+      if (r.rbDyeSeq !== rings.dye.landed) bad.push(`landing ${n}: rbDyeSeq ${r.rbDyeSeq} for ${rings.dye.landed}`);
+      // The view askRead keeps (`rbViews`, private in TypeScript, plain in the bundle): the same object every landing onto one buffer.
+      if (n === 0) views = { ...r.rbViews };
+      else if (!views.dye || !views.vel || r.rbViews?.dye !== views.dye || r.rbViews?.vel !== views.vel) kept.push(`landing ${n}`);
+    }
+    const tag = padded ? 'padded' : 'unpadded';
+    check(`53-13-3d: ${tag} rows (${L} grid): rbDye and rbVel hold each landing's numbers exactly, written in place into one buffer, and rbDyeSeq is the dye ring's landed count`,
+      bad.length === 0, bad.slice(0, 3).join('; ') || `${rbRow / 4} floats a row for ${L * 4} used`);
+    check(`53-13-3d: ${tag} rows: askRead keeps one view a ring across landings onto the same buffer`,
+      kept.length === 0, kept.length ? `a new view (or none kept) at ${kept.join(', ')}` : 'the same two views all three landings');
+    rings.dye.latest = new ArrayBuffer(rings.dye.latest.byteLength);
+    land(t);
+    const e = exact(r.rbDye, rings.dye, 1, rbRow, L);
+    check(`53-13-3d: ${tag} rows: a ring that hands over another buffer is read from that one, through a view made again`,
+      !e && r.rbViews?.dye?.buffer === rings.dye.latest && r.rbViews.dye !== views?.dye,
+      e || (r.rbViews?.dye?.buffer === rings.dye.latest ? 'view made again on the new buffer' : 'no kept view of the new buffer'));
+    // The ring's bytes change under it without a landing, so a copy made anyway would show: the
+    // same numbers copied again would read as nothing copied (the skeptic's catch, 2026-12-18).
+    const before = r.rbDye.slice();
+    new Float32Array(rings.dye.latest).fill(-7);
+    const fresh = r.readbackAsync();
+    check(`53-13-3d: ${tag} rows: a call with nothing new landed copies nothing`,
+      !fresh && r.rbDye.every((v, i) => v === before[i]), `fresh ${fresh}`);
+  }
+
+  // The garbage a landing makes, in a window no collection falls in (least of three fresh windows, as eargc does).
+  const gc = globalThis.gc;
+  if (!gc) {
+    check('53-13-3d: run with node --expose-gc (npm run devicecalls does): a landing\'s garbage cannot be measured without it', false);
+  } else {
+    const { GCProfiler } = await import('node:v8');
+    const tick = () => new Promise((res) => setImmediate(res));
+    const CALLS = 400;
+    // `drop` empties the kept views before each landing: the control, the old way's one new Float32Array a landing.
+    const perLanding = async (L, drop) => {
+      let best = null;
+      for (let k = 0; k < 3; k++) {
+        const t = readerOf(L);
+        // Writes the landing's numbers once, outside the window: inside it each landing only counts, so the window holds askRead alone.
+        for (const ring of [t.rings.dye, t.rings.vel]) fill(ring, 1, t.rbRow, L);
+        const step = () => { t.rings.dye.landed++; t.rings.vel.landed++; if (drop) { t.r.rbViews.dye = null; t.r.rbViews.vel = null; } return t.r.readbackAsync(); };
+        for (let i = 0; i < 3000; i++) step();                // warm: optimized before it is measured
+        gc(); await tick();
+        const prof = new GCProfiler();
+        prof.start();
+        const h0 = process.memoryUsage().heapUsed;
+        let landed = 0;
+        for (let i = 0; i < CALLS; i++) if (step()) landed++;
+        const grew = process.memoryUsage().heapUsed - h0;
+        const during = prof.stop().statistics.length;
+        const r = { b: grew / CALLS, during, landed };
+        if (!best || r.b < best.b) best = r;
+      }
+      return best;
+    };
+    for (const L of [192, 100]) {
+      const m = await perLanding(L, false);
+      check(`53-13-3d: a landing on a ${L} grid (${L === 100 ? 'padded' : 'unpadded'} rows) makes under 32 B of garbage (the code before #1718 read ${L === 100 ? '19,406 B' : '201 B'} here), and every call landed`,
+        m.during === 0 && m.b < 32 && m.landed === CALLS, `${m.b.toFixed(1)} B a landing, ${m.during} collections in the window, ${m.landed}/${CALLS} landed`);
+    }
+    const c = await perLanding(192, true);
+    check('control: a reader that drops its kept view before each landing is measured making it (over 100 B a landing)',
+      c.during === 0 && c.b > 100 && c.landed === CALLS, `${c.b.toFixed(1)} B a landing, ${c.during} collections`);
+  }
 }
 
 const failed = checks.filter((c) => !c.ok);

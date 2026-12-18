@@ -28,7 +28,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { installFrameReader, isGpuEngine, lastFrameRead } from './frame.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
-import { chooseSourceOn, presetChecks } from './qaDesk.mjs';
+import { chooseSourceOn, presetChecks, pinToRides, unpinRides, ridesShown } from './qaDesk.mjs';
 import { spawn } from 'node:child_process';
 
 // Overridable so two runs can share a machine — measuring a change to this
@@ -1393,32 +1393,29 @@ try {
         The other half of the same complaint: the settings a show is played
         on were reachable only through a panel, so anything not among the six
         rides or the eight recipe slots meant opening the panel again every
-        time you wanted it. Every slider now carries two chips — P and D —
-        and this follows one the whole way: pin it, close the panel, and
+        time you wanted it. Every slider now carries a pin (two chips, P and
+        D, until 55-26 folded them into one button and a small menu), and
+        this follows one the whole way: pin it, close the panel, and
         check the strip it was pinned to actually grew it.
       */
       await clickOn('mode-segmented-perform');
       await settle(1200);
-      const ridesBefore = await page.evaluate(() =>
-        [...document.querySelectorAll('[data-testid="rides"] [data-testid^="ride-"]')]
-          .map(e => e.dataset.testid).filter(t => t.startsWith('ride-') && !t.startsWith('ride-pick')));
+      const ridesBefore = await ridesShown(page);
       await clickOn('open-all-settings');
       await settle(1200);
       await clickOn('settings-nav-physics');
       await settle(500);
-      const chip = page.getByTestId('pin-perform-buoyancy');
+      const pin = page.getByTestId('pin-menu-buoyancy');
       check('a setting deep in the panel offers to go on the desk',
-        await chip.count() > 0 && await chip.isVisible(), `${await chip.count()} chip`);
-      if (await chip.count()) {
-        await clickOn(chip);
-        await settle(400);
-        const pressed = await chip.getAttribute('aria-pressed');
-        check('and says so once it is on', pressed === 'true', `aria-pressed=${pressed}`);
+        await pin.count() > 0 && await pin.isVisible(), `${await pin.count()} pin button`);
+      if (await pin.count()) {
+        // 55-26's menu walk is qaDesk.mjs's pinToRides, which says why.
+        const { offered, named, checked } = await pinToRides(page, clickOn, settle, 'buoyancy');
+        check('and says so once it is on', offered && /Rides/.test(named ?? '') && checked === 'true',
+          `${offered ? '' : 'no Rides item in the menu, '}pin "${named}", Rides aria-checked=${checked}`);
         await page.keyboard.press('Escape');
         await settle(900);
-        const ridesAfter = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-testid="rides"] [data-testid^="ride-"]')]
-            .map(e => e.dataset.testid).filter(t => t.startsWith('ride-') && !t.startsWith('ride-pick')));
+        const ridesAfter = await ridesShown(page);
         check('and it is on the desk when the panel closes',
           ridesAfter.includes('ride-buoyancy') && ridesAfter.length === ridesBefore.length + 1,
           `${ridesBefore.length} → ${ridesAfter.length}: ${ridesAfter.join(', ')}`);
@@ -1428,13 +1425,10 @@ try {
         await settle(1200);
         await clickOn('settings-nav-physics');
         await settle(500);
-        await clickOn('pin-perform-buoyancy');
-        await settle(400);
+        await unpinRides(clickOn, settle, 'buoyancy');
         await page.keyboard.press('Escape');
         await settle(900);
-        const ridesBack = await page.evaluate(() =>
-          [...document.querySelectorAll('[data-testid="rides"] [data-testid^="ride-"]')]
-            .map(e => e.dataset.testid).filter(t => t.startsWith('ride-') && !t.startsWith('ride-pick')));
+        const ridesBack = await ridesShown(page);
         check('and comes off again', !ridesBack.includes('ride-buoyancy'), ridesBack.join(', '));
       }
 
