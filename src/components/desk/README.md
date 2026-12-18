@@ -16,7 +16,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `App.tsx` owns settings and show state, with the hooks in `src/app/`, and hands them down through `DeskProps`; the desk changes them only through those callbacks.
 - One panel, one kind of control (PLAN 8d-3): `RidesBody` draws sliders, `ControlGrid` (the Recipe and every section's knobs panel) draws knobs, whatever a control is learned to. `DeskProps.kindFor` is gone with that rule; `controlKindOf` in `lib/midi.ts` still names a board's faders but nothing draws by it. `ControlGrid` sets four knobs to a row, six in a panel 292 px wide inside (the Macro panel, PLAN 35c-6b).
 - Layout and tabs come from `lib/deskLayout`, `lib/deskTabs` via `hooks/useDeskLayout`.
-- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`). Never `src/gpu` or `LiquidVisualizer`.
+- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `MidiActivity`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`). Never `src/gpu` or `LiquidVisualizer`.
 - `phone/PhoneStage.tsx` reuses `TabStrip`. `App.tsx` and the hooks in `src/app/` import the desk's types (`Cue`, `SetAction`, `Command`).
 
 ## Files
@@ -25,7 +25,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
 - `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
-- `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`).
+- `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
 - `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused; clicking it opens the Live Show panel.
 - `PickList.tsx`: what rides on a strip.
 - `RecordControls.tsx`: the one Record button.

@@ -13,12 +13,21 @@ import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+
+let labSeq = 0;
 
 /**
  * `entry` swaps the page's script for one that imports lab-entry.ts and adds
- * to it (`npm run render-lab` adds the render's encoders); each entry gets
- * its own bundle, so two checks running at once never load each other's.
+ * to it (`npm run render-lab` adds the render's encoders).
+ *
+ * Each call writes to its own pid- and sequence-stamped bundle under
+ * `node_modules/.cache` (`-${process.pid}-${++labSeq}`) and removes it (and
+ * its `.meta.json`) on `close()`. Without a per-run name, two checks that
+ * use the same entry and tag — in particular the plain `lab-entry.ts` run by
+ * most lab checks, or two `samelook` trees sharing `node_modules` — started
+ * side by side (e.g. `npm run quick`) would write and read the same file and
+ * could load a bundle the other was mid-writing.
  *
  * `plugins` and `tag` build a lab on altered sources, for a check that needs
  * a control drawn by a shader without the thing it asks about (`npm run
@@ -33,10 +42,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], tag = '', software = false } = {}) {
   const base = entry === 'scripts/lab-entry.ts' ? 'lab-page'
     : `lab-page-${entry.replace(/^.*\//, '').replace(/\.[^.]+$/, '')}`;
-  const out = `node_modules/.cache/${base}${tag ? `-${tag}` : ''}.js`;
+  const out = `node_modules/.cache/${base}${tag ? `-${tag}` : ''}-${process.pid}-${++labSeq}.js`;
+  const cleanup = () => {
+    rmSync(out, { force: true });
+    rmSync(`${out}.meta.json`, { force: true });
+  };
   const result = await build({ entryPoints: [entry], bundle: true, format: 'esm', outfile: out, logLevel: 'warning', metafile: true, absWorkingDir: process.cwd(), plugins });
   writeFileSync(`${out}.meta.json`, JSON.stringify(result.metafile));
   const js = readFileSync(out, 'utf8');
+  if (process.env.LAB_ALL) console.log(`  [lab] bundle ${out}`);
   const server = createServer((req, res) => {
     if (req.url === '/page.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(js); return; }
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -52,13 +66,27 @@ export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], ta
     Chromium built without a software WebGPU adapter answers with none, and
     the lab says so ('no adapter') rather than quietly drawing on the GPU.
   */
-  const browser = await launchChromium(chromium, {
-    args: process.platform === 'darwin' && !software ? [] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'],
-  });
-  const page = await browser.newPage();
-  page.on('console', (m) => { if (process.env.LAB_ALL || /lost|error/i.test(m.text())) console.log('  [lab]', m.text().slice(0, 300)); });
-  page.on('pageerror', (e) => console.log('  [lab error]', e.message.slice(0, 300)));
-  await page.goto(`http://localhost:${port}/`);
-  await page.waitForFunction(() => window.labReady === true);
-  return { page, js, metafile: result.metafile, close: async () => { await browser.close(); server.close(); } };
+  let browser = null;
+  try {
+    browser = await launchChromium(chromium, {
+      args: process.platform === 'darwin' && !software ? [] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'],
+    });
+    const page = await browser.newPage();
+    page.on('console', (m) => { if (process.env.LAB_ALL || /lost|error/i.test(m.text())) console.log('  [lab]', m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => console.log('  [lab error]', e.message.slice(0, 300)));
+    await page.goto(`http://localhost:${port}/`);
+    await page.waitForFunction(() => window.labReady === true);
+    return {
+      page,
+      js,
+      metafile: result.metafile,
+      out,
+      close: async () => { await browser.close(); server.close(); cleanup(); },
+    };
+  } catch (err) {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+    cleanup();
+    throw err;
+  }
 }

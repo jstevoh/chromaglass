@@ -421,6 +421,10 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('birefringence', Math.max(0, Number.isFinite(s.birefringence) ? s.birefringence : 0.3) * BIREF_NM_PER_STRAIN);
   // The dish's frozen stress (PLAN 31p-3; lib/polarDish.ts): 0, the dish retarding nothing, for every look saved before it.
   pack.set('dishStress', Math.max(0, Number.isFinite(s.dishStress) ? s.dishStress : 0));
+  // Cellophane layers (PLAN 31p-3b; lib/polarDish.ts): 0, no cellophane on the plate, for every look saved before it.
+  pack.set('cellophaneLayers', Math.max(0, Number.isFinite(s.cellophaneLayers) ? Math.round(s.cellophaneLayers) : 0));
+  const ca = Number.isFinite(s.cellophaneAngle) ? s.cellophaneAngle : 45;
+  pack.set('cellophaneAngle', ((((ca % 180) + 180) % 180) * Math.PI) / 180);
   pack.set('edgeRelief', s.edgeRelief ?? 0);
   pack.set('crispEdges', Number.isFinite(s.crispEdges) ? clamp01(s.crispEdges as number) : 0);
   pack.set('lacing', clamp01(s.lacing ?? 0));

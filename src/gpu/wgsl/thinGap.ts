@@ -47,8 +47,8 @@
  *   3. The pressure that makes the flux conserve liquid, ∇·(M∇p) = ∇·(M u*) +
  *      ∂h/∂t, with the mobility M = h·c: h³/12μ once the drag dominates, the
  *      Reynolds equation for a squeeze film. A variable-coefficient multigrid
- *      (`hsSmooth0`, `hsRestrict0`, `hsCoarsen`, `hsSmooth`, `hsRestrict`,
- *      `hsProlong`, `hsProlong0`), face coefficients as harmonic means, which
+ *      (`hsSmooth` and `hsRestrict`, each one kernel for level 0 and the
+ *      coarse levels, `hsCoarsen`, `hsProlong`), face coefficients as harmonic means, which
  *      is the mean that gets a flux through two cells in series right.
  *   4. `hsGradient`: u = c u* − M∇p / h, the correction taken face by face so
  *      a step in the gap moves the flux the way a step in a pipe would.
@@ -1091,38 +1091,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      Level 0's residual, summed four fine cells to a coarse one, as
-      mgRestrict0 does and for the same reason (b is in cell units, so the
-      coarse right-hand side is the sum). Nothing from a cell held at the
-      rim's pressure: its equation is p = 0, and it holds.
-    */
-    hsRestrict0: `${HEAD}${COMMON}
-@group(0) @binding(2) var dv: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read> pr: array<f32>;
-@group(0) @binding(4) var<storage, read> mob: array<f32>;
-@group(0) @binding(5) var<storage, read_write> bc: array<f32>;
-@group(0) @binding(6) var<storage, read> wetJump: array<f32>;
-${ROWS0}
-// Zero for a fine cell past the grid: an odd level's last coarse row or column covers one fine cell (fluid/core.ts, the levels).
-fn res0(x: i32, y: i32, n: i32) -> f32 {
-  if (!hsIn(x, y, n)) { return 0.0; }
-  let mi = mob[x + y * n];
-  if (mi < 0.0) { return 0.0; }
-  let s = hsSums0(x, y, n, mi, A.a.x > 0.5);
-  return textureLoad(dv, vec2i(x, y), 0).r - (s.x * pr[hsPacked(x, y, n)] - s.y);
-}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(S.n);
-  let nc = (n + 1) / 2;
-  let i = i32(id.x);
-  if (i >= nc * nc) { return; }
-  let x = 2 * (i % nc);
-  let y = 2 * (i / nc);
-  bc[i] = res0(x, y, n) + res0(x + 1, y, n) + res0(x, y + 1, n) + res0(x + 1, y + 1, n);
-}`,
-
-    /*
       A coarse level's faces, from the level above it.
 
       A mobility a cell, each coarse cell's the mean of the four under it,
@@ -1216,28 +1184,59 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
     /*
-      A coarse level's residual, summed down to the next. A.a.x = n.
+      The residual, summed four fine cells to a coarse one, on level 0
+      (packed pressure, A.a.x == 0) and on the row-major coarse levels
+      (A.a.x == n). b is in cell units, so the coarse right-hand side is the
+      sum, as mgRestrict0 and mgRestrict do. Nothing from a cell held at the
+      rim's pressure: its equation is p = 0, and it holds. A.a.z is level
+      0's openEdge (the wet edge's air held at the rim's pressure); the
+      coarse levels carry theirs in the mobility already.
+
+      Level 0 and the coarse levels were two kernels (hsRestrict0 and
+      hsRestrict) until PLAN 53-12d-3b, and are one entry point now for the
+      same reason hsSmooth is: every pipeline is compiled before the plate's
+      first thin step, and the cold open pays for each (53-12d-3). The two
+      branches are the two kernels' bodies as they were, chosen by A.a.x,
+      which is uniform, so the dispatches, their sizes and what each cell
+      computes are unchanged; the level's unused bindings get the blanks
+      hsSmooth's do (passes.ts, hsLevelsOf).
     */
     hsRestrict: `${HEAD}${COMMON}
-@group(0) @binding(2) var<storage, read> p: array<f32>;
-@group(0) @binding(3) var<storage, read> b: array<f32>;
-@group(0) @binding(4) var<storage, read> cell: array<f32>;
+@group(0) @binding(2) var<storage, read> b: array<f32>;
+@group(0) @binding(3) var<storage, read> pr: array<f32>;
+@group(0) @binding(4) var<storage, read> mob: array<f32>;
 @group(0) @binding(5) var<storage, read> fc: array<f32>;
-@group(0) @binding(6) var<storage, read_write> bc: array<f32>;
-${ROWS}
+@group(0) @binding(6) var dv: texture_2d<f32>;
+@group(0) @binding(7) var<storage, read> wetJump: array<f32>;
+@group(0) @binding(8) var<storage, read_write> bc: array<f32>;
+${ROWS0}
+${rowsWith('pr', 'mob')}
+// Zero for a fine cell past the grid: an odd level's last coarse row or column covers one fine cell (fluid/core.ts, the levels).
+fn res0(x: i32, y: i32, n: i32) -> f32 {
+  if (!hsIn(x, y, n)) { return 0.0; }
+  let mi = mob[x + y * n];
+  if (mi < 0.0) { return 0.0; }
+  let s = hsSums0(x, y, n, mi, A.a.z > 0.5);
+  return textureLoad(dv, vec2i(x, y), 0).r - (s.x * pr[hsPacked(x, y, n)] - s.y);
+}
 fn res(x: i32, y: i32, n: i32) -> f32 {
-  if (!hsIn(x, y, n) || cell[x + y * n] < 0.0) { return 0.0; }
+  if (!hsIn(x, y, n) || mob[x + y * n] < 0.0) { return 0.0; }
   let s = hsRowSums(x, y, n);
-  return b[x + y * n] - (s.x * p[x + y * n] - s.y);
+  return b[x + y * n] - (s.x * pr[x + y * n] - s.y);
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(A.a.x);
+  let fine = A.a.x < 0.5;
+  let n = select(i32(A.a.x), i32(S.n), fine);
   let nc = (n + 1) / 2;
   let i = i32(id.x);
   if (i >= nc * nc) { return; }
   let x = 2 * (i % nc);
   let y = 2 * (i / nc);
+  if (fine) {
+    bc[i] = res0(x, y, n) + res0(x + 1, y, n) + res0(x, y + 1, n) + res0(x + 1, y + 1, n);
+    return;
+  }
   bc[i] = res(x, y, n) + res(x + 1, y, n) + res(x, y + 1, n) + res(x + 1, y + 1, n);
 }`,
 

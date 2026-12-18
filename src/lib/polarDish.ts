@@ -64,9 +64,10 @@
   the two add (G1 + G2), and where they cross they subtract.
 
   What this leaves out, each a PLAN item: the dish's thermal stress in the
-  base (a few nm, small beside the flow's frozen orientation; 31p-3a); a
-  third retarder such as cellophane or tape (the two-retarder sum does not
-  reach it; 31p-3b); and the base's thickness varying toward the wall.
+  base (a few nm, small beside the flow's frozen orientation; 31p-3a); and the
+  base's thickness varying toward the wall. Cellophane (31p-3b) adds a third
+  fixed retarder (`CELLOPHANE_NM` per layer, `series3Colour` / `seriesNTransmission`)
+  in series after the dish and the liquid.
 */
 import { lampLinear } from './filmTable';
 import { POLAR_FADE_NM, POLAR_MAX_NM, POLAR_STEP_NM, POLAR_STEPS, polarTable } from './polar';
@@ -82,6 +83,8 @@ export const DISH_WALL_W = 0.03;
 export const DISH_WALL_NM = 6000;
 /** The dish's radius in plate uv, from the plate's middle: lib/turntable.ts's OPEN_RIM, the rim the liquid spills over. */
 export const DISH_RIM_UV = OPEN_RIM;
+/** Cellophane's fixed retardation per layer, nm (PLAN 31p-3b): stacked to climb the orders, turned to swing the colours. */
+export const CELLOPHANE_NM = 400;
 
 function smooth(e0: number, e1: number, x: number) {
   if (e1 <= e0) return x < e0 ? 0 : 1;
@@ -135,17 +138,35 @@ export function seriesWeights(th1: number, th2: number, alpha: number, q = 0) {
   };
 }
 
-/** T at one wavelength, the rotations applied one after the other (the reference the sum is held to). */
-export function seriesTransmission(G1: number, th1: number, G2: number, th2: number, alpha: number, l: number, q = 0): number {
+/** T at one wavelength, the Stokes vector rotated through any number of retarders `[G nm, theta rad]` in turn (PLAN 31p-3b). */
+export function seriesNTransmission(
+  retarders: readonly (readonly [number, number])[],
+  alpha: number,
+  l: number,
+  q = 0,
+): number {
   const turn = (u: V3, n: V3, d: number): V3 => {
     const nu = dot(n, u), k = cross(n, u), c = Math.cos(d), s = Math.sin(d);
     return [0, 1, 2].map((i) => n[i] * nu + c * (u[i] - n[i] * nu) + s * k[i]) as V3;
   };
-  const d1 = (2 * Math.PI * G1) / l, d2 = (2 * Math.PI * G2) / l;
-  const through = (s: V3, a: V3) => (1 + dot(a, turn(turn(s, axis(th1), d1), axis(th2), d2))) / 2;
+  const through = (s: V3, a: V3) => {
+    let u = s;
+    for (const [G, th] of retarders) u = turn(u, axis(th), (2 * Math.PI * G) / l);
+    return (1 + dot(a, u)) / 2;
+  };
   const plane = through([1, 0, 0], [Math.cos(2 * alpha), Math.sin(2 * alpha), 0]);
   const circ = through([0, 0, 1], [0, -Math.sin(2 * alpha), Math.cos(2 * alpha)]);
   return plane + (circ - plane) * q;
+}
+
+/** T at one wavelength, the rotations applied one after the other (the reference the sum is held to). */
+export function seriesTransmission(G1: number, th1: number, G2: number, th2: number, alpha: number, l: number, q = 0): number {
+  return seriesNTransmission([[G1, th1], [G2, th2]], alpha, l, q);
+}
+
+/** The light of any number of retarders in series integrated wavelength by wavelength. */
+export function seriesNSpectral(retarders: readonly (readonly [number, number])[], alpha: number, q = 0): V3 {
+  return lampLinear((l) => seriesNTransmission(retarders, alpha, l, q));
 }
 
 /** The colours of cos and sin of 2 pi G / lambda under the lamp, from the tables, interpolated and faded as the shader's polarCS (G signed). */
@@ -170,7 +191,73 @@ export function seriesColour(G1: number, th1: number, G2: number, th2: number, a
 
 /** The light of the two in series integrated wavelength by wavelength. */
 export function seriesSpectral(G1: number, th1: number, G2: number, th2: number, alpha: number, q = 0): V3 {
-  return lampLinear((l) => seriesTransmission(G1, th1, G2, th2, alpha, l, q));
+  return seriesNSpectral([[G1, th1], [G2, th2]], alpha, q);
+}
+
+/**
+ * The 27 weights of the light through three retarders in series (dish th1,
+ * liquid th2, cellophane th3), analyser at alpha, quarter-wave plates in by q:
+ * a.R3 R2 R1 s decomposed into cos/sin of d1, d2, d3 and their sums/differences.
+ */
+export function series3Weights(th1: number, th2: number, th3: number, alpha: number, q = 0) {
+  const n1 = axis(th1), n2 = axis(th2), n3 = axis(th3);
+  const splitA = (a: V3): [V3, V3, V3] => {
+    const a0 = n3.map((v) => v * dot(a, n3)) as V3;
+    return [a0, [a[0] - a0[0], a[1] - a0[1], a[2] - a0[2]], cross(a, n3)];
+  };
+  const sp: V3 = [1, 0, 0], ap: V3 = [Math.cos(2 * alpha), Math.sin(2 * alpha), 0];
+  const sc: V3 = [0, 0, 1], ac: V3 = [0, -Math.sin(2 * alpha), Math.cos(2 * alpha)];
+  const [a0p, a1p, a2p] = splitA(ap), [a0c, a1c, a2c] = splitA(ac);
+  const blend = (P: number[][], C: number[][]) => P.map((row, i) => row.map((v, j) => v + (C[i][j] - v) * q));
+  const m0 = blend(seriesM(sp, a0p, n1, n2), seriesM(sc, a0c, n1, n2));
+  const m1 = blend(seriesM(sp, a1p, n1, n2), seriesM(sc, a1c, n1, n2));
+  const m2 = blend(seriesM(sp, a2p, n1, n2), seriesM(sc, a2c, n1, n2));
+  const cp1 = m1[1][1] - m1[2][2], cp2 = m2[1][1] - m2[2][2];
+  const sp1 = m1[1][2] + m1[2][1], sp2 = m2[1][2] + m2[2][1];
+  const cm1 = m1[1][1] + m1[2][2], cm2 = m2[1][1] + m2[2][2];
+  const sm1 = m1[2][1] - m1[1][2], sm2 = m2[2][1] - m2[1][2];
+  return {
+    k0: (1 + m0[0][0]) / 2,
+    kc1: m0[1][0] / 2, ks1: m0[2][0] / 2,
+    kc2: m0[0][1] / 2, ks2: m0[0][2] / 2,
+    kc3: m1[0][0] / 2, ks3: m2[0][0] / 2,
+    kcp12: (m0[1][1] - m0[2][2]) / 4, kcm12: (m0[1][1] + m0[2][2]) / 4,
+    ksp12: (m0[1][2] + m0[2][1]) / 4, ksm12: (m0[2][1] - m0[1][2]) / 4,
+    kcp13: (m1[1][0] - m2[2][0]) / 4, kcm13: (m1[1][0] + m2[2][0]) / 4,
+    ksp13: (m2[1][0] + m1[2][0]) / 4, ksm13: (m1[2][0] - m2[1][0]) / 4,
+    kcp23: (m1[0][1] - m2[0][2]) / 4, kcm23: (m1[0][1] + m2[0][2]) / 4,
+    ksp23: (m2[0][1] + m1[0][2]) / 4, ksm23: (m1[0][2] - m2[0][1]) / 4,
+    kcppp: (cp1 - sp2) / 8, kcppm: (cp1 + sp2) / 8, ksppp: (sp1 + cp2) / 8, ksppm: (sp1 - cp2) / 8,
+    kcpmp: (cm1 - sm2) / 8, kcpmm: (cm1 + sm2) / 8, kspmp: (sm1 + cm2) / 8, kspmm: (sm1 - cm2) / 8,
+  };
+}
+
+/** T at one wavelength for three retarders in series. */
+export function series3Transmission(G1: number, th1: number, G2: number, th2: number, G3: number, th3: number, alpha: number, l: number, q = 0): number {
+  return seriesNTransmission([[G1, th1], [G2, th2], [G3, th3]], alpha, l, q);
+}
+
+/** The colour the shader computes for three retarders in series (dish, liquid, cellophane), linear (lamp white = 1). */
+export function series3Colour(G1: number, th1: number, G2: number, th2: number, G3: number, th3: number, alpha: number, q = 0): V3 {
+  const w = series3Weights(th1, th2, th3, alpha, q);
+  const [c1, s1] = polarCS(G1), [c2, s2] = polarCS(G2), [c3, s3] = polarCS(G3);
+  const [cp12, sp12] = polarCS(G1 + G2), [cm12, sm12] = polarCS(G1 - G2);
+  const [cp13, sp13] = polarCS(G1 + G3), [cm13, sm13] = polarCS(G1 - G3);
+  const [cp23, sp23] = polarCS(G2 + G3), [cm23, sm23] = polarCS(G2 - G3);
+  const [cppp, sppp] = polarCS(G1 + G2 + G3), [cppm, sppm] = polarCS(G1 + G2 - G3);
+  const [cpmp, spmp] = polarCS(G1 - G2 + G3), [cpmm, spmm] = polarCS(G1 - G2 - G3);
+  return [0, 1, 2].map((k) => w.k0
+    + w.kc1 * c1[k] + w.ks1 * s1[k] + w.kc2 * c2[k] + w.ks2 * s2[k] + w.kc3 * c3[k] + w.ks3 * s3[k]
+    + w.kcp12 * cp12[k] + w.kcm12 * cm12[k] + w.ksp12 * sp12[k] + w.ksm12 * sm12[k]
+    + w.kcp13 * cp13[k] + w.kcm13 * cm13[k] + w.ksp13 * sp13[k] + w.ksm13 * sm13[k]
+    + w.kcp23 * cp23[k] + w.kcm23 * cm23[k] + w.ksp23 * sp23[k] + w.ksm23 * sm23[k]
+    + w.kcppp * cppp[k] + w.kcppm * cppm[k] + w.ksppp * sppp[k] + w.ksppm * sppm[k]
+    + w.kcpmp * cpmp[k] + w.kcpmm * cpmm[k] + w.kspmp * spmp[k] + w.kspmm * spmm[k]) as V3;
+}
+
+/** The light of three retarders in series integrated wavelength by wavelength. */
+export function series3Spectral(G1: number, th1: number, G2: number, th2: number, G3: number, th3: number, alpha: number, q = 0): V3 {
+  return seriesNSpectral([[G1, th1], [G2, th2], [G3, th3]], alpha, q);
 }
 
 /** The dish's constants as WGSL, for the plate shader's source (gpu/wgsl/platePolar.ts). */
@@ -181,5 +268,6 @@ export function dishWgsl(): string {
     `const DISH_WALL_W: f32 = ${DISH_WALL_W};`,
     `const DISH_WALL_NM: f32 = ${DISH_WALL_NM.toFixed(1)};`,
     `const DISH_RIM_UV: f32 = ${DISH_RIM_UV.toFixed(2)};`,
+    `const CELLOPHANE_NM: f32 = ${CELLOPHANE_NM.toFixed(1)};`,
   ].join('\n');
 }

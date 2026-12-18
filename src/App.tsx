@@ -46,7 +46,6 @@ import { SequencerPanel } from './components/SequencerPanel';
 import { SongsPanel, type LookChoice } from './components/SongsPanel';
 import { savedLooksUsed, showsFile } from './lib/songShows';
 import { MidiPanel } from './components/MidiPanel';
-import { MidiActivity } from './components/MidiActivity';
 import { GamepadRing } from './components/GamepadRing';
 import { useFilmSense } from './hooks/useFilmSense';
 import { type SimulatedMusic } from './lib/simulatedMusic';
@@ -2531,16 +2530,6 @@ export default function App() {
       </AnimatePresence>
 
       {/* ── MIDI ───────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {showActivity && overlaysVisible && (
-          <PanelGuard name="MIDI activity" onClose={() => setShowActivity(false)}>
-          <MidiActivity
-            presets={allPresets.map(p => ({ id: p.id, name: p.name }))}
-            onHide={() => setShowActivity(false)}
-          />
-          </PanelGuard>
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {showMidi && (
           <PanelGuard name="MIDI" onClose={() => setShowMidi(false)}>

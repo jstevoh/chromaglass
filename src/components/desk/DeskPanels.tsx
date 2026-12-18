@@ -191,6 +191,17 @@ const FADE_OPTIONS = FADE_CHOICES.map(s => [String(s), s === 0 ? 'cut' : `${s}s`
 
 // ── Cues ─────────────────────────────────────────────────────────────
 
+const SAVED_OPEN_KEY = 'chromaglass-cues-saved-open';
+
+function readSavedOpen(inSideColumn: boolean): boolean {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(SAVED_OPEN_KEY) : null;
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+  } catch { /* private window: fall back to the layout default */ }
+  return !inSideColumn;
+}
+
 const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   /** The row whose menu is open, and the set's own menu. */
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -199,7 +210,24 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   const setAct = (a: SetAction, name?: string) => { p.onSetAction(a, name); setSetMenu(false); };
   const [renaming, setRenaming] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [savedOpen, setSavedOpen] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const whereCues = whereIs(p.layout, 'cues');
+  const inSideColumn = whereCues === 'left' || whereCues === 'right';
+  // Saved looks fold by default where Cues sits in a side column so the running order keeps the height (PLAN 55-38).
+  const [savedOpen, setSavedOpen] = useState(() => readSavedOpen(inSideColumn));
+  useEffect(() => {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(SAVED_OPEN_KEY) !== null) return;
+    } catch { /* private window */ }
+    setSavedOpen(!inSideColumn);
+  }, [inSideColumn]);
+  const toggleSavedOpen = () => {
+    setSavedOpen(v => {
+      const next = !v;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(SAVED_OPEN_KEY, next ? '1' : '0'); } catch { /* private window */ }
+      return next;
+    });
+  };
   /*
     What Go sends: the cued set item, or else a look cued from outside the set.
     Go always sent the cued look (goLook in App), but the button read its name
@@ -211,7 +239,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
   return (
     <div className="-mx-3 -mb-2.5 flex min-h-0 flex-1 flex-col" data-testid="cue-list">
       <div className="relative flex shrink-0 flex-col gap-1.5 px-3 pb-2">
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center gap-1.5">
           {renaming ? (
             <input
               autoFocus
@@ -235,6 +263,18 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
             </button>
           )}
           <span className="ml-auto shrink-0 whitespace-nowrap pl-2 font-mono text-[12px] text-faint" data-testid="set-count">{p.cues.length} {p.cues.length === 1 ? 'item' : 'items'}</span>
+          {p.cues.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setEditing(v => !v)}
+              aria-pressed={editing}
+              title={editing ? 'Leave edit mode' : 'Show × on each cue chip to remove it from the set'}
+              className={`inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[12px] font-medium transition-colors duration-[120ms] ${editing ? LIT : 'border border-border-strong text-text-2 hover:bg-hover'}`}
+              data-testid="set-edit"
+            >
+              {editing ? 'Done' : 'Edit'}
+            </button>
+          )}
         </div>
         <span className="flex items-center gap-1 whitespace-nowrap [&>*]:flex-1">
           <Button height={28} onClick={p.onAddToSet} testId="set-add" title="Add a look, a saved look, a sequence or a file to the set">+ Add</Button>
@@ -314,6 +354,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                 lookId={c.lookId}
                 name={c.name}
                 swatch={c.swatch}
+                fadeItemId={c.id}
                 size={56}
                 labelled
                 state={state}
@@ -329,16 +370,18 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                 {c.kind === 'sequence' && <span aria-hidden className="pointer-events-none absolute -inset-[3px] rounded-full border border-dashed border-text-2" />}
                 {c.song && <span className="pointer-events-none absolute -bottom-1 -left-1 rounded-full bg-elevated px-1 text-[11px] leading-4 text-muted" title={`Goes up on its own when ${c.song} plays`} data-testid={`cue-song-${c.id}`}>♪</span>}
                 {/* 24 px, not the 16 it shipped at (34b-6): the smallest target `npm run qa`
-                    lets a desk draw ("nothing is smaller than 24px"), and a corner button on a
-                    56 px chip is the one place a hand is likeliest to miss. */}
-                <button
-                  type="button"
-                  onClick={e => { e.stopPropagation(); p.onItemAction(c.id, 'remove'); }}
-                  title="Remove from the set"
-                  aria-label={`Remove ${c.name} from the set`}
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-border-strong bg-elevated text-[13px] leading-none text-muted opacity-0 hover:text-text focus:opacity-100 group-hover:opacity-100"
-                  data-testid={`cue-remove-${c.id}`}
-                >×</button>
+                    lets a desk draw ("nothing is smaller than 24px"), and only shown in edit
+                    mode so a corner × never sits inside a normal click's travel (PLAN 55-11). */}
+                {editing && (
+                  <button
+                    type="button"
+                    onClick={e => { e.stopPropagation(); p.onItemAction(c.id, 'remove'); }}
+                    title="Remove from the set"
+                    aria-label={`Remove ${c.name} from the set`}
+                    className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-border-strong bg-elevated text-[13px] leading-none text-text-2 hover:bg-hover hover:text-text"
+                    data-testid={`cue-remove-${c.id}`}
+                  >×</button>
+                )}
               </LookChip>
             );
           })}
@@ -359,7 +402,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
           );
         })()}
         {p.cues.length > 0 ? (
-          <p className="px-2 pt-1 text-[12px] text-faint">Right-click or long-press a look for its song, controls and order; × takes it off.</p>
+          <p className="px-2 pt-1 text-[12px] text-faint">Right-click or long-press a look for its song, controls and order; Edit removes.</p>
         ) : (
           <div className="px-3 py-8 text-center text-[13px] text-muted" data-testid="set-empty">
             <p>This set is empty.</p>
@@ -377,7 +420,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
       {p.savedLooks.length > 0 && (
         <div className="shrink-0 border-t border-border px-2 pb-1 pt-1.5" data-testid="perform-saved">
           <button
-            onClick={() => setSavedOpen(v => !v)}
+            onClick={toggleSavedOpen}
             aria-expanded={savedOpen}
             className="flex w-full items-center justify-between rounded-md px-2 py-1 text-[12px] text-muted hover:text-text"
             data-testid="perform-saved-toggle"
@@ -395,6 +438,7 @@ const CuesBody = memo(function CuesBody({ p }: { p: DeskProps }) {
                     lookId={l.id}
                     name={l.name}
                     swatch={l.swatch}
+                    fadeLookId={l.id}
                     size={56}
                     labelled
                     state={state}

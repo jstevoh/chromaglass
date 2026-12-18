@@ -431,7 +431,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     phone: d.livePhoneCount,
     rec: recClock,
     song: d.songFollowLine,
-  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine]);
+    midiActivity: d.showActivity,
+  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity]);
 
   const savedLooks = useMemo(
     () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),

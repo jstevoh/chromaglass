@@ -6,6 +6,7 @@ import { Button, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
 import { LensCap } from '../ui/Playful';
 import { PanelGuard } from '../PanelGuard';
+import { MidiFooterReadout } from '../MidiActivity';
 import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
@@ -14,7 +15,7 @@ import { LooksGrid } from './LooksGrid';
 import { LEFT_WIDTH, PanelBody, RIDES_WIDTH, panelMeta } from './DeskPanels';
 import { panelBodyEqual } from './deskEqual';
 import { PanelBrowser } from './PanelBrowser';
-import { PanelWindow, openPanelWindow } from './PanelWindow';
+import { PanelWindow, loadReopenPanels, openPanelWindow, saveReopenPanels } from './PanelWindow';
 import {
   PANEL_BY_ID, closePanel, collapseAll, dockPanel, floatPanel, openPanel, openPanels,
   placeFloating, raiseFloating, restoreClosedPanel, snapshotPanelSpot, toggleCollapsed, whereIs,
@@ -177,36 +178,81 @@ export function Desk(p: DeskProps) {
   /*
     Beside the layout, never in it: the panel keeps its place on the desk,
     where a card says it is out and brings it back, and a reload (which has no
-    window to put it in) finds it where it always was. Switching layouts
-    leaves it in its window: the second display is the point.
+    window to put it in) finds it where it always was, with a header button to
+    reopen them in one click (8g-2). Switching layouts leaves it in its
+    window: the second display is the point; bringing it back after its place
+    has gone docks it in the deck (8g-3).
   */
   const [popped, setPopped] = useState<Record<string, Window>>({});
   const poppedRef = useRef(popped);
   poppedRef.current = popped;
-  const popOut = (id: string) => {
+  const [reopenIds, setReopenIds] = useState<string[]>(() => loadReopenPanels(id => PANEL_BY_ID.has(id)));
+  const reopenIdsRef = useRef(reopenIds);
+  reopenIdsRef.current = reopenIds;
+  const closingAllRef = useRef(false);
+  const openAtPanelSize = (id: string): Window | null => {
     const spec = PANEL_BY_ID.get(id);
-    if (!spec) return;
+    if (!spec) return null;
     // At about the size it is drawn now, the header included.
     const r = document.querySelector(`[data-panel="${CSS.escape(id)}"]`)?.getBoundingClientRect();
-    const win = openPanelWindow(id, spec.name, { w: (r?.width ?? 400) + 16, h: Math.max(r?.height ?? 0, 480) + 16 });
+    return openPanelWindow(id, spec.name, { w: (r?.width ?? 400) + 16, h: Math.max(r?.height ?? 0, 480) + 16 });
+  };
+  const popOut = (id: string) => {
+    if (!PANEL_BY_ID.has(id)) return;
+    const win = openAtPanelSize(id);
+    setReopenIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : ids));
     // Blocked (a browser set to refuse windows): floated instead, which is
     // still off the desk's grid, rather than a click that does nothing.
     if (!win) { set(x => floatPanel(x, id)); return; }
-    setPopped(m => ({ ...m, [id]: win }));
+    const next = { ...poppedRef.current, [id]: win };
+    poppedRef.current = next;
+    saveReopenPanels(Object.keys(next));
+    setPopped(next);
   };
-  const popIn = (id: string) => {
-    const win = poppedRef.current[id];
+  const popIn = (id: string, dockIfMissing = true) => {
+    if (closingAllRef.current) return;
+    const cur = poppedRef.current;
+    const win = cur[id];
+    if (id in cur) {
+      const { [id]: _gone, ...rest } = cur;
+      poppedRef.current = rest;
+      saveReopenPanels(Object.keys(rest));
+      setPopped(rest);
+    }
     if (win && !win.closed) win.close();
-    setPopped(m => {
-      if (!(id in m)) return m;
-      const { [id]: _gone, ...rest } = m;
-      return rest;
-    });
+    if (dockIfMissing && !whereIs(slotRef.current.l, id)) {
+      set(x => (whereIs(x, id) ? x : dockPanel(x, id, 'deck')));
+    }
   };
+  const reopenWindows = useCallback(() => {
+    const ids = reopenIdsRef.current;
+    if (ids.length === 0) return;
+    setReopenIds([]);
+    const opened: Record<string, Window> = {};
+    const blocked: string[] = [];
+    for (const id of ids) {
+      if (!PANEL_BY_ID.has(id)) continue;
+      const win = openAtPanelSize(id);
+      if (win) opened[id] = win;
+      else blocked.push(id);
+    }
+    if (blocked.length > 0) {
+      slotRef.current.set(x => blocked.reduce((acc, id) => floatPanel(acc, id), x));
+    }
+    const next = { ...poppedRef.current, ...opened };
+    poppedRef.current = next;
+    saveReopenPanels(Object.keys(next));
+    setPopped(next);
+  }, []);
   // The desk going (another view, the page closing) takes its windows with it:
   // a panel window left behind holds controls that no longer drive anything.
+  // Keep the saved ids intact across pagehide/unmount so reload offers Reopen.
   useEffect(() => {
-    const closeAll = () => Object.values(poppedRef.current).forEach(w => { if (!w.closed) w.close(); });
+    closingAllRef.current = false;
+    const closeAll = () => {
+      closingAllRef.current = true;
+      Object.values(poppedRef.current).forEach(w => { if (!w.closed) w.close(); });
+    };
     window.addEventListener('pagehide', closeAll);
     return () => { window.removeEventListener('pagehide', closeAll); closeAll(); };
   }, []);
@@ -360,8 +406,11 @@ export function Desk(p: DeskProps) {
       const cur = slotRef.current;
       const spec = PANEL_BY_ID.get(id);
       if (!spec) return;
+      setReopenIds(ids => (ids.includes(id) ? ids.filter(x => x !== id) : ids));
+      const inLayout = whereIs(cur.l, id) !== null;
       const spot = snapshotPanelSpot(cur.l, id);
-      if (closePop) cur.popIn(id);
+      if (closePop || id in poppedRef.current) cur.popIn(id, false);
+      if (!inLayout) return;
       cur.set(x => closePanel(x, id));
       cur.onPanelClosed?.(spec.name, () => cur.set(x => restoreClosedPanel(x, spot)));
     },
@@ -535,17 +584,30 @@ export function Desk(p: DeskProps) {
     />
   ), [p.lookName, p.edited, p.liveLookId, p.openLookId, p.savedLooks, p.onNew, p.onSave, p.onSaveOver, p.onOpenSaved, p.onDeleteSaved, p.onSendSaved]);
   const headerLeading = useMemo(() => (
-    <button
-      ref={browserButton}
-      onClick={openBrowser}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
-      title="Open any panel (⌘P)"
-      aria-label="Open a panel"
-      data-testid="panel-browser-button"
-    >
-      +<span className="hidden xl:inline"> Panel</span>
-    </button>
-  ), [openBrowser]);
+    <>
+      <button
+        ref={browserButton}
+        onClick={openBrowser}
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
+        title="Open any panel (⌘P)"
+        aria-label="Open a panel"
+        data-testid="panel-browser-button"
+      >
+        +<span className="hidden xl:inline"> Panel</span>
+      </button>
+      {reopenIds.length > 0 && (
+        <button
+          type="button"
+          onClick={reopenWindows}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-accent-border bg-accent-bg px-2.5 text-[13px] font-medium text-accent-text transition-colors hover:opacity-90"
+          title={`Reopen ${reopenIds.map(id => PANEL_BY_ID.get(id)?.name ?? id).join(', ')} in ${reopenIds.length === 1 ? 'its own window' : 'their own windows'}`}
+          data-testid="reopen-windows"
+        >
+          Reopen the windows
+        </button>
+      )}
+    </>
+  ), [openBrowser, reopenIds, reopenWindows]);
   const saveLabel = useMemo(() => (
     <span className="relative">
       Save
@@ -896,6 +958,7 @@ export function Desk(p: DeskProps) {
             {p.status.sequence && ` · ${p.status.sequence}`}
             {p.status.song && <span data-testid="status-song">{` · ${p.status.song}`}</span>}
           </span>
+          {p.status.midiActivity !== false && <MidiFooterReadout savedLooks={p.savedLooks} />}
         </span>
         <span className="flex min-w-0 items-center gap-3">
           <span className="truncate" data-testid="status-running">
@@ -1071,7 +1134,7 @@ const DeskPanelSlot = memo(function DeskPanelSlot({
       onTitleMenu={popped ? undefined : onTitleMenu}
     >
       {/* Its own guard: one panel that throws is a card in its place, not the end of the desk. */}
-      <PanelGuard name={spec.name} inline onClose={onClose}>
+      <PanelGuard name={spec.name} inline onClose={popped ? onClosePopped : onClose}>
         <PanelBody id={id} p={p} narrow={narrow} />
       </PanelGuard>
     </PanelFrame>

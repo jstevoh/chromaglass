@@ -34,15 +34,16 @@
  * compass is): turn Tilt Left/Right up and the right edge dips and the colour
  * runs right; turn Tilt Up/Down up and the top edge dips and it runs up.
  *
- * And turned into the dish. The rock reaches the solver in the dish's own
- * axes, and on many looks the dish turns (Rotation, Auto Spin, a flick;
- * twenty-nine when the Tip pad was built), so a tip handed over as it stands would run the colour toward
- * wherever the dish's right had turned to: the reason the Tip pad writes
- * Gravity and not this path (PLAN 18a-13j, 18a-13e). The hand is on the
- * projector's glass, the stage's and not the dish's, so the knobs' tip is
- * turned back by the dish's angle exactly as `downhill()` turns Tilt
- * Direction (sim/fluidSimulation.ts), each layer by its own. The remote phone's is left as it was
- * (18a-13e, 18a-13k: its sign is not yet checked on a phone).
+ * And turned into the dish. The rock and the slosh reach the solver in the
+ * dish's own axes, and on many looks the dish turns (Rotation, Auto Spin, a
+ * flick; twenty-nine when the Tip pad was built), so a tip handed over as it
+ * stands would run the colour toward wherever the dish's right had turned to
+ * (PLAN 18a-13j, 18a-13e). Every screen-axis tip (the Tilt knobs, the remote
+ * phone, Evolve's resting hand, and Plate Rock's swing) is on the stage's glass
+ * and not the dish's, so `tipPlate` turns all of them back by the dish's angle
+ * exactly as `downhill()` turns Tilt Direction (sim/fluidSimulation.ts), each
+ * layer by its own. (18a-13k: the remote phone's y sign is not yet checked on
+ * a phone.)
  */
 import { HOLD_TILT } from './plateRock';
 
@@ -180,9 +181,10 @@ export interface TippedPlate {
 }
 
 /**
- * Hands one plate its tip for the step: the hand's (the phone's and the
- * knobs', the knobs' turned into this plate's own dish by its `plateAngle`,
- * as `downhill()` turns Tilt Direction) joined to Plate Rock's swing. The
+ * Hands one plate its tip for the step: the hand's (the phone's, Evolve's
+ * resting tip and the knobs', all in screen axes and turned together into this
+ * plate's own dish by its `plateAngle`, as `downhill()` turns Tilt Direction)
+ * joined to Plate Rock's swing (also turned into this plate's dish). The
  * hold's tilt, the rock (× 1.1, the phone's reach since PLAN 27a) and the
  * slosh's held tilt are what the frame loop gave each plate before; each
  * layer turns on its own (Rotation is per layer), so each is turned apart.
@@ -195,7 +197,7 @@ export interface TippedPlate {
  * corner tip by up to 29% four times a turn on a spinning dish, and swing
  * its direction by six degrees, so right would stop being the screen's
  * right; a limit on the length is the same at every angle. With the knobs
- * at 0 nothing here reaches the limit, so the phone's tip is what it was.
+ * at 0 nothing here reaches the limit, so the phone's tip keeps its length.
  *
  * The slosh's held tilt (`extTiltX`, lib/slosh.ts sloshAccel) stays within
  * the phone's reach, √2: the dish's slop is a named shortcut that holds its
@@ -208,11 +210,13 @@ const KNOB_CORNER = KNOB_REACH * Math.SQRT2;
 export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY: number): void {
   const a = p.plateAngle;
   const c = Number.isFinite(a) ? Math.cos(a) : 1, s = Number.isFinite(a) ? Math.sin(a) : 0;
-  let x = h[PHONE_X] + h[REST_X] + h[0] * c + h[2] * s, y = h[PHONE_Y] + h[REST_Y] - h[0] * s + h[2] * c;
+  const hx = h[PHONE_X] + h[REST_X] + h[0], hy = h[PHONE_Y] + h[REST_Y] + h[2];
+  let x = hx * c + hy * s, y = -hx * s + hy * c;
   let l = Math.hypot(x, y);
   if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; l = KNOB_CORNER; }
-  p.tiltX = swingX * HOLD_TILT + x * 0.0045; p.tiltY = swingY * HOLD_TILT + y * 0.0045;
-  p.rockX = swingX + x * PHONE_ROCK; p.rockY = swingY + y * PHONE_ROCK;
+  const rx = swingX * c + swingY * s, ry = -swingX * s + swingY * c;
+  p.tiltX = rx * HOLD_TILT + x * 0.0045; p.tiltY = ry * HOLD_TILT + y * 0.0045;
+  p.rockX = rx + x * PHONE_ROCK; p.rockY = ry + y * PHONE_ROCK;
   const e = l > Math.SQRT2 ? Math.SQRT2 / l : 1;
   p.extTiltX = x * e; p.extTiltY = y * e;
 }

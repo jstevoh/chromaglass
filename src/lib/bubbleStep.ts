@@ -1,0 +1,478 @@
+/**
+ * Per-step inner loops and scratch state for `BubbleField` (`src/lib/bubbles.ts`).
+ *
+ * Extracted from `BubbleField.step` so V8 optimizes each phase with enough
+ * inlining budget to inline `sampleRingLiquid`, `hypot`, `filmAt`, `stretchOf`,
+ * and the caller's velocity sampler inside the per-bubble and per-pair loops
+ * (avoiding boxed doubles at un-inlined call sites), and so touching-pair film
+ * drainage runs in flat typed arrays rather than a `Map<number, number>` +
+ * `Set<number>` whose `.clear()`, `.set()`, `.add()`, and `.keys()` allocate
+ * HeapNumbers and iterators on every step (PLAN 46j-4).
+ *
+ * Arithmetic order and constants match the original `BubbleField.step` verbatim
+ * so bubble trajectories are unchanged.
+ */
+import { hypot } from './hypot';
+import { DISH_METRES } from './turntable';
+import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
+import type { Bubble, BubbleEvent } from './bubbles';
+
+/** Air's diffusivity in water, m²/s; in a thicker liquid by Stokes–Einstein, D ∝ 1/μ. */
+const D_AIR_WATER = 2e-9;
+const MU_WATER = 1e-3;
+const ATMOSPHERE = 101325;
+const G = 9.81;
+
+/**
+ * A pancake's film (Park and Homsy 1984, Bretherton's law with the half gap
+ * as the tube's radius): a pocket moving at capillary number Ca leaves a
+ * film on each glass 1.337·Ca^⅔·(b/2) thick, and drags on it, so it runs
+ * ahead of the liquid by 2/(1 + 2.26·Ca^⅔) rather than Taylor and Saffman's
+ * film-free 2 (PLAN 38n).
+ */
+export const FILM_COEF = 0.6685;
+const FILM_DRAG = 2.26;
+/**
+ * How far a pocket stretches before it tears in two: a deformation
+ * (L − B)/(L + B) of one half, three to one. Taylor's critical deformation
+ * for a drop much thinner than the liquid round it is about there, and a
+ * pancake stretched further necks in the middle (the rest of the necking,
+ * which a list of discs cannot draw, is PLAN 38g-2).
+ */
+const SPLIT_D = 0.5;
+/** Two rims nearer than this many cells are touching: the film between them is microns, a cell is a millimetre. */
+const CONTACT = 0.05;
+/** Solver velocity units → cells per second: one step moves v·dt·(N−2) cells at 60 steps/s. */
+const CELLS_PER_UNIT = 0.05 * 190 * 60;
+
+/** Eight directions round a pocket, for the ring its drift reads the liquid on (step). */
+const RING_COS = Float64Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4));
+const RING_SIN = Float64Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
+/** The strain's four taps about a pocket, in units of its reach h: right, left, down, up. */
+const STRAIN_DX = new Float64Array([1, -1, 0, 0]);
+const STRAIN_DY = new Float64Array([0, 0, 1, -1]);
+
+/** The film a front moving at `cellsPerSecond` lays on the glass, as a fraction of the gap. */
+export function filmAt(cellsPerSecond: number, m: number, mu: number, sigma: number): number {
+  const Ca = (mu * Math.abs(cellsPerSecond) * m) / sigma;
+  return FILM_COEF * Math.cbrt(Ca * Ca);
+}
+
+/** Long semi-axis over equivalent radius, minus one, for a deformation D = (L − B)/(L + B). */
+export function stretchOf(D: number): number {
+  const d = Math.min(0.95, Math.max(0, D));
+  return Math.sqrt((1 + d) / (1 - d)) - 1;
+}
+
+/**
+ * Ping-pong flat typed-array table for touching-pair film drainage times.
+ *
+ * Replaces `Map<number, number>` + `Set<number>` without boxing floating-point
+ * contact durations into HeapNumbers on `Map.set`, boxing pair keys >= 2^30 on
+ * `Set.add`, or allocating fresh backing tables on `Set.clear()` and iterator
+ * objects on `Map.keys()`.
+ */
+export class ContactDrain {
+  private cap = 64;
+  private prevIdA = new Int32Array(64);
+  private prevIdB = new Int32Array(64);
+  private prevTime = new Float64Array(64);
+  private prevCount = 0;
+
+  private nextIdA = new Int32Array(64);
+  private nextIdB = new Int32Array(64);
+  private nextTime = new Float64Array(64);
+  private nextCount = 0;
+
+  private bucketMask = 127;
+  private buckets = new Int32Array(128);
+  private bucketGen = new Uint32Array(128);
+  private gen = 1;
+
+  clear(): void {
+    this.prevCount = 0;
+    this.nextCount = 0;
+  }
+
+  private grow(): void {
+    const newCap = this.cap * 2;
+    const growI = (a: Int32Array) => { const n = new Int32Array(newCap); n.set(a); return n; };
+    const growF = (a: Float64Array) => { const n = new Float64Array(newCap); n.set(a); return n; };
+    this.prevIdA = growI(this.prevIdA);
+    this.prevIdB = growI(this.prevIdB);
+    this.prevTime = growF(this.prevTime);
+    this.nextIdA = growI(this.nextIdA);
+    this.nextIdB = growI(this.nextIdB);
+    this.nextTime = growF(this.nextTime);
+    this.cap = newCap;
+    const bCap = newCap * 2;
+    this.buckets = new Int32Array(bCap);
+    this.bucketGen = new Uint32Array(bCap);
+    this.bucketMask = bCap - 1;
+  }
+
+  getPrev(lo: number, hi: number): number {
+    if (this.prevCount === 0) return 0;
+    const mask = this.bucketMask;
+    const gen = this.gen;
+    let slot = ((lo * 73856093) ^ (hi * 19349663)) & mask;
+    while (this.bucketGen[slot] === gen) {
+      const idx = this.buckets[slot];
+      if (this.prevIdA[idx] === lo && this.prevIdB[idx] === hi) return this.prevTime[idx];
+      slot = (slot + 1) & mask;
+    }
+    return 0;
+  }
+
+  keepNext(lo: number, hi: number, t: number): void {
+    const n = this.nextCount;
+    if (n >= this.cap) this.grow();
+    this.nextIdA[n] = lo;
+    this.nextIdB[n] = hi;
+    this.nextTime[n] = t;
+    this.nextCount = n + 1;
+  }
+
+  commit(): void {
+    const n = this.nextCount;
+    let tmpI = this.prevIdA; this.prevIdA = this.nextIdA; this.nextIdA = tmpI;
+    tmpI = this.prevIdB; this.prevIdB = this.nextIdB; this.nextIdB = tmpI;
+    const tmpF = this.prevTime; this.prevTime = this.nextTime; this.nextTime = tmpF;
+    this.prevCount = n;
+    this.nextCount = 0;
+    if (n === 0) return;
+    if (n * 2 >= this.buckets.length) this.grow();
+    let gen = (this.gen + 1) >>> 0;
+    if (gen === 0) {
+      this.bucketGen.fill(0);
+      gen = 1;
+    }
+    this.gen = gen;
+    const mask = this.bucketMask;
+    const idA = this.prevIdA;
+    const idB = this.prevIdB;
+    const buckets = this.buckets;
+    const bGen = this.bucketGen;
+    for (let i = 0; i < n; i++) {
+      let slot = ((idA[i] * 73856093) ^ (idB[i] * 19349663)) & mask;
+      while (bGen[slot] === gen) slot = (slot + 1) & mask;
+      bGen[slot] = gen;
+      buckets[slot] = i;
+    }
+  }
+}
+
+/**
+ * Reusable scratch buffers for `BubbleField.step` so scalar parameters cross
+ * helper boundaries in a typed array (never boxed as arguments) and per-step
+ * collections avoid `Set.clear()`.
+ */
+export class BubbleStepScratch {
+  /** Reused (vx, vy) pair handed to the velocity sampler so each tap allocates no tuple. */
+  readonly vel: [number, number] = [0, 0];
+  /** The strain's four taps, (ux, uy) each: (+h, 0), (−h, 0), (0, +h), (0, −h). */
+  readonly strain = new Float64Array(8);
+  /** Scalar step parameters: dt, sinX, sinY, m, gap, rimR, cx0, cy0, breath, mu, sigma, rho, ostwald, dissolve. */
+  readonly params = new Float64Array(14);
+  readonly plateL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
+  readonly sampleL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
+  readonly hereA: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
+  readonly hereC: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
+  /** Bubbles held on the straw this step (array cleared with `.length = 0`, no `Set.clear()` alloc). */
+  readonly held: Bubble[] = [];
+  readonly drain = new ContactDrain();
+  grid = 0;
+  snap: SpeciesSnapshot | null = null;
+  poured: PouredLiquid | null = null;
+}
+
+export interface BubbleStepHost {
+  readonly bubbles: Bubble[];
+  readonly events: BubbleEvent[];
+  splitAt(index: number, b: Bubble, sMag: number): void;
+  adoptStraw(into: Bubble, from: Bubble): void;
+}
+
+export type VelocitySampler = (x: number, y: number, out: [number, number]) => readonly [number, number] | void;
+
+/**
+ * Sample the liquid around pocket `b` on the eight-point ring (`b.r + 1.5`)
+ * into `out`. Mutates `out` in place; zero allocations.
+ */
+function sampleRingLiquid(
+  b: Bubble,
+  scratch: BubbleStepScratch,
+  snap: SpeciesSnapshot | null,
+  poured: PouredLiquid | null,
+  grid: number,
+  pMu: number,
+  pSigma: number,
+  pRho: number,
+  out: BubbleLiquid,
+): BubbleLiquid {
+  out.mu = pMu; out.sigma = pSigma; out.rho = pRho;
+  if (!snap || !poured) return out;
+  const plate = scratch.plateL;
+  const sample = scratch.sampleL;
+  plate.mu = pMu; plate.sigma = pSigma; plate.rho = pRho;
+  const ring = b.r + 1.5;
+  let mu = 0, sigma = 0, rho = 0, any = false;
+  for (let k = 0; k < 8; k++) {
+    liquidAtCell(plate, snap, b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], grid, poured, sample);
+    if (sample.mu !== pMu || sample.sigma !== pSigma || sample.rho !== pRho) any = true;
+    mu += sample.mu;
+    sigma += sample.sigma;
+    rho += sample.rho;
+  }
+  if (!any) return out;
+  out.mu = mu * 0.125;
+  out.sigma = sigma * 0.125;
+  out.rho = rho * 0.125;
+  return out;
+}
+
+function isHeld(held: readonly Bubble[], b: Bubble): boolean {
+  for (let i = 0; i < held.length; i++) if (held[i] === b) return true;
+  return false;
+}
+
+/**
+ * Advance every bubble's position, film, shape, dissolution, rim venting, and
+ * breakup for one step. Called once per step so its callees inline into the loop.
+ */
+export function stepBubbleMotions(
+  host: BubbleStepHost,
+  scratch: BubbleStepScratch,
+  velocity: VelocitySampler,
+  maxBubbles: number,
+): void {
+  const bs = host.bubbles;
+  const events = host.events;
+  const grid = scratch.grid;
+  const snap = scratch.snap;
+  const poured = scratch.poured;
+  const sp = scratch.params;
+  const dt = sp[0];
+  const sinX = sp[1], sinY = sp[2];
+  const m = sp[3], gap = sp[4];
+  const rimR = sp[5], cx0 = sp[6], cy0 = sp[7];
+  const breath = sp[8];
+  const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
+  const ostwald = sp[12], dissolve = sp[13];
+  const v = scratch.vel;
+  const u = scratch.strain;
+  const hereA = scratch.hereA;
+  const fingDecay = Math.exp(-dt / 1.2);
+
+  for (let i = bs.length - 1; i >= 0; i--) {
+    const b = bs[i];
+    if (!b.held) b.fing *= fingDecay;
+    b.age += dt;
+    if (b.inject > 0) {
+      const add = Math.min(b.inject, breath * dt);
+      b.r = Math.sqrt(b.r * b.r + add);
+      b.inject -= add;
+    }
+    if (b.held) { b.held = false; continue; }
+
+    const lq = sampleRingLiquid(b, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
+    const mu = lq.mu, sigma = lq.sigma;
+    // Buoyancy on a tilted plate: Δρ·g·sinθ·b²/(12μ) (PLAN 38n).
+    const climb = (lq.rho * G * gap * gap) / (12 * mu) / m;
+    // Air's diffusivity in this liquid, and how far a pocket's depleted shell reaches (the plate).
+    const D = D_AIR_WATER * (MU_WATER / mu);
+
+    /*
+      The liquid's own speed where the pocket is, read on a ring just outside
+      its rim (PLAN 15g-8d): the dipole disturbance averages to zero on a
+      circle around the disc, leaving U, which Taylor and Saffman's 2U/(1 +
+      2.26·Ca^⅔) doubles with film drag (PLAN 38n). Nothing shakes a pocket
+      (PLAN 38u-13). Carried in steps of at most a cell (PLAN 19ak-38d),
+      capped at 32 pieces a step.
+    */
+    let dx = 0, dy = 0, left = dt;
+    for (let piece = 0; piece < 32 && left > 1e-9; piece++) {
+      let vx = 0, vy = 0;
+      const ring = b.r + 1.5;
+      for (let k = 0; k < 8; k++) {
+        const res = velocity(b.x + ring * RING_COS[k], b.y + ring * RING_SIN[k], v);
+        vx += (res ? res[0] : v[0]) * 0.125;
+        vy += (res ? res[1] : v[1]) * 0.125;
+      }
+      const vMag = hypot(vx, vy) * CELLS_PER_UNIT;
+      const Ca = (mu * vMag * m) / sigma;
+      const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
+      dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
+      dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
+      const fast = hypot(dx, dy);
+      const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
+      b.x += dx * h;
+      b.y += dy * h;
+      left -= h;
+    }
+    const speed = hypot(dx, dy);
+    const R = b.r * m;
+
+    // Its film: Bretherton's thickness for its own speed, turning over as fast as it sweeps its width (PLAN 38n).
+    const filmT = filmAt(speed, m, mu, sigma);
+    b.film += (filmT - b.film) * (1 - Math.exp(-dt * speed / Math.max(1, 2 * b.r)));
+
+    /*
+      Its shape: strain ε stretches it and its rim pulls it back with
+      τ₂ = 2μR³/(b²σ) (Paterson 1981). Under a millisecond it stays round, so
+      the four velocity taps (2h out, one call site in a loop so V8 inlines
+      the sampler, PLAN 46j) run only when τ₂ > 1e-3.
+    */
+    const tau2 = (2 * mu * R * R * R) / (gap * gap * sigma);
+    let eps = 0, half = 0, exy = 0;
+    if (tau2 > 1e-3) {
+      const h = Math.max(1, 2 * b.r);
+      for (let k = 0; k < 4; k++) {
+        const res = velocity(b.x + h * STRAIN_DX[k], b.y + h * STRAIN_DY[k], v);
+        u[2 * k] = res ? res[0] : v[0];
+        u[2 * k + 1] = res ? res[1] : v[1];
+      }
+      const ux1 = u[0], uy1 = u[1], ux0 = u[2], uy0 = u[3], ux3 = u[4], uy3 = u[5], ux2 = u[6], uy2 = u[7];
+      const k2h = CELLS_PER_UNIT / (2 * h);
+      half = 0.5 * ((ux1 - ux0) - (uy3 - uy2)) * k2h;
+      exy = 0.5 * ((ux3 - ux2) + (uy1 - uy0)) * k2h;
+      eps = hypot(half, exy);
+    }
+    const D0 = 2 * eps * tau2;
+    let tx = 0, ty = 0;
+    if (eps > 1e-9) {
+      const th = 0.5 * Math.atan2(exy, half);
+      const s = stretchOf(D0);
+      tx = Math.cos(th) * s; ty = Math.sin(th) * s;
+      // An ellipse is the same either way along its axis: relax toward the nearer.
+      if (tx * b.sx + ty * b.sy < 0) { tx = -tx; ty = -ty; }
+    }
+    const kRelax = 1 - Math.exp(-dt / Math.max(1e-6, tau2));
+    b.sx += (tx - b.sx) * kRelax;
+    b.sy += (ty - b.sy) * kRelax;
+
+    // Dissolving at Henry's law rate scaled by `dissolve`, and venting at OPEN_RIM (PLAN 18g-1).
+    const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;
+    const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((DISH_METRES / 2) / Math.max(R, 1e-5)));
+    b.r = Math.sqrt(Math.max(0, b.r * b.r - (dA / (Math.PI * m * m)) * dt));
+
+    if (!b.venting && hypot(b.x - cx0, b.y - cy0) + b.r >= rimR) {
+      b.venting = true;
+      events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
+    }
+    if (b.venting) b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
+    if (b.r < 0.3 && b.inject <= 0) { bs.splice(i, 1); continue; }
+
+    const sMag = hypot(b.sx, b.sy);
+    if (D0 >= SPLIT_D && sMag >= 0.9 * stretchOf(SPLIT_D) && bs.length < maxBubbles) {
+      host.splitAt(i, b, sMag);
+    }
+  }
+}
+
+/**
+ * Track thin-film drainage on touching pairs and merge pairs whose film has
+ * drained. Called once per step.
+ */
+export function stepBubbleMerges(
+  host: BubbleStepHost,
+  scratch: BubbleStepScratch,
+  drainageFilmFactor: number,
+): void {
+  const bs = host.bubbles;
+  const events = host.events;
+  const grid = scratch.grid;
+  const snap = scratch.snap;
+  const poured = scratch.poured;
+  const sp = scratch.params;
+  const dt = sp[0];
+  const m = sp[3];
+  const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
+  const hereA = scratch.hereA;
+  const hereC = scratch.hereC;
+  const held = scratch.held;
+  const drain = scratch.drain;
+
+  for (let i = 0; i < bs.length; i++) {
+    for (let j = bs.length - 1; j > i; j--) {
+      const a = bs[i], c = bs[j];
+      const ddx = a.x - c.x, ddy = a.y - c.y;
+      const dist = hypot(ddx, ddy);
+      if (dist >= a.r + c.r + CONTACT || a.inject > 0 || c.inject > 0) continue;
+      const lo = a.id < c.id ? a.id : c.id;
+      const hi = a.id < c.id ? c.id : a.id;
+      const Re = (a.r * c.r) / (a.r + c.r);
+      const la = sampleRingLiquid(a, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
+      const lc = sampleRingLiquid(c, scratch, snap, poured, grid, pMu, pSigma, pRho, hereC);
+      const vc = la.mu === lc.mu && la.sigma === lc.sigma ? la.mu / la.sigma : 0.5 * (la.mu / la.sigma + lc.mu / lc.sigma);
+      // Stefan-Reynolds thin-film drainage: t_drain = DRAINAGE_FILM_FACTOR * (μ / σ) * Re_metres.
+      const tDrain = drainageFilmFactor * vc * Re * m;
+      const contact = drain.getPrev(lo, hi) + dt;
+      if (contact < tDrain) {
+        drain.keepNext(lo, hi, contact);
+        continue;
+      }
+      const wa = a.r * a.r, wc = c.r * c.r;
+      // Merged into the one on the straw, it stays on the straw.
+      const pin = isHeld(held, a) ? a : isHeld(held, c) ? c : null;
+      const ex = dist > 1e-6 ? ddx / dist : 1, ey = dist > 1e-6 ? ddy / dist : 0;
+      const Rm = Math.sqrt(wa + wc);
+      // End to end the pair was dist + a.r + c.r long: an ellipse that long of the pair's area.
+      const s = Math.min(stretchOf(0.95), Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1));
+      a.x = pin ? pin.x : (a.x * wa + c.x * wc) / (wa + wc);
+      a.y = pin ? pin.y : (a.y * wa + c.y * wc) / (wa + wc);
+      // Every bit of both: air leaves only by the rim, a drop or dissolving.
+      a.r = Rm;
+      a.film = (a.film * wa + c.film * wc) / (wa + wc);
+      a.venting = a.venting || c.venting;
+      if (c.straw) host.adoptStraw(a, c);
+      a.age = Math.min(a.age, c.age);
+      a.sx = ex * s;
+      a.sy = ey * s;
+      events.push({ kind: 'merge', x: a.x, y: a.y, r: a.r });
+      bs.splice(j, 1);
+    }
+  }
+  drain.commit();
+}
+
+/**
+ * Relax overlapping bubble pairs against each other's viscous drag (Durian's
+ * bubble model). Called once per step.
+ */
+export function stepBubbleCrowding(host: BubbleStepHost, scratch: BubbleStepScratch): void {
+  const bs = host.bubbles;
+  const grid = scratch.grid;
+  const snap = scratch.snap;
+  const poured = scratch.poured;
+  const sp = scratch.params;
+  const dt = sp[0];
+  const m = sp[3], gap = sp[4];
+  const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
+  const hereA = scratch.hereA;
+  const hereC = scratch.hereC;
+  const held = scratch.held;
+
+  for (let i = 0; i < bs.length; i++) {
+    for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], c = bs[j];
+      const ddx = c.x - a.x, ddy = c.y - a.y;
+      const dist = hypot(ddx, ddy) || 1e-3;
+      const over = a.r + c.r - dist;
+      if (over <= 0) continue;
+      const Ra = Math.max(a.r, 0.3) * m, Rc = Math.max(c.r, 0.3) * m;
+      const la = sampleRingLiquid(a, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
+      const lc = sampleRingLiquid(c, scratch, snap, poured, grid, pMu, pSigma, pRho, hereC);
+      const sigmaPair = la.sigma === lc.sigma ? la.sigma : 0.5 * (la.sigma + lc.sigma);
+      const k = (sigmaPair * gap * (Ra + Rc)) / (Ra * Rc);
+      // A held bubble does not give: the other takes the whole of the move.
+      const ma = isHeld(held, a) ? 0 : gap / (6 * Math.PI * la.mu * Ra * Ra);
+      const mc = isHeld(held, c) ? 0 : gap / (6 * Math.PI * lc.mu * Rc * Rc);
+      if (ma + mc <= 0) continue;
+      const close = over * (1 - Math.exp(-dt * k * (ma + mc)));
+      const pa = close * ma / (ma + mc), pc = close * mc / (ma + mc);
+      a.x -= (ddx / dist) * pa; a.y -= (ddy / dist) * pa;
+      c.x += (ddx / dist) * pc; c.y += (ddy / dist) * pc;
+    }
+  }
+}

@@ -917,6 +917,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                       lookId={l.id}
                       name={l.name}
                       swatch={l.swatch}
+                      fadeLookId={l.id}
                       size={64}
                       labelled
                       state={on ? 'live' : 'idle'}

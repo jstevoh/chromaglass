@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { PortalBody } from '../portalBody';
 import { installTitleTips } from '../../lib/titleTips';
+import { matchesShortcut } from '../../lib/shortcuts';
 
 /**
  * A desk panel in a window of its own (PLAN.md 8g), for a laptop and a
@@ -25,9 +26,95 @@ import { installTitleTips } from '../../lib/titleTips';
  * opened in the click itself (`openPanelWindow`) and handed to the desk, which
  * keeps it beside the layout and never in it: a reload has no window to put
  * the panel back in, so a stored "popped" would leave a hole in the desk.
+ * Instead the open ids are kept under `REOPEN_KEY` so after a reload the
+ * header offers one-click reopen (PLAN.md 8g-2).
  */
 
 const WINDOW_ID = 'cg-panel-window';
+const REOPEN_KEY = 'chromaglass-panel-windows';
+
+const NON_TEXT_INPUTS = new Set([
+  'range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image', 'hidden',
+]);
+const RANGE_KEYS = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown',
+]);
+
+/** Cross-realm safe check: elements inside a popup belong to `win.HTMLElement`. */
+function isTextField(t: EventTarget | null): boolean {
+  const el = t as { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') return !NON_TEXT_INPUTS.has((el.type ?? 'text').toLowerCase());
+  return false;
+}
+
+/**
+ * Forward show and desk keys pressed inside a panel's own window onto the
+ * main window so ⌘1–9, ⌘P, Tab, Esc and the show's keys work regardless of
+ * which window has focus (PLAN.md 8g-1). Text fields keep their own keys
+ * (letters, digits, Space, Backspace, Tab, arrows, Esc) and pass through only
+ * the ⌘ shortcuts that already work from text fields on the desk.
+ */
+function forwardPanelKey(win: Window, e: KeyboardEvent): void {
+  if (e.isComposing || e.defaultPrevented) return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (isTextField(e.target)) {
+    const globalMod =
+      (mod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) ||
+      (mod && !e.altKey && (e.key === 's' || e.key === 'S')) ||
+      matchesShortcut(e, 'panel-browser') ||
+      matchesShortcut(e, 'stage') ||
+      matchesShortcut(e, 'palette') ||
+      matchesShortcut(e, 'wall');
+    if (!globalMod) return;
+  } else {
+    const el = e.target as { tagName?: string; type?: string } | null;
+    const tag = el?.tagName?.toUpperCase();
+    const type = (el?.type ?? '').toLowerCase();
+    if (tag === 'INPUT' && type === 'range' && RANGE_KEYS.has(e.key)) return;
+    if (tag === 'INPUT' && (type === 'checkbox' || type === 'radio') && e.key === ' ') return;
+    if (matchesShortcut(e, 'floats-toggle')) {
+      const bodyFocused = !el?.tagName || e.target === win.document.body || e.target === win.document.documentElement;
+      if (!bodyFocused) return;
+    }
+  }
+  const target = document.body ?? window;
+  const copy = new KeyboardEvent('keydown', {
+    key: e.key,
+    code: e.code,
+    location: e.location,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+    repeat: e.repeat,
+    bubbles: true,
+    cancelable: true,
+  });
+  if (!target.dispatchEvent(copy)) e.preventDefault();
+}
+
+/** Read the panel ids that were in their own windows before a reload. */
+export function loadReopenPanels(valid: (id: string) => boolean): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REOPEN_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return [...new Set(raw.filter((id): id is string => typeof id === 'string' && valid(id)))];
+  } catch {
+    return [];
+  }
+}
+
+/** Record which panels are currently in their own windows across reloads. */
+export function saveReopenPanels(ids: string[]): void {
+  try {
+    if (ids.length === 0) localStorage.removeItem(REOPEN_KEY);
+    else localStorage.setItem(REOPEN_KEY, JSON.stringify([...new Set(ids)]));
+  } catch { /* private window or storage full */ }
+}
 
 /**
  * Open a panel's window, or bring back the one it already has, at about the
@@ -85,11 +172,13 @@ export function PanelWindow({ win, onGone, children }: { win: Window; onGone: ()
     setHost(el);
     // A window of its own is another document: its titles wait the same (PLAN 8j-3).
     const offTips = installTitleTips(d);
+    const onKey = (e: KeyboardEvent) => forwardPanelKey(win, e);
     const left = () => gone.current();
+    win.addEventListener('keydown', onKey);
     win.addEventListener('pagehide', left);
     // pagehide is not promised for a window the system closes; its `closed` is.
     const poll = window.setInterval(() => { if (win.closed) left(); }, 500);
-    return () => { win.removeEventListener('pagehide', left); window.clearInterval(poll); offTips(); };
+    return () => { win.removeEventListener('keydown', onKey); win.removeEventListener('pagehide', left); window.clearInterval(poll); offTips(); };
   }, [win]);
   return host ? createPortal(<PortalBody.Provider value={host.ownerDocument.body}>{children}</PortalBody.Provider>, host) : null;
 }
