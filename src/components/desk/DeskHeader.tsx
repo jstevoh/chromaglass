@@ -39,6 +39,7 @@ type DeskHeaderProps = {
   tab: string;
   onTab: (id: string) => void;
   onTabEdit: (e: TabEdit) => void;
+  onTabEditingChange?: (editing: boolean) => void;
   onAddPanel?: () => void;
   dots: DeskDots;
   midiName: string | null;
@@ -90,7 +91,7 @@ function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
   return ap.pressed === bp.pressed && ap.onClick === bp.onClick;
 }
 
-export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading, trailing }: DeskHeaderProps) {
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onTabEditingChange, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading, trailing }: DeskHeaderProps) {
   /*
     Whether the status dots' words fit, measured rather than guessed.
 
@@ -383,7 +384,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
             own here; they are panels now (Songs, Sequences; Music & Drone is the top of Sound),
             on Sequence and Setup as they ship.
           */}
-          <TabStrip tabs={tabs} tab={tab} onTab={onTab} onEdit={onTabEdit} onAddPanel={onAddPanel} />
+          <TabStrip tabs={tabs} tab={tab} onTab={onTab} onEdit={onTabEdit} onAddPanel={onAddPanel} onEditingChange={onTabEditingChange} />
         </div>
       </div>
       <div ref={clusterRef} className={`ml-auto flex shrink-0 items-center whitespace-nowrap md:ml-0 ${tight ? (soundOn ? 'gap-1.5' : 'gap-1') : 'gap-3'}`} data-testid="header-cluster" data-fold={level}>
