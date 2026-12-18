@@ -49,6 +49,7 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           max={1}
           step={0.01}
           onChange={(v: number) => onUpdate({ dimmer: v })}
+          muted={blackout ? 'Blackout is on (B)' : false}
           settingKey="dimmer"
         />
         {/* Not on a desk panel: the desk's header has Blackout, in every layout. */}
