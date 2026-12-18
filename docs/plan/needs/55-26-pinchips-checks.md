@@ -1,10 +1,9 @@
-# 55-26: update qa.mjs and switches.mjs after Ri/Re chips moved into pin menu
-Need: check
+# 55-26: the pin button's readings on a Mac
+Need: mac
+Mac: any
 Item: 55-26
-Waits: check move owed (`scripts/qa.mjs:1409-1439` and `scripts/switches.mjs:112,119`) and `npm run readable` run once Mac deploy queue clears
+Run: npm run readable && npm run qa
+Waits: nothing held (the cloud's layout, switches, panel, states and desk checks decided it); the Mac's two readings of the pin button and its menu
 Added: 2026-12-18
 
-`55-26` replaces the inline `"Ri"` / `"Re"` `aria-pressed` chips in `src/components/settings/controls.tsx` with a 24 px pin icon button (`pin-menu-<settingKey>`, `aria-haspopup="menu"`, `aria-expanded`) that opens a Rides / Recipe menu (`pin-perform-<settingKey>`, `pin-design-<settingKey>`, `role="menuitemcheckbox"`, `aria-checked`).
-1. `scripts/qa.mjs:1409-1439`: click `pin-menu-buoyancy` before clicking `pin-perform-buoyancy`, and check `aria-checked` (or `pin-menu-buoyancy` lit state) instead of `aria-pressed` on the inline chip.
-2. `scripts/switches.mjs:112,119`: moving ~90 settings' `Ri`/`Re` `aria-pressed` buttons into an on-demand menu removes ~180 binary controls from the Settings sheet's rest state (`minControls.desk` / `minFlipped.desk` of `150` were sized with those ~180 chips counted).
-3. Run `npm run readable` on a clear Mac (local run waited >20 min behind Mac deploy `run 50282679655` on `owner-mac`).
+55-26 folded each setting's two pin chips into one 24 px pin button that opens a Rides / Recipe menu. The checks moved in the PR that landed it (`scripts/qa.mjs`: the pin walk opens `pin-menu-buoyancy` first and reads `aria-checked`; `scripts/switches.mjs`: the desk's flipped bar 150 → 50, measured 68). Wanted: `npm run readable` green with the button and menu drawn, and qa.mjs's two pin lines ("and says so once it is on", "a setting deep in the panel offers to go on the desk") green on the moved walk.
