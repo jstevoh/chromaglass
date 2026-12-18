@@ -190,13 +190,23 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     fold it folds without a frame shown unfolded. Recording is a dot or none,
     not its clock: the clock ticks every second and would re-measure with it.
   */
-  const dotSet = `${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
+  const soundOn = !!(dots.sound ?? dots.mic);
+  const dotSet = `${soundOn}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
   const lastSet = useRef(dotSet);
+  const lastRec = useRef(!!dots.rec);
+  const levelRef = useRef(level);
+  levelRef.current = level;
   useLayoutEffect(() => {
     if (lastSet.current === dotSet) return;
+    const onlyRecAdded = !lastRec.current && !!dots.rec
+      && lastSet.current === `${soundOn}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
     lastSet.current = dotSet;
+    lastRec.current = !!dots.rec;
     saved.current = [0, 0, 0];
     before.current = null;
+    // Adding the Rec dot when already folded cannot unfold the header; keeping
+    // the Status button mounted avoids a synthetic pointerover lifting its title.
+    if (onlyRecAdded && levelRef.current === 2) return;
     setLevel(0);
   }, [dotSet]);
   const tight = level >= 1;
@@ -215,15 +225,34 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   }, [folded, openDots]);
 
   /** Every dot, beside one another in the bar or down the folded list. */
-  const dotsAt = (t: boolean) => (
+  const dotsAt = (t: boolean, inFold = false) => (
     <>
-      <StatusDot
-        on={dots.sound ?? dots.mic ?? false}
-        label="Sound" tight={t}
-        onClick={onSound}
-        title={(dots.sound ?? dots.mic) ? 'Sound is coming in — click to choose the input' : 'Nothing is listening. Click to pick a microphone or another source.'}
-        testId="dot-sound"
-      />
+      {soundOn || inFold ? (
+        <StatusDot
+          on={soundOn}
+          label={soundOn ? 'Sound' : 'No sound'} tight={t}
+          onClick={onSound}
+          title={soundOn ? 'Sound is coming in — click to choose the input' : 'Nothing is listening. Click to pick a microphone or another source.'}
+          testId="dot-sound"
+        />
+      ) : (
+        /*
+          While the source is Silent, the 6 px grey dot and its hover tip give
+          a touch screen or a first visitor nothing to read. A labelled chip in
+          its place says sound is off and opens Sound on click (PLAN 55-4).
+        */
+        <button
+          type="button"
+          onClick={onSound}
+          disabled={!onSound}
+          title="Nothing is listening. Click to pick a microphone or another source."
+          data-testid="dot-sound"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-elevated px-2 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--color-knob-off)' }} aria-hidden="true" />
+          <span data-testid="no-sound-chip">No sound · pick a source</span>
+        </button>
+      )}
       <StatusDot
         on={!!dots.video}
         label="Video" tight={t}
@@ -357,7 +386,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           <TabStrip tabs={tabs} tab={tab} onTab={onTab} onEdit={onTabEdit} onAddPanel={onAddPanel} />
         </div>
       </div>
-      <div ref={clusterRef} className={`ml-auto flex shrink-0 items-center whitespace-nowrap md:ml-0 ${tight ? 'gap-1.5' : 'gap-3'}`} data-testid="header-cluster" data-fold={level}>
+      <div ref={clusterRef} className={`ml-auto flex shrink-0 items-center whitespace-nowrap md:ml-0 ${tight ? (soundOn ? 'gap-1.5' : 'gap-1') : 'gap-3'}`} data-testid="header-cluster" data-fold={level}>
         {leading}
         {folded ? (
           <div ref={foldRef} className="relative">
@@ -379,7 +408,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
                 className="absolute right-0 top-full z-40 mt-1 flex flex-col items-start gap-1 rounded-md border border-border-strong bg-elevated p-2 shadow-lg"
                 data-testid="dot-fold-list"
               >
-                {dotsAt(false)}
+                {dotsAt(false, true)}
               </div>
             )}
           </div>
@@ -390,7 +419,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           title="Search every setting, look and action (⌘K)"
           aria-label="Search"
           aria-keyshortcuts="Meta+K"
-          className={`ml-1 inline-flex h-8 items-center gap-2 rounded-md border border-border-strong ${tight ? 'px-2' : 'px-3'} text-[13px] text-muted transition-colors hover:bg-hover hover:text-text`}
+          className={`${soundOn ? 'ml-1' : ''} inline-flex h-8 items-center gap-2 rounded-md border border-border-strong ${tight || !soundOn ? 'px-2' : 'px-3'} text-[13px] text-muted transition-colors hover:bg-hover hover:text-text`}
           data-testid="search-chip"
         >
           {/*
@@ -401,10 +430,12 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
             centred switch. "Search" is the most expendable word in the header:
             the magnifier says what the button is, and ⌘K, the one convention
             every app this sits beside already uses, is in its hover title
-            with every other shortcut (PLAN 35a).
+            with every other shortcut (PLAN 35a). While the No sound chip is
+            up, the word waits until 2xl so the header keeps its dots unfolded
+            at 1440.
           */}
           <SearchIcon size={13} aria-hidden />
-          <span className="hidden xl:inline">Search</span>
+          <span className={soundOn ? 'hidden xl:inline' : 'hidden 2xl:inline'}>Search</span>
         </button>
         <PanelGuard name="The crash report">
           <CrashReportButton />
