@@ -79,7 +79,7 @@ import type { HandTool } from '../sim/tools';
 import type { SoundBinding } from '../lib/midi';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import type { AudioData } from '../lib/audioData';
-import type { SettingsMsg, DeskMsg, CommandMsg, DeskState, StatusMsg, EventMsg, EarMsg } from './messages';
+import type { SettingsMsg, DeskMsg, CommandMsg, DeskState, StatusMsg, EventMsg, EarMsg, OpenCounts } from './messages';
 
 /**
  * What the engine says back on the page: the status ten times a second, and
@@ -88,8 +88,8 @@ import type { SettingsMsg, DeskMsg, CommandMsg, DeskState, StatusMsg, EventMsg, 
  */
 export type Emit = (out: StatusMsg | EventMsg) => void;
 
-/** The counters as they stood when the engine opened: the props' first values. */
-export interface OpenCounts { seeds: number; clears: number; drains: number }
+/** The counters as they stood when the engine opened (defined with the open, in `messages.ts`, and named here as the inbox's own). */
+export type { OpenCounts };
 
 /** What `take` reads and writes besides its own boxes: the plates' spin, and whether a render holds the plate, from the engine's state. */
 interface InboxState { spinVelRef: Box<number[]>; renderingRef: Box<object | null> }

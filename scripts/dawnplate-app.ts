@@ -194,7 +194,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   const open: WorkerOpen = {
     ...m,
     target: { kind: 'canvas', canvas: canvas as unknown as OffscreenCanvas },
-    counts: { seeds: 0, clears: 0, drains: 0 },
+    // The page's counts, so an open mid-show replays no press (50d-5b-5); a line from a page older than the field has none, and starts from zero as it always did.
+    counts: m.counts ?? { seeds: 0, clears: 0, drains: 0 },
     globals: null as unknown as WorkerOpen['globals'],
     rect: { left: 0, top: 0, width: size, height: size },
     frame: null,

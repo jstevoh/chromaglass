@@ -168,7 +168,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
   render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
   of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
-  the engine opens with). `Emit`, the engine's voice back: the `status` and the `event`s
+  the engine opens with; defined with `OpenMsg` in `messages.ts` and named here as well). `Emit`, the engine's voice back: the `status` and the `event`s
   that were the component's callbacks, which every stage that called one now sends
   (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
   `frame/tick.ts`). The page's side, posting the props and turning events back into the
@@ -253,7 +253,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
-  surfaces target the app fills; resize, the page canvas's box, frame asks, ports, bitmaps,
+  surfaces target the app fills and the page's press counts (`counts`, 50d-5b-5), so a helper
+  opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
   films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
