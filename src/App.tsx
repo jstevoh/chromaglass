@@ -804,11 +804,11 @@ export default function App() {
   };
 
   /*
-    Adding and taking off the back layer, from the Design desk and the phone.
-    Two is the most the plate draws (PLAN.md §16d), so adding means two and
-    taking off means one, whatever the look carried. Taking off is not offered
-    while the back plate has a look of its own: the stage keeps that plate
-    (stageLayers above) and the button would do nothing anyone could see.
+    Adding and taking off the back layer (Design desk, phone). Two is the most
+    the plate draws (PLAN.md §16d), so adding means two and taking off one,
+    whatever the look carried. Not offered while the back plate has a look of
+    its own: the stage keeps that plate (stageLayers above), so it would do
+    nothing anyone could see.
   */
   const addLayer = () => updateSettings({ layerCount: 2 });
   const removeLayer = backLook ? undefined : () => updateSettings({ layerCount: 1 });
@@ -826,19 +826,20 @@ export default function App() {
       return next;
     });
     setPinnedPresetId(presetId);
-    // A built-in is somewhere to start, not a file of yours: ⌘S asks for a
-    // name rather than writing over a look that ships with the app.
+    // A built-in is somewhere to start: ⌘S asks for a name rather than
+    // writing over a look that ships with the app.
     setDocId(null);
     setDocDirty(false);
     setPresetSeq(n => n + 1);
     // With the Ferrofluid the look asks for: the settings above reach the plate a render after this.
     visualizerRef.current?.applyPreset(presetId, undefined, lookPhase(targetLook(settingsRef.current, presetSettings)));
+    stackOnLay(presetId, presetSettings);
   };
 
   const applyUserPreset = (p: UserPreset) => {
-    // A saved look is a look like any other. Anything added to the app since it
-    // was saved comes from the base rather than from whatever was playing,
-    // and like any other it stops a take on the gel and the lumia.
+    // A saved look is a look like any other: anything added to the app since
+    // it was saved comes from the base, not whatever was playing, and it
+    // stops a take on the gel and the lumia.
     flushRide();
     lookTakesLevels();
     evolveLetsGo();
@@ -851,6 +852,7 @@ export default function App() {
     setPresetSeq(n => n + 1);
     visualizerRef.current?.applyPreset(p.id, { contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null },
       lookPhase(targetLook(settingsRef.current, p.settings)));
+    stackOnLay(p.id, p.settings);
   };
   /*
     ── The look you are working on, as a document ────────────────────
@@ -1325,7 +1327,7 @@ export default function App() {
 
   const {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
-    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook,
+    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
     setFading, rowFades, laterWrites, setLiveItemId, setRideKeys, setCued, sequencerRef,

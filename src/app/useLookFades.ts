@@ -405,6 +405,33 @@ export function useLookFades({
   }, []);
   sendBackRef.current = sendBack;
 
+  /*
+    The stack for a look laid at once on clean glass: App's applyPreset, which
+    the remote's and the MCP's `preset`, a MIDI pad and a sound cue all reach.
+    sendLook above stacks a stacked look's back plate inside its dissolve, but
+    that hard load never went through sendLook, so it laid the front and left
+    the back as it was. Filmed on the Mac (12-19): play_look_now of Lava Star
+    drew the lava alone, the moiré never came, until a hand sent it to the
+    back plate. So the same two things happen here, with no fade: a stacked
+    look sends its back with its own look over the front's; any other look
+    takes back a back plate the last stack put there (stackBack), and leaves
+    one the operator sent, as the Go does. The front's settings are passed in
+    because settingsRef still holds the last look's until App's setSettings
+    renders; the back's handover waits for the second plate to exist.
+  */
+  const stackOnLay = useCallback((presetId: string, frontSettings: Partial<VisualizerSettings>) => {
+    const backId = isUserPresetId(presetId) ? undefined : stackBackOf(presetId);
+    const back = backId ? findPreset(backId) : undefined;
+    if (back) {
+      stopWait(backWait);
+      stopDeck();
+      const front = targetLook(settingsRef.current, frontSettings);
+      visualizerRef.current?.sendBack(back.id, targetLook(front, back.settings), 0, back.name, backExtras(back.id));
+      setBackLook({ id: back.id, name: back.name });
+      stackBack.current = back.id;
+    } else if (stackBack.current) sendBack(null, 0);
+  }, [sendBack]);
+
   const goBackPlate = useCallback((seconds?: number) => {
     if (cued && !cued.sequence) sendBack(cued, seconds ?? cued.fade ?? fadeSeconds);
   }, [cued, fadeSeconds, sendBack]);
@@ -484,6 +511,6 @@ export function useLookFades({
 
   return {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
-    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook,
+    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   };
 }
