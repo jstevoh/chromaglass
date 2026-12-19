@@ -62,16 +62,28 @@ API_AVAILABLE(macos(14.0))
  * half-float, extended sRGB, wanting EDR, and half-float surfaces ('RGhA')
  * pushed to it keep their values past 1. Main thread, before the first frame.
  * NO when the half-float pipeline could not be made. `pushPixels:` stays BGRA.
+ * MetalFX works here too (13-native-6b-21): the frame is decoded to linear
+ * half floats, scaled in MetalFX's HDR mode, and encoded back onto the layer.
  */
 - (BOOL)useExtendedRange:(BOOL)on;
 @property(nonatomic, readonly) BOOL extendedRange;
 
-/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
+/**
+ * Display P3 primaries for the extended-range layer (13-native-6b-19): the layer's
+ * colour space becomes extended Display P3, to match a plate the engine drew in P3
+ * (the open message's `target.gamut: 'p3'`). Only the extended layer changes; the
+ * 8-bit layer stays sRGB. Main thread, either side of `useExtendedRange:`.
+ */
+- (void)useDisplayP3:(BOOL)on;
+@property(nonatomic, readonly) BOOL displayP3;
+
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used; gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
 /**
- * The picture as last drawn, for a check: nil on the asking call, `{ data (BGRA), width, height }` once a later frame
- * has been drawn. It is the scaled frame drawn a second time, the same way, into a texture that can be read; the
+ * The picture as last drawn, for a check: nil on the asking call, `{ data, width, height, format, colorSpace }` once a
+ * later frame has been drawn; data is BGRA bytes ('bgra8') or, on the extended layer, RGBA half floats ('rgba16float'),
+ * in the layer's colour space. It is the scaled frame drawn a second time, the same way, into a texture that can be read; the
  * drawable itself stays write-only (`framebufferOnly`), which is what lets the system put it straight on the screen.
  */
 - (nullable NSDictionary<NSString *, id> *)snapshot;

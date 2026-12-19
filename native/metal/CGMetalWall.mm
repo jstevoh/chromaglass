@@ -92,6 +92,22 @@ vertex WallVertex wall_vertex(uint vid [[vertex_id]], constant float4 &crop [[bu
 fragment float4 wall_fragment(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]]) {
   return float4(src.sample(s, in.uv).rgb, 1.0);
 }
+// The sRGB curve both ways, mirrored through zero: extended colour carries values below 0 (outside
+// the primaries) and past 1 (past paper white), and the extended spaces apply the curve to |v|.
+static float3 srgb_decode(float3 c) {
+  float3 a = abs(c);
+  return sign(c) * select(pow((a + 0.055) / 1.055, 2.4), a / 12.92, a <= 0.04045);
+}
+static float3 srgb_encode(float3 c) {
+  float3 a = abs(c);
+  return sign(c) * select(1.055 * pow(a, 1.0 / 2.4) - 0.055, a * 12.92, a <= 0.0031308);
+}
+fragment float4 wall_decode(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]]) {
+  return float4(srgb_decode(src.sample(s, in.uv).rgb), 1.0);
+}
+fragment float4 wall_encode(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]]) {
+  return float4(srgb_encode(src.sample(s, in.uv).rgb), 1.0);
+}
 )METAL";
 
 struct WallFrame {
@@ -142,7 +158,12 @@ struct PooledSurface {
   id<MTLRenderPipelineState> _pipeline;
   // The same draw into a half-float target: an extended-range layer (useExtendedRange:, 13-native-6b-9).
   id<MTLRenderPipelineState> _pipelineHalf;
+  // MetalFX on that layer (13-native-6b-21): the encoded frame made linear for the scaler, and the
+  // scaler's linear output encoded again onto the layer. Both draw into half-float targets.
+  id<MTLRenderPipelineState> _pipelineDecode, _pipelineEncode;
   std::atomic<bool> _extended;
+  // The layer's primaries are Display P3 (useDisplayP3:, 13-native-6b-19); only an extended layer uses it.
+  std::atomic<bool> _p3;
   id<MTLSamplerState> _sampler;
   NSThread *_thread;
   dispatch_semaphore_t _stopped;
@@ -153,6 +174,8 @@ struct PooledSurface {
   // The display link's thread only.
   id<MTLFXSpatialScaler> _scaler;
   id<MTLTexture> _scaled;
+  id<MTLTexture> _linear;            // the half-float scaler's input: the frame decoded to linear
+  MTLPixelFormat _scalerFormat;
   int _scalerIn[2], _scalerOut[2];
   BOOL _scalerRefused;
   NSMutableDictionary<NSNumber *, id<MTLTexture>> *_textures;
@@ -168,11 +191,16 @@ struct PooledSurface {
   uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs, _poolFull;
   double _gpuMsLast, _gpuMsSum, _latencyMsSum, _latencyMsMax;
   uint64_t _gpuCount;
+  // The GPU's time on frames that went through MetalFX and on the rest, apart, so one run with the
+  // mode switched halfway (or two runs) prints MetalFX on against off (13-native-6b-21).
+  double _gpuMsSumFX, _gpuMsSumOther;
+  uint64_t _gpuCountFX, _gpuCountOther;
   int _in[2], _out[2], _drawable[2];
   int _scalerUsed;                   // 0 none yet, 1 MetalFX, 2 bilinear, 3 one to one
   BOOL _snapWanted;
   NSData *_snapData;
   int _snap[2];
+  BOOL _snapHalf;
 }
 
 - (nullable instancetype)initWithLayer:(CAMetalLayer *)layer refreshRate:(double)hz mode:(CGWallMode)mode {
@@ -369,12 +397,12 @@ struct PooledSurface {
  *
  * The colour space is kCGColorSpaceExtendedSRGB, the non-linear one, because
  * the values arrive encoded; the linear variant would read them a second time
- * through the curve. MetalFX is not used on this layer: its perceptual mode is
- * defined for 0..1 encoded colour and its behaviour past 1 is not documented,
- * so an extended frame smaller than the layer is enlarged bilinearly (the
- * native plate's frames are the drawable's size, so nothing is enlarged at all).
- * The snapshot stays 8-bit BGRA, clipped to 0..1, because what reads it
- * (`snapshot`) is a picture for a check, not the show.
+ * through the curve. MetalFX's perceptual mode is defined for 0..1 encoded colour
+ * and its behaviour past 1 is not documented, so on this layer the frame goes
+ * through its HDR mode, made linear first (scalerFrom:, 13-native-6b-21; until
+ * then the extended frame was enlarged bilinearly). The snapshot is half floats
+ * here, values past 1 kept (6b-21; it was 8-bit, clipped, before). The layer's
+ * primaries are sRGB's unless useDisplayP3: says P3 (6b-19).
  *
  * Main thread, before the first frame; NO when the half-float pipeline could
  * not be made (the layer is left as it was).
@@ -389,17 +417,57 @@ struct PooledSurface {
     pd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
     _pipelineHalf = library ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
     if (!_pipelineHalf) { NSLog(@"chromaglass metal wall: half-float pipeline: %@", error); return NO; }
+    // MetalFX's way through (13-native-6b-21). Without these the layer still works, enlarged bilinearly.
+    pd.fragmentFunction = [library newFunctionWithName:@"wall_decode"];
+    _pipelineDecode = [_device newRenderPipelineStateWithDescriptor:pd error:&error];
+    pd.fragmentFunction = [library newFunctionWithName:@"wall_encode"];
+    _pipelineEncode = _pipelineDecode ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+    if (!_pipelineEncode) { NSLog(@"chromaglass metal wall: MetalFX's half-float passes: %@", error); _pipelineDecode = nil; }
   }
   _layer.pixelFormat = on ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
   _layer.wantsExtendedDynamicRangeContent = on;
-  CGColorSpaceRef space = CGColorSpaceCreateWithName(on ? kCGColorSpaceExtendedSRGB : kCGColorSpaceSRGB);
-  _layer.colorspace = space;
-  CGColorSpaceRelease(space);
   _extended = on;
+  [self applyColorSpace];
   return YES;
 }
 
 - (BOOL)extendedRange { return _extended.load(); }
+
+/*
+ * Display P3 on the HDR plate (PLAN 13-native-6b-19). The page's engine, on a
+ * screen that answers '(color-gamut: p3)' and has headroom, configures its canvas
+ * 'display-p3' and converts its colour into P3's primaries as its last step
+ * (src/gpu/stage.ts, P3_FROM_SRGB in src/lib/screenRange.ts), still through the
+ * sRGB curve, which Display P3 shares. The helper's engine does the same when the
+ * page's `open` names `gamut: 'p3'`. Those values only mean what they say on a
+ * layer whose colour space says P3: tagged extended sRGB, a pure red of the plate
+ * (P3's red, past sRGB's) would be shown as sRGB's red, duller, and every colour
+ * pulled toward it. So the layer becomes kCGColorSpaceExtendedDisplayP3, the
+ * non-linear one for the same reason as extended sRGB above.
+ *
+ * Only an extended layer takes it. The 8-bit plate is drawn in sRGB on every
+ * screen, as the browser's 8-bit canvas is (chooseScreenRange asks for P3 only
+ * with headroom), so on a BGRA layer the flag is kept and the space stays sRGB.
+ * Main thread, before the first frame, after useExtendedRange:.
+ */
+- (void)useDisplayP3:(BOOL)on {
+  _p3 = on;
+  [self applyColorSpace];
+}
+
+- (BOOL)displayP3 { return _p3.load(); }
+
+/* The layer's colour space, from the two flags; the name is what stateAndReset says. */
+- (CFStringRef)colorSpaceName {
+  if (!_extended.load()) return kCGColorSpaceSRGB;
+  return _p3.load() ? kCGColorSpaceExtendedDisplayP3 : kCGColorSpaceExtendedSRGB;
+}
+
+- (void)applyColorSpace {
+  CGColorSpaceRef space = CGColorSpaceCreateWithName([self colorSpaceName]);
+  _layer.colorspace = space;
+  CGColorSpaceRelease(space);
+}
 
 - (CGWallMode)mode { return (CGWallMode)_mode.load(); }
 - (void)setMode:(CGWallMode)mode { _mode = (int)mode; }
@@ -424,41 +492,66 @@ struct PooledSurface {
   return texture;
 }
 
-/* MetalFX's spatial scaler for this pair of sizes, made again only when they change. */
-- (BOOL)scalerFrom:(int)iw :(int)ih to:(int)ow :(int)oh {
-  if (_scaler && _scalerIn[0] == iw && _scalerIn[1] == ih && _scalerOut[0] == ow && _scalerOut[1] == oh) return YES;
+/*
+ * MetalFX's spatial scaler for this pair of sizes and this format, made again
+ * only when one changes.
+ *
+ * BGRA: the browser's frame is display-referred and gamma-encoded, which is
+ * what "perceptual" means to MetalFX, and it goes in as it is.
+ *
+ * Half float, the extended layer (13-native-6b-21): the frame is gamma-encoded
+ * too, but with values past 1, and perceptual mode is defined for 0..1 encoded
+ * colour; what it does past 1 is not documented. MetalFX's HDR mode is: linear
+ * colour, any value at or above 0. So the frame is decoded to linear first
+ * (`wall_decode`, into `_linear`, the input's size), scaled in HDR mode, and
+ * encoded again by the draw onto the layer (`wall_encode`), whose space stays
+ * the non-linear extended one. Two passes more than BGRA at the input's and the
+ * output's size: what `gpuMsMeanMetalFX` against `gpuMsMeanOther` measures.
+ * Values below 0 (colour outside the primaries) come out of HDR mode clamped,
+ * which on a plate drawn in the layer's own primaries is none of them.
+ */
+- (BOOL)scalerFrom:(int)iw :(int)ih to:(int)ow :(int)oh format:(MTLPixelFormat)format {
+  if (_scaler && _scalerFormat == format && _scalerIn[0] == iw && _scalerIn[1] == ih && _scalerOut[0] == ow && _scalerOut[1] == oh) return YES;
   _scaler = nil;
   _scaled = nil;
-  if (![MTLFXSpatialScalerDescriptor supportsDevice:_device]) { _scalerRefused = YES; return NO; }
+  _linear = nil;
+  BOOL half = format == MTLPixelFormatRGBA16Float;
+  if (![MTLFXSpatialScalerDescriptor supportsDevice:_device] || (half && !_pipelineEncode)) { _scalerRefused = YES; return NO; }
   MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new];
   d.inputWidth = iw;
   d.inputHeight = ih;
   d.outputWidth = ow;
   d.outputHeight = oh;
-  d.colorTextureFormat = MTLPixelFormatBGRA8Unorm;
-  d.outputTextureFormat = MTLPixelFormatBGRA8Unorm;
-  // The browser's frame is display-referred and gamma-encoded, which is what "perceptual" means to MetalFX.
-  d.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+  d.colorTextureFormat = format;
+  d.outputTextureFormat = format;
+  d.colorProcessingMode = half ? MTLFXSpatialScalerColorProcessingModeHDR : MTLFXSpatialScalerColorProcessingModePerceptual;
   _scaler = [d newSpatialScalerWithDevice:_device];
   if (!_scaler) { _scalerRefused = YES; return NO; }
-  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:ow height:oh mipmapped:NO];
+  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:ow height:oh mipmapped:NO];
   td.usage = _scaler.outputTextureUsage | MTLTextureUsageShaderRead;
   td.storageMode = MTLStorageModePrivate;
   _scaled = [_device newTextureWithDescriptor:td];
-  if (!_scaled) { _scaler = nil; _scalerRefused = YES; return NO; }
+  if (half && _scaled) {
+    MTLTextureDescriptor *ld = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:iw height:ih mipmapped:NO];
+    ld.usage = _scaler.colorTextureUsage | MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    ld.storageMode = MTLStorageModePrivate;
+    _linear = [_device newTextureWithDescriptor:ld];
+  }
+  if (!_scaled || (half && !_linear)) { _scaler = nil; _scaled = nil; _linear = nil; _scalerRefused = YES; return NO; }
+  _scalerFormat = format;
   _scalerIn[0] = iw; _scalerIn[1] = ih; _scalerOut[0] = ow; _scalerOut[1] = oh;
   _scalerRefused = NO;
   return YES;
 }
 
-- (void)draw:(id<MTLTexture>)source crop:(const float *)crop into:(id<MTLTexture>)target viewport:(MTLViewport)viewport on:(id<MTLCommandBuffer>)commands {
+- (void)draw:(id<MTLTexture>)source crop:(const float *)crop into:(id<MTLTexture>)target viewport:(MTLViewport)viewport with:(id<MTLRenderPipelineState>)pipeline on:(id<MTLCommandBuffer>)commands {
   MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
   pass.colorAttachments[0].texture = target;
   pass.colorAttachments[0].loadAction = MTLLoadActionClear;
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
   pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
   id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
-  [encoder setRenderPipelineState:target.pixelFormat == MTLPixelFormatRGBA16Float ? _pipelineHalf : _pipeline];
+  [encoder setRenderPipelineState:pipeline];
   [encoder setViewport:viewport];
   [encoder setVertexBytes:crop length:sizeof(float) * 4 atIndex:0];
   [encoder setFragmentTexture:source atIndex:0];
@@ -511,27 +604,39 @@ struct PooledSurface {
   int used = 2;
   BOOL larger = ow > vw || oh > vh;
   BOOL uncropped = vw == frame.width && vh == frame.height;
+  // The frame and the layer in the same format: BGRA on BGRA, or half float on the extended layer (6b-21).
+  MTLPixelFormat format = drawable.texture.pixelFormat;
+  BOOL half = format == MTLPixelFormatRGBA16Float;
+  id<MTLRenderPipelineState> last = half ? _pipelineHalf : _pipeline;
   if (!larger) {
     used = 3;
-  } else if (_mode.load() == CGWallModeMetalFX && uncropped && source.pixelFormat == MTLPixelFormatBGRA8Unorm &&
-             drawable.texture.pixelFormat == MTLPixelFormatBGRA8Unorm && [self scalerFrom:vw :vh to:ow :oh]) {
-    _scaler.colorTexture = source;
+  } else if (_mode.load() == CGWallModeMetalFX && uncropped && source.pixelFormat == format &&
+             (half || format == MTLPixelFormatBGRA8Unorm) && [self scalerFrom:vw :vh to:ow :oh format:format]) {
+    if (half) {
+      MTLViewport all = {0, 0, (double)vw, (double)vh, 0, 1};
+      [self draw:source crop:whole into:_linear viewport:all with:_pipelineDecode on:commands];
+      last = _pipelineEncode;
+    }
+    _scaler.colorTexture = half ? _linear : source;
     _scaler.outputTexture = _scaled;
     [_scaler encodeToCommandBuffer:commands];
     shown = _scaled;
     shownCrop = whole;
     used = 1;
   }
-  [self draw:shown crop:shownCrop into:drawable.texture viewport:viewport on:commands];
+  [self draw:shown crop:shownCrop into:drawable.texture viewport:viewport with:last on:commands];
 
+  // The snapshot is the layer's own format: BGRA, or on the extended layer half floats with the
+  // values past 1 kept, which is what a check of the HDR plate's light needs (6b-21).
   id<MTLTexture> still = nil;
   if (snap) {
-    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:dw height:dh mipmapped:NO];
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:dw height:dh mipmapped:NO];
     td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
     td.storageMode = MTLStorageModeShared;
     still = [_device newTextureWithDescriptor:td];
-    if (still) [self draw:shown crop:shownCrop into:still viewport:viewport on:commands];
+    if (still) [self draw:shown crop:shownCrop into:still viewport:viewport with:last on:commands];
   }
+  NSUInteger pixelBytes = half ? 8 : 4;
 
   [commands presentDrawable:drawable];
   CFTimeInterval target = update.targetPresentationTimestamp;
@@ -543,8 +648,8 @@ struct PooledSurface {
     CGMetalWall *wall = weak;
     NSData *bytes = nil;
     if (still) {
-      NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)dw * dh * 4];
-      [still getBytes:data.mutableBytes bytesPerRow:(NSUInteger)dw * 4 fromRegion:MTLRegionMake2D(0, 0, dw, dh) mipmapLevel:0];
+      NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)dw * dh * pixelBytes];
+      [still getBytes:data.mutableBytes bytesPerRow:(NSUInteger)dw * pixelBytes fromRegion:MTLRegionMake2D(0, 0, dw, dh) mipmapLevel:0];
       bytes = data;
     }
     if (wall) {
@@ -555,14 +660,18 @@ struct PooledSurface {
       if (done.status == MTLCommandBufferStatusError) wall->_gpuErrors++;
       else { wall->_presented++; if (used == 1) wall->_presentedFX++; }
       double gpu = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
-      if (gpu >= 0 && gpu < 1000) { wall->_gpuMsLast = gpu; wall->_gpuMsSum += gpu; wall->_gpuCount++; }
+      if (gpu >= 0 && gpu < 1000) {
+        wall->_gpuMsLast = gpu; wall->_gpuMsSum += gpu; wall->_gpuCount++;
+        if (used == 1) { wall->_gpuMsSumFX += gpu; wall->_gpuCountFX++; }
+        else { wall->_gpuMsSumOther += gpu; wall->_gpuCountOther++; }
+      }
       double latency = (target - arrived) * 1000.0;
       if (latency > -1000 && latency < 1000) { wall->_latencyMsSum += latency; wall->_latencyMsMax = MAX(wall->_latencyMsMax, latency); }
       wall->_in[0] = vw; wall->_in[1] = vh;
       wall->_out[0] = ow; wall->_out[1] = oh;
       wall->_drawable[0] = dw; wall->_drawable[1] = dh;
       wall->_scalerUsed = used;
-      if (bytes) { wall->_snapData = bytes; wall->_snap[0] = dw; wall->_snap[1] = dh; }
+      if (bytes) { wall->_snapData = bytes; wall->_snap[0] = dw; wall->_snap[1] = dh; wall->_snapHalf = half; }
     }
     CFRelease(surface);
   }];
@@ -581,11 +690,16 @@ struct PooledSurface {
     @"drawableWidth": @(_drawable[0]), @"drawableHeight": @(_drawable[1]),
     @"scaler": names[_scalerUsed], @"asked": (_mode.load() == CGWallModeMetalFX ? @"metalfx" : @"bilinear"),
     @"refused": @(_scalerRefused), @"hz": @(_hz), @"poolFull": @(_poolFull),
+    @"gpuMsMeanMetalFX": @(_gpuCountFX ? _gpuMsSumFX / _gpuCountFX : 0), @"gpuMsMeanOther": @(_gpuCountOther ? _gpuMsSumOther / _gpuCountOther : 0),
+    @"framesMetalFX": @(_gpuCountFX), @"framesOther": @(_gpuCountOther),
+    @"format": (_extended.load() ? @"rgba16float" : @"bgra8"), @"colorSpace": (__bridge NSString *)[self colorSpaceName],
   };
   if (reset) {
     _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = _poolFull = 0;
     _gpuMsSum = _latencyMsSum = _latencyMsMax = 0;
     _gpuCount = 0;
+    _gpuMsSumFX = _gpuMsSumOther = 0;
+    _gpuCountFX = _gpuCountOther = 0;
   }
   return out;
 }
@@ -594,7 +708,8 @@ struct PooledSurface {
 - (NSDictionary *)snapshot {
   std::lock_guard<std::mutex> hold(_lock);
   if (!_snapData) { _snapWanted = YES; return nil; }
-  NSDictionary *out = @{@"data": _snapData, @"width": @(_snap[0]), @"height": @(_snap[1])};
+  NSDictionary *out = @{@"data": _snapData, @"width": @(_snap[0]), @"height": @(_snap[1]),
+                        @"format": (_snapHalf ? @"rgba16float" : @"bgra8"), @"colorSpace": (__bridge NSString *)[self colorSpaceName]};
   _snapData = nil;
   return out;
 }

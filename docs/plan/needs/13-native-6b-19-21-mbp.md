@@ -1,0 +1,11 @@
+# 13-native-6b-19, 6b-21: P3 and MetalFX on the Metal plate's HDR layer, on the XDR
+Need: mac
+Mac: mbp
+Item: 13-native-6b-19, 13-native-6b-21
+Run: `swift build` in mac/, then the debug app `--dawn-plate <p3.json> --from-page --seconds 20 --png <wall.png> --grab <grab.png>` on the XDR; then `--dawn-plate <off.json> --from-page --size 1024 --upscale 2 --seconds 30` and the same with `--metalfx` into `<on.json>`
+Waits: the P3 report's `gamut` (p3), wall `colorSpace` (kCGColorSpaceExtendedDisplayP3), its grab's `space` (display-p3), the plate's reds and greens seen past sRGB's on the XDR; a known P3 patch grabbed and compared; the MetalFX pair's wall `gpuMsMeanMetalFX` (on, `presentedMetalFX` > 0, `scaler` metalfx, `refused` false) against `gpuMsMeanOther` (off), and missedPerMinute in both
+Added: 2026-12-19
+
+Any build error in `CGMetalWall.mm` (`useDisplayP3:`, the decode/encode pipelines, the
+half-float scaler) or `DawnPlate.swift` (`--upscale`, `--metalfx`, `gamut`) is this PR's: none of
+them builds in the cloud. The cloud check is `npm run enginehelper -- --grab-only`.

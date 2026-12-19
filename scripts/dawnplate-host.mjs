@@ -57,7 +57,9 @@
  * `{"grab":true}` (or a PNG's path) answers `{"grab":{…}}`, the engine's own
  * `grabFrame` of the plate (13-native-6b-10). The engine lane's `open` names
  * its surfaces' format in `target.format`: `rgba16float` when the app's
- * screen has HDR headroom, `bgra8unorm` (or none) otherwise (6b-9).
+ * screen has HDR headroom, `bgra8unorm` (or none) otherwise (6b-9), and
+ * the wall's primaries in `target.gamut`: `p3` when the app tagged that
+ * half-float layer Display P3, sRGB when left out (6b-19).
  */
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
@@ -518,7 +520,8 @@ async function readBack(i) {
  * which on the Mac reads through the facade's readable texture since the
  * app's IOSurfaces cannot be copied from. The answer is what a check needs
  * of it: its size, the surfaces' format, how much is lit and not black, in
- * how many colours, whether the engine said it painted, how long the grab
+ * how many colours, the colour space the engine configured (`space`, 6b-19),
+ * whether the engine said it painted, how long the grab
  * took and how many frames the facade has drawn for grabs. With a file name
  * the picture is written there too (8-bit: a half-float frame is clamped at
  * white by the grab).
@@ -530,5 +533,5 @@ async function grabBack(to) {
   if (!g) { say({ grab: null, error: 'the engine has no stage to grab' }); return; }
   if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height));
   const st = frameStats(g.pixels, g.width, true);
-  say({ grab: { width: g.width, height: g.height, format: app.format, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
+  say({ grab: { width: g.width, height: g.height, format: app.format, space: app.colorSpace, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
 }

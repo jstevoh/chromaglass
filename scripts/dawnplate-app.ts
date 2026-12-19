@@ -105,9 +105,8 @@ function installFrames(size: number) {
    * is this process's, so the engine's `performance.now()` is the helper's;
    * no storage kept, and every media query false but the one `openApp` sets
    * from the surfaces the app made: `(dynamic-range: high)` when they are
-   * half floats (13-native-6b-9). A fine pointer, and no P3: the app's layer
-   * shows extended sRGB, so the engine is not told of the panel's wider
-   * primaries (a Found item in the plan's log for 6b-9).
+   * half floats (13-native-6b-9), and `(color-gamut: p3)` when they are and
+   * the app tagged its layer Display P3 (13-native-6b-19). A fine pointer.
    */
   installed = installPageGlobals({
     href: String((g.location as URL | undefined)?.href ?? 'http://localhost/'),
@@ -160,6 +159,12 @@ export interface AppHost {
    */
   readonly late: Record<string, number>;
   format: GPUTextureFormat;
+  /**
+   * The colour space the engine configured its canvas in (`display-p3` or
+   * `srgb`, from its last `configure`): which primaries its numbers are in,
+   * so a check can say the engine wrote what the wall's layer reads (6b-19).
+   */
+  readonly colorSpace: string;
   /** The engine's message, as the worker takes it. */
   send(m: ToWorker): void;
   /** One frame into `texture` at `ts` (ms on this process's clock): whether the engine drew into it, and what threw. */
@@ -220,6 +225,20 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
    */
   const want: GPUTextureFormat = m.target.kind === 'surfaces' && m.target.format === 'rgba16float' ? 'rgba16float' : 'bgra8unorm';
   media['(dynamic-range: high)'] = want === 'rgba16float';
+  /*
+   * The wall's primaries (13-native-6b-19). The engine's finish converts its
+   * sRGB-primaried light to Display P3 when the screen is P3 and HDR
+   * (`P3_FROM_SRGB`, src/gpu/wgsl/physicalLight.ts; `chooseScreenRange`,
+   * src/lib/screenRange.ts) and configures its canvas `display-p3`. That is
+   * right only if the layer reads the numbers as P3: before 6b-19 the app's
+   * layer was extended sRGB and the helper said no P3, so the XDR showed sRGB
+   * primaries, correct but clipped to the smaller triangle. Now the app tags
+   * its extended layer Display P3 when the screen can show it and says
+   * `gamut: 'p3'`, and only then is the engine told. Never on an 8-bit wall:
+   * the engine's own rule (screenRange.ts) takes P3 only with HDR, and the
+   * 8-bit layer stays sRGB.
+   */
+  media['(color-gamut: p3)'] = want === 'rgba16float' && m.target.kind === 'surfaces' && m.target.gamut === 'p3';
   let closed = false;
   const late: Record<string, number> = {};
   const lateOne = (k: string) => { late[k] = (late[k] ?? 0) + 1; };
@@ -383,6 +402,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     get devices() { return devices; },
     get late() { return late; },
     get grabs() { return grabs; },
+    // 'unconfigured' before the engine configured the canvas, so a check reading `srgb` knows the engine chose it (a configure without `colorSpace` is sRGB by WebGPU's default).
+    get colorSpace() { return config ? String((config as GPUCanvasConfiguration).colorSpace ?? 'srgb') : 'unconfigured'; },
     format: cfg.format,
     async grab() {
       if (closed) return null;
