@@ -442,6 +442,7 @@
     "backplate": "node scripts/backplate.mjs",
     "castbuild": "node --experimental-strip-types scripts/castbuild.mjs",
     "remotemix": "npm run build && node --experimental-strip-types scripts/remotemix.mjs",
+    "remotesongs": "npm run build && esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
     "nativefingers": "esbuild scripts/nativefingers.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/nativefingers.mjs && node node_modules/.cache/nativefingers.mjs",
     "remotedelta": "esbuild scripts/remotedelta.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:ws --outfile=node_modules/.cache/remotedelta.mjs && node node_modules/.cache/remotedelta.mjs",
     "phonelink": "npm run build && node --experimental-strip-types scripts/phonelink.mjs",
