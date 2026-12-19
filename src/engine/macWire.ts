@@ -39,6 +39,11 @@
  *   the app sends none (a build before 6b-3, or no film it can decode) the
  *   film's kind with no frame draws as no film: the plate's film mix waits
  *   on a frame with a size (`plateUniforms`'s `filmOn`), so nothing shows.
+ * - `filmPlay` crosses to the app, which keeps it (13-native-6b-3b,
+ *   `MAC_APP_WORDS`): the page's film transport (which file, playing or
+ *   paused, where, how fast), for the app's own decoder to follow, so the
+ *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
+ *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
  * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
  *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
@@ -57,6 +62,13 @@ export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
  * helper's finger lane (fingerLane.ts) maps Swift's fingers with.
  */
 export const MAC_HELPER_WORDS = ['fingerMap'] as const;
+
+/**
+ * The worker's words the Mac app keeps for itself and never sends on to the
+ * helper (13-native-6b-3b): `filmPlay`, the film's transport, which the app's
+ * FilmFollow.swift plays in its own decoder (DawnPlate.swift's `filmPlay` case).
+ */
+export const MAC_APP_WORDS = ['filmPlay'] as const;
 
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
 export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
@@ -80,7 +92,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap':
+    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

@@ -237,7 +237,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
-  Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the worker's crash log carried
+  Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
+  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b; a
+  worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
@@ -251,8 +253,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   bands as the host's `hear` while the port hears (not a room's, which the page keeps), and
   the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
-  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
-  videos' new frames each page frame.
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, onMac?)`, which sends the
+  videos' new frames each page frame, or, when `onMac()` (the engine is the Mac app's helper),
+  the film's transport instead (`filmPlay`, `macFilm.ts`, 13-native-6b-3b).
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -262,10 +265,19 @@ same engine runs on the page and each message is a call (Safari's worker support
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
   IOSurfaces it decoded the film into), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
-  never hands its engine (`fingerMap`, 13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  never hands its engine (`fingerMap`, 13-native-6b-4), and `MAC_APP_WORDS`, the words the app keeps
+  and the helper never hears (`filmPlay`, 13-native-6b-3b: the app's own decoder follows the desk's
+  film, `FilmFollow.swift`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
+- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
+  `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
+  `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,
+  paused, time, rate), on a change, a seek, or once a second while one is shown (paused too), and the
+  app's decoder follows it; a film is
+  named by `{kind:'file', name, size}` (the app kept the path when its open panel closed) or an
+  http(s) URL. Checked by `npm run enginewire`.
 - `fingerLane.ts` (13-native-6b-4): `makeFingerLane()` (`FingerLane`: `map`, `swift`, `page`,
   `counts`), `hopStats(ms)` (min, median and p95), and the types `FingerMap`, `SwiftFingers`,
   `FingerShot`, `FingerClock`, `FingerCounts`. The Mac helper's lane for Swift's fingers: the native

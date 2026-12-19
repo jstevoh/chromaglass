@@ -239,7 +239,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     return v ? of(v) : fallback;
   };
   const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
-  const pictures = makePagePictures(post, film.boxes, () => held === null);
+  // On the Mac app's helper the film goes as its transport, not its frames (13-native-6b-3b): `macFingers` is that the engine is the helper.
+  const pictures = makePagePictures(post, film.boxes, () => held === null, () => macFingers);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();

@@ -35,10 +35,16 @@
  * (`closed`) drops any frame still being made for it. A worker made again
  * (`opened`) is told the film's kind and given the mark again; the videos'
  * next frames follow by themselves.
+ *
+ * On the Mac app's helper (`onMac`, 13-native-6b-3b) the film's frames are
+ * not made at all: a bitmap cannot cross the app's wire (`macWire.ts`), and
+ * the app decodes the film itself. Each pump says instead what the film is
+ * doing, when that changed (`filmPlay`, `engine/macFilm.ts`).
  */
 import type { LiquidVisualizerHandle } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import type { ToWorker, FilmKind } from '../engine/workerLane';
+import { lookOf, makeFilmFollow } from '../engine/macFilm';
 
 type Post = (m: ToWorker, transfer?: Transferable[]) => void;
 
@@ -53,7 +59,7 @@ const shownOf = (v: HTMLVideoElement) => {
 };
 
 /** The page's side of the pictures (see the header). */
-export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'>, live: () => boolean) {
+export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'>, live: () => boolean, onMac: () => boolean = () => false) {
   const { filmRef, videoPourRef } = boxes;
   const film = freshStream(), pour = freshStream();
   let filmSent: FilmKind = 'none';
@@ -62,6 +68,8 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
   let handed = 0;
   let mark: { source: CanvasImageSource; width: number; height: number } | null = null;
   const now = () => performance.now();
+  /** The film's transport for the Mac app (see the header). */
+  const follow = makeFilmFollow();
 
   /** Makes the video's current frame a bitmap and gives it to `send`, unless one is being made or none is new. */
   const offer = (s: Stream, v: HTMLVideoElement, send: (b: ImageBitmap) => void) => {
@@ -96,7 +104,9 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
     const f = filmRef.current;
     if (f.kind !== filmSent) { filmSent = f.kind; stop(film); post({ type: 'film', kind: f.kind }); }
     const fv = f.video;
-    if (f.kind !== 'none' && fv && fv.readyState >= 2 && fv.videoWidth > 0) {
+    const mac = onMac();
+    if (mac) { const play = follow.read(lookOf(f, now())); if (play) post(play); }
+    if (!mac && f.kind !== 'none' && fv && fv.readyState >= 2 && fv.videoWidth > 0) {
       offer(film, fv, (bitmap) => post({ type: 'picture', at: now(), use: 'film', picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]));
     }
     const pv = videoPourRef.current;
@@ -152,8 +162,8 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
     acts,
     pump,
     /** A new worker: told the film's kind on the next pump, and given the mark again. */
-    opened: () => { filmSent = 'none'; pourSent = false; stop(film); stop(pour); sendMark(); },
+    opened: () => { filmSent = 'none'; pourSent = false; stop(film); stop(pour); follow.reset(); sendMark(); },
     /** The worker gone: a frame still being made for it is dropped when it is done. */
-    closed: () => { pourSent = false; stop(film); stop(pour); },
+    closed: () => { pourSent = false; stop(film); stop(pour); follow.reset(); },
   };
 }
