@@ -147,22 +147,31 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       var g2 = max(${GAP_FLOOR}, gap + dg);
       if (dg > 0.0) { g2 = min(g2, max(gap, rest)); }
       /*
-        On a thin gap (A.a.y) a press closes the film as a film under a load
-        does: the liquid has to leave through the gap it is closing, whose
-        resistance goes as 1/h³ (Reynolds; Stefan's law for two plates,
-        F = 3πμR⁴ḣ / 2h³), so under a steady hand the glass comes down fast
-        and slows as the film thins, dh/dt = −a (h/h₀)³, never quite reaching
-        the floor. \`dg\` is the hand's rate at the rest gap h₀, as the
-        Press lays it; integrated exactly over the step, 1/h² grows by
-        2a/h₀³. Laid as a straight subtraction, the Press's bowl took the
-        film from rest to the floor in one step, and the liquid it pushed out
-        crossed 75 cells of a 384² solver in that step, past anything the
-        dye's carry can follow (npm run presslift). The rate's other
-        factors, the palm's size and the liquid's viscosity, stay in the
-        hand's own number: a thicker liquid does not yet press slower.
+        A press closes the film as a squeeze film under a load does, on every
+        plate (PLAN 38w-19e): the liquid has to leave through the gap it is
+        closing, whose resistance goes as 1/h³ (Reynolds; Stefan's law for two
+        plates, F = 3πμR⁴ḣ / 2h³), so under a steady hand the glass comes
+        down fast and slows as the film thins, dh/dt = −a (h/h₀)³, never quite
+        reaching the floor. \`dg\` is the hand's rate at the cover gap h₀ =
+        S.cover, as the Press lays it; integrated exactly over the step, 1/h²
+        grows by 2a/h₀³. Gated on the thin gap before, the old plate laid a
+        straight subtraction: the interior hit the floor in eight steps, while
+        the two bilinearly upsampled cells at the press's rim stayed off the
+        floor and went on closing at a constant −0.098 a second at 240 held
+        steps and −0.093 at 360 (0.95 of it) on flat, 0.2 and 0.6 domes alike
+        (npm run heldpress). Using S.cover rather than the dome's local rest
+        gap keeps the palm's load independent of the glass curvature, so the
+        press still reaches the floor under the old plate's spring on a 0.6
+        dome (0.0050 against 0.0064 when divided by rest³). On a thin gap,
+        laid as a straight subtraction the Press's bowl took the film from
+        rest to the floor in one step, and the liquid it pushed out crossed
+        75 cells of a 384² solver in that step, past anything the dye's carry
+        can follow (npm run presslift). The rate's other factors, the palm's
+        size and the liquid's viscosity, stay in the hand's own number: a
+        thicker liquid does not yet press slower.
       */
-      if (dg < 0.0 && A.a.y > 0.5) {
-        let h0 = max(rest, ${GAP_FLOOR});
+      if (dg < 0.0) {
+        let h0 = max(S.cover, ${GAP_FLOOR});
         g2 = max(${GAP_FLOOR}, inverseSqrt(1.0 / (gap * gap) + 2.0 * (-dg) / (h0 * h0 * h0)));
       }
       dhdt += (g2 - gap) / max(S.dt, 0.0001);

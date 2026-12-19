@@ -4770,11 +4770,11 @@
     {
       "name": "A held press moves only its own neighbourhood",
       "shard": "plate",
-      "run": "npm run heldpress -- --owed=rim",
+      "run": "npm run heldpress",
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
         "not the whole plate: the projection's source sums to zero exactly.",
-        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed."
+        "PLAN 38w-19e (rim line cleared): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law); the Thin Gap's 0.6 dome reads as slowing by the same bar (control)."
       ]
     },
     {
