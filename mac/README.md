@@ -111,6 +111,15 @@ The page asking to share the screen, which is how the Electron app is asked for 
 same sound, is refused here by the web engine's own rule (the app has no public way to
 answer it; PLAN.md 13-native-3e) and the page's own code carries on without it.
 
+`systemAudioStats()` (message `system-audio-stats`) answers with the tap's own count,
+`SystemSound.stats`: whether it is running, its reason when it could not start, the
+frames it has delivered and the loudest sample among them. The app cannot ask macOS
+whether it was let hear the system's sound, and a tap that was refused runs and delivers
+silence, so the page asks this every two seconds while System audio is chosen and says so
+under the source when frames have come for five seconds and every sample was zero
+(`src/lib/systemHeard.ts`, `npm run systemheard`; PLAN.md 13-native-3a). Electron's
+preload carries the member too and answers null: its picker asks macOS itself.
+
 ## The live stream and the recorder (13-native-5)
 
 The page streams and records here exactly as in the Electron app: `src/lib/liveStream.ts`

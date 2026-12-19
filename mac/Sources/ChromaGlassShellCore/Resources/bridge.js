@@ -247,6 +247,13 @@
     requireSignIn: Boolean(boot && boot.requireSignIn === true),
     license: Object.freeze(license),
     onSystemAudioPcm,
+    // What the tap on the system's sound has heard so far (PLAN.md 13-native-3a):
+    // SystemSound's own count of callbacks, frames and the loudest sample, and the
+    // reason it gave when it could not start. macOS never tells an app that it was
+    // refused the system's sound; a refused tap runs like any other and delivers
+    // silence, so the count is the only thing the page can read to say "allow
+    // ChromaGlass under System Audio Recording Only" (src/lib/systemHeard.ts).
+    systemAudioStats: () => invoke('system-audio-stats'),
     // The Show menu (AppDelegate's Menus, the core's ShowMenu) speaks on these three.
     onAmbientChange: on('ambient', (fn, p) => fn(Boolean(p))),
     onLinkMenu: on('link', (fn, p) => fn(Boolean(p))),

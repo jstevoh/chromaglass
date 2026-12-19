@@ -4574,6 +4574,52 @@
       ]
     },
     {
+      "name": "A set from files: the second song is heard",
+      "shard": "browser2",
+      "run": "npm run secondsong",
+      "why": [
+        "Three files played one after another, the ear's level read after each",
+        "starts (scripts/secondsong.mjs, PLAN.md 14s, Gate A row 14), on three",
+        "roads: with the element's captureStream; with it taken away as in the",
+        "native app's web view and on an iPhone, where the song goes through",
+        "one media-element source that can only be made once; and that road",
+        "with a music context that does not run until it is resumed. Before the",
+        "fix the second and third file read 0.0000 there against 0.85 for the",
+        "first.",
+        "Media, not the plate, so no GPU; on the same dist/."
+      ]
+    },
+    {
+      "name": "The MIDI ports a performer chose, in another app",
+      "shard": "browser2",
+      "run": "npm run midiports",
+      "why": [
+        "The saved choice of controller and of the port its lights go out on,",
+        "carried from a host with Chromium's port ids to one with CoreMIDI's",
+        "(scripts/midiports.mjs, PLAN.md 13-native-3d, Gate A row 31): the rule",
+        "to known answers in node, then the app with a made Web MIDI across a",
+        "reload. The chosen controller is found by its name once, wired, and",
+        "shown in both pickers; ids with no names, two controllers of one",
+        "name and an unplugged controller are the controls. No GPU; same dist/."
+      ]
+    },
+    {
+      "name": "The Mac app's System audio says when it has heard nothing",
+      "shard": "browser2",
+      "run": "npm run systemheard",
+      "why": [
+        "The notice under System audio when the native app's tap has delivered",
+        "nothing but silence (scripts/systemheard.mjs, PLAN.md 13-native-3a,",
+        "Gate A row 11): the rule to known answers in node, the member's name",
+        "and the tap's fields read from the bridge, the Swift host and",
+        "SystemSound.stats, then the app on a laptop and a phone with a made",
+        "bridge. The notice comes after five seconds of zeros, names the macOS",
+        "setting, turns to the tap's own reason when it has one, and goes when",
+        "a sample is heard; a host with no count, and one that answers null,",
+        "show nothing. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The music shelf reaches the show",
       "shard": "browser4",
       "run": "npm run shelf",

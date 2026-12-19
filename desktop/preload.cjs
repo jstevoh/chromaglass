@@ -51,6 +51,14 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     ipcRenderer.on('chromaglass:system-audio-pcm', listener);
     return () => ipcRenderer.removeListener('chromaglass:system-audio-pcm', listener);
   },
+  // The native app's count of what its tap on the system's sound has heard (PLAN.md
+  // 13-native-3a, mac's bridge.js). This app has no tap to count: its system sound
+  // comes back from Chromium's own loopback, whose picker asks macOS and shows the
+  // refusal itself. The member is here, answering that there is no count, so the two
+  // bridges stay one contract (`npm run macshell`) and the page asks one question.
+  systemAudioStats() {
+    return Promise.resolve(null);
+  },
   onAmbientChange(fn) {
     if (typeof fn !== 'function') return () => {};
     const listener = (_event, on) => {

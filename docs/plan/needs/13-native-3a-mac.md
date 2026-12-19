@@ -1,0 +1,35 @@
+# 13-native-3a: what a refused tap on the system's sound delivers, and the page's question on a real Mac
+Need: mac
+Mac: any
+Item: 13-native-3a
+Run: npm run macshell
+Waits: the host line "the page's own question about the tap is answered with the tap's count: running, frames delivered and the tone's peak in them", and one reading by hand with the app refused (below)
+Added: 2026-12-19
+
+Gate A row 11 (PLAN 54n-A). The notice is built and proven in the cloud on a made bridge
+(`npm run systemheard`, 50 lines on a laptop and a phone). Two things no cloud session can read.
+
+**The wire.** `ShowHost.swift` gained one case, `system-audio-stats`, that answers with
+`SystemSound.stats`, the same dictionary the check's own door (`check-sound`) already hands
+across. It has only been compiled, by the pull request's native Mac job when it packs the app.
+The new host line in `scripts/macshell-host.mjs` asks through the page's own member while the
+script's tone plays and holds the answer against the door's. If it is red with an error in its
+detail, the case does not answer: look at how `reply` takes a `[String: Any]` there.
+
+**A refused tap, by hand.** The page's rule (`src/lib/systemHeard.ts`) is written for a tap
+that runs, delivers frames, and whose every sample is zero, which is what Apple's notes say a
+refused process tap does. That was never read on this app. On a Mac where the app is allowed:
+take the permission away (System Settings, Privacy & Security, Screen & System Audio
+Recording, "System Audio Recording Only", ChromaGlass off), open the native app, play any
+sound on the Mac, choose System audio, and wait ten seconds. Wanted: the notice under the
+source that names "System Audio Recording Only". Then write down, from `npm run macshell`'s
+"sound:" note or the Web Inspector (`await __CHROMAGLASS_NATIVE__.systemAudioStats()`):
+
+- `frames` and `peak`. Frames rising with a peak of exactly 0 is the case the rule is written
+  for. No frames at all (the rule's "starved" branch, judged by the asking time) or a `problem`
+  said by the tap are both handled, but which one macOS gives decides the words.
+- Whether macOS asked at that moment, and whether allowing it then is heard at once or only
+  after the app is reopened. The words say "choose System audio again, or quit and reopen
+  ChromaGlass"; if one of the two never works, cut it from `systemHeardWords`.
+- Whether a noise floor ever gives a refused tap a peak above zero. The rule takes any sample
+  above zero as heard; if a refused tap dithers, the bar is the tap's to raise, with the number.
