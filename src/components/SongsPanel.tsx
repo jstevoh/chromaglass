@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ListMusic, Play, Square, Plus, Trash2, Download, FolderOpen, Save, ChevronUp, ChevronDown, Ear } from 'lucide-react';
+import { ListMusic, Play, Square, Plus, Trash2, Download, FolderOpen, Save, ChevronUp, ChevronDown, Ear, RotateCcw } from 'lucide-react';
 import { Sheet, Toggle, LIT } from './ui';
 import type { SongRef } from '../lib/songRef';
+import { hasSongMemory } from '../lib/musicDb';
+import { hearSongAgain, useSongMemoryRev } from '../app/songShowNow';
 import {
   type ActionSet, type ActionWhat, type ActionWhen, type SectionKind, type SongAction, type SongLook, type SongShow,
   COMMON_ACTIONS, actionFrom, describeWhat, describeWhen, newId, parseFile, setFile,
@@ -46,6 +48,9 @@ interface SongsPanelProps {
   onClose: () => void;
   /** Drawn in a desk panel rather than as a sheet (`Sheet embed`). */
   embed?: boolean;
+  /** Override for tests; defaults to `hearSongAgain` / `hasSongMemory`. */
+  onHearAgain?: (song: SongRef) => Promise<unknown> | unknown;
+  hasMap?: (song: SongRef) => Promise<boolean>;
 }
 
 const inputCls = 'bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white outline-none focus:border-white/40';
@@ -96,7 +101,7 @@ function defaultWhat(d: ActionWhat['do'], looks: LookChoice[]): ActionWhat {
 const lookKey = (l: { kind: string; id: string }) => `${l.kind}:${l.id}`;
 
 export const SongsPanel: React.FC<SongsPanelProps> = ({
-  shows, onShows, sets, onSaveSet, onDeleteSet, looks, currentSong, follow, onFollow, listen, status, onRun, onStop, onOpenSequences, exportShows, onImportLooks, onClose, embed = false,
+  shows, onShows, sets, onSaveSet, onDeleteSet, looks, currentSong, follow, onFollow, listen, status, onRun, onStop, onOpenSequences, exportShows, onImportLooks, onClose, embed = false, onHearAgain, hasMap,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(shows[0]?.id ?? null);
   const selected = useMemo(() => shows.find((s) => s.id === selectedId) ?? null, [shows, selectedId]);
@@ -124,6 +129,29 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
   useEffect(() => { if (listenShow) setSelectedId(listenShow); }, [listenShow]);
   const listenPhase = listen?.state.phase ?? 'idle';
   const listenBusy = listenPhase === 'listening' || listenPhase === 'learning';
+
+  // Whether the selected song has a stored map or fingerprint in IndexedDB
+  // (PLAN 28h-11), refreshed when a new map lands or "Hear it again" clears one.
+  const memoryRev = useSongMemoryRev();
+  const [hasStoredMap, setHasStoredMap] = useState<boolean | null>(null);
+  const [forgotSongId, setForgotSongId] = useState<string | null>(null);
+  const selectedSongKey = selected ? `${selected.id}|${selected.song.isrc ?? ''}|${selected.song.title}|${selected.song.artist}` : '';
+  useEffect(() => {
+    if (!selected) { setHasStoredMap(null); return; }
+    let cancelled = false;
+    setHasStoredMap(null);
+    void (hasMap ?? hasSongMemory)(selected.song).then((has) => {
+      if (!cancelled) setHasStoredMap(has);
+    });
+    return () => { cancelled = true; };
+  }, [selectedSongKey, memoryRev, hasMap]);
+
+  const handleHearAgain = async () => {
+    if (!selected) return;
+    await (onHearAgain ?? hearSongAgain)(selected.song);
+    setHasStoredMap(false);
+    setForgotSongId(selected.id);
+  };
 
   const download = (name: string, text: string) => {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -340,9 +368,21 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
                 </select>
               </label>
 
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-medium">What happens</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={hasStoredMap === false}
+                    onClick={() => { void handleHearAgain(); }}
+                    className={smallBtn}
+                    title={hasStoredMap === false
+                      ? 'No stored map or fingerprint for this song yet'
+                      : 'Forget this song\'s stored map and fingerprint so the next play maps it afresh'}
+                    data-testid="songs-hear-again"
+                  >
+                    <RotateCcw size={12} /> Hear it again
+                  </button>
                   {running && status.showId === selected.id ? (
                     <button onClick={onStop} className={smallBtn} data-testid="songs-stop"><Square size={12} /> Stop</button>
                   ) : (
@@ -350,6 +390,11 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
                   )}
                 </div>
               </div>
+              {forgotSongId === selected.id && (
+                <p className="mb-2 text-[12px] text-muted" role="status" data-testid="songs-hear-again-status">
+                  Map and fingerprint forgotten. The next play maps this song afresh.
+                </p>
+              )}
               {running && (
                 <p className="mb-3 text-[12px] text-muted" data-testid="songs-status">
                   ▶ {status.song} · {mmss(status.t)}{status.manual ? ' (by hand)' : ''}{status.last ? ` · last: ${status.last}` : ''}

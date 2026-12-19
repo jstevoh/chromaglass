@@ -32,7 +32,9 @@ import {
 import {
   getSongMap, putSongMap, getTrackState, putTrackState, getAllTrackStates,
   putPerformance, getAllPerformances, deletePerformance as dbDeletePerformance,
+  forgetSongMemory,
 } from '../lib/musicDb';
+import { sameSong, songRefFromTrack, type SongRef } from '../lib/songRef';
 
 const SILENCE_END_MS = 5_000;   // this long below the silence floor ⇒ listen ended
 const SILENCE_VOLUME = 2.5;
@@ -112,6 +114,8 @@ export interface MusicIntelResult {
    * read from it lands up to half a second after its section starts.
    */
   positionNow: () => number;
+  /** Forget `song`'s stored map and fingerprint so the next play maps it afresh (PLAN 28h-11). */
+  forgetSongMap: (song: SongRef) => Promise<string[]>;
 }
 
 export function useMusicIntelligence(
@@ -634,6 +638,22 @@ export function useMusicIntelligence(
     dbDeletePerformance(id).then(refreshPerformances);
   }, [refreshPerformances, stopPerformanceReplay]);
 
+  const forgetSongMap = useCallback(async (song: SongRef): Promise<string[]> => {
+    const forgotten = await forgetSongMemory(song);
+    const cur = trackRef.current;
+    if (cur && (forgotten.includes(cur.isrc) || sameSong(song, songRefFromTrack(cur)))) {
+      songMapRef.current = null;
+      setSongMap(null);
+    }
+    setHeardMap((prev) => {
+      if (!prev) return prev;
+      if (forgotten.includes(prev.isrc)) return null;
+      if (prev.title && prev.artist && sameSong(song, { title: prev.title, artist: prev.artist, isrc: prev.isrc })) return null;
+      return prev;
+    });
+    return forgotten;
+  }, []);
+
   const performanceState = useMemo<PerformanceState>(() => ({
     live: livePerformance, saved: savedPerformances,
     replayingId: replayingPerformance?.id ?? null, lastStop,
@@ -649,5 +669,6 @@ export function useMusicIntelligence(
     recordGesture, startPerformance, stopPerformance, replayPerformance, stopPerformanceReplay, deletePerformance,
     manualTag, clearTrack, replayListen, stopReplay, refreshTracks,
     nudgePosition, nudgeToSection, resetNudge, positionNow,
+    forgetSongMap,
   };
 }

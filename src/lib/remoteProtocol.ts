@@ -630,6 +630,7 @@ export type RemoteMessage =
   | { type: 'song-run'; id: string }
   | { type: 'song-stop' }
   | { type: 'song-follow'; on: boolean }
+  | { type: 'song-hear-again'; id: string }
   /**
    * The owner's assistant (PLAN 44b–44d; the relay's guard is
    * `server/assistant.js`, the program the assistant talks to

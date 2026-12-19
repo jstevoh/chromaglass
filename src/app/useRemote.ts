@@ -423,6 +423,9 @@ export function useRemote({
         case 'song-follow':
           if (typeof message.on === 'boolean') askSongs({ do: 'follow', on: message.on });
           break;
+        case 'song-hear-again':
+          if (typeof message.id === 'string') askSongs({ do: 'hear-again', show: message.id });
+          break;
         // The remote phone's Score controls (PLAN 28h-5): nudges, cue pin, cue remove.
         case 'song-score': {
           switch (message.do) {
