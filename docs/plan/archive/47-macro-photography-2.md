@@ -51,3 +51,21 @@ a film's pull whole even where its oil reads as a thread 2.57.
   Pro, headed, holds 512² (1.36 refreshes) but not 768² once settled after a move up (4.59
   refreshes against `gridmove`'s 2.5 bar; one reading, on battery). Re-read plugged in; if it
   holds, the governor should not have climbed (47p-7c-2r's leave-above-1.2x rule).
+- **47p-7c-2s** — **Shipped** 2026-12-19, #1751 (`docs/plan/log/2026-12/19-47p-7c-2s-open-on-held.md`). (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
+  governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
+  3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
+  measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
+  dropped when the app's build changes the solver, so the try is once per machine, not per show;
+  or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
+  **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
+  `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
+  outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
+  or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
+  was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
+  `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
+  `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
+  `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
+  `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
+  `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
+  costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
+  - 2026-12-19, #1751: The memo is per GPU and look, not per screen: a projector launch (a different   ladder) opens on its held rung only when that grid and scale are on its ladder, else at the   ladder's start as before. An out-of-memory re-ladder still goes through the cap loop. The Air   reading of a real second launch is owed: `docs/plan/needs/47p-7c-2s-launch-air.md`.

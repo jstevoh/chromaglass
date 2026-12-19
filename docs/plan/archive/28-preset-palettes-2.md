@@ -42,3 +42,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   pours oil. Lab render beside the still in the PR. Judging §112.
 - ~~**28k-4. Judged on the Mac**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2) (`docs/judging.md` §79): the look beside the photograph at
   the app's own grid, and whether a kick (Plate Pressure) breaks a few films and no more.
+- **28j-5. `audioMappings` switch at the midpoint** — **Shipped** 2026-12-18, #1746 (`docs/plan/log/2026-12/18-28j-5-mapfade.md`). on 944 of 992 pairs, so the sound
+  drives the old look's settings until 0.5 and the new look's after. The numbers they
+  drive are mid-blend at that moment, so a mapping that swaps can pull a setting off
+  its blended value by its full depth in one tick. Crossfade the depths as 28j-1 does
+  the patches, and add the same step-per-tick bar to `desk`.
+  - 2026-12-18, #1746: `npm run desk` (`48/48 checks passed`), `npm run soundcords` (`all lines pass`),   `npm run musiccords` (`14 passed, 0 failed`), `npm run turntable` (`all passed`), `npm run   sanitize` (`14/14 checks passed`), `npm run panel` (`275/275 checks passed`), `npm run panelkinds`   (`21/21 panel-kind checks passed`), `npm run lint`, and `npm run sizes` all pass. A check line   for `audioMappings.rotation` crossfading in `scripts/desk.mjs` is queued in   `docs/plan/needs/28j-5-audio-mappings-desk-check.md`.

@@ -699,6 +699,7 @@ The physics, in the order to build (each its own thread and PR):
   GPU stir probe queued under `maclock` timed out at the 40-min foreground cap (`2398.3s`) waiting
   behind active `deploy.yml` shards on `owner-mac`.
   - 2026-12-17, #1663: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #1698: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
   on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
   the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.

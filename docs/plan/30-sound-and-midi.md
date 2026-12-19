@@ -91,6 +91,7 @@ analyzer look; Chladni figures, real physics). Pricing was left out at the owner
   *Measure:* React's profiler (or a MutationObserver count, as `stripdraw` counts draws) on
   Bass Drop with the bay off screen, on main; then hold the bay's live readings in refs read
   by the strips and the meters, so its tree renders only when a cord changes.
+  - 2026-12-18, #1743: Permanent `MutationObserver` check line in `scripts/stripdraw.mjs` or `scripts/renders.mjs` (and post-edit `stripdraw`, `phone`, and `scratch/measure-baycalm.mjs` run after Mac deploy `50401094472` clears) tracked in `docs/plan/needs/30a-4-baycalm-check.md`.
 
 ## ~~30b. The LFOs and envelopes are fixed~~ (shipped 2026-11-08)
 - **30b-loop. A recorded song's onsets driving `Modulators.trigger`.** In `soundowed.mjs` the drum loop is written out; the ear's kick and snare onsets call `trigger('kick')` and `trigger('snare')` in `Modulators.step`, and a check line feeding a recorded song's analysed onsets through the ear to `trigger` remains open here.

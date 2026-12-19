@@ -209,13 +209,7 @@ Turing Print" work (#331), which also made the reaction grow at all.
   - **28h-7.** A listen's replay and a recorded take count from the recognised
     start (`songStartMs`), not the nudged position: a take made after a nudge stores
     the unnudged start. Decide whether a take should carry the nudge.
-  - **28h-5.** The remote phone (`RemoteControl.tsx`, over the show server) does not
-    get the score yet; the phone layout's Play sheet does.
   - **28h-6.** A repeated section in a live take (the band plays the chorus twice)
     maps back to the same section index, so a cue on it fires once; decide with 28g
     whether a repeat should fire its cue again.
-  - **28h-11.** Maps made before 28h-9 are still early by their song's ID offset, and
-    nothing kept says by how much. Offer "hear it again" on a song in the Songs panel
-    (forget its map and fingerprint so the next play maps it afresh), or re-anchor an
-    old map from its fingerprint the next time the song is matched locally (the match's
-    offset against the API's says the lead).
+  - **28h-11b** (S, open): re-anchor a pre-28h-9 map from its fingerprint the next time the song is matched locally (the match's offset against the API's says the lead), split out from 28h-11 while automatic song identification is retired (`archive/song-id/`).
