@@ -343,6 +343,7 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'vortexRings', 'vortexHold',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
+  'stageMode',
   ...FADE_CONTROLS.map(c => String(c.key))]);
 export const soundMappable = (key: keyof VisualizerSettings): boolean =>
   LEARNABLE_SETTINGS.some(s => s.key === key) && !PATCH_MASTERS.has(key) && !String(key).startsWith('scene');
@@ -556,6 +557,7 @@ export const MIDI_BANKS = 4;
  */
 export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string; min: number; max: number; step?: number; curve?: number; wanderSpan?: number }[] = [
   { key: 'dimmer',          label: 'Dimmer',           min: 0, max: 1 },
+  { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   { key: 'audioImpact',     label: 'Sound Drive',      min: 0, max: 1 },
   { key: 'automateRate',    label: 'Evolve Speed',     min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'globalSpeed',     label: 'Speed',            min: 0,   max: 0.3, curve: 3 },
