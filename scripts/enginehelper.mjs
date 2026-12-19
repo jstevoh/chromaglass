@@ -154,8 +154,26 @@ if (!args.includes('--lane-only')) {
    * 0.024 the bar was set on, at the app's own pace (6b-5).
    */
   const stirAfter = 40;
-  // The page address the helper's engine reads its flags from (see the header): the debug report, a step a frame, the show's dice fixed.
-  const QUERY = '?lockstep=1&debug&seed=5';
+  /*
+   * The page address the helper's engine reads its flags from (see the
+   * header): the debug report, a step a frame, the show's dice fixed, and the
+   * solver's step rate pinned at sixty (`steps=60`, PLAN 13-native-6b-16/18).
+   *
+   * Without the pin, the step's seconds came from the governor's rate
+   * (src/engine/frame/loop.ts: `rendering?.stepRate ?? PINNED_STEP_RATE ??
+   * governorRef.current?.stepRate ?? 60`), and the governor drops that rate
+   * when frames are slow, which on Mesa's software Vulkan they always are. Two
+   * runs of the same page then stepped at different paces by luck of their
+   * timing: the Speed ×5 line read the bare run at 0.00118 once (the governor
+   * had halved to thirty steps a second) and at 0.00059 the next, against a
+   * speed run that had also moved, so the ratio read 10.29× and 41.15× against
+   * the 20.58× deriveStep gives; and the control, which must match the bare
+   * run's frame, read 2.01 levels apart once because its steps were longer
+   * than the bare run's. The Mac's own pace is sixty at its screen's rate, so
+   * a pin at sixty is the pace the bars were set on, not a slower one, and it
+   * makes two runs share one dt without loosening any bar.
+   */
+  const QUERY = '?lockstep=1&debug&seed=5&steps=60';
   // What the app's engine holds at the read (scripts/dawnplate-app.ts, AppReport).
   const app = (k) => runs[k].read?.lane?.app;
 
@@ -266,7 +284,13 @@ if (!args.includes('--lane-only')) {
       const t0 = performance.now();
       const end = () => { if (!ended) { ended = true; child.stdin.end(); } };
       const guard = setTimeout(() => child.kill(), (capSecs + 60) * 1000);
-      child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      // The engine's frame loop logs "a frame threw" when a frame throws and carries on (13-native-6b-17). It logs the first
+      // throw of a run and then once every five seconds, so this counts logged episodes, not frames: nonzero means a frame
+      // threw, and zero means none did. On today's helper the canvas stand-in never answers null after its first configure
+      // (it hands back its own grab texture, #1769), so the old stage's createView-of-null is not reachable here; the stage's
+      // own case in `npm run devicecalls` proves that fix, and this count is the guard that nothing else throws in a loss.
+      let threw = 0;
+      child.stderr.on('data', (d) => { const s = String(d); threw += (s.match(/a frame threw/g) ?? []).length; if (!/artificially reduced/.test(s)) process.stderr.write(s); });
       child.stdout.on('data', (d) => {
         buf += d;
         let k;
@@ -294,7 +318,7 @@ if (!args.includes('--lane-only')) {
       });
       child.on('exit', (code) => {
         clearTimeout(guard);
-        done({ code, got, reads, idle, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+        done({ code, got, reads, idle, threw, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
       });
       opening();
     });
@@ -652,8 +676,8 @@ if (!args.includes('--lane-only')) {
    */
   const l2 = lose.reads[1], ll = l2?.lane?.lives;
   const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
-  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0,
-    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}`);
+  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0 && lose.threw === 0,
+    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}; ${lose.threw} frame-threw episodes logged (bar 0: nothing throws while the device is lost and the engine remounts; 13-native-6b-17)`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

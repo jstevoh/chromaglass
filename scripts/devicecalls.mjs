@@ -203,7 +203,7 @@ const probe = new WebGPUFrameProbe(device);
 let canvas = null;
 const stage = Object.assign(Object.create(WebGPUStage.prototype), {
   gpu: { device }, context: { getCurrentTexture: () => canvas },
-  riders: [], frames: 0, painted: false,
+  riders: [], frames: 0, skipped: 0, painted: false,
   profiler: { pass: () => undefined, resolveInto() {}, afterSubmit() {} },
 });
 /*
@@ -493,6 +493,35 @@ check('control: a moved dimmer, top, gamut, size and height alone each cost a wr
     check('control: a reader that drops its kept view before each landing is measured making it (over 100 B a landing)',
       c.during === 0 && c.b > 100 && c.landed === CALLS, `${c.b.toFixed(1)} B a landing, ${c.during} collections`);
   }
+}
+
+/*
+  13-native-6b-17: a canvas with no texture to give. The Mac helper's canvas is a facade whose getCurrentTexture
+  answers null while its device is lost and the engine is remounting; the stage used to call `.createView()` on
+  that and throw once a lost device ("Cannot read properties of null (reading 'createView')", one a frame in the
+  engine's log). It now skips the frame: nothing painted, nothing drawn into, `skipped` counted, and no rider
+  or painter run on a target that is not there. The control is the same stage given a texture the next frame,
+  which must draw again (a skip that stuck would read as a frozen plate).
+*/
+{
+  const was = canvas;
+  canvas = null;
+  let painterRan = false, rode = false, threw = null, got;
+  stage.riders.length = 0;
+  stage.riders.push({ after() { rode = true; }, submitted() { rode = true; } });
+  const skipped0 = stage.skipped;
+  stage.painted = true;
+  try { got = stage.frame(() => { painterRan = true; return true; }); } catch (e) { threw = e; }
+  check('13-native-6b-17: a canvas with no texture skips the frame, not throws (the old stage threw reading createView of null)',
+    threw === null && got === null && stage.skipped === skipped0 + 1 && stage.painted === false && !painterRan && !rode,
+    threw ? String(threw.message) : `returned ${got}, skipped ${stage.skipped - skipped0}, painted ${stage.painted}, painter ran ${painterRan}, riders ran ${rode}`);
+  canvas = new GPUTexture({ label: 'canvas', size: [320, 200], format: 'bgra8unorm' });
+  painterRan = false; rode = false;
+  const back = stage.frame(() => { painterRan = true; return true; });
+  check('control: the next frame with a texture draws again (a skip does not stick, and a drawn frame is not counted skipped)',
+    back === canvas && painterRan && rode && stage.painted === true && stage.skipped === skipped0 + 1,
+    `drew ${back === canvas}, painter ran ${painterRan}, riders ran ${rode}, painted ${stage.painted}, skipped ${stage.skipped - skipped0}`);
+  canvas = was;
 }
 
 const failed = checks.filter((c) => !c.ok);
