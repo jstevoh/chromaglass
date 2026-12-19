@@ -48,7 +48,7 @@ struct Launch {
             environment: ProcessInfo.processInfo.environment,
             buildCheckKey: Bundle.main.object(forInfoDictionaryKey: "ChromaGlassCheckKey") as? String
         )
-        if !door.dropped.isEmpty { NSLog("ChromaGlass: a packed app does not read %@ from its environment.", door.dropped.joined(separator: ", ")) }
+        if !door.dropped.isEmpty { AppLog.say("launch", "a packed app does not read \(door.dropped.joined(separator: ", ")) from its environment.") }
         var env = door.environment
 
         var repo: URL?

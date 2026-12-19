@@ -54,7 +54,7 @@ export function scrub(v: unknown, depth = 0): unknown {
  * what they say without a page (`npm run feedback-worker`).
  */
 export function consented(
-  report: { env: unknown; snapshot: unknown; url: string; debug: unknown; look: unknown; log: unknown; previous: unknown; history: unknown; screenshot: unknown },
+  report: { env: unknown; snapshot: unknown; url: string; debug: unknown; look: unknown; log: unknown; previous: unknown; history: unknown; screenshot: unknown; hostLog?: unknown },
   opts: { logs: boolean; picture: boolean },
 ) {
   return {
@@ -62,6 +62,9 @@ export function consented(
     snapshot: scrub(report.snapshot),
     diagnostics: opts.logs ? scrub({
       url: report.url, debug: report.debug, look: report.look, log: report.log, previous: report.previous, history: report.history,
+      // The native app's own last lines (39e), only with the logs tick and scrubbed
+      // like the page's log: a helper's stderr can carry a key in a URL.
+      hostLog: report.hostLog ?? null,
     }) : null,
     picture: opts.picture ? report.screenshot : null,
   };

@@ -26,6 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let firstMacOS = 26
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The host log first (AppLog.swift, PLAN 54n item 6: 39e and 13-exit for the Mac app), so a
+        // crash anywhere after this line, even before the show opens, leaves its line. SIGTERM
+        // goes through AppKit's own terminate, so the helper is stopped and the quit is logged.
+        AppLog.start(quit: { NSApp.terminate(nil) })
         Menus.install()
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= AppDelegate.firstMacOS else {
             fail("ChromaGlass needs macOS \(AppDelegate.firstMacOS) or newer.", "This Mac's web engine cannot draw the plate. The ChromaGlass download for older Macs still works here.")
@@ -87,10 +91,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onReady = { [weak self] ready in DispatchQueue.main.async { self?.serverReady(ready) } }
         // Not shown to anyone: the helper is already being started again, and a
         // dialog over the plate is the thing this app exists to be rid of.
-        server.onDown = { why in NSLog("ChromaGlass: %@. Starting it again.", why) }
+        server.onDown = { why in AppLog.say("helper", "\(why). Starting it again.") }
+        // The helper's own stderr (a Node stack, a port in use) into the host log, line by
+        // line, with the show key taken out (ShowServer.swift). Not NSLog: a busy helper would
+        // fill the system log, and the host log is the one a feedback note carries.
+        server.onStderr = { line in AppLog.shared.write("stderr", line) }
         server.onState = { [weak host] said in DispatchQueue.main.async { host?.serverSaid(said) } }
         host.server = server
         server.onGaveUp = { [weak self] why in
+            AppLog.shared.write("helper", "gave up: \(why)")
             DispatchQueue.main.async { self?.fail("ChromaGlass could not start its show server.", why) }
         }
         self.server = server
@@ -141,6 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Leave, with the helper stopped first so its port is free for the next launch.
     func finish(_ code: Int32) {
+        // A failure or a check's launch leaves by exit(), which AppKit does not announce, so
+        // its line is written here; a performer's quit is written by applicationShouldTerminate.
+        if code != 0 || launch?.checkFile != nil { AppLog.shared.write("quit", "the app left with code \(code)") }
         server?.stop()
         server = nil
         // A performer's quit goes through AppKit's own, so whatever waits on it hears it:
@@ -155,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func fail(_ title: String, _ detail: String) {
+        AppLog.say("fail", "\(title) \(detail)")
         // A check has nobody to read a dialog; say it where the check reads.
         if launch?.checkFile != nil || CommandLine.arguments.contains("--check-eval") {
             FileHandle.standardOutput.write("RESULT {\"error\":\"\(title) \(detail.replacingOccurrences(of: "\"", with: "'"))\"}\n".data(using: .utf8)!)
@@ -168,7 +181,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         finish(1)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // AppKit asks this as the last window closes, just before it terminates the app, so
+        // the reason the quit line gives is set here (AppLog.quitting reads it).
+        if AppLog.quitWhy == nil { AppLog.quitWhy = "the show's window was closed" }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppLog.quitting()
+        return .terminateNow
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         server?.stop()

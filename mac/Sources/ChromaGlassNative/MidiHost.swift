@@ -72,13 +72,13 @@ final class MidiHost {
                 }
             }
         }
-        guard status == noErr else { NSLog("ChromaGlass: MIDI did not start (%d).", status); return false }
+        guard status == noErr else { AppLog.say("midi", "MIDI did not start (\(status))."); return false }
         status = MIDIInputPortCreateWithProtocol(client, "ChromaGlass in" as CFString, ._1_0, &inPort) { [weak self] list, source in
             self?.received(list, from: MIDIEndpointRef(truncatingIfNeeded: UInt(bitPattern: source)))
         }
-        guard status == noErr else { NSLog("ChromaGlass: no MIDI input port (%d).", status); return false }
+        guard status == noErr else { AppLog.say("midi", "no MIDI input port (\(status))."); return false }
         status = MIDIOutputPortCreate(client, "ChromaGlass out" as CFString, &outPort)
-        guard status == noErr else { NSLog("ChromaGlass: no MIDI output port (%d).", status); return false }
+        guard status == noErr else { AppLog.say("midi", "no MIDI output port (\(status))."); return false }
         started = true
         scan(tell: false)
         return true

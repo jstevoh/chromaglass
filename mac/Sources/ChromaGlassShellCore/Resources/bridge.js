@@ -261,6 +261,11 @@
     // Electron side's, answering here that this app writes none.
     handoverKit: () => invoke('handover-kit'),
     saveHandoverKit: () => Promise.resolve(false),
+    // The host log's last lines (PLAN.md 54n item 6, 39e restated): why the app last stopped,
+    // and what the show server and the stream's helper said before they did, with the
+    // home folder written as ~ (HostLog.forNote). A feedback note asks for them only
+    // with the sender's logs tick, and scrubs them like the page's own log (feedback.ts).
+    hostLog: () => invoke('host-log'),
     // The Show menu (AppDelegate's Menus, the core's ShowMenu) speaks on these three.
     onAmbientChange: on('ambient', (fn, p) => fn(Boolean(p))),
     onLinkMenu: on('link', (fn, p) => fn(Boolean(p))),

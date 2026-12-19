@@ -263,11 +263,14 @@ if (electronApi && nativeApi) {
     // The show kit the last Electron release left at hand-over (PLAN.md 54n-2c, Handover.swift):
     // asked once at the page's start, answered with the kit's text or null.
     nativeApi.handoverKit(),
+    // The host log's last lines for a feedback note (PLAN.md 54n item 6, 39e restated): asked only
+    // with the sender's logs tick (feedback.ts), answered with the lines or null.
+    nativeApi.hostLog(),
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'handover-kit:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to handover-kit']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'handover-kit:null', 'host-log:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to handover-kit', 'answer to host-log']), got.join(' '));
   // Writing the kit is Electron's alone: the native app is the one that reads it. Its member is
   // there so the bridges match, and must answer "not written" without ever reaching the app.
   const quiet = page.posted.length;
@@ -405,9 +408,10 @@ writeFileSync(join(standIn, 'index.html'), '<!doctype html><title>stand-in</titl
 const probes = new Set();
 
 /** Start `cgshell-probe serve` and collect what it says, line by line. */
-function serve({ data, port, node, packed = false, extra = {} }) {
+function serve({ data, port, node, packed = false, extra = {}, log = null }) {
   const args = ['serve', '--server', join(root, 'server'), '--dist', standIn, '--data', data, '--port', String(port)];
   if (node) args.push('--node', node);
+  if (log) args.push('--log', log);
   if (packed) args.push('--packed');
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
@@ -440,7 +444,10 @@ try {
   const base = await freeBase();
   const dataA = join(scratch, 'a');
 
-  const a = serve({ data: dataA, port: base });
+  // With the host log kept as the app keeps it (Gate A row 32): the kill below must be
+  // written there by name, which is the line a note about a lost show would carry.
+  const logA = join(scratch, 'a-host.log');
+  const a = serve({ data: dataA, port: base, log: logA });
   const first = await a.next('ready', 0, 30_000);
   const said = first ? await info(first.port) : null;
   let kept = null;
@@ -466,6 +473,10 @@ try {
     check('killed outright, the helper waits for its own port and is back on it with the same key',
       !!taken && !!second && second.port === first.port && second.pid !== first.pid && second.restarts === 1 && !alive(first.pid) && back?.key === said?.key,
       !taken ? 'the script could not take the port after the kill' : second ? `port ${second.port} again ${Date.now() - killedAt} ms after the kill, a second of that with the port held from it; helper pid ${second.pid}` : `no second ready: ${JSON.stringify(a.events.slice(seen))}`);
+    // The app's own word, not the script's: the line names the signal that ended the
+    // helper, which a bare exit status (what the log said before, "status 9") did not.
+    const killedLine = (existsSync(logA) ? readFileSync(logA, 'utf8') : '').split('\n').find((l) => / helper .*killed by signal 9 \(SIGKILL\)/.test(l));
+    check('the host log says the helper was killed, and by which signal', !!killedLine, killedLine ?? (existsSync(logA) ? readFileSync(logA, 'utf8').slice(-300) : 'no log file'));
 
     // The app quits: the helper goes, and the port is the next launch's to take.
     const helper = second?.pid ?? first.pid;
@@ -513,6 +524,68 @@ try {
     check('with the preferred port taken, the helper takes the next free one', !!moved && moved.port === base + 1 && (await info(moved.port))?.chromaglass === 'relay', moved ? `port ${moved.port}` : JSON.stringify(d.events));
     await stopProbe(d);
     await new Promise((r) => squatter.close(r));
+  }
+
+  // A helper that fails at its start: what it wrote to stderr is the only account of
+  // why, and it must reach the log, with the show key taken out (the key is the room's
+  // door, and a log is a file a person attaches to a note). The stand-in is a shell
+  // script in Node's place that prints the key it was handed and leaves with code 3.
+  {
+    const fake = join(scratch, 'failing-node.sh');
+    writeFileSync(fake, '#!/bin/sh\necho "starting with key $SHOW_KEY" >&2\necho "Error: the stand-in fails on purpose" >&2\nexit 3\n', { mode: 0o755 });
+    const logF = join(scratch, 'f-host.log');
+    const f = serve({ data: join(scratch, 'f'), port: base + 15, node: fake, log: logF });
+    await f.next('gaveup', 0, 30_000);
+    // The helper's stderr is read on its own queue, apart from its exit, so the last try's
+    // lines can reach the file just after "gave up": wait for all five (or five seconds)
+    // before stopping the probe, rather than judge a file half written.
+    const errorLines = () => (existsSync(logF) ? readFileSync(logF, 'utf8') : '').split('\n').filter((l) => / stderr Error: the stand-in fails on purpose$/.test(l)).length;
+    await until(() => errorLines() >= 5, 5000);
+    await stopProbe(f);
+    const text = existsSync(logF) ? readFileSync(logF, 'utf8') : '';
+    let key = '';
+    try { key = JSON.parse(readFileSync(join(scratch, 'f', 'show.json'), 'utf8')).key; } catch { /* judged below */ }
+    const said = text.split('\n').filter((l) => / stderr Error: the stand-in fails on purpose$/.test(l)).length;
+    check('a helper\'s stderr reaches the host log line by line, with the show key taken out',
+      said === 5 && /^\d{8}$/.test(key) && !text.includes(key) && / stderr starting with key \[show key\]$/m.test(text),
+      `${said} of 5 tries' error lines; key ${/^\d{8}$/.test(key) ? (text.includes(key) ? 'IN THE LOG' : 'kept out') : 'not found'}`);
+    const why = text.split('\n').filter((l) => / helper the show server did not start: it exited with code 3$/.test(l)).length;
+    check('the host log says the helper exited with code 3 on each try, and that it gave up', why === 5 && / helper gave up: /.test(text), `${why} of 5`);
+  }
+
+  // The host log on its own: a crash is written by the signal handler and the app still
+  // dies of it; a SIGTERM is written and quits like Quit; the file rolls at its cap; a
+  // new run reads the last lines back (what a feedback note carries, 39e).
+  {
+    const logH = join(scratch, 'h-host.log');
+    const crashed = spawnSync(PROBE, ['hostlog', '--log', logH, 'crash', '5'], { encoding: 'utf8', timeout: 10_000 });
+    const crashText = existsSync(logH) ? readFileSync(logH, 'utf8') : '';
+    check('a crash is written to the host log by name, and the app still dies of it (so macOS writes its own report)',
+      crashed.signal === 'SIGTRAP' && !/survived/.test(crashed.stdout) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ crash the app stopped on signal 5 \(SIGTRAP\)$/m.test(crashText),
+      `ended by ${crashed.signal ?? `code ${crashed.status}`}; ${crashText.trim().split('\n').at(-1) ?? 'no line'}`);
+    const term = spawn(PROBE, ['hostlog', '--log', logH, 'term'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    probes.add(term);
+    let termOut = '';
+    term.stdout.on('data', (d) => { termOut += d; });
+    const termExit = new Promise((done) => term.once('exit', (code, sig) => { probes.delete(term); done(sig ?? code); }));
+    await until(() => termOut.includes('waiting'), 5000);
+    term.kill('SIGTERM');
+    const termEnd = await Promise.race([termExit, sleep(5000).then(() => 'still running')]);
+    const termLine = readFileSync(logH, 'utf8').trim().split('\n').at(-1) ?? '';
+    check('sent SIGTERM, the app writes why and quits as Quit does (exit 0, not killed)', termEnd === 0 && / quit the app was sent SIGTERM/.test(termLine), `ended ${termEnd}; ${termLine}`);
+    const back = JSON.parse(probeSays('hostlog', '--log', logH, 'lines').stdout || '{}').lines ?? [];
+    check('a new run reads the last run\'s lines back from the file', back.length === 3 && / start probe /.test(back[0]) && / crash /.test(back[1]) && / quit /.test(back[2]), JSON.stringify(back.map((l) => l.replace(/^\S+ /, '').slice(0, 36))));
+    // What rides in a feedback note: the same lines, with the home folder written as ~
+    // (a helper's stack names the login, which the note's scrub cannot know by shape).
+    probeSays('hostlog', '--log', logH, 'write', 'stderr', 'at file:///Users/someone/app/x.js:3');
+    const noted = JSON.parse(probeSays('hostlog', '--log', logH, 'note', '/Users/someone').stdout || '{}').lines ?? [];
+    const last = noted.at(-1) ?? '';
+    check('the lines a feedback note carries write the home folder as ~, never the login', noted.length === 4 && / stderr at file:\/\/~\/app\/x\.js:3$/.test(last) && !noted.some((l) => l.includes('/Users/someone')), last.replace(/^\S+ /, ''));
+    const logG = join(scratch, 'g-host.log');
+    probeSays('hostlog', '--log', logG, 'fill', '1200000');
+    const size = existsSync(logG) ? statSync(logG).size : -1;
+    const rolled = existsSync(`${logG}.1`) ? statSync(`${logG}.1`).size : -1;
+    check('the host log rolls once past a megabyte, keeping the run before as .1', rolled > 1_000_000 && rolled < 1_001_000 && size > 0 && size < 300_000, `host.log ${size} bytes, host.log.1 ${rolled}`);
   }
 
   // No Node at all: tried a few times, then said once, and never a claim of ready.
