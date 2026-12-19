@@ -31,9 +31,10 @@ from before the 2026-11-21 sweep takes it in.)
 
 ChromaGlass is a liquid light show you play: a real-time GPU simulation of coloured oils,
 water, soap, ferrofluid and light between two glasses, projected on a wall, driven by
-music, hands, MIDI and a phone. It is live on the web, sold as a Mac app, and being rebuilt
-as a native Mac app. About 1,030 pull requests have merged; the open plan is about 900 KB
-in the section files below.
+music, hands, MIDI and a phone. It is live on the web, sold as a Mac app, and moving to a
+native Mac app that draws on Metal, which becomes the only Mac app after the launch (the
+owner, 2026-12-19: "only developing on one"). Pull requests are numbered past 1,790 (about
+450 merged from 2026-12-05 to 12-19); the open plan is about 900 KB in the section files below.
 
 This plan was rebuilt on 2026-11-29 from the plan as it stood, the frontier survey of new
 research, the performance tier plan, the speed-and-visuals execution plan with its two red
@@ -95,10 +96,10 @@ here" say what is worked on, in what order.
 fraction of a grid cell; a step of the solver runs 1 to 33 of them. The *governor* is the
 controller that picks each machine's grid and step rate from its measured frame times. The
 *Air* is the always-on dev Mac that films and measures, one job at a time; the *M5 Max* is
-the owner's new Mac, due in early December, the show rig and the studio from its arrival. The *show tag* is a version of the site the
+the owner's new Mac (in use since 2026-12-07), the show rig and the studio. The *show tag* is a version of the site the
 owner has judged, pinned so a deploy cannot change a show in progress. The *soak* is a
 three-hour unattended show with pass marks. *Gate A* is the hand-over at which the native
-Mac app replaces the Electron one as the download.
+Mac app, drawing on Metal, replaces the Electron one as the download.
 
 ## Principles
 
@@ -169,24 +170,62 @@ else. Why: the plan held about 980 open items, about ten closed a day and about 
 in eight days, so working it whole would never reach the launch; this cuts it to what the
 launch is judged on.
 
-- **The Mac app on Metal (the owner, 2026-12-08: "I want things running locally on metal as
-  much as possible").** Tier N, picked right after V1, whose engine moves (50c, 50d) it
-  shares: the plate leaves the web view for the app's own Metal surface (13-native-6, moved up
-  from after the launch), with the projector, the display's clock, Record and NDI on it. Measured
-  first (the Air, then the M5 Max): the GPU's work costs the same through the native app's web
-  view as through Metal itself (on the M5 Max within 3% at 768² and 1024²), so the gain is the plumbing around the GPU (when a frame is drawn, and the picture's
-  copies out of the page), not a faster solver. It plays the launch show only by its go or
-  no-go on 01-13 (13-native-6g); Gate A never waits for it. The plan and its numbers:
+- **Rethought 2026-12-19 (the owner picked all eight changes):** after about 450 merges from
+  12-05 to 12-19, roughly a third were outside the set and a quarter were checks and upkeep,
+  while only about eight touched the show, Gate A or the store, the parts with dates. So: one
+  Mac path is the spine, dated work goes first, photoreal stays whole as the main lane for
+  Antigravity and spare threads, Antigravity is fed only buildable launch items, a stuck item
+  stops at its third pass, and new checks wait. The bullets below say each.
+- **One Mac path: the app on Metal (the owner, 2026-12-08 "running locally on metal as much as
+  possible", 2026-12-19 "get metal out so we're only developing on one").** Tier N now holds
+  the Metal plate and Gate A together (the old tier G folded in): Gate A means the native app,
+  drawing on Metal, takes the download. The plate leaves the web view for the app's own Metal
+  surface (13-native-6), with the projector, the display's clock, Record and NDI on it; the
+  whole move was pulled into the week of 2026-12-19 (code done about 12-26, a Metal soak and
+  the owner's set 12-31 to 01-05, go or no-go 01-13 under 13-native-6g). Measured first: the
+  GPU's work costs the same through the web view as through Metal (the M5 Max within 3% at
+  768² and 1024²), so the gain is the plumbing around the GPU, not a faster solver. From
+  2026-12-19 the Electron app takes fixes only and plays the 12-30 rehearsal; its own items
+  (such as 55-22, the projector unplugged in Electron) leave the set once the rehearsal is
+  played, and the web-view plate route goes only after the 01-13 go. Two items from the Metal
+  research (PR 1787) join N before the launch: 52-13a-5, the GPU's counter trace on the new
+  Mac, and 52-3a, the display's live HDR headroom on the Metal plate. Its solver ideas
+  (53-59, 53-60, 53-61) wait for that trace and the launch. The plan and its numbers:
   `docs/plan/13-vj-software.md`, "The Mac app on Metal".
-- **Picked first: the picture.** Tiers V1 to V3 below, in that order (with N after V1): frames that arrive on
+- **Dated work first, by week.** An item a date needs is picked ahead of open-ended work in
+  any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
+  the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
+  readings; the week of 12-28, the dress rehearsals and the rehearsal show 12-30 (54r-0), the
+  Metal soak and the owner's set from 12-31; the week of 01-04, Gate A's parity rows (54n, the
+  gate about 01-10) and the client show's logo reveal (its date from the owner); the week of
+  01-11, the Stripe switch about 01-12 (54p-1) with the pages that take the money, the go or
+  no-go 01-13, the native rehearsals 01-11 to 01-16; then the launch show 01-19 (54r-0b) and
+  one Mac path about 01-20. The picker's order is V1, N, S, P, V2, V3.
+- **Photoreal is built as fully as there is room (the owner, 2026-12-19).** V3 is kept whole
+  and is the main lane for Antigravity and for any Claude thread the Metal week does not need:
+  almost none of it needs the new Mac, which is the bottleneck, and Antigravity built about 48
+  of the 65 photoreal PRs from 12-05 to 12-19. Work that improves every look (light, optics,
+  rays, the lens, HDR, the liquid's pace) comes before work that adds a new look or effect.
+  There is no set list: the owner plays live, so any look may be played.
+- **Antigravity gets buildable launch items only.** No after-launch item and no brief it can
+  only answer with a "no code changed" note (a Mac reading, the owner's eyes, a check not yet
+  written): those go to `docs/plan/needs/` or to a Claude thread. Its order is V3, then V1,
+  V2, S and P items that build and check in the cloud; never N, payments or licences.
+- **A stuck item stops at its third pass.** An item whose third PR or thread has not moved its
+  number goes to the owner as a keep-or-park call before a fourth is started (film tension,
+  47p-7c-2w-d-3, took four or more).
+- **New checks wait until after the launch,** except one that proves a launch item's claim or
+  guards a red the shows would see. Main's reds go to one owning thread a day, not a thread
+  for each red.
+- **The picture.** Tiers V1 to V3 below (with N after V1, and dated work ahead as above): frames that arrive on
   time with nothing between a hand or a beat and the light (V1), then a step that is cheap and
   right (V2), then light and liquid that read as a photograph (V3). The physics stays real (the
   owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
   shortcut taken for speed is named in its PR with an item to replace it.
 - **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A for the launch
   show (54r-0b: the gate by about 2027-01-10), the move to Stripe (54p-1, the switch about
-  2027-01-12) and the show's reliability. Tiers S, G and P are picked after the picture, except
-  that an item whose date needs a thread this week takes one first. A rehearsal's candidate is
+  2027-01-12) and the show's reliability. Tiers S and P are picked right after N; an item whose date
+  needs a thread this week takes one first (the dated list above). A rehearsal's candidate is
   frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
 - **Always allowed: important fixes.** A red on main, a crash, a regression, anything a
   rehearsal or a film shows broken, and a realism fault seen in a look the shows play (a PR that
@@ -205,11 +244,10 @@ here, in a PR, and nowhere else:
 
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-d` `47p-7c-2u` `47p-7c-2w` `47p-7c-2w-d` `47p-7c-2w-d-3` `47p-7c-2w-d-3b` `47p-7c-2w-d-3c` `47p-7c-2w-d-3d` `47p-7c-2w-d-3e` `47p-7c-2w-d-3e-b` `47p-7c-2w-d-3f` `47p-7c-2w-d-3f-b` `47p-7c-2w-d-3f-c` `47p-7c-2w-d-3f-d` `47p-7c-2w-d-3g` `47p-7c-2w-d-3h` `47p-7c-2w-e-5a` `47p-7c-2w-e-5b`
-- **N** the Mac app on Metal (after V1): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e`
+- **N** one Mac path: the app on Metal and Gate A on it (after V1; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e` `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7` `52-13a-5` `52-3a`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16` ~~`38h-18b`~~ `38h-18e`
 - **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
-- **G** Gate A, so the launch show plays in the native app: `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7`
 - **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
 <!-- /launch-set -->
 
@@ -254,12 +292,12 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    on, the crash drill timed, and 54r-6 as the go or no-go check** (S each); S8-on with
    54r-2 the day the owner flips the switch, so the show fortnight gives the first
    crash-free number; 54r-5 before the candidate (PR #1151 has merged).
-4. **53-2 with 53-3, in the candidate by 2026-12-03** (S each): never clamp a carry; the
+4. **53-2 with 53-3** (S each; the 2026-12-03 date passed with both shipped): never clamp a carry; the
    oil's mix paced in real time. Both shipped 2026-11-29 (`npm run carrycap`, `npm run oilpace`);
    the Air's readings 53-2c and 53-3b follow. Today the oil's pace is set by the machine, so the looks
    would change on the new Mac. **53-1** runs as a measurement only; **53-1b**, its fix,
    waits until after the show.
-5. **The pages that take the money, true and buyable, by 2026-12-06** (S): `/pro` gets a
+5. **The pages that take the money, true and buyable, before the Stripe switch (about 2027-01-12; first dated 2026-12-06)** (S): `/pro` gets a
    way to buy and says what ships today (34a-7); the Terms' Pro line promises only what
    ships (34a-7b); the share card and its price (34a-5); a line for the launch
    show (54r-0b) and its replay; a tagged link so that show's sales can be counted (37l).
@@ -279,7 +317,7 @@ in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
    54p-1d (refunds and lost disputes, the refund shared by both stores, `server/stripe-refund.js`)
    built 2026-12-05.
 
-**Next in, in this order** (from 2026-12-14, or sooner where a thread is free and the work
+**Next in, in this order** (now, or sooner where a thread is free and the work
 stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
 ten left; first, since 13-native-6 now waits only on them (2026-12-08); on main only until
 the show) · what the rehearsal show taught, fixed in the native app, and its two
@@ -368,10 +406,10 @@ tabs, 55-37 the controller readout off the panels, 55-38 Cues gives the running 
 height, 55-39 the deck in show order, 55-41, 55-42, 55-43, 55-44, 55-45), taken by whichever thread or Antigravity job next touches that desk or phone file, and
 of Wave 0 only what stops a PR from merging.
 
-**Who builds.** Claude threads take "Now". Antigravity's credits ran out on 2026-11-28
-with fourteen of the physics queue's batches part-way; a batch it holds is re-carried by a
-Claude thread under 50p or waits for credit, and anything given to it is dated at three
-times a Claude thread's calendar.
+**Who builds.** Claude threads take "Now". Antigravity builds again since 2026-12-05 (its
+credits ran out 2026-11-28 and came back), fed from the launch set as "Launch focus" says:
+photoreal first, never the Metal work, payments or a Mac reading; anything given to it is
+dated at three times a Claude thread's calendar.
 
 ## The sprint of 2026-11-21 to 11-28: beautiful visuals, real physics (ended)
 
