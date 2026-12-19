@@ -22,6 +22,7 @@ import type { ScreenLike } from '../hooks/useCastSession';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useHand } from './useHand';
 import { usePadHits } from './usePadHits';
+import { useProjectorNow } from './projectorNow';
 
 /**
  * The controllers: MIDI (`hooks/useMidi.ts`), the gamepad and the projector
@@ -75,6 +76,7 @@ export function useControllers({
   hand, setSelectedLiquidId, dawOn = false, sendDawNames,
 }: ControllersDeps) {
   const pads = usePadHits({ visualizerRef, wallRef, activeLayer, selectedLiquid, hand, setSelectedLiquidId, selectDye });
+  const projectorNow = useProjectorNow();
   const midi = useMidi(
     {
       getSetting: (key) => ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>),
@@ -99,7 +101,7 @@ export function useControllers({
       },
       paletteColor: (i) => PALETTE_RGB[i] ?? null,
       padColor: pads.padColor, inHand: pads.inHand, handKey: pads.handKey,
-      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live },
+      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test },
     },
     allPresetIds,
     // The tempo, if the desk is sending it. Straight into the tempo source:

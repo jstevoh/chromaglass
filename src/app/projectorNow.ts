@@ -112,6 +112,13 @@ export async function askProjector(m: { do?: unknown; on?: unknown; mode?: unkno
   return `projector: cast, mode, test, identify, wall or wall-reset on the page, not ${String(m.do)}`;
 }
 
+/** Toggle the wall's alignment test pattern (PLAN 8e-1: phone remote and MIDI). */
+export function toggleWallTest(): boolean {
+  if (!wallDoor) return false;
+  wallDoor.test((w) => ({ ...w, pattern: !w.pattern }));
+  return true;
+}
+
 export const subscribeProjector = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 /** The copy the state carries, for the check. */
 export const readProjector = (): ProjectorNow => now;
