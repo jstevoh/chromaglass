@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             dawnPlate = plate
+            // A take or a still the page asks for goes where the show saves its own (13-native-9).
+            plate.savedFolder = SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir)
             do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)"); return }
             if !asked.page { return }
         }

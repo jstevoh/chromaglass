@@ -36,6 +36,10 @@ layer's frame against the canvas after a resize and a desk toggle, and the hands
   Plate Drawn by Metal reaches the packed build the soak and the owner's set use.
 - **13-native-6b-14e** (S, open): with the switch on, a helper that fails to open shows the
   debug app's fail dialog; it should fall back to the page's own plate.
+- **13-native-6b-14f** (S, open): a resize during a Record take (13-native-9) remakes the
+  surfaces under a recorder made at the old size, and the held indices point at the old set;
+  end the take, or refuse the resize, before `makeSurfaces`. Unreachable until 6g lets the page
+  record with Metal on.
 
 ## Notes
 - **13-native-6**: the switch exists (debug, next launch); 6g makes it the default.
