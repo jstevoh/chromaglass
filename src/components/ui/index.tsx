@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Info as InfoIcon } from 'lucide-react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
 import { useEscape } from '../../hooks/useEscape';
+import { PortalBody } from '../portalBody';
 import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { KNOB_PX, onRing, ringTravel } from '../../lib/knobDrag';
 import { helpFor } from '../../lib/controlHelp';
@@ -1129,7 +1130,10 @@ export function Sheet({ title, onClose, children, width = 720, height = 640, tes
 }) {
   // Listened for once: an effect keyed on onClose could drop the key (useEscape).
   // An embedded one is a panel, which Escape does not close.
-  useEscape(embed ? NOOP : onClose);
+  // In a panel's own window it listens on that window, so Esc there closes
+  // it and goes no further (hooks/useEscape.ts, PLAN.md 8g-1).
+  const view = useContext(PortalBody)?.ownerDocument.defaultView ?? null;
+  useEscape(embed ? NOOP : onClose, view);
   if (embed) {
     return (
       <div className="@container flex h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden" data-testid={testId ? `${testId}-box` : undefined}>
