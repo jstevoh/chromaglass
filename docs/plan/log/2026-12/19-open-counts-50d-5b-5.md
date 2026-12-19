@@ -19,10 +19,10 @@ the page's 3, 5, 7. `npm run enginewire` now holds the open's counts unchanged a
 fails an open whose counts were dropped.
 
 ## Found
-
-- `scripts/enginehelper.mjs` builds three `open` literals without counts and leans on the
-  `openApp` fallback; give them counts once #1728 (which touches that file) has merged.
+- **50d-5b-6** (S) `scripts/enginehelper.mjs` builds three `open` literals without counts and leans
+  on the `openApp` fallback to zeros; give them the page's counts once #1728 (which touches that
+  file) has merged.
 
 ## Notes
-
-- No needs file: nothing waits on the Mac or the native lane.
+- **50d-5b-5**: no needs file, since nothing waits on the Mac or the native lane: the Swift host
+  edits the open's dictionary in place and keeps the counts.
