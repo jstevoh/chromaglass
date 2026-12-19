@@ -143,8 +143,20 @@ export function useSongRender(host: SongRenderHost) {
     const support = renderSupport();
 
     const freeGated = isFreeTierGated();
-    const renderWidth = freeGated && (req.height > FREE_RENDER_MAX_HEIGHT || req.width > 1280) ? 1280 : req.width;
-    const renderHeight = freeGated && (req.height > FREE_RENDER_MAX_HEIGHT || req.width > 1280) ? FREE_RENDER_MAX_HEIGHT : req.height;
+    let renderWidth = req.width;
+    let renderHeight = req.height;
+    if (freeGated && (Math.min(req.width, req.height) > FREE_RENDER_MAX_HEIGHT || Math.max(req.width, req.height) > 1280)) {
+      if (req.height > req.width) {
+        renderWidth = FREE_RENDER_MAX_HEIGHT;
+        renderHeight = 1280;
+      } else if (req.height === req.width) {
+        renderWidth = FREE_RENDER_MAX_HEIGHT;
+        renderHeight = FREE_RENDER_MAX_HEIGHT;
+      } else {
+        renderWidth = 1280;
+        renderHeight = FREE_RENDER_MAX_HEIGHT;
+      }
+    }
 
     let format: RenderFormat | null = null;
     let song: DecodedSong | null = null;

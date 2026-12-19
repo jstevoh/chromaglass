@@ -4,6 +4,7 @@ import type { RemoteMessage, RemoteState } from '../lib/remoteProtocol';
 import type { RemoteStatus } from '../hooks/useRemoteLink';
 import { AppModeBar } from './LaptopLink';
 import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
+import { SongScore } from './SongScore';
 
 /**
  * The remote's Songs screen (PLAN 12-ctl-1): the laptop's set list and its
@@ -69,6 +70,27 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
       </header>
 
       <main className="px-4 pt-4 md:grid md:grid-cols-2 md:gap-8 md:px-8">
+        {state?.score && (
+          <section className="mb-8 md:col-span-2" data-testid="remote-score">
+            <h2 className="mb-2 text-[12px] font-bold uppercase tracking-[0.2em] text-muted">The song</h2>
+            <SongScore
+              songName={state.score.songName}
+              map={state.score.map}
+              phase={state.score.phase}
+              positionSec={state.scorePosition ?? 0}
+              nudgeSec={state.score.nudgeSec}
+              bpm={state.score.bpm}
+              durationSec={state.score.durationSec}
+              show={state.score.show}
+              onNudge={(deltaSec) => send({ type: 'song-score', do: 'nudge', deltaSec })}
+              onNudgeToSection={(kind) => send({ type: 'song-score', do: 'nudge-section', kind })}
+              onResetNudge={() => send({ type: 'song-score', do: 'nudge-reset' })}
+              onPin={(when, what) => send({ type: 'song-score', do: 'pin', when, what })}
+              onRemoveCue={(actionId) => send({ type: 'song-score', do: 'remove', actionId })}
+              touch
+            />
+          </section>
+        )}
         <section className="mb-8" data-testid="remote-set">
           <h2 className="mb-1 text-[12px] font-bold uppercase tracking-[0.2em] text-muted">Set list{set?.name ? ` · ${set.name}` : ''}</h2>
           <p className="mb-3 text-[12px] text-dim">Tap to arm for the next Go.</p>
