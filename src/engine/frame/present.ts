@@ -282,7 +282,7 @@ export function makePresent(refs: PresentRefs) {
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
-      gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters, rack: clocks.rack.share,
+      gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,
       bubbles: bubbleDebugRef.current,

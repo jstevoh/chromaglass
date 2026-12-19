@@ -1,5 +1,6 @@
 import type { VisualizerSettings } from '../types';
 import { isClassicLensType, isPrismLensType } from './lensUi';
+import { lensDialsActive, lensPrismActive } from './lensFile';
 
 export interface SettingGateOpts {
   /** The back plate holds a look of its own, which draws as a second layer. */
@@ -56,9 +57,11 @@ export function settingDisabledReason(
     case 'lensFNumber':
     case 'lensDistortion':
     case 'lensDispersion':
-      return isClassicLensType(settings.lensType) && !corded(settings, key) && 'needs Lens Type off Classic';
+      // An own Lens Type (PLAN 31f-5) is never Classic: its own glass is drawn
+      // with the same dials, so they are live whatever built-in `lensType` holds.
+      return !lensDialsActive(settings, isClassicLensType) && !corded(settings, key) && 'needs Lens Type off Classic';
     case 'prismAngle':
-      return !isPrismLensType(settings.lensType) && !corded(settings, 'prismAngle') && 'needs Prism Lens Type';
+      return !lensPrismActive(settings, isPrismLensType) && !corded(settings, 'prismAngle') && 'needs Prism Lens Type';
     case 'filmPhysics': {
       const thin = live(settings, 'thinFilm', 0.001);
       const zoom = (settings.macroZoom ?? 1) > 1.05;

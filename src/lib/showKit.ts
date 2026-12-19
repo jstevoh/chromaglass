@@ -84,6 +84,8 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-action-sets', what: 'action sets' },
   { key: 'chromaglass-follow-songs', what: 'Follow songs' },
   { key: 'chromaglass-custom-liquids', what: 'your liquids' },
+  // Own Lens Types (31f-5): the same specs a .lenses.json carries (lensFile.ts saveCustomLenses).
+  { key: 'chromaglass-custom-lenses', what: 'your lenses' },
   { key: 'chromaglass-tool-amounts', what: 'each tool\'s amount' },
   { key: 'chromaglass-music-settings', what: 'the music settings' },
   { key: 'chromaglass-midi-map', what: 'the MIDI map' },

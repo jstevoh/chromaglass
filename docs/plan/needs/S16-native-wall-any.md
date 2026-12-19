@@ -12,3 +12,10 @@ The web plate's `S16` half is verified on `main` (`LiquidVisualizer.tsx` keeps `
 process with a film on the wall, so it cannot answer S16; its four FAILs were Record take, ffprobe,
 MIDI clock and the projector check's exit, none of them S16. This need waits on a macshell step
 (or a scratch script) that kills the GPU process with a film playing and reads the wall after.
+
+2026-12-19, the Air at `27b2a2ade` (scratch script, 2:08 AM PT): the wall was live before the kill
+(14 frames presented, MetalFX 640x360 to 1920x1080, none dropped), but the film never loaded:
+`/landing/films/effervescence.mp4` gave MediaError 4 before the kill (see S16b). Killing WebKit's
+GPU process left the wall dark: a new GPU process started, yet the page sent 0 frames for the next
+30 s. So two questions stay open: does the page ever recover (watch longer than 30 s), and does a
+film keep playing (needs S16b or a blob/file URL for the film).

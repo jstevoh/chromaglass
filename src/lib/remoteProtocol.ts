@@ -20,6 +20,7 @@ import type { NdiNow } from './ndiOut';
 import type { SongSection } from './musicTypes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
+import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -796,6 +797,15 @@ export type RemoteMessage =
    */
   | { type: 'liquid'; id: string }
   /**
+   * The remote's Pads grid (PLAN 30c-1): a pad held on the laptop's plate
+   * (`hit`, `press`, `lift`) or Track Select picking into the laptop's hand
+   * (`pick`), routed through `padDoor()` in `useRemote`.
+   */
+  | { type: 'pad-hold'; do: 'hit'; key: number; target: PadTarget; squeeze: number }
+  | { type: 'pad-hold'; do: 'press'; key: number; squeeze: number }
+  | { type: 'pad-hold'; do: 'lift'; key: number }
+  | { type: 'pad-hold'; do: 'pick'; target: HandTarget | { kind: 'dye'; paletteIndex: number } }
+  /**
    * Remote → display: "I am on Draw; send me the wall, this wide" (PLAN
    * 8-draw-a, lib/padPicture.ts). A lease: renewed every second, lapsed
    * after three, so nothing has to say goodbye.
@@ -987,6 +997,60 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     case 'rings': {
       return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
     }
+  }
+}
+
+export type PadHoldMessage = Extract<RemoteMessage, { type: 'pad-hold' }>;
+
+/**
+ * Pure parser for incoming `pad-hold` messages from a remote controller
+ * (PLAN 30c-1). Validates keys, clamps squeeze to [0, 1], and checks pad
+ * and hand targets with `cleanPadTarget` so untrusted socket frames cannot
+ * reach past the grid's own targets.
+ */
+export function parsePadHold(raw: unknown): PadHoldMessage | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const msg = raw as Record<string, unknown>;
+  if (msg.type !== 'pad-hold') return null;
+
+  const validKey = (k: unknown): k is number => typeof k === 'number' && Number.isInteger(k) && k >= 0 && k <= 127;
+  const clamp01 = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
+
+  switch (msg.do) {
+    case 'hit': {
+      if (!validKey(msg.key) || typeof msg.target !== 'object' || msg.target === null) return null;
+      const squeeze = clamp01(msg.squeeze);
+      if (squeeze === null) return null;
+      const target = cleanPadTarget(msg.target as Record<string, unknown>);
+      if (!target || target.kind !== 'pad') return null;
+      return { type: 'pad-hold', do: 'hit', key: msg.key, target, squeeze };
+    }
+    case 'press': {
+      if (!validKey(msg.key)) return null;
+      const squeeze = clamp01(msg.squeeze);
+      if (squeeze === null) return null;
+      return { type: 'pad-hold', do: 'press', key: msg.key, squeeze };
+    }
+    case 'lift': {
+      if (!validKey(msg.key)) return null;
+      return { type: 'pad-hold', do: 'lift', key: msg.key };
+    }
+    case 'pick': {
+      if (typeof msg.target !== 'object' || msg.target === null) return null;
+      const t = msg.target as Record<string, unknown>;
+      if (t.kind === 'dye') {
+        if (typeof t.paletteIndex !== 'number' || !Number.isInteger(t.paletteIndex) || t.paletteIndex < 0 || t.paletteIndex >= 64) {
+          return null;
+        }
+        return { type: 'pad-hold', do: 'pick', target: { kind: 'dye', paletteIndex: t.paletteIndex } };
+      }
+      const target = cleanPadTarget(t);
+      if (!target || target.kind !== 'hand') return null;
+      return { type: 'pad-hold', do: 'pick', target };
+    }
+    default:
+      return null;
   }
 }
 

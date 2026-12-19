@@ -73,6 +73,19 @@ export const LAMP_CCT_EXPONENT = 0.42;
 export const LAMP_RATED_KELVIN = HALOGEN_KELVIN;
 /** How long the vane takes from open to shut, seconds. */
 export const SHUTTER_SECONDS = 0.08;
+/**
+ * Thermal time constant of a warming tungsten-halogen filament (1/e of luminous
+ * flux), seconds. A 250–300 W quartz-halogen coil at ~3200 K has a heat
+ * capacity C ~ 0.03 J/K over radiated power P ~ 300 W, so C·ΔT/P sits around
+ * 0.1–0.3 s.
+ */
+export const LAMP_RISE_SECONDS = 0.12;
+/**
+ * Thermal time constant of a cooling filament at rated temperature (3200 K),
+ * seconds. Cooling is faster than heating (and faster still when cooling from
+ * an overdriven temperature since Stefan–Boltzmann radiation goes as T⁴).
+ */
+export const LAMP_FALL_SECONDS = 0.10;
 /** The display's transfer the plate's values are in (the shader's toLinear/toDisplay). */
 const DISPLAY_GAMMA = 2.2;
 /** Below this the filament gives no light worth drawing (and a temperature under ~600 K has no visible colour to compute). */
@@ -208,18 +221,81 @@ export function walkShutters(travel: Float32Array, s: BankSettings, dt: number):
 }
 
 /**
+ * Walk each lamp filament's state (`lamps[0]` A's, `lamps[1]` B's, held as
+ * effective variac voltage in [0, VARIAC_MAX]) toward where its fader puts
+ * it over `dt` real seconds (the stage's clocks, lib/stageClocks.ts: a
+ * filament cools and warms on wall-clock time even when the plate is paused).
+ *
+ * Why effective voltage as the stored slot, and flux-space first-order lag as
+ * the step (PLAN 51a-5):
+ *
+ * - Keeping effective voltage `u` lets a resting lamp converge and snap to the
+ *   exact fader setting (`lampzero` requires a lamp at rest to match today's
+ *   plate bit for bit), and lets `lampColour(u)` carry a falling filament
+ *   naturally down the Planck blackbody curve (3200 K white → 2400 K amber →
+ *   red ember before cutting below `LAMP_DARK`), so a variac yanked to zero
+ *   glows down rather than snapping off.
+ * - Walking luminous flux Φ = u^3.4 with separate rise and fall time constants
+ *   (`LAMP_RISE_SECONDS = 0.12 s`, `LAMP_FALL_SECONDS = 0.10 s`, both inside
+ *   0.1–0.3 s) gives 90% rise in ~0.28 s and 90% fall (to 10%) in ~0.23 s at
+ *   60 Hz, so rising — including from 100 V to 160 V overdrive — is slower
+ *   than falling.
+ * - When cooling from above rated temperature (`u > 1`, an overdriven lamp),
+ *   radiative power goes as T⁴ so the linearized cooling rate scales as
+ *   (T / T_rated)³ = u^(3 * 0.42); dividing `LAMP_FALL_SECONDS` by that factor
+ *   cools a hot overdriven filament faster than one at rated voltage.
+ *
+ * Named shortcut: below rated temperature (u <= 1) the fall time constant stays
+ * at `LAMP_FALL_SECONDS` rather than solving the full nonlinear Stefan–Boltzmann
+ * dT/dt ODE down to room temperature (where Φ ∝ T^8.1 would make a linear T
+ * filter's 90% light rise/fall span ~4.2τ vs ~0.32τ).
+ */
+export function walkLamps(lamps: Float32Array, s: BankSettings, dt: number): void {
+  const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  const step = (current: number, want: number): number => {
+    const u0 = clampVariac(current);
+    const u1 = clampVariac(want);
+    if (Math.abs(u1 - u0) <= 1e-6) return u1;
+    if (!(stepDt > 0)) return u0;
+    const f0 = Math.pow(u0, LAMP_FLUX_EXPONENT);
+    const f1 = Math.pow(u1, LAMP_FLUX_EXPONENT);
+    let tau = LAMP_RISE_SECONDS;
+    if (f1 < f0) {
+      const theta = u0 > 1 ? Math.pow(u0, LAMP_CCT_EXPONENT) : 1;
+      tau = LAMP_FALL_SECONDS / (theta * theta * theta);
+    }
+    const f = f1 + (f0 - f1) * Math.exp(-stepDt / tau);
+    if (Math.abs(f - f1) <= 1e-7) return u1;
+    const u = Math.pow(Math.max(0, f), 1 / LAMP_FLUX_EXPONENT);
+    return Math.abs(u - u1) <= 1e-6 ? u1 : u;
+  };
+  lamps[0] = step(lamps[0], s.projLampA ?? 1);
+  lamps[1] = step(lamps[1], s.projLampB ?? 1);
+}
+
+/** Snap each lamp filament to its fader's steady state (used when resetting a song render). */
+export function setLamps(lamps: Float32Array, s: BankSettings): void {
+  lamps[0] = clampVariac(s.projLampA ?? 1);
+  lamps[1] = clampVariac(s.projLampB ?? 1);
+}
+
+/**
  * Each projector's gain on the wall as the shader takes it: `out[0..2]` A's,
  * `out[4..6]` B's, in display values (each channel the linear gain to 1/2.2),
  * `out[3]` 1 when the two add as projectors, `out[7]` unused. `travel` is the
  * vanes' place (the stage clocks' `shutters`, or the settings' own where
- * nothing walks them: a harness, a still). Without two projectors there is one, A, and the
- * crossfade has nothing to fade to, so it is not applied.
+ * nothing walks them: a harness, a still), and `lamps` is each filament's
+ * thermal state (the stage clocks' `lamps`, or the faders' own when omitted).
+ * Without two projectors there is one, A, and the crossfade has nothing to fade
+ * to, so it is not applied.
  */
-export function projectorGains(out: Float32Array | number[], s: BankSettings, two: boolean, travel?: ArrayLike<number>): void {
+export function projectorGains(out: Float32Array | number[], s: BankSettings, two: boolean, travel?: ArrayLike<number>, lamps?: ArrayLike<number>): void {
   const t0 = travel ? travel[0] : clamp01(s.projShutterA ?? 0);
   const t1 = travel ? travel[1] : clamp01(s.projShutterB ?? 0);
   const [wA, wB] = two ? crossfadeWeights(s.projCross) : [1, 0];
-  const a = lampColour(s.projLampA ?? 1), b = lampColour(s.projLampB ?? 1);
+  const l0 = lamps ? lamps[0] : (s.projLampA ?? 1);
+  const l1 = lamps ? lamps[1] : (s.projLampB ?? 1);
+  const a = lampColour(l0), b = lampColour(l1);
   const gA = vaneOpen(t0) * wA, gB = vaneOpen(t1) * wB;
   for (let c = 0; c < 3; c++) {
     out[c] = Math.pow(a[c] * gA, 1 / DISPLAY_GAMMA);

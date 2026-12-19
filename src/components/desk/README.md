@@ -31,6 +31,8 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `RecordControls.tsx`: the one Record button.
 - `SaveLookSheet.tsx`: save a look, tied to a song.
 - `tools.ts`: `DESK_TOOLS`, tools and their letters.
+- `stageMode.ts`: `StageStatus`, `StageSlotLive`, `StageSlotArmed`, `StageSlotEar`, `StageSlotWall`, `StageSlotLost`, `StageStatusInput`, `isStageMode`, `applyStageModeAttr`, `buildStageStatus`, `countMissingCues`, `stageStatusEqual` — Stage mode (`stageMode` setting) DOM theme attribute helper and the five-slot status model (PLAN 54i-11).
+- `StageStatusStrip.tsx`: `StageStatusStrip`, `StageStatusStripProps` — fixed single-row status strip (`stage-status-strip`) across every desk tab for live, armed, ear, wall and lost, with Stage mode switch.
 - `LaptopRemote.tsx`: `LaptopRemoteButton`, the status bar's Laptop remote in the iPhone/iPad app only (`desk-laptop-remote`, PLAN 12 step 4a), the same `goRemote()` as the phone's More tile.
 - `LiveFor.tsx`: `LiveFor`, the plate bar's "live for m:ss" clock on its own one-second tick (`DeskProps.liveSince`; PLAN 46f: it was a string from `App()`, which rendered once a second for it).
 - `Desk.tsx`, `deskProps.ts`, `DeskPanels.tsx`, `DeskHeader.tsx`, `TabStrip.tsx`: above. `DeskProps.status.audio` is a node, not a string: the level in it is `EarPercent`, which renders itself. `DeskProps` includes `onBack`/`canBack` (Cues panel Back button), `onPanelClosed` (panel close Undo toast, PLAN 49a), and optional `note` / `description` on `Cue` and `savedLooks` so Cues and Your saved looks show saved-look notes (PLAN 49d); `SaveLookSheet` warns on duplicate names (`existingLooks`, `onReplaceExisting`).
