@@ -259,7 +259,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
   surfaces target the app fills, with the surfaces' `format` (`rgba16float` where the Mac's display
-  has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9), and the page's press counts (`counts`, 50d-5b-5), so a helper
+  has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9) and its `gamut`
+  (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
+  P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as

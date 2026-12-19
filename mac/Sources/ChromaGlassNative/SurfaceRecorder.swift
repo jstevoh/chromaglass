@@ -36,7 +36,9 @@ import VideoToolbox
 ///
 /// The colour. An 8-bit surface ('BGRA') holds sRGB, and becomes H.264 High in BT.709, the
 /// colour every player assumes. A half-float surface ('RGhA', 13-native-6b-9, on a display
-/// with headroom) holds extended sRGB, gamma-encoded, with lamps and glints above 1: an
+/// with headroom) holds extended sRGB, gamma-encoded, with lamps and glints above 1 (or
+/// extended Display P3 when the wall's layer is P3, 13-native-6b-19: the engine then draws
+/// in P3's primaries, so the take must read them as P3 or its colours come out washed): an
 /// 8-bit video would clip them to white, so it becomes HEVC Main10 in BT.2100 HLG, which
 /// keeps that headroom and still looks right on a screen that has none (HLG's lower part
 /// is an ordinary gamma curve; PQ would look dark and flat there). Core Image does the
@@ -108,8 +110,9 @@ final class SurfaceRecorder {
     private let cpuAtStart = SurfaceRecorder.cpuSeconds()
 
     /// A take into `url` (an .mp4) of `width`×`height` frames from surfaces of the given
-    /// format, at up to `fps` frames a second. Throws if the writer cannot start.
-    init(url: URL, width: Int, height: Int, half: Bool, fps: Double) throws {
+    /// format, at up to `fps` frames a second; `p3` when a half-float wall's surfaces hold
+    /// Display P3 (6b-19). Throws if the writer cannot start.
+    init(url: URL, width: Int, height: Int, half: Bool, p3: Bool = false, fps: Double) throws {
         self.url = url
         self.hdr = half
         self.width = width
@@ -123,7 +126,8 @@ final class SurfaceRecorder {
             .workingFormat: CIFormat.RGBAh.rawValue,
             .cacheIntermediates: false,
         ])
-        guard let s = CGColorSpace(name: half ? CGColorSpace.extendedSRGB : CGColorSpace.sRGB),
+        let halfSpace = p3 ? CGColorSpace.extendedDisplayP3 : CGColorSpace.extendedSRGB
+        guard let s = CGColorSpace(name: half ? halfSpace : CGColorSpace.sRGB),
               let t = CGColorSpace(name: half ? CGColorSpace.itur_2100_HLG : CGColorSpace.itur_709) else { throw Problem("no colour space") }
         source = s
         target = t

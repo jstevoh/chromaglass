@@ -152,8 +152,13 @@ export interface OpenMsg {
    * half floats on a screen with headroom (the XDR panel), 8-bit BGRA on any
    * other and when left out (13-native-6b-9). The helper answers the engine's
    * `(dynamic-range: high)` from it, so the engine draws the format the wall is.
+   * Its `gamut` is the primaries the wall's layer shows (13-native-6b-19):
+   * `p3` when the app tagged its extended-range layer Display P3 (the XDR
+   * panel), sRGB when left out. The helper answers `(color-gamut: p3)` from it
+   * on a half-float wall only, as a browser on that screen would, so the
+   * engine's finish writes P3 primaries into a layer that reads them as P3.
    */
-  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[]; format?: 'bgra8unorm' | 'rgba16float' };
+  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[]; format?: 'bgra8unorm' | 'rgba16float'; gamut?: 'srgb' | 'p3' };
   role: 'show' | 'draft' | 'hidden';
   settings: VisualizerSettings;
   desk: DeskState;

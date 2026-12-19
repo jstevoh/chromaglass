@@ -131,6 +131,14 @@ final class DawnPlate: NSObject {
         /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
         /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
         var grab: URL?
+        /// The frames drawn at the plate's size and shown `upscale` times larger (`--upscale`,
+        /// 13-native-6b-21): the window and its drawable grow, the surfaces do not, so the wall
+        /// enlarges every frame. 1 (the default) shows them pixel for pixel.
+        var upscale = 1.0
+        /// The wall enlarges through MetalFX's spatial scaler (`--metalfx`, 6b-21) instead of
+        /// bilinearly. With `--upscale 2`, a run with it and one without are MetalFX on and off:
+        /// the report's wall `gpuMsMeanMetalFX` against `gpuMsMeanOther`.
+        var metalFX = false
         /// Whose refresh asks for frames (see above): the wall's display link, stamped, or the
         /// view's CADisplayLink on the main thread with no stamps (the first version).
         var wallClock = true
@@ -209,6 +217,8 @@ final class DawnPlate: NSObject {
         o.page = args.contains("--from-page") || o.under
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
+        if let v = number("--upscale") { o.upscale = max(1, min(4, v)) }
+        o.metalFX = args.contains("--metalfx")
         if let i = args.firstIndex(of: "--clock"), i + 1 < args.count { o.wallClock = args[i + 1] != "view" }
         if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
         if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
@@ -300,6 +310,9 @@ final class DawnPlate: NSObject {
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
     /// mode, where the page's engine draws its HDR plate; bgra8unorm otherwise.
     private(set) var format = "bgra8unorm"
+    /// The primaries of the wall's layer, told to the helper's engine in the open's target
+    /// (13-native-6b-19): "p3" on the half-float wall of a screen that shows P3, else "srgb".
+    private(set) var gamut = "srgb"
     /// The helper's answers to `--grab`, newest last (6b-10).
     private var grabs: [[String: Any]] = []
     /// Under the page: the open waiting for its canvas's box, the box, the page's
@@ -340,13 +353,15 @@ final class DawnPlate: NSObject {
             layer.drawableSize = CGSize(width: options.size, height: options.size)
         } else {
             let scale = screen?.backingScaleFactor ?? 2
-            let points = CGFloat(options.size) / scale
+            // `--upscale` (6b-21): the window and drawable larger than the frames, so the wall enlarges.
+            let shownPixels = CGFloat(options.size) * CGFloat(options.upscale)
+            let points = shownPixels / scale
             let own = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             own.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
-            own.contentView = DawnPlateView(layer: layer, pixels: CGFloat(options.size))
+            own.contentView = DawnPlateView(layer: layer, pixels: shownPixels)
             window = own
         }
-        guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: .bilinear) else { return nil }
+        guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: options.metalFX ? .metalFX : .bilinear) else { return nil }
         self.wall = wall
         super.init()
         /*
@@ -361,6 +376,20 @@ final class DawnPlate: NSObject {
          */
         let headroom = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
         if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
+        /*
+         * P3 (13-native-6b-19). A browser on such a screen answers '(color-gamut: p3)' too, and
+         * the web app then draws its HDR plate in Display P3's primaries (chooseScreenRange,
+         * src/lib/screenRange.ts): its most saturated colours are P3's, past sRGB's. So when the
+         * wall is half float and the screen can show P3, the layer is tagged extended Display P3
+         * and the open tells the helper `gamut: 'p3'`, whose engine then answers the same media
+         * query and draws in P3. Both or neither: P3 values on a layer tagged sRGB would show
+         * every colour pulled toward sRGB's primaries, and the reverse would oversaturate.
+         * The 8-bit wall stays sRGB, as the browser's 8-bit canvas does.
+         */
+        if format == "rgba16float", screen?.canRepresent(.p3) == true {
+            wall.useDisplayP3(true)
+            gamut = "p3"
+        }
         if options.page, let url = options.film { film = FilmFrames(url: url) }
         guard makeSurfaces(width: options.size, height: options.size) else { return nil }
         let env = ProcessInfo.processInfo.environment
@@ -499,7 +528,8 @@ final class DawnPlate: NSObject {
             // neither this window's surfaces nor their side. In its own window the plate is
             // square; under the page it is the canvas's box (placed, below).
             // The format is the surfaces' (above): the helper's engine draws its plate in it.
-            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format]
+            // The gamut is the wall's layer's primaries (6b-19): the helper's engine draws in them.
+            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format, "gamut": gamut]
             m["width"] = options.size
             m["height"] = options.size
             m["dpr"] = 1
@@ -590,7 +620,7 @@ final class DawnPlate: NSObject {
         guard let first = surfaces.first else { return "no surfaces" }
         let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
         do {
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", fps: max(30, fps))
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: max(30, fps))
             frames.async { [weak self] in self?.recording = true }
             return nil
         } catch {
@@ -916,7 +946,7 @@ final class DawnPlate: NSObject {
             "page": options.page,
             "fromPage": fromPageCounts, "toPage": toPageCounts,
             "reopens": reopens, "closes": closes, "kept": c.kept, "dropped": dropped, "waiting": waiting.count,
-            "format": format, "headroom": Double(headroomScreen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
+            "format": format, "gamut": gamut, "upscale": options.upscale, "metalFX": options.metalFX, "headroom": Double(headroomScreen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
             "extendedRange": wall.extendedRange,
             "film": (film.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
             "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
@@ -957,13 +987,15 @@ final class DawnPlate: NSObject {
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
         let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface), row = IOSurfaceGetBytesPerRow(surface)
         let data = Data(bytes: IOSurfaceGetBaseAddress(surface), count: row * h)
-        // A half-float surface (6b-9) is RGBA halves in extended sRGB; ImageIO writes it as a
-        // 16-bit PNG, values past 1 clipped (a PNG has no headroom), which is enough to see it.
+        // A half-float surface (6b-9) is RGBA halves in extended sRGB, or extended Display P3
+        // when the wall is P3 (6b-19); ImageIO writes it as a 16-bit PNG, values past 1 clipped
+        // (a PNG has no headroom) and tagged with that space, which is enough to see it.
         let half = IOSurfaceGetPixelFormat(surface) == 0x5247_6841
         let info = half
             ? CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
             : CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        let space = half ? (CGColorSpace(name: CGColorSpace.extendedSRGB) ?? CGColorSpaceCreateDeviceRGB()) : CGColorSpaceCreateDeviceRGB()
+        let halfSpace = gamut == "p3" ? CGColorSpace.extendedDisplayP3 : CGColorSpace.extendedSRGB
+        let space = half ? (CGColorSpace(name: halfSpace) ?? CGColorSpaceCreateDeviceRGB()) : CGColorSpaceCreateDeviceRGB()
         guard let provider = CGDataProvider(data: data as CFData),
               let image = CGImage(width: w, height: h, bitsPerComponent: half ? 16 : 8, bitsPerPixel: half ? 64 : 32, bytesPerRow: row, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
               let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }

@@ -3,7 +3,7 @@
  *
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
- *   npm run enginehelper -- --grab-only   the lane's logic, then only the two grab/HDR helpers (6b-10, 6b-9; about a minute)
+ *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
@@ -65,12 +65,14 @@
  */
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
+import { P3_FROM_SRGB } from '../src/lib/screenRange';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -351,8 +353,30 @@ if (!args.includes('--lane-only')) {
    *    surface, must be a look. Once readable (the wall's frame against the
    *    grab's), and once as an import, the Mac's own path: half floats read
    *    through the facade's half-float texture.
+   *  - `gamut` (13-native-6b-19): the import runs say `p3`, as the app does
+   *    when it tags its layer Display P3. On half floats the engine must then
+   *    configure `display-p3` (its finish writes P3 primaries); on 8-bit it
+   *    must stay `srgb` (the engine takes P3 only with HDR, and the app's
+   *    8-bit layer is sRGB). The readable half-float run says nothing and
+   *    must stay `srgb`, as an app older than the field.
    */
-  function grabRun(format, likeImport, capSecs = 150) {
+  /*
+   * Each grab names a file, as a page's still does (13-native-9): the P3 line
+   * then reads the PNG's own colour chunks, so a still from a P3 wall carries
+   * P3's tag and one from an sRGB wall carries none (6b-19).
+   */
+  const grabDir = mkdtempSync(join(tmpdir(), 'cg-grab-'));
+  process.on('exit', () => rmSync(grabDir, { recursive: true, force: true }));
+  const pngChunks = (file) => {
+    if (!existsSync(file)) return null;
+    const b = readFileSync(file), names = [];
+    for (let at = 8; at + 8 <= b.length; at += 12 + b.readUInt32BE(at)) names.push(b.toString('latin1', at + 4, at + 8));
+    const at = b.indexOf('cHRM');
+    return { names, redX: at > 0 ? b.readUInt32BE(at + 12) : 0 };
+  };
+  function grabRun(format, likeImport, gamut = undefined, capSecs = 150) {
+    let grabNo = 0;
+    const grabTo = () => join(grabDir, `${format}-${likeImport ? 'import' : 'own'}-${gamut ?? 'none'}-${grabNo++}.png`);
     return new Promise((done) => {
       const env = { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY };
       if (likeImport) env.CG_HELPER_SURFACES = 'import'; else delete env.CG_HELPER_SURFACES;
@@ -378,21 +402,21 @@ if (!args.includes('--lane-only')) {
             const upTo = before + after + (grabs.length ? 4 : 0);
             if (frame < upTo) send({ draw: frame++ % 2 });
             else if (readFirst && grabs.length === 1 && !readSent) { readSent = true; send({ read: (frame - 1) % 2 }); }
-            else send({ grab: true });
+            else send({ grab: grabTo() });
           } else if (m.grab !== undefined) {
             grabs.push(m);
             if (!m.grab || grabs.length === 2) { if (readFirst) end(); else send({ read: (frame - 1) % 2 }); }
             else send({ draw: frame++ % 2 });
-          } else if (m.read !== undefined && readFirst && grabs.length === 1) send({ grab: true });
+          } else if (m.read !== undefined && readFirst && grabs.length === 1) send({ grab: grabTo() });
           else if (m.read !== undefined || m.error || (m.type === 'fault' && m.kind === 'crash')) end();
         }
       });
       child.on('exit', (code) => {
         clearTimeout(guard);
-        done({ code, got, grabs, drewAfter, frames: frame, ready: got.find((m) => m.type === 'ready'), read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.gpuError || (m.error && !/not the helper's own/.test(m.error))), refused: got.filter((m) => m.error && /not the helper's own/.test(m.error)) });
+        done({ code, got, grabs, files: Array.from({ length: grabNo }, (_, n) => pngChunks(join(grabDir, `${format}-${likeImport ? 'import' : 'own'}-${gamut ?? 'none'}-${n}.png`))), drewAfter, frames: frame, ready: got.find((m) => m.type === 'ready'), read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.gpuError || (m.error && !/not the helper's own/.test(m.error))), refused: got.filter((m) => m.error && /not the helper's own/.test(m.error)) });
       });
       send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
-      send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+      send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format, ...(gamut ? { gamut } : {}) }, role: 'show', settings: { ...classic, simResolution: N }, desk });
     });
   }
   {
@@ -422,9 +446,9 @@ if (!args.includes('--lane-only')) {
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   const tg = performance.now();
-  const grabImport = await grabRun('bgra8unorm', true);
+  const grabImport = await grabRun('bgra8unorm', true, 'p3');
   const grabHdr = await grabRun('rgba16float', false);
-  const grabHdrImport = await grabRun('rgba16float', true);
+  const grabHdrImport = await grabRun('rgba16float', true, 'p3');
   console.log(`grabs and HDR surfaces: three helpers in ${((performance.now() - tg) / 1000).toFixed(0)} s`);
   {
     /*
@@ -438,7 +462,7 @@ if (!args.includes('--lane-only')) {
      * where a copy from the import, before this, would have shown.
      */
     const [g1, g2] = grabImport.grabs.map((m) => m.grab);
-    const gl = (g) => (g ? `${g.width}×${g.height} ${g.format}, ${(100 * g.nonzero).toFixed(1)}% non-zero, ${(100 * g.lit).toFixed(1)}% lit, ${g.colours} colours, ${g.ms} ms` : 'none');
+    const gl = (g) => (g ? `${g.width}×${g.height} ${g.format} ${g.space}, ${(100 * g.nonzero).toFixed(1)}% non-zero, ${(100 * g.lit).toFixed(1)}% lit, ${g.colours} colours, ${g.ms} ms` : 'none');
     line(isLook(g1) && isLook(g2) && g1.format === 'bgra8unorm' && g2.grabs === 2 && grabImport.drewAfter === 4 && grabImport.refused.length === 1 && grabImport.faults.length === 0,
       `a grab reads the plate from surfaces an import's way (no COPY_SRC): ${gl(g1)}; again after ${grabImport.drewAfter} wall frames (bar 4): ${gl(g2)}; frames drawn for grabs ${g2?.grabs ?? '?'} (bar 2); the read refused ${grabImport.refused.length} (bar 1); ${grabImport.faults.length} faults${grabImport.faults.length ? `: ${JSON.stringify(grabImport.faults.slice(0, 2))}` : ''}`);
     /*
@@ -462,6 +486,61 @@ if (!args.includes('--lane-only')) {
     const [i1, i2] = grabHdrImport.grabs.map((m) => m.grab);
     line(isLook(i1) && isLook(i2) && i1.format === 'rgba16float' && i2.surfaces === 'rgba16float' && i2.grabs === 2 && grabHdrImport.drewAfter === 4 && grabHdrImport.refused.length === 1 && grabHdrImport.faults.length === 0,
       `half-float surfaces an import's way (the Mac's): ${gl(i1)}; again after ${grabHdrImport.drewAfter} wall frames (bar 4): ${gl(i2)}; frames drawn for grabs ${i2?.grabs ?? '?'} (bar 2); the read refused ${grabHdrImport.refused.length} (bar 1); ${grabHdrImport.faults.length} faults${grabHdrImport.faults.length ? `: ${JSON.stringify(grabHdrImport.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-19. The import runs said `gamut: 'p3'`. Bars: on 8-bit
+     * surfaces the engine stayed `srgb` (P3 only with HDR, and the app's 8-bit
+     * layer is sRGB) and drew sRGB numbers there too, not only the name: the
+     * 8-bit import grab lands on the sRGB half-float grab within P3_SAME levels
+     * (0.08 in the first run; a P3 conversion there moves it near 20); on half
+     * floats with no gamut (an app older than the field) it stayed `srgb`; on
+     * half floats with `p3` it configured `display-p3` for both grabs. And that
+     * its finish wrote P3 numbers, not only named them: the plate is the same
+     * step for step across runs (a no-gamut half-float import grab agreed with
+     * the readable one to 0.09 levels when this was written, so the import
+     * path alone moves nothing), so the sRGB grab carried through the engine's
+     * own matrix (P3_FROM_SRGB, decoded and encoded with the pure 2.2 power
+     * that p3Display's physLight/physDisplay use) must land on the P3 grab
+     * within P3_BAR levels and at most a third as far as the untouched sRGB
+     * grab, which must itself be P3_MOVE levels or more away (both grabs
+     * looks), so two black or identical grabs fail instead of passing at 0 ≤ 0.
+     * First run: the P3 grab 19.57 levels from the sRGB one, 5.09 from the
+     * prediction (0.26 of it), the rest being block means taken before the
+     * curve on a very saturated plate, with white clipped by the grab. Checked
+     * against simulated wrong engines on the same thumbnails: no conversion
+     * (a P3 tag on sRGB numbers) reads carried 14.90 and fails; the matrix
+     * transposed 18.16, inverted 27.81, applied to encoded values 12.02, all
+     * fail on P3_BAR; applied twice lands at 0.40 of raw, which the third
+     * catches (it passed the earlier half).
+     */
+    const P3_BAR = 8, P3_MOVE = 10, P3_SAME = 1;
+    const dec = (v) => (v / 255) ** 2.2;
+    const enc = (x) => 255 * x ** (1 / 2.2);
+    const toP3 = (g) => {
+      if (!g) return null;
+      const thumb = [];
+      for (let k = 0; k < g.thumb.length; k += 3) {
+        const l = [dec(g.thumb[k]), dec(g.thumb[k + 1]), dec(g.thumb[k + 2])];
+        for (const r of P3_FROM_SRGB) thumb.push(enc(Math.min(1, Math.max(0, r[0] * l[0] + r[1] * l[1] + r[2] * l[2]))));
+      }
+      return { thumb };
+    };
+    const raw = diff(h2, i2), carried = diff(toP3(h2), i2), same = diff(g2, h2);
+    line([g1, g2].every((g) => g?.space === 'srgb') && same < P3_SAME && h2?.space === 'srgb' && [i1, i2].every((g) => g?.space === 'display-p3')
+      && isLook(h2) && isLook(i2) && raw >= P3_MOVE && carried < P3_BAR && carried <= raw / 3,
+      `P3 wall: 8-bit surfaces said p3 and the engine configured ${g1?.space ?? '?'}/${g2?.space ?? '?'} (bar srgb), drawing ${same.toFixed(2)} levels from the sRGB half-float grab (bar < ${P3_SAME}); half floats with no gamut ${h2?.space ?? '?'} (bar srgb); half floats said p3 ${i1?.space ?? '?'}/${i2?.space ?? '?'} (bar display-p3); the P3 grab is ${raw.toFixed(2)} levels from the sRGB grab (bar ≥ ${P3_MOVE}) and ${carried.toFixed(2)} from it carried through P3_FROM_SRGB (bar < ${P3_BAR}, and at most a third of the first)`);
+    /*
+     * The still's tag (13-native-9 with 6b-19): every grab above wrote its
+     * PNG, as a page's still does. A P3 wall's still carries cHRM with P3's
+     * red (x 0.680) and gAMA, so a viewer reads its numbers as P3; an sRGB
+     * wall's carries neither (untagged is sRGB). Two of each, so one grab
+     * that skipped its file fails the count, and every file must hold its
+     * picture (IDAT), so a header with no pixels fails too.
+     */
+    const tagged = (r) => r.files.length === 2 && r.files.every((f) => f && f.names.includes('IDAT') && f.names.includes('gAMA') && f.redX === 68000);
+    const plain = (r) => r.files.length === 2 && r.files.every((f) => f && f.names.includes('IDAT') && !f.names.includes('cHRM') && !f.names.includes('gAMA'));
+    const tagsOf = (r) => r.files.map((f) => (f ? f.names.filter((n) => n !== 'IDAT').join('+') : 'none')).join(', ');
+    line(tagged(grabHdrImport) && plain(grabHdr) && plain(grabImport),
+      `P3 still: the P3 wall's PNGs carry ${tagsOf(grabHdrImport)} (bar gAMA and cHRM with P3's red); the sRGB walls' carry ${tagsOf(grabHdr)} and ${tagsOf(grabImport)} (bar no tag)`);
   }
   if (args.includes('--grab-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
 
