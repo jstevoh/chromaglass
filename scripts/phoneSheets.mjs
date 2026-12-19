@@ -35,6 +35,7 @@
  * component shared by every sheet, but each sheet is driven, since each is
  * its own mount of it with its own starting stop.
  */
+import { earRecordLines } from './phoneEarRecord.mjs';
 export async function sheetLines(page, ctx, label, h, { tap, visible, shot, check, coveredControls }) {
   const cdp = label === 'portrait' ? await ctx.newCDPSession(page) : null;
   // The open sheet's panel: its stop and the cap that stop puts on it.
@@ -105,4 +106,8 @@ export async function sheetLines(page, ctx, label, h, { tap, visible, shot, chec
     check(`${label}: and a tap above it closes it, back to the dock`, !(await visible(page, `phone-sheet-${s}`)) && (await visible(page, 'phone-dock')));
   }
   if (cdp) await cdp.detach();
+
+  // The Sound sheet's ear and the Record sheet's options and Takes, on a page
+  // of their own (phoneEarRecord.mjs): portrait, the phone's own shape.
+  if (label === 'portrait') await earRecordLines(ctx, page, { check, shot });
 }
