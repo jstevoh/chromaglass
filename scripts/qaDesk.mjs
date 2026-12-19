@@ -47,6 +47,11 @@ export async function chooseSourceOn(page, clickOn, settle, id) {
  * lines may pass on a click alone.
  */
 export async function presetChecks({ page, clickOn, settle, check, firstVisible }) {
+  // The Looks grid's opener is the first row of the look-name menu in the
+  // desk's header (55-27, one look menu), not a header button of its own: the
+  // row is drawn only while that menu is open, so the menu is opened first.
+  await clickOn('doc-menu-button');
+  await settle();
   await clickOn('looks-grid-open');
   await settle();
   const entries = await page.locator('[data-testid="looks-grid"] [data-testid^="looks-grid-"]:not([data-testid="looks-grid-close"])').count();

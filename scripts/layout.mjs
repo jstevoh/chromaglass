@@ -723,6 +723,38 @@ try {
       await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 1 }));
     }
   }
+  /*
+    Blackout's chip lies on the plate (55-25): it was a header pill that
+    crowded the tabs, and Blackout wrote the dimmer, so a ride read 0%. Now
+    the chip sits in the plate's frame under the zoom chip, and Blackout is a
+    gain of its own: the Dimmer ride keeps its value, greyed.
+  */
+  const ov = (a, b) => (a && b ? Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) : 0);
+  for (const [width, height] of [[1440, 900], [1280, 800]]) for (const zoom of [1, 3]) {
+    await page.setViewportSize({ width, height });
+    await clickOn('mode-segmented-perform');
+    await page.evaluate((z) => window.chromaglassSettings?.({ macroZoom: z }), zoom);
+    await settle(600);
+    const read = () => page.evaluate(() => {
+      const r = (id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect() ?? null;
+      const d = document.querySelector('[data-testid="ride-dimmer"]');
+      return { chip: r('blackout-chip'), plate: r('desk-preview'), tabs: r('desk-tabs'), zoom: r('macro-zoom'), v: d?.querySelector('input')?.value ?? null, muted: d?.dataset.muted === 'true' };
+    });
+    const was = await read();
+    await clickOn('blackout-button');
+    await settle(1500);
+    const on = await read();
+    await clickOn('blackout-button');
+    await settle(1200);
+    const off = await read();
+    const c = on.chip, p = on.plate;
+    const inside = !!c && !!p && c.left >= p.left - 0.5 && c.right <= p.right + 0.5 && c.top >= p.top - 0.5 && c.bottom <= p.bottom + 0.5;
+    const oz = zoom > 1 ? (on.zoom ? ov(c, on.zoom) : -1) : 0;
+    check(`in Blackout on Perform at ${width}×${height}${zoom > 1 ? ', zoomed' : ''}, the chip sits on the plate and the Dimmer keeps its value, greyed`,
+      inside && !!on.tabs && ov(c, on.tabs) === 0 && oz === 0 && was.v != null && on.v === was.v && on.muted && !was.muted && !off.muted && !off.chip && off.v === was.v,
+      `chip ${c ? (inside ? 'inside' : 'outside') + ' the plate' : 'missing'}, ${on.tabs ? `${ov(c, on.tabs)} px² on the tabs` : 'no tabs'}${zoom > 1 ? `, ${oz} on the zoom chip` : ''}; Dimmer ${was.v} → ${on.v} → ${off.v}, muted ${was.muted} → ${on.muted} → ${off.muted}, chip after lights-up ${off.chip ? 'still shown' : 'gone'}`);
+  }
+  await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 1 }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await settle(800);
   /*

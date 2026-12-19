@@ -595,9 +595,27 @@ try {
     }
     if (tabs.length) { await tabs[0].click(); await page.waitForTimeout(400); }
     // The sheets and menus the desk's header opens.
-    for (const [opener, view] of [['looks-grid-open', 'Looks grid'], ['doc-menu-button', 'File menu'], ['palette-button', 'command palette'],
+    // An opener is one test id, or a path of them: the Looks grid opens from
+    // the first row of the look-name menu (55-27, one look menu), a row drawn
+    // only while that menu is open, so its path clicks the menu first. What
+    // counts as newly opened is read after the path's last step but one, so
+    // the grid is told from the menu it came out of.
+    for (const [path, view] of [[['doc-menu-button', 'looks-grid-open'], 'Looks grid'], ['doc-menu-button', 'File menu'], ['palette-button', 'command palette'],
       ['shortcuts-button', 'shortcuts'], ['record-options-button', 'Record options'], ['open-mixer', 'Mixer'], ['panel-browser-button', 'panel browser']]) {
-      if (!(await page.getByTestId(opener).count())) { record('desk', `${view} (no ${opener})`, null); continue; }
+      const steps = [].concat(path);
+      const opener = steps[steps.length - 1];
+      for (const step of steps.slice(0, -1)) {
+        if (await page.getByTestId(step).count()) { await page.getByTestId(step).first().click(); await page.waitForTimeout(400); }
+      }
+      if (!(await page.getByTestId(opener).count())) {
+        record('desk', `${view} (no ${opener})`, null);
+        if (steps.length > 1) {
+          await page.goto(SHOW, { waitUntil: 'load' });
+          await page.getByTestId('perform-desk').first().waitFor({ state: 'visible', timeout: 60_000 });
+          await page.waitForTimeout(900);
+        }
+        continue;
+      }
       const before = await drawnIds(page);
       await page.getByTestId(opener).first().click();
       await page.waitForTimeout(600);
