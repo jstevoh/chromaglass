@@ -534,7 +534,7 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
                 role="radio"
                 aria-checked={!decodeOwnLens(settings.lensOwn) && lensTypeIndex(settings.lensType) === opt.index}
                 key={opt.id}
-                onClick={() => onUpdate({ lensType: opt.index, lensOwn: '' })}
+                onClick={() => onUpdate({ lensOwn: '', lensType: opt.index })}
                 className={`py-1.5 px-2 rounded-lg text-[13px] font-medium border transition-all ${
                   !decodeOwnLens(settings.lensOwn) && lensTypeIndex(settings.lensType) === opt.index ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
                 }`}

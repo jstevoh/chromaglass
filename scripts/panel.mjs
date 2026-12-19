@@ -1221,12 +1221,6 @@ check('and neither starts over the limit',
     // The shelved ink title's dials (37x-10m): read only by the ink's run,
     // their controls gone with the ink; removing them is 37x-10n.
     'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
-    // An own Lens Type (31f-5): a whole lens as text, not a value a slider
-    // moves. Set by choosing one of "Your lenses" in the Lens Type pickers
-    // (LensTypeSelect: desk, phone, remote) and by the Lens Designer
-    // (LensDesigner.tsx, Settings and the phone); `npm run lensfile` holds
-    // what a pick writes.
-    'lensOwn',
   ]);
   const panelSrc = settingsSource();
   const drawn = new Set([
