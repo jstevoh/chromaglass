@@ -1074,7 +1074,7 @@ export interface CueRowProps extends Keyed {
 export const CueRow = memo(function CueRow({ index, name, note, swatch, state, trailing, onClick, onDoubleClick, onContextMenu, testId, midiKey }: CueRowProps) {
   const hit = useMidiTouch(midiKey ?? null);
   const shell = state === 'live' ? 'bg-live-bg border-live-border'
-    : state === 'next' ? 'bg-elevated border-accent-border'
+    : state === 'next' ? 'bg-elevated border-dashed border-accent-border'
     : 'border-transparent hover:bg-hover';
   return (
     <button
@@ -1087,7 +1087,11 @@ export const CueRow = memo(function CueRow({ index, name, note, swatch, state, t
       data-midi-hit={hit ? 'true' : undefined}
       className={`group flex h-12 w-full items-center gap-3 rounded-md border px-2.5 text-left transition-colors duration-[120ms] ${shell} ${hit ? MIDI_HIT : ''}`}
     >
-      <span className="w-5 shrink-0 font-mono text-[12px] text-faint">{String(index).padStart(2, '0')}</span>
+      <span className="flex w-7 shrink-0 items-center gap-1 font-mono text-[12px] text-faint">
+        {state === 'live' && <span aria-hidden data-cue-shape="solid" className="h-2 w-2 shrink-0 rounded-full bg-live" />}
+        {state === 'next' && <span aria-hidden data-cue-shape="chevron" className="shrink-0 text-accent-text">▸</span>}
+        <span>{String(index).padStart(2, '0')}</span>
+      </span>
       <SlideMount swatch={swatch} size={28} />
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[13px] font-medium leading-tight ${state === 'idle' ? 'text-text-2' : 'text-text'}`}>{name}</span>

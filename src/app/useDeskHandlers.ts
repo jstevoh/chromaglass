@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useRef, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { PALETTE, DROPPER_COLORS } from '../constants';
+import { applyStageModeAttr, buildStageStatus, countMissingCues, isStageMode } from '../components/desk/stageMode';
+import { getFlashGuardRule } from '../lib/flashGuard';
 import { formatTimecode, type TimecodePosition } from '../lib/timecode';
 import { clockText } from '../lib/performanceTake';
 import { songLabel, type SongRef } from '../lib/songRef';
@@ -233,6 +235,11 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const latest = useRef(d);
   latest.current = d;
 
+  const stageModeOn = isStageMode(d.settings);
+  useEffect(() => {
+    applyStageModeAttr(stageModeOn);
+  }, [stageModeOn]);
+
   const handlers = useRef({
     onResetDeskGuard: () => { const c = latest.current; c.deskTabs.reset(c.deskTab); },
     onTab: (id: string) => { const c = latest.current; c.setShowSongs(false); c.setShowSequencer(false); c.setDeskTab(id); },
@@ -424,6 +431,41 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     ? `${d.sequencerStatus.name ?? 'sequence'}${d.sequencerStatus.stageName ? ` · ${d.sequencerStatus.stageName}` : ''}`
     : null;
   const recClock = d.recordingAny ? clockText(d.recordSeconds) : null;
+  const liveLookTitle = useMemo(
+    () => d.allPresets.find(p => p.id === d.activePresetId)?.name ?? d.pinnedLookName ?? (d.docName || null),
+    [d.allPresets, d.activePresetId, d.pinnedLookName, d.docName],
+  );
+  const cuedLookId = d.cued && !d.cued.item ? d.cued.id : null;
+  const cuedLookName = d.cued && !d.cued.item ? d.cued.name : null;
+  const cuedLook = useMemo(
+    () => (cuedLookId !== null && cuedLookName !== null ? { id: cuedLookId, name: cuedLookName } : null),
+    [cuedLookId, cuedLookName],
+  );
+  const armedTitle = d.cued?.name ?? cuedLookName ?? null;
+  const missingCues = useMemo(() => countMissingCues(d.cues), [d.cues]);
+  const flashRule = getFlashGuardRule();
+  const stageStatus = useMemo(() => buildStageStatus({
+    liveName: liveLookTitle,
+    blackout: d.blackout,
+    armedName: armedTitle,
+    audioSource: d.audioSource,
+    earDeaf: d.earDeaf,
+    musicTrackTitle: d.musicTrackTitle ?? d.musicFile?.name ?? null,
+    musicPlaying: d.musicPlaying,
+    bpm: spinBpm,
+    projectorMode: d.projectorMode,
+    projectorLabel: d.projectorLabel,
+    wallPreviewHeld: d.projectorMode !== 'off' && !!d.docId && d.docName !== liveLookTitle,
+    filmCameraLost: d.filmCameraLost,
+    missingCues,
+    engineStatus: d.engineStatus,
+    flashRule,
+  }), [
+    liveLookTitle, d.blackout, armedTitle, d.audioSource, d.earDeaf,
+    d.musicTrackTitle, d.musicFile?.name, d.musicPlaying, spinBpm,
+    d.projectorMode, d.projectorLabel, d.docId, d.docName,
+    d.filmCameraLost, missingCues, d.engineStatus, flashRule,
+  ]);
   const status = useMemo(() => ({
     audio: d.deskAudio,
     engine: d.engineStatus,
@@ -432,7 +474,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     rec: recClock,
     song: d.songFollowLine,
     midiActivity: d.showActivity,
-  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity]);
+    stage: stageStatus,
+  }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity, stageStatus]);
 
   const savedLooks = useMemo(
     () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),
@@ -443,12 +486,6 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const performance = useMemo(
     () => (perfClockStr !== null ? { clock: perfClockStr, title: d.perfTitle } : null),
     [perfClockStr, d.perfTitle],
-  );
-  const cuedLookId = d.cued && !d.cued.item ? d.cued.id : null;
-  const cuedLookName = d.cued && !d.cued.item ? d.cued.name : null;
-  const cuedLook = useMemo(
-    () => (cuedLookId !== null && cuedLookName !== null ? { id: cuedLookId, name: cuedLookName } : null),
-    [cuedLookId, cuedLookName],
   );
   const dyeBottles = useMemo(() => d.liquidTypes.filter(l => !l.behaviour), [d.liquidTypes]);
   const behaviourBottles = useMemo(() => d.liquidTypes.filter(l => !!l.behaviour), [d.liquidTypes]);
@@ -465,7 +502,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     songName: trackTitle,
     existingLooks: d.userPresets.presets as ExistingLook[],
     onReplaceExisting: handlers.onReplaceExisting,
-  }), [saveSuggestion, replaceName, handlers.onReplace, trackTitle, d.userPresets.presets, handlers.onReplaceExisting]);
+    stageStatus,
+  }), [saveSuggestion, replaceName, handlers.onReplace, trackTitle, d.userPresets.presets, handlers.onReplaceExisting, stageStatus]);
 
   const phonePlayRecording = useMemo(() => ({
     supported: true,

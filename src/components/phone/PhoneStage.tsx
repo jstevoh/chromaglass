@@ -11,7 +11,7 @@ import {
   Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
   Laptop, Save, Video, User, LogIn, Cable, FlaskConical, Sliders, Camera, Download,
-  Crosshair, LayoutGrid, Share2,
+  Crosshair, LayoutGrid, Share2, Moon,
 } from 'lucide-react';
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
@@ -63,6 +63,8 @@ import { VideoShelf, type VideoShelfProps } from '../VideoShelf';
 import { SongScore, type SongScoreProps } from '../SongScore';
 import { goRemote, isPhoneApp } from '../../lib/appLink';
 import { canShareClip, shareClip } from '../../lib/shareClip';
+import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { buildStageStatus, type StageStatus } from '../desk/stageMode';
 import type { ClipShape } from '../../lib/clipFrame';
 import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
@@ -398,6 +400,7 @@ export interface PhoneStageProps {
   midiProps?: Omit<MidiPanelProps, 'onClose' | 'embed'>;
   /** Which flash-guard rule is currently holding the wall back ('flash' or 'red'), or null while it is not (14r: status line only, no control on the phone). */
   flashRule?: 'flash' | 'red' | null;
+  stageStatus?: StageStatus;
 }
 
 export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
@@ -661,6 +664,23 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         audioOn={p.audioSource !== 'none'}
         deaf={p.deaf}
         recordingOn={p.recording.on}
+        stageStatus={p.stageStatus ?? buildStageStatus({
+          liveName: p.lookName ?? null,
+          blackout: false,
+          armedName: null,
+          audioSource: p.audioSource,
+          earDeaf: p.deaf,
+          musicTrackTitle: p.nowPlaying?.name ?? null,
+          musicPlaying: p.musicPlaying,
+          bpm: p.spin.bpm,
+          projectorMode: 'off',
+          projectorLabel: null,
+          wallPreviewHeld: false,
+          filmCameraLost: false,
+          missingCues: 0,
+          engineStatus: null,
+          flashRule: heldRule ?? null,
+        })}
         onToolTap={onToolTap}
         onOpen={openSheet}
       />
@@ -1558,6 +1578,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Screen &amp; Help</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             {p.onPlayScreen && <Tile icon={Waves} label="Play" onPress={() => { close(); p.onPlayScreen?.(); }} testId="phone-play-screen" />}
+            {p.mixer && (
+              <Tile
+                icon={Moon}
+                label={(p.mixer.settings.stageMode ?? 0) > 0.5 ? 'Stage on' : 'Stage mode'}
+                on={(p.mixer.settings.stageMode ?? 0) > 0.5}
+                onPress={() => p.mixer?.onSetting({ stageMode: (p.mixer.settings.stageMode ?? 0) > 0.5 ? 0 : 1 })}
+                testId="phone-stage-mode"
+              />
+            )}
             <Tile icon={Monitor} label="Full layout" onPress={() => { close(); p.onFullLayout(); }} testId="phone-full-layout" />
             {p.deskTabs && <Tile icon={LayoutGrid} label="Tabs" onPress={() => open('tabs')} testId="phone-tabs" />}
             <Tile icon={BookOpen} label="Guide" onPress={() => { close(); p.onGuide(); }} testId="phone-guide" />
@@ -1632,7 +1661,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
 }) {
   const { signedOut } = p;
   return (
-    <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+    <div className="pointer-events-none flex items-start justify-between gap-2 px-3 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
       <button
         onClick={p.onOpenLooks}
         className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
@@ -1709,16 +1738,19 @@ const PhoneDock = memo(function PhoneDock(p: {
   audioOn: boolean;
   deaf: boolean;
   recordingOn: boolean;
+  stageStatus: StageStatus;
   onToolTap: (id: PhoneTool, on: boolean) => void;
   onOpen: (s: SheetName) => void;
 }) {
   const { sheet } = p;
   return (
     <div
-      className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
-      style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
+      className="pointer-events-auto flex flex-col gap-1 border-t border-border bg-black/55 px-2 pt-1 landscape:gap-0.5 landscape:pt-0.5 backdrop-blur-xl"
+      style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}
       data-testid="phone-dock"
     >
+      <PhoneStatusStrip status={p.stageStatus} />
+      <div className="flex flex-col gap-1.5 landscape:gap-1 wide-land:flex-row wide-land:items-center">
       <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
         <div className="contents" role="radiogroup" aria-label="Tools">
         {TOOLS.map(({ id, label }) => {
@@ -1772,6 +1804,7 @@ const PhoneDock = memo(function PhoneDock(p: {
             {name === 'more' && p.recordingOn && <span className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-live" />}
           </button>
         ))}
+      </div>
       </div>
     </div>
   );
