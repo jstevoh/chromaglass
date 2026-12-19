@@ -32,15 +32,15 @@ inside the window: 201/202 (line 5).
 
 ## Found
 
-- `src/lib/governor.ts` is 88 KB, past the 40 KB warning: the memo (`StepMemo`, `memo`,
+- **47p-7c-2s-a** (S, Claude) `src/lib/governor.ts` is 88 KB, past the 40 KB warning: the memo (`StepMemo`, `memo`,
   `loadMemo`, `carry`, `keepHeld`, `openOnHeld`) is the natural first split into a
   `governorMemo.ts` beside it, as a pure move in its own PR.
 
 ## Notes
 
-- 47p-7c-2s: the memo is per GPU and look, not per screen: a projector launch (a different
+- **47p-7c-2s** The memo is per GPU and look, not per screen: a projector launch (a different
   ladder) opens on its held rung only when that grid and scale are on its ladder, else at the
-  ladder's start as before. An out-of-memory re-ladder still goes through the cap loop.
-- 46e-4: with the Clock opening on 768², its recording plates still move to 768²/120 at 18 s in
+  ladder's start as before. An out-of-memory re-ladder still goes through the cap loop. The Air
+  reading of a real second launch is owed: `docs/plan/needs/47p-7c-2s-launch-air.md`.
+- **46e-4** With the Clock opening on 768², its recording plates still move to 768²/120 at 18 s in
   the replay, as they did after their climb; unchanged here.
-- The Air reading of a real second launch is owed: `docs/plan/needs/47p-7c-2s-launch-air.md`.

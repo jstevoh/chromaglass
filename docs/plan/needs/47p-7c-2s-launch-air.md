@@ -1,7 +1,9 @@
 # 47p-7c-2s: a real second launch on the Air opens on its held grid
 
-Need: Mac (the Air)
+Need: mac
+Mac: air
 Item: 47p-7c-2s
+Run: launch the app on the Air, apply Chemical Clock, wait 60 s, quit; launch again and apply the Clock within ten seconds; read the governor's move log on the bug page (then the same with Lava Lamp)
 Waits: a Mac session; `npm run rungs` replays it, but only a real launch shows the real costs
 Added: 2026-12-19
 
