@@ -738,7 +738,8 @@ async function litInTheApp() {
   const quiet = playTone(scratch);
   let metal = null;
   try {
-    guarded = await ask(question, { offline: true }).finally(quiet);
+    // 180 s, not the default 150: the windows part's cast (13-native-2c, 2f) adds about 20 s of waits.
+    guarded = await ask(question, { offline: true, timeoutMs: 180_000 }).finally(quiet);
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
     // Offline as a show is: the frames' door must be inside the guard too.

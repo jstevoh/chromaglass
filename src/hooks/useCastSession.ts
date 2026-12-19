@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
+import { windowFills } from '../lib/windowFill';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
 import { showWarningElapsed } from '../lib/showWarning';
@@ -85,47 +86,13 @@ export function useCastSender(
   }, []);
 
   /*
-    Whether the projector window shows no frame. The page's own full screen
-    is the one way in a browser: the OS's (the green button) keeps Chrome's
-    title bar over the wall (CastHint says so on the wall itself).
-
-    The Mac app is different, and that difference left the chip stuck there
-    (the owner, 2026-10-29: "I can't get rid of this popup"). Its projector is
-    a plain Electron window, and the OS's full screen on a plain window hides
-    the title bar entirely. A window put there by the green button, or by
-    main.js when the page's own full screen was refused, filled its screen
-    with nothing over it, and the chip went on asking, because only
-    `fullscreenElement` was read. So in the app a window whose page covers its
-    whole screen counts as filling it, whatever put it there. A window
-    merely zoomed to the screen still has its title bar and the menu bar
-    above it, so its page is shorter than the screen and still counts as
-    framed.
-
-    A screen with a camera notch (every MacBook Air and Pro since 2021) is
-    the exception the height test missed, and the Air's run of `npm run
-    desktop` (2026-12-05) found it: the chip stayed up 2 s after the window's
-    own full screen. macOS keeps a full-screen window below the notch and
-    paints the strip beside it black, so the page there is short of the
-    screen by the menu bar's height, with no title bar over it at all. The
-    title bar is the thing being asked about, so the app asks for it
-    directly: a window whose outer size is its page's has no frame, and one
-    with no frame that spans its screen's width fills it. A framed window
-    (zoomed, or dragged to the screen's size) has its title bar between the
-    two, so it still reads as framed; under Xvfb, where no window manager
-    draws a frame, a window short of its screen's width still does too.
+    Whether the projector window shows no frame: `windowFills` (src/lib/windowFill.ts),
+    the one rule the wall's own hint reads too. Its comment says why the Mac apps
+    count a window that covers its screen, and why a notched laptop's full screen,
+    short of the panel by the strip beside the camera, still counts as filled.
   */
   const readWindowFullscreen = useCallback((w: Window): boolean | null => {
-    try {
-      if (w.document.fullscreenElement) return true;
-      if (isDesktopApp() && w.innerWidth >= w.screen.width - 1) {
-        if (w.innerHeight >= w.screen.height - 1) return true;
-        const frameless = w.outerWidth - w.innerWidth <= 1 && w.outerHeight - w.innerHeight <= 1;
-        // Not held to the menu bar's height (availHeight): with the menu bar
-        // set to hide, that is the whole screen, and the notch's strip is not.
-        if (frameless) return true;
-      }
-      return false;
-    } catch { return null; }   // not ours to read
+    try { return windowFills(w, isDesktopApp()); } catch { return null; }   // not ours to read
   }, []);
 
   /**
