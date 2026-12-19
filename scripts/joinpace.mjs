@@ -71,6 +71,20 @@
  *      the Cahn-Hilliard plan, the film) handed as sixty's, so those passes
  *      run by steps, as oilpace's control does: it joins, and outside line
  *      3's band.
+ * 5. The pace law is what holds line 3 (PLAN 53-3k-3). Line 4's stepped arm
+ *    hands the capillary pull sixty's S along with the other paced passes,
+ *    so capPaceOf is 1 there and that arm can never go red because of the
+ *    law: until this line only the 1.200 read before 53-3k-1 showed the band
+ *    failing without it. So a second lab is built with capPaceOf answering 1
+ *    at every step (LAW_OFF, an esbuild plugin on capFace.ts in this script
+ *    alone: the shipped source and settings never carry the switch), and
+ *    thirty is run on it with its own seconds, everything else as line 3's
+ *    arm. It must join, and fall outside line 3's band against the plain
+ *    lab's sixty. Its sixty must join within a hundredth of the plain lab's
+ *    (capPaceOf is 1 at sixty already), so the switch moves nothing but the
+ *    law, and its bundle must differ from the plain lab's (a plugin whose
+ *    filter matched nothing would hand back the plain lab, which would join
+ *    in band and fail this line, but say why).
  *
  * Measured 2026-12-17 on SwiftShader: see the plan log
  * docs/plan/log/2026-12/17-53-3k-joinpace.md and 17-53-3k-1-sixtys-spread.md
@@ -79,6 +93,26 @@
  * SwiftShader.
  */
 import { openLab } from './lab.mjs';
+
+/*
+  LAW_OFF: capFace.ts with capPaceOf answering 1, so every rate's edge is
+  spread at its own step's S again, as before 53-3k-1. The switch renames the
+  law rather than editing its body, so a change to how the law is worked out
+  still leaves one line to find; found other than once, the build throws.
+*/
+const LAW_LINE = 'export function capPaceOf(';
+const LAW_OFF = {
+  name: 'pace-law-off',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]capFace\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(LAW_LINE).length - 1;
+      if (found !== 1) throw new Error(`joinpace: found ${found} of 1 "${LAW_LINE}" in wgsl/fluid/capFace.ts`);
+      return { contents: s.replace(LAW_LINE, 'export function capPaceOf(_seconds: number | undefined): number { return 1; }\nexport function capPaceLaw('), loader: 'ts' };
+    });
+  },
+};
 
 const N = 256, R_CELLS = 20, GAP = 4, LONGEST = 1.5, STEPPED_SECONDS = 2;
 // JOIN_LEAST and JOIN_MOST bracket sixty's join (0.767 s measured 2026-12-17):
@@ -92,12 +126,13 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const { page, close } = await openLab();
 const gpuErrors = [];
-page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 200)));
-page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
-try {
-  const r = await page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS }) => {
+const watchErrors = (page) => {
+  page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 200)));
+  page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
+};
+// Every arm on one lab page: `which` names them, so the law-off lab runs only its two.
+const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, which }) => {
     // rate: steps a second; stepRate: the rate the step's own seconds are
     // handed as (the stepped control hands sixty's at thirty).
     const arm = async (rate, { tension = 0.9, stepRate = rate, seconds = LONGEST } = {}) => {
@@ -123,8 +158,8 @@ try {
       // magnetSeconds times the grid's cube. The stepped arm below therefore
       // hands the pull sixty's S as well, and capPaceOf (1/60) is 1 there: that
       // arm is blind to 53-3k-1's law and fails line 3's band for its halved
-      // seconds alone. That the band fails without the law is the 1.20 and
-      // 1.19 main read before it (the plan log, 53-3k-1).
+      // seconds alone. That the band fails without the law is line 5's, on a
+      // lab whose capPaceOf answers 1 (LAW_OFF).
       const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: 1 / stepRate };
       let joined = -1, most = between, f = f0, prev = between;
       for (let k = 1; k <= Math.round(seconds * rate); k++) {
@@ -139,12 +174,27 @@ try {
       }
       return { joined, between, centres, most, held: sum(f) / all0, thin: s.thinGapLive, mix: s.mixLive };
     };
-    return {
-      a60: await arm(60), a30: await arm(30), a120: await arm(120),
-      still: await arm(60, { tension: 0 }), stepped: await arm(30, { stepRate: 60, seconds: STEPPED_SECONDS }),
+    const arms = {
+      a60: () => arm(60), a30: () => arm(30), a120: () => arm(120),
+      still: () => arm(60, { tension: 0 }), stepped: () => arm(30, { stepRate: 60, seconds: STEPPED_SECONDS }),
     };
-  }, { N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS });
-  const arms = [r.a60, r.a30, r.a120, r.still, r.stepped];
+    const out = {};
+    for (const k of which) out[k] = await arms[k]();
+    return out;
+  }, { N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, which });
+
+const plain = await openLab();
+watchErrors(plain.page);
+let off, plainOpen = true;
+try {
+  const r = await run(plain.page, ['a60', 'a30', 'a120', 'still', 'stepped']);
+  // One browser at a time: the plain lab is shut before the law-off one opens.
+  await plain.close();
+  plainOpen = false;
+  off = await openLab({ plugins: [LAW_OFF], tag: LAW_OFF.name });
+  watchErrors(off.page);
+  const lawOff = await run(off.page, ['a60', 'a30']);
+  const arms = [r.a60, r.a30, r.a120, r.still, r.stepped, lawOff.a60, lawOff.a30];
   const drift = Math.max(...arms.map((a) => Math.abs(a.held - 1)));
   check(`the plate is the one measured: a thin gap with the oil's mix live in every arm, oil past ${CENTRE_LEAST} at both discs' centres and under 0.1 between them, nothing wrong on the GPU, Σc within ${DRIFT_MOST * 100}%`,
     arms.every((a) => a.thin && a.mix && a.between < 0.1 && a.centres > CENTRE_LEAST) && !gpuErrors.length && drift < DRIFT_MOST,
@@ -164,8 +214,14 @@ try {
   check(`the lines can fail: with the oil's tension off nothing pulls (the laying alone never joins them in ${LONGEST} s; the oil between them stays under ${STILL_MOST}), and thirty's plate with its paced passes handed sixty's seconds joins and falls outside line 3's band`,
     r.still.joined < 0 && r.still.most < STILL_MOST && r.stepped.joined > 0 && !band(stepped),
     `tension off: most oil between them ${r.still.most.toFixed(3)}; paced by steps ${r.stepped.joined.toFixed(3)} s, ${stepped.toFixed(3)} of 60's`);
+  const offSlow = lawOff.a30.joined / r.a60.joined, offSixty = lawOff.a60.joined / r.a60.joined;
+  check(`the pace law holds line 3 (PLAN 53-3k-3): a lab with capPaceOf answering 1 joins at sixty as the plain lab does (within 1%) and at thirty outside line 3's band`,
+    off.js !== plain.js && lawOff.a60.joined > 0 && Math.abs(offSixty - 1) <= 0.01 && lawOff.a30.joined > 0 && !band(offSlow),
+    off.js === plain.js ? 'the law-off bundle is the plain lab (the switch found nothing)'
+      : `law off: 60 ${lawOff.a60.joined.toFixed(3)} s (${offSixty.toFixed(4)} of the plain lab's), 30 ${lawOff.a30.joined.toFixed(3)} s, ${offSlow.toFixed(3)} of 60's against ${slow30.toFixed(3)} with the law`);
 } finally {
-  await close();
+  if (plainOpen) await plain.close();
+  if (off) await off.close();
 }
 const failed = checks.filter((x) => !x).length;
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
