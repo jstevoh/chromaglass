@@ -10,6 +10,8 @@ import { Info } from '../Info';
 import { Segmented, LIT, Toggle } from '../ui';
 import { Slider, PinChips } from './controls';
 import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
+import { decodeOwnLens } from '../../lib/lensFile';
+import { LensDesigner } from '../LensDesigner';
 import type { SectionCtx } from './props';
 
 /*
@@ -530,11 +532,11 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
             {LENS_TYPE_OPTIONS.map((opt) => (
               <button
                 role="radio"
-                aria-checked={lensTypeIndex(settings.lensType) === opt.index}
+                aria-checked={!decodeOwnLens(settings.lensOwn) && lensTypeIndex(settings.lensType) === opt.index}
                 key={opt.id}
-                onClick={() => onUpdate({ lensType: opt.index })}
+                onClick={() => onUpdate({ lensType: opt.index, lensOwn: '' })}
                 className={`py-1.5 px-2 rounded-lg text-[13px] font-medium border transition-all ${
-                  lensTypeIndex(settings.lensType) === opt.index ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
+                  !decodeOwnLens(settings.lensOwn) && lensTypeIndex(settings.lensType) === opt.index ? LIT : 'bg-white/5 border-white/10 hover:bg-white/10'
                 }`}
                 data-testid={`lens-type-${opt.id}`}
               >
@@ -542,6 +544,13 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
               </button>
             ))}
           </div>
+          {/*
+            An own lens (31f-5) is drawn instead of the built-in, so a lit
+            built-in button would say the wrong thing: none is lit while one
+            is on, and pressing a built-in puts the own lens away. The
+            designer below holds the shelf, the files and the Pro gate.
+          */}
+          <LensDesigner settings={settings} onUpdate={onUpdate} />
         </div>
         <Slider disabled={settingDisabledReason('lensFNumber', settings)} label="f-number" value={settings.lensFNumber ?? 0} min={0} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensFNumber: v })}
           settingKey="lensFNumber"

@@ -26,7 +26,9 @@ import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
-import { LENS_TYPE_OPTIONS, isClassicLensType, isPrismLensType, lensTypeIndex } from '../lib/lensUi';
+import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
+import { lensDialsActive, lensPrismActive } from '../lib/lensFile';
+import { LensTypeSelect } from './LensTypeSelect';
 import { at } from '../lib/basePath';
 
 /**
@@ -995,26 +997,24 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div className="mb-5" data-testid="remote-lens">
             <label className="mb-3 flex flex-col gap-1.5 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">
               Lens Type
-              <select
-                value={lensTypeIndex(value('lensType') as number | undefined)}
+              <LensTypeSelect
+                lensType={value('lensType') as number | undefined}
+                lensOwn={value('lensOwn') as string | undefined}
                 disabled={!connected}
-                onChange={(e) => patch({ lensType: Number(e.target.value) })}
+                onPatch={patch}
                 className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[15px] font-medium normal-case tracking-normal text-text disabled:opacity-65"
-                data-testid="remote-lens-type"
-              >
-                {LENS_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.index} className="bg-zinc-900 text-white">{opt.label}</option>
-                ))}
-              </select>
+                optionClassName="bg-zinc-900 text-white"
+                testId="remote-lens-type"
+              />
             </label>
-            {!isClassicLensType(value('lensType') as number | undefined) && (
+            {lensDialsActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isClassicLensType) && (
               <>
                 <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Distortion" field="lensDistortion" step={0.05} value={value('lensDistortion') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Dispersion" field="lensDispersion" step={0.05} value={value('lensDispersion') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {isPrismLensType(value('lensType') as number | undefined) && (
+            {lensPrismActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isPrismLensType) && (
               <Slider label="Prism Turn" field="prismAngle" step={1} value={value('prismAngle') as number | undefined} {...sliderProps} connected={connected} />
             )}
           </div>

@@ -123,6 +123,11 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (value === '' || HEX_COLOR_REGEX.test(value)) out.inkTitleColor = value;
       } else if (key === 'mixOrder') {
         if (value.length <= 64 && /^[a-z ]+$/.test(value)) out.mixOrder = value;
+      } else if (key === 'lensOwn') {
+        // An own lens travels as its file entry (lib/lensFile.ts, PLAN 31f-5),
+        // longer than the 64-character cap below; the frame reads it through
+        // the same range holds as a file, so only its size and shape are kept here.
+        if (value === '' || (value.length <= 2048 && value.startsWith('{'))) out.lensOwn = value;
       } else if (key === 'renderStyle') {
         if (VALID_RENDER_STYLE.has(value)) out.renderStyle = value as VisualizerSettings['renderStyle'];
       } else if (value.length <= 64) {

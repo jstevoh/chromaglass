@@ -65,6 +65,7 @@ import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorDialsInto, projectorLensIdAt } from '../../lib/lensUi';
 import type { ProjectorLensDials } from '../../lib/lens';
+import { decodeOwnLens, ownLensSpecFor } from '../../lib/lensFile';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import type { PlateRenderer } from '../../sim/frameTypes';
 import type { VisualizerSettings } from '../../types';
@@ -217,6 +218,16 @@ export function makeDraw(
       if (wantOut && !gpu.projector) { gpu.projector = new WebGPUOutput(s.device, s.format); scopeNext(2); }
       else if (!wantOut && gpu.projector) { gpu.projector.dispose(); gpu.projector = null; }
       const out = gpu.projector;
+      /*
+        An own Lens Type (Pro, PLAN 31f-5, lib/lensFile.ts) takes the whole
+        Lens Type's place: its own glass on the pass it acts on and the
+        untouched Classic on the other, as a built-in of that family would.
+        The decode keeps the last string's lens and spec, so a steady show
+        parses nothing here and the plate and camera get the same object.
+      */
+      const ownLens = decodeOwnLens(view.settings.lensOwn);
+      const ownSpec = ownLensSpecFor(view.settings.lensOwn);
+      const ownOn: 'projector' | 'camera' | '' = ownLens && ownSpec ? ownLens.actsOn : '';
       const quads = out ? fillOutputUniforms(out.pack, view.outputCfg, canvas.width, canvas.height) : 0;
       // The screen this frame is finished for (PLAN 52-3): an HDR screen's
       // range only when the finish goes straight into its canvas and nothing
@@ -243,8 +254,8 @@ export function makeDraw(
         cameraOn: !!cam,
         // With a chain, the finish happens at the end of it instead.
         postChain: !!post,
-        cameraLens: cameraLensIdAt(view.settings.lensType),
-        projectorLens: projectorLensIdAt(view.settings.lensType),
+        cameraLens: ownOn === 'camera' ? ownSpec! : ownOn ? 'classic' : cameraLensIdAt(view.settings.lensType),
+        projectorLens: ownOn === 'projector' ? ownSpec! : ownOn ? 'classic' : projectorLensIdAt(view.settings.lensType),
         projectorLensDials: projectorDialsInto(PROJECTOR_DIALS, view.settings),
       });
       plate.pack.set('screenTop', s.screenTop).set('screenGamut', s.screenGamut);
@@ -300,17 +311,19 @@ export function makeDraw(
       }
       const markBlendNow = plate.pack.scalar('markBlend');
       if (cam) {
-        const lensType = cameraLensIdAt(view.settings.lensType);
+        const lensType = ownOn ? 'classic' : cameraLensIdAt(view.settings.lensType);
         fillCameraUniforms(cam.pack, {
           time: view.time,
           amount: camAmt,
           refraction: view.settings.refraction ?? 0,
-          chromatic: lensChromaticArg(view.settings.chromaticAberration, view.settings.lensDispersion, lensType),
+          // An own camera lens is never the legacy Classic, so Dispersion scales its colour as any modern type's.
+          chromatic: lensChromaticArg(view.settings.chromaticAberration, view.settings.lensDispersion, ownOn === 'camera' ? 'standard' : lensType),
           focus: view.settings.focus ?? 0.5,
           aperture: view.settings.aperture ?? 0,
           bloom: view.settings.bloom ?? 0,
           light,
           lensType,
+          lensSpec: ownOn === 'camera' ? ownSpec! : undefined,
           fNumber: lensFNumberArg(view.settings.lensFNumber),
           distortion: view.settings.lensDistortion ?? 1,
           zoom: view.shot.zoom,

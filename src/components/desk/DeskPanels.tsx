@@ -35,7 +35,7 @@ import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { at } from '../../lib/basePath';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
-import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
+import { LensTypeSelect } from '../LensTypeSelect';
 
 /**
  * The bodies of the desk's panels (Desk v2).
@@ -1105,17 +1105,14 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
         {id === 'camera' && (
           <label className="mb-1.5 flex items-center justify-between gap-2 text-[12px] text-dim">
             <span className="shrink-0">Lens Type</span>
-            <select
-              value={lensTypeIndex(p.settings.lensType)}
-              onChange={e => p.onSetting({ lensType: Number(e.target.value) })}
+            <LensTypeSelect
+              lensType={p.settings.lensType}
+              lensOwn={p.settings.lensOwn}
+              onPatch={p.onSetting}
               className="h-7 min-w-0 flex-1 rounded-md border border-border-strong bg-elevated px-1.5 text-[12px] text-text outline-none focus:border-accent"
-              aria-label="Lens Type"
-              data-testid="desk-lens-type"
-            >
-              {LENS_TYPE_OPTIONS.map(opt => (
-                <option key={opt.id} value={opt.index}>{opt.label}</option>
-              ))}
-            </select>
+              ariaLabel="Lens Type"
+              testId="desk-lens-type"
+            />
           </label>
         )}
         <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" />
