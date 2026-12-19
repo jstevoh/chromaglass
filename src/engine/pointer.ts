@@ -44,6 +44,7 @@ import type { SpinHand } from '../lib/turntable';
 import { pointerOnPlate } from '../lib/pointerPlate';
 import { showNow, clockIsFixed } from '../lib/showClock';
 import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
+import type { FingerMap } from './fingerLane';
 import { type DropLaid, LAYING_TOOLS } from '../sim/tools';
 import { makeHands, MOUSE_HAND, GRAB_HAND, ALL_HANDS } from './hands';
 import type { HandSample, DeskState } from './messages';
@@ -173,6 +174,8 @@ export interface PagePointer {
   drawnRect: () => DOMRect;
   plateAt: (clientX: number, clientY: number) => { x: number; y: number };
   wallPoint: (u: number, v: number, layer: number, turned: boolean, reach?: boolean) => { x: number; y: number };
+  /** What the Mac helper's finger lane maps Swift's fingers with, as `sample` maps the page's (13-native-6b-4, fingerLane.ts). */
+  fingerMap: () => FingerMap;
 }
 
 /** The engine's boxes as the page's half reads them, live (the page's own plate). */
@@ -270,6 +273,19 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
     const spread = c01(st.dishSpread ?? 0) * (1 - macroAmountOf(st));
     return pointerOnPlate(clientX - rect.left, clientY - rect.top, rect.width, rect.height, layer, turned ? view.turn(layer) : 0,
       shot.cx, shot.cy, shot.zoom, spread, view.layer1View(), GRID_SIZE, reach);
+  };
+  /*
+    The same map as `fluidPointAt`, for the Mac helper (13-native-6b-4): the
+    picture's place in the window, the layer, the spread and the edge band.
+    The helper reads the camera from its own engine, so only what the page
+    alone knows goes.
+  */
+  const fingerMap = (): FingerMap => {
+    const r = drawnRect(), st = view.settings();
+    return {
+      left: r.left, top: r.top, width: r.width, height: r.height, layer: view.layer(),
+      spread: c01(st.dishSpread ?? 0) * (1 - macroAmountOf(st)), reach: LAYING_TOOLS.has(view.tool()),
+    };
   };
   const plateAt = (clientX: number, clientY: number) => {
     const p = fluidPointAt(clientX, clientY, drawnRect(), view.layer(), true, LAYING_TOOLS.has(view.tool()));
@@ -530,5 +546,5 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
     canvas.removeEventListener('touchmove', handleTouchMove);
     pinchRef.current = null;
   };
-  return { detach, drawnRect, plateAt, wallPoint };
+  return { detach, drawnRect, plateAt, wallPoint, fingerMap };
 }
