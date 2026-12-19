@@ -25,6 +25,8 @@
  *   app  {"draw":i}           draw the next frame into surface i (the wall no longer reads it)
  *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…}  finished on the GPU; `at` is process.hrtime in ms
  *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with)
+ *   app  {"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}   the canvas box changed: new surfaces, same engine (6b-14)
+ *   host {"resized":{"width":px,"height":px,"canvas":{…},…}}
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
  * (CGMetalWall's `busy`), and the host says `drawn` only once the GPU has
@@ -137,23 +139,23 @@ function half(h) {
  * clamped at 1 (SDR white; what is above it is the XDR's headroom, which an
  * 8-bit read cannot carry) and swapped from its stored red-first order.
  */
-async function readTexture(device, texture, n, format = 'bgra8unorm') {
+async function readTexture(device, texture, w, h = w, format = 'bgra8unorm') {
   const bpp = format === 'rgba16float' ? 8 : 4;
-  const row = Math.ceil(n * bpp / 256) * 256;
-  const buf = device.createBuffer({ size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const row = Math.ceil(w * bpp / 256) * 256;
+  const buf = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = device.createCommandEncoder();
-  enc.copyTextureToBuffer({ texture }, { buffer: buf, bytesPerRow: row }, [n, n]);
+  enc.copyTextureToBuffer({ texture }, { buffer: buf, bytesPerRow: row }, [w, h]);
   device.queue.submit([enc.finish()]);
   await buf.mapAsync(GPUMapMode.READ);
-  const src = new Uint8Array(buf.getMappedRange()), out = new Array(n * n * 4);
+  const src = new Uint8Array(buf.getMappedRange()), out = new Array(w * h * 4);
   if (bpp === 8) {
     const h16 = new Uint16Array(src.buffer, src.byteOffset, src.byteLength >> 1), to8 = (v) => Math.round(Math.min(1, Math.max(0, v || 0)) * 255);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const k = (y * row >> 1) + x * 4, o = (y * n + x) * 4;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = (y * row >> 1) + x * 4, o = (y * w + x) * 4;
       out[o] = to8(half(h16[k + 2])); out[o + 1] = to8(half(h16[k + 1])); out[o + 2] = to8(half(h16[k])); out[o + 3] = to8(half(h16[k + 3]));
     }
   } else {
-    for (let y = 0; y < n; y++) for (let x = 0; x < n * 4; x++) out[y * n * 4 + x] = src[y * row + x];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w * 4; x++) out[y * w * 4 + x] = src[y * row + x];
   }
   buf.unmap(); buf.destroy();
   return out;
@@ -168,20 +170,20 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
  * pixel, and a 16×16 thumbnail of its mean red, green and blue per block, so a check can say how far two
  * helpers' frames differ without carrying the whole frame over the pipe.
  */
-function frameStats(px, size, rgba = false) {
+function frameStats(px, w, h = w, rgba = false) {
   let lit = 0, nonzero = 0, hash = 2166136261; const hues = new Set();
   const B = 16, thumb = new Array(B * B * 3).fill(0), per = new Array(B * B).fill(0);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     // The helper's own textures are read back blue first (readTexture); the engine's grab hands RGBA rows.
-    const i = (y * size + x) * 4, b = px[i + (rgba ? 2 : 0)], g = px[i + 1], r = px[i + (rgba ? 0 : 2)];
+    const i = (y * w + x) * 4, b = px[i + (rgba ? 2 : 0)], g = px[i + 1], r = px[i + (rgba ? 0 : 2)];
     hash = Math.imul(hash ^ ((r << 16) | (g << 8) | b), 16777619) >>> 0;
     if (r + g + b > 60) lit++;
     if (r || g || b) nonzero++;
     hues.add(`${r >> 5},${g >> 5},${b >> 5}`);
-    const k = Math.floor(y * B / size) * B + Math.floor(x * B / size);
+    const k = Math.floor(y * B / h) * B + Math.floor(x * B / w);
     thumb[k * 3] += r; thumb[k * 3 + 1] += g; thumb[k * 3 + 2] += b; per[k]++;
   }
-  return { lit: lit / (size * size), nonzero: nonzero / (size * size), colours: hues.size, hash, thumb: thumb.map((v, i) => +(v / Math.max(1, per[Math.floor(i / 3)])).toFixed(2)) };
+  return { lit: lit / (w * h), nonzero: nonzero / (w * h), colours: hues.size, hash, thumb: thumb.map((v, i) => +(v / Math.max(1, per[Math.floor(i / 3)])).toFixed(2)) };
 }
 
 if (args.includes('--offscreen')) {
@@ -242,12 +244,17 @@ const surfaces = [];
  * texture of that device only; a frame the engine draws on its next device
  * into it is a validation error, and no frame (13-native-6b-11).
  */
-let surfaceIds = [], surfacesOn = null, surfacesSize = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
-/* The engine's lifetimes, for the readback: opens, closes, surfaces imported again on a new device, frames skipped while the device was gone. */
-const lives = { opens: 0, closes: 0, reimports: 0, lostFrames: 0, idleFrames: 0, late: {} };
+let surfaceIds = [], surfacesOn = null, surfacesW = 0, surfacesH = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
+/* The engine's lifetimes, for the readback: opens, closes, resizes (6b-14), surfaces imported again on a new device, frames skipped while the device was gone. */
+const lives = { opens: 0, closes: 0, resizes: 0, reimports: 0, lostFrames: 0, idleFrames: 0, late: {} };
 // The engines closed in this process: what reaches one after its close is counted in `lives.late` at a read.
 const closedApps = [];
-let size = 0, steps = 1, frame = 0, lastDone = 0;
+/*
+ * `size` is 6a's classic plate, square; `width` and `height` are the
+ * surfaces' pixels, which since 13-native-6b-14 are the page canvas's box at
+ * the screen's scale and so seldom square (see `open` in engineIn).
+ */
+let size = 0, width = 0, height = 0, steps = 1, frame = 0, lastDone = 0;
 const lines = createInterface({ input: process.stdin });
 let chain = Promise.resolve();
 lines.on('line', (line) => { chain = chain.then(() => handle(JSON.parse(line))).catch((e) => say({ error: String(e?.stack ?? e).slice(0, 600) })); });
@@ -256,10 +263,12 @@ lines.on('close', () => process.exit(0));
 async function handle(m) {
   if (m.type !== undefined) return engineIn(m);
   if (m.read !== undefined) return readBack(m.read);
+  if (m.resize !== undefined) return resizeTo(m.resize);
   if (m.grab !== undefined) return grabBack(m.grab);
   if (m.open) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
     ({ size, steps = 1 } = m.open);
+    width = height = size;
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
     await openSurfaces(run.device, m.open.surfaces, 'bgra8unorm'); // the classic plate draws 8-bit only (6b-9 is the engine's)
@@ -360,7 +369,7 @@ function drawn(i, n, encodeMs, submitted, at, more) {
  * on a host with no screen.
  */
 async function openSurfaces(device, ids, format = surfacesFormat) {
-  surfaceIds = [...ids]; surfacesOn = device; surfacesSize = size; surfacesLost = false; surfacesFormat = format;
+  surfaceIds = [...ids]; surfacesOn = device; surfacesW = width; surfacesH = height; surfacesLost = false; surfacesFormat = format;
   device.lost.then(() => { if (surfacesOn === device) surfacesLost = true; });
   // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
   if (!app) {
@@ -380,7 +389,7 @@ async function openSurfaces(device, ids, format = surfacesFormat) {
        * on half-float surfaces would draw a garbled plate, so a texture not
        * in the asked format is refused here, by name.
        */
-      const s = dawn.importIOSurface(device, id, size, size, format);
+      const s = dawn.importIOSurface(device, id, width, height, format);
       if (s.texture.format !== format) throw new Error(`the surface imported as ${s.texture.format}, not ${format}: rebuild dawn.node with mac/dawn/build.sh`);
       surfaces.push({ ...s, used: false });
     }
@@ -399,10 +408,45 @@ async function openSurfaces(device, ids, format = surfacesFormat) {
     const likeImport = process.env.CG_HELPER_SURFACES === 'import';
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (likeImport ? 0 : GPUTextureUsage.COPY_SRC);
     for (let k = 0; k < 2; k++) {
-      const texture = device.createTexture({ size: [size, size], format, usage });
+      const texture = device.createTexture({ size: [width, height], format, usage });
       surfaces.push({ texture, begin() {}, end() {}, used: false, own: !likeImport });
     }
   }
+}
+
+/*
+ * The surfaces' pixels for a canvas box of `w` by `h` points at a screen
+ * scale of `dpr`: each side rounded to the nearest pixel, at least one. The
+ * app makes its surfaces by the same rule (PlatePlace.surfacePixels in
+ * mac/Sources/ChromaGlassShellCore), so the helper imports each at the size
+ * it was made; the page's own canvas is sized by the same rounding
+ * (canvasPixelsFor, src/lib/platform.ts).
+ */
+function surfacePixels(w, h, dpr) {
+  const s = Number(dpr) > 0 ? Number(dpr) : 1;
+  return { width: Math.max(1, Math.round(Number(w) * s)), height: Math.max(1, Math.round(Number(h) * s)) };
+}
+
+/*
+ * `{"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}` (13-native-6b-14):
+ * the page canvas's box changed (the window was resized, a desk opened its
+ * preview hole), so the app made new surfaces of the new size and laid its
+ * layer to the new box. The same engine goes on, as a page's does when its
+ * window resizes: it is told the window's new size, as a worker is
+ * (`resize`, then `rect` for the pointer's box: src/engine/workerHost.ts),
+ * which sizes its canvas; then the new surfaces are imported on its device.
+ * No `ids` (a check, with no app) makes the helper's own two textures again
+ * at the new size. The app asks this only with no frame on its way (it stops
+ * asking and waits for every `drawn`), so no frame is drawn into a surface
+ * that is going.
+ */
+async function resizeTo(r) {
+  if (!app) { say({ resized: null, error: 'no engine to resize' }); return; }
+  ({ width, height } = surfacePixels(r.width, r.height, r.dpr));
+  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1);
+  await openSurfaces(app.device, r.surfaces ?? surfaceIds);
+  lives.resizes++;
+  say({ resized: { width, height, points: { width: Number(r.width), height: Number(r.height) }, dpr: r.dpr, canvas, surfaces: surfaces.length } });
 }
 
 /*
@@ -438,11 +482,15 @@ async function engineIn(raw) {
     if (m.type === 'open') {
       if (m.target.kind !== 'surfaces') throw new Error(`the helper draws into IOSurfaces, not a ${m.target.kind}`);
       /*
-       * The plate is square (the dish, drawn into a square frame), as 6a's
-       * surfaces are: its side is the open's width, which the app makes equal
-       * to its height.
+       * The surfaces are the page canvas's box at the screen's scale
+       * (13-native-6b-14): the app lays its layer under the web view's
+       * canvas, so the plate is that canvas's shape, as a page's own is. The
+       * open carries the box in points and the scale as its dpr, the
+       * worker's own open (src/components/plateWorker.ts); until 6b-14 the
+       * app sent a square in pixels with a dpr of 1, which this reads the
+       * same.
        */
-      size = m.width;
+      ({ width, height } = surfacePixels(m.width, m.height, m.dpr));
       /*
        * A second open (13-native-6b-13): the page rebuilt itself (a reload,
        * or its own remount after a GPU loss) and opens again. Until 6b-13 the
@@ -505,11 +553,11 @@ async function engineIn(raw) {
 async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
-  const px = await readTexture(surfacesOn, s.texture, surfacesSize, surfacesFormat);
+  const px = await readTexture(surfacesOn, s.texture, surfacesW, surfacesH, surfacesFormat);
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
   lives.late = {};
   for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
-  say({ read: i, size: surfacesSize, ...frameStats(px, surfacesSize), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
+  say({ read: i, size: surfacesW, width: surfacesW, height: surfacesH, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
 }
 
 /*
@@ -529,6 +577,6 @@ async function grabBack(to) {
   const g = await app.grab();
   if (!g) { say({ grab: null, error: 'the engine has no stage to grab' }); return; }
   if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height));
-  const st = frameStats(g.pixels, g.width, true);
+  const st = frameStats(g.pixels, g.width, g.height, true);
   say({ grab: { width: g.width, height: g.height, format: app.format, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
 }

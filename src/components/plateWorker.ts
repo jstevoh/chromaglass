@@ -359,6 +359,13 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       calls: { aim: at.aim, pinch: at.pinch },
     };
     w.postMessage(msg, offscreen ? [offscreen] : []);
+    /*
+      The Mac app's helper takes the open's engine part only (macWire.ts), so
+      the canvas's box goes after it as its own `rect` line: the app puts its
+      Metal layer under that box and sizes the helper's surfaces from it
+      (13-native-6b-14). Later boxes go as they change, below.
+    */
+    if (mac) w.postMessage({ type: 'rect', rect: msg.rect });
     const early = held ?? [];
     held = null;
     for (const [m, transfer] of early) post(m, transfer);

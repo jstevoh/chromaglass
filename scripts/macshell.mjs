@@ -333,6 +333,32 @@ if (electronApi && nativeApi) {
     speak('fingers', parsed?.batch);
     check('fingers: the page hears the app\'s batch on "fingers", and stops when removed', heard.length === 1 && heard[0] === plain(parsed?.batch) && !!parsed?.batch, JSON.stringify(heard));
   }
+  /*
+   * 13-native-6b-14: under the page, the app reads the canvas's box from the same `rect`
+   * line the page posts its worker (src/engine/macWire.ts lets it cross) and puts its Metal
+   * layer there, its drawable and the helper's surfaces at the box times the scale. The
+   * pixels must be the helper's own rounding (surfacePixels in scripts/dawnplate-host.mjs,
+   * here as `helperPixels`): a surface a pixel off the engine's canvas is a frame the helper
+   * refuses (`misfit`). 100.25 × 2 is the half pixel where a floor or a banker's rounding
+   * would part from Math.round.
+   */
+  {
+    const helperPixels = (w, h, s) => [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+    const box = { left: 12.5, top: 40, width: 100.25, height: 499.75 };
+    const read = probeSays('place', JSON.stringify({ type: 'rect', rect: box }), '2');
+    let parsed = null; try { parsed = JSON.parse(read.stdout); } catch { /* reported below */ }
+    check('place: the canvas\'s box is the Metal layer\'s frame, in the page\'s points from the same top-left',
+      JSON.stringify(parsed?.frame) === JSON.stringify([box.left, box.top, box.width, box.height]), read.stdout.trim());
+    check('place: the surfaces are the box at the scale, rounded as the helper rounds (201 × 1000 at 2, not 200)',
+      JSON.stringify(parsed?.pixels) === JSON.stringify(helperPixels(box.width, box.height, 2)) && parsed?.pixels?.[0] === 201, JSON.stringify(parsed?.pixels));
+    const refused = [
+      { type: 'rect', rect: { ...box, width: 0 } }, { type: 'rect', rect: { ...box, height: -5 } },
+      { type: 'rect', rect: { ...box, left: '12' } }, { type: 'rect', rect: { ...box, top: true } },
+      { type: 'frame', rect: box }, { type: 'rect' }, [1, 2],
+    ].map((b) => probeSays('place', JSON.stringify(b), '2').stdout.trim());
+    check('place: a box with no area, a side that is not a number, or a line that is not a rect is refused',
+      refused.every((r) => r === 'nil'), refused.join(' '));
+  }
   const stranger = nativePage({ hostname: 'example.com' });
   check('a page that is not the app\'s own gets no bridge', !stranger.threw && stranger.window.__CHROMAGLASS_NATIVE__ === undefined && stranger.posted.length === 0);
 }

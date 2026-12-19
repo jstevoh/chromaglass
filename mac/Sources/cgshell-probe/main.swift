@@ -266,6 +266,15 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "place":
+    // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
+    // args[0] is the `rect` line the page posts, args[1] the screen's scale; prints the
+    // layer's frame in points and the surfaces' pixels, or "nil" for a line that is not a box.
+    let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+    guard let place = PlatePlace.parse(body) else { out("nil"); break }
+    let scale = args.count > 1 ? Double(args[1]) ?? 1 : 1
+    let f = place.frame, px = place.pixels(scale: scale)
+    out(json(["frame": [f.x, f.y, f.width, f.height], "pixels": [px.width, px.height]]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)

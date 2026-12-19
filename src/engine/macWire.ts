@@ -16,16 +16,24 @@
  * once, so the page and the check (`npm run enginewire`) read one answer:
  *
  * - `open` goes as the engine's plain `OpenMsg`, its target the app's
- *   surfaces (the app writes their IOSurface ids in, and makes the plate the
- *   surfaces' square, as 6a's frame lane did), and it carries the page's
+ *   surfaces (the app writes their IOSurface ids in, and sizes the plate to
+ *   the surfaces: a square in a window of its own, the canvas's box in
+ *   pixels under the page since 6b-14), and it carries the page's
  *   press counts (50d-5b-5): a helper opened mid-show starts from them and
  *   replays no press. The worker's other extras stay: the page's globals, the
  *   canvas's box, the preview's hole and the callbacks are a page canvas's,
  *   and the helper builds its own (`openApp`).
- * - What draws on the page's canvas stays: `resize` (the helper's plate is
- *   the surfaces' square, and a window's size would redraw it past them),
- *   `rect`, `frame`, `calls`, `visibility`, and `draw` (the app's wall asks
- *   the helper's frames on its own display link).
+ * - What draws on the page's canvas stays: `resize` (the app sizes the
+ *   helper's plate from the canvas's box, below, and a window's size would
+ *   redraw it past its surfaces), `frame`, `calls`, `visibility`, and `draw`
+ *   (the app's wall asks the helper's frames on its own display link).
+ * - `rect` crosses, for the app and not the helper (13-native-6b-14,
+ *   `MAC_APP_WORDS`): the canvas's box in the web view's points is where the
+ *   app puts its Metal layer under the page, and what it sizes the helper's
+ *   surfaces from (a `resize` line of the frame lane, which reopens them and
+ *   resizes the engine in one step). The app reads it and passes it no
+ *   further: the helper's engine has its own canvas at the origin, and a box
+ *   offset by the page's desk would move its pointer off the picture.
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
  *   reaches the helper as `ear` messages instead, ten a second, until 6b-2
  *   times the hop) and a `picture` by bitmap. Film and pours are 6b-3's
@@ -42,6 +50,9 @@ import type { ToWorker } from './workerLane';
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
 export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry'] as const;
 
+/** The worker's words that cross for the Mac app itself, which reads them and never hands them to the helper (see the header). */
+export const MAC_APP_WORDS = ['rect'] as const;
+
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
 export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
 
@@ -55,8 +66,9 @@ export function wireOf(m: ToWorker): MacWire {
       };
       return { line: open };
     }
-    case 'resize': return { drop: 'the helper plate is the app surfaces\' square' };
-    case 'rect': case 'frame': case 'calls': case 'visibility':
+    case 'resize': return { drop: 'the app sizes the helper plate from the canvas\'s rect' };
+    case 'rect': return { line: m };
+    case 'frame': case 'calls': case 'visibility':
       return { drop: 'a page canvas\'s, not the helper plate\'s' };
     case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
     case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };

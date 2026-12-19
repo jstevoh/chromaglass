@@ -258,7 +258,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
   films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  (`cover`, `tilt`, `retry`), and `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
