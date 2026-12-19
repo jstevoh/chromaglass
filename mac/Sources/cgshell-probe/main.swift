@@ -268,13 +268,17 @@ case "fingers":
     ]))
 case "place":
     // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
-    // args[0] is the `rect` line the page posts, args[1] the screen's scale; prints the
-    // layer's frame in points and the surfaces' pixels, or "nil" for a line that is not a box.
+    // args[0] is the `rect` line the page posts, args[1] the screen's scale, args[2] the
+    // container's height in points; prints the layer's frame in a flipped container
+    // (`frame`) and in an unflipped one (`unflipped`), and the surfaces' pixels, or "nil"
+    // for a line that is not a box.
     let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
     guard let place = PlatePlace.parse(body) else { out("nil"); break }
     let scale = args.count > 1 ? Double(args[1]) ?? 1 : 1
-    let f = place.frame, px = place.pixels(scale: scale)
-    out(json(["frame": [f.x, f.y, f.width, f.height], "pixels": [px.width, px.height]]))
+    let tall = args.count > 2 ? Double(args[2]) ?? 0 : 0
+    let f = place.frame(inHeight: tall, flipped: true), u = place.frame(inHeight: tall, flipped: false)
+    let px = place.pixels(scale: scale)
+    out(json(["frame": [f.x, f.y, f.width, f.height], "unflipped": [u.x, u.y, u.width, u.height], "pixels": [px.width, px.height]]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)

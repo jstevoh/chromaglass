@@ -478,10 +478,20 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
    * above: the app is Swift, which only the Mac's CI builds.
    */
   const keeps = (text) => MAC_APP_WORDS.every((w) => { const c = text(w); return c.length > 0 && !/\bsend(Line)?\(/.test(c); });
-  check('6b-14: the Mac app keeps its own words (a case each, none sent on to the helper)',
-    keeps(caseOf), MAC_APP_WORDS.map((w) => `${w}: ${caseOf(w) ? (/\bsend(Line)?\(/.test(caseOf(w)) ? 'sent on' : 'kept') : 'no case'}`).join('; '));
-  check('control: an app whose rect case sends the line on, or has no case, fails it',
-    !keeps((w) => caseOf(w) + '\n sendLine(line)') && !keeps(() => ''), '');
+  /*
+   * The rect case hands the box to `placed`, which does send (the held open, a resize), so
+   * the case alone could keep its hands clean while `placed` passed the page's own line on.
+   * `placed` may send what it builds, never the line it was given: `sendLine(line)` there
+   * fails, with its own control.
+   */
+  const funcOf = (name) => { const a = swift.indexOf(`func ${name}(`); if (a < 0) return ''; const e = swift.indexOf('\n    }\n', a); return swift.slice(a, e < 0 ? undefined : e); };
+  const placedKeeps = (f) => f.length > 0 && !/\bsendLine\(\s*line\s*\)/.test(f);
+  const placed = funcOf('placed');
+  check('6b-14: the Mac app keeps its own words (a case each, none sent on to the helper; placed sends no raw line)',
+    keeps(caseOf) && placedKeeps(placed),
+    `${MAC_APP_WORDS.map((w) => `${w}: ${caseOf(w) ? (/\bsend(Line)?\(/.test(caseOf(w)) ? 'sent on' : 'kept') : 'no case'}`).join('; ')}; placed: ${placed ? (placedKeeps(placed) ? 'kept' : 'sends the line on') : 'missing'} (${placed.length} chars)`);
+  check('control: an app whose rect case sends the line on, or has no case, or whose placed forwards the line, fails it',
+    !keeps((w) => caseOf(w) + '\n sendLine(line)') && !keeps(() => '') && !placedKeeps(placed + '\n sendLine(line)') && !placedKeeps(''), '');
   // The app's open re-targets and sends (no `say(`: the old refusal said a fault), and its close is sent on.
   const forwards = (o, c) => /m\["target"\] =/.test(o) && /\bsend\(m\)/.test(o) && !/say\(/.test(o) && /sendLine\(line\)/.test(c);
   const r = reopens(body);

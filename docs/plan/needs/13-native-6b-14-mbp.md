@@ -10,3 +10,9 @@ Any build error in `PlateUnderPage.swift`, `PlatePlace.swift`, `DawnPlate.swift`
 `AppDelegate.swift` or `ShowWindow.swift` is this PR's: none builds in the cloud. The cloud
 checks are `npm run enginehelper -- --size-only` (the helper's resize), `npm run macshell`
 (the core's `place`) and `npm run enginewire` (the `rect` word).
+
+Owed to this reading, not seen in the cloud: the helper importing the app's new IOSurfaces
+(`importIOSurface` with new ids at the new size) after a resize. The cloud's
+`enginehelper -- --size-only` resizes the helper's own textures only, so the import path at
+a new size is read here first: after the window resize, the report's `resizes` ≥ 1 with no
+`misfit` and the plate still moving.

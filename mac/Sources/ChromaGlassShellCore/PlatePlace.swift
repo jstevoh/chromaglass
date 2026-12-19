@@ -50,9 +50,15 @@ public struct PlatePlace: Equatable {
         PlatePlace.surfacePixels(width: width, height: height, scale: scale)
     }
 
-    /// The layer's frame in a flipped view the size of the web view, in points: the page's
-    /// CSS pixels are the web view's points at a zoom of one, from the same top-left.
-    public var frame: (x: Double, y: Double, width: Double, height: Double) {
-        (left, top, width, height)
+    /// The layer's frame in points, in a container `inHeight` points tall that holds the web
+    /// view at its full size: the page's CSS pixels are the web view's points at a zoom of
+    /// one, from the web view's top-left. In a flipped container (origin top-left, as
+    /// PlateUnderPage's box is) that is the box as the page gave it; in AppKit's ordinary
+    /// bottom-left one the top becomes `inHeight - top - height`. The app asks with its
+    /// container's own `isFlipped`, so the flip is decided here where the probe can read it
+    /// rather than assumed by the view, and a box that stopped being flipped would move the
+    /// plate the probe's check already says it must.
+    public func frame(inHeight: Double, flipped: Bool) -> (x: Double, y: Double, width: Double, height: Double) {
+        (left, flipped ? top : inHeight - top - height, width, height)
     }
 }

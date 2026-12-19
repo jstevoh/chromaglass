@@ -27,7 +27,7 @@ import WebKit
 /// and whenever the box moves (a resize, a desk opened or closed). That rect is in CSS
 /// pixels from the web view's top left; at page zoom 1 a CSS pixel is a point, so in a
 /// flipped container the same numbers are the layer view's frame with no conversion
-/// (PlatePlace.frame). The drawable is that box at the window's backing scale, so the wall
+/// (PlatePlace.frame(inHeight:flipped:)). The drawable is that box at the window's backing scale, so the wall
 /// shows the helper's surfaces, which DawnPlate makes at the page's devicePixelRatio, pixel
 /// for pixel on a Retina screen.
 @available(macOS 14.0, *)
@@ -91,7 +91,7 @@ final class PlateUnderPage {
     @discardableResult
     private func fit() -> (width: Int, height: Int) {
         guard let p = place else { return (0, 0) }
-        let f = p.frame
+        let f = p.frame(inHeight: Double(container.bounds.height), flipped: container.isFlipped)
         let px = p.pixels(scale: scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)

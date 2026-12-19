@@ -557,7 +557,10 @@ async function readBack(i) {
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
   lives.late = {};
   for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
-  say({ read: i, size: surfacesW, width: surfacesW, height: surfacesH, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
+  // The texture's own sides, not the host's surfacesW/H: a check that the wall was remade at
+  // the new size (enginehelper-size) must see the surface itself, or a resize that changed
+  // the numbers and not the textures would read back its own claim.
+  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
 }
 
 /*
