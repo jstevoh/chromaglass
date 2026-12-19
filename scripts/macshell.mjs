@@ -367,7 +367,7 @@ function serve({ data, port, node, packed = false, extra = {} }) {
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
   // The licence door's own names never leak in from whoever runs the check.
-  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND']) delete env[name];
+  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[name];
   Object.assign(env, extra);
   const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
   probes.add(child);
@@ -698,7 +698,10 @@ async function litInTheApp() {
     const file = join(data, 'question.js');
     writeFileSync(file, text);
     const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0' };
-    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
+    // The assistant's variables too: a pinned CHROMAGLASS_ASSISTANT makes the server refuse every pick while it
+    // answers the pinned mode (so a Suggest pick would tick with nothing written), and a CHROMAGLASS_ASSISTANT_FILE
+    // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
+    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
     Object.assign(env, extra);
     let output = '';
