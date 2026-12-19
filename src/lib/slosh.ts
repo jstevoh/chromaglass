@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * Slosh: the liquid running down a tilt and swinging back, as two layers, oil
  * riding on water (PLAN 18a-13, 18a-13a, 18a-13d).
@@ -594,7 +595,7 @@ const PRESS_FLAT = 0.75;
  */
 export function pressHead(p: SloshPress, x: number, y: number): number {
   if (!(p.depth > 0) || !(p.radius > 0)) return 0;
-  const d = Math.hypot(x - p.x, y - p.y) / p.radius;
+  const d = hypot(x - p.x, y - p.y) / p.radius;
   if (d >= 1) return 0;
   if (d <= PRESS_FLAT) return p.depth;
   const c = Math.cos((0.5 * Math.PI * (d - PRESS_FLAT)) / (1 - PRESS_FLAT));
@@ -854,8 +855,8 @@ export class SloshDish {
     for (let k = 0; k < this.h.length; k++) {
       if (!this.wet[k]) continue;
       const h = this.h[k];
-      if (h > SLOSH_DRY) m = Math.max(m, Math.hypot(this.qx[k], this.qy[k]) / h);
-      if (this.h1[k] > 0) m = Math.max(m, Math.hypot(this.ox[k], this.oy[k]));
+      if (h > SLOSH_DRY) m = Math.max(m, hypot(this.qx[k], this.qy[k]) / h);
+      if (this.h1[k] > 0) m = Math.max(m, hypot(this.ox[k], this.oy[k]));
     }
     return m;
   }

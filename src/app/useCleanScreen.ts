@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { hypot } from '../lib/hypot.ts';
 
 /**
  * Touch exit for clean screen: a two-finger tap brings the overlays back,
@@ -24,11 +25,11 @@ export function useCleanScreenTouch(overlaysVisible: boolean, onShow: () => void
     };
     const move = (e: PointerEvent) => {
       const origin = fingers.get(e.pointerId);
-      if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 14) moved = true;
+      if (origin && hypot(e.clientX - origin.x, e.clientY - origin.y) > 14) moved = true;
     };
     const up = (e: PointerEvent) => {
       const origin = fingers.get(e.pointerId);
-      if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 14) moved = true;
+      if (origin && hypot(e.clientX - origin.x, e.clientY - origin.y) > 14) moved = true;
       fingers.delete(e.pointerId);
       if (fingers.size === 0 && maxCount === 2 && !moved && performance.now() - startAt <= 450) {
         onShow();

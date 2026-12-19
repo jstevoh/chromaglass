@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * The room, as a sensor.
  *
@@ -524,7 +525,7 @@ export class SceneSense {
       for (let i = 0; i < this.tracks.length; i++) {
         if (taken.has(i)) continue;
         const t = this.tracks[i];
-        const d = Math.hypot(t.x - blob.x, t.y - blob.y);
+        const d = hypot(t.x - blob.x, t.y - blob.y);
         if (d < bestDist) { bestDist = d; best = i; }
       }
       if (best >= 0) {
@@ -536,7 +537,7 @@ export class SceneSense {
         t.x = blob.x; t.y = blob.y; t.area = blob.area;
         t.age += dt;
         t.missing = 0;
-        t.still = Math.hypot(t.vx, t.vy) < STILL_SPEED ? t.still + dt : 0;
+        t.still = hypot(t.vx, t.vy) < STILL_SPEED ? t.still + dt : 0;
       } else {
         this.tracks.push({
           id: this.nextId++, x: blob.x, y: blob.y, vx: 0, vy: 0,

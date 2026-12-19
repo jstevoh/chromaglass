@@ -1,4 +1,5 @@
 import { OPEN_RIM } from './turntable';
+import { hypot } from './hypot';
 
 /*
   Where a hand on the screen lands on the plate, and the hand that reaches
@@ -129,7 +130,7 @@ export function pointerOnPlate(
   }
   if (reaching) {
     // A corner reaches along both axes at once: held inside the rim, about the dish's middle.
-    const ox = fx / grid - 0.5, oy = fy / grid - 0.5, r = Math.hypot(ox, oy);
+    const ox = fx / grid - 0.5, oy = fy / grid - 0.5, r = hypot(ox, oy);
     if (r > RIM_KEEP) { fx = (0.5 + ox * RIM_KEEP / r) * grid; fy = (0.5 + oy * RIM_KEEP / r) * grid; }
   }
   return { x: fx, y: fy };

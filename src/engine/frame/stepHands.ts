@@ -42,6 +42,7 @@ import { layRing, ringDue } from '../../sim/ringsLay';
 import { freshLaid, type DropLaid, syncBoilHolds, LAYING_TOOLS, bottleDye, bottleReach, DROP_EVERY } from '../../sim/tools';
 import { SIM_STEP, stepShare, everyDue, dueCount } from '../../sim/stepping';
 import type { VisualizerSettings } from '../../types';
+import { hypot } from '../../lib/hypot';
 
 /** The hands' step: made once in `makeStep`, called once a solver step, first of the parts. */
 export function makeStepHands(refs: StepRefs) {
@@ -302,7 +303,7 @@ export function makeStepHands(refs: StepRefs) {
             pushes out.
           */
           if (ringDue(hand.clock, simStepS)) {
-            const going = Math.hypot(strokeDx, strokeDy) > 0.15;
+            const going = hypot(strokeDx, strokeDy) > 0.15;
             layRing(af, x, y, going ? strokeDx : 0, going ? strokeDy : 0, k, rgb, bottleDye(liq) * poured.dose * kSoft);
           }
 
@@ -310,7 +311,7 @@ export function makeStepHands(refs: StepRefs) {
           // A sixtieth's streak once a sixtieth, as the spray's throw, over the stroke a sixtieth makes (this step's over its sixtieths: half at 120, two at thirty).
           for (let n = dueCount(hand.clock, SIM_STEP, simStepS), i = 0; i < n; i++) {
             const { tx, ty } = throwAt(n, i, x, y, strokeDx, strokeDy);
-            const mvLen = Math.hypot(strokeDx, strokeDy) / (simStepS / SIM_STEP);
+            const mvLen = hypot(strokeDx, strokeDy) / (simStepS / SIM_STEP);
             const streakLen = Math.min(12 * GRID_SCALE, Math.max(3, mvLen * 2));
             layStreak(af, tx, ty, mvLen > 0 ? strokeDx : 1, mvLen > 0 ? strokeDy : 0, streakLen, 0.6 * k, bottleDye(liq) * poured.dose, rgb.r, rgb.g, rgb.b, true, liq?.behaviour, bottleReach(liq, 2 * GRID_SCALE), k, k, kSoft, SIM_STEP);
           }

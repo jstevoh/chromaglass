@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * A vortex pair: the slice of a smoke ring through its middle (PLAN 56-1a).
  *
@@ -126,7 +127,7 @@ const tmp = [0, 0, 0];
  * liquid goes forward and the pair with it.
  */
 export function pairVelocity(p: VortexPair, px: number, py: number, out: number[]): void {
-  const len = Math.hypot(p.dirX, p.dirY) || 1;
+  const len = hypot(p.dirX, p.dirY) || 1;
   const ex = p.dirX / len, ey = p.dirY / len;
   const rx = px - p.x, ry = py - p.y;
   const rho2 = rx * rx + ry * ry;
@@ -178,6 +179,6 @@ export function layPair(p: VortexPair, size: number, add: (i: number, j: number,
  * from the middle itself, up the plate.
  */
 export function aimInward(x: number, y: number): { dx: number; dy: number } {
-  const dx = 0.5 - x, dy = 0.5 - y, len = Math.hypot(dx, dy);
+  const dx = 0.5 - x, dy = 0.5 - y, len = hypot(dx, dy);
   return len > 0.03 ? { dx: dx / len, dy: dy / len } : { dx: 0, dy: 1 };
 }
