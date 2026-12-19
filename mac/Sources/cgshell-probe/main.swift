@@ -14,6 +14,13 @@ import Foundation
 //       stops the server and prints `stopped`. Also `state {json}` whenever the
 //       helper's word on the licence, Link, OSC or this machine's addresses changes,
 //       and for a line `osc <port> <bind>` or `assistant <mode>` on stdin, `answer {json}`.
+//       With `--log <file>`, the host log is kept there the way the app keeps it: the
+//       helper's down and give-up reasons and its stderr lines (row 32 of Gate A).
+//   cgshell-probe hostlog --log <file> crash <signal>|term|fill <bytes>|lines|note <home>|write <kind> <text>
+//       The host log alone. `crash` installs the crash handler and raises the signal
+//       (the process dies of it); `term` installs the SIGTERM quit, prints `waiting` and
+//       exits 0 once the signal's line is written; `fill` writes lines past the cap;
+//       `lines` prints what a fresh log reads back from the file, as JSON.
 //   cgshell-probe bridge [--license <json>] [--require-signin]
 //       Print the bridge exactly as the app injects it.
 //   cgshell-probe emit <channel> [<json>] [--door <name>]
@@ -99,7 +106,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -122,14 +129,16 @@ case "serve":
         environment: LicenceDoor.decide(packed: flag("--packed"), environment: ProcessInfo.processInfo.environment).environment
     )
     let show = ShowServer(config: config)
+    let log = option("--log").map { HostLog(file: URL(fileURLWithPath: $0)) }
+    show.onStderr = { line in log?.write("stderr", line) }
     show.onReady = { ready in
         out("ready " + json([
             "port": ready.port, "pid": Int(ready.pid), "key": show.key, "restarts": ready.restarts,
             "licenseTier": (ready.license["tier"] as? String) ?? "",
         ]))
     }
-    show.onDown = { why in out("down " + json(["why": why])) }
-    show.onGaveUp = { why in out("gaveup " + json(["why": why])) }
+    show.onDown = { why in log?.write("helper", why); out("down " + json(["why": why])) }
+    show.onGaveUp = { why in log?.write("helper", "gave up: " + why); out("gaveup " + json(["why": why])) }
     // What the Show menu is drawn from, and the one thing it asks of the helper.
     show.onState = { said in
         var plain = said
@@ -156,6 +165,46 @@ case "serve":
     }
     show.stop()
     out("stopped")
+case "hostlog":
+    guard let path = option("--log"), let what = args.first else { out("hostlog needs --log and a step"); exit(64) }
+    let log = HostLog(file: URL(fileURLWithPath: path))
+    switch what {
+    case "crash":
+        guard args.count == 2, let sig = Int32(args[1]) else { exit(64) }
+        log.catchCrashes()
+        log.write("start", "probe \(getpid())")
+        raise(sig)
+        // Only reached if the signal did not end the process, which is the failure the
+        // check looks for.
+        out("survived")
+    case "term":
+        log.catchCrashes()
+        log.quitOnTerm { exit(0) }
+        out("waiting")
+        dispatchMain()
+    case "fill":
+        guard args.count == 2, let bytes = Int(args[1]) else { exit(64) }
+        let line = String(repeating: "x", count: 400)
+        var written = 0
+        var n = 0
+        while written < bytes {
+            log.write("fill", "\(n) \(line)")
+            written += 440
+            n += 1
+        }
+        out(json(["lines": n]))
+    case "lines":
+        out(json(["lines": log.lines()]))
+    case "note":
+        // `note <home>`: the lines as the app's bridge hands them to a feedback note.
+        guard args.count == 2 else { exit(64) }
+        out(json(["lines": log.forNote(home: args[1])]))
+    case "write":
+        guard args.count == 3 else { exit(64) }
+        log.write(args[1], args[2])
+    default:
+        exit(64)
+    }
 case "bridge":
     var license: [String: Any] = [:]
     if let text = option("--license"), let data = text.data(using: .utf8),
@@ -215,6 +264,26 @@ case "oscmode":
     }
     let chosen = ShowStore(dataDir: URL(fileURLWithPath: dir)).oscMode(environment: env)
     out(json(["mode": chosen.rawValue, "bind": chosen.bind]))
+case "handover":
+    // The hand-over on a throwaway pair of folders (PLAN.md 54n-2c, Handover.swift):
+    // `handover carry <from> <to>`, `handover take <dir>`, `handover from KEY=VALUE…`.
+    guard let step = args.first else { exit(64) }
+    switch step {
+    case "carry" where args.count == 3:
+        let done = Handover.carry(from: URL(fileURLWithPath: args[1]), to: URL(fileURLWithPath: args[2]))
+        out(json(["ran": done.ran, "carried": done.carried, "kept": done.kept]))
+    case "take" where args.count == 2:
+        out(json(["kit": Handover.takeKit(dataDir: URL(fileURLWithPath: args[1])) ?? NSNull()]))
+    case "from":
+        var env: [String: String] = [:]
+        for pair in args.dropFirst() {
+            let cut = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            env[String(cut[0])] = cut.count > 1 ? String(cut[1]) : ""
+        }
+        out(json(["from": Handover.electronFolder(environment: env)?.path ?? NSNull()]))
+    default:
+        exit(64)
+    }
 case "midi":
     guard let way = args.first else { exit(64) }
     if way == "in" {

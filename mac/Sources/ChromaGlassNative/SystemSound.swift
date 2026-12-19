@@ -145,7 +145,7 @@ final class SystemSound {
     }
 
     private func fail(_ what: String, _ status: OSStatus) -> Bool {
-        NSLog("ChromaGlass: the system's sound is not heard: %@ (%d).", what, status)
+        AppLog.say("sound", "the system's sound is not heard: \(what) (\(status)).")
         stop()
         queue.sync { problem = what }
         return false

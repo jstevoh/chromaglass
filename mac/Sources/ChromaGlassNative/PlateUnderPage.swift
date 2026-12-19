@@ -177,7 +177,7 @@ final class PlateByMetalChoice: NSObject {
 
     /// The helper failed: off for this launch and the next, and why, in the system log.
     static func refuse(_ why: String) {
-        NSLog("ChromaGlass: Plate Drawn by Metal turned off: %@", why)
+        AppLog.say("metal", "Plate Drawn by Metal turned off: \(why)")
         refused = true
         stored = false
     }

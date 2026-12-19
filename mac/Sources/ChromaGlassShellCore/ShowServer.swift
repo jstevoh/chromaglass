@@ -64,6 +64,10 @@ public final class ShowServer {
     /// What the Show menu is drawn from, each time the helper says it changed: `pro`,
     /// `tier`, `link`, `osc` (the socket's own words) and `hosts` (this Mac's addresses).
     public var onState: (([String: Any]) -> Void)?
+    /// A line the helper wrote to stderr, the show key in it replaced: Node's own stack
+    /// when the server throws, which before went to the app's stderr and so, for an app
+    /// opened from the Dock, nowhere (PLAN.md 54n-A row 32, HostLog.swift).
+    public var onStderr: ((String) -> Void)?
 
     private let config: Config
     private let queue = DispatchQueue(label: "art.chromaglass.showserver")
@@ -187,16 +191,19 @@ public final class ShowServer {
         child.environment = env
         let input = Pipe()
         let output = Pipe()
+        let errors = Pipe()
         child.standardInput = input
         child.standardOutput = output
+        child.standardError = errors
         child.terminationHandler = { [weak self] ended in
-            self?.queue.async { self?.ended(generation: mine, status: ended.terminationStatus) }
+            let signalled = ended.terminationReason == .uncaughtSignal
+            self?.queue.async { self?.ended(generation: mine, status: ended.terminationStatus, signalled: signalled) }
         }
         do {
             try child.run()
         } catch {
             lastWhy = "Node did not start (\(config.node.joined(separator: " "))): \(error.localizedDescription)"
-            ended(generation: mine, status: -1)
+            ended(generation: mine, status: -1, signalled: false)
             return
         }
         process = child
@@ -217,6 +224,31 @@ public final class ShowServer {
                     self?.queue.async { self?.heard(line, generation: mine) }
                 }
             }
+        }
+        // And one for stderr, which must be read or a helper that writes a lot of it
+        // stops on a full pipe. Each line goes out with the key taken out: the key is
+        // the room's door (any phone with it drives the show), and a log is a file a
+        // person attaches to a note.
+        let shown = key
+        let errorReading = errors.fileHandleForReading
+        Thread.detachNewThread { [weak self] in
+            var buffer = Data()
+            func say(_ bytes: Data) {
+                let line = String(decoding: bytes, as: UTF8.self)
+                guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                let clean = shown.isEmpty ? line : line.replacingOccurrences(of: shown, with: "[show key]")
+                self?.queue.async { self?.onStderr?(clean) }
+            }
+            while true {
+                let chunk = errorReading.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let newline = buffer.firstIndex(of: 0x0A) {
+                    say(buffer[buffer.startIndex..<newline])
+                    buffer.removeSubrange(buffer.startIndex...newline)
+                }
+            }
+            if !buffer.isEmpty { say(buffer) }
         }
     }
 
@@ -252,7 +284,7 @@ public final class ShowServer {
         return value as? Int
     }
 
-    private func ended(generation mine: Int, status: Int32) {
+    private func ended(generation mine: Int, status: Int32, signalled: Bool) {
         guard mine == generation, !stopping else { return }
         process = nil
         stdinPipe = nil
@@ -260,7 +292,10 @@ public final class ShowServer {
         let unanswered = waiting
         waiting.removeAll()
         unanswered.values.forEach { $0(["error": "the show server stopped"]) }
-        let why = readyThisRun ? "the show server stopped (status \(status))" : (lastWhy.isEmpty ? "the show server did not start (status \(status))" : lastWhy)
+        // Said as exit code or signal (HostLog.ended): "status 9" was both a program's
+        // own exit and macOS ending it for memory.
+        let how = status == -1 && !signalled ? "could not be run" : HostLog.ended(status: status, signalled: signalled)
+        let why = readyThisRun ? "the show server stopped: it \(how)" : (lastWhy.isEmpty ? "the show server did not start: it \(how)" : lastWhy)
         lastWhy = ""
         failedInARow = readyThisRun ? 0 : failedInARow + 1
         onDown?(why)

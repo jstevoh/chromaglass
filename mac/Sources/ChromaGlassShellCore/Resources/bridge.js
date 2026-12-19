@@ -254,6 +254,18 @@
     // silence, so the count is the only thing the page can read to say "allow
     // ChromaGlass under System Audio Recording Only" (src/lib/systemHeard.ts).
     systemAudioStats: () => invoke('system-audio-stats'),
+    // The hand-over from the Electron copy (PLAN.md 54n-2c, src/lib/handoverKit.ts):
+    // the show kit that copy's page wrote on its way out, carried over at first
+    // launch (Handover.swift), handed to this page once and then set aside, so a
+    // kit that fails to import is never offered again. saveHandoverKit is the
+    // Electron side's, answering here that this app writes none.
+    handoverKit: () => invoke('handover-kit'),
+    saveHandoverKit: () => Promise.resolve(false),
+    // The host log's last lines (PLAN.md 54n item 6, 39e restated): why the app last stopped,
+    // and what the show server and the stream's helper said before they did, with the
+    // home folder written as ~ (HostLog.forNote). A feedback note asks for them only
+    // with the sender's logs tick, and scrubs them like the page's own log (feedback.ts).
+    hostLog: () => invoke('host-log'),
     // The Show menu (AppDelegate's Menus, the core's ShowMenu) speaks on these three.
     onAmbientChange: on('ambient', (fn, p) => fn(Boolean(p))),
     onLinkMenu: on('link', (fn, p) => fn(Boolean(p))),

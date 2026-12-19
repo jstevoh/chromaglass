@@ -2016,6 +2016,21 @@
       ]
     },
     {
+      "name": "The Mac app's hand-over",
+      "shard": "logic",
+      "run": "npm run handover",
+      "why": [
+        "The hand-over from the Electron app to the native one (PLAN 54n-1, 54n-2c;",
+        "Gate A rows 9, 29, 30; scripts/handover.mjs): the hand-over feed's macOS",
+        "floor held below 26 by the installed updater's own rule and by updates.js,",
+        "with a plain reason; the show kit saved only while the hand-over is on its",
+        "way, atomically, owner-only; the native page takes it once, byte for byte.",
+        "Plain Node with stand-ins for electron-updater, so `logic`; the native side",
+        "of the carry is `npm run macshell -- --core`, the real Macs are",
+        "docs/plan/needs/54n-2c-mac.md. `-- --break` must turn it red."
+      ]
+    },
+    {
       "name": "Cloud sync between two devices",
       "shard": "logic",
       "run": "npm run cloudsync",
@@ -3928,6 +3943,29 @@
         "plays as the film from the same row, the film sense reads a pour with",
         "no film, and Video Zoom, Across and Up are there with Fit; no demo loop",
         "or cartoon ships. No GPU needed: the hand-overs are the same without a plate."
+      ]
+    },
+    {
+      "name": "The page does none of a plate's work when the Mac app's helper draws it",
+      "shard": "browser",
+      "run": "npm run metalpage",
+      "timeout": 8,
+      "why": [
+        "PLAN 13-native-6c (scripts/metalpage.mjs): with View > Plate Drawn by",
+        "Metal on, the Mac app's helper draws the plate under a see-through",
+        "page, and the page must not draw or work for one of its own. The",
+        "built page in Chromium with a stand-in for the app's engine door, a",
+        "film and a poured video really playing, a still and the mark given:",
+        "it asks for no GPU adapter, makes no bitmap (112 in three seconds",
+        "before this item, each dropped at the door), posts no picture, pour",
+        "frame or draw, and offers no frame ask. Each zero is held against",
+        "the same page without the door (?engine=worker), where the adapter",
+        "is asked for, the film's and the pour's frames, the still and the",
+        "mark are each seen posted to the thread, and the frame ask, called,",
+        "posts a draw, by the same counters in the same run. No GPU needed: what",
+        "is counted is what the page asks for, not what it is given. The",
+        "app's own window showing one plate is the Mac's",
+        "(docs/plan/needs/13-native-6c-mbp.md)."
       ]
     },
     {

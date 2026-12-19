@@ -233,7 +233,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
                 then()
             } else {
                 // Offline was asked for and cannot be had: not a show to open quietly online.
-                NSLog("ChromaGlass: the offline rules did not compile: %@", String(describing: error))
+                AppLog.say("web", "the offline rules did not compile: \(String(describing: error))")
                 self?.finish(1)
             }
         }
@@ -287,7 +287,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("ChromaGlass: the web engine's process for %@ ended. Loading it again.", webView === web ? "the show" : "a projector")
+        AppLog.say("web", "the web engine's process for \(webView === web ? "the show" : "a projector") ended. Loading it again.")
         if webView === web { loaded = false }
         webView.reload()
     }
