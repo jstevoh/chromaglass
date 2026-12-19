@@ -204,6 +204,16 @@ try {
 
     // This desk's own list of them (QA-18a): it was in none before.
     const encore = list?.[0]?.id;
+    // 55-38: the Cues panel sits in a side column on this desk, and a side
+    // column keeps "Your saved looks" folded until the owner opens it (the
+    // choice is remembered). So the first read is that it is folded and the
+    // saved look is not drawn; one click on the heading opens it, and the
+    // rows below are read from the open list.
+    const toggle = page.getByTestId('perform-saved-toggle');
+    check('sequence: in a side column the saved list starts folded, with its heading', !!encore && await toggle.getAttribute('aria-expanded') === 'false'
+      && await count(page, `perform-saved-${encore}`) === 0, `aria-expanded ${await toggle.getAttribute('aria-expanded')}`);
+    await toggle.click();
+    await page.waitForTimeout(200);
     const row = page.getByTestId(`perform-saved-${encore}`);
     check('sequence: listed under Your preset palettes on this desk', await row.count() === 1 && (await row.innerText()).includes('Encore'));
     // A second, so a cue moves off the look that is live.

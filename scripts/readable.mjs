@@ -40,7 +40,7 @@
 //
 // The closed parts (PLAN 49i-guard-2). A view walked as it opens shows
 // only what its panels show at rest: a set's ⋯ menu, the Liquid designer's
-// draft, an "ⓘ What this does" note and a chip's × that appears on hover
+// draft, an "ⓘ What this does" note and a saved look's + that appears on hover
 // were held only by review. So inside each desk tab and each settings
 // section the walk also opens what says it is closed: anything with
 // aria-expanded="false" or aria-haspopup, and a button that is only a ⋯,
@@ -143,7 +143,7 @@ function measure({ floorPx, floorOpacity, onlyNew = false, only = null }) {
     seen.add(el);
     if (moving(el)) { out.moving += 1; return; }
     // Fully transparent is not drawn: a control revealed on hover or focus
-    // (a cue's ×, opacity-0 group-hover:opacity-100) is not there to read
+    // (a saved look's +, opacity-0 group-hover:opacity-100) is not there to read
     // until it is, and what it is then is the hover's business. Counted.
     if (opacityOf(el) < 0.02) { out.revealed += 1; return; }
     out.judged += 1;
@@ -182,7 +182,7 @@ const record = (surface, view, m) => results.push({ surface, view, ...m });
   The closed parts of what is drawn inside `scope` (a CSS selector): openers
   (aria-expanded false, aria-haspopup, or a button that is only a ⋯ … ⋮ ▾)
   and controls revealed on hover (drawn, at opacity 0; one of each class
-  list, since the same chip's × drawn forty times is one kind). Each is
+  list, since the same chip's + drawn forty times is one kind). Each is
   tagged with a data attribute the app never sets, so the walk can find it
   again while it lives. An opener's `key` is its nearest test id, its name
   and its place among openers sharing both (the Setup tab's five "What this
@@ -341,7 +341,17 @@ try {
 
   // ── The desk, 1440 x 900 ─────────────────────────────────────────────
   {
-    const { ctx, page } = await openPage({ width: 1440, height: 900, url: SHOW, ready: 'perform-desk' });
+    // 55-38 folds "Your saved looks" in a side column, and 55-11 took the cue ×
+    // off hover, so the one control left that is revealed on hover is the + on
+    // a saved look. The walk has to find one: the list is opened (the
+    // remembered choice, seeded) and one look is saved through the desk's own
+    // Save, so the hover finder has something to hover.
+    const { ctx, page } = await openPage({ width: 1440, height: 900, url: SHOW, ready: 'perform-desk',
+      init: () => { try { localStorage.setItem('chromaglass-cues-saved-open', '1'); } catch { /* */ } } });
+    await page.getByTestId('save-look').click();
+    await page.getByTestId('save-name').fill('Readable');
+    await page.getByTestId('save-confirm').click();
+    await page.waitForTimeout(400);
     const tabs = await page.locator('[data-testid="desk-tabs"] button:not([data-testid="tabs-edit"])').all();
     const names = [];
     for (const t of tabs) names.push((await t.innerText()).replace(/\s+/g, ' ').trim());

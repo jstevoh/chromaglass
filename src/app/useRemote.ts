@@ -27,12 +27,12 @@ import { askEar } from './earNow';
 import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
-import { askProjector } from './projectorNow';
+import { askProjector, toggleWallTest } from './projectorNow';
 import { askDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
-import { askSongs } from './songShowNow';
+import { askSongs, pinScore, SONG_NUDGE_MAX_S } from './songShowNow';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
 import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
@@ -423,6 +423,39 @@ export function useRemote({
         case 'song-follow':
           if (typeof message.on === 'boolean') askSongs({ do: 'follow', on: message.on });
           break;
+        // The remote phone's Score controls (PLAN 28h-5): nudges, cue pin, cue remove.
+        case 'song-score': {
+          switch (message.do) {
+            case 'nudge':
+              if (typeof message.deltaSec === 'number' && Number.isFinite(message.deltaSec) && message.deltaSec !== 0 && Math.abs(message.deltaSec) <= SONG_NUDGE_MAX_S) {
+                askSongs({ do: 'nudge', seconds: message.deltaSec });
+              }
+              break;
+            case 'nudge-section':
+              if (message.kind === 'section-start' || message.kind === 'next-section') {
+                askSongs({ do: 'nudge', to: message.kind });
+              }
+              break;
+            case 'nudge-reset':
+              askSongs({ do: 'nudge', to: 'reset' });
+              break;
+            case 'pin': {
+              let a = parseSongAction({ when: message.when, what: message.what });
+              if (a?.what.do === 'set') {
+                const v = sanitizePatch({ [a.what.key]: a.what.value })[a.what.key];
+                a = typeof v === 'number' ? { ...a, what: { ...a.what, value: v } } : null;
+              }
+              if (a) pinScore(a.when, a.what);
+              break;
+            }
+            case 'remove':
+              if (typeof message.actionId === 'string' && message.actionId) {
+                askSongs({ do: 'remove', actionId: message.actionId });
+              }
+              break;
+          }
+          break;
+        }
         // The music player (PLAN 44k-2, app/musicNow.ts), answered as the set list is.
         case 'assistant-music': {
           const why = askMusic(message);
@@ -528,6 +561,7 @@ export function useRemote({
             case 'preset-next':   stepPreset(1); break;
             case 'preset-prev':   stepPreset(-1); break;
             case 'blackout-toggle': toggleBlackout(); break;
+            case 'wall-test':       toggleWallTest(); break;
             case 'record-toggle': toggleRecording(); break;
             case 'live-stop':     void stopLive().catch(() => { /* the panel shows why */ }); break;
             case 'standby-on':    void setLiveStandby(true); break;

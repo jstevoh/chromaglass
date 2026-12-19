@@ -1,6 +1,6 @@
 import type { ComponentType, PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight, Circle } from 'lucide-react';
+import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Grid3x3, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight, Circle } from 'lucide-react';
 import { PRESETS } from '../presets';
 import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
@@ -1181,17 +1181,33 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 </div>
               )}
             </div>
-            <button
-              aria-pressed={state?.overlaysVisible === false}
-              onClick={() => action(state?.overlaysVisible === false ? 'overlays-on' : 'overlays-off')}
-              disabled={!connected}
-              className={`mb-6 flex w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
-                state?.overlaysVisible === false ? LIT : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-            >
-              {state?.overlaysVisible === false ? <Monitor size={16} /> : <MonitorOff size={16} />}
-              {state?.overlaysVisible === false ? 'Show laptop controls' : 'Clean screen on laptop'}
-            </button>
+            {/* Clean screen on the laptop, and the projector's wall test pattern (PLAN 8e-1) */}
+            <div className="mb-6 flex flex-col gap-3">
+              <button
+                aria-pressed={state?.overlaysVisible === false}
+                onClick={() => action(state?.overlaysVisible === false ? 'overlays-on' : 'overlays-off')}
+                disabled={!connected}
+                className={`flex w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.overlaysVisible === false ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                {state?.overlaysVisible === false ? <Monitor size={16} /> : <MonitorOff size={16} />}
+                {state?.overlaysVisible === false ? 'Show laptop controls' : 'Clean screen on laptop'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!!state?.projector?.wall?.test}
+                onClick={() => action('wall-test')}
+                disabled={!connected}
+                data-testid="remote-wall-test"
+                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.projector?.wall?.test ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                <Grid3x3 size={16} />
+                Test pattern
+              </button>
+            </div>
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">

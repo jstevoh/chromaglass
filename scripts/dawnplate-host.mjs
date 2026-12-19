@@ -234,8 +234,6 @@ async function handle(m) {
       app.device.queue.onSubmittedWorkDone().then(() => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display }));
       return;
     }
-    // What the engine lane holds for the plate (the show held or running, a look laid), taken between frames (PLAN 13-native-6b-5).
-    if (run.app) plate.takeLane(run, lane);
     const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
     s.end();
     // Not awaited: the next `draw` is taken while the GPU runs this one (see the top of this file).
@@ -335,9 +333,7 @@ async function engineIn(raw) {
        * app's surfaces (scripts/dawnplate-app.ts). It lays the look, steps
        * it at the app's pace and plays everything the frame loop plays: the
        * cords, the hands, the bubbles, the music, the dish's turning, the
-       * rings, evolve, the back layer and the phrase. 6b-5's openLook (the
-       * app's FluidSimulation on the lab's solver) stepped a look and drew
-       * nothing else.
+       * rings, evolve, the back layer and the phrase.
        */
       app = await plate.openApp(m, say);
       // The lane keeps the look and desk and stamps each patch's lag; the engine plays them.
@@ -379,17 +375,5 @@ async function readBack(i) {
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
   const px = await readTexture(app?.device ?? run.device, s.texture, size);
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
-  say({ read: i, size, ...frameStats(px, size), lane: app ? { ...held, forwarded, app: app.report() } : { ...held, unserved: lane.unserved, over: run.over, ...appOf(run) } });
-}
-
-/*
- * The app's own step as the plate last took it, for a check to see that a
- * setting the step derives reached it: the timestep, the stir's scale, the
- * carry, the look laid and the dyes its seedPreset laid, whether the show runs and its clock.
- */
-function appOf(run) {
-  const app = run.app;
-  if (!app) return {};
-  const p = app.sim.lastStep;
-  return { look: app.look, laid: [...app.laid], active: app.active, time: +app.time.toFixed(4), step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection } : null };
+  say({ read: i, size, ...frameStats(px, size), lane: app ? { ...held, forwarded, app: app.report() } : { ...held, unserved: lane.unserved, over: run.over } });
 }

@@ -126,18 +126,31 @@ export function makeHouse(refs: HouseRefs) {
 
         if (currentAudioData && currentSettings.audioMappings) {
           const mappedFeature = currentSettings.audioMappings.rotation;
-          if (mappedFeature !== 'none') {
-            const mappedSpeed = getAudioValue(currentAudioData, mappedFeature as AudioFeatureKey);
-            const layerFeatures = [
-              getAudioValue(currentAudioData, 'timbre'),
-              getAudioValue(currentAudioData, 'complexity'),
-              getAudioValue(currentAudioData, 'energy'),
-              getAudioValue(currentAudioData, 'treble'),
-            ];
-            const layerFeature = layerFeatures[l % layerFeatures.length];
-            rotationMod = mappedSpeed * 0.04 + layerFeature * 0.03;
-            const sway = (layerFeature - 0.4) * 3.0;
-            dirMod = (l % 2 === 0 ? 1 : -1) * 0.4 + sway;
+          const fade = currentSettings.audioMappings.rotationFade;
+          if (fade || mappedFeature !== 'none') {
+            /*
+              Crossfade the rotation route across a look fade (PLAN 28j-5):
+              when `rotationFade` is present, blend the departing feature's
+              weight `1 - k` and the arriving feature's `k` rather than
+              switching `mappedFeature` in one tick at the midpoint.
+            */
+            const fk = fade ? (fade.k < 0 ? 0 : fade.k > 1 ? 1 : fade.k) : 1;
+            const wFrom = fade && fade.from !== 'none' ? 1 - fk : 0;
+            const toFeat = fade ? fade.to : mappedFeature;
+            const wTo = toFeat !== 'none' ? fk : 0;
+            const totalW = wFrom + wTo;
+            if (totalW > 0) {
+              const fromVal = wFrom > 0 ? getAudioValue(currentAudioData, fade!.from as AudioFeatureKey) : 0;
+              const toVal = wTo > 0 ? getAudioValue(currentAudioData, toFeat as AudioFeatureKey) : 0;
+              const mod4 = l & 3;
+              const layerFeature = getAudioValue(
+                currentAudioData,
+                mod4 === 0 ? 'timbre' : mod4 === 1 ? 'complexity' : mod4 === 2 ? 'energy' : 'treble',
+              );
+              rotationMod = (wFrom * fromVal + wTo * toVal) * 0.04 + totalW * layerFeature * 0.03;
+              const sway = (layerFeature - 0.4) * 3.0;
+              dirMod = (l % 2 === 0 ? 1 : -1) * 0.4 + sway;
+            }
           }
         }
 
