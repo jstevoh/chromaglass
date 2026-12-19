@@ -109,7 +109,7 @@ import WebKit
 /// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
 /// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
 /// and the files go where the show saves its own. Nothing on the page sends those yet: they
-/// wait for View → Plate Drawn by Metal (13-native-6g), as the rest of this file does.
+/// wait for the page's own buttons (13-native-9b).
 /// While a frame is being copied its surface is held out of the rotation, as one the wall
 /// still shows is: a surface is never drawn into while it is read.
 @available(macOS 14.0, *)
@@ -180,8 +180,9 @@ final class DawnPlate: NSObject {
     /// only when it carries the helper (6b-14d); the measuring runs are a debug build's.
     static func options(packed: Bool) -> Options? {
         let args = CommandLine.arguments
-        // View → Plate Drawn by Metal (13-native-6): the plate under the page, its numbers
-        // written where a check or a curious owner can read them, every twenty seconds.
+        // View → Plate Drawn by Metal (13-native-6; what a launch plays unless told otherwise,
+        // 13-native-6g): the plate under the page, its numbers written where a check or a
+        // curious owner can read them, every twenty seconds.
         if !args.contains("--dawn-plate"), PlateByMetalChoice.playing, !packed || PackedPlateHelper.folder != nil {
             var o = Options(out: FileManager.default.temporaryDirectory.appendingPathComponent("chromaglass-plate.json"))
             o.page = true
@@ -980,8 +981,9 @@ final class DawnPlate: NSObject {
             // over the wall's plate comes off, so the box shows the wall's plate through the
             // page rather than black until the desk leaves Preview.
             if options.draft { under?.show(false) }
-            // The performer's choice (13-native-6b-14e, in part): off, so the next launch plays
-            // the page's own plate rather than meet the same end. The page's plate cannot take
+            // The performer's choice or the default (13-native-6b-14e, in part): this build is
+            // refused, so its next launch plays the page's own plate rather than meet the same
+            // end, and the build after it tries again (PlateChoice). The page's plate cannot take
             // over in this launch (its engine was given to the helper at its first open). A
             // helper that ends with 0 was let go (its input closed as the app quits), not failed.
             if options.chosen, status != 0 { PlateByMetalChoice.refuse("its helper ended (\(status)) after \(drawn) frames") }
