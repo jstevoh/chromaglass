@@ -21,3 +21,12 @@ the timer stays.
 clean both times; the plain take's controls were not (twin control 747.8 and 431.6 hitches a
 minute, planted misses not found in run 4), so the two takes cannot be compared from this batch
 (numbers in `docs/plan/log/2026-12/18-air-readings-batch.md`). Run again on a quiet Air before deciding.
+
+2026-12-19, the Air at `27b2a2ade`, each run its own maclock run (10:22 PM to 1:27 AM PT): the load
+never fell under 4 all night (Spotlight, an outside ffmpeg, deploy shards and Antigravity's queue;
+16 to 20 for most of it, 108 at worst). Runs 2, 4 and 5 had clean controls (except WebGPU 72.6 in
+run 4); runs 1, 3 and 6 did not (twin 8.1, 484.1; old/WebGPU 586.9/522.7), and both twin-beside runs
+failed. The two submit runs (2, 5) read lower than the plain run 4 on classic, soap-film and
+ferro-paint but not on chemical-clock, so the decision still waits. Soap-film's one long stall
+(149 / 192 / 320 ms) is in every run. Numbers in `docs/plan/log/2026-12/19-air-readings-night.md`.
+Needs an Air with the load under 4: take it when no deploy shard or Antigravity job is queued.
