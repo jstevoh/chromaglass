@@ -95,11 +95,12 @@ export function randomLooks({ check }) {
     The rolls start from a look whose own (front) plate carries the sheets. A
     stacked look (presetsStacked.ts) is in the moiré pack because its back
     plate is a moiré look, so a locked pack stays locked behind it, but its
-    front has no sheets to take off: it is left out here, and every look left
-    must still carry sheets, so the roll is never measured from a look with
-    none (2026-12-19).
+    front has no sheets to take off: a stacked look whose front lays no
+    sheets is left out here (one whose front does stays in), every look left
+    must still carry sheets, and the count must equal MOIRE_LOOKS, so a new
+    look with sheets is never dropped unmeasured (2026-12-19).
   */
-  const sheetLooks = packLooks.filter(m => !stackBackOf(m.id));
+  const sheetLooks = packLooks.filter(m => !(stackBackOf(m.id) && !((m.settings.moireAmount ?? 0) > 0)));
   let kept = 0;
   let named = 0;
   for (const m of sheetLooks) for (let i = 0; i < 50; i++) {
@@ -109,7 +110,7 @@ export function randomLooks({ check }) {
     if (!(out.moireAmount === 0)) kept++;
   }
   check('Randomise takes the moiré sheets off the look it replaces rather than keeping them under every roll',
-    sheetLooks.length >= 7 && sheetLooks.every(m => (m.settings.moireAmount ?? 0) > 0) && named === sheetLooks.length * 50 && kept === 0,
+    sheetLooks.length === MOIRE_LOOKS.length && sheetLooks.every(m => (m.settings.moireAmount ?? 0) > 0) && named === sheetLooks.length * 50 && kept === 0,
     `${kept} of ${sheetLooks.length * 50} rolls from a moiré look kept its sheets`);
 
   /*

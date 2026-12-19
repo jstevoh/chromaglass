@@ -261,7 +261,8 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
 {
   const back = lv.slice(lv.indexOf('const h = backHandoffRef.current;'), lv.indexOf('if (p >= 1) backHandoffRef.current = null;'));
   check('the back plate\'s own handover thins, lays and pours plate 1 alone, in the back look\'s dyes',
-    /const fluid = fluidsRef\.current\[1\];/.test(back) && /fluid\.thinDye/.test(back) && /fluid\.seedPreset\(dyes\.id/.test(back)
+    /const fluid = fluidsRef\.current\[1\];/.test(back) && /fluid\.thinDye/.test(back) && /fluid\.seedPreset\(dyes\.id, noise2D, null\)/.test(back)
+    && /if \(!dyes\.contract && seeded\.length > 0\) dyes\.harmony = seeded;/.test(back)
     && /harmonyColor\(harmonyOf\(1\)\)/.test(back) && !/fluidsRef\.current\[0\]/.test(back));
 }
 {
@@ -306,6 +307,11 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
     check('and a back laid again with its own look seeds from that look, not the lock',
       /later\.seedPreset\(own\.id, noise2D, null\);\s*if \(!own\.contract && seeded\.length > 0\) own\.harmony = seeded;/.test(lay));
   }
+  // A back look with no dyes of its own pours a palette rolled for it; under
+  // a lock harmonyRef holds the lock, so it rolls a fresh one rather than
+  // pouring the lock for good.
+  check('and a back look with no dyes of its own rolls its own palette under a lock',
+    /backDyesRef\.current = \{\s*id: presetId,\s*contract,\s*harmony: contract \?[^\n]*:\s*\(harmonyLockRef\.current \? pickHarmony\(\) : harmonyRef\.current\),/.test(lv));
 }
 {
   // A cut on the front (the preset strip, a MIDI preset step, a user look)

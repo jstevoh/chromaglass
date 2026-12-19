@@ -29,6 +29,8 @@ the palette lock off), and the filming found three things in the way, fixed here
 - 16a-stacks-c: two bright looks stacked under Two Projectors blow out pink-white (Macro Bead
   over Cyberpunk Neon); a stack wants a dark-ground look over a lighter one. A Stack page in
   the looks browser could say so.
+- 16a-stacks-d: Randomise (useLucky) does not go through the look fades, so rolling off a
+  stacked look seems to leave its back look on plate 1. Nothing measures it yet.
 - 16a-remote (open) is the remote's missing To Back Plate. The phone has it (PhoneStage).
 
 ## Notes
