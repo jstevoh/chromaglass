@@ -4,7 +4,7 @@ The wall drawn by Metal (PLAN 13.8a): a plain Objective-C++ library, Cocoa and M
 
 ## Start here
 
-- `CGMetalWall.h`: the whole edge. `CGMetalWallSupported()`; `CGMetalWall` with `initWithLayer:refreshRate:mode:` (a layer the host owns), `+wallOnScreen:windowedRect:windowed:mode:` (a window of its own, for a host with none to give), `pushSurface:visibleWidth:visibleHeight:`, `pushPixels:width:height:bytesPerRow:`, `busy`, `mode`, `stateAndReset:`, `snapshot`, `close`, and `useExtendedRange:` / `extendedRange` (13-native-6b-9: the layer half-float in extended sRGB for HDR frames; off by default, so the Electron app is unchanged).
+- `CGMetalWall.h`: the whole edge. `CGMetalWallSupported()`; `CGMetalWall` with `initWithLayer:refreshRate:mode:` (a layer the host owns), `+wallOnScreen:windowedRect:windowed:mode:` (a window of its own, for a host with none to give), `pushSurface:visibleWidth:visibleHeight:`, `pushPixels:width:height:bytesPerRow:`, `busy`, `mode`, `stateAndReset:`, `snapshot`, `close`, `onRefresh` (13-native-7: a block called once a refresh on the link's thread with that refresh's target time, so a host makes its frames on the display's clock; nil by default, so the Electron app is unchanged), and `useExtendedRange:` / `extendedRange` (13-native-6b-9: the layer half-float in extended sRGB for HDR frames; off by default, so the Electron app is unchanged).
 - `CGMetalWall.mm`: why it is built the way it is, at length, in its head comment.
 
 ## Contracts

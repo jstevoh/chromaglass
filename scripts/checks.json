@@ -2282,6 +2282,20 @@
       ]
     },
     {
+      "name": "The Dawn helper's frames are timed by the display link",
+      "shard": "logic",
+      "run": "npm run dawnplateclock",
+      "why": [
+        "PLAN 13-native-7: the Mac app asks the Dawn helper for each frame from CGMetalWall's display link and stamps",
+        "the ask with that refresh's target and send time; the helper (scripts/dawnplate-clock.mjs) maps them onto its",
+        "own clock and hands the engine that time, as a page's requestAnimationFrame hands it the vsync's. Against made",
+        "refreshes at 120 and 60 Hz with skipped asks and a jittered pipe: every gap after the first second is whole",
+        "refreshes to 0.5 ms, a fixed pipe is exact, the old arrival-time clock fails the same bar, no time is in the",
+        "helper's future or runs backwards, a stalled draw keeps its refresh's time, and an early target moves the",
+        "grid once. Whether the Mac's frames land on the grid is DawnPlate.swift's frame-clock line, the Mac's."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",

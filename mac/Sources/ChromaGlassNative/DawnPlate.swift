@@ -11,7 +11,7 @@ import QuartzCore
 ///
 /// Only a debug build run from the repository opens it, and only when asked:
 ///
-///     ChromaGlassNative --dawn-plate <results.json> [--seconds 20] [--grid 512] [--size 1024] [--steps 1] [--in-flight 2]
+///     ChromaGlassNative --dawn-plate <results.json> [--seconds 20] [--grid 512] [--size 1024] [--steps 1] [--in-flight 2] [--clock wall|view]
 ///
 /// `node scripts/dawnplate.mjs --app` builds what it needs and launches it. It opens one
 /// window, plays Classic for the seconds asked, writes what it measured and quits; the
@@ -38,6 +38,25 @@ import QuartzCore
 /// page's own compositor already spends; `--in-flight 1` is the first version, the
 /// control the measurement compares against. Two in flight, one pending at the wall and
 /// one or two on its GPU need five surfaces, so five are made: a 1024² surface is 4 MB.
+///
+/// Whose clock the frames are made on (PLAN 13-native-7). The first version asked for a
+/// frame from a CADisplayLink on the main thread and heard it drawn on the main thread too,
+/// and the helper gave its engine `performance.now()` at the moment the ask arrived as the
+/// frame's time. Two things were wrong with that. The main thread is the show's: in page mode
+/// a web view's layout or a menu holds it, so the ask was late by however long, and the
+/// frame drawn, once finished, waited again for the main thread before the wall was handed it
+/// (paint to light, longer by that wait). And the engine reads the screen's rate from the
+/// gaps between its frames' times (src/lib/drawGate.ts, src/lib/governor.ts): a time taken
+/// when the ask happened to arrive puts those gaps off the refresh grid by the pipe's and the
+/// helper's event loop's jitter, which is how a browser's 60 Hz once read as 87 draws a
+/// second. Now (`--clock wall`, the default) the wall's own CAMetalDisplayLink asks, on its
+/// thread, once a refresh of the window's screen (120 Hz on the MacBook Pro's XDR, 60 on a
+/// projector), and every frame's bookkeeping is on a queue of its own (`frames`) so neither
+/// the ask nor the hand-over waits on the main thread. Each ask carries that refresh's target
+/// time and when it was sent, both on this process's clock, and the helper puts the target on
+/// its own clock (scripts/dawnplate-clock.mjs) and gives it to the engine as the frame's time:
+/// the gaps the engine reads are the screen's refresh, exactly. `--clock view` keeps the old
+/// clock (the view's CADisplayLink, no stamps), the control the measurement compares against.
 ///
 /// The page's own plate on the helper (PLAN 13-native-6b-7). With `--from-page` the show
 /// opens as it always does, and this window draws the page's plate instead of Classic:
@@ -80,6 +99,9 @@ final class DawnPlate: NSObject {
         /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
         /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
         var grab: URL?
+        /// Whose refresh asks for frames (see above): the wall's display link, stamped, or the
+        /// view's CADisplayLink on the main thread with no stamps (the first version).
+        var wallClock = true
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -101,6 +123,7 @@ final class DawnPlate: NSObject {
         o.page = args.contains("--from-page")
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
+        if let i = args.firstIndex(of: "--clock"), i + 1 < args.count { o.wallClock = args[i + 1] != "view" }
         return o
         #else
         return nil
@@ -117,13 +140,33 @@ final class DawnPlate: NSObject {
     private let child = Process()
     private let toChild = Pipe()
     private let fromChild = Pipe()
+    /// The helper's output not yet a whole line: the reader's own (its handler's queue).
     private var pending = Data()
-    private var link: CADisplayLink?
+    /// The control clock's link (`--clock view`), on the main thread.
+    private var viewLink: CADisplayLink?
+    /// Whether the frames began (the first `ready`): main thread.
+    private var begun = false
+    /// Every pipe write, from the main thread (the page's lines) and from `frames` (the asks):
+    /// a page's line can be longer than a pipe writes at once, so two must not interleave.
+    private let writing = NSLock()
+    /*
+     * The frames' own queue (13-native-7, above): the asks, the answers, the wall's hand-over
+     * and every count of them. Only this queue reads or writes the state below, down to
+     * `kept`, and `carried` (above, made in init); the main thread reads it with
+     * `frames.sync` when it reports.
+     */
+    private let frames = DispatchQueue(label: "chromaglass dawn plate frames", qos: .userInteractive)
+    /// Whether to ask at all: the frames began and, in page mode, an engine said `ready`.
+    private var asking = false
     /// Frames asked of the helper and not yet heard drawn: surface → when asked.
     private var asked: [Int: CFTimeInterval] = [:]
-    private var started: CFTimeInterval = 0
-    private var ready: [String: Any] = [:]
-    private var errors: [String] = []
+    /// The refreshes seen while asking, the gaps between their target times, and the gaps
+    /// between the times the helper gave its engine for the frames it drew (the frame clock).
+    private var refreshes = 0
+    private var lastTarget: CFTimeInterval = 0
+    private var refreshGaps: [Double] = []
+    private var frameGaps: [Double] = []
+    private var lastFrameTime: Double = 0
     /// The helper's CPU to encode and submit a frame, and the GPU's own time on it.
     private var encodes: [Double] = []
     private var gpuGaps: [Double] = []
@@ -133,6 +176,12 @@ final class DawnPlate: NSObject {
     /// The surface the wall was last handed, for the closing picture.
     private var shown: Int?
     private var busyWaits = 0
+    /// Frames the helper answered without touching the surface (no engine, or its device lost).
+    private var kept = 0
+    // The rest is the main thread's.
+    private var started: CFTimeInterval = 0
+    private var ready: [String: Any] = [:]
+    private var errors: [String] = []
     private let finished: (Int32) -> Void
     /// Who hears the helper's typed lines in page mode: the show's page (AppDelegate wires it
     /// to ShowWindow), each line as the helper wrote it.
@@ -147,8 +196,6 @@ final class DawnPlate: NSObject {
     /// Opens after the first and closes the page sent the helper (13-native-6b-13).
     private var reopens = 0
     private var closes = 0
-    /// Frames the helper answered without touching the surface (no engine, or its device lost).
-    private var kept = 0
     private var dropped = 0
     private var helperEnded = false
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
@@ -217,8 +264,7 @@ final class DawnPlate: NSObject {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         fromChild.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            DispatchQueue.main.async { self?.heard(data) }
+            self?.heard(handle.availableData)
         }
         child.terminationHandler = { [weak self] p in
             DispatchQueue.main.async { self?.childEnded(p.terminationStatus) }
@@ -243,6 +289,7 @@ final class DawnPlate: NSObject {
             if opened { reopens += 1 }
             opened = true
             engineReady = false
+            frames.async { [weak self] in self?.asking = false }
             // The page sized its open to its canvas and asked for no surfaces: it knows
             // neither this window's surfaces nor their side. The plate is square.
             // The format is the surfaces' (above): the helper's engine draws its plate in it.
@@ -256,6 +303,7 @@ final class DawnPlate: NSObject {
             // asked for until an open's engine says `ready`, so the wall keeps the last one.
             closes += 1
             engineReady = false
+            frames.async { [weak self] in self?.asking = false }
             sendLine(line)
         default:
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
@@ -275,22 +323,35 @@ final class DawnPlate: NSObject {
 
     private func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
-        toChild.fileHandleForWriting.write(data + Data([0x0a]))
+        write(data + Data([0x0a]))
     }
 
     /// A line from the page, unread: JSON.stringify never writes a raw newline, so it is one line.
     private func sendLine(_ line: String) {
-        toChild.fileHandleForWriting.write(Data(line.utf8) + Data([0x0a]))
+        write(Data(line.utf8) + Data([0x0a]))
     }
 
+    private func write(_ data: Data) {
+        writing.lock()
+        defer { writing.unlock() }
+        toChild.fileHandleForWriting.write(data)
+    }
+
+    /// The helper's output, on the reader's queue: a frame's answer goes to `frames` and on to
+    /// the wall from there, without a turn through the main thread; every other line is the
+    /// main thread's.
     private func heard(_ data: Data) {
         if data.isEmpty { return }
         pending.append(data)
         while let nl = pending.firstIndex(of: 0x0a) {
-            let line = pending[pending.startIndex..<nl]
+            let line = Data(pending[pending.startIndex..<nl])
             pending.removeSubrange(pending.startIndex...nl)
             guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-            took(m, line: line)
+            if m["drawn"] is Int, m["type"] == nil {
+                frames.async { [weak self] in self?.tookFrame(m) }
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.took(m, line: line) }
+            }
         }
     }
 
@@ -299,10 +360,26 @@ final class DawnPlate: NSObject {
         // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
         _ = wall.stateAndReset(true)
         started = CACurrentMediaTime()
-        let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        begun = true
+        frames.sync { asking = true }
+        if options.wallClock {
+            // The wall's link thread, once a refresh: one hop onto `frames`, no main thread.
+            wall.onRefresh = { [weak self] target, _ in
+                self?.frames.async { self?.tick(target: target, stamped: true) }
+            }
+        } else {
+            let link = window.contentView!.displayLink(target: self, selector: #selector(viewTick(_:)))
+            link.add(to: .main, forMode: .common)
+            viewLink = link
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
+    }
+
+    /// No more asks: the clocks stopped, and `frames` told (main thread).
+    private func stopAsking() {
+        wall.onRefresh = nil
+        viewLink?.invalidate()
+        frames.sync { asking = false }
     }
 
     private func took(_ m: [String: Any], line: Data) {
@@ -315,7 +392,7 @@ final class DawnPlate: NSObject {
                 ready = m
                 for w in waiting { sendLine(w) }
                 waiting = []
-                if link == nil { begin() }
+                if !begun { begin() } else { frames.async { [weak self] in self?.asking = true } }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
             }
@@ -323,22 +400,6 @@ final class DawnPlate: NSObject {
         } else if let r = m["ready"] as? [String: Any] {
             ready = r
             begin()
-        } else if let i = m["drawn"] as? Int, let at = asked[i] {
-            turns.append((CACurrentMediaTime() - at) * 1000)
-            if let e = m["encodeMs"] as? Double { encodes.append(e) }
-            if let g = m["gpuGapMs"] as? Double { gpuGaps.append(g) }
-            // Not drawn at all (no engine, or its device lost): the surface may hold an older
-            // frame than the wall's, so it is not put up; the wall keeps the one it has.
-            if m["kept"] as? Bool == true {
-                kept += 1
-                asked[i] = nil
-                return
-            }
-            drawn += 1
-            // In the order asked: the helper's queue finishes frames in the order submitted.
-            carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
-            shown = i
-            asked[i] = nil
         } else if m.keys.contains("grab") {
             // The answer to `--grab`: the engine's own frame, read through its copy texture.
             if let g = m["grab"] as? [String: Any] { grabs.append(g) } else { errors.append("grab: \(m["error"] ?? "none")") }
@@ -350,19 +411,60 @@ final class DawnPlate: NSObject {
         }
     }
 
-    /// The display's refresh: a frame asked for, if fewer than `inFlight` are on their way,
-    /// into a surface the wall is done with and no asked frame is headed for. One a refresh,
-    /// so the helper is never asked ahead of the screen.
-    @objc private func tick(_ link: CADisplayLink) {
+    /// A frame finished on the helper's GPU (on `frames`): to the wall at once.
+    private func tookFrame(_ m: [String: Any]) {
+        guard let i = m["drawn"] as? Int, let at = asked[i] else { return }
+        keep(&turns, (CACurrentMediaTime() - at) * 1000)
+        if let e = m["encodeMs"] as? Double { keep(&encodes, e) }
+        if let g = m["gpuGapMs"] as? Double { keep(&gpuGaps, g) }
+        asked[i] = nil
+        // Not drawn at all (no engine, or its device lost): the surface may hold an older
+        // frame than the wall's, so it is not put up; the wall keeps the one it has.
+        if m["kept"] as? Bool == true {
+            kept += 1
+            return
+        }
+        drawn += 1
+        // The time the engine drew this frame at (the helper's clock): the frame clock's gaps.
+        if let t = m["ts"] as? Double {
+            if lastFrameTime > 0 { keep(&frameGaps, t - lastFrameTime) }
+            lastFrameTime = t
+        }
+        // In the order asked: the helper's queue finishes frames in the order submitted.
+        carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
+        shown = i
+    }
+
+    /// The control clock (`--clock view`): the view's link on the main thread, unstamped.
+    @objc private func viewTick(_ link: CADisplayLink) {
+        let target = link.targetTimestamp
+        frames.async { [weak self] in self?.tick(target: target, stamped: false) }
+    }
+
+    /// The display's refresh (on `frames`): a frame asked for, if fewer than `inFlight` are on
+    /// their way, into a surface the wall is done with and no asked frame is headed for. One a
+    /// refresh, so the helper is never asked ahead of the screen. A stamped ask carries the
+    /// refresh's target time and when it was sent, in milliseconds on CACurrentMediaTime's clock.
+    private func tick(target: CFTimeInterval, stamped: Bool) {
         // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
-        if options.page, !engineReady { return }
+        guard asking else { return }
+        refreshes += 1
+        if lastTarget > 0 { keep(&refreshGaps, (target - lastTarget) * 1000) }
+        lastTarget = target
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
         guard let free = order.first(where: { asked[$0] == nil && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
-        asked[free] = CACurrentMediaTime()
-        send(["draw": free])
+        let now = CACurrentMediaTime()
+        asked[free] = now
+        send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])
+    }
+
+    /// A list of samples kept to its newest few thousand: page mode reports for as long as the show plays.
+    private func keep(_ a: inout [Double], _ v: Double) {
+        a.append(v)
+        if a.count > 8192 { a.removeFirst(4096) }
     }
 
     private func median(_ a: [Double]) -> Double {
@@ -370,9 +472,54 @@ final class DawnPlate: NSObject {
         return s.isEmpty ? 0 : s[s.count / 2]
     }
 
+    /// What `frames` counted, read once for a report (main thread).
+    private struct FrameCounts {
+        var drawn = 0, kept = 0, busyWaits = 0, refreshes = 0
+        var shown: Int?
+        var encodes: [Double] = [], gpuGaps: [Double] = [], turns: [Double] = []
+        var refreshGaps: [Double] = [], frameGaps: [Double] = []
+    }
+
+    private func counts() -> FrameCounts {
+        frames.sync {
+            FrameCounts(drawn: drawn, kept: kept, busyWaits: busyWaits, refreshes: refreshes, shown: shown,
+                        encodes: encodes, gpuGaps: gpuGaps, turns: turns, refreshGaps: refreshGaps, frameGaps: frameGaps)
+        }
+    }
+
+    /*
+     * The frame clock (13-native-7), from the gaps between the times the helper's engine drew
+     * its frames at. On the display's clock every gap is a whole number of refreshes: one at
+     * the screen's rate, two when the GPU took longer than a refresh. `onGrid` is the share of
+     * gaps within half a millisecond of a whole number (at least one) of the refresh measured
+     * from the link's own target times; `short` counts gaps under half a refresh, two frames
+     * for one refresh, which the screen cannot show (what 13-native-120c saw at 133.5 a second
+     * on a 120 Hz screen). The control clock's times are the helper's own at each ask's
+     * arrival, off the grid by the pipe's jitter, so its `onGrid` is the before.
+     */
+    private func frameClock(_ c: FrameCounts, skip: ([Double]) -> [Double]) -> [String: Any] {
+        let refresh = median(skip(c.refreshGaps))
+        let gaps = skip(c.frameGaps)
+        var onGrid = 0, short = 0
+        for g in gaps {
+            guard refresh > 0 else { break }
+            let k = (g / refresh).rounded()
+            if k >= 1, abs(g - k * refresh) < 0.5 { onGrid += 1 }
+            if g < refresh / 2 { short += 1 }
+        }
+        return [
+            "clock": options.wallClock ? "wall" : "view",
+            "refreshMs": refresh, "displayHz": refresh > 0 ? 1000 / refresh : 0,
+            "refreshes": c.refreshes, "frameGaps": gaps.count, "frameGapMs": median(gaps),
+            "onGrid": gaps.isEmpty ? 0 : Double(onGrid) / Double(gaps.count), "short": short,
+            "framesPerRefresh": c.refreshes > 0 ? Double(c.drawn + c.kept) / Double(c.refreshes) : 0,
+        ]
+    }
+
     private func report() {
         // Page mode keeps drawing after each report; the measuring run stops here.
-        if !options.page || helperEnded { link?.invalidate() }
+        if !options.page || helperEnded { stopAsking() }
+        let c = counts()
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
         // The first frames build pipelines; the medians are of the rest.
         let skip = { (a: [Double]) in Array(a.dropFirst(min(10, a.count / 4))) }
@@ -383,33 +530,34 @@ final class DawnPlate: NSObject {
         let repeats = (wallState["repeats"] as? NSNumber)?.doubleValue ?? 0
         let out: [String: Any] = [
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
-            "frames": drawn, "framesPerSecond": seconds > 0 ? Double(drawn) / seconds : 0,
+            "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
             "missedPerMinute": seconds > 0 ? repeats * 60 / seconds : 0,
-            "encodeMs": median(skip(encodes)), "gpuFrameMs": median(skip(gpuGaps)), "askedToDrawnMs": median(skip(turns)),
-            "busyWaits": busyWaits, "ready": ready, "errors": errors,
+            "encodeMs": median(skip(c.encodes)), "gpuFrameMs": median(skip(c.gpuGaps)), "askedToDrawnMs": median(skip(c.turns)),
+            "frameClock": frameClock(c, skip: skip),
+            "busyWaits": c.busyWaits, "ready": ready, "errors": errors,
             "wall": wallState.filter { JSONSerialization.isValidJSONObject([$0.value]) },
             "page": options.page,
             "fromPage": fromPageCounts, "toPage": toPageCounts,
-            "reopens": reopens, "closes": closes, "kept": kept, "dropped": dropped, "waiting": waiting.count,
+            "reopens": reopens, "closes": closes, "kept": c.kept, "dropped": dropped, "waiting": waiting.count,
             "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
             "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
-        if let url = options.png, let i = shown { writePNG(surfaces[i], to: url) }
+        if let url = options.png, let i = c.shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).
         if let url = options.grab, engineReady { send(["grab": url.path]) }
         // Page mode plays on with the show: the results are written again every `seconds`,
         // counted from the first ready, and the helper ends when the app does (its input closes).
         if options.page {
-            if link != nil, !helperEnded { DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() } }
+            if begun, !helperEnded { DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() } }
             return
         }
         send(["quit": true])
         wall.close()
-        finished(errors.isEmpty && drawn > 0 ? 0 : 1)
+        finished(errors.isEmpty && c.drawn > 0 ? 0 : 1)
     }
 
     /// The surface's own bytes, as the wall reads them: the frame on the layer, not a copy made
@@ -438,11 +586,11 @@ final class DawnPlate: NSObject {
         if options.page {
             // The show plays on without its plate; the results say when and why.
             helperEnded = true
-            errors.append("the helper ended (\(status)) after \(drawn) frames")
+            errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
             return
         }
-        if link != nil, drawn == 0 {
+        if begun, counts().drawn == 0 {
             errors.append("the helper ended (\(status)) before it drew a frame")
             report()
         }
