@@ -28,21 +28,25 @@ the built-ins then "Your lenses"; Settings' lens grid and the phone's lens sheet
 first, then steps the built-ins (`nextLensPick`). The shelf is `chromaglass-custom-lenses`,
 carried in the show kit.
 
-`npm run lensfile` (new, 45 checks): the file round-trips, ranges hold, missing fields fill from
+`npm run lensfile` (new, 46 checks): the file round-trips, ranges hold, missing fields fill from
 Classic, every built-in starts a lens that draws as that built-in, the setting encodes under its
 cap and decodes to the same spec, the Pro gate refuses Free and Home, and the pickers' value and
 patch agree. `panel` 275/275, `showkit` 27/27, `desk` 48/48, `phone` 385/385.
 
 ## Found
 
-- 31f-5: Pro cloud sync does not carry the lens shelf yet: `lensOwn` rides in settings, so a
-  chosen lens syncs, but the shelf of kept lenses is local. Needs the server lane
-  (`docs/plan/needs/31f-5-lens-shelf-sync.md`).
-- 31f-5: `npm run lensfile` is not in `scripts/checks.json` yet; that file is held by an open PR
-  (smear). Add it once that merges (same needs file).
-- `src/lib/README.md` has its "Fluid physics." paragraph twice (lines 35 and 37); the
-  lensFile entry went into both. One should go in a docs tidy.
+- **31f-5a** (S, open): Pro cloud sync does not carry the lens shelf yet. `lensOwn` rides in
+  settings, so a chosen lens syncs, but the shelf of kept lenses (`chromaglass-custom-lenses`,
+  `lib/lensFile.ts` `CUSTOM_LENSES_KEY`) is local. Add it to the synced keys in the server lane
+  (`server/`, its cloud-sync check); `useOwnLenses` already re-reads the shelf on the `storage`
+  event and on `cg-own-lenses-changed`.
+- **31f-5b** (XS, open): `npm run lensfile` is not in `scripts/checks.json` yet; that file is held
+  by an open PR (smear). Register it (node harness, cloud shard) once that merges
+  (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
+- **31f-5c** (XS, open): `src/lib/README.md` has its "Fluid physics." paragraph twice (lines 35
+  and 37); the lensFile entry went into both. Drop one in a docs tidy.
 
 ## Notes
 
-- 31f-5: the measure named the `setting-auditor` agent; its pass is in the PR.
+- **31f-5**: the measure named the `setting-auditor` agent; its pass is in the PR. The owner's
+  eyes on the designer wait in `docs/plan/needs/31f-5-lens-designer-eyes.md`.
