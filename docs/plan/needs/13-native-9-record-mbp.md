@@ -1,0 +1,12 @@
+# 13-native-9, 6b-20: a 30-second take from the helper's surfaces, read back
+Need: mac
+Mac: mbp
+Item: 13-native-9, 13-native-6b-20
+Run: `swift build` in mac/ (debug), then under maclock launch the debug app on the XDR with `--dawn-plate <out.json> --record <take-hdr.mp4> --record-seconds 30 --grab <grab.png>`; again with `--from-page --record <take-page.mp4> --record-seconds 30`; again with `--sdr --record <take-sdr.mp4>`. Play a track so the system sound has something to tap. Read each take with `npm run watch -- <take.mp4>`
+Waits: each report's `takes` entry (codec, hdr, offered/appended/dropped, copyMsMedian/Max, framesPerSecond, appCpuShare, audio.track and peak, megabitsPerSecond); watch's fps and dropped frames against the take's own count; the take's colour against `grab.png` (the HDR take's diffuse white should sit near the grab's white, not grey or blown: the HLG mapping is unverified); Console for any AVAssetWriter error
+Added: 2026-12-19
+
+Any build error in `SurfaceRecorder.swift`, `SystemSound.swift`, `DawnPlate.swift` or
+`AppDelegate.swift` is this PR's: Swift does not build in the cloud. Bar: framesPerSecond
+within 2% of the plate's own rate, dropped under 1%, copyMsMedian under 4 ms, the audio track
+present and its peak above zero with music playing.
