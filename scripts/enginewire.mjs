@@ -422,7 +422,7 @@ earChannel.port1.close();
 // Which stay is a decision, written here: each of these has no meaning off the page (its
 // canvas, its frame asks, a port, pixels that are the IOSurface lane's) or would reach a
 // reader that refuses it. A new crossing or a new staying type changes this list on purpose.
-const STAYS = ['resize', 'film', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),

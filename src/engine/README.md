@@ -227,7 +227,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   `workerGlobals.ts`, `installPageGlobals(globals, store)` (the page's `location`, window size,
   `localStorage` copy written back, `matchMedia` answers for `ENGINE_MEDIA`, a `document` that
   makes `OffscreenCanvas`es, and the page's clock) with the page's half `pageGlobals()`,
-  `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals)`, which
+  `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals, surface?)`, which
   makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
   message as the component routes its props (commands to the acts, asks answered by id, the
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
@@ -241,8 +241,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
-  `makeWorkerPictures(state, acts)`, which puts each picture where the frame reads it (the
-  film's frame in `filmRef.frame`, the pour's in `pourFrameRef`, a still through
+  `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
+  film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
+  `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
   `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
   (`WorkerPicturesSeen`); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
   `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
@@ -257,9 +258,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
   surfaces target the app fills, with the surfaces' `format` (`rgba16float` where the Mac's display
   has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9), and the page's press counts (`counts`, 50d-5b-5), so a helper
-  opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
-  films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`cover`, `tilt`, `retry`), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
+  opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
+  and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
+  IOSurfaces it decoded the film into), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
   never hands its engine (`fingerMap`, 13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by

@@ -29,20 +29,27 @@
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
  *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
  *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
- *   sixty a second and on every hit) and a `picture` by bitmap. Film and pours are 6b-3's
- *   IOSurface lane, so `film` and `pour` stay too: a film's kind without its
- *   frames would leave the engine waiting on a picture that never comes.
+ *   sixty a second and on every hit) and a `picture` by bitmap. A pour's
+ *   frames are still bitmaps the page reads off its `<video>`, so `pour`
+ *   stays too: its kind without its frames would leave the engine waiting on
+ *   a picture that never comes.
+ * - `film` crosses (13-native-6b-3): its frames come from the app, which
+ *   decodes the film into IOSurfaces (FilmFrames.swift) and names each
+ *   frame's surface in a `picture` the helper opens on its own device. Where
+ *   the app sends none (a build before 6b-3, or no film it can decode) the
+ *   film's kind with no frame draws as no film: the plate's film mix waits
+ *   on a frame with a size (`plateUniforms`'s `filmOn`), so nothing shows.
  * - `license` stays: the helper reads no page storage.
- * - Everything else goes as it is, the worker's own `cover`, `tilt` and
- *   `retry` with it (`MAC_WORKER_WORDS`), which the helper's engine takes as
- *   the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
+ * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
+ *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
+ *   as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
  *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
 import type { OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
 
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
-export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry'] as const;
+export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
 
 /**
  * The worker's words the helper keeps for itself and never hands its engine
@@ -69,11 +76,11 @@ export function wireOf(m: ToWorker): MacWire {
       return { drop: 'a page canvas\'s, not the helper plate\'s' };
     case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
     case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };
-    case 'film': case 'pour': return { drop: 'film and pours are the IOSurface lane (13-native-6b-3)' };
+    case 'pour': return { drop: 'a pour\'s frames are the page\'s bitmaps, which cannot cross (13-native-6b-3 moves the film only)' };
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry': case 'fingerMap':
+    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

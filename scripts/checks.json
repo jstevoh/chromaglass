@@ -5706,6 +5706,26 @@
       ]
     },
     {
+      "name": "A film reaches the Dawn plate as surfaces",
+      "shard": "fifth",
+      "run": "npm run helperfilm",
+      "timeout": 6,
+      "why": [
+        "The Mac app's film path (PLAN 13-native-6b-3): the app hands the helper each film",
+        "frame as an IOSurface id, and the helper imports it on its own device and draws it",
+        "on the plate with no copy through the CPU. Run on the helper's own engine with",
+        "stand-in surfaces (a texture of one known colour per id, since Linux has no",
+        "IOSurface): with the film keyed fully over the plate the centre patch must read",
+        "each frame's colour within 24 levels, where the control (frames named while the",
+        "desk's film is off) is the liquid, over 80 from all three. Then a frame named per",
+        "draw drops none and two before one draw drop one (the dropped-frame count sees a",
+        "drop), the import cache holds at its cap of 12 past 16 surfaces (film memory stays",
+        "flat), and after a lost device the surface is imported again on the new one. On a",
+        "Mac shard with `enginehelper`; the real AVFoundation surfaces and the 60-second",
+        "drop count are the MacBook Pro's (docs/plan/needs/13-native-6b-3-film-mbp.md)."
+      ]
+    },
+    {
       "name": "Hands and ear reach the Dawn plate, timed",
       "shard": "fifth",
       "run": "npm run enginehop",
