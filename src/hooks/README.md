@@ -22,7 +22,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useCastSession.ts`: casting, sender side (`useCastSender`). It also returns `receiverBuild` (the projector window's build when it is not this page's, from the receiver's hello; null when it is) and `dismissBuild` (PLAN 14k).
 - `useDeskLayout.ts`: `useDeskTabs`, `TabEdit`, the desk's tabs; its `restore(change)` commits any change to the list as an edit is, for the owner's assistant's Undo (PLAN 44k-17, `app/deskNow.ts`).
 - `useDeviceTilt.ts`: phone tilt as Gravity.
-- `useEscape.ts`: Esc closes.
+- `useEscape.ts`: Esc closes; given the window a sheet is drawn in (a panel's own window, 8g-1), it listens there and keeps the key from the desk.
 - `useMoirePreview.ts`: whether the moiré pack's controls move here, and a copy without it a minute's try (the desk's Moiré Sheets section and the phone's Looks sheet both call it; PLAN 45a).
 - `useEarView.ts`: the ear's view as a store, and the hook a readout subscribes with.
 - `useFilmSense.ts`: the film, read back.
