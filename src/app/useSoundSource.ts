@@ -193,7 +193,7 @@ export function useSoundSource({
       if (source === 'system') {
         const native = (window as unknown as {
           __CHROMAGLASS_NATIVE__?: {
-            onSystemAudioPcm?: (fn: (samples: ArrayLike<number>, sampleRate: number) => void) => () => void;
+            onSystemAudioPcm?: (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number) => void) => () => void;
             systemAudioStats?: () => Promise<unknown>;
           };
         }).__CHROMAGLASS_NATIVE__;

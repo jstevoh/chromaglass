@@ -55,9 +55,16 @@ public enum ShowMenu {
         /// The assistant switch as the show server reads it (`assistantSwitchState().mode`):
         /// the file in the data folder, or `CHROMAGLASS_ASSISTANT`, which wins over it.
         public var assistant = AssistantMode.off
+        /// NDI Out as the app's own sender holds it (NdiOut.swift, PLAN.md 13.3-7): whether
+        /// it is sending, and the one grey line under the switch that says what it is doing
+        /// (`NdiState.statusLine`, desktop/main.js `ndiStatusLine`).
+        public var ndiOn = false
+        public var ndiLine = NdiText.idle
         public init() {}
-        public init(ambient: Bool, pro: Bool, tier: String, oscMode: OscMode, link: Bool, assistant: AssistantMode = .off) {
+        public init(ambient: Bool, pro: Bool, tier: String, oscMode: OscMode, link: Bool, assistant: AssistantMode = .off,
+                    ndiOn: Bool = false, ndiLine: String = NdiText.idle) {
             self.ambient = ambient; self.pro = pro; self.tier = tier; self.oscMode = oscMode; self.link = link; self.assistant = assistant
+            self.ndiOn = ndiOn; self.ndiLine = ndiLine
         }
         /// Home or Pro: the tiers the assistant is licensed for (server/assistantLicence.js
         /// `ASSISTANT_TIERS`). Pro implies it even before the server has named the tier,
@@ -106,6 +113,17 @@ public enum ShowMenu {
             Item(id: "assistant-menu", title: "Assistant Control (Home & Pro)", kind: .submenu, enabled: state.home, children: AssistantMode.allCases.map {
                 Item(id: "assistant-\($0.rawValue)", title: $0.title, kind: .radio, enabled: state.home, checked: state.home && state.assistant == $0)
             }),
+            // NDI Out (Pro, PLAN.md 13.3-7), as the Electron menu has it: the switch, the grey
+            // line that says what the sender is doing, and the two lines NDI's SDK licence asks
+            // for beside every place NDI is chosen (a link to ndi.video, and its trademark
+            // line near the mark). Below Pro the switch is grey and unticked even when the
+            // sender's state says on, for the reason the OSC choices are: a grey tick reads as
+            // a state the operator could rely on, and a tier dropped while sending stops it.
+            Item(id: "sep-ndi", title: "", kind: .separator),
+            Item(id: "ndi-out", title: NdiText.outTitle, kind: .check, enabled: pro, checked: pro && state.ndiOn),
+            Item(id: "ndi-status", title: state.ndiLine, kind: .action, enabled: false),
+            Item(id: "ndi-about", title: NdiText.aboutTitle, kind: .action),
+            Item(id: "ndi-trademark", title: NdiText.trademark, kind: .action, enabled: false),
         ]
         if !pro {
             list.append(Item(id: "pro-learn-more", title: "Learn More About Pro (OSC & Link)…", kind: .action))

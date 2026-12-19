@@ -29,7 +29,8 @@ the display's own clock at 120 Hz, and HDR out.
 | The licence door | `LicenceDoor.swift` | Whether this launch asks for a Home or Pro key, and what of its environment may reach the show server. A packed app asks always and takes no signing key, no sign-in emulator and no other server, site or Node from its environment |
 | The Show menu | `ShowMenu.swift` | The menu as data: the Electron app's items and titles, grey and unticked below Pro; the words of Show Server Details; the OSC choice kept in `show.json` |
 | MIDI | `Midi.swift`, `Resources/midi.js` | CoreMIDI's packets to the bytes the page speaks and back, and `navigator.requestMIDIAccess` for a web engine that has none |
-| The system's sound | `Pcm.swift` | The tap's samples folded to one channel and packed for the page |
+| The system's sound | `Pcm.swift` | The tap's samples folded to a left and a right (13-native-3b: even channels left, odd right, one channel to both) and packed for the page, so a take made with the system's sound plays in stereo as the Electron app's does |
+| NDI Out (Pro) | `NdiOut.swift`, `ChromaGlassNative/NdiHost.swift`, `cgshell-probe/NdiProbe.swift` | PLAN 13.3-7: the Electron app's NDI Out (`desktop/ndi.js`, `ndiSender.js`, `libndi.js`) for this app. `NdiLibrary.places` looks for libndi where `libndiCandidates` does (`CHROMAGLASS_LIBNDI`, the app's `Resources/ndi`, `NDI_RUNTIME_DIR_V6`, NDI Tools' `/usr/local/lib`); `NdiOut` loads it at the first tick, sends each frame the page hands over (`NdiFrame`: a 28-byte `CGN1` header and the pixels; 29.97 sent as 30000/1001), counts what it dropped, and says what it is doing in the Show menu's grey line under the item, word for word Electron's `ndiStatusLine()`. The page's side is the bridge's `ndi` (`set`, `state`, `onState`): a MessageChannel port as Electron's preload hands over, its frames POSTed to `cgframe://frame/ndi`, one in flight. Pro only; a licence that drops below Pro turns it off. The About panel carries NDI's link and trademark line. `cgshell-probe ndi <libndi>` drives it against `scripts/ndistub/`, `ndiframe <file>` reads the bridge's bytes back, for `scripts/macshell-ndi.mjs` |
 | The screens | `Screens.swift`, `Resources/screens.js` | The Mac's displays in the Window Management API's shape and coordinates, and `window.getScreenDetails` for a web engine that has none; where a window the page opens lands, and where a projector goes when the screens change |
 | Saved files | `SavedFiles.swift` | The name and folder a file the page hands over is saved under |
 | The live stream | `LiveWire.swift`, `LiveHelper.swift`, `LiveKeys.swift`, `Resources/live.mjs` | The Electron app's RTMP client (`desktop/liveSession.js`, unchanged) run in a Node helper of its own; the page's packets checked and written down its pipe; the stream keys in the login Keychain. "The live stream" below |
@@ -97,8 +98,7 @@ ask which host made it. `npm run macshell` runs `desktop/preload.cjs` and
 `Resources/bridge.js` (as the app injects it) and fails on any member one has and the
 other lacks, or that differs in kind. A PR that adds a member to one adds it to the
 other, or lists it in the check's `OWED` with the step that brings it. Owed today:
-
-- `ndi` (NDI Out): 13.3-7
+none (13.3-7 brought `ndi`, 12-19).
 
 The whole list of what the Electron download has and this app owes, bridge or not, is
 Gate A's parity list, PLAN.md 54n-A (`docs/plan/54-gig-instrument-product-2.md`).
