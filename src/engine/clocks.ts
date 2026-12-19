@@ -46,6 +46,7 @@ import type { Modulators } from '../lib/modulators';
 import { type NoteVoices, type VoiceDrop, resetNoteVoices } from '../lib/noteVoices';
 import type { Phrase, Phrasing } from '../lib/phrasing';
 import { type CoverGlass, type RockHand, restingHand } from '../lib/plateRock';
+import { setLamps } from '../lib/projectorBank';
 import { showEpochS } from '../lib/showClock';
 import type { SongEvent, SongShape } from '../lib/songShape';
 import type { SoundLearn } from '../lib/soundLearn';
@@ -308,6 +309,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
     coverRef.current = { x: 0, y: 0, vx: 0, vy: 0 };
     lampRef.current = { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 };
     clocks.gel = clocks.moire = 0;
+    setLamps(clocks.lamps, settingsRef.current);
     kaleidoPhaseRef.current = 0;
     filmLevelRef.current = 0.3;
     filmGainRef.current = 4.5;
