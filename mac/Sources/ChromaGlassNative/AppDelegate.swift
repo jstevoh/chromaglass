@@ -16,6 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
     private var dawnPlate: AnyObject?
+    /// The Design desk's Preview on a second Dawn helper (PLAN 13-native-6c-2), made at the
+    /// Preview's first line and kept for the launch; nil until then, and in every launch whose
+    /// wall is not under the page.
+    private var draftPlate: AnyObject?
+    /// The Preview's helper could not be made or started: said once, not tried at every line.
+    private var draftRefused = false
     /// View → Plate Drawn by Metal (PlateUnderPage.swift, 13-native-6): a debug build from the
     /// repository, or a signed app that carries the helper (13-native-6b-14d).
     private var plateChoice: PlateByMetalChoice?
@@ -26,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let firstMacOS = 26
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The host log first (AppLog.swift, PLAN 54n item 6: 39e and 13-exit for the Mac app), so a
+        // crash anywhere after this line, even before the show opens, leaves its line. SIGTERM
+        // goes through AppKit's own terminate, so the helper is stopped and the quit is logged.
+        AppLog.start(quit: { NSApp.terminate(nil) })
         Menus.install()
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= AppDelegate.firstMacOS else {
             fail("ChromaGlass needs macOS \(AppDelegate.firstMacOS) or newer.", "This Mac's web engine cannot draw the plate. The ChromaGlass download for older Macs still works here.")
@@ -87,14 +97,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onReady = { [weak self] ready in DispatchQueue.main.async { self?.serverReady(ready) } }
         // Not shown to anyone: the helper is already being started again, and a
         // dialog over the plate is the thing this app exists to be rid of.
-        server.onDown = { why in NSLog("ChromaGlass: %@. Starting it again.", why) }
+        server.onDown = { why in AppLog.say("helper", "\(why). Starting it again.") }
+        // The helper's own stderr (a Node stack, a port in use) into the host log, line by
+        // line, with the show key taken out (ShowServer.swift). Not NSLog: a busy helper would
+        // fill the system log, and the host log is the one a feedback note carries.
+        server.onStderr = { line in AppLog.shared.write("stderr", line) }
         server.onState = { [weak host] said in DispatchQueue.main.async { host?.serverSaid(said) } }
         host.server = server
         server.onGaveUp = { [weak self] why in
+            AppLog.shared.write("helper", "gave up: \(why)")
             DispatchQueue.main.async { self?.fail("ChromaGlass could not start its show server.", why) }
         }
         self.server = server
         server.start()
+    }
+
+    /// The Preview's plate, made at its first line (PLAN 13-native-6c-2): the wall's options
+    /// turned to a draft's (DawnPlate.Options.forDraft), the same helper program in a second
+    /// process, its layer over the wall's in the show's window, its lines to the page on the
+    /// Preview's own channel. One for the launch: the helper keeps its process between one
+    /// Preview and the next (the page's `close` ends only the engine), as the wall's does
+    /// between rebuilds. A helper that cannot be made or started is said once in the log and
+    /// the Preview's box, which the page has cleared, then shows the part of the wall's plate
+    /// that lies under it; the wall is not touched. One that ended is given no more lines and
+    /// is not made again in this launch (13-native-6c-8): a line written to a helper that is
+    /// gone is a write on a closed pipe, and the Preview must never cost the show its wall.
+    @available(macOS 14.0, *)
+    private func draft(of wall: DawnPlate, show: ShowWindow) -> DawnPlate? {
+        if let made = draftPlate as? DawnPlate { return made.ended ? nil : made }
+        guard !draftRefused, let launch, let options = wall.draftOptions else { return nil }
+        let repository = launch.config.serverRoot.deletingLastPathComponent()
+        guard let plate = DawnPlate(options: options, node: launch.config.node, repository: repository, finished: { _ in }) else {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn plate could not be made; the Preview shows the wall's plate")
+            return nil
+        }
+        plate.toPage = { [weak show] line in show?.engineDraftSays(line) }
+        plate.attachUnder(over: wall)
+        do {
+            try plate.start()
+        } catch {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn helper did not start: \(error)")
+            return nil
+        }
+        draftPlate = plate
+        return plate
     }
 
     private func serverReady(_ ready: ShowServer.Ready) {
@@ -127,6 +175,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
                 // into the show's window, behind its web view.
                 plate.attachUnder(window: show.window, web: show.web)
+                // The Design desk's Preview (13-native-6c-2): the page's second plate, which
+                // until this item mounted the page's own WebGPU engine in an opaque box over
+                // the wall's layer. Its lines come through a door of their own (engine.js) to
+                // a second helper, made when the first of them arrives, so a show that never
+                // opens the Design desk with a wall up never pays for a second process. Only
+                // under the page: the measuring runs draw one plate in a window of their own.
+                if plate.draftOptions != nil {
+                    show.engineDraft = { [weak self, weak plate, weak show] line in
+                        guard let self, let plate, let show else { return }
+                        self.draft(of: plate, show: show)?.fromPage(line)
+                    }
+                    show.draftUp = { [weak self] in
+                        guard let draft = self?.draftPlate as? DawnPlate else { return false }
+                        return draft.playing && !draft.ended
+                    }
+                }
             }
             if let updater {
                 show.updater = updater
@@ -141,6 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Leave, with the helper stopped first so its port is free for the next launch.
     func finish(_ code: Int32) {
+        // A failure or a check's launch leaves by exit(), which AppKit does not announce, so
+        // its line is written here; a performer's quit is written by applicationShouldTerminate.
+        if code != 0 || launch?.checkFile != nil { AppLog.shared.write("quit", "the app left with code \(code)") }
         server?.stop()
         server = nil
         // A performer's quit goes through AppKit's own, so whatever waits on it hears it:
@@ -155,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func fail(_ title: String, _ detail: String) {
+        AppLog.say("fail", "\(title) \(detail)")
         // A check has nobody to read a dialog; say it where the check reads.
         if launch?.checkFile != nil || CommandLine.arguments.contains("--check-eval") {
             FileHandle.standardOutput.write("RESULT {\"error\":\"\(title) \(detail.replacingOccurrences(of: "\"", with: "'"))\"}\n".data(using: .utf8)!)
@@ -168,7 +236,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         finish(1)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // AppKit asks this as the last window closes, just before it terminates the app, so
+        // the reason the quit line gives is set here (AppLog.quitting reads it).
+        if AppLog.quitWhy == nil { AppLog.quitWhy = "the show's window was closed" }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppLog.quitting()
+        return .terminateNow
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         server?.stop()

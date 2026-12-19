@@ -1,0 +1,24 @@
+# 54n-2c: the hand-over carried on a real Mac
+Need: mac
+Mac: any
+Item: 54n-2c
+Run: npm run macshell -- --core
+Waits: Gate A rows 9, 29 and 30's proof in the real apps (the carry, the kit import in WKWebView, the held update)
+Added: 2026-12-19
+
+`npm run handover` proves the feed, the gate, the kit's writing and reading in node and a
+browser, and `npm run macshell -- --core` proved the Swift carry in a cloud session with a
+toolchain unpacked beside it (158 of 158). Three readings are the Mac's.
+
+1. The carry from a real Electron folder. On a Mac with the Electron app used (a show, a
+   licence, a TV paired), quit it, then open a debug native build pointed at it:
+   `CHROMAGLASS_HANDOVER_FROM="$HOME/Library/Application Support/ChromaGlass"` with a fresh
+   `CHROMAGLASS_USER_DATA`. Read the note `handover.json` in the new folder and the show,
+   licence and TVs in the app.
+2. The kit in the native page. With an Electron build of this change on a hand-over feed
+   (`node scripts/handoverfeed.mjs` on a local server), let it find the release so
+   `handover-kit.json` is written, then step 1: the native page should log "[handover] the
+   Electron app's show came across" and start again with the setlist, pads and looks the
+   Electron page had.
+3. The held update. On a Mac below 26 (the Air if it is still on 15), the Electron build on
+   that feed: Check for updates says it stays, with both versions named.

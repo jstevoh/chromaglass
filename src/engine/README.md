@@ -253,9 +253,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   bands as the host's `hear` while the port hears (not a room's, which the page keeps), and
   the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
-  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, onMac?)`, which sends the
-  videos' new frames each page frame, or, when `onMac()` (the engine is the Mac app's helper),
-  the film's transport instead (`filmPlay`, `macFilm.ts`, 13-native-6b-3b).
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without)`, which sends the
+  videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
+  Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
+  PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -268,8 +270,16 @@ same engine runs on the page and each message is a call (Safari's worker support
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
-  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
-  `npm run enginewire`.
+  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Under that
+  door the page does none of a plate's work of its own (13-native-6c): no GPU asked for as it
+  starts (`lib/macApp.ts`'s `macDrawsPlate`), no bitmap made of a film, a pour, a still or the
+  mark, no `draw` asked and no `window.__chromaglassFrame` offered. The Design desk's
+  Preview (the draft plate) has a door of its own, `window.__cgMacEngineDraft`
+  (`macEngineDoor(true)`, 13-native-6c-2), which the app gives only when its plate lies under
+  the page: the draft then plays on a second helper in a layer of its own, opened with
+  `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
+  the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
+  `npm run metalpage`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
   `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
   `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,

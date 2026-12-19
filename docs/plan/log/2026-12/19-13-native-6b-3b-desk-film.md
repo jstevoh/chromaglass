@@ -64,3 +64,6 @@ reading on the MacBook Pro is in `docs/plan/needs/13-native-6b-3b-desk-film-mbp.
 - **13-native-7** Since DawnPlate's tick runs on its `frames` queue (PR 1789), the follower is that
   queue's: `filmPlay` hears through `frames.sync`, and `PickedFiles` takes a lock because the open
   panel fills it on main while tick reads it on `frames`.
+- **13-native-6c** The switch is 6c's `bitmaps()` (false for the Mac app's helper): such a thread gets
+  the film's transport, and `without('the film's frames')` is said only for a film the app cannot open
+  (a camera, a blob with no name, as `metalpage`'s fixture is).
