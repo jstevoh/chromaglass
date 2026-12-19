@@ -13,7 +13,7 @@ import Foundation
 //       `ready {json}`, `down {json}`, `gaveup {json}`. Runs until stdin closes, then
 //       stops the server and prints `stopped`. Also `state {json}` whenever the
 //       helper's word on the licence, Link, OSC or this machine's addresses changes,
-//       and for a line `osc <port> <bind>` on stdin, `answer {json}`.
+//       and for a line `osc <port> <bind>` or `assistant <mode>` on stdin, `answer {json}`.
 //   cgshell-probe bridge [--license <json>] [--require-signin]
 //       Print the bridge exactly as the app injects it.
 //   cgshell-probe emit <channel> [<json>] [--door <name>]
@@ -135,12 +135,18 @@ case "serve":
         out("state " + json(plain))
     }
     show.start()
-    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` is
-    // the menu's question, asked through the same class the app asks through.
+    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` or
+    // `assistant <mode>` is one of the menu's questions, asked through the same class
+    // the app asks through.
     while let line = readLine(strippingNewline: true) {
         let words = line.split(separator: " ").map(String.init)
-        guard words.count == 3, words[0] == "osc", let port = Int(words[1]) else { continue }
-        show.ask(["do": "osc", "port": port, "bind": words[2]]) { answer in
+        let question: [String: Any]
+        if words.count == 3, words[0] == "osc", let port = Int(words[1]) {
+            question = ["do": "osc", "port": port, "bind": words[2]]
+        } else if words.count == 2, words[0] == "assistant" {
+            question = ["do": "assistant", "mode": words[1]]
+        } else { continue }
+        show.ask(question) { answer in
             var plain = answer
             plain.removeValue(forKey: "event")
             out("answer " + json(plain))
@@ -191,7 +197,8 @@ case "menu", "details":
     let osc = (said["osc"] as? String).flatMap(ShowMenu.OscMode.init(rawValue:)) ?? .off
     let pro = (said["pro"] as? Bool) ?? false
     if mode == "menu" {
-        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false)
+        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false,
+                                   assistant: (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? .off)
         out(json(["items": ShowMenu.items(state).map(\.json), "learnMoreOpensAccount": ShowMenu.learnMoreOpensAccount(tier: state.tier)]))
     } else {
         out(ShowMenu.details(key: (said["key"] as? String) ?? "", port: ShowServer.int(said["port"]) ?? 3000, httpsPort: ShowServer.int(said["httpsPort"]),

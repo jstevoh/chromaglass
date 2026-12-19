@@ -28,6 +28,21 @@ public enum ShowMenu {
 
     public static let oscDefaultPort = 9000
 
+    /// How far the show's assistant may reach (server/assistant.js `ASSISTANT_MODES`),
+    /// titled as the Electron menu titles them (desktop/main.js `assistant-menu`), so an
+    /// operator who learnt one app reads the other (PLAN.md 44l-1c).
+    public enum AssistantMode: String, CaseIterable {
+        case off, suggest, play, full
+        public var title: String {
+            switch self {
+            case .off: return "Off"
+            case .suggest: return "Suggest (arms looks, you press Go)"
+            case .play: return "Play (looks and settings, gently)"
+            case .full: return "Full (everything, going live included)"
+            }
+        }
+    }
+
     /// What the menu is drawn from. `pro` is the server's own word (its `linkTier`),
     /// not the licence the app read at launch: a key put in while the app is open
     /// turns the items on without a restart, and one taken out turns them off.
@@ -37,10 +52,17 @@ public enum ShowMenu {
         public var tier = "free"
         public var oscMode = OscMode.off
         public var link = false
+        /// The assistant switch as the show server reads it (`assistantSwitchState().mode`):
+        /// the file in the data folder, or `CHROMAGLASS_ASSISTANT`, which wins over it.
+        public var assistant = AssistantMode.off
         public init() {}
-        public init(ambient: Bool, pro: Bool, tier: String, oscMode: OscMode, link: Bool) {
-            self.ambient = ambient; self.pro = pro; self.tier = tier; self.oscMode = oscMode; self.link = link
+        public init(ambient: Bool, pro: Bool, tier: String, oscMode: OscMode, link: Bool, assistant: AssistantMode = .off) {
+            self.ambient = ambient; self.pro = pro; self.tier = tier; self.oscMode = oscMode; self.link = link; self.assistant = assistant
         }
+        /// Home or Pro: the tiers the assistant is licensed for (server/assistantLicence.js
+        /// `ASSISTANT_TIERS`). Pro implies it even before the server has named the tier,
+        /// the way Electron's `isHomeTier` reads a Pro link tier as Home and up.
+        public var home: Bool { pro || tier == "home" || tier == "pro" }
     }
 
     public enum Kind: String { case check, radio, action, separator, submenu }
@@ -77,6 +99,13 @@ public enum ShowMenu {
             // on every connect), so a click here asks the page, and the tick is the
             // server's own state (desktop/main.js, 13.5-link-menu).
             Item(id: "link", title: "Ableton Link (Pro)", kind: .check, enabled: pro, checked: pro && state.link),
+            // The assistant needs Home or better (44l-1b), and the server refuses any mode
+            // but off below that. Below Home the submenu is grey and nothing in it is
+            // ticked, Off included, for the reason the OSC choices are: a grey tick reads
+            // as a state the operator could rely on.
+            Item(id: "assistant-menu", title: "Assistant Control (Home & Pro)", kind: .submenu, enabled: state.home, children: AssistantMode.allCases.map {
+                Item(id: "assistant-\($0.rawValue)", title: $0.title, kind: .radio, enabled: state.home, checked: state.home && state.assistant == $0)
+            }),
         ]
         if !pro {
             list.append(Item(id: "pro-learn-more", title: "Learn More About Pro (OSC & Link)…", kind: .action))
