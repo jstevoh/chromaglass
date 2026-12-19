@@ -147,6 +147,17 @@ export interface AppReport {
   asks: number;
   /** Devices the engine has configured its canvas with: 1, and one more for each it lost and replaced (6b-11). */
   devices: number;
+  /**
+   * What the hands and the ear handed the engine (13-native-6b-4, 6b-15,
+   * `npm run enginehop`): the pointer where the tool acts (grid cells, and
+   * whether it is down), the sound level the next frame reads, and how many
+   * live frames read a reading the frame before had not.
+   */
+  pointer: { x: number; y: number; down: boolean } | null;
+  heard: { volume: number; energy: number } | null;
+  hearing: { frames: number; fresh: number } | null;
+  /** Kicks the frame loop has counted from the readings it was handed (`heardKicks`): a new kick time is one. */
+  kicks: number | null;
 }
 
 export interface AppHost {
@@ -186,6 +197,8 @@ export interface AppHost {
   /** How many frames the engine drew into the grab texture rather than a surface. */
   readonly grabs: number;
   report(): AppReport;
+  /** The engine's camera as it last posted it (`shot`), which the finger lane maps Swift's fingers with (13-native-6b-4), or null before its first. */
+  shot(): ShotMsg | null;
   /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
@@ -420,6 +433,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       current = null;
       return { drew: draws > before, threw, encodeMs, display: lastDisplayName() };
     },
+    shot: () => lastShot,
     report() {
       const dbg = (globalThis as unknown as { chromaglassDebug?: () => Record<string, unknown> }).chromaglassDebug?.();
       const call = (k: string) => (typeof dbg?.[k] === 'function' ? (dbg[k] as () => unknown)() : dbg?.[k]);
@@ -445,6 +459,10 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         dropped: { ...dropped },
         asks,
         devices,
+        pointer: (() => { const p = call('pointer') as { x: number; y: number; down: boolean } | undefined; return p ? { x: p.x, y: p.y, down: p.down } : null; })(),
+        heard: (dbg?.heard as AppReport['heard'] | undefined) ?? null,
+        kicks: (call('heardKicks') as number | undefined) ?? null,
+        hearing: (() => { const h = dbg?.hearing as { frames: number; fresh: number } | undefined; return h ? { frames: h.frames, fresh: h.fresh } : null; })(),
       };
     },
   };

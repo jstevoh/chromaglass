@@ -378,6 +378,8 @@ export function runEngine(
         return;
       // Not taken by a worker yet (the module's header): renders, the clock's pings.
       case 'hello': case 'render': case 'clock': case 'open': return;
+      // The Mac helper's (fingerLane.ts): here the pointer is the page's own and maps its fingers itself.
+      case 'fingerMap': return;
     }
   };
 }

@@ -27,11 +27,12 @@
  *   `rect`, `frame`, `calls`, `visibility`, and `draw` (the app's wall asks
  *   the helper's frames on its own display link).
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
- *   reaches the helper as `ear` messages instead, ten a second, until 6b-2
- *   times the hop) and a `picture` by bitmap. A pour's frames are still
- *   bitmaps the page reads off its `<video>`, so `pour` stays too: its kind
- *   without its frames would leave the engine waiting on a picture that
- *   never comes.
+ *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
+ *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
+ *   sixty a second and on every hit) and a `picture` by bitmap. A pour's
+ *   frames are still bitmaps the page reads off its `<video>`, so `pour`
+ *   stays too: its kind without its frames would leave the engine waiting on
+ *   a picture that never comes.
  * - `film` crosses (13-native-6b-3): its frames come from the app, which
  *   decodes the film into IOSurfaces (FilmFrames.swift) and names each
  *   frame's surface in a `picture` the helper opens on its own device. Where
@@ -41,13 +42,21 @@
  * - `license` stays: the helper reads no page storage.
  * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
  *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
- *   as the worker does.
+ *   as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
+ *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
 import type { OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
 
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
 export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
+
+/**
+ * The worker's words the helper keeps for itself and never hands its engine
+ * (13-native-6b-4): `fingerMap`, where the page's picture sits, which the
+ * helper's finger lane (fingerLane.ts) maps Swift's fingers with.
+ */
+export const MAC_HELPER_WORDS = ['fingerMap'] as const;
 
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
 export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
@@ -71,7 +80,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry': case 'film':
+    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

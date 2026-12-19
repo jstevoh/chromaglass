@@ -1,0 +1,435 @@
+/*
+ * The Mac app's hands and ear, straight to the plate's helper, and how long
+ * each takes to get there (PLAN 13-native-6b-4, 6b-15, 6b-2).
+ *
+ *   npm run enginehop                  the lanes' logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
+ *   npm run enginehop -- --lane-only   the lanes' logic alone (no GPU, a second)
+ *
+ * What it asks. Two paths changed for the native Mac app. A finger on the
+ * MacBook Pro's touch screen went Swift → page → pointer → page's `hands` →
+ * Swift → helper; now Swift also writes each batch to the helper as a
+ * `fingers` line, and the helper's finger lane (src/engine/fingerLane.ts)
+ * moves the engine's hand from it once the page has claimed the finger with
+ * its `down`. The ear reached the helper ten times a second as the page's
+ * `ear`; now the page reads the AudioWorklet's port itself
+ * (src/engine/macEar.ts) and sends every reading on, sixty a second and on
+ * every hit. Two halves, as `npm run enginehelper` has them.
+ *
+ * The lanes' logic, no GPU. The finger lane: without a map every page sample
+ * passes (the old path, byte for byte); Swift's points are held until the
+ * page's down claims the finger, and then the held point follows the down at
+ * once; Swift's moves go after the claim and the page's own moves for that
+ * finger are dropped (counted); Swift's end lets the hand go and the page's
+ * later up is dropped, so a hand is let go exactly once; a finger the page
+ * never claims is left to it; an id the lane never held (the mouse) passes;
+ * the page's all-hands cancel hands every finger back. The placement is the
+ * pointer's own arithmetic (pointerOnPlate) on a turned, zoomed camera, and
+ * the control, the same finger with the picture moved 40 px, lands elsewhere
+ * (a lane that ignored the map would land the same). The stamps: a move's
+ * `at` is the helper's now on the page's clock, and a Swift hop is read
+ * from the wall clock. The ear: no line before the page's first bands; then
+ * each worklet message is one `ear` line and the page's own ten-a-second
+ * messages are held back while the port is live; a room's stream and a port
+ * gone quiet give the page its messages back.
+ *
+ * The helper on Dawn. Six runs of one seeded plate (Classic with the
+ * camera in to 1.8 and aimed off the middle, so a lane that skipped the
+ * camera would land elsewhere; a finger tool), the same frames, differing in
+ * what is sent between them:
+ *  - bare, twice: nothing. The two differ by the plate's own noise, the
+ *    floor the stir is measured over (it must be ten times that).
+ *  - fingers: the page's map, a Swift `start` for finger 7 and the page's
+ *    `down` for it, then each frame a Swift move along an arc and a page move
+ *    for the same finger to a far corner. The page's moves must all be
+ *    dropped and the engine's pointer must be down where the last Swift move
+ *    maps (pointerOnPlate on the plate's own camera), within two cells, more
+ *    than ten from where the square-on camera would put it, and far from the
+ *    corner; the plate must differ from the bare run's.
+ *  - control: the same lines with no map. The lane owns nothing, so the
+ *    page's moves pass and the pointer ends at the corner: what makes the
+ *    fingers run's position the Swift lane's work, not the page's.
+ *  - ear: an `ear` line every frame, made by makeMacEar reading a port as
+ *    the Mac page does (the synthetic band's reading, each a sixtieth of a
+ *    second on, and fixed bands). The engine must hear those bands (its
+ *    debug `heard`), read a fresh reading on the frames after, and count a
+ *    kick from each line (`heardKicks`).
+ *  - earBands: the same lines with no reading. `heard` reads the bands
+ *    alone, so it is this run that says the reading crossed: it counts no
+ *    kicks.
+ * And the hops (6b-2), printed: milliseconds from a Swift batch's wall-clock
+ * stamp, a page hand's stamp and an `ear` line's stamp to the helper reading
+ * it, median and 95th percentile. In this harness all three cross the same
+ * pipe, so they measure the helper's own queue (a line waits while a frame is
+ * drawn); the web view's hops on the MacBook Pro are owed to its readings
+ * (docs/plan/needs/13-native-6b-2-mbp.md). The bars on them are that each was
+ * read once per line, that none is earlier than it was sent (past the clocks'
+ * skew) and that none is later than the helper's answer to the next draw,
+ * which it cannot read the line after: a clock on the wrong origin fails one
+ * or the other. A hop is a measurement, not a pass mark.
+ */
+import { build } from 'esbuild';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { MessageChannel } from 'node:worker_threads';
+import { ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
+import { makeFingerLane, hopStats } from '../src/engine/fingerLane.ts';
+import { makeMacEar } from '../src/engine/macEar.ts';
+import { ALL_HANDS } from '../src/engine/hands.ts';
+import { wireReading } from '../src/engine/messages.ts';
+import { pointerOnPlate } from '../src/lib/pointerPlate.ts';
+import { attachPagePointer } from '../src/engine/pointer.ts';
+import { GRID_SIZE } from '../src/sim/constants.ts';
+import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
+import { renderBand } from './band.mjs';
+import { PRESETS } from '../src/presets';
+import { DEFAULT_SETTINGS } from '../src/types';
+
+const root = process.cwd();
+const args = process.argv.slice(2);
+let failed = 0;
+const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; };
+const near = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
+const fmt = (h) => (h ? `median ${h.median} ms, p95 ${h.p95} ms (n ${h.n})` : 'none');
+
+/*
+ * The ear's reading as the page's ear makes one (the analyser emulator over
+ * the synthetic band, sixty a second): the one with the most onsets after two
+ * seconds, so its hits are filled, as `npm run enginewire` takes it.
+ */
+function earReading() {
+  const sr = 48000, seconds = 4;
+  const { pcm } = renderBand(seconds, sr);
+  const an = new AnalyserEmulator(sr);
+  const features = new AudioFeatures();
+  let best = null, bestHits = -1;
+  for (let i = 1; i < seconds * 60; i++) {
+    const t = i / 60;
+    const { bins, timeDomainData } = an.frame(pcm, Math.round(t * sr), 1 / 60);
+    const r = features.update({ bins, timeDomainData, scale: 'db', sampleRate: sr, fftSize: an.fftSize }, t, false);
+    const hits = Object.values(r.onsets).filter((o) => o.hit).length;
+    if (hits > bestHits && t > 2) { bestHits = hits; best = structuredClone(r); }
+  }
+  return best;
+}
+const reading = earReading();
+const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58, spectralCentroid: 2140.5, timbre: 0.36, complexity: 0.29, passage: 0.52 };
+
+// ── The finger lane, no GPU ────────────────────────────────────────────
+{
+  const map = { left: 40, top: 20, width: 400, height: 300, layer: 0, spread: 0, reach: false };
+  const shot = { cx: 0.47, cy: 0.53, zoom: 1.6, turns: [0.9, 0], layer1View: { zoom: 1, dx: 0, dy: 0 } };
+  // The helper's clock 5 s after the page's (origins in ms), the helper's now 1000 ms in.
+  const clock = { now: 1000, origin: 1_700_000_005_000, pageOrigin: 1_700_000_000_000 };
+  const pageNow = clock.now + clock.origin - clock.pageOrigin; // 6000: the helper's now on the page's clock
+  const expect = (x, y, m = map) => {
+    const p = pointerOnPlate(x - m.left, y - m.top, m.width, m.height, m.layer, shot.turns[m.layer], shot.cx, shot.cy, shot.zoom, m.spread, shot.layer1View, GRID_SIZE, m.reach);
+    return { x: p.x / GRID_SIZE, y: p.y / GRID_SIZE };
+  };
+  const mouse = { id: 0, phase: 'move', x: 0.3, y: 0.3, at: 5990 };
+
+  // No map: the page's samples pass untouched, and Swift's batches send nothing.
+  {
+    const lane = makeFingerLane();
+    const s0 = lane.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 7, x: 100, y: 100 }] }, shot, clock);
+    const page = [{ id: 7, phase: 'down', x: 0.1, y: 0.1, at: 5990 }, { id: 7, phase: 'move', x: 0.2, y: 0.2, at: 5991 }];
+    const out = lane.page(page, clock);
+    line(s0.length === 0 && JSON.stringify(out) === JSON.stringify(page) && lane.counts().dropped === 0,
+      `no map: Swift's start sends nothing and the page's down and move pass unchanged (${out.length} of 2)`);
+  }
+
+  const lane = makeFingerLane();
+  lane.map(map);
+  const start = lane.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 7, x: 200, y: 150 }], epoch: clock.origin + clock.now - 3 }, shot, clock);
+  const heldMove = lane.swift({ type: 'fingers', phase: 'move', fingers: [{ id: 7, x: 230, y: 170 }] }, shot, clock);
+  line(start.length === 0 && heldMove.length === 0, 'held: Swift\'s start and a move before the page\'s down send nothing');
+  const down = { id: 7, phase: 'down', x: 0.11, y: 0.12, at: 5980 };
+  const claimed = lane.page([down, mouse], clock);
+  const e1 = expect(230, 170);
+  line(claimed.length === 3 && claimed[0] === down && claimed[1].phase === 'move' && near(claimed[1].x, e1.x) && near(claimed[1].y, e1.y) && claimed[2] === mouse,
+    `claim: the page's down passes, then the held point at once (${claimed[1]?.x?.toFixed(4)}, ${claimed[1]?.y?.toFixed(4)} = pointerOnPlate's ${e1.x.toFixed(4)}, ${e1.y.toFixed(4)}), and the mouse passes`);
+  line(claimed[1]?.at === pageNow, `the held point is stamped with the helper's now on the page's clock (${claimed[1]?.at}, want ${pageNow})`);
+  const live = lane.swift({ type: 'fingers', phase: 'move', fingers: [{ id: 7, x: 260, y: 90 }] }, shot, clock);
+  const e2 = expect(260, 90);
+  const shifted = expect(260, 90, { ...map, left: map.left + 40 });
+  // The control goes through a lane of its own, told the picture is 40 px over: a lane that ignored its map would land both the same.
+  const laneShifted = makeFingerLane();
+  laneShifted.map({ ...map, left: map.left + 40 });
+  laneShifted.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 7, x: 200, y: 150 }] }, shot, clock);
+  laneShifted.page([{ ...down }], clock);
+  const liveShifted = laneShifted.swift({ type: 'fingers', phase: 'move', fingers: [{ id: 7, x: 260, y: 90 }] }, shot, clock);
+  const apart = live[0] && liveShifted[0] ? Math.hypot(live[0].x - liveShifted[0].x, live[0].y - liveShifted[0].y) * GRID_SIZE : NaN;
+  line(live.length === 1 && near(live[0].x, e2.x) && near(live[0].y, e2.y) && liveShifted.length === 1 && near(liveShifted[0].x, shifted.x) && near(liveShifted[0].y, shifted.y) && apart > 5,
+    `live: Swift's move goes to the engine where the pointer maps it; control, a lane told the picture is 40 px over, lands it ${apart.toFixed(1)} cells away, where the pointer maps that`);
+  const pageMoves = lane.page([{ id: 7, phase: 'move', x: 0.9, y: 0.9, at: 5995 }, { id: 7, phase: 'move', x: 0.91, y: 0.9, at: 5996 }, mouse], clock);
+  line(pageMoves.length === 1 && pageMoves[0] === mouse && lane.counts().dropped === 2, `the page's own moves for a live finger are dropped (${lane.counts().dropped}) and the mouse's pass`);
+  const end = lane.swift({ type: 'fingers', phase: 'end', fingers: [{ id: 7, x: 260, y: 90 }] }, shot, clock);
+  const late = lane.page([{ id: 7, phase: 'move', x: 0.9, y: 0.9, at: 5997 }, { id: 7, phase: 'up', x: 0.9, y: 0.9, at: 5998 }], clock);
+  line(end.length === 1 && end[0].phase === 'up' && late.length === 0 && lane.counts().droppedEnds === 1 && lane.counts().ended === 1,
+    'Swift\'s end lets the hand go; the page\'s late move and up for it are dropped, so it is let go once');
+  const again = lane.page([{ id: 7, phase: 'down', x: 0.4, y: 0.4, at: 6000 }, { id: 7, phase: 'move', x: 0.41, y: 0.4, at: 6001 }], clock);
+  line(again.length === 2, 'the id comes back on the page\'s next down as the page\'s (an id the lane let go is not held against it)');
+  const c = lane.counts();
+  line(c.swiftHops.length === 1 && near(c.swiftHops[0], 3) && c.pageHops.length === 6,
+    `hops: Swift's from its wall-clock stamp (${c.swiftHops[0]} ms, want 3), and one for each move line from the page, the mouse's too (${c.pageHops.length}, want 6)`);
+
+  // Never claimed, and all hands.
+  const lane2 = makeFingerLane();
+  lane2.map(map);
+  lane2.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 3, x: 200, y: 150 }, { id: 4, x: 210, y: 150 }] }, shot, clock);
+  lane2.swift({ type: 'fingers', phase: 'end', fingers: [{ id: 3, x: 200, y: 150 }] }, shot, clock);
+  const pinch = lane2.page([{ id: 3, phase: 'move', x: 0.5, y: 0.5, at: 6000 }], clock);
+  line(pinch.length === 1 && lane2.counts().left === 1, 'a finger the page never claimed (it lifted first) is left to the page');
+  lane2.page([{ id: 4, phase: 'down', x: 0.5, y: 0.5, at: 6000 }], clock);
+  const all = lane2.page([{ id: ALL_HANDS, phase: 'cancel', x: 0, y: 0, at: 6001 }], clock);
+  const after = lane2.page([{ id: 4, phase: 'move', x: 0.6, y: 0.6, at: 6002 }], clock);
+  const swiftAfter = lane2.swift({ type: 'fingers', phase: 'move', fingers: [{ id: 4, x: 220, y: 150 }] }, shot, clock);
+  line(all.length === 1 && after.length === 1 && swiftAfter.length === 0, 'the page\'s all-hands cancel passes and hands a live finger back to the page');
+
+  /*
+    The page's half of the map (PagePointer.fingerMap) against the page's own
+    pointer (plateAt, the arithmetic the page's touches go through), on a
+    letterboxed stage, a spread dish and a laying tool, so every field of the
+    map matters: a fingerMap that forgot the letterbox, the spread or the
+    edge band would put Swift's finger somewhere the page's would not be.
+  */
+  {
+    globalThis.DOMRect ??= class { constructor(x = 0, y = 0, w = 0, h = 0) { Object.assign(this, { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h }); } };
+    globalThis.window ??= { addEventListener() {}, removeEventListener() {}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {} };
+    const canvas = { getBoundingClientRect: () => new DOMRect(30, 50, 582, 606), addEventListener() {}, removeEventListener() {}, style: {} };
+    const st = { ...DEFAULT_SETTINGS, dishSpread: 0.4, macroZoom: 1 };
+    const turns = [0.7, 0];
+    const view = { shot: () => ({ cx: 0.44, cy: 0.58, zoom: 1.3 }), turn: (l) => turns[l], layer1View: () => shot.layer1View, settings: () => st, layer: () => 0, tool: () => 'pour', size: () => ({ width: 1200, height: 800 }), boxed: () => true, aim: () => null, pinchZoom: () => null };
+    const box = () => ({ current: null });
+    const pp = attachPagePointer(canvas, view, { hand() {}, lend() {}, cover() {} }, { pinchRef: box(), aimDragRef: box(), aimProbeRef: box() });
+    const m = pp.fingerMap();
+    const laneP = makeFingerLane();
+    laneP.map(m);
+    const pShot = { cx: 0.44, cy: 0.58, zoom: 1.3, turns, layer1View: shot.layer1View };
+    const at = [{ x: 40, y: 330 }, { x: 600, y: 120 }];
+    laneP.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 2, ...at[0] }] }, pShot, clock);
+    const got = laneP.page([{ id: 2, phase: 'down', x: 0.5, y: 0.5, at: 5990 }], clock).concat(laneP.swift({ type: 'fingers', phase: 'move', fingers: [{ id: 2, ...at[1] }] }, pShot, clock));
+    const want = at.map((p) => pp.plateAt(p.x, p.y));
+    const off = got.length === 3 ? Math.max(...want.map((w, i) => Math.hypot(got[i + 1].x - w.x, got[i + 1].y - w.y) * GRID_SIZE)) : NaN;
+    const plain = pointerOnPlate(at[1].x - 30, at[1].y - 50, 582, 606, 0, 0.7, 0.44, 0.58, 1.3, 0, shot.layer1View, GRID_SIZE, false);
+    const naive = Math.hypot(plain.x / GRID_SIZE - want[1].x, plain.y / GRID_SIZE - want[1].y) * GRID_SIZE;
+    line(off < 1e-6 && m.reach === true && m.spread > 0 && naive > 5,
+      `the page's fingerMap lands Swift's points where the page's own pointer does (${off.toExponential(1)} cells off, on a letterboxed stage, spread ${m.spread.toFixed(2)}, a pouring tool); the bare box would be ${naive.toFixed(1)} cells off`);
+    pp.detach?.();
+  }
+
+  // No camera yet: the lane keeps nothing.
+  const lane3 = makeFingerLane();
+  lane3.map(map);
+  lane3.swift({ type: 'fingers', phase: 'start', fingers: [{ id: 9, x: 200, y: 150 }] }, null, clock);
+  const noShot = lane3.page([{ id: 9, phase: 'down', x: 0.5, y: 0.5, at: 6000 }, { id: 9, phase: 'move', x: 0.6, y: 0.5, at: 6001 }], clock);
+  line(noShot.length === 2, 'before the plate has a camera, the page keeps the finger');
+
+  const h = hopStats(Array.from({ length: 100 }, (_, i) => 100 - i));
+  line(h?.n === 100 && h.min === 1 && h.median === 51 && h.p95 === 96 && hopStats([]) === null, `hopStats: 1..100 ms reads min ${h?.min}, median ${h?.median}, p95 ${h?.p95}; none reads null`);
+}
+
+// ── The Mac page's ear, no GPU ─────────────────────────────────────────
+{
+  let now = 10_000;
+  const sent = [];
+  const ear = makeMacEar((m) => sent.push(m), () => now);
+  const ch = new MessageChannel();
+  ear.port(ch.port2);
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const page = { type: 'ear', at: now, bands, reading: null };
+  line(ear.page(page) === true, 'before the port speaks, the page\'s own `ear` goes to the helper');
+  const silent = makeMacEar(() => sent.push('x'), () => now);
+  const ch0 = new MessageChannel();
+  silent.port(ch0.port2);
+  ch0.port1.postMessage({ reading: structuredClone(reading), t: 1, hops: 1 });
+  await tick();
+  line(sent.length === 0 && silent.state().arrivals === 1, 'a reading before the page\'s first bands is not sent (it would be heard as silence)');
+  silent.close(); ch0.port1.close();
+  for (let i = 0; i < 60; i++) {
+    ch.port1.postMessage({ reading: structuredClone(reading), t: 2 + i / 60, hops: 2 + i });
+    await tick();
+    now += 1000 / 60;
+  }
+  const s = ear.state();
+  const hitsIn = Object.values(reading.onsets).filter((o) => o.hit).length;
+  const firstHits = sent[0] ? Object.values(sent[0].reading.onsets).filter((o) => o.hit).length : -1;
+  line(sent.length === 60 && s.live && sent.every((m) => m.type === 'ear' && m.bands === bands), `sixty worklet messages, sixty \`ear\` lines with the page's bands (${sent.length}), the port live`);
+  line(firstHits === hitsIn && hitsIn > 0, `the first line carries the reading's ${hitsIn} hits (${firstHits})`);
+  line(ear.page({ ...page, at: now }) === false && ear.state().held === 1, 'while the port is live the page\'s own `ear` is held back');
+  now += 300;
+  line(ear.page({ ...page, at: now }) === true, 'a port quiet past the stale limit gives the page its messages back');
+  ch.port1.postMessage({ reading: structuredClone(reading), t: 3, hops: 70, room: true });
+  await tick();
+  line(sent.length === 60 && ear.page({ ...page, at: now }) === true, 'a room\'s stream is not sent, and the page\'s messages go');
+  ear.close(); ch.port1.close();
+}
+
+if (args.includes('--lane-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+
+// ── The helper on Dawn ─────────────────────────────────────────────────
+const cache = join(root, 'node_modules/.cache/dawnplate');
+mkdirSync(cache, { recursive: true });
+await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(cache, 'plate.mjs'), logLevel: 'warning' });
+const dir = join(cache, 'npm-0.6.2'), index = join(dir, 'node_modules', 'webgpu', 'index.js');
+if (!existsSync(index)) {
+  const r = spawnSync('npm', ['install', '--prefix', dir, '--no-save', '--no-audit', '--no-fund', 'webgpu@0.6.2'], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('npm could not install webgpu');
+}
+const N = 256, size = 256, before = 4, after = 12;
+const QUERY = '?lockstep=1&debug&seed=5';
+/*
+ * Classic, with the camera in and off the middle (the closeup's zoom, held
+ * where it is aimed): Classic's own camera is the whole plate, square on,
+ * where a lane that skipped the camera altogether would land a finger in the
+ * same cell as one that used it.
+ */
+const classic = { ...DEFAULT_SETTINGS, ...PRESETS.find((p) => p.id === 'classic').settings, macroZoom: 1.8, macroCamera: 'hold', macroAimX: 0.64, macroAimY: 0.38 };
+const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', toolAmount: 0.5, isActive: true, isAutomated: false, output: null, soundBindings: [] };
+
+/** One helper, opened on Classic: `before` frames, then `each(frame)`'s lines before each of `after` frames, the last read back. */
+function session(each) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+    const got = [];
+    let buf = '', frame = 0, lines = 0, sentAt = null, wait = 0;
+    child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let k;
+      while ((k = buf.indexOf('\n')) >= 0) {
+        const text = buf.slice(0, k); buf = buf.slice(k + 1);
+        let m;
+        // Mesa's own shader messages land on standard output (see enginehelper): passed on, not parsed.
+        try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+        got.push(m);
+        // The helper reads its lines in order, so a line sent before a draw is read before that draw's answer: no hop can be longer than this wait.
+        if (sentAt !== null) { wait = Math.max(wait, performance.now() - sentAt); sentAt = null; }
+        if (m.type === 'ready' || m.drawn !== undefined) {
+          if (frame >= before && frame < before + after) {
+            const batch = each(frame - before);
+            if (batch.length) sentAt = performance.now();
+            for (const msg of batch) { send(msg); lines++; }
+          }
+          if (frame < before + after) send({ draw: frame++ % 2 });
+          else send({ read: (frame - 1) % 2 });
+        } else if (m.read !== undefined || m.error || m.type === 'fault') {
+          send({ type: 'close' });
+          child.stdin.end();
+        }
+      }
+    });
+    child.on('exit', (code) => done({ code, lines, wait, read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) }));
+    send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
+    send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+  });
+}
+
+/*
+ * The finger: a 256 px picture at the window's corner, finger 7 drawn along
+ * an arc off the middle by Swift, while the page (late, and wrong on purpose)
+ * says it is at the far corner. The map has no reach, so the corner is the
+ * plain map's.
+ */
+const fingerMap = { left: 0, top: 0, width: size, height: size, layer: 0, spread: 0, reach: false };
+const arc = (i) => ({ x: 128 + 70 * Math.cos(0.6 + i * 0.12), y: 128 - 70 * Math.sin(0.6 + i * 0.12) });
+const corner = { x: 0.04, y: 0.04 };
+const wall = () => performance.timeOrigin + performance.now();
+const fingerLines = (withMap) => (i) => {
+  const at = performance.now();
+  const out = [];
+  if (i === 0) {
+    if (withMap) out.push({ type: 'fingerMap', map: fingerMap });
+    out.push({ type: 'fingers', phase: 'start', fingers: [{ id: 7, ...arc(0) }], epoch: wall() });
+    out.push({ type: 'hands', samples: [{ id: 7, phase: 'down', ...corner, at }] });
+  } else {
+    out.push({ type: 'fingers', phase: 'move', fingers: [{ id: 7, ...arc(i) }], epoch: wall() });
+    out.push({ type: 'hands', samples: [{ id: 7, phase: 'move', ...corner, at }] });
+  }
+  return out;
+};
+/*
+ * The ear's lines as the Mac page makes them: makeMacEar reading a port, as
+ * plateWorker does, each worklet message a reading whose kick lands a
+ * sixtieth of a second after the last (so each is a new kick to the engine),
+ * put on the wire as plateWorker's `send` puts it. Stamped again as each is
+ * sent, since they are made before the helper opens. The control sends the
+ * same lines with no reading: the bands alone, which is all `heard` reads,
+ * and no kick.
+ */
+const made = [];
+{
+  const ear = makeMacEar((m) => made.push(m));
+  const ch = new MessageChannel();
+  ear.port(ch.port2);
+  ear.page({ type: 'ear', at: performance.now(), bands, reading: null });
+  for (let i = 0; i < after; i++) {
+    const r = structuredClone(reading);
+    for (const o of Object.values(r.onsets)) if (o.at !== null) o.at += i / 60;
+    if (r.beat?.at != null) r.beat.at += i / 60;
+    ch.port1.postMessage({ reading: r, t: 2 + i / 60, hops: 2 + i });
+    await new Promise((res) => setTimeout(res, 5));
+  }
+  ear.close(); ch.port1.close();
+}
+const earLines = (withReading) => (i) => (made[i] ? [{ type: 'ear', at: performance.now(), bands: made[i].bands, reading: withReading && made[i].reading ? wireReading(made[i].reading) : null }] : []);
+
+const runs = {};
+runs.bare = await session(() => []);
+runs.bare2 = await session(() => []);
+runs.fingers = await session(fingerLines(true));
+runs.control = await session(fingerLines(false));
+runs.ear = await session(earLines(true));
+runs.earBands = await session(earLines(false));
+
+const clean = Object.values(runs).every((r) => r.code === 0 && r.read && !r.faults.length);
+line(clean, `${Object.keys(runs).length} helpers opened, drew and read back with no fault${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((r) => r.faults).slice(0, 2))}`}`);
+const lane = (k) => runs[k].read?.lane;
+const diff = (a, b) => (a && b ? a.thumb.reduce((s, v, i) => s + Math.abs(v - b.thumb[i]), 0) / a.thumb.length : NaN);
+
+// Fingers.
+{
+  const f = lane('fingers')?.fingers, app = lane('fingers')?.app, shot = app?.shot;
+  const p = app?.pointer;
+  const last = arc(after - 1);
+  // The plate's camera at the read; the lane placed the last move a frame before, and Classic's dish turns slowly.
+  const want = shot ? pointerOnPlate(last.x, last.y, size, size, 0, shot.turns[0] || 0, shot.cx, shot.cy, shot.zoom, 0, { zoom: 1, dx: 0, dy: 0 }, GRID_SIZE, false) : null;
+  const off = p && want ? Math.hypot(p.x - want.x, p.y - want.y) : NaN;
+  const fromCorner = p ? Math.hypot(p.x - corner.x * GRID_SIZE, p.y - corner.y * GRID_SIZE) : NaN;
+  line(f?.claimed === 1 && f?.dropped === after - 1 && f?.sent === after, `the page's down claimed finger 7, Swift's ${f?.sent} moves went to the engine (want ${after}: the held point and ${after - 1}) and the page's ${f?.dropped} were dropped (want ${after - 1})`);
+  // Where a lane that ignored the camera would put it: the picture's own point, square on.
+  const square = pointerOnPlate(last.x, last.y, size, size, 0, 0, 0.5, 0.5, 1, 0, { zoom: 1, dx: 0, dy: 0 }, GRID_SIZE, false);
+  const fromSquare = p ? Math.hypot(p.x - square.x, p.y - square.y) : NaN;
+  line(p?.down === true && off <= 2 && fromCorner > 30 && fromSquare > 10,
+    `the engine's hand is down where Swift's last point maps: (${p?.x?.toFixed(1)}, ${p?.y?.toFixed(1)}) cells, ${off.toFixed(2)} from pointerOnPlate's on the camera at zoom ${shot?.zoom?.toFixed(2)} (${want?.x?.toFixed(1)}, ${want?.y?.toFixed(1)}), ${fromSquare.toFixed(1)} from the square-on point, ${fromCorner.toFixed(1)} from the page's corner`);
+  const pc = lane('control')?.app?.pointer;
+  const ctlCorner = pc ? Math.hypot(pc.x - corner.x * GRID_SIZE, pc.y - corner.y * GRID_SIZE) : NaN;
+  const cf = lane('control')?.fingers;
+  line(pc?.down === true && ctlCorner <= 2 && cf?.sent === 0 && cf?.dropped === 0,
+    `control, no map: the lane owns nothing (${cf?.sent} sent, ${cf?.dropped} dropped) and the hand follows the page to the corner (${pc?.x?.toFixed(1)}, ${pc?.y?.toFixed(1)}), ${ctlCorner.toFixed(2)} cells off`);
+  const dBare = diff(runs.fingers.read, runs.bare.read), dCtl = diff(runs.fingers.read, runs.control.read), floor = diff(runs.bare2.read, runs.bare.read);
+  line(floor < 0.1 && dBare > 0.5 && dBare > 10 * floor && dCtl > 0.5 && dCtl > 10 * floor,
+    `the finger stirred the plate: ${dBare.toFixed(2)} levels from the bare run, ${dCtl.toFixed(2)} from the control's stir at the corner (two bare runs differ by ${floor.toFixed(3)})`);
+  const w = runs.fingers.wait;
+  line(f?.swiftHop?.n === after && f?.pageHop?.n === after - 1 && [f.swiftHop, f.pageHop].every((h) => h.min > -2 && h.p95 <= w + 2),
+    `hops timed for every line, none before it was sent nor after the helper answered the next draw (${w.toFixed(1)} ms at most): Swift min ${f?.swiftHop?.min}, ${fmt(f?.swiftHop)}; page min ${f?.pageHop?.min}, ${fmt(f?.pageHop)}`);
+}
+
+// Ear.
+{
+  const l = lane('ear'), app = l?.app, e = l?.fingers?.earHop;
+  const hBare = lane('bare')?.app?.hearing, hEar = app?.hearing;
+  line(app?.heard && near(app.heard.volume, bands.volume, 1e-6) && near(app.heard.energy, bands.energy, 1e-6),
+    `the engine hears the line's bands: volume ${app?.heard?.volume}, energy ${app?.heard?.energy} (sent ${bands.volume}, ${bands.energy}; bare run heard ${JSON.stringify(lane('bare')?.app?.heard)})`);
+  line(hEar && hEar.fresh >= after - 1 && hEar.fresh > (hBare?.fresh ?? 0),
+    `a fresh reading on the frames after each line: ${hEar?.fresh} of ${hEar?.frames} frames (bare run ${hBare?.fresh} of ${hBare?.frames})`);
+  const kicks = app?.kicks, kicksBands = lane('earBands')?.app?.kicks;
+  line(made.length === after && kicks >= after - 1 && kicks > (kicksBands ?? 0),
+    `the engine counts a kick from each of makeMacEar's ${made.length} lines: ${kicks} (the same lines with no reading: ${kicksBands})`);
+  line(e?.n === runs.ear.lines && e.min > -2 && e.p95 <= runs.ear.wait + 2, `ear hop timed for every line (${e?.n} of ${runs.ear.lines}), within the wait for the next draw (${runs.ear.wait.toFixed(1)} ms): min ${e?.min}, ${fmt(e)}`);
+  console.log(`     the ear's lines moved the plate ${diff(runs.ear.read, runs.bare.read).toFixed(2)} levels from the bare run (not a bar: Classic's sound bindings decide that)`);
+}
+
+console.log(failed ? `\n${failed} failed` : '\nall ok');
+process.exit(failed ? 1 : 0);
