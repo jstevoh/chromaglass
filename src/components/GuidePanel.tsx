@@ -6,8 +6,9 @@ import { APP_VERSION } from '../lib/appVersion';
 import { ReleaseChannelLink } from './ReleaseChannelLink';
 import {
   X, BookOpen, Play, Layers, Droplets, Palette, Activity, Aperture,
-  Zap, Microscope, Projector, Video, Sliders, GitMerge, History, Gauge,
+  Zap, Microscope, Projector, Video, Sliders, GitMerge, History, ClipboardList, Wrench,
 } from 'lucide-react';
+import { GigCardView, SymptomToFixView } from './PerformerGuide';
 
 /**
  * About ChromaGlass: the manual, in the app.
@@ -36,11 +37,11 @@ interface GuidePanelProps {
 // ── Small presentational pieces ──────────────────────────────────────
 
 const H = ({ children }: { children: ReactNode }) => (
-  <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/90 mt-6 mb-2 first:mt-0">{children}</h4>
+  <h4 className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/90 mt-6 mb-2 first:mt-0">{children}</h4>
 );
 
 const P = ({ children }: { children: ReactNode }) => (
-  <p className="text-[12px] leading-[1.75] text-white/60 mb-3">{children}</p>
+  <p className="text-[12px] leading-[1.75] text-white/75 mb-3">{children}</p>
 );
 
 /** A control and what it actually is, rather than what its label says. */
@@ -48,8 +49,8 @@ const Rows = ({ items }: { items: [string, ReactNode][] }) => (
   <dl className="mb-4 border-t border-white/5">
     {items.map(([term, def]) => (
       <div key={term} className="flex flex-col sm:flex-row gap-1 sm:gap-4 py-2 border-b border-white/5">
-        <dt className="sm:w-44 shrink-0 text-[11px] font-semibold text-white/80">{term}</dt>
-        <dd className="flex-1 text-[12px] leading-[1.7] text-white/55">{def}</dd>
+        <dt className="sm:w-44 shrink-0 text-[12px] font-semibold text-white/90">{term}</dt>
+        <dd className="flex-1 text-[12px] leading-[1.7] text-white/70">{def}</dd>
       </div>
     ))}
   </dl>
@@ -57,11 +58,11 @@ const Rows = ({ items }: { items: [string, ReactNode][] }) => (
 
 /** Something worth knowing that is not a control. */
 const Note = ({ children }: { children: ReactNode }) => (
-  <p className="text-[12px] leading-[1.7] text-amber-100/70 border-l-2 border-amber-300/30 pl-3 my-4">{children}</p>
+  <p className="text-[12px] leading-[1.7] text-amber-100/85 border-l-2 border-amber-300/40 pl-3 my-4">{children}</p>
 );
 
 const C = ({ children }: { children: ReactNode }) => (
-  <span className="font-mono text-[11px] text-white/80 bg-white/8 rounded px-1 py-0.5">{children}</span>
+  <span className="font-mono text-[12px] text-white/90 bg-white/10 rounded px-1 py-0.5">{children}</span>
 );
 
 const Em = ({ children }: { children: ReactNode }) => (
@@ -78,6 +79,20 @@ interface Section {
 }
 
 const SECTIONS: Section[] = [
+  // ─────────────────────────────────────────────────────────────────
+  {
+    id: 'gig-card',
+    title: 'Gig card',
+    icon: <ClipboardList size={13} />,
+    body: <GigCardView compact />,
+  },
+  // ─────────────────────────────────────────────────────────────────
+  {
+    id: 'symptoms',
+    title: 'Symptom to fix',
+    icon: <Wrench size={13} />,
+    body: <SymptomToFixView />,
+  },
   // ─────────────────────────────────────────────────────────────────
   {
     id: 'start',
@@ -704,40 +719,14 @@ const SECTIONS: Section[] = [
       </>
     ),
   },
-
-  // ─────────────────────────────────────────────────────────────────
-  {
-    id: 'numbers',
-    title: 'Judging it by numbers',
-    icon: <Gauge size={13} />,
-    body: (
-      <>
-        <P>
-          Six harnesses, so a change is judged the same way every time rather than by
-          watching a plate and forming an impression. They are developer tools, but knowing
-          they exist explains why the app is the shape it is.
-        </P>
-        <Rows items={[
-          ['detail', <>How much structure a frame carries, and at what scale, against filmed liquid.</>],
-          ['liquids', <>Each liquid measured on the thing it is for — and first, that a plate with none of them on it is left completely alone.</>],
-          ['plate', <>That every preset's dyes, injection styles and liquids name things that exist. A typo in a liquid id reads as "this preset has no liquid", silently, forever.</>],
-          ['scene', <>The room sensor against painted rooms, a closed feedback loop, and a person who walks in and stops.</>],
-          ['music', <>Level traces through the real calibration into the boundary detector, and synthetic songs through the real matcher.</>],
-          ['qa', <>The app itself: it builds, serves, and walks a browser through a show night watching the console.</>],
-        ]} />
-        <Note>
-          There is a running record of what was tried, what it measured at, and what was
-          wrong the first time in <C>PLAN.md</C> and <C>CHANGELOG.md</C> in the repository.
-          Several entries are there because the first attempt measured <Em>worse</Em> than doing
-          nothing.
-        </Note>
-      </>
-    ),
-  },
 ];
+
+type GuideMode = 'manual' | 'gig-card' | 'symptoms';
 
 export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
   useEscape(onClose);
+  const initialMode: GuideMode = focus === 'gig-card' ? 'gig-card' : focus === 'symptoms' ? 'symptoms' : 'manual';
+  const [mode, setMode] = useState<GuideMode>(initialMode);
   // Opened at a topic when something sent you here to read one thing — the
   // Phone dot, for instance. The guide is fifteen sections long and landing at
   // the top of it is landing nowhere.
@@ -754,6 +743,13 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
   const go = (id: string) => {
     setActive(id);
     jumpingTo.current = id;
+    if (mode !== 'manual') {
+      setMode('manual');
+      requestAnimationFrame(() => {
+        document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      return;
+    }
     document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -766,7 +762,7 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
     the panel was not on screen a moment ago.
   */
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || initialMode !== 'manual') return;
     document.getElementById(`guide-${focus}`)?.scrollIntoView({ block: 'start' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -783,6 +779,7 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
    * the question themselves.
    */
   useEffect(() => {
+    if (mode !== 'manual') return;
     const root = bodyRef.current;
     if (!root) return;
     const seen = new Map<string, number>();
@@ -808,7 +805,7 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
       if (el) io.observe(el);
     }
     return () => io.disconnect();
-  }, []);
+  }, [mode]);
 
   return (
     <motion.div
@@ -829,62 +826,94 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
         data-testid="guide-panel"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 sm:px-7 py-4 border-b border-white/10 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-7 py-4 border-b border-white/10 shrink-0">
           <div>
             <h2 className="text-lg font-bold tracking-tighter flex items-center gap-2">
-              <BookOpen size={17} /> About ChromaGlass
+              <BookOpen size={17} /> Performer Guide
             </h2>
             {/* Which build this is, by the release's name (lib/appVersion.ts): the one place a performer reads it on the web and the phone, as the Mac app's About box is on the Mac. */}
-            <p className="text-[10px] uppercase tracking-[0.25em] opacity-30 mt-0.5">The manual · <span data-testid="guide-version">{APP_VERSION}</span></p>
+            <p className="text-[12px] uppercase tracking-[0.2em] text-white/65 mt-0.5">Offline stage reference · <span data-testid="guide-version">{APP_VERSION}</span></p>
             <ReleaseChannelLink />
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-white/10 rounded-full transition-colors"
-            aria-label="Close the guide"
-            data-testid="guide-close"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="flex-1 flex min-h-0">
-          {/* Nav — a column on a laptop, a scrolling row on a phone */}
-          <nav className="hidden sm:block w-52 shrink-0 border-r border-white/10 overflow-y-auto scrollbar-hide py-3">
-            {SECTIONS.map(s => (
-              <button
-                key={s.id}
-                onClick={() => go(s.id)}
-                ref={el => { if (el && active === s.id) el.scrollIntoView({ block: 'nearest' }); }}
-                aria-current={active === s.id ? 'true' : undefined}
-                className={`w-full flex items-center gap-2.5 border-l-2 px-5 py-2 text-[11px] text-left transition-colors ${
-                  active === s.id
-                    ? LIT
-                    : 'text-white/45 border-transparent hover:text-white/80 hover:bg-white/5'
-                }`}
-                data-testid={`guide-nav-${s.id}`}
-              >
-                <span className="opacity-70">{s.icon}</span>
-                {s.title}
-              </button>
-            ))}
-          </nav>
-
-          <div className="flex-1 flex flex-col min-w-0">
-            <div className="sm:hidden flex gap-1.5 overflow-x-auto scrollbar-hide px-4 py-2.5 border-b border-white/10 shrink-0">
-              {SECTIONS.map(s => (
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5" role="tablist" aria-label="Guide pages">
+              {([
+                ['manual', 'Full guide'],
+                ['gig-card', 'Gig card'],
+                ['symptoms', 'Symptom to fix'],
+              ] as const).map(([key, label]) => (
                 <button
-                  aria-current={active === s.id ? 'true' : undefined}
-                  key={s.id}
-                  onClick={() => go(s.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-[10px] whitespace-nowrap border transition-colors ${
-                    active === s.id ? LIT : 'bg-white/5 border-white/10 text-white/60'
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === key}
+                  onClick={() => {
+                    setMode(key);
+                    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+                  }}
+                  data-testid={`guide-tab-${key}`}
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-colors ${
+                    mode === key
+                      ? LIT
+                      : 'border-white/15 bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {s.title}
+                  {label}
                 </button>
               ))}
             </div>
+            <button
+              onClick={onClose}
+              className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center p-2 hover:bg-white/10 rounded-full transition-colors"
+              aria-label="Close the guide"
+              data-testid="guide-close"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 flex min-h-0">
+          {mode === 'manual' && (
+            /* Nav — a column on a laptop, a scrolling row on a phone */
+            <nav className="hidden sm:block w-52 shrink-0 border-r border-white/10 overflow-y-auto scrollbar-hide py-3">
+              {SECTIONS.map(s => (
+                <button
+                  key={s.id}
+                  onClick={() => go(s.id)}
+                  ref={el => { if (el && active === s.id) el.scrollIntoView({ block: 'nearest' }); }}
+                  aria-current={active === s.id ? 'true' : undefined}
+                  className={`w-full flex items-center gap-2.5 border-l-2 px-5 py-2 text-[12px] text-left transition-colors ${
+                    active === s.id
+                      ? LIT
+                      : 'text-white/70 border-transparent hover:text-white hover:bg-white/5'
+                  }`}
+                  data-testid={`guide-nav-${s.id}`}
+                >
+                  <span className="opacity-80">{s.icon}</span>
+                  {s.title}
+                </button>
+              ))}
+            </nav>
+          )}
+
+          <div className="flex-1 flex flex-col min-w-0">
+            {mode === 'manual' && (
+              <div className="sm:hidden flex gap-1.5 overflow-x-auto scrollbar-hide px-4 py-2.5 border-b border-white/10 shrink-0">
+                {SECTIONS.map(s => (
+                  <button
+                    aria-current={active === s.id ? 'true' : undefined}
+                    key={s.id}
+                    onClick={() => go(s.id)}
+                    className={`shrink-0 min-h-[44px] px-3 py-1.5 rounded-full text-[12px] whitespace-nowrap border transition-colors ${
+                      active === s.id ? LIT : 'bg-white/5 border-white/15 text-white/75'
+                    }`}
+                  >
+                    {s.title}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Body */}
             <article
@@ -892,25 +921,29 @@ export function GuidePanel({ focus = null, onClose }: GuidePanelProps) {
               className="flex-1 overflow-y-auto scrollbar-hide px-5 sm:px-10 py-7"
               data-testid="guide-body"
             >
-              {SECTIONS.map(s => (
-                <section key={s.id} id={`guide-${s.id}`} className="mb-12 scroll-mt-4">
-                  <h3 className="text-[13px] font-bold uppercase tracking-[0.25em] text-white flex items-center gap-2 mb-4 pb-2 border-b border-white/10">
-                    {s.icon} {s.title}
-                  </h3>
-                  {s.body}
-                </section>
-              ))}
-              <p className="text-[10px] text-white/25 pb-8">
-                ChromaGlass is open source. The code, the plan and a changelog of every
-                change are at github.com/jstevoh/chromaglass.
-              </p>
-              {/* The art's home: ChromaGlass is one of the owner's computer-art projects, and
-                  omnibrains.org is where they all live (the films, Chromesthesia). The link
-                  goes only to that site's front page, which names the art first. */}
-              <p className="text-[10px] text-white/25 pb-8 -mt-6">
-                ChromaGlass is part of OmniBrains, a collection of computer art:{' '}
-                <a href="https://omnibrains.org" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white/60">omnibrains.org</a>.
-              </p>
+              {mode === 'gig-card' ? (
+                <GigCardView />
+              ) : mode === 'symptoms' ? (
+                <SymptomToFixView />
+              ) : (
+                <>
+                  {SECTIONS.map(s => (
+                    <section key={s.id} id={`guide-${s.id}`} className="mb-12 scroll-mt-4">
+                      <h3 className="text-[13px] font-bold uppercase tracking-[0.25em] text-white flex items-center gap-2 mb-4 pb-2 border-b border-white/10">
+                        {s.icon} {s.title}
+                      </h3>
+                      {s.body}
+                    </section>
+                  ))}
+                  {/* The art's home: ChromaGlass is one of the owner's computer-art projects, and
+                      omnibrains.org is where they all live (the films, Chromesthesia). The link
+                      goes only to that site's front page, which names the art first. */}
+                  <p className="text-[12px] text-white/60 pb-8">
+                    ChromaGlass is part of OmniBrains, a collection of computer art:{' '}
+                    <a href="https://omnibrains.org" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white/90">omnibrains.org</a>.
+                  </p>
+                </>
+              )}
             </article>
           </div>
         </div>
