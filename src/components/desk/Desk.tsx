@@ -31,6 +31,7 @@ import { LiveFor } from './LiveFor';
 import { readEngineStatus } from '../../lib/readout';
 import { StageStatusStrip } from './StageStatusStrip';
 import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
+import { hypot } from '../../lib/hypot';
 
 /**
  * The desk (Desk v2, the owner's design of 2026-10-10).
@@ -384,7 +385,7 @@ export function Desk(p: DeskProps) {
   */
   useEffect(() => {
     if (!drag) return;
-    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
+    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
     const up = (e: PointerEvent) => {
       setDrag(d => {
         if (!d || !d.moved) return null;

@@ -16,7 +16,17 @@
 # It fetches depot_tools and Dawn's
 # dependencies (several GB) and builds for twenty minutes or so on an M-series
 # Mac the first time; a second run reuses both and rebuilds only what changed.
+#
+# It builds for macOS 26 (MACOSX_DEPLOYMENT_TARGET, 26.0 unless the caller sets
+# another), the floor the packed Mac app declares (LSMinimumSystemVersion):
+# scripts/macpack.mjs packs this dawn.node into the signed app beside its own
+# Node (PLAN 13-native-6b-14d) and refuses one whose minos is newer, because a
+# Mac with Xcode's newest SDK otherwise stamps the SDK's own version on it and
+# a Mac one version back would fail to load it. CMake reads the target only
+# when it first makes the project, so the target is stamped beside the build
+# and a different one makes the project afresh, never a --compile-only.
 set -euo pipefail
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
 for tool in cmake go python3; do
   command -v "$tool" >/dev/null || { echo "mac/dawn/build.sh needs $tool (brew install cmake go)" >&2; exit 1; }
 done
@@ -33,10 +43,12 @@ git submodule update --init --depth 1
 node "$HERE/apply.mjs" "$SRC" "$HERE/DawnIOSurface.cpp"
 [ -d node_modules ] || npm install --ignore-scripts --no-audit --no-fund
 # build.js makes the project (gclient sync, cmake) and compiles; --compile-only once the project exists.
-if [ -f out/cmake-release/build.ninja ]; then
+STAMP=out/cmake-release/.cg-deployment-target
+if [ -f out/cmake-release/build.ninja ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$MACOSX_DEPLOYMENT_TARGET" ]; then
   node build/build.js --compile-only
 else
   node build/build.js
+  echo "$MACOSX_DEPLOYMENT_TARGET" > "$STAMP"
 fi
 OUT="$SRC/dist/darwin-universal/dawn.node"
 node -e "const d = require('$OUT'); if (typeof d.importIOSurface !== 'function') { console.error('built, but no importIOSurface'); process.exit(1); }"

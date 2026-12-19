@@ -651,6 +651,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           if (!gpu.stage) return null;
           if (!gpu.probe) gpu.probe = new WebGPUFrameProbe(s.device);
           const painted = gpu.stage.frame(gpu.probe.painter(gpu.stage.format, rects));
+          if (!painted) return null;
           const lit = rects.reduce((a, [, , w, h]) => a + w * h, 0) / (canvas.width * canvas.height);
           return { mean: await gpu.probe.measureNow(painted), lit };
         },

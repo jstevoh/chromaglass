@@ -12,6 +12,7 @@ import { blowStep, blowGoing, type BlowDir } from '../lib/blowAim';
 import { pourShare, speciesOf, toolPourFactor } from '../lib/liquidProps';
 import type { LiquidDeposit } from '../lib/liquidPhase';
 import { dropColumnDye, layStream } from './dropSplash';
+import { hypot } from '../lib/hypot';
 
 function pouring(sim: FluidSimulation): boolean {
   return sim.thinGap && !!sim.gpu?.pour && (sim.gpu.pourReady?.() ?? true);
@@ -221,7 +222,7 @@ export function layStreak(
   seconds = sim.dtSeconds,
 ): void {
   const N = sim.size;
-  const mvLen = Math.hypot(dx, dy) || 1;
+  const mvLen = hypot(dx, dy) || 1;
   const nxDir = dx / mvLen, nyDir = dy / mvLen;
   const pours = volume && pouring(sim) && kRate > 0;
   const sp = what ? speciesOf(what) : null;
@@ -269,7 +270,7 @@ export function streamMomentum(
   x: number, y: number, radius: number, rate: number, dropHeight: number,
   dx: number, dy: number, share = 1,
 ): void {
-  const drag = Math.hypot(dx, dy);
+  const drag = hypot(dx, dy);
   if (!(drag > 1e-4) || !(rate > 0)) return;
   const N = sim.size;
   const nx = dx / drag, ny = dy / drag;

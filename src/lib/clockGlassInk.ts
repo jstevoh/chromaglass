@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /*
   Clock Glass's water ink, laid as pours (PLAN 12-tv-loops-5w): moved beside
   oilLay.ts, which was past 40 KB, and read through it (`layCrowd` and
@@ -99,7 +100,7 @@ export function washAt(x: number, y: number): number {
 
 /** How strong the water's ink is at (x, y), 1 the even wash's, before `scale`. */
 export function inkAt(x: number, y: number, ink: ClockGlassInk): number {
-  const r = Math.hypot(x - 0.5, y - 0.5), a = Math.atan2(y - 0.5, x - 0.5);
+  const r = hypot(x - 0.5, y - 0.5), a = Math.atan2(y - 0.5, x - 0.5);
   let k = POUR_FLOOR;
   for (const p of ink.pours) {
     let d0 = (a - p.a) % (2 * Math.PI);

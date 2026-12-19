@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * How a hand turns a knob on the desk (Desk v2's knob, PLAN.md 8c).
  *
@@ -23,7 +24,7 @@ export const KNOB_PX = 0.005;
  * the cap. The cap is drawn at 11 of the knob's 20 radius and the ring at 16,
  * so the line is between them, at 0.65 of the radius.
  */
-export const onRing = (dx: number, dy: number, radius: number): boolean => Math.hypot(dx, dy) >= radius * 0.65;
+export const onRing = (dx: number, dy: number, radius: number): boolean => hypot(dx, dy) >= radius * 0.65;
 
 /**
  * How far round the knob a hand moving from `a` to `b` (both from the centre,
@@ -33,7 +34,7 @@ export const onRing = (dx: number, dy: number, radius: number): boolean => Math.
  * centre the angle is noise, so a step inside a few pixels counts for nothing.
  */
 export function ringTravel(a: [number, number], b: [number, number], minRadius = 4): number {
-  if (Math.hypot(a[0], a[1]) < minRadius || Math.hypot(b[0], b[1]) < minRadius) return 0;
+  if (hypot(a[0], a[1]) < minRadius || hypot(b[0], b[1]) < minRadius) return 0;
   let d = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]);
   if (d > Math.PI) d -= 2 * Math.PI;
   if (d < -Math.PI) d += 2 * Math.PI;

@@ -26,6 +26,7 @@
  * the first step after the boil ends.
  */
 import { DYE_WEIGHT, HEAT_LIFT, KAPPA_WATER, LAMP_HEAT, OIL_THERMAL_DSIGMA, oilTensionOf, PLATE_METRES } from './constants';
+import { hypot } from '../../lib/hypot';
 
 /**
  * Compute `[nextHeatSeconds, heatVisc]` into `out` with zero per-frame allocations.
@@ -73,7 +74,7 @@ export function mixForceArgs(
   perSecond: number,
   n: number,
 ): [number, number, number, number, number, number, number, number] {
-  const gl = Math.hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
+  const gl = hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
   const gx = upright * (p.gravityX ?? 0) / gl;
   const gy = upright * (p.gravityY ?? -1) / gl;
   const dt = p.magnetSeconds ?? 1 / 60;

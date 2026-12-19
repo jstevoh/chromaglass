@@ -14,6 +14,7 @@
  * patch bay folded and nothing else.
  */
 import type { SceneMapping, VisualizerSettings } from '../types';
+import { hypot } from './hypot';
 
 export function stirOf(dial: number): number {
   const t = Math.max(0, Math.min(1, Number.isFinite(dial) ? dial : 0));
@@ -36,7 +37,7 @@ export function stirStickPsi(ux: number, uy: number, time: number, detail: numbe
     const py = 0.23 * Math.sin(a1) - 0.13 * Math.sin(a2);
     const vx = -0.0368 * Math.sin(a1) - 0.0338 * Math.sin(a2);
     const vy = 0.0368 * Math.cos(a1) - 0.0338 * Math.cos(a2);
-    const sp = Math.max(1e-5, Math.hypot(vx, vy));
+    const sp = Math.max(1e-5, hypot(vx, vy));
     const tx = vx / sp, ty = vy / sp;
     const nx = -ty, ny = tx;
     const sign = o % 2 === 0 ? 1 : -1;
@@ -44,7 +45,7 @@ export function stirStickPsi(ux: number, uy: number, time: number, detail: numbe
     let dxDir = tx, dyDir = ty;
     if (o > 0) {
       const rx = -tx + nx * sign * 0.35, ry = -ty + ny * sign * 0.35;
-      const rl = Math.max(1e-5, Math.hypot(rx, ry));
+      const rl = Math.max(1e-5, hypot(rx, ry));
       dxDir = rx / rl; dyDir = ry / rl;
     }
     const a = 0.14 * Math.pow(0.78, o), r2 = a * a;

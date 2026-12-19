@@ -42,6 +42,7 @@ const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
+import { SystemSoundNote } from '../SystemSoundNote';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -1096,6 +1097,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               Not hearing anything: the sound has stopped arriving. Tap the plate to wake it, or pick the source again.
             </p>
           )}
+          <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}

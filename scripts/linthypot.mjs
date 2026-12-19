@@ -35,41 +35,22 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-/* Calls per file on 2026-12-18 (main at f231d0f plus 46j-2b). Lower a
-   number when a PR swaps calls away; never raise one. */
+/* Calls per file on 2026-12-18 (main at f231d0f plus 46j-2b), lowered on
+   2026-12-19 by 46j-2d, which swapped the calls that run every frame, every
+   pointer move, every cell of a loop, every bin of a spectrum or every probe
+   of the magnets' field each step (35 files, 59 calls: 100 to 41). What is
+   left runs once (a layout, a preset's set-up), runs only in a check (the
+   lamp's JS mirror), takes three arguments, or is in a file an open PR is
+   rewriting (PhonePlay, gpu/fluid/inputs, vortexFilaments). Lower a number
+   when a PR swaps calls away; never raise one. */
 const ALLOWED = {
-  'src/app/useCleanScreen.ts': 2,
-  'src/app/usePadHits.ts': 1,
   'src/components/RemoteControl.tsx': 1,
-  'src/components/desk/Desk.tsx': 1,
   'src/components/phone/PhonePlay.tsx': 3,
-  'src/engine/acts.ts': 2,
-  'src/engine/frame/present.ts': 1,
-  'src/engine/frame/room.ts': 1,
-  'src/engine/frame/stepHands.ts': 2,
-  'src/engine/frame/stepRest.ts': 1,
-  'src/engine/gesture.ts': 1,
-  'src/engine/nativeFingers.ts': 1,
-  'src/gpu/fluid/heat.ts': 1,
   'src/gpu/fluid/inputs.ts': 2,
-  'src/gpu/fluid/passes.ts': 1,
-  'src/gpu/fluid/phase.ts': 4,
   'src/gpu/fluid/reads.ts': 1,
   'src/gpu/lampBoil.ts': 1,
   'src/gpu/output.ts': 1,
   'src/gpu/wgsl/lampField.ts': 3,
-  'src/gpu/wgsl/magnetDisc.ts': 9,
-  'src/hooks/useGamepad.ts': 1,
-  'src/hooks/useSceneCamera.ts': 1,
-  'src/lib/analyserEmulator.ts': 1,
-  'src/lib/blowAim.ts': 2,
-  'src/lib/breath.ts': 1,
-  'src/lib/chemistry.ts': 1,
-  'src/lib/clockGlassInk.ts': 1,
-  'src/lib/handCarry.ts': 2,
-  'src/lib/handSolid.ts': 1,
-  'src/lib/handTilt.ts': 1,
-  'src/lib/knobDrag.ts': 3,
   'src/lib/lampBoil.ts': 2,
   'src/lib/lens.ts': 6,
   'src/lib/lucky.ts': 1,
@@ -80,20 +61,10 @@ const ALLOWED = {
   'src/lib/optics.ts': 1,
   'src/lib/phone.ts': 1,
   'src/lib/picturePalette.ts': 2,
-  'src/lib/plateRock.ts': 1,
-  'src/lib/pointerPlate.ts': 1,
   'src/lib/polar.ts': 1,
-  'src/lib/polarDish.ts': 1,
-  'src/lib/remoteHands.ts': 1,
   'src/lib/rimMask.ts': 1,
-  'src/lib/sceneSense.ts': 2,
-  'src/lib/slosh.ts': 3,
-  'src/lib/stir.ts': 2,
-  'src/lib/turntable.ts': 1,
   'src/lib/vortexFilaments.ts': 5,
-  'src/lib/vortexPair.ts': 2,
   'src/sim/ringsLay.ts': 1,
-  'src/sim/spraySplatter.ts': 2,
 };
 
 // Tracked files and new ones not yet added (a lint run before the commit

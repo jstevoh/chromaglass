@@ -34,15 +34,28 @@
   put back and bubbleStep.ts unused), on the same trajectory (the merges, the
   count and the largest stretch agree to the digit on both).
 
-  A trap found on the way: the reading depends on V8 inlining the step's
-  helpers, and the step's motion phase has more `hypot` calls than TurboFan's
-  inlining budget takes, so one call is left out and boxes what it returns.
-  Which one depends on the trajectory: run alone, this module's field read
-  40 B a bubble a step, and the same field laid with `Math.hypot` instead of
-  `Math.sqrt` (velocities differing in the last bit) read 1.0. In eargc, after
-  the twelve-bubble line has warmed the step on the shared sampler, it reads
-  0.3. The bar of 20 B holds #1713's tables; the budget is PLAN 46j-4b.
+  A trap found on the way, and fixed (PLAN 46j-4b, 2026-12-19): the reading
+  depends on V8 inlining the step's helpers into `stepBubbleMotions`, and
+  TurboFan inlines into one function only up to 920 bytes of callee bytecode
+  in all. The motion phase asked for 902 (978 once a pocket nears tearing),
+  so a change of trajectory or of V8 tipped it over, one callee was left out
+  and boxed what it returned: run alone, this module's field read 40 B a
+  bubble a step, and 27.2 or 105.6 B with the budget cut to 800 (which
+  helper is left out varies from run to run). 46j-4b wrote the
+  phase's six lengths out as `Math.sqrt` (an intrinsic, which costs the budget
+  nothing) and worked out the tearing stretch once, so the phase asks for 722
+  bytes, and the field reads 1.0 B at 800 as at 920. `busyAlone` below runs the
+  field alone in a child node with the budget set, and eargc holds it at 800
+  (and at 300, a control that must still read the garbage, proving the flag
+  reaches the step).
 */
+
+import { spawnSync } from 'node:child_process';
+import { build } from 'esbuild';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { rmSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /*
   The plate's sampler, as speciesPoll's samplePlateVelocity: the field at a
@@ -117,4 +130,48 @@ export async function busyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf
     const moved = kept.length > 0 && kept.every((q) => Math.abs(q.x - x0[ids.indexOf(q.id)]) > 0.5);
     return { ...r, n, left: field.bubbles.length, merges, stretch: Math.sqrt(stretch2), moved };
   });
+}
+
+/*
+  The field alone, in a child node with TurboFan's cumulative inlining budget
+  set (PLAN 46j-4b). Alone, so nothing eargc ran first has warmed or shaped the
+  step's feedback (the trap above read 0.3 B inside eargc and 40 B alone on
+  the same code). The child bundles the field itself and measures it with its
+  own copy of eargc's `kbPerFrame` and `leastOf3` (the same few lines: a gc,
+  the heap before and after one window, collections counted by v8's
+  GCProfiler; eargc.mjs says why each is so), with eargc's young generation
+  (512 MB, so a window never collects) and prints one line of JSON.
+*/
+export function busyAlone(budget) {
+  const r = spawnSync(process.execPath, ['--expose-gc', '--min-semi-space-size=512', '--max-semi-space-size=512',
+    `--max-inlined-bytecode-size-cumulative=${budget}`, fileURLToPath(import.meta.url), '--alone'], { encoding: 'utf8', timeout: 60000 });
+  // A child that failed, hung or printed nothing is an error, never a
+  // reading: a NaN `per` prints as null, and `null < 20` is true.
+  const why = (r.stderr || r.stdout || '').slice(-400) || `exit ${r.status} ${r.signal ?? ''}`.trim();
+  if (r.status !== 0) return { error: why };
+  try {
+    const o = JSON.parse((r.stdout || '').trim().split('\n').pop());
+    return Number.isFinite(o.per) ? o : { error: `no reading: ${JSON.stringify(o)}` };
+  } catch { return { error: why }; }
+}
+
+if (process.argv[2] === '--alone' && process.argv[1] === fileURLToPath(import.meta.url)) {
+  const out = join(tmpdir(), `eargc-busy-${process.pid}.mjs`);
+  await build({ stdin: { contents: "export { BubbleField } from './src/lib/bubbles'; export { makeRng } from './src/lib/rng';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+  const { BubbleField, makeRng } = await import(pathToFileURL(out).href);
+  rmSync(out, { force: true });
+  const { GCProfiler } = await import('node:v8');
+  const heap = () => process.memoryUsage().heapUsed;
+  const tick = () => new Promise((res) => setImmediate(res));
+  const kbPerFrame = async (frames, step) => {
+    globalThis.gc(); await tick();
+    const prof = new GCProfiler(); prof.start();
+    const before = heap();
+    for (let i = 0; i < frames.length; i++) step(frames[i], i);
+    const grew = heap() - before;
+    return { kb: grew / frames.length / 1024, during: prof.stop().statistics.length };
+  };
+  const leastOf3 = async (once) => { let best = null; for (let k = 0; k < 3; k++) { const r = await once(); if (!best || r.kb < best.kb) best = r; } return best; };
+  const b = await busyBubbles({ BubbleField, makeRng, N: 192, kbPerFrame, leastOf3 });
+  console.log(JSON.stringify({ per: (b.kb * 1024) / BUSY_STEPS / Math.max(1, b.n), n: b.n, left: b.left, merges: b.merges, stretch: b.stretch, moved: b.moved, during: b.during }));
 }

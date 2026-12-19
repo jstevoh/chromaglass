@@ -34,6 +34,9 @@ export function workerQuery() {
 }
 
 const ENGINE_WORKER = /\/assets\/worker-[^/]*\.js$/;
+
+/** An evaluate that failed because its page or worker went away (a close, a reload), not because the code in it threw. */
+export const ENGINE_GONE = /closed|destroyed|terminated|detached/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -47,6 +50,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * adapter is a while after the page's own `load`.
  */
 export function engineSide(page, worker = onWorker()) {
+  const side = makeSide(page, worker);
+  sides.set(page, side);
+  return side;
+}
+
+/**
+ * The engine side this page was given, for the shared helpers (scripts/frame.mjs's
+ * step counts and photographs, PLAN 50c-2d) that are handed only the page.
+ *
+ * A harness that asked `engineSide(page)` gets that side back, so its steps are
+ * counted and its plate photographed where its engine is. One that never asked
+ * gets one made now: the page itself on the page path, exactly as before, and
+ * on the worker path a worker side, which sees the worker only if this is asked
+ * before `page.goto` (`installFrameReader` asks it, for that reason).
+ */
+export function engineOf(page) {
+  const had = sides.get(page);
+  if (had) return had;
+  /*
+    A worker side made after the page has loaded never sees its worker, and
+    every read through it would fail; a helper that swallows a failure (a step
+    count that means "no solver yet") would then measure a plate that never
+    ran and say nothing. So that case is an error here, naming the fix, and
+    not a quiet side that answers nothing (the check-skeptic's pass on 50c-2d).
+  */
+  if (onWorker() && typeof page.url === 'function' && page.url() !== 'about:blank') {
+    throw new Error('engineOf: on --worker, call engineSide(page) (or installFrameReader) before page.goto, or the worker is never seen');
+  }
+  return engineSide(page);
+}
+
+const sides = new WeakMap();
+
+function makeSide(page, worker) {
   if (!worker) {
     return {
       worker: false,
@@ -71,7 +108,7 @@ export function engineSide(page, worker = onWorker()) {
   // function) is the harness's bug and goes up at once: polled to a timeout, it
   // read as "the engine never got there", and a caller that took a timeout as
   // "no GPU here" skipped its checks green.
-  const GONE = /closed|destroyed|terminated|detached/i;
+  const GONE = ENGINE_GONE;
   const attempt = async (fn, arg) => {
     try { return await where().evaluate(fn, arg); } catch (e) { if (GONE.test(String(e?.message ?? e))) return undefined; throw e; }
   };
@@ -89,7 +126,9 @@ export function engineSide(page, worker = onWorker()) {
   };
   return {
     worker: true,
-    evaluate: (fn, arg) => where().evaluate(fn, arg),
+    // async, so a page with no worker yet is a rejected promise a caller can
+    // `.catch`, not a throw before it has one (frame.mjs's `stepsNow`).
+    evaluate: async (fn, arg) => where().evaluate(fn, arg),
     waitFor,
     ready: (ms = 30_000) => waitFor(() => !!globalThis.chromaglassDebug?.(), undefined, { timeout: ms }).then(() => true),
   };
