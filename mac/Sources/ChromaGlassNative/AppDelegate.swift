@@ -16,6 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
     private var dawnPlate: AnyObject?
+    /// The Design desk's Preview on a second Dawn helper (PLAN 13-native-6c-2), made at the
+    /// Preview's first line and kept for the launch; nil until then, and in every launch whose
+    /// wall is not under the page.
+    private var draftPlate: AnyObject?
+    /// The Preview's helper could not be made or started: said once, not tried at every line.
+    private var draftRefused = false
     /// View → Plate Drawn by Metal (PlateUnderPage.swift, 13-native-6): a debug build from the
     /// repository, or a signed app that carries the helper (13-native-6b-14d).
     private var plateChoice: PlateByMetalChoice?
@@ -106,6 +112,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.start()
     }
 
+    /// The Preview's plate, made at its first line (PLAN 13-native-6c-2): the wall's options
+    /// turned to a draft's (DawnPlate.Options.forDraft), the same helper program in a second
+    /// process, its layer over the wall's in the show's window, its lines to the page on the
+    /// Preview's own channel. One for the launch: the helper keeps its process between one
+    /// Preview and the next (the page's `close` ends only the engine), as the wall's does
+    /// between rebuilds. A helper that cannot be made or started is said once in the log and
+    /// the Preview's box, which the page has cleared, then shows the part of the wall's plate
+    /// that lies under it; the wall is not touched. One that ended is given no more lines and
+    /// is not made again in this launch (13-native-6c-8): a line written to a helper that is
+    /// gone is a write on a closed pipe, and the Preview must never cost the show its wall.
+    @available(macOS 14.0, *)
+    private func draft(of wall: DawnPlate, show: ShowWindow) -> DawnPlate? {
+        if let made = draftPlate as? DawnPlate { return made.ended ? nil : made }
+        guard !draftRefused, let launch, let options = wall.draftOptions else { return nil }
+        let repository = launch.config.serverRoot.deletingLastPathComponent()
+        guard let plate = DawnPlate(options: options, node: launch.config.node, repository: repository, finished: { _ in }) else {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn plate could not be made; the Preview shows the wall's plate")
+            return nil
+        }
+        plate.toPage = { [weak show] line in show?.engineDraftSays(line) }
+        plate.attachUnder(over: wall)
+        do {
+            try plate.start()
+        } catch {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn helper did not start: \(error)")
+            return nil
+        }
+        draftPlate = plate
+        return plate
+    }
+
     private func serverReady(_ ready: ShowServer.Ready) {
         guard let launch, let host else { return }
         host.ready(ready, key: server?.key ?? "")
@@ -136,6 +175,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
                 // into the show's window, behind its web view.
                 plate.attachUnder(window: show.window, web: show.web)
+                // The Design desk's Preview (13-native-6c-2): the page's second plate, which
+                // until this item mounted the page's own WebGPU engine in an opaque box over
+                // the wall's layer. Its lines come through a door of their own (engine.js) to
+                // a second helper, made when the first of them arrives, so a show that never
+                // opens the Design desk with a wall up never pays for a second process. Only
+                // under the page: the measuring runs draw one plate in a window of their own.
+                if plate.draftOptions != nil {
+                    show.engineDraft = { [weak self, weak plate, weak show] line in
+                        guard let self, let plate, let show else { return }
+                        self.draft(of: plate, show: show)?.fromPage(line)
+                    }
+                    show.draftUp = { [weak self] in
+                        guard let draft = self?.draftPlate as? DawnPlate else { return false }
+                        return draft.playing && !draft.ended
+                    }
+                }
             }
             if let updater {
                 show.updater = updater

@@ -270,8 +270,13 @@ same engine runs on the page and each message is a call (Safari's worker support
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Under that
   door the page does none of a plate's work of its own (13-native-6c): no GPU asked for as it
   starts (`lib/macApp.ts`'s `macDrawsPlate`), no bitmap made of a film, a pour, a still or the
-  mark, no `draw` asked and no `window.__chromaglassFrame` offered. Checked by
-  `npm run enginewire` and, on the built page, `npm run metalpage`.
+  mark, no `draw` asked and no `window.__chromaglassFrame` offered. The Design desk's
+  Preview (the draft plate) has a door of its own, `window.__cgMacEngineDraft`
+  (`macEngineDoor(true)`, 13-native-6c-2), which the app gives only when its plate lies under
+  the page: the draft then plays on a second helper in a layer of its own, opened with
+  `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
+  the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
+  `npm run metalpage`.
 - `fingerLane.ts` (13-native-6b-4): `makeFingerLane()` (`FingerLane`: `map`, `swift`, `page`,
   `counts`), `hopStats(ms)` (min, median and p95), and the types `FingerMap`, `SwiftFingers`,
   `FingerShot`, `FingerClock`, `FingerCounts`. The Mac helper's lane for Swift's fingers: the native
