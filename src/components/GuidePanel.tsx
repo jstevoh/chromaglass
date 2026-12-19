@@ -601,7 +601,7 @@ const SECTIONS: Section[] = [
 
         <H>Who gets to pick the colour</H>
         <P>
-          In order of precedence: a <Em>palette lock</Em> beats everything. Otherwise the preset's{' '}
+          In order of precedence: a <Em>palette lock</Em> beats everything, on the front plate (a back plate with a look of its own keeps that look's dyes). Otherwise the preset's{' '}
           <Em>contract</Em> is the set, and within it the <Em>hue journey</Em> (or a random re-pick, if
           the journey is off) chooses, and a <Em>song's identity</Em> can steer — but only ever
           inside the contract. Nothing can introduce a colour the preset did not name.

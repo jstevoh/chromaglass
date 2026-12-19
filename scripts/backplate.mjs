@@ -291,8 +291,21 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
   const missing = Object.entries(sites).filter(([, re]) => !re.test(lv)).map(([k]) => k);
   check('every pour that can land on the back plate takes that plate\'s colours, styles and liquids (Evolve, Seed, the music, a lyric\'s theme, a hand)',
     missing.length === 0, missing.length ? `still the front's: ${missing.join(', ')}` : `${Object.keys(sites).length} sites`);
-  check('and a pinned palette wins on the back plate as on the front',
-    /return own \? \(harmonyLockRef\.current \?\? own\.harmony\) : harmonyRef\.current;/.test(lv));
+  // A palette lock colours the front and a back that follows it; a back
+  // plate with a look of its own keeps that look's dyes (the owner, 2026-12-19:
+  // two stacked looks under a lock came out one palette). Was "a pinned
+  // palette wins on the back plate as on the front".
+  check('a back plate with its own look pours its own palette, lock or not',
+    /return own \? own\.harmony : harmonyRef\.current;/.test(lv) && !/harmonyOf[\s\S]{0,600}?harmonyLockRef\.current \?\? own/.test(lv));
+  check('and its areas take its own look\'s dyes, lock or not',
+    /if \(own\) return areaDye\(a, own\.contract \?\? own\.harmony, shift, k\);/.test(lv));
+  check('while the lock still colours the front plate\'s areas',
+    /return areaDye\(a, lock \?\? presetContractRef\.current \?\? harmonyRef\.current, lead \+ shift, k\);/.test(lv));
+  {
+    const lay = uncomment(src('src/engine/lay.ts'));
+    check('and a back laid again with its own look seeds from that look, not the lock',
+      /later\.seedPreset\(own\.id, noise2D, null\);\s*if \(!own\.contract && seeded\.length > 0\) own\.harmony = seeded;/.test(lay));
+  }
 }
 {
   // A cut on the front (the preset strip, a MIDI preset step, a user look)
