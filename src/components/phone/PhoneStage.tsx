@@ -23,8 +23,6 @@ import { TipPad } from '../ui/TipPad';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
-import { musicHandOf, withMusicHand } from '../../lib/musicCords';
-import type { MusicRole } from '../../types';
 
 /** Phone test ids kept per source so existing harnesses keep targeting them. */
 const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
@@ -37,8 +35,7 @@ const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
   simulated: 'phone-sound-band',
 };
 
-/** The music's hands the phone's Sound sheet turns (PLAN 38v-1), each shown where the look has it. */
-const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
+import { PhonePatches } from './PhonePatches';
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
@@ -1192,21 +1189,11 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
           {/*
-            The music's hands (PLAN 38v-1): the kick's pour, the bass's pulse
-            and the press are cords on every look now (lib/musicCords.ts),
-            each with its own depth, and the desk sets them in Patches. The
-            phone has no patch bay, so these three are those cords' depths
-            (`musicHandOf`, `withMusicHand`), 0.5 being what the old block
-            did at Sound Drive's 1x and 1 twice that; Sound Drive above is
-            still the master over all of them.
+            Every patch cord on the look (PLAN 38x-6): Depth, plus Size and
+            Volume for hands, replacing the three-role HAND_SLIDERS shortcut
+            so the phone turns every cord the desk's patch bay shows.
           */}
-          {p.mixer && HAND_SLIDERS.filter(([role]) => p.mixer!.settings.sceneMappings?.some(m => m.role === role)).map(([role, label]) => (
-            <div className="mt-3" key={role}>
-              <Slider label={label} value={musicHandOf(p.mixer!.settings.sceneMappings, role)} min={0} max={1} step={0.01}
-                onChange={(v) => p.mixer!.onSetting({ sceneMappings: withMusicHand(p.mixer!.settings.sceneMappings, role, v) })}
-                display={`${Math.round(musicHandOf(p.mixer!.settings.sceneMappings, role) * 200)}%`} touch testId={`phone-music-${role}`} />
-            </div>
-          ))}
+          {p.mixer && <PhonePatches settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
           {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
