@@ -58,7 +58,6 @@
  */
 import type { EngineIn, EngineOut, OpenMsg } from './messages';
 import type { GpuFailure } from '../gpu/device';
-import type { OpenCounts } from './inbox';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
 
 /** The film's kind, as the engine's `filmRef` holds it. */
@@ -69,7 +68,6 @@ export interface PageRect { left: number; top: number; width: number; height: nu
 
 /** The worker's `open`: the engine's (with the transferred canvas as its target), and the host's. */
 export interface WorkerOpen extends OpenMsg {
-  counts: OpenCounts;
   globals: PageGlobals;
   rect: PageRect;
   frame: { top: number; left: number; width: number; height: number } | null;

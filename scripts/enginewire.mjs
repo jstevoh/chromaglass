@@ -345,8 +345,10 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
  *   fails here as well as in the typecheck's `never`.
  * - What crosses is what went in, byte for byte through JSON: the wire never
  *   rewrites a message, except `open`, which crosses as the engine's OpenMsg and
- *   nothing of the worker's (no counts, globals, rect, frame or calls: the helper
- *   has its own surfaces and no page), with the settings and desk unchanged.
+ *   nothing of the worker's but its press counts (no globals, rect, frame or calls:
+ *   the helper has its own surfaces and no page; the counts go so a helper opened
+ *   mid-show starts where the page stands, 50d-5b-5), with the settings, desk and
+ *   counts unchanged.
  * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
  *   helper routes them past the engine's reader (dawnplate-host.mjs).
  * - The door itself: engine.js run in a stand-in window, its line reaching the
@@ -388,7 +390,7 @@ const ownTypes = toW?.own ?? [];
 check('6b-7: every message the page can send its worker has a Mac wire example', !!toW && same(Object.keys(toWorker), [...ENGINE_IN_TYPES, ...ownTypes].filter((t, i, a) => a.indexOf(t) === i)),
   `${Object.keys(toWorker).length} examples; lane's own ${ownTypes.join(', ')}; missing ${[...ENGINE_IN_TYPES, ...ownTypes].filter((t) => !(t in toWorker)).join(',') || 'none'}`);
 
-const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk'];
+const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk', 'counts'];
 const openIsEngineOnly = (line, from) => {
   const back = JSON.parse(JSON.stringify(line));
   const keys = Object.keys(back);
@@ -396,6 +398,7 @@ const openIsEngineOnly = (line, from) => {
   if (!same(keys, OPEN_KEYS)) errs.push(`keys ${keys.join(',')}`);
   if (back.target?.kind !== 'surfaces' || !Array.isArray(back.target.ids) || back.target.ids.length) errs.push(`target ${JSON.stringify(back.target)}`);
   try { deepStrictEqual(back.settings, from.settings); deepStrictEqual(back.desk, from.desk); } catch { errs.push('settings or desk changed'); }
+  try { deepStrictEqual(back.counts, from.counts); } catch { errs.push(`counts ${JSON.stringify(back.counts)} for ${JSON.stringify(from.counts)}`); }
   if (back.width !== from.width || back.height !== from.height || back.dpr !== from.dpr || back.role !== from.role) errs.push('size or role changed');
   return errs;
 };
@@ -406,7 +409,7 @@ for (const [k, m] of Object.entries(toWorker)) {
   crossed.push(k);
   if (k === 'open') {
     const errs = openIsEngineOnly(w.line, m);
-    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings and desk unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
+    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings, desk and press counts unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
   } else {
     let err = null;
     try { deepStrictEqual(JSON.parse(JSON.stringify(w.line)), m); } catch (e) { err = String(e.message).split('\n').slice(0, 3).join(' '); }
@@ -450,7 +453,11 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
 // Control: a wire that passes the worker's open through whole is caught.
 {
   const errs = openIsEngineOnly(worker.open, worker.open);
-  check('control: the worker\'s whole open (counts, globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+  check('control: the worker\'s whole open (globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+  // And a wire that drops the counts (as it did before 50d-5b-5) fails it too: the keys and the counts both differ.
+  const { counts: _dropped, ...noCounts } = wireOf(worker.open).line;
+  const dropped = openIsEngineOnly(noCounts, worker.open);
+  check('control: an open whose counts were dropped fails the open\'s check', dropped.length >= 2, dropped.join('; '));
 }
 
 // macThread over a fake door: what it posts, what it keeps, what it hears.

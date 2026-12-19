@@ -17,10 +17,11 @@
  *
  * - `open` goes as the engine's plain `OpenMsg`, its target the app's
  *   surfaces (the app writes their IOSurface ids in, and makes the plate the
- *   surfaces' square, as 6a's frame lane did). The worker's extras stay: the
- *   counts, the page's globals, the canvas's box, the preview's hole and the
- *   callbacks are a page canvas's, and the helper builds its own
- *   (`openApp`).
+ *   surfaces' square, as 6a's frame lane did), and it carries the page's
+ *   press counts (50d-5b-5): a helper opened mid-show starts from them and
+ *   replays no press. The worker's other extras stay: the page's globals, the
+ *   canvas's box, the preview's hole and the callbacks are a page canvas's,
+ *   and the helper builds its own (`openApp`).
  * - What draws on the page's canvas stays: `resize` (the helper's plate is
  *   the surfaces' square, and a window's size would redraw it past them),
  *   `rect`, `frame`, `calls`, `visibility`, and `draw` (the app's wall asks
@@ -50,7 +51,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'open': {
       const open: OpenMsg = {
         type: 'open', width: m.width, height: m.height, dpr: m.dpr,
-        target: { kind: 'surfaces', ids: [] }, role: m.role, settings: m.settings, desk: m.desk,
+        target: { kind: 'surfaces', ids: [] }, role: m.role, settings: m.settings, desk: m.desk, counts: m.counts,
       };
       return { line: open };
     }
