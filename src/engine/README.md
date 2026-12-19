@@ -261,8 +261,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
-  IOSurfaces it decoded the film into), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
-  never hands its engine (`fingerMap`, 13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14), and
+  `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
+  13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
