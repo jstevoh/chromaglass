@@ -10,6 +10,7 @@ import type { MidiEvent } from '../lib/midi';
 import type { LiquidType } from '../types';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { useHand } from './useHand';
+import { hypot } from '../lib/hypot';
 
 /**
  * The grid's pads held on the plate (PLAN 30c): MIDI's half of
@@ -83,7 +84,7 @@ export function usePadHits(deps: {
           const q = v.wallToPlate(g.u + (g.du ?? 0), g.v + (g.dv ?? 0), d.activeLayer, true);
           dx = q.x - p.x; dy = q.y - p.y;
           // A streak's dx/dy is a direction (performGesture smears ±len along it), as the recorder sends; Stir's is a drag.
-          const n = Math.hypot(dx, dy);
+          const n = hypot(dx, dy);
           if (g.tool === 'streak' && n > 0) { dx /= n; dy /= n; }
         }
         const size = d.hand.toolAmounts[g.tool] ?? 1;

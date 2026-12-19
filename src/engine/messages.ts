@@ -335,6 +335,16 @@ export interface RenderMsg { type: 'render'; id: number; render: RenderAct }
  * `tool`) and its acts (`throwFrames`, `markTest`), with arguments JSON
  * keeps. What stays on the page (`wallToPlate`, `aimProbe`, `plateAt`,
  * `pinch`) is never asked for.
+ *
+ * A crash report's two engine parts cross as two more (PLAN 50c-2e): on the
+ * worker path the engine registers its GPU and its frame with the worker's
+ * own copy of `lib/crashLog.ts`, and the page's report, which is the one a
+ * person sends, had neither. `reportGpu` asks for the adapter, format and
+ * limits and whether the device is lost, at the moment of the report;
+ * `reportGrab` for the plate's frame, read back from the stage's texture (a
+ * presented canvas reads back black), as RGBA rows in a `pixels` picture so
+ * it survives JSON like every other answer here, thinned to the report's
+ * width on the engine's side so a 4K plate is not 44 MB of base64.
  */
 export type Ask =
   | { what: 'kicks' }
@@ -346,7 +356,9 @@ export type Ask =
   | { what: 'plateReading'; voices: number }
   | { what: 'digest' }
   | { what: 'debug'; key: string }
-  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] };
+  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] }
+  | { what: 'reportGpu' }
+  | { what: 'reportGrab'; maxWidth: number };
 export interface AskMsg { type: 'ask'; id: number; ask: Ask }
 
 /** A clock ping; the engine replies at once with its own time. */
@@ -415,6 +427,8 @@ export type AnswerValue =
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }
   | { what: 'debugCall'; value: unknown }
+  | { what: 'reportGpu'; gpu: Record<string, unknown> | null }
+  | { what: 'reportGrab'; frame: { picture: Extract<PictureRef, { kind: 'pixels' }>; painted: boolean } | null }
   | { what: 'rack'; plan: DissolvePlan }
   | { what: 'pinBack'; pinned: boolean }
   | { what: 'renderBegun'; grid: number; lookId: string; stepRate: number }

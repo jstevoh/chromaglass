@@ -61,3 +61,6 @@ reading on the MacBook Pro is in `docs/plan/needs/13-native-6b-3b-desk-film-mbp.
 
 - **13-native-6b-3** The harness's `--film` flag still wins over the follower when both are given.
   Phone: none; this is the Mac app's own path and the phone never sees `macFingers`.
+- **13-native-7** Since DawnPlate's tick runs on its `frames` queue (PR 1789), the follower is that
+  queue's: `filmPlay` hears through `frames.sync`, and `PickedFiles` takes a lock because the open
+  panel fills it on main while tick reads it on `frames`.

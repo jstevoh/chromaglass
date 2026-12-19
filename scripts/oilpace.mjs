@@ -42,19 +42,25 @@
  *    step's relaxation a second in cell units is n / 384 (phase.ts): 384²
  *    narrows (384/256) = 1.5 times 256²'s, within GRID_TOL. A mix fixed per
  *    step and cell gives 1.0.
- * 4. The lines can fail. At 256² both rates run the same substeps of the
- *    same size (3 a step at 60, 6 at 30), so line 2 agrees by the plan's own
- *    arithmetic; it is a line only because these controls fail it:
+ * 4. The lines can fail. At 256² both rates run the Cahn-Hilliard share in
+ *    the same substeps of the same size (3 a step at 60, 6 at 30), so for
+ *    that share line 2 agrees by the plan's own arithmetic; Jain's field
+ *    behind it is paced by its own plan (mixPhasePlan, an odd count of
+ *    substeps), so there line 2 measures. It is a line because these
+ *    controls fail it:
  *    - a mix paced by steps: the 30 steps a second arm again with the
  *      step's seconds handed as 1/60 (magnetSeconds, which mixCHPlan reads,
  *      as do the other passes paced in seconds), as the mix ran before 53-3:
- *      at most STEPPED_MOST, 0.75, of 60's (0.464; a plan in steps 0.5);
+ *      at most STEPPED_MOST, 0.75, of 60's (0.500 on Cahn-Hilliard alone, 0.429
+ *      with Jain's edge behind it; a plan in steps 0.5);
  *    - a plan scaled by the grid squared: 256²/60 with 2.25 times the
  *      step's seconds, what (384/256)² would hand 384² over 256²: outside
- *      line 3's band (1.94);
- *    - and the step off: Oil Tension 0 runs no Cahn-Hilliard (its M·dt is
- *      oil's), so the edge must move under STILL_MOST, 0.1 cells: what
- *      narrows is the step and nothing else.
+ *      line 3's band (2.41 on Cahn-Hilliard alone, 2.05 with Jain's edge
+ *      behind it; see "Why half a second" below);
+ *    - and the step off: Oil Tension 0 runs no Cahn-Hilliard share and no
+ *      Jain field (the oil's edge step returns before both, filmDrain.ts),
+ *      so the edge must move under STILL_MOST, 0.1 cells: what narrows is
+ *      the step and nothing else.
  * 5. And every arm keeps the oil: Σc within 0.1% (Cahn-Hilliard conserves it
  *    whatever its pace).
  *
@@ -66,14 +72,42 @@
  * bends sooner (384² 1.415, n² 1.98), so 8 it is.
  * Σc to 0.00001. The ripening lines it replaces, measured 2026-11-29: small
  * drops kept 0.9630 at 60 and 30, 0.9868 at 384²; at 6bdb71b they kept all.
- * Lab (software WebGPU, or Metal on the Mac); about six minutes on SwiftShader.
+ *
+ * Why half a second (the owner, 2026-12-19, PLAN 53-16d). The reading ran
+ * 1 s until the oil's edge became Jain's conservative phase field behind
+ * half a Cahn-Hilliard step (53-16, phase.ts MIX_PHASE_CH). That edge has a
+ * resting width of its own, about 2.1 cells between 0.1 and 0.9, and it
+ * narrows the laid ramp faster than Cahn-Hilliard alone, so inside 1 s the
+ * quickest arm arrived: the grid-squared control stood at 2.101 cells and
+ * could narrow no further, and its ratio fell to 1.625, inside line 3's band
+ * (1.35 to 1.65). A control that has stopped moving measures the distance
+ * to the floor, not the plan's pace, so line 4 went red on a plan that was
+ * right (the law's own line read 1.450, the rates 1.000), and the law's arm
+ * at 384² (2.546 cells wide) was itself bending toward the same floor. The
+ * line asks a rate, and a rate is read while every arm is still on its way:
+ * at 0.5 s the quickest arm stands at 3.501 cells, clear of the floor
+ * (already bending a little: 2.048 where a straight line gives 2.25), and
+ * nothing else in the check moved: no bar, no arm, no control. Measured
+ * 2026-12-19 on SwiftShader at 0.5 s, the same lay: with Jain's edge 256²/60
+ * narrows 1.337 cells (4.902 wide; 30 the same, 1.000), 384² 2.005 (4.234,
+ * 1.500 of 256²'s), by steps 0.429, grid squared 2.048 (3.501), step off
+ * 0.000; on Cahn-Hilliard alone (main at 8d7dd15) 1.019 (5.220; 1.000),
+ * 1.528 at 384² (4.711, 1.500), by steps 0.500, grid squared 2.406 (3.788),
+ * step off 0.000. So the shorter reading passes on both edges, reads the
+ * law closer than the second did (1.500 against 1.508 and 1.450), and holds
+ * the grid-squared control further outside the band on the edge it was made
+ * for (2.41 against 1.94). What it gives up: the plate check's floor, "the
+ * edge narrows more than 0.5 cells", now has 1.019 over it on Cahn-Hilliard
+ * alone where it had 2.196. If a later edge narrows slower still, lengthen
+ * the lay's ramp before the reading.
+ * Lab (software WebGPU, or Metal on the Mac); about five minutes on SwiftShader.
  */
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
-const SECONDS = 1, R_CELLS = 20, RAMP = 8;
+const SECONDS = 0.5, R_CELLS = 20, RAMP = 8;
 /*
   GRID_TOL 0.2 -> 0.25 (the owner, 2026-12-14, PLAN 38w-7): main read 0.356
   against the floor of 0.355 (SwiftShader, 18d4110), and the capillary
@@ -81,9 +115,11 @@ const SECONDS = 1, R_CELLS = 20, RAMP = 8;
   256² against main's 3.71%, 1.33% at 384² against 1.32%. The line is there
   to tell the sharp-interface law (0.444) from a mix fixed per step and cell
   (0.296), and 25% (a floor of 0.333) still fails the second.
-  For the edge (19ak-63 b) the grid's bar is 10%: the edge reads the law to
-  half a percent (1.507 against 1.5), and a plan scaled by the grid squared
-  (the law's other end, Magaletti's ε² taken as n²) reads 1.94, which 25%
+  For the edge (19ak-63 b) the grid's bar is 10%: read at 1 s on 2026-12-16
+  the edge held the law to half a percent (1.507 against 1.5), and a plan
+  scaled by the grid squared (the law's other end, Magaletti's ε² taken as
+  n²) read 1.94 (at 0.5 s since 2026-12-19: 1.500, and 2.41 or 2.05 with
+  Jain's edge; see the header), which 25%
   (1.125 to 1.875) would only just have told apart (found in review: the
   edge narrows less than in proportion as it nears its own width). Line 4
   holds that the line still fails it.
@@ -161,6 +197,10 @@ try {
       squared: await arm(256, 60, 2.25 / 60), still: await arm(256, 60, undefined, 0) };
   }, { SECONDS, R_CELLS, RAMP });
   const arms = [r.a60, r.a30, r.b60, r.stepped, r.squared];
+  // The floor below (narrowed more than 0.5 cells) is the lab's only absolute pace: lines 2 to 4 are
+  // ratios, blind to an error that scales every arm alike. Read at 0.5 s it stands under 1.019 cells
+  // on Cahn-Hilliard alone and 1.337 with Jain's edge, so it fails a pace under about half of today's
+  // (at 1 s it failed one under about a quarter). Raising it is a bar change, the owner's to make.
   check('the plate is the one measured: a thin gap with the oil\'s mix live in every arm, the edge laid soft and narrowing, nothing wrong on the GPU',
     arms.every((a) => a.thin && a.mix) && !gpuErrors.length && r.a60.laid > 0.75 * RAMP && r.a60.narrowed > 0.5,
     gpuErrors[0] ?? `laid ${r.a60.laid.toFixed(3)} cells wide; 256²/60 narrowed ${r.a60.narrowed.toFixed(3)} cells in ${SECONDS} s`);

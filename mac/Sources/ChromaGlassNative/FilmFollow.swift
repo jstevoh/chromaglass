@@ -15,7 +15,10 @@ import Foundation
 /// loaded. A file dragged onto the page never passes the panel, so it is not found here and
 /// the plate shows no film (PLAN 13-native-6b-3f, the log's Found).
 enum PickedFiles {
+    /// Written on the main thread (the open panel), read on the plate's frames queue
+    /// (`FilmFollow.heard`, which DawnPlate runs there), so every touch holds the lock.
     private static var byKey: [String: URL] = [:]
+    private static let lock = NSLock()
 
     private static func key(_ name: String, _ size: Int) -> String { "\(size)\u{0}\(name)" }
 
@@ -23,11 +26,11 @@ enum PickedFiles {
     static func picked(_ urls: [URL]) {
         for url in urls {
             guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { continue }
-            byKey[key(url.lastPathComponent, size)] = url
+            lock.lock(); byKey[key(url.lastPathComponent, size)] = url; lock.unlock()
         }
     }
 
-    static func find(name: String, size: Int) -> URL? { byKey[key(name, size)] }
+    static func find(name: String, size: Int) -> URL? { lock.lock(); defer { lock.unlock() }; return byKey[key(name, size)] }
 }
 
 /// The desk's film played by this app's own decoder, following the page's transport (PLAN

@@ -171,6 +171,7 @@ export function useCommandPalette({
       { id: 'go',        name: 'Go — send the cued look',   kind: 'Actions', kbd: SHORTCUT_KBD.go,       run: () => goLook() },
       { id: 'back',      name: 'Back — undo the last look', kind: 'Actions', kbd: SHORTCUT_KBD.back,     run: () => revertLook() },
       { id: 'blackout',  name: blackout ? 'Lights up' : 'Blackout', kind: 'Actions', kbd: SHORTCUT_KBD.blackout, run: toggleBlackout },
+      { id: 'desk-brightness', name: (settings.deskBrightness ?? 1) < 0.99 ? 'Desk brightness — full (100%)' : 'Desk brightness — dim for a dark room (50%)', kind: 'Actions', terms: 'desk brightness dimmer dark room chrome screen', run: () => updateSettings({ deskBrightness: (settings.deskBrightness ?? 1) < 0.99 ? 1 : 0.5 }) },
       { id: 'new',       name: 'New — an empty plate',      kind: 'Actions', run: newLook },
       { id: 'save',      name: 'Save as a new look…',       kind: 'Actions', kbd: SHORTCUT_KBD.save,     run: saveLook },
       ...(docId ? [{ id: 'save-over', name: `Save over “${docName}”`, kind: 'Actions' as const, run: replaceLook }] : []),
@@ -247,12 +248,13 @@ export function useCommandPalette({
       // A command for each of the desk's tabs, by the name it has now.
       ...deskTabs.tabs.map(t => ({ id: `open-tab-${t.id}`, name: `${t.name} tab`, kind: 'Open' as const, run: () => setDeskTab(t.id) })),
       { id: 'open-stage',     name: 'Stage: the room and the machine', kind: 'Open', kbd: SHORTCUT_KBD.stage, terms: 'stage room wall machine', run: () => { setShowStage(true); setShowSettings(false); } },
+      { id: 'open-desk-brightness', name: 'Desk brightness setting…', kind: 'Open', terms: 'desk brightness dimmer dark room chrome screen master', run: () => { setSettingsSection('master'); setShowSettings(true); setShowHelp(false); } },
     ];
 
     return [...looks, ...doing, ...opening, ...panels, ...sections];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showPalette, allPresets, performing, blackout, isActive, isAutomated, recorder.recording, perfLive, recordingAny, recordChoice, deskTabs.tabs, deskTabs.tab, setDeskTab, docId, docName,
-      cueLook, cuePreset, goLook, goLookNow, revertLook, toggleBlackout, toggleRecording, togglePerformance, hideOverlays, showActivity]);
+  }, [showPalette, allPresets, performing, blackout, isActive, isAutomated, recorder.recording, perfLive, recordingAny, recordChoice, deskTabs.tabs, deskTabs.tab, setDeskTab, docId, docName, settings.deskBrightness,
+      cueLook, cuePreset, goLook, goLookNow, revertLook, toggleBlackout, toggleRecording, togglePerformance, hideOverlays, showActivity, updateSettings]);
 
   const keysRef = useRef({ performing, designing, deskUp, saveLook, toggleBlackout, togglePerformance, toggleRecording, goLook, revertLook, cueAny });
   keysRef.current = { performing, designing, deskUp, saveLook, toggleBlackout, togglePerformance, toggleRecording, goLook, revertLook, cueAny };

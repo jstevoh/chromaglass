@@ -353,6 +353,8 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
  *   counts unchanged.
  * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
  *   helper routes them past the engine's reader (dawnplate-host.mjs).
+ * - The app's own word (`rect`, the canvas's box on the page, 6b-14) crosses for the
+ *   Mac app, which places its Metal layer under the canvas with it and keeps it there.
  * - The door itself: engine.js run in a stand-in window, its line reaching the
  *   app's wire as `{ name: 'engine', body }`, the app's reply (Bridge.emit's very
  *   shape) reaching the page's listener, and the door absent off this Mac.
@@ -425,7 +427,10 @@ earChannel.port1.close();
 // Which stay is a decision, written here: each of these has no meaning off the page (its
 // canvas, its frame asks, a port, pixels that are the IOSurface lane's) or would reach a
 // reader that refuses it. A new crossing or a new staying type changes this list on purpose.
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
+// `film` left the list in 13-native-6b-3 (its frames cross as IOSurfaces) and `rect` in 13-native-6b-14: the canvas's box on the page crosses for the
+// Mac app, which places its Metal layer under it and sizes the helper's surfaces from it
+// (and never sends it on to the helper, checked below).
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -435,10 +440,9 @@ check('6b-7: every engine message but resize crosses (resize: the helper\'s plat
   const w = wireOf(bitmap);
   check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
 }
-check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4) and the words the Mac app keeps (6b-3b)',
-  MAC_WORKER_WORDS.length > 0 && MAC_HELPER_WORDS.length > 0 && MAC_APP_WORDS.length > 0
-    && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS, ...MAC_APP_WORDS]),
-  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's and the app's words: ${[...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS, ...MAC_APP_WORDS].join(', ')}`);
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4) and the words the app keeps (6b-14, 6b-3b)',
+  MAC_WORKER_WORDS.length > 0 && MAC_HELPER_WORDS.length > 0 && MAC_APP_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS, ...MAC_APP_WORDS].filter((t, i, a) => a.indexOf(t) === i)),
+  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${[...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS].join(', ')}; the app's: ${MAC_APP_WORDS.join(', ')}`);
 {
   const host = readFileSync('scripts/dawnplate-host.mjs', 'utf8');
   const entry = readFileSync('scripts/dawnplate-entry.ts', 'utf8');
@@ -495,6 +499,28 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
   const caseOf = (name) => { const a = swift.indexOf(`case "${name}":`); return a < 0 ? '' : swift.slice(a, swift.indexOf('\n        case ', a + 1) > 0 ? swift.indexOf('\n        case ', a + 1) : swift.indexOf('default:', a)); };
   const so = caseOf('open'), sc = caseOf('close');
+  /*
+   * 13-native-6b-14: the app's own words end at the app. A `rect` that reached the
+   * helper would reach its engine's reader, which refuses a type it does not have, and
+   * a page box offset in the window would be a pointer offset if it ever were read. So
+   * each word has its case in the app's switch, and the case sends nothing on. Text, as
+   * above: the app is Swift, which only the Mac's CI builds.
+   */
+  const keeps = (text) => MAC_APP_WORDS.every((w) => { const c = text(w); return c.length > 0 && !/\bsend(Line)?\(/.test(c); });
+  /*
+   * The rect case hands the box to `placed`, which does send (the held open, a resize), so
+   * the case alone could keep its hands clean while `placed` passed the page's own line on.
+   * `placed` may send what it builds, never the line it was given: `sendLine(line)` there
+   * fails, with its own control.
+   */
+  const funcOf = (name) => { const a = swift.indexOf(`func ${name}(`); if (a < 0) return ''; const e = swift.indexOf('\n    }\n', a); return swift.slice(a, e < 0 ? undefined : e); };
+  const placedKeeps = (f) => f.length > 0 && !/\bsendLine\(\s*line\s*\)/.test(f);
+  const placed = funcOf('placed');
+  check('6b-14: the Mac app keeps its own words (a case each, none sent on to the helper; placed sends no raw line)',
+    keeps(caseOf) && placedKeeps(placed),
+    `${MAC_APP_WORDS.map((w) => `${w}: ${caseOf(w) ? (/\bsend(Line)?\(/.test(caseOf(w)) ? 'sent on' : 'kept') : 'no case'}`).join('; ')}; placed: ${placed ? (placedKeeps(placed) ? 'kept' : 'sends the line on') : 'missing'} (${placed.length} chars)`);
+  check('control: an app whose rect case sends the line on, or has no case, or whose placed forwards the line, fails it',
+    !keeps((w) => caseOf(w) + '\n sendLine(line)') && !keeps(() => '') && !placedKeeps(placed + '\n sendLine(line)') && !placedKeeps(''), '');
   // The app's open re-targets and sends (no `say(`: the old refusal said a fault), and its close is sent on.
   const forwards = (o, c) => /m\["target"\] =/.test(o) && /\bsend\(m\)/.test(o) && !/say\(/.test(o) && /sendLine\(line\)/.test(c);
   const r = reopens(body);
@@ -514,22 +540,22 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   // it: a `fallthrough` would reach it, and a queue the switch flushes later would send it on.
   const bare = (t) => t.replace(/\/\/[^\n]*/g, '');
   const caseIn = (text, name) => { const a = text.indexOf(`case "${name}":`); if (a < 0) return ''; const n = text.indexOf('\n        case ', a + 1), d = text.indexOf('default:', a); return bare(text.slice(a, n > 0 && (d < 0 || n < d) ? n : d)); };
-  const keeps = (c) => c.length > 0 && /follow\.heard\(m\); filmShown\(\)/.test(c) && !/\bsend(Line)?\(|\.append\(|\bfallthrough\b/.test(c);
+  const followKeeps = (c) => c.length > 0 && /frames\.sync \{ follow\.heard\(m\) \}; filmShown\(\)/.test(c) && !/\bsend(Line)?\(|\.append\(|\bfallthrough\b/.test(c);
   // filmShown, to the end of its body: the helper told "file" or "none" each time the
   // decoder's having a film changes, so a film this app cannot open leaves no stale frame.
   const shownIn = (text) => { const a = text.indexOf('func filmShown('); return a < 0 ? '' : bare(text.slice(a, text.indexOf('\n    }\n', a))); };
-  const tells = (t) => /follow\.showing != followShown/.test(t) && /followShown = follow\.showing/.test(t) && /send\(\["type": "film", "kind": followShown \? "file" : "none"\]\)/.test(t);
+  const tells = (t) => /let showing = frames\.sync \{ follow\.showing \}/.test(t) && /guard showing != followShown else \{ return \}/.test(t) && /followShown = showing/.test(t) && /send\(\["type": "film", "kind": followShown \? "file" : "none"\]\)/.test(t);
   // tick, to the end of its own body: the follow's frame is asked for at the refresh's target
   // time and sent, unless `--film` overrides it.
   const tickIn = (text) => { const a = text.indexOf('func tick('); return a < 0 ? '' : bare(text.slice(a, text.indexOf('\n    }\n', a))); };
-  const draws = (t) => /follow\.picture\(forHostTime: link\.targetTimestamp\)/.test(t) && /if let picture \{ send\(picture\) \}/.test(t);
-  const appKeeps = (text) => MAC_APP_WORDS.every((w) => caseIn(text, w).length > 0) && keeps(caseIn(text, 'filmPlay')) && draws(tickIn(text))
-    && tells(shownIn(text)) && /"follow": follow\.counts/.test(bare(text));
+  const draws = (t) => /follow\.picture\(forHostTime: target\)/.test(t) && /if let picture \{ send\(picture\) \}/.test(t);
+  const appKeeps = (text) => MAC_APP_WORDS.every((w) => caseIn(text, w).length > 0) && followKeeps(caseIn(text, 'filmPlay')) && draws(tickIn(text))
+    && tells(shownIn(text)) && /"follow": frames\.sync \{ follow\.counts \}/.test(bare(text));
   check('6b-3b: the Mac app takes each word it keeps in its own case; filmPlay is followed there and never sent to the helper; tick sends the follow\'s frame',
     appKeeps(swift),
-    `cases for ${MAC_APP_WORDS.filter((w) => caseIn(swift, w).length > 0).join(', ') || 'none'}; filmPlay ${keeps(caseIn(swift, 'filmPlay')) ? 'followed, kept' : 'missing or sent on'}; tick ${draws(tickIn(swift)) ? 'sends the follow\'s frame' : 'does not'}; filmShown ${tells(shownIn(swift)) ? 'tells the helper on and off' : 'missing or one-sided'}`);
+    `cases for ${MAC_APP_WORDS.filter((w) => caseIn(swift, w).length > 0).join(', ') || 'none'}; filmPlay ${followKeeps(caseIn(swift, 'filmPlay')) ? 'followed, kept' : 'missing or sent on'}; tick ${draws(tickIn(swift)) ? 'sends the follow\'s frame' : 'does not'}; filmShown ${tells(shownIn(swift)) ? 'tells the helper on and off' : 'missing or one-sided'}`);
   // Controls on the file itself, each read again through caseIn and tickIn.
-  const fc = 'follow.heard(m); filmShown()';
+  const fc = 'frames.sync { follow.heard(m) }; filmShown()';
   const mutants = {
     'sends its line on': swift.replace(fc, `${fc}\n            sendLine(line)`),
     'queues it for later': swift.replace(fc, `${fc}; waiting.append(line)`),
@@ -537,10 +563,10 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     'only names the call in a comment': swift.replace(fc, `// ${fc} later`),
     'has no case': swift.replace('case "filmPlay":', 'case "filmPlayed":'),
     'tick never sends the frame': swift.replace('if let picture { send(picture) }', '_ = picture'),
-    'never tells the helper the film is off': swift.replace(fc, 'follow.heard(m)'),
+    'never tells the helper the film is off': swift.replace(fc, 'frames.sync { follow.heard(m) }'),
     'tells the helper only "file"': swift.replace('followShown ? "file" : "none"', '"file"'),
-    'tells it on every line, not on a change': swift.replace('guard engineReady, follow.showing != followShown else { return }', 'guard engineReady else { return }'),
-    'tick draws no follow (its call left in a comment)': swift.replace(': follow.picture(forHostTime: link.targetTimestamp)', ': nil // follow.picture(forHostTime: link.targetTimestamp)'),
+    'tells it on every line, not on a change': swift.replace('guard showing != followShown else { return }', ''),
+    'tick draws no follow (its call left in a comment)': swift.replace(': follow.picture(forHostTime: target)', ': nil // follow.picture(forHostTime: target)'),
   };
   const caught = Object.entries(mutants).filter(([, t]) => t !== swift && !appKeeps(t)).map(([k]) => k);
   check('control: a filmPlay case that sends, queues or falls through, only a comment, no case, a helper never told the film is off (or told on every line), or a tick that does not send the follow\'s frame, each fails it',
@@ -567,10 +593,10 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   heard?.('not json'); heard?.('{"no":"type"}');
   const sentTypes = posted.map((l) => JSON.parse(l).type);
   check('6b-7: the page thread posts the crossing messages as JSON lines, in order',
-    sentTypes.join() === 'open,settings,desk,cover' && JSON.parse(posted[1]).patch !== undefined
+    sentTypes.join() === 'open,settings,desk,rect,cover' && JSON.parse(posted[1]).patch !== undefined
       && !openIsEngineOnly(JSON.parse(posted[0]), toWorker.open).length, sentTypes.join(', '));
   check('6b-7: it keeps the rest, counted, and says why once a type',
-    thread.counts.kept.draw === 2 && thread.counts.kept.rect === 1 && thread.counts.kept.resize === 1 && logs.length === 3, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
+    thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
 }

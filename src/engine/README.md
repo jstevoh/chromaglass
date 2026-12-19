@@ -264,10 +264,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
-  IOSurfaces it decoded the film into), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
-  never hands its engine (`fingerMap`, 13-native-6b-4), and `MAC_APP_WORDS`, the words the app keeps
-  and the helper never hears (`filmPlay`, 13-native-6b-3b: the app's own decoder follows the desk's
-  film, `mac/Sources/ChromaGlassNative/FilmFollow.swift`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
+  `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
+  13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
@@ -301,7 +300,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
   `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
-  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`). Checked by `npm run enginewire` against
+  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
+  report's GPU and frame parts, which only the engine's thread holds, as `reportGpu` and
+  `reportGrab` (a thinned frame as pixels, 50c-2e). Checked by `npm run enginewire` against
   `scripts/enginewire-examples.ts`, which `npm run lint` holds to the unions.
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin

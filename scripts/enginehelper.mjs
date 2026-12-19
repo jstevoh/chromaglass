@@ -4,6 +4,7 @@
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the two grab/HDR helpers (6b-10, 6b-9; about a minute)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -67,6 +68,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
+import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -154,8 +156,26 @@ if (!args.includes('--lane-only')) {
    * 0.024 the bar was set on, at the app's own pace (6b-5).
    */
   const stirAfter = 40;
-  // The page address the helper's engine reads its flags from (see the header): the debug report, a step a frame, the show's dice fixed.
-  const QUERY = '?lockstep=1&debug&seed=5';
+  /*
+   * The page address the helper's engine reads its flags from (see the
+   * header): the debug report, a step a frame, the show's dice fixed, and the
+   * solver's step rate pinned at sixty (`steps=60`, PLAN 13-native-6b-16/18).
+   *
+   * Without the pin, the step's seconds came from the governor's rate
+   * (src/engine/frame/loop.ts: `rendering?.stepRate ?? PINNED_STEP_RATE ??
+   * governorRef.current?.stepRate ?? 60`), and the governor drops that rate
+   * when frames are slow, which on Mesa's software Vulkan they always are. Two
+   * runs of the same page then stepped at different paces by luck of their
+   * timing: the Speed ×5 line read the bare run at 0.00118 once (the governor
+   * had halved to thirty steps a second) and at 0.00059 the next, against a
+   * speed run that had also moved, so the ratio read 10.29× and 41.15× against
+   * the 20.58× deriveStep gives; and the control, which must match the bare
+   * run's frame, read 2.01 levels apart once because its steps were longer
+   * than the bare run's. The Mac's own pace is sixty at its screen's rate, so
+   * a pin at sixty is the pace the bars were set on, not a slower one, and it
+   * makes two runs share one dt without loosening any bar.
+   */
+  const QUERY = '?lockstep=1&debug&seed=5&steps=60';
   // What the app's engine holds at the read (scripts/dawnplate-app.ts, AppReport).
   const app = (k) => runs[k].read?.lane?.app;
 
@@ -266,7 +286,13 @@ if (!args.includes('--lane-only')) {
       const t0 = performance.now();
       const end = () => { if (!ended) { ended = true; child.stdin.end(); } };
       const guard = setTimeout(() => child.kill(), (capSecs + 60) * 1000);
-      child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      // The engine's frame loop logs "a frame threw" when a frame throws and carries on (13-native-6b-17). It logs the first
+      // throw of a run and then once every five seconds, so this counts logged episodes, not frames: nonzero means a frame
+      // threw, and zero means none did. On today's helper the canvas stand-in never answers null after its first configure
+      // (it hands back its own grab texture, #1769), so the old stage's createView-of-null is not reachable here; the stage's
+      // own case in `npm run devicecalls` proves that fix, and this count is the guard that nothing else throws in a loss.
+      let threw = 0;
+      child.stderr.on('data', (d) => { const s = String(d); threw += (s.match(/a frame threw/g) ?? []).length; if (!/artificially reduced/.test(s)) process.stderr.write(s); });
       child.stdout.on('data', (d) => {
         buf += d;
         let k;
@@ -294,7 +320,7 @@ if (!args.includes('--lane-only')) {
       });
       child.on('exit', (code) => {
         clearTimeout(guard);
-        done({ code, got, reads, idle, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+        done({ code, got, reads, idle, threw, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
       });
       opening();
     });
@@ -369,6 +395,32 @@ if (!args.includes('--lane-only')) {
       send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format }, role: 'show', settings: { ...classic, simResolution: N }, desk });
     });
   }
+  {
+    /*
+     * 13-native-6b-14: the helper at the page canvas's box, any shape, at the
+     * Retina ratio, and resized with it on the same engine
+     * (scripts/enginehelper-size.mjs says why and what it runs). Bars: the
+     * first read is the open's box in pixels (480 × 300) and a look; the
+     * resize answered with the turned box's pixels (300 × 480) and an engine
+     * canvas of that shape at once (the engine's resizers run as it takes the
+     * line, so a canvas left at the old size shows here, not a frame later);
+     * `again` frames drawn after it with none refused; the second read is
+     * 300 × 480 and a look, from one open, one resize and one device (a new
+     * engine or a new device would be the picture starting over); the
+     * engine's own grab after it is the new shape; no fault, error or GPU
+     * error at all.
+     */
+    const ts = performance.now();
+    const sz = await sizeRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const a = sz.reads[0], b = sz.reads[1], lv = b?.lane?.lives, p0 = pixelsOf(SIZE_OPEN), p1 = pixelsOf(SIZE_TURN), cv = sz.resized?.canvas;
+    const ok = a?.width === p0.width && a?.height === p0.height && isLook(a)
+      && sz.resized?.width === p1.width && sz.resized?.height === p1.height && sameShape(cv?.width, cv?.height, p1) && cv?.width <= p1.width
+      && sz.drewAfter >= 8 && b?.width === p1.width && b?.height === p1.height && isLook(b)
+      && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
+      && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
+    line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   const tg = performance.now();
   const grabImport = await grabRun('bgra8unorm', true);
   const grabHdr = await grabRun('rgba16float', false);
@@ -652,8 +704,8 @@ if (!args.includes('--lane-only')) {
    */
   const l2 = lose.reads[1], ll = l2?.lane?.lives;
   const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
-  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0,
-    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}`);
+  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0 && lose.threw === 0,
+    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}; ${lose.threw} frame-threw episodes logged (bar 0: nothing throws while the device is lost and the engine remounts; 13-native-6b-17)`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

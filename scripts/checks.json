@@ -2324,6 +2324,20 @@
       ]
     },
     {
+      "name": "The Dawn helper's frames are timed by the display link",
+      "shard": "logic",
+      "run": "npm run dawnplateclock",
+      "why": [
+        "PLAN 13-native-7: the Mac app asks the Dawn helper for each frame from CGMetalWall's display link and stamps",
+        "the ask with that refresh's target and send time; the helper (scripts/dawnplate-clock.mjs) maps them onto its",
+        "own clock and hands the engine that time, as a page's requestAnimationFrame hands it the vsync's. Against made",
+        "refreshes at 120 and 60 Hz with skipped asks and a jittered pipe: every gap after the first second is whole",
+        "refreshes to 0.5 ms, a fixed pipe is exact, the old arrival-time clock fails the same bar, no time is in the",
+        "helper's future or runs backwards, a stalled draw keeps its refresh's time, and an early target moves the",
+        "grid once. Whether the Mac's frames land on the grid is DawnPlate.swift's frame-clock line, the Mac's."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",
@@ -4560,6 +4574,52 @@
       ]
     },
     {
+      "name": "A set from files: the second song is heard",
+      "shard": "browser2",
+      "run": "npm run secondsong",
+      "why": [
+        "Three files played one after another, the ear's level read after each",
+        "starts (scripts/secondsong.mjs, PLAN.md 14s, Gate A row 14), on three",
+        "roads: with the element's captureStream; with it taken away as in the",
+        "native app's web view and on an iPhone, where the song goes through",
+        "one media-element source that can only be made once; and that road",
+        "with a music context that does not run until it is resumed. Before the",
+        "fix the second and third file read 0.0000 there against 0.85 for the",
+        "first.",
+        "Media, not the plate, so no GPU; on the same dist/."
+      ]
+    },
+    {
+      "name": "The MIDI ports a performer chose, in another app",
+      "shard": "browser2",
+      "run": "npm run midiports",
+      "why": [
+        "The saved choice of controller and of the port its lights go out on,",
+        "carried from a host with Chromium's port ids to one with CoreMIDI's",
+        "(scripts/midiports.mjs, PLAN.md 13-native-3d, Gate A row 31): the rule",
+        "to known answers in node, then the app with a made Web MIDI across a",
+        "reload. The chosen controller is found by its name once, wired, and",
+        "shown in both pickers; ids with no names, two controllers of one",
+        "name and an unplugged controller are the controls. No GPU; same dist/."
+      ]
+    },
+    {
+      "name": "The Mac app's System audio says when it has heard nothing",
+      "shard": "browser2",
+      "run": "npm run systemheard",
+      "why": [
+        "The notice under System audio when the native app's tap has delivered",
+        "nothing but silence (scripts/systemheard.mjs, PLAN.md 13-native-3a,",
+        "Gate A row 11): the rule to known answers in node, the member's name",
+        "and the tap's fields read from the bridge, the Swift host and",
+        "SystemSound.stats, then the app on a laptop and a phone with a made",
+        "bridge. The notice comes after five seconds of zeros, names the macOS",
+        "setting, turns to the tap's own reason when it has one, and goes when",
+        "a sample is heard; a host with no count, and one that answers null,",
+        "show nothing. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The music shelf reaches the show",
       "shard": "browser4",
       "run": "npm run shelf",
@@ -5710,9 +5770,13 @@
         "over half its area in eight colours or more, where the control (the same texture",
         "never drawn into, through the same readback and count) is not. On a Mac shard",
         "because Linux runners have no Vulkan (a cloud session installs Mesa's and runs it",
-        "on software). The app's own surface (`npm run dawnplate -- --app`, a Dawn build",
-        "of twenty minutes) and the web view's rows (`--web`, `--webview`) are by hand on",
-        "the MacBook Pro under its lock."
+        "on software). Since 13-native-6b-14d one more line stages the helper in a folder",
+        "of its own, as scripts/macpack.mjs packs it into the signed app (the host, the",
+        "modules it imports and plate.mjs, no repository), and runs it there: it must draw",
+        "a look by the same bars, so a module the host imports but the pack leaves out is",
+        "red here and not in the owner's packed app. The app's own surface (`npm run",
+        "dawnplate -- --app`, a Dawn build of twenty minutes) and the web view's rows",
+        "(`--web`, `--webview`) are by hand on the MacBook Pro under its lock."
       ]
     },
     {
@@ -6068,7 +6132,10 @@
         "ripens) a soft edge with the carry held still narrows the same at 60 and",
         "30 steps a second, 1.5 times as fast at 384² by the sharp-interface law,",
         "controls that fail it (a mix paced by steps, a plan scaled by the grid",
-        "squared, the step off), and the oil kept."
+        "squared, the step off), and the oil kept. Read at 0.5 s since 53-16 (the",
+        "owner, 2026-12-19, 53-16d): Jain's edge behind the half share brought the",
+        "grid-squared control to the edge's resting width inside 1 s, where it",
+        "stopped and read as the law. No bar, arm or control moved."
       ]
     },
     {

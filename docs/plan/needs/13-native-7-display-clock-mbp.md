@@ -1,0 +1,10 @@
+# 13-native-7: the Dawn plate's frames on the XDR's 120 Hz clock
+Need: mac
+Mac: mbp
+Item: 13-native-7
+Run: `swift build` in mac/, then `npm run dawnplate -- --app --grid 512 --size 1024 --seconds 20` on the XDR, again with `--clock view` (the control); both again at `--grid 768` and `--grid 1024`; once on the Air's 60 Hz screen
+Waits: the frame-clock line (95% of gaps whole refreshes, none short, displayHz 120 on the XDR and 60 on the Air) passing on the wall clock, and the `--clock view` control's line passing by failing that grid; fps and paint-to-light (askedToDrawnMs, wall latencyMsMean) for wall against view at each grid, into the PR's numbers (512² was 120 fps, asked-to-drawn 11.7 ms, paint-to-light about 58 ms before)
+Added: 2026-12-19
+
+Any build error in `CGMetalWall.mm` (`onRefresh`) or `DawnPlate.swift` is this PR's: neither
+builds in the cloud. The cloud check is `npm run dawnplateclock`.

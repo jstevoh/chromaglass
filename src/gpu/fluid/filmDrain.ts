@@ -6,10 +6,10 @@
  */
 
 import type { GpuStepParams } from '../solverTypes';
-import type { PingPong } from '../kit';
+import { bindGroup, type PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
-import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
-import { mixAcidStep, mixCHPlan, mixRelaxPlan } from './phase';
+import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { FluidFilmCarry } from './filmCarry';
 
 /**
@@ -33,12 +33,55 @@ export const FILM_RUPTURE_PULL = 2.0;
 
 export class FluidFilmDrain extends FluidFilmCarry {
   private readonly relaxNums = new Float64Array(3);
+  private oilSubBuf: GPUBuffer | null = null;
+  private readonly chNums = new Float64Array(3);
 
   static filmDrainBuilds(filmHold: boolean): [string, GPUTextureFormat[], boolean][] {
     return [
       ['filmDrainAdvect', [R32], filmHold],
       ['filmDrainStep', [R32], filmHold],
     ];
+  }
+
+  /** Conservative phase-field and Film Hold chemical-potential pipelines alongside `mixUpdate`. */
+  static mixBuilds(open: { mix: boolean; oil: boolean; oilPull: boolean; filmHold: boolean }): [string, GPUTextureFormat[], boolean][] {
+    return [
+      ['mixUpdate', [RGBA32], open.mix || open.oil],
+      ['mixPhase', [RGBA32], open.oilPull],
+      ['mixFilmMu', [R32], open.filmHold && open.oilPull],
+      ['mixMu', [RGBA32], open.oilPull && MIX_PHASE_CH > 0],
+    ];
+  }
+
+  /** Single-step `sub` fallback `[1, 1, 0, 0]` when not running on a planned thin gap. */
+  private oilSubFallback(): GPUBuffer {
+    if (!this.oilSubBuf) {
+      this.oilSubBuf = this.disposer.track(this.device.createBuffer({
+        label: 'oil sub fallback',
+        size: 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      }));
+      this.device.queue.writeBuffer(this.oilSubBuf, 0, new Float32Array([1, 1, 0, 0]));
+    }
+    return this.oilSubBuf;
+  }
+
+  /** Cached bind group for `mixPhase` (`[sim, args, src, dst, vel, sq, muFilm, sub]`). */
+  private mixPhaseGroup(
+    pipe: GPUComputePipeline,
+    args: GPUBuffer,
+    src: GPUTexture,
+    dst: GPUTexture,
+    vel: GPUTexture,
+    sq: GPUTexture,
+    muFilm: GPUTexture,
+    sub: GPUBuffer,
+  ): GPUBindGroup {
+    let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'mixPhase'), pipe), args), src);
+    at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(at, dst), vel), sq), muFilm);
+    at = this.groupAt(at, sub);
+    if (!at.group) at.group = bindGroup(this.device, pipe, [this.sim, args, src, dst, vel, sq, muFilm, sub]);
+    return at.group;
   }
 
   protected advectFilmDrain(pass: GPUComputePassEncoder, p: GpuStepParams, disp: number, thin: boolean): void {
@@ -108,19 +151,78 @@ export class FluidFilmDrain extends FluidFilmCarry {
       m.swap();
     }
     this.stepFilmDrain(pass, p, thin);
-    const ch = mixCHPlan(p.magnetSeconds, this.N, mixNums);
     const acid = mixAcidStep(p.magnetSeconds, this.N);
-    const subs = oil > 0 ? Math.max(1, ch[0]) : 1;
-    const none = this.arg('none', [0, 0, 0, 0]);
-    const film = oil > 0 ? this.arg('mix mu', [FILM_MU * Math.max(0, Math.min(1, p.filmHold ?? 0)), 0, 0, 0]) : none;
+    if (!(oil > 0)) {
+      this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix update', [0, sp[4], soapRim, acid, sp[5], +sealed]));
+      m.swap();
+      return;
+    }
+    const hold = Math.max(0, Math.min(1, p.filmHold ?? 0));
     const drain = this.drainTex();
-    for (let k = 0; k < subs; k++) {
-      this.run(pass, 'mixMu', m.write, [m.read, drain], film);
-      m.swap();
-      this.run(pass, 'mixUpdate', m.write, [m.read], k === 0
-        ? this.arg('mix update', [ch[1] * (oil > 0 ? 1 : 0), sp[4], soapRim, acid, sp[5], +sealed])
-        : this.arg('mix update oil', [ch[1], 0, 0, 0, 1, +sealed]));
-      m.swap();
+    // The hybrid (53-16): a share of today's Cahn-Hilliard step beside Jain's field, for what
+    // Jain's flux has no term for: an edge's curvature relaxing (a lumpy drop rounds) and the
+    // double well emptying faint oil out of a thin water gap (two drops' tails do not bridge).
+    //
+    // It runs before Jain's substeps, not after, so every step ends on Jain's profile and the
+    // next step's edge pull (mixSmooth, mixForce) reads that profile whatever the frame rate.
+    // Run after, the pull read Cahn-Hilliard's own profile instead, in chunks the size of a
+    // step, and two drops joined at a pace that moved with the rate: joinpace's 30 against 120
+    // read 1.062 (bar 1.05), split half before and half after 1.055, equal-sized substeps at
+    // every rate 1.051; run before, 1.032 (12-19, cloud lab; Jain's edge alone 1.046).
+    if (MIX_PHASE_CH > 0) {
+      const ch = mixCHPlan(p.magnetSeconds, this.N, this.chNums);
+      const none = this.arg('none', [0, 0, 0, 0]);
+      const upd = this.arg('mix update ch', [ch[1] * MIX_PHASE_CH, 0, 0, 0, 1, +sealed]);
+      for (let k = 0; k < ch[0]; k++) {
+        this.run(pass, 'mixMu', m.write, [m.read, drain], none);
+        m.swap();
+        this.run(pass, 'mixUpdate', m.write, [m.read], upd);
+        m.swap();
+      }
+    }
+    let muFilm = this.blank('r');
+    if (hold > 0) {
+      muFilm = this.scratch();
+      this.run(pass, 'mixFilmMu', muFilm, [m.read, drain], this.arg('mix mu', [FILM_MU * hold, 0, 0, 0]));
+    }
+    const pipe = this.pipeline('mixPhase', m.format);
+    if (!pipe) return;
+    const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums);
+    const vel = thin ? this.ride() : this.velForced;
+    const sq = thin ? this.squeeze.read : this.blank('r');
+    const subThin = thin && !!this.carrySub && !!this.carryInd;
+    const sub = subThin ? this.carrySub! : this.oilSubFallback();
+    const filmStep = hold > 0 ? pace[2] : 0;
+    const a0 = this.arg('mix phase', [pace[1], sp[4], soapRim, acid, sp[5], 1, filmStep, pace[0]]);
+    const aLater = this.arg('mix phase oil', [pace[1], 0, 0, 0, 1, 0, filmStep, pace[0]]);
+    const w = Math.ceil(this.N / 8);
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, this.mixPhaseGroup(pipe, a0, m.read, m.write, vel, sq, muFilm, sub));
+    pass.dispatchWorkgroups(w, w);
+    m.swap();
+    const pacePairs = Math.floor((Math.max(1, pace[0]) - 1) / 2);
+    const gRead = this.mixPhaseGroup(pipe, aLater, m.read, m.write, vel, sq, muFilm, sub);
+    const gWrite = this.mixPhaseGroup(pipe, aLater, m.write, m.read, vel, sq, muFilm, sub);
+    if (subThin) {
+      for (let k = 0; k < this.pairsNow; k++) {
+        pass.setBindGroup(0, gRead);
+        if (k < pacePairs) pass.dispatchWorkgroups(w, w);
+        else pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
+        m.swap();
+        pass.setBindGroup(0, gWrite);
+        if (k < pacePairs) pass.dispatchWorkgroups(w, w);
+        else pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
+        m.swap();
+      }
+    } else {
+      for (let k = 0; k < pacePairs; k++) {
+        pass.setBindGroup(0, gRead);
+        pass.dispatchWorkgroups(w, w);
+        m.swap();
+        pass.setBindGroup(0, gWrite);
+        pass.dispatchWorkgroups(w, w);
+        m.swap();
+      }
     }
   }
 

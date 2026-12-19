@@ -493,6 +493,27 @@ jobs:
           fi
           echo "name=$id" >> "$GITHUB_OUTPUT"
           echo "MAC_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+      # The plate drawn by Metal (View, Plate Drawn by Metal; PLAN 13-native-6b-14d) needs the Dawn
+      # helper's dawn.node packed beside the app's Node. It is built here, on the owner's Mac on
+      # main's runs by hand only (macos-26 runs have no cmake or go and would spend twenty minutes
+      # on Dawn): a second run rebuilds only what changed, so this is minutes after the first.
+      # Never fatal: without it macpack.mjs packs the app without the helper and says so with a
+      # warning, and the switch stays out of the menu. Only a status line is printed, and a failed
+      # build's last lines with the home folder written as "~": this log is public.
+      - name: Build dawn.node for the plate drawn by Metal
+        if: ${{ steps.identity.outputs.name != '' }}
+        run: |
+          if ! command -v cmake >/dev/null || ! command -v go >/dev/null; then
+            echo "::warning::The plate drawn by Metal is not packed: this Mac has no cmake or go (brew install cmake go)"; exit 0
+          fi
+          log="$RUNNER_TEMP/dawn-build.log"
+          if bash mac/dawn/build.sh > "$log" 2>&1; then
+            echo "CG_DAWN_NODE=$(tail -1 "$log")" >> "$GITHUB_ENV"
+            echo "dawn.node built"
+          else
+            echo "::warning::The plate drawn by Metal is not packed: mac/dawn/build.sh failed"
+            tail -20 "$log" | sed "s|$HOME|~|g"
+          fi
       - name: Pack the native app
         env:
           IDENTITY: ${{ steps.identity.outputs.name }}

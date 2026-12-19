@@ -1,0 +1,21 @@
+# 14s-2: the second file heard in the native Mac app
+Need: mac
+Mac: any
+Item: 14s-2
+Run: `swift build` in mac/, launch the debug app, Sound → File, play three files in a row (pick each, let it play ten seconds), and read `chromaglassCastState().audio.energy` in the Web Inspector five seconds into each
+Waits: Gate A row 14's native proof: the ear's level after the second and the third file start, each within a tenth of the first's
+Added: 2026-12-19
+
+Gate A row 14 (PLAN 54n-A). The fault was confirmed and fixed where a cloud session can stand
+in for the native app's web view: Chromium with `captureStream` taken off the media element,
+which is the road `musicStream` (`src/app/useSoundSource.ts`) takes in WebKit. There the second
+and third file read 0.0000 before the fix and 0.84 after (`npm run secondsong`). The same
+reading in the real web view is the Mac's.
+
+What to look at if the second file is silent to the ear there. `musicStream` now makes a fresh
+`MediaStreamDestination` for the element's one media-element source whenever the kept one's
+track is no longer live, and resumes the context. If WebKit ends the track some other way than
+`readyState === 'ended'` (muted, say), the test in `musicStream` is the line to widen, with what
+the Web Inspector shows for `track.readyState` and `track.muted` after the first file is
+stopped. If the context stays suspended because the pick was not a gesture in WebKit's eyes,
+`audioContext.state` says so. An iPhone takes the same road in Safari and is the same reading.
