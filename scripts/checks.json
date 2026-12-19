@@ -4668,6 +4668,15 @@
       ]
     },
     {
+      "name": "The back plate's lights through the front surface, per band",
+      "shard": "plate",
+      "run": "npm run backband -- --owed=fringe",
+      "why": [
+        "PLAN 52-4b (scripts/backband.mjs, owed line fringe): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground. Today those lights are read at the green ray and the fringe reads 0.65 of Cauchy's.",
+        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray. The PR that builds 52-4b takes fringe out of --owed."
+      ]
+    },
+    {
       "name": "Every layer's one real surface",
       "shard": "plate",
       "run": "npm run surface",
@@ -4719,10 +4728,11 @@
     {
       "name": "A held press moves only its own neighbourhood",
       "shard": "plate",
-      "run": "npm run heldpress",
+      "run": "npm run heldpress -- --owed=rim",
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
-        "not the whole plate: the projection's source sums to zero exactly."
+        "not the whole plate: the projection's source sums to zero exactly.",
+        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed."
       ]
     },
     {
