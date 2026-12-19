@@ -4684,10 +4684,10 @@
     {
       "name": "The back plate's lights through the front surface, per band",
       "shard": "plate",
-      "run": "npm run backband -- --owed=fringe",
+      "run": "npm run backband",
       "why": [
-        "PLAN 52-4b (scripts/backband.mjs, owed line fringe): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground. Today those lights are read at the green ray and the fringe reads 0.65 of Cauchy's.",
-        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray. The PR that builds 52-4b takes fringe out of --owed."
+        "PLAN 52-4b (scripts/backband.mjs): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground.",
+        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray."
       ]
     },
     {
