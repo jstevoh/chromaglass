@@ -8,6 +8,7 @@ The checks, one script per check (about 265 `.mjs` files), and the helpers they 
 - `checks.mjs`: `runShard`, `selectShards`, `trace`, `checkReads`, `quarantined`, `loadEsbuild`: runs a shard in CI (`--ci <shard>`), says what each check reads (19ak-2) and which red lines are quarantined (19ak-1); `npm run checks` holds the rules.
 - `quick.mjs`: `npm run quick` runs the checks your diff from `origin/main` reaches, side by side; `-- --dry` says which and why.
 - `chromium.mjs`: `launchChromium`, `launchChromiumContext`, `chromiumPath`; `PW_WEBGPU=1` gives the app software WebGPU off a Mac.
+- `engineside.mjs`: `engineSide(page)`, `onWorker()`, `workerQuery()`: where a harness reads the engine (the page, or its worker under `-- --worker`, `?engine=worker`), so a harness reads `readField`, `fluids` and the governor whole on either path (50c-2c).
 - `frame.mjs`: `installFrameReader`, `waitForShow`, `settlePlate`, `frameOf`: photograph the plate and wait on the solver.
 - `lab.mjs`: `openLab`: the solver in a page with no canvas (`lab-entry.ts`).
 

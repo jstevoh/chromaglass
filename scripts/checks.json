@@ -3421,6 +3421,17 @@
       ]
     },
     {
+      "name": "The look the page opens on holds its oil, with the engine in its worker",
+      "shard": "open",
+      "run": "npm run oillaid -- --worker",
+      "timeout": 4,
+      "why": [
+        "The same app half with ?engine=worker (PLAN 50c-2c): the solver's mix field read in",
+        "the engine worker's own global through scripts/engineside.mjs, where the page's report",
+        "is a copy without readField. Before, this half died at its first read under the worker."
+      ]
+    },
+    {
       "name": "A standing plate is a sealed bottle",
       "shard": "lab7",
       "run": "npm run sealed",
@@ -6976,6 +6987,18 @@
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
         "returns with no screenshot, and the log survives the reload."
+      ]
+    },
+    {
+      "name": "The black box with the engine in its worker",
+      "shard": "tools",
+      "run": "node scripts/crash.mjs --worker",
+      "why": [
+        "The same black box with ?engine=worker (PLAN 50c-2c): the engine's lines and its",
+        "heartbeat are carried from the worker into the page's one log, and a line the engine",
+        "writes lands there marked as the worker's, with its snapshot. Before, the worker kept",
+        "a second log at the same key that the report never saw, and this harness died on the",
+        "page's report copy."
       ]
     },
     {

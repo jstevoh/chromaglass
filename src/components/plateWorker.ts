@@ -67,6 +67,7 @@ import type { DeskState } from '../engine/messages';
 import { settingsPatch } from '../engine/inbox';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
+import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
 import type { SceneReading } from '../lib/sceneSense';
 import type { TempoSource, TempoReading } from '../lib/tempo';
@@ -304,6 +305,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
           else localStorage.setItem(m.write.key, m.write.value);
         } catch { /* private browsing: the worker keeps its own copy */ }
         return;
+      case 'crashLog': crashLog.carried(m.carry); return;
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -433,12 +435,23 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const ask = (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
     (window as unknown as FrameWindow).__chromaglassFrame = ask;
 
+    /*
+      The crash report's `debug` part (PLAN 50c-2c): the engine's report is
+      the worker's, so the page's one log (`lib/crashLog.ts`, which takes the
+      worker's lines in) builds its report with the worker's last answer, and
+      asks for the next. Without it a report from a worker plate had no
+      engine state at all: the worker's `provideReport` lands in its own copy.
+    */
+    crashLog.provideReport({ debug: () => asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null) });
+
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
     if (new URLSearchParams(location.search).has('debug')) {
       /*
         The worker's report, with the pointer's parts that are the page's now
         (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
-        `wallToPlate`) and the Alt-drag's probe, which the worker never sees.
+        `wallToPlate`) and the Alt-drag's probe, which the worker never sees;
+        and the crash log, which is the page's and holds the worker's lines
+        too (50c-2c), with its methods, where the worker's copy had none.
       */
       /*
         The report's functions cross as `debugCall` asks (PLAN 50c-2b,
@@ -460,7 +473,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         if (!d || typeof d !== 'object' || !pointer) return d;
         const p = pointer;
         return {
-          ...(d as Record<string, unknown>), ...reportFns, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
+          ...(d as Record<string, unknown>), ...reportFns, crash: crashLog.crashApi, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
           wallToPlate: (u: number, v: number, layer = layerNow, turned = true, reach = false) => p.wallPoint(u, v, layer, turned, reach),
         };
       };

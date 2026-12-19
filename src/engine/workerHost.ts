@@ -68,6 +68,7 @@ import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
+import * as crashLog from '../lib/crashLog';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -82,6 +83,8 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
   fitLayers(state, plate.noise2D, open.settings);
 
   const emit: Emit = (out) => post(out);
+  // One crash log, the page's (PLAN 50c-2c): the engine's lines and frames go there, not to a ring of this copy's own.
+  crashLog.carryTo((carry) => post({ type: 'crashLog', carry }));
   // The film's acts are the page's (`components/plateFilm.ts`): a worker has no `<video>` (50d-5e-2).
   const noFilm = {
     loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {},
