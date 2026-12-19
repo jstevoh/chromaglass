@@ -531,6 +531,7 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
 export function patchesEmbedEqual(a: SettingsPanelProps, b: SettingsPanelProps): boolean {
   const ap = a.pins, bp = b.pins;
   return a.lookId === b.lookId
+    && a.backLook === b.backLook
     && a.focusSection === b.focusSection
     && a.phone === b.phone
     && a.onUpdate === b.onUpdate
