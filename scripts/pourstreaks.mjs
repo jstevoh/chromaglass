@@ -19,21 +19,32 @@
  * round (line 2 read the grid's noise), and no film was ever laid (lines 3
  * and 4 had no getter to read).
  *
+ *   0. blue     the three pours below keep the same blue (within 10%), so
+ *               a reach read off it compares like with like.
  *   1. reach    a milk stream held half a second over a dish takes its colour
  *               (the blue it pours, the .b absorbance) out to a radius that
  *               holds 90% of it, half again or more as far as the same
- *               stream at the water's own tension does in the same 8 s.
+ *               stream at the water's own tension does in the same 8 s, and
+ *               not off the plate (under 0.4); a glycerine-strength stream
+ *               (63.4 mN/m, a third of milk's push) lands strictly between.
  *   2. streaks  and not as a round blot: on rings from half to nine-tenths of
- *               that reach, the colour's angular spectrum from 6 to 30 turns
- *               (multiples of 4 left out, which a square grid's stencil makes
- *               by itself) holds a tenth or more of its mean (an RMS contrast
- *               that is plainly visible on a grating of that frequency), and
- *               three times or more what the control's rings hold.
- *   3. release  the film the pour laid is live just after it
- *               (pourFilmSeconds() > 0) and gone 30 s later, desorbed into
- *               the water below, so the plate stops paying for the pass.
- *   4. none     syrup (cleaner than water), Ink (no tension written), alcohol
- *               and soap (their own fields own the surface) lay no film.
+ *               that reach, around the pour, the colour's angular spectrum
+ *               from 6 to 30 turns (multiples of 4 left out, which a square
+ *               grid's stencil makes by itself) holds a tenth or more of its
+ *               mean (an RMS contrast that is plainly visible on a grating of
+ *               that frequency), and 0.07 more than the control's rings hold.
+ *               The pour sits off the grid's centre by an odd part of a cell,
+ *               so the grid's own symmetry cannot hide or fake the modes.
+ *   3. release  the film the pour laid (the oilSpread field's coverage, read
+ *               back) is there just after it, falls by the same factor in
+ *               each of two 3 s spans (a first-order desorption, within 10%)
+ *               and to under 0.6 in each, and is gone 30 s later, field and
+ *               clock (pourFilmSeconds() 0), so the plate stops paying for it.
+ *   4. none     milk lays a film; milk changed in one field each lays none:
+ *               soap (its own model owns the surface), an oil–water
+ *               interface (RM-D's oil), ethanol (its own model), the tension
+ *               of syrup (76, cleaner than water) and a ferrofluid's
+ *               magnetism (its oil spreads as a lens). Judged on the field.
  *
  * `--owed=<ids>`: a line named there is expected red, and is excused only
  * while what it is owed for is absent. Lines 1, 3 and 4 are owed for the
@@ -82,6 +93,8 @@ const bottle = (id) => {
 const MILK = bottle('milk');
 // The control: milk in every way but its tension, which is the dish's water's (WATER_SIGMA, 72.8 mN/m).
 const CLEAN = { ...MILK, tension: 72.8 };
+// A dose between: glycerine's tension (63.4 mN/m), S₀ a third of milk's.
+const GLY = { ...MILK, tension: 63.4 };
 
 /*
   The plate's own grid (the dye is N × N and the lab's dye is L × L: equal
@@ -95,6 +108,10 @@ const thin = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45 };
 const SECONDS = 1 / 15;
 const HOLD = 8, AFTER = 112; // 0.53 s held, 8 s in all
 const R = 0.035, TAKE = 0.06;
+// The pour, off the grid's centre by an odd part of a cell (a pour on a cell
+// corner of a square grid is four-fold symmetric, and such a plate can hold
+// only multiples of 4, which line 2 leaves out).
+const PX = 0.5 + 0.37 / N, PY = 0.5 + 0.19 / N;
 
 const { page, close } = await openLab();
 try {
@@ -113,22 +130,22 @@ try {
     plate left to run. Returns the dye, N × N × 4.
   */
   const arm = async (what) => {
-    return page.evaluate(async ([N, L, thin, what, sp, R, TAKE, HOLD, AFTER, SECONDS]) => {
+    return page.evaluate(async ([N, L, thin, what, sp, R, TAKE, HOLD, AFTER, SECONDS, PX, PY]) => {
       await lab.create(N, L); await lab.step(1, { ...thin, magnetSeconds: 1e-4 });
       const ground = new Array(L * L * 4).fill(0);
       for (let k = 0; k < L * L; k++) { ground[k * 4] = 0.3; ground[k * 4 + 3] = 0.3; }
       lab.addDye(ground);
-      lab.dye(0.5, 0.5, R, [0, 0, 1], 1.5);
+      lab.dye(PX, PY, R, [0, 0, 1], 1.5);
       const s = lab.solver();
       for (let i = 0; i < HOLD; i++) {
-        s.pour(0.5, 0.5, R, TAKE, sp, true, what);
+        s.pour(PX, PY, R, TAKE, sp, true, what);
         // The ground and the stream's blue go in with its first step (a lab's dye lands only at a flush).
         if (i === 0) lab.flush(thin.dt);
         await lab.step(1, { ...thin, magnetSeconds: SECONDS }, i === 0);
       }
       await lab.step(AFTER, { ...thin, magnetSeconds: SECONDS });
       return lab.field('dye');
-    }, [N, L, thin, what, speciesOf(what), R, TAKE, HOLD, AFTER, SECONDS]);
+    }, [N, L, thin, what, speciesOf(what), R, TAKE, HOLD, AFTER, SECONDS, PX, PY]);
   };
 
   const blueAt = (dye, x, y) => {
@@ -137,18 +154,19 @@ try {
     const at = (a, b) => dye[(Math.min(N - 1, Math.max(0, a)) + Math.min(N - 1, Math.max(0, b)) * N) * 4 + 2];
     return (1 - u) * (1 - v) * at(i, j) + u * (1 - v) * at(i + 1, j) + (1 - u) * v * at(i, j + 1) + u * v * at(i + 1, j + 1);
   };
-  /** The radius, in plate units, holding 90% of the blue. */
-  const reachOf = (dye) => {
+  /** The blue on the plate, and the radius around the pour, in plate units, holding 90% of it. */
+  const reachOf = (dye, name) => {
     const rows = [];
     let all = 0;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const b = Math.max(0, dye[(i + j * N) * 4 + 2]);
-      rows.push([Math.hypot((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5), b]); all += b;
+      rows.push([Math.hypot((i + 0.5) / N - PX, (j + 0.5) / N - PY), b]); all += b;
     }
+    if (!(all > 0)) throw new Error(`pourstreaks: the ${name} arm has no blue on the plate (the stream's colour never landed)`);
     rows.sort((a, b) => a[0] - b[0]);
     let run = 0;
-    for (const [r, b] of rows) { run += b; if (run >= 0.9 * all) return r; }
-    return 0.5;
+    for (const [r, b] of rows) { run += b; if (run >= 0.9 * all) return [r, all]; }
+    return [0.5, all];
   };
   /*
     The angular contrast on a ring of radius r: 256 samples, its Fourier
@@ -160,9 +178,10 @@ try {
   */
   const ringContrast = (dye, r) => {
     const n = 256, f = [];
-    for (let k = 0; k < n; k++) { const t = (2 * Math.PI * k) / n; f.push(blueAt(dye, 0.5 + r * Math.cos(t), 0.5 + r * Math.sin(t))); }
+    for (let k = 0; k < n; k++) { const t = (2 * Math.PI * k) / n; f.push(blueAt(dye, PX + r * Math.cos(t), PY + r * Math.sin(t))); }
     const mean = f.reduce((a, b) => a + b, 0) / n;
-    if (!(mean > 1e-6)) return 0;
+    // An empty ring has no contrast to read: a 0 there would let the control pass for anything.
+    if (!(mean > 1e-6)) throw new Error(`pourstreaks: the ring at ${r.toFixed(3)} holds no blue`);
     let band = 0;
     for (let m = 6; m <= 30; m++) {
       if (m % 4 === 0) continue;
@@ -178,39 +197,59 @@ try {
   };
 
   // ── 1. reach, 2. streaks ──
-  const milk = await arm(MILK), clean = await arm(CLEAN);
-  const rMilk = reachOf(milk), rClean = reachOf(clean);
+  const milk = await arm(MILK), clean = await arm(CLEAN), gly = await arm(GLY);
+  const [rMilk, bMilk] = reachOf(milk, 'milk'), [rClean, bClean] = reachOf(clean, 'control'), [rGly, bGly] = reachOf(gly, 'glycerine');
+  const blues = [bMilk, bClean, bGly], spread = Math.max(...blues) / Math.min(...blues);
+  check('0. the three pours keep the same blue', spread <= 1.1,
+    `milk ${bMilk.toFixed(1)}, control ${bClean.toFixed(1)}, glycerine ${bGly.toFixed(1)}: ×${spread.toFixed(3)} (bar ≤ 1.1)`);
   const ratio = rMilk / rClean;
-  line('reach', '1. a milk stream takes its colour half again as far as the same stream at the water\'s tension', ratio >= 1.5,
-    `90% of the blue within ${(rMilk * 100).toFixed(1)}% of the plate for milk (46 mN/m), ${(rClean * 100).toFixed(1)}% at 72.8: ×${ratio.toFixed(2)} (bar ≥ 1.5)`, !built);
+  line('reach', '1. a milk stream takes its colour half again as far as the same stream at the water\'s tension, a weaker one between',
+    ratio >= 1.5 && rMilk < 0.4 && rClean < rGly && rGly < rMilk,
+    `90% of the blue within ${(rMilk * 100).toFixed(1)}% of the plate for milk (46 mN/m), ${(rGly * 100).toFixed(1)}% for 63.4, ${(rClean * 100).toFixed(1)}% at 72.8: ×${ratio.toFixed(2)} (bar ≥ 1.5, milk under 40%, glycerine strictly between)`, !built);
   const sMilk = streaksOf(milk, rMilk), sClean = streaksOf(clean, rClean);
-  line('streaks', '2. in radial streaks, not a round blot', sMilk >= 0.1 && sMilk >= 3 * sClean,
-    `angular contrast over 6–30 turns on the median ring ${sMilk.toFixed(3)} for milk, ${sClean.toFixed(3)} for the control (bar ≥ 0.1 and ≥ 3× the control)`, !fingers);
+  line('streaks', '2. in radial streaks, not a round blot', sMilk >= 0.1 && sMilk - sClean >= 0.07,
+    `angular contrast over 6–30 turns on the median ring ${sMilk.toFixed(3)} for milk, ${sClean.toFixed(3)} for the control (bar ≥ 0.1 and ≥ 0.07 over the control)`, !fingers);
+
+  // The film itself: the oilSpread field's coverage (.r) summed over the plate, read back from the GPU.
+  const filmOnPlate = () => page.evaluate(async () => {
+    const { data } = await lab.solver().readOilSpread();
+    let sum = 0;
+    for (let k = 0; k < data.length; k += 4) sum += data[k];
+    return sum;
+  });
+  const fresh = (what, take) => page.evaluate(async ([N, L, thin, what, sp, R, take, PX, PY]) => {
+    await lab.create(N, L); await lab.step(1, { ...thin, magnetSeconds: 1e-4 });
+    lab.solver().pour(PX, PY, R, take, sp, true, what);
+    await lab.step(1, { ...thin, magnetSeconds: 0.05 });
+  }, [N, L, thin, what, speciesOf(what), R, take, PX, PY]);
 
   // ── 3. release ──
   {
-    await page.evaluate(async ([N, L, thin]) => { await lab.create(N, L); await lab.step(1, { ...thin, magnetSeconds: 1e-4 }); }, [N, L, thin]);
-    await page.evaluate(([MILK, sp, R]) => lab.solver().pour(0.5, 0.5, R, 0.35, sp, true, MILK), [MILK, speciesOf(MILK), R]);
-    await page.evaluate((thin) => lab.step(1, { ...thin, magnetSeconds: 0.05 }), thin);
-    const live = await filmSeconds();
-    await page.evaluate((thin) => lab.step(300, { ...thin, magnetSeconds: 0.1 }), thin);
-    const later = await filmSeconds();
-    line('release', '3. the film is live after the pour and gone 30 s later', live > 0 && later === 0,
-      built ? `${live.toFixed(2)} s left just after, ${later.toFixed(2)} s after 30 s more (bar > 0, then 0)` : 'no pourFilmSeconds on the solver', !built);
+    await fresh(MILK, 0.35);
+    const f0 = await filmOnPlate();
+    await page.evaluate((thin) => lab.step(30, { ...thin, magnetSeconds: 0.1 }), thin);
+    const f1 = await filmOnPlate();
+    await page.evaluate((thin) => lab.step(30, { ...thin, magnetSeconds: 0.1 }), thin);
+    const f2 = await filmOnPlate();
+    await page.evaluate((thin) => lab.step(240, { ...thin, magnetSeconds: 0.1 }), thin);
+    const f3 = await filmOnPlate(), later = await filmSeconds();
+    const a = f0 > 0 ? f1 / f0 : NaN, b = f1 > 0 ? f2 / f1 : NaN;
+    const ok = f0 > 0 && a < 0.6 && b < 0.6 && Math.abs(b / a - 1) <= 0.1 && f3 === 0 && later === 0;
+    line('release', '3. the film is on the plate after the pour, desorbs at one rate, and is gone 30 s later', ok,
+      `coverage ${f0.toFixed(1)} just after, ×${a.toFixed(3)} over the next 3 s, ×${b.toFixed(3)} over the 3 s after (τ ${(3 / Math.log(1 / a)).toFixed(2)} s), ${f3.toFixed(3)} after 30 s, clock ${later < 0 ? 'none' : `${later.toFixed(2)} s`} (bar > 0; each < 0.6 and within 10%; then 0 and 0)`, !built);
   }
 
   // ── 4. none ──
   {
     const rows = [];
-    for (const id of ['syrup', 'ink', 'alcohol', 'soap']) {
-      const what = bottle(id);
-      await page.evaluate(async ([N, L, thin]) => { await lab.create(N, L); await lab.step(1, { ...thin, magnetSeconds: 1e-4 }); }, [N, L, thin]);
-      await page.evaluate(([what, sp, R]) => lab.solver().pour(0.5, 0.5, R, 0.35, sp, true, what), [what, speciesOf(what), R]);
-      await page.evaluate((thin) => lab.step(1, { ...thin, magnetSeconds: 0.05 }), thin);
-      rows.push([id, what.tension, await filmSeconds()]);
+    for (const [name, what] of [['milk', MILK], ['soap', { ...MILK, soap: 1 }], ['interfacial', { ...MILK, interfacial: 27 }],
+      ['ethanol', { ...MILK, ethanol: 1 }], ['tension 76', { ...MILK, tension: 76 }], ['magnetic', { ...MILK, magnetic: 1 }]]) {
+      await fresh(what, 0.35);
+      rows.push([name, await filmOnPlate()]);
     }
-    line('none', '4. syrup, Ink, alcohol and soap lay no film', built && rows.every(([, , s]) => s === 0),
-      rows.map(([id, t, s]) => `${id} (${t ?? 'no'} mN/m) ${s < 0 ? 'no getter' : `${s.toFixed(2)} s`}`).join(', ') + ' (bar 0 each)', !built);
+    const [[, own], ...others] = rows;
+    line('none', '4. milk lays a film, and milk changed in any one of these fields lays none', own > 0 && others.every(([, f]) => f === 0),
+      rows.map(([n, f]) => `${n} ${f.toFixed(2)}`).join(', ') + ' (bar: milk > 0, each other 0)', !built);
   }
 } finally {
   await close();

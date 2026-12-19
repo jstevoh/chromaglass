@@ -215,13 +215,16 @@ export class FluidWet extends FluidCover {
    * spreading pressure is `S₀ = σ_water − σ_d` (milk 0.027 N/m, glycerine 0.009),
    * and a drop at or above water's tension (syrup) has nothing to spread. Bottles
    * with an oil–water interface (`interfacial`, RM-D's own oil) or their own
-   * Marangoni models (ethanol, soap) are left to those. A drop poured onto
-   * RM-D's live oil adds nothing: that surface is already covered.
+   * Marangoni models (ethanol, soap) are left to those. So is the ferrofluid
+   * (`magnetic`): its 29 mN/m is the oil that carries its particles, and an oil
+   * on water spreads as a lens by its spreading coefficient (RM-D's physics),
+   * not as a soluble film that desorbs. A drop poured onto RM-D's live oil adds
+   * nothing: that surface is already covered.
    */
   private layPourFilm(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
     const tension = what.tension;
     if (!(tension !== undefined && tension > 0) || what.interfacial !== undefined) return;
-    if ((what.ethanol ?? 0) > 0 || (what.soap ?? 0) > 0) return;
+    if ((what.ethanol ?? 0) > 0 || (what.soap ?? 0) > 0 || (what.magnetic ?? 0) > 0) return;
     const s0 = WATER_SIGMA - tension * 1e-3;
     if (!(s0 > 0)) return;
     if (this.oilSpreadLive && !this.pourFilm) return;
