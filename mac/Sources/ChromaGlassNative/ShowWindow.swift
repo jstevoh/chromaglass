@@ -57,8 +57,9 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// The updater (Updater.swift, PLAN 13-native-4), the profile sheet's `updates` messages.
     weak var updater: Updater?
     /// Who takes the page's engine lines (`engine` messages, Resources/engine.js): the Dawn
-    /// helper's `fromPage` when a DEBUG build plays the page's plate there (DawnPlate.swift,
-    /// PLAN 13-native-6b-7). Nil in every other launch, and the page then has no door.
+    /// helper's `fromPage` when the helper plays the page's plate (DawnPlate.swift, PLAN
+    /// 13-native-6b-7; a signed app too since 6b-14d). Nil in every other launch, and the page
+    /// then has no door.
     var engine: ((String) -> Void)?
     /// The Mac's touch screen on the plate (Fingers.swift, PLAN 13-native-touch): on the web view once the page says where its plate is.
     private var fingers: Fingers!
@@ -95,16 +96,19 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // The screens (Resources/screens.js): `useProjector` asks for them once, when it
         // mounts, so this too goes in before the page's first line.
         config.userContentController.addUserScript(WKUserScript(source: try Bridge.screensScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        #if DEBUG
         // The page's door to the Dawn helper (Resources/engine.js, PLAN 13-native-6b-7),
         // after the bridge and before the page's first line: the page decides at its
         // plate's first open whether its engine runs in a worker or on the helper, so a
-        // door put in later would be missed. Only a launch with `--dawn-plate … --from-page`.
+        // door put in later would be missed. A debug launch with `--dawn-plate … --from-page`,
+        // or View → Plate Drawn by Metal, in a signed app too when it carries the helper
+        // (13-native-6b-14d). A choice whose helper failed to start was turned off before this
+        // window was made (AppDelegate), so the page then keeps its own engine.
         if #available(macOS 14.0, *), let plate = DawnPlate.options(packed: launch.packed), plate.page {
             config.userContentController.addUserScript(WKUserScript(source: try Bridge.engineScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
             // Under the page (6b-14): the page's black off, so the plate shows through its canvas.
             if plate.under { config.userContentController.addUserScript(WKUserScript(source: PlateUnderPage.clearScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         }
+        #if DEBUG
         if launch.checkFile != nil {
             // The check's own witness, placed after the bridge and run at the same
             // moment: what was there when the document began. A bridge moved to the

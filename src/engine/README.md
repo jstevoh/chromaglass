@@ -251,8 +251,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   bands as the host's `hear` while the port hears (not a room's, which the page keeps), and
   the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
-  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes)`, which sends the
-  videos' new frames each page frame.
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without)`, which sends the
+  videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
+  Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
+  PLAN 13-native-6c).
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -265,8 +267,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
-  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
-  `npm run enginewire`.
+  worker plate through the door the app injects (`mac/.../Resources/engine.js`). Under that
+  door the page does none of a plate's work of its own (13-native-6c): no GPU asked for as it
+  starts (`lib/macApp.ts`'s `macDrawsPlate`), no bitmap made of a film, a pour, a still or the
+  mark, no `draw` asked and no `window.__chromaglassFrame` offered. Checked by
+  `npm run enginewire` and, on the built page, `npm run metalpage`.
 - `fingerLane.ts` (13-native-6b-4): `makeFingerLane()` (`FingerLane`: `map`, `swift`, `page`,
   `counts`), `hopStats(ms)` (min, median and p95), and the types `FingerMap`, `SwiftFingers`,
   `FingerShot`, `FingerClock`, `FingerCounts`. The Mac helper's lane for Swift's fingers: the native
@@ -290,7 +295,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
   `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
-  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`). Checked by `npm run enginewire` against
+  (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
+  report's GPU and frame parts, which only the engine's thread holds, as `reportGpu` and
+  `reportGrab` (a thinned frame as pixels, 50c-2e). Checked by `npm run enginewire` against
   `scripts/enginewire-examples.ts`, which `npm run lint` holds to the unions.
 - (`scripts/offthread.mjs` is the worker probe, not the engine: it draws its own frame.)
 - `pointer.ts`: `attachPointer(canvas, refs)`: the plate's mouse and fingers, the Spin

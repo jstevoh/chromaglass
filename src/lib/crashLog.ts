@@ -111,7 +111,7 @@ const providers = new Map<string, () => CrashSnapshot>();
 const listeners = new Set<(e: CrashEntry) => void>();
 let debugState: (() => unknown) | null = null;
 let lookState: (() => unknown) | null = null;
-let gpuInfo: (() => Record<string, unknown>) | null = null;
+let gpuInfo: (() => Record<string, unknown> | Promise<Record<string, unknown> | null>) | null = null;
 let grab: (() => Promise<{ width: number; height: number; pixels: Uint8Array; painted: boolean } | null> | null) | null = null;
 
 // Heartbeat state.
@@ -362,7 +362,8 @@ export function provide(key: string, fn: () => CrashSnapshot): () => void {
 export function provideReport(parts: {
   debug?: () => unknown;
   look?: () => unknown;
-  gpu?: () => Record<string, unknown>;
+  /** Sync where the engine is on this thread; a promise where it is the worker's, asked when the report is made (PLAN 50c-2e). */
+  gpu?: () => Record<string, unknown> | Promise<Record<string, unknown> | null>;
   grab?: () => Promise<{ width: number; height: number; pixels: Uint8Array; painted: boolean } | null> | null;
 }): void {
   if (parts.debug) debugState = parts.debug;
@@ -380,6 +381,17 @@ export function provideReport(parts: {
  */
 export function grabPlateFrame(): Promise<{ width: number; height: number; pixels: Uint8Array; painted: boolean } | null> | null {
   return grab ? grab() : null;
+}
+
+/**
+ * The GPU part as this thread's copy holds it, for the worker host to answer
+ * the page's `reportGpu` ask with (PLAN 50c-2e): in the worker the engine's
+ * `provideReport` lands here, never in the page's copy that builds the
+ * report. Null before a device, `{ failed }` if reading it threw.
+ */
+export async function reportGpu(): Promise<Record<string, unknown> | null> {
+  if (!gpuInfo) return null;
+  try { return await gpuInfo(); } catch (e) { return { failed: describe(e) }; }
 }
 
 export function subscribe(fn: (e: CrashEntry) => void): () => void {
@@ -442,6 +454,21 @@ export function jsonSafe(v: unknown, depth = 0, seen = new WeakSet<object>()): u
   return out;
 }
 
+/**
+ * The GPU part, never a throw and never a hang: on the worker path it is an
+ * ask across the thread (PLAN 50c-2e), and a worker that never answers (a
+ * wedged engine, which is when a report matters most) must not hold the
+ * report, so it gets the screenshot's two seconds and then reads as missing.
+ */
+async function gpuPart(): Promise<unknown> {
+  if (!gpuInfo) return null;
+  try {
+    const v = gpuInfo();
+    if (!(v instanceof Promise)) return v;
+    return await Promise.race([v, new Promise<{ failed: string }>((r) => setTimeout(() => r({ failed: 'the engine did not answer in 2 s' }), 2000))]);
+  } catch (e) { return { failed: describe(e) }; }
+}
+
 /** A frame as a JPEG no wider than `maxWidth`, or null — never a throw, never a hang. */
 async function screenshot(maxWidth = 960): Promise<CrashReport['screenshot']> {
   if (!grab) return null;
@@ -493,7 +520,7 @@ export async function buildReport(opts: { note?: string; screenshot?: boolean; s
       load: LOAD,
       upSeconds: +((performance.now() - T0) / 1000).toFixed(1),
       framesThisLoad: frames,
-      gpu: jsonSafe(guard(gpuInfo)),
+      gpu: jsonSafe(await gpuPart()),
     },
     snapshot: snapshot(),
     debug: jsonSafe(guard(debugState)),

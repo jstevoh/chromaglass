@@ -269,6 +269,10 @@ final class ShowHost: NSObject {
             // delivers silence, and macOS says nothing, so the page reads the count
             // and says so itself (src/lib/systemHeard.ts).
             reply(sound.stats, nil)
+        case "handover-kit":
+            // The Electron copy's show kit, carried over at first launch, handed to the
+            // page once (Handover.swift, src/lib/handoverKit.ts); nil ever after.
+            reply(Handover.takeKit(dataDir: launch.dataDir), nil)
         case "midi-open":
             guard let web, midi.start() else { reply(nil, nil); return true }
             midiPages.add(web)

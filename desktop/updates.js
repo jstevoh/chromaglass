@@ -109,6 +109,93 @@ export function downloadUrl(info, feed) {
   return url.startsWith(home) && (feed || url.startsWith('https:')) ? url : fixed;
 }
 
+/*
+  The hand-over (PLAN.md 54n-1). The last Electron release is followed by the
+  native Mac app under the same bundle id, so every install updates into it;
+  but the native app needs macOS 26, and an older Mac that took the zip would
+  be left with an app that does not open, and no Electron to go back to. So a
+  release may name `minimumMacOS` in its latest-mac.yml, and a Mac below it is
+  held where it is: the update is "not available" to it, the menu says why, and
+  the copy it has keeps working.
+
+  Two gates, because two kinds of copy read the feed. electron-updater's own
+  rule (AppUpdater.checkIfUpdateSupported) compares `minimumSystemVersion`
+  with os.release(), the Darwin kernel's version, which is the only gate an
+  Electron copy already installed (built before this file had the second one)
+  honours; Darwin 25 is macOS 26, so scripts/handoverfeed.mjs writes both
+  fields. This one reads the macOS version itself (process.getSystemVersion()),
+  so the copies from here on say plainly which macOS is needed, and it fails
+  closed: a version it cannot read holds the update rather than letting it in.
+*/
+
+/** "26.0.1" as numbers, or null when it is not one. */
+function macVersion(text) {
+  const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(String(text ?? '').trim());
+  return m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)] : null;
+}
+
+/**
+ * Why this Mac is held from the release `info` names, or null when it is not.
+ * A release that names no `minimumMacOS` holds nobody; one that does holds a
+ * Mac whose `system` version is below it, or cannot be read.
+ */
+export function macOSHold(info, system) {
+  const floor = info?.minimumMacOS;
+  if (floor === undefined || floor === null || floor === '') return null;
+  const need = macVersion(floor);
+  const have = macVersion(system);
+  const next = String(info?.version ?? 'the next version');
+  if (!need) return `ChromaGlass ${next} names a macOS it needs that this copy cannot read (${String(floor).slice(0, 20)})`;
+  const needs = `ChromaGlass ${next} needs macOS ${need[0]}${need[1] || need[2] ? `.${need[1]}` : ''}${need[2] ? `.${need[2]}` : ''} or newer`;
+  if (!have) return `${needs}, and this Mac's version could not be read`;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] > need[i]) return null;
+    if (have[i] < need[i]) return `${needs}; this Mac has macOS ${String(system).trim()}`;
+  }
+  return null;
+}
+
+/*
+  The show kit for the hand-over (PLAN.md 54n-2c, row 30). The native app
+  keeps its page storage in WebKit's own store, per bundle id, so nothing the
+  Electron copy's page kept (the presets, the setlist, the settings) reaches
+  it by itself. While the hand-over update is found, downloading or ready, the
+  page writes its show kit (src/lib/showKit.ts) through the bridge, and this
+  puts it in userData/handover-kit.json, which the native app carries over at
+  first launch with show.json and license.json (mac/.../Handover.swift) and
+  hands to its page once.
+
+  Written whole or not at all (a temporary file renamed over the old one), so
+  a quit mid-write leaves the last good kit; readable only by this user, as
+  show.json is; and only a show kit, by its own format line, under a cap well
+  past what a show's presets, setlist and song maps come to (a few hundred KB
+  measured with the music store full), so a page that went wrong cannot fill
+  the disk through it.
+*/
+export const HANDOVER_KIT = 'handover-kit.json';
+export const HANDOVER_KIT_MAX = 64 * 1024 * 1024;
+
+/** Keep `text` as `dir`/handover-kit.json; true when it was kept. `fs` is node:fs. */
+export function saveHandoverKit(fs, join, dir, text) {
+  if (typeof text !== 'string' || text.length === 0 || text.length > HANDOVER_KIT_MAX) return false;
+  try {
+    if (JSON.parse(text)?.format !== 'chromaglass-show') return false;
+  } catch {
+    return false;
+  }
+  const file = join(dir, HANDOVER_KIT);
+  const temp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(temp, text, { mode: 0o600 });
+    fs.renameSync(temp, file);
+    return true;
+  } catch {
+    try { fs.rmSync(temp, { force: true }); } catch { /* nothing to tidy */ }
+    return false;
+  }
+}
+
 /**
  * Wire electron-updater into the app.
  *
@@ -120,21 +207,25 @@ export function downloadUrl(info, feed) {
  * check, which serves its own feed), `auto` (Install Updates Automatically, as
  * saved; anything but false is on), `save(auto)` (keep the switch), `busy()`
  * (why a show is on, or null), `confirm(opts)` (a yes or no the performer
- * asked for by clicking, resolving true for yes), and `setTimer`/`clearTimer`.
+ * asked for by clicking, resolving true for yes), `systemVersion` (the Mac's
+ * macOS, for a release that names `minimumMacOS`: see macOSHold), and
+ * `setTimer`/`clearTimer`.
  *
  * Returns `{ state, check(manual), act(), setAuto(on), install(), stop() }`.
  * `state.status` is one of off, idle, checking, none, available, downloading,
  * ready, error; `state.auto` is the switch; `state.inPlace` says an
  * 'available' version installs in place (a click downloads it) rather than
- * from the .dmg in the browser; `history` keeps the order they came in, for
- * the check.
+ * from the .dmg in the browser; `handover` says the version found is the
+ * hand-over to the native app (the page then writes its show kit, 54n-2c);
+ * `held` is why a release was not offered to this Mac, or null; `history`
+ * keeps the order they came in, for the check.
  */
 export function startUpdates(deps) {
   const { autoUpdater, version, signed, feed, notify, openExternal, quiet, onChange, dialog, off, save, busy, confirm } = deps;
   const setTimer = deps.setTimer ?? setTimeout;
   const clearTimer = deps.clearTimer ?? clearTimeout;
   let auto = deps.auto !== false;
-  const state = { status: off ? 'off' : 'idle', current: version, signed: !!signed, auto, inPlace: false, version: null, url: null, percent: 0, error: off ?? null, history: [off ? 'off' : 'idle'] };
+  const state = { status: off ? 'off' : 'idle', current: version, signed: !!signed, auto, inPlace: false, handover: false, held: null, version: null, url: null, percent: 0, error: off ?? null, history: [off ? 'off' : 'idle'] };
   const told = new Set();
   let manual = false;
   let timer = null;
@@ -187,6 +278,21 @@ export function startUpdates(deps) {
   if (feed) autoUpdater.setFeedURL({ provider: 'generic', url: feed });
 
   /*
+    The hand-over's gate (above), in front of electron-updater's own, which
+    still runs after it: a release this Mac is held from is "not available",
+    so nothing downloads, and why is kept for the menu and the check.
+  */
+  let held = null;
+  const library = typeof autoUpdater.isUpdateSupported === 'function' ? autoUpdater.isUpdateSupported : null;
+  autoUpdater.isUpdateSupported = async (info) => {
+    held = macOSHold(info, deps.systemVersion);
+    if (held) return false;
+    const theirs = library ? await library(info) : true;
+    if (!theirs) held = `ChromaGlass ${String(info?.version ?? '')} needs a newer macOS than this Mac has`;
+    return !!theirs;
+  };
+
+  /*
     What was found stays found. A re-check six hours later, at a venue with no
     network, ends in 'error', and one that finds the same release again starts
     it over: either would take back the Download or Restart to Update the menu
@@ -196,15 +302,23 @@ export function startUpdates(deps) {
   */
   const holding = () => state.status === 'available' || state.status === 'downloading' || state.status === 'ready';
 
-  autoUpdater.on('checking-for-update', () => { if (!holding()) set({ status: 'checking' }); });
+  autoUpdater.on('checking-for-update', () => { held = null; if (!holding()) set({ status: 'checking' }); });
   autoUpdater.on('update-not-available', () => {
-    if (!holding()) set({ status: 'none', version: null, url: null });
+    if (!holding()) set({ status: 'none', version: null, url: null, handover: false, held });
+    else if (held) set({ held });
+    if (held && !holding()) {
+      answer('ChromaGlass stays on this version', `${held}, so you keep ${version}, which goes on working. Updating macOS brings the new version.`);
+      return;
+    }
     answer(holding() ? `ChromaGlass ${state.version} is waiting` : 'ChromaGlass is up to date', holding() ? 'It is in the ChromaGlass menu.' : `You have ${version}, the newest version.`);
   });
   autoUpdater.on('update-available', (info) => {
     const next = String(info?.version ?? '');
     const url = downloadUrl(info, feed);
     const same = next === state.version && holding();
+    // The hand-over to the native app (54n-1): the page writes its show kit
+    // while it is found, downloading or ready (src/lib/handoverKit.ts).
+    if (!same || !state.handover) set({ handover: info?.handover === true, held: null });
     // A new version is a new question: an Install clicked for an older one does not carry over.
     if (!same) asked = false;
     // Already on its way or in: found again, it changes nothing, whatever the

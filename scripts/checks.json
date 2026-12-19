@@ -2016,6 +2016,21 @@
       ]
     },
     {
+      "name": "The Mac app's hand-over",
+      "shard": "logic",
+      "run": "npm run handover",
+      "why": [
+        "The hand-over from the Electron app to the native one (PLAN 54n-1, 54n-2c;",
+        "Gate A rows 9, 29, 30; scripts/handover.mjs): the hand-over feed's macOS",
+        "floor held below 26 by the installed updater's own rule and by updates.js,",
+        "with a plain reason; the show kit saved only while the hand-over is on its",
+        "way, atomically, owner-only; the native page takes it once, byte for byte.",
+        "Plain Node with stand-ins for electron-updater, so `logic`; the native side",
+        "of the carry is `npm run macshell -- --core`, the real Macs are",
+        "docs/plan/needs/54n-2c-mac.md. `-- --break` must turn it red."
+      ]
+    },
+    {
       "name": "Cloud sync between two devices",
       "shard": "logic",
       "run": "npm run cloudsync",
@@ -3931,6 +3946,29 @@
       ]
     },
     {
+      "name": "The page does none of a plate's work when the Mac app's helper draws it",
+      "shard": "browser",
+      "run": "npm run metalpage",
+      "timeout": 8,
+      "why": [
+        "PLAN 13-native-6c (scripts/metalpage.mjs): with View > Plate Drawn by",
+        "Metal on, the Mac app's helper draws the plate under a see-through",
+        "page, and the page must not draw or work for one of its own. The",
+        "built page in Chromium with a stand-in for the app's engine door, a",
+        "film and a poured video really playing, a still and the mark given:",
+        "it asks for no GPU adapter, makes no bitmap (112 in three seconds",
+        "before this item, each dropped at the door), posts no picture, pour",
+        "frame or draw, and offers no frame ask. Each zero is held against",
+        "the same page without the door (?engine=worker), where the adapter",
+        "is asked for, the film's and the pour's frames, the still and the",
+        "mark are each seen posted to the thread, and the frame ask, called,",
+        "posts a draw, by the same counters in the same run. No GPU needed: what",
+        "is counted is what the page asks for, not what it is given. The",
+        "app's own window showing one plate is the Mac's",
+        "(docs/plan/needs/13-native-6c-mbp.md)."
+      ]
+    },
+    {
       "name": "The spectrum strips draw only on screen",
       "shard": "browser",
       "run": "node scripts/stripdraw.mjs",
@@ -5770,9 +5808,13 @@
         "over half its area in eight colours or more, where the control (the same texture",
         "never drawn into, through the same readback and count) is not. On a Mac shard",
         "because Linux runners have no Vulkan (a cloud session installs Mesa's and runs it",
-        "on software). The app's own surface (`npm run dawnplate -- --app`, a Dawn build",
-        "of twenty minutes) and the web view's rows (`--web`, `--webview`) are by hand on",
-        "the MacBook Pro under its lock."
+        "on software). Since 13-native-6b-14d one more line stages the helper in a folder",
+        "of its own, as scripts/macpack.mjs packs it into the signed app (the host, the",
+        "modules it imports and plate.mjs, no repository), and runs it there: it must draw",
+        "a look by the same bars, so a module the host imports but the pack leaves out is",
+        "red here and not in the owner's packed app. The app's own surface (`npm run",
+        "dawnplate -- --app`, a Dawn build of twenty minutes) and the web view's rows",
+        "(`--web`, `--webview`) are by hand on the MacBook Pro under its lock."
       ]
     },
     {
@@ -6128,7 +6170,10 @@
         "ripens) a soft edge with the carry held still narrows the same at 60 and",
         "30 steps a second, 1.5 times as fast at 384² by the sharp-interface law,",
         "controls that fail it (a mix paced by steps, a plan scaled by the grid",
-        "squared, the step off), and the oil kept."
+        "squared, the step off), and the oil kept. Read at 0.5 s since 53-16 (the",
+        "owner, 2026-12-19, 53-16d): Jain's edge behind the half share brought the",
+        "grid-squared control to the edge's resting width inside 1 s, where it",
+        "stopped and read as the law. No bar, arm or control moved."
       ]
     },
     {

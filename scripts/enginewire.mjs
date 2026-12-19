@@ -68,6 +68,7 @@ import { renderBand } from './band.mjs';
 import { runInNewContext } from 'node:vm';
 import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../src/engine/macWire.ts';
 import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
+import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -593,6 +594,61 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     got.length === 1 && got[0].type === 'fault' && got[0].kind === 'crash', `${got.length} heard`);
   const off = standIn('chromaglass.art');
   check('control: on the web\'s address the stand-in window gets no door', !off.win.__cgMacEngine && !off.win.__cgNativeEngine);
+}
+
+/*
+  13-native-6c: the page's pictures for a thread that takes no bitmap. Until
+  this item the page made a bitmap of every film and pour frame under the Mac
+  app's door and `macThread` then dropped the message it rode in
+  (`npm run metalpage` counted 109 in three seconds of a playing film and
+  pour). The
+  browser check holds the whole page; this holds the one function, with
+  stand-in videos and a counted `createImageBitmap`, so a later edit that
+  moves the gate is red here in a second and not only on main's deploy.
+
+  The same four pictures are given twice. To a thread that takes bitmaps
+  each is made and posted, which is the control: the stand-ins are videos
+  the pump accepts and the counter counts. To one that does not, none is
+  made, none is posted, the owner is told what it went without, and the
+  film's kind still crosses, because the helper plays a file by its kind.
+*/
+{
+  const was = globalThis.createImageBitmap;
+  let made = 0;
+  globalThis.createImageBitmap = () => { made++; return Promise.resolve({ width: 320, height: 180, close() { /* a stand-in holds nothing */ } }); };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const video = () => {
+    const v = { readyState: 4, videoWidth: 320, paused: false, currentTime: 0, currentSrc: '', frames: 1, getVideoPlaybackQuality: () => ({ totalVideoFrames: v.frames }) };
+    return v;
+  };
+  const run = async (carried) => {
+    made = 0;
+    const posts = []; const told = [];
+    const fv = video(), pv = video();
+    const pictures = makePagePictures((m) => posts.push(m), { filmRef: { current: { kind: 'file', video: fv } }, videoPourRef: { current: pv } },
+      () => true, () => carried, (what) => told.push(what));
+    for (let i = 0; i < 3; i++) { fv.frames++; pv.frames++; pictures.pump(); await settle(); }
+    pictures.acts.injectImage({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
+    pictures.acts.loadMark({}, 128, 32);
+    await settle();
+    const count = (f) => posts.filter(f).length;
+    return {
+      made, told: [...new Set(told)].sort().join(', '),
+      kinds: posts.filter((m) => m.type === 'film').map((m) => m.kind).join(),
+      film: count((m) => m.type === 'picture' && m.use === 'film'), pour: count((m) => m.type === 'pour'),
+      image: count((m) => m.type === 'picture' && m.use === 'image'), mark: count((m) => m.type === 'picture' && m.use === 'mark'),
+    };
+  };
+  const yes = await run(true);
+  const no = await run(false);
+  globalThis.createImageBitmap = was;
+  const show = (r) => `${r.made} bitmaps made; posted film kind [${r.kinds}], ${r.film} film frames, ${r.pour} pour frames, ${r.image} stills, ${r.mark} marks; told: ${r.told || 'nothing'}`;
+  check('control: for a thread that takes bitmaps the page makes and posts each film frame, pour frame, still and mark',
+    yes.made === 8 && yes.kinds === 'file' && yes.film === 3 && yes.pour === 3 && yes.image === 1 && yes.mark === 1 && yes.told === '', show(yes));
+  check('6c: for a thread that takes none the page makes no bitmap and posts no picture or pour, and the film\'s kind still crosses',
+    no.made === 0 && no.kinds === 'file' && no.film === 0 && no.pour === 0 && no.image === 0 && no.mark === 0, show(no));
+  check('6c: and its owner is told each of the four it went without',
+    no.told === 'a poured still, the film\'s frames, the mark, the poured video\'s frames', no.told || 'nothing');
 }
 
 // The Swift side cannot build here (no toolchain): hold that its pieces name each other.

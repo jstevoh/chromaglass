@@ -6,6 +6,7 @@
 //
 //   node scripts/macpack.mjs [--version 1.3.2400] [--out mac/release]
 //                            [--identity "Developer ID Application: …"] [--notarize]
+//                            [--dawn-node <path to mac/dawn/build.sh's dawn.node>]
 //   node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" [--version …]
 //
 // Why a script and not an Xcode project: the app is a Swift package (mac/Package.swift),
@@ -49,6 +50,19 @@
 //       the stream's RTMP client beside the server where LiveHost.swift looks, the one
 //       package the server imports, and a package.json saying these are ES modules.
 //       Frozen inside the app: a deploy of the website cannot change a show.
+//   Contents/Resources/dawnplate/      the plate drawn by Metal (View → Plate Drawn by Metal,
+//       PLAN 13-native-6b-14d): the Dawn helper (scripts/dawnplate-host.mjs and its film
+//       module), the engine bundled for Node (plate.mjs, every import inlined), staged by
+//       scripts/dawnplate-pack.mjs exactly as `npm run dawnplate` stages and draws it in the
+//       cloud, and dawn.node with the IOSurface import (mac/dawn/build.sh), from
+//       `--dawn-node`, CG_DAWN_NODE, or build.sh's own output folder. Packed only when that
+//       dawn.node is there, exports importIOSurface, carries the arm64 slice and asks for
+//       no newer macOS than the app's own 26.0 (a dawn.node built for the SDK's macOS would
+//       not load on an older 26 and the switch would fail on the performer's Mac); otherwise
+//       the app packs without it, says so, and the menu item is not offered. Signed by the
+//       app's own identity before Node: Node runs with library validation (the hardened
+//       runtime, node.entitlements grants no exception), so it loads only a dawn.node of its
+//       own team. `--check` loads it on the packed Node and draws with it.
 //   Contents/Resources/*.bundle        SwiftPM's resource bundles (bridge.js, serve.mjs,
 //       the ray tracer's shaders), where Bridge.resources and RayRenderer look first.
 //
@@ -70,9 +84,10 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLATE_HELPER_FILES, stagePlateHelper } from './dawnplate-pack.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -191,6 +206,66 @@ function notarize(file) {
   }
 }
 
+// ── The plate drawn by Metal (PLAN 13-native-6b-14d) ──
+
+/** The oldest macOS the app runs on (Info.plist's LSMinimumSystemVersion, the appcast's minimumSystemVersion). */
+export const MIN_MACOS = '26.0';
+const newerThan = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).split('.').map(Number));
+  for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d > 0; }
+  return false;
+};
+/** The arm64 slice's minimum macOS, from its LC_BUILD_VERSION (every one, should a file carry more). */
+export function minosOf(file) {
+  return [...out('otool', ['-arch', 'arm64', '-l', file]).matchAll(/^\s*minos\s+(\S+)/gm)].map((m) => m[1]);
+}
+/** A line that names no folder on the Mac that packs: this repository's logs are public. */
+const quiet = (text, file) => String(text ?? '').split(file).join('dawn.node').split(homedir()).join('~');
+
+/**
+ * Which dawn.node to pack: `--dawn-node`, CG_DAWN_NODE, or what mac/dawn/build.sh
+ * leaves in its own folder ($CG_DAWN_DIR, ~/cg-scratch/dawn by default; its version is
+ * the one scripts/dawnplate.mjs pins). None is no helper, not a failed pack.
+ */
+function dawnNodeToPack() {
+  const given = opt('--dawn-node') ?? process.env.CG_DAWN_NODE;
+  if (given) return resolve(given);
+  const built = join(process.env.CG_DAWN_DIR ?? join(homedir(), 'cg-scratch', 'dawn'), 'node-webgpu-0.6.2', 'dist', 'darwin-universal', 'dawn.node');
+  return existsSync(built) ? built : null;
+}
+
+/**
+ * Stage the helper into Contents/Resources/dawnplate and put dawn.node beside it, or
+ * say why not and pack without it. Every reason not to is a warning, never a failed
+ * release: the helper is behind a switch that is off by default, and a build without
+ * it is today's app. What is packed, `--check` holds strictly.
+ */
+async function packPlateHelper(res) {
+  const skip = (why) => { console.log(`::warning::The plate drawn by Metal is not packed: ${why}. The app packs without it and does not offer View → Plate Drawn by Metal.`); return null; };
+  const file = dawnNodeToPack();
+  if (!file) return skip('no dawn.node with the IOSurface import (give --dawn-node, or run mac/dawn/build.sh)');
+  if (!existsSync(file)) return skip('the dawn.node named does not exist');
+  // The import the app's helper calls on every surface (dawnplate-host.mjs refuses a
+  // dawn.node without it): the npm package's own dawn.node draws offscreen but not to the app.
+  const load = spawnSync(process.execPath, ['-e', `process.exit(typeof require(${JSON.stringify(file)}).importIOSurface === 'function' ? 0 : 3)`], { encoding: 'utf8', timeout: 60_000 });
+  if (load.status !== 0) return skip(load.status === 3 ? 'that dawn.node has no importIOSurface (build it with mac/dawn/build.sh)' : `that dawn.node does not load (${quiet(load.stderr, file).trim().split('\n').pop()})`);
+  const archs = out('lipo', ['-archs', file]).trim().split(/\s+/);
+  if (!archs.includes('arm64')) return skip(`that dawn.node has no arm64 slice (${archs.join(', ')})`);
+  const minos = minosOf(file);
+  if (!minos.length || minos.some((m) => newerThan(m, MIN_MACOS))) return skip(`that dawn.node asks for macOS ${minos.join(', ') || '(none read)'}, newer than the app's ${MIN_MACOS}: rebuild it with mac/dawn/build.sh, which sets MACOSX_DEPLOYMENT_TARGET`);
+  const dir = join(res, 'dawnplate');
+  try {
+    await stagePlateHelper(dir);
+    // The app runs on Apple silicon only: one slice, as the app's own binary has.
+    if (archs.length > 1) run('lipo', [file, '-thin', 'arm64', '-output', join(dir, 'dawn.node')]);
+    else cpSync(file, join(dir, 'dawn.node'));
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true });
+    return skip(`staging it failed (${quiet(err?.message, file)})`);
+  }
+  return { dir, minos: minos[0] };
+}
+
 async function pack() {
   if (process.platform !== 'darwin') throw new Error('the native app is packed on a Mac');
   const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
@@ -254,11 +329,15 @@ async function pack() {
   for (const f of ['liveSession.js', 'live.js', 'rtmp.js']) cpSync(join(root, 'desktop', f), join(res, 'desktop', f));
   cpSync(join(root, 'node_modules', 'ws'), join(res, 'node_modules', 'ws'), { recursive: true });
   writeFileSync(join(res, 'package.json'), `${JSON.stringify({ name: 'chromaglass-native-resources', private: true, type: 'module' }, null, 2)}\n`);
+  const helper = await packPlateHelper(res);
 
-  // Inside-out: Sparkle's helpers, then the framework, then Node, then the app.
+  // Inside-out: Sparkle's helpers, then the framework, then dawn.node (before the Node
+  // that loads it, which is no matter to codesign but is the order of trust), then Node,
+  // then the app.
   sign(join(fw, 'Versions', 'B', 'Autoupdate'), identity);
   sign(join(fw, 'Versions', 'B', 'Updater.app'), identity);
   sign(fw, identity);
+  if (helper) sign(join(helper.dir, 'dawn.node'), identity);
   sign(join(res, 'node'), identity, join(mac, 'packaging', 'node.entitlements'));
   sign(app, identity, join(mac, 'packaging', 'app.entitlements'));
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=1', app]);
@@ -298,10 +377,11 @@ async function pack() {
 
   const summary = {
     version, identity: identity ? 'Developer ID' : 'ad hoc', notarized: has('--notarize'), appcast: !!appcast,
-    sizes: { app: du(app), node: statSync(join(res, 'node')).size, site: du(join(res, 'dist')), sparkle: du(fw), dmg: statSync(dmg).size, zip: statSync(zip).size },
+    plateHelper: helper ? { minos: helper.minos } : false,
+    sizes: { app: du(app), node: statSync(join(res, 'node')).size, site: du(join(res, 'dist')), sparkle: du(fw), ...(helper ? { plateHelper: du(helper.dir) } : {}), dmg: statSync(dmg).size, zip: statSync(zip).size },
   };
   writeFileSync(join(outDir, 'pack.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
+  console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}, ${helper ? `plate by Metal ${mb(summary.sizes.plateHelper)}` : 'no plate by Metal'}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
 }
 
 /** The feed: one item, the newest version. Sparkle compares sparkle:version, and both versions are the release's. */
@@ -363,6 +443,48 @@ async function checkPacked(app) {
   check('Node inside has the hardened runtime\'s JIT and nothing that lets a loader variable or an unsigned library in', /allow-jit/.test(nodeEnt) && !/disable-library-validation|allow-dyld-environment-variables/.test(nodeEnt), nodeEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', '));
   const nodeRun = spawnSync(join(res, 'node'), ['-e', 'let s=0;for(let i=0;i<5e6;i++)s+=i;console.log(process.versions.node, s)'], { encoding: 'utf8', timeout: 30_000 });
   check(`Node inside runs JavaScript under its signature (${NODE.version})`, nodeRun.status === 0 && nodeRun.stdout.startsWith(NODE.version), (nodeRun.stdout || nodeRun.stderr).trim());
+
+  // The plate drawn by Metal (PLAN 13-native-6b-14d), when this build packed it.
+  const helper = join(res, 'dawnplate');
+  // A pack with no dawn.node to hand ships without the item and says so in a note.
+  // One that was given a dawn.node (`--dawn-node`, or CG_DAWN_NODE, which the release
+  // run's build step sets only when mac/dawn/build.sh succeeded) and still carries no
+  // helper skipped it for a reason the pack only warned about (no IOSurface import,
+  // built for a newer macOS, a staging error): that is red here, or a release would go
+  // out green without the feature that was built for it.
+  const asked = opt('--dawn-node') ?? process.env.CG_DAWN_NODE;
+  if (!existsSync(helper)) {
+    if (asked) check('the plate drawn by Metal is packed: this build was given a dawn.node', false, 'the pack skipped it; its warning says why');
+    else console.log('      the plate drawn by Metal is not packed (no dawn.node with the IOSurface import was given): the app does not offer it');
+  } else {
+    const dawnNode = join(helper, 'dawn.node');
+    const absent = [...PLATE_HELPER_FILES, 'dawn.node'].filter((f) => !existsSync(join(helper, f)));
+    check('the plate drawn by Metal is packed whole: the helper, the modules it imports, the engine and dawn.node', absent.length === 0, absent.length ? `missing: ${absent.join(', ')}` : '');
+    if (absent.length === 0) {
+      // Node runs with library validation when the app is a team's (node.entitlements grants
+      // no exception), so a dawn.node of any other signer would not load in the release.
+      const said = spawnSync('codesign', ['-dv', dawnNode], { encoding: 'utf8' }).stderr;
+      const its = /TeamIdentifier=(\S+)/.exec(said)?.[1];
+      check('dawn.node is signed as the app is: by its team, or both ad hoc', signedByTeam ? its === team : /Signature=adhoc/.test(said), signedByTeam ? (its === team ? `team ${team}` : `team ${its ?? 'none'}`) : (/Signature=adhoc/.test(said) ? 'ad hoc' : said.trim().split('\n').pop()));
+      const archs = out('lipo', ['-archs', dawnNode]).trim();
+      const minos = minosOf(dawnNode);
+      check(`dawn.node is arm64 alone and loads on the app's oldest macOS (${MIN_MACOS})`, archs === 'arm64' && minos.length > 0 && !minos.some((m) => newerThan(m, MIN_MACOS)), `${archs}; minos ${minos.join(', ') || 'none read'}`);
+      // Run from the app's own Node, in the helper's folder, with nothing from this shell
+      // that could point it elsewhere (no NODE_ or DYLD_ variable, none of the CG_ ones
+      // DawnPlate.swift and dawnplate.mjs read): what the app's child would meet.
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(NODE_|DYLD_|CG_)/.test(k)));
+      const load = spawnSync(join(res, 'node'), ['-e', `process.exit(typeof require(${JSON.stringify(dawnNode)}).importIOSurface === 'function' ? 0 : 3)`], { cwd: helper, env, encoding: 'utf8', timeout: 60_000 });
+      check('the packed Node loads the packed dawn.node under its signature, and it has the IOSurface import', load.status === 0, load.status === 3 ? 'loaded, but no importIOSurface' : quiet(load.stderr, dawnNode).trim().split('\n').pop());
+      // The cloud's line (`npm run dawnplate`, its staged run) on this Mac's GPU with the
+      // packed files: Classic laid, stepped and drawn with no surface, read back, and the
+      // same bars (half the frame lit, eight colours, no GPU error).
+      const draw = spawnSync(join(res, 'node'), [join(helper, 'dawnplate-host.mjs'), join(helper, 'plate.mjs'), '--offscreen', '--N', '256', '--size', '256', '--frames', '8'], { cwd: helper, env: { ...env, CG_DAWN_NODE: dawnNode }, encoding: 'utf8', timeout: 180_000 });
+      let got = {};
+      try { got = JSON.parse(draw.stdout.trim().split('\n').pop() ?? ''); } catch { got = { error: quiet(`${draw.stdout}${draw.stderr}`.slice(-300), dawnNode) }; }
+      check('the packed helper draws a look on this Mac\'s GPU from the packed files alone', draw.status === 0 && !got.error && Array.isArray(got.errors) && got.errors.length === 0 && got.lit > 0.5 && got.colours >= 8,
+        got.error ?? `${got.adapter ?? '?'}; ${(100 * (got.lit ?? 0)).toFixed(0)}% lit, ${got.colours} colours (bar: half, 8)${got.errors?.length ? `; ${got.errors[0]}` : ''}`);
+    }
+  }
 
   // The app itself, opened as a performer opens it: the show server comes up inside it,
   // from the Node, server and site inside it, and the page it serves is the built site.

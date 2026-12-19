@@ -75,6 +75,9 @@ struct Launch {
         }
         let data = env["CHROMAGLASS_USER_DATA"].map { URL(fileURLWithPath: $0) }
             ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ChromaGlass Native")
+        // The hand-over from the Electron copy (PLAN.md 54n-2c): its show key, licence,
+        // TVs and show kit, copied once before anything here reads them (Handover.swift).
+        Handover.carry(from: Handover.electronFolder(environment: env), to: data)
         // Who may send this Mac OSC, as it was left in the Show menu (show.json), told
         // to the server as it starts. Set in the environment already, it stands and is
         // not written down (desktop/main.js `oscSettings`).
