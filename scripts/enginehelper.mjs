@@ -4,6 +4,7 @@
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the two grab/HDR helpers (6b-10, 6b-9; about a minute)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -67,6 +68,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
+import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -369,6 +371,32 @@ if (!args.includes('--lane-only')) {
       send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format }, role: 'show', settings: { ...classic, simResolution: N }, desk });
     });
   }
+  {
+    /*
+     * 13-native-6b-14: the helper at the page canvas's box, any shape, at the
+     * Retina ratio, and resized with it on the same engine
+     * (scripts/enginehelper-size.mjs says why and what it runs). Bars: the
+     * first read is the open's box in pixels (480 × 300) and a look; the
+     * resize answered with the turned box's pixels (300 × 480) and an engine
+     * canvas of that shape at once (the engine's resizers run as it takes the
+     * line, so a canvas left at the old size shows here, not a frame later);
+     * `again` frames drawn after it with none refused; the second read is
+     * 300 × 480 and a look, from one open, one resize and one device (a new
+     * engine or a new device would be the picture starting over); the
+     * engine's own grab after it is the new shape; no fault, error or GPU
+     * error at all.
+     */
+    const ts = performance.now();
+    const sz = await sizeRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const a = sz.reads[0], b = sz.reads[1], lv = b?.lane?.lives, p0 = pixelsOf(SIZE_OPEN), p1 = pixelsOf(SIZE_TURN), cv = sz.resized?.canvas;
+    const ok = a?.width === p0.width && a?.height === p0.height && isLook(a)
+      && sz.resized?.width === p1.width && sz.resized?.height === p1.height && sameShape(cv?.width, cv?.height, p1) && cv?.width <= p1.width
+      && sz.drewAfter >= 8 && b?.width === p1.width && b?.height === p1.height && isLook(b)
+      && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
+      && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
+    line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   const tg = performance.now();
   const grabImport = await grabRun('bgra8unorm', true);
   const grabHdr = await grabRun('rgba16float', false);

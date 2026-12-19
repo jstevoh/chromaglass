@@ -67,6 +67,7 @@ final class ShowHost: NSObject {
         state.pro = (said["pro"] as? Bool) ?? state.pro
         state.tier = (said["tier"] as? String) ?? state.tier
         state.link = (said["link"] as? Bool) ?? false
+        state.assistant = (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? state.assistant
         hosts = (said["hosts"] as? [String]) ?? hosts
         redraw()
     }
@@ -146,6 +147,9 @@ final class ShowHost: NSObject {
             } else if let url = URL(string: ShowMenu.proAddress) {
                 NSWorkspace.shared.open(url)
             }
+        case _ where id.hasPrefix("assistant-"):
+            guard let mode = ShowMenu.AssistantMode(rawValue: String(id.dropFirst(10))), state.home else { redraw(); return }
+            setAssistant(mode)
         default:
             guard id.hasPrefix("osc-"), let mode = ShowMenu.OscMode(rawValue: String(id.dropFirst(4))), state.pro else { redraw(); return }
             state.oscMode = mode
@@ -161,6 +165,24 @@ final class ShowHost: NSObject {
         state.ambient = on
         redraw()
         say("ambient", on, to: nil)
+    }
+
+    /// The assistant switch (PLAN.md 44l-1c), asked of the show server, which owns it:
+    /// it writes the file the assistant reads, refuses any mode but off below Home, and
+    /// refuses everything while `CHROMAGLASS_ASSISTANT` is set (the environment wins, as
+    /// in the Electron app). The tick moves only when the server's next state says so,
+    /// so a refused pick leaves the menu showing what is really in force, and says why.
+    private func setAssistant(_ mode: ShowMenu.AssistantMode) {
+        server?.ask(["do": "assistant", "mode": mode.rawValue]) { [weak self] answer in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let now = (answer["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) { self.state.assistant = now }
+                self.redraw()
+                guard (answer["ok"] as? Bool) != true else { return }
+                let why = (answer["why"] as? String) ?? (answer["error"] as? String) ?? "The show server is not running"
+                self.note("Assistant Control was not changed", why)
+            }
+        }
     }
 
     private func applyOsc(quiet: Bool) {

@@ -60,6 +60,7 @@ import type { EngineIn, EngineOut, OpenMsg } from './messages';
 import type { GpuFailure } from '../gpu/device';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
+import type { FingerMap } from './fingerLane';
 
 /** The film's kind, as the engine's `filmRef` holds it. */
 export type FilmKind = 'none' | 'file' | 'camera' | 'window';
@@ -96,7 +97,9 @@ export type ToWorker =
   | { type: 'calls'; calls: WorkerOpen['calls'] }
   | { type: 'visibility'; visibility: DocumentVisibilityState }
   | { type: 'license' }
-  | { type: 'retry' };
+  | { type: 'retry' }
+  /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
+  | { type: 'fingerMap'; map: FingerMap };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {

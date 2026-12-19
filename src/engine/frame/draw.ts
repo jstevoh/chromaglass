@@ -67,7 +67,7 @@ import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorDialsInto, p
 import type { ProjectorLensDials } from '../../lib/lens';
 import { decodeOwnLens, ownLensSpecFor } from '../../lib/lensFile';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
-import type { PlateRenderer } from '../../sim/frameTypes';
+import type { FilmFrame, HostPicture, PlateRenderer } from '../../sim/frameTypes';
 import type { VisualizerSettings } from '../../types';
 
 /*
@@ -113,8 +113,13 @@ export function makeDraw(
   const liveScratch: NonNullable<WebGPUFluid['fields']>[] = [];
   const sourcesScratch: SourceKind[] = [];
   const markRectScratch: number[] = [0, 0, 0, 0];
-  /** The worker's film frame this plate last copied up (PLAN 50d-5e-2). */
-  let filmUp: ImageBitmap | null = null;
+  /**
+   * The worker's film frame this plate last copied up (PLAN 50d-5e-2). The
+   * frame, not its picture: the Mac app's surfaces come round again (its
+   * decoder fills a few in turn, 13-native-6b-3), so the same surface is a
+   * new frame each time it is named, and each naming is a new frame here.
+   */
+  let filmUp: FilmFrame | null = null;
   const readSpecks = () => plate.glint.readSatellites();
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
@@ -163,7 +168,7 @@ export function makeDraw(
       const film = view.film;
       if (film.kind !== 'none' && film.video && film.video.readyState >= 2 && film.video.videoWidth > 0) {
         upload('film', () => plate.setSource('film', film.video!));
-      } else if (film.kind !== 'none' && film.frame && film.frame.picture !== filmUp) {
+      } else if (film.kind !== 'none' && film.frame && film.frame !== filmUp) {
         /*
           A worker's film (PLAN 50d-5e-2): each frame the page sent, copied up
           once into this plate; the texture holds it until the next. Once per
@@ -172,8 +177,16 @@ export function makeDraw(
         */
         const f = film.frame;
         f.fresh = false;
-        filmUp = f.picture;
-        upload('film', () => plate.setSource('film', f.picture));
+        filmUp = f;
+        const pic = f.picture;
+        // Not `instanceof ImageBitmap`: the helper's Node has no such class.
+        if ((pic as HostPicture).kind !== 'host') upload('film', () => plate.setSource('film', pic as ImageBitmap));
+        else {
+          // A surface the Mac app filled, opened on this plate's device and
+          // drawn across on the GPU (13-native-6b-3, `workerPictures.ts`).
+          const host = pic as HostPicture, tex = host.open(s.device);
+          if (tex) upload('film', () => host.drew(plate.setSourceTexture('film', tex)));
+        }
       }
       // Two passes when the camera is on: the plate is
       // drawn into a texture and the camera looks at it, because

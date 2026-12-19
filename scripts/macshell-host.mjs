@@ -41,7 +41,7 @@
 // allowed the app to hear the system's sound, and says so: silence is not a pass.
 
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createSocket } from 'node:dgram';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -122,11 +122,37 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     const ready = await open.next('ready', 0, 30_000);
     const state = ready ? await open.next('state', 0, 10_000) : null;
     check('control: from the repository, a Pro key this script signed itself is taken by the real server', ready?.licenseTier === 'pro' && state?.pro === true && state?.tier === 'pro', `licence ${ready?.licenseTier ?? 'none'}, the helper says ${JSON.stringify(state ?? null)}`);
+    // Assistant Control (PLAN 44l-1c): the menu's pick goes through the helper to the server's own
+    // setAssistantSwitch, which writes the file the assistant reads (ShowServer sets CHROMAGLASS_ASSISTANT_FILE
+    // in the data folder), and the helper's next word to the menu carries the switch as it now stands.
+    const switchFile = join(scratch, 'door-repo', 'assistant');
+    const asked = open.events.length;
+    open.child.stdin.write('assistant play\n');
+    const set = await open.next('answer', asked, 10_000);
+    const setTold = await until(() => open.events.slice(asked).find((e) => e.kind === 'state' && e.assistant === 'play'), 5000);
+    const written = existsSync(switchFile) ? readFileSync(switchFile, 'utf8').trim() : 'no file';
+    check('at Pro, Assistant Control picked in the menu writes the switch through the real server, and the helper\'s next word ticks it',
+      state?.assistant === 'off' && set?.ok === true && set?.assistant === 'play' && written === 'play' && !!setTold,
+      `before: ${state?.assistant ?? 'none'}; answer ${JSON.stringify(set ?? null)}; file says ${written}; state said ${setTold?.assistant ?? 'nothing'}`);
     await stopProbe(open);
+    // The packed show's switch is seeded with a word chosen here, Suggest, so the refusal below proves the server
+    // read the switch at this path and left it alone; an unread or wrongly placed switch cannot say 'suggest'.
+    const shutFile = join(scratch, 'door-packed', 'assistant');
+    mkdirSync(join(scratch, 'door-packed'), { recursive: true });
+    writeFileSync(shutFile, 'suggest\n');
     const shut = serve({ data: join(scratch, 'door-packed'), port: base + 1, packed: true, extra: forgery });
     const readyShut = await shut.next('ready', 0, 30_000);
     const stateShut = readyShut ? await shut.next('state', 0, 10_000) : null;
     check('as a packed app, the same forged key and the same variable leave the real server on Free', !!readyShut && readyShut.licenseTier !== 'pro' && stateShut?.pro === false && stateShut?.tier === 'free', `licence ${readyShut?.licenseTier ?? 'no ready line'}, the helper says ${JSON.stringify(stateShut ?? null)}`);
+    // Below Home the server refuses the switch whatever the menu asks (a pick can still arrive from a menu
+    // drawn a moment before a key was taken out), says why, and writes nothing.
+    const askedShut = shut.events.length;
+    shut.child.stdin.write('assistant play\n');
+    const refusedSwitch = await shut.next('answer', askedShut, 10_000);
+    const shutSays = existsSync(shutFile) ? readFileSync(shutFile, 'utf8').trim() : 'no file';
+    check('on Free the real server refuses Assistant Control, says why, reads its tier as Free, and leaves the switch as it was',
+      refusedSwitch?.ok === false && /licence/.test(String(refusedSwitch?.why)) && refusedSwitch?.tier === 'free' && refusedSwitch?.assistant === 'suggest' && shutSays === 'suggest',
+      `answer ${JSON.stringify(refusedSwitch ?? null)}; file says ${shutSays}`);
     await stopProbe(shut);
   }
 
@@ -134,29 +160,37 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   const menu = (state) => say('menu', JSON.stringify(state));
   const flat = (m) => (m?.items ?? []).flatMap((i) => [i, ...(i.children ?? [])]);
   const by = (m, id) => flat(m).find((i) => i.id === id);
-  const free = menu({ pro: false, tier: 'free', osc: 'local', link: true, ambient: false });
+  const free = menu({ pro: false, tier: 'free', osc: 'local', link: true, ambient: false, assistant: 'play' });
   const gated = ['osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link'];
+  const minds = ['assistant-menu', 'assistant-off', 'assistant-suggest', 'assistant-play', 'assistant-full'];
   check('below Pro the menu\'s OSC and Link are grey and unticked whatever the server was last told, and one item says where Pro is',
-    !!free && gated.every((id) => by(free, id)?.enabled === false && by(free, id)?.checked === false) && by(free, 'pro-learn-more')?.enabled === true && by(free, 'ambient')?.enabled === true && by(free, 'details')?.enabled === true,
+    !!free && [...gated, ...minds].every((id) => by(free, id)?.enabled === false && by(free, id)?.checked === false) && by(free, 'pro-learn-more')?.enabled === true && by(free, 'ambient')?.enabled === true && by(free, 'details')?.enabled === true,
     JSON.stringify(flat(free).map((i) => `${i.id}:${i.enabled ? 'on' : 'grey'}${i.checked ? '✓' : ''}`)));
-  const pro = menu({ pro: true, tier: 'pro', osc: 'local', link: true, ambient: true });
-  check('at Pro they follow the show: one OSC choice ticked, Link ticked, Ambient ticked, and no item selling Pro',
-    !!pro && gated.every((id) => by(pro, id)?.enabled === true) && same(flat(pro).filter((i) => i.checked).map((i) => i.id), ['ambient', 'osc-local', 'link']) && !by(pro, 'pro-learn-more'),
+  const pro = menu({ pro: true, tier: 'pro', osc: 'local', link: true, ambient: true, assistant: 'full' });
+  check('at Pro they follow the show: one OSC choice ticked, Link ticked, Ambient ticked, the assistant\'s mode ticked, and no item selling Pro',
+    !!pro && [...gated, ...minds].every((id) => by(pro, id)?.enabled === true) && same(flat(pro).filter((i) => i.checked).map((i) => i.id), ['ambient', 'osc-local', 'link', 'assistant-full']) && !by(pro, 'pro-learn-more'),
     JSON.stringify(flat(pro).filter((i) => i.checked).map((i) => i.id)));
+  // Home is the tier between: the assistant is licensed there (server/assistantLicence.js ASSISTANT_TIERS), OSC and
+  // Link are not. Suggest is said, so the tick has to come from the state and not from the menu's default of Off.
+  const home = menu({ pro: false, tier: 'home', osc: 'network', link: true, assistant: 'suggest' });
+  check('at Home Assistant Control is lit with the said mode ticked while OSC and Link stay grey, and Learn More is still there',
+    !!home && minds.every((id) => by(home, id)?.enabled === true) && gated.every((id) => by(home, id)?.enabled === false && by(home, id)?.checked === false)
+    && same(flat(home).filter((i) => i.checked).map((i) => i.id), ['assistant-suggest']) && !!by(home, 'pro-learn-more'),
+    JSON.stringify(flat(home).map((i) => `${i.id}:${i.enabled ? 'on' : 'grey'}${i.checked ? '✓' : ''}`)));
   const titles = flat(free).filter((i) => i.kind !== 'separator');
   const strangers = titles.filter((i) => !main.includes(`'${i.title}'`)).map((i) => i.title);
-  const ids = ['osc-menu', 'link', 'pro-learn-more'].filter((id) => !main.includes(`'${id}'`) || !by(free, id));
-  check('every title in the native Show menu is one the Electron app\'s has, and the ids its checks use are the same', titles.length === 8 && strangers.length === 0 && ids.length === 0 && main.includes('`osc-${mode}`'), `not Electron's: ${strangers.join(' | ') || 'none'}`);
+  const ids = ['osc-menu', 'link', 'assistant-menu', 'pro-learn-more'].filter((id) => !main.includes(`'${id}'`) || !by(free, id));
+  check('every title in the native Show menu is one the Electron app\'s has, and the ids its checks use are the same', titles.length === 13 && strangers.length === 0 && ids.length === 0 && main.includes('`osc-${mode}`') && main.includes('`assistant-${mode}`'), `${titles.length} items; not Electron's: ${strangers.join(' | ') || 'none'}; ids not Electron's: ${ids.join(' | ') || 'none'}`);
   // And the other way round: an item added to the Electron app's Show menu turns this red until the native menu has it,
   // or it is written down here as owed with the step that brings it.
   // NDI Out reached the Electron app's menu (13.3, #1105) while this was in review, and this line said so
   // the first time the two met. The native app has no NDI to switch (its bridge has no `ndi` member either,
   // owed above to the same step): 13.3-7 brings the two items, NDI's trademark line under them and its line
   // in the About box. Owed there by name, and nothing is owed quietly: the line prints what is.
-  // Assistant Control (PLAN 44l-1) reached the Electron app's menu the same way: the native app's bridge
-  // has no setAssistantSwitch to call yet (its show server helper would need the switch's door), so it is
-  // owed to 44l-1c by name, as NDI is to 13.3-7.
-  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7', 'Assistant Control (Home & Pro)': '44l-1c' };
+  // Assistant Control (PLAN 44l-1) reached the Electron app's menu the same way and was owed here to 44l-1c,
+  // which brought it: the helper now carries the switch's door (serve.mjs `do: 'assistant'`), and the menu
+  // has it, so it is no longer written down as owed.
+  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7' };
   const showBlock = main.slice(main.indexOf("label: 'Show'"), main.indexOf('// What the updater found'));
   const electronLabels = [...showBlock.matchAll(/label: '([^']+)'/g)].map((m) => m[1]).filter((l) => l !== 'Show');
   const lacking = electronLabels.filter((l) => !titles.some((t) => t.title === l) && !(l in MENU_OWED));
@@ -366,6 +400,10 @@ export const hostQuestion = `
         h.menuOsc = await app('check-menu'); h.details = await app('check-details');
         await app('check-menu-pick', 'osc-off'); await sleep(300);
         h.menuOscOff = await app('check-menu');
+        await app('check-menu-pick', 'assistant-suggest');
+        h.menuMind = await until(async () => { const m = await app('check-menu'); const tick = (m?.items ?? []).flatMap((i) => i.children ?? []).find((i) => i.id === 'assistant-suggest'); return tick?.checked ? m : null; }, 3000) ?? await app('check-menu');
+        await app('check-menu-pick', 'assistant-off');
+        h.menuMindOff = await until(async () => { const m = await app('check-menu'); const tick = (m?.items ?? []).flatMap((i) => i.children ?? []).find((i) => i.id === 'assistant-off'); return tick?.checked ? m : null; }, 3000) ?? await app('check-menu');
 
         // A controller, with none on the desk: the check's own two ports.
         h.midiKind = typeof navigator.requestMIDIAccess;
@@ -408,13 +446,15 @@ export function judgeHost(answer, { check, note }) {
   const ids = flat(h.menu).map((i) => i.id);
   // From the repository with no sign-in asked the show is open, Pro included (desktop/main.js `isProTier`).
   check('the Show menu is in the menu bar with the Electron app\'s items, lit as an open show\'s are',
-    h.menu?.inBar === true && same(ids, ['ambient', 'details', 'osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link', 'pro-learn-more'])
-    && by(h.menu, 'osc-menu').enabled && by(h.menu, 'link').enabled && by(h.menu, 'pro-learn-more').hidden === true && by(h.menu, 'ambient').checked === false,
+    h.menu?.inBar === true && same(ids, ['ambient', 'details', 'osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link', 'assistant-menu', 'assistant-off', 'assistant-suggest', 'assistant-play', 'assistant-full', 'pro-learn-more'])
+    && by(h.menu, 'osc-menu').enabled && by(h.menu, 'link').enabled && by(h.menu, 'assistant-menu').enabled && by(h.menu, 'assistant-off')?.checked === true && by(h.menu, 'pro-learn-more').hidden === true && by(h.menu, 'ambient').checked === false,
     JSON.stringify(flat(h.menu).map((i) => `${i.id}:${i.hidden ? 'hidden' : i.enabled ? 'on' : 'grey'}${i.checked ? '✓' : ''}`)));
   check('Ambient picked in the menu reaches the page and ticks; switched off by the page, the tick goes', same(h.ambient, [true, false]) && by(h.menuAmbient, 'ambient')?.checked === true && by(h.menuAfter, 'ambient')?.checked === false, JSON.stringify(h.ambient));
   check('Link picked in the menu asks the page, which owns the switch', same(h.link, [true]), JSON.stringify(h.link));
   const ticked = (m) => flat(m).filter((i) => i.id.startsWith('osc-') && i.checked).map((i) => i.id);
   check('an OSC choice picked in the menu is the one ticked, and Show Server Details says it', same(ticked(h.menuOsc), ['osc-local']) && String(h.details).includes('from this Mac only') && same(ticked(h.menuOscOff), ['osc-off']), `${ticked(h.menuOsc)} then ${ticked(h.menuOscOff)}`);
+  const minded = (m) => flat(m).filter((i) => i.id.startsWith('assistant-') && i.checked).map((i) => i.id);
+  check('an assistant mode picked in the menu goes through the show server and is the one ticked, and Off puts it back', same(minded(h.menuMind), ['assistant-suggest']) && same(minded(h.menuMindOff), ['assistant-off']), `${minded(h.menuMind)} then ${minded(h.menuMindOff)}`);
   check('the page has Web MIDI in this web engine, and the Mac\'s ports are in it', h.midiKind === 'function' && h.loop === true && h.ports?.inputs.includes('ChromaGlass Check Keys') && h.ports?.outputs.includes('ChromaGlass Check Lamps'), JSON.stringify(h.ports ?? null));
   const late = (h.notes ?? []).map((n) => n.late);
   check('notes played into CoreMIDI reach the page whole, in order, each stamped within 50 ms of when it was heard',

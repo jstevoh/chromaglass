@@ -46,7 +46,8 @@ against the native app's sources (`mac/Sources/ChromaGlassNative/`) and the thre
 `npm run macshell` (`scripts/macshell*.mjs`), with their `OWED` and `MENU_OWED` lists.
 
 Why a list and not "the desktop check passes": `npm run desktop` proves eighteen things
-about the Electron app, but a buyer also has things no line there proves (the Mac kept
+about the Electron app (twenty-four names by `npm run gatelist`'s count, 2026-12-19, which
+reads them from the scripts), but a buyer also has things no line there proves (the Mac kept
 awake, Link, Art-Net, a second song from files), and the native app's own check already
 proves some of the eighteen another way. A row is the buyer's thing; its check is
 whichever line would go red if the native app lost it. **Gate** says whether the row must
@@ -72,7 +73,7 @@ yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
 
 | # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
 |---|---|---|---|---|---|---|---|
-| 10 | System audio with no picker | `desktop`: System audio (`desktop-audio.mjs`) | done (CoreAudio tap) | `macshell` host part: "the tone this script is playing is in what the page heard" | 13-native-3 | shipped | yes |
+| 10 | System audio with no picker | `desktop`: "system audio" (`desktop-audio.mjs`) | done (CoreAudio tap) | `macshell` host part: "the tone this script is playing is in what the page heard" | 13-native-3 | shipped | yes |
 | 11 | The page says so when macOS refused the system's sound | none (Electron's picker asks) | owed: a refused tap delivers silence and says nothing | a refused tap read from `SystemSound.stats` and shown on the page | 13-native-3a | S | yes |
 | 12 | MIDI in and out, ports kept across unplugging | the engine's own Web MIDI | done (CoreMIDI shim) | `macshell` host part: the CoreMIDI lines | 13-native-3 | shipped | yes |
 | 13 | System exclusive, for a controller that needs it | Chromium asks | refused, as a browser refuses it unasked | a sysex round trip with the permission question | 13-native-3c | S | after (no controller in the guide needs it) |
@@ -90,7 +91,7 @@ yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
 | 20 | A second screen gets the show with no click, filling it, no pointer on the wall | `desktop`: the "projector" lines | done on made-up displays | `macshell` windows part; a real wall unseen by any check | 13-native-2b; 13-native-2d | 2d S (the new Mac or a display plug) | yes |
 | 21 | One screen, "Make it full screen", read as filled on a laptop with a notch | Chromium | owed: the chip and the hint stay up over a filled window | the notch case in `macshell`'s windows part | 13-native-2f | S | yes |
 | 22 | The phone remote and TV link through the show server, the show window joined as the display | `desktop`: "show server" (both lines) | the server runs and Show Server Details prints the phone's link; the show window joining as the display is unproven | `desktop`'s "show window joined it as the display" on the native app, and a phone's change reaching the plate | 54n-10 | S | yes |
-| 23 | NDI Out (Pro), with its menu items, About and trademark line | `desktop`: NDI (`desktop-ndi.mjs`) | owed (`ndi` on `OWED`, three items on `MENU_OWED`) | `desktop-ndi.mjs`'s line on the native app; `OWED` and `MENU_OWED` without them | 13.3-7 (13.3-8's size fix, #1138, lands in Electron first) | M | yes |
+| 23 | NDI Out (Pro), with its menu items, About and trademark line | `desktop`: "NDI out" (`desktop-ndi.mjs`) | owed (`ndi` on `OWED`, three items on `MENU_OWED`) | `desktop-ndi.mjs`'s line on the native app; `OWED` and `MENU_OWED` without them | 13.3-7 (13.3-8's size fix, #1138, lands in Electron first) | M | yes |
 | 24 | The live stream over RTMPS, landscape and portrait, stream keys kept safe on the Mac | `desktop`: "live" (via the Keychain on the Mac runner) | owed (`live` on `OWED`) | `desktop`'s "live" line on the native app; `live` off `OWED`; ten minutes to `scripts/rtmpListener.mjs` with skew and drops printed | 13-native-5 | M to L | yes |
 | 25 | Every encoder outputs something (WebKit's realtime encoder is silent without a bitrate and frame rate) | n/a (Chromium) | owed | a `macshell` line per encoder | 54n-3 | S | yes, with 24 |
 | 26 | Record a take that plays, in stereo | `npm run record` (Chromium) | unproven in WebKit; the system tap reaches the recorder folded to one channel | a take made in the native app plays, two channels | 13-native-5, 13-native-3b | with 24 | yes |
@@ -104,7 +105,7 @@ yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
 | 29 | `show.json` and `license.json` carry over | n/a | owed | a throwaway copy of an Electron install updated into the native app, both files read | 13-native-handover | S | yes |
 | 30 | The page's storage carries over: user presets, MIDI and sound-learn maps, the set list, the room's settings | n/a | **the open question**: it lives in Chromium's profile, which the Mac's web engine cannot read | the route proposed here: 54n-2's one file, written by the last Electron release on its way out and opened by the native app on its first launch; a round trip on a throwaway copy, identical | 54n-2, 13-native-handover | M (after 54n-2) | yes |
 | 31 | The MIDI ports a performer chose are still chosen | n/a | owed: a port's id is CoreMIDI's here and Chromium's hash there | the saved port found by its name once | 13-native-3d | S | yes |
-| 32 | When it crashes or quits, the log says why | Electron's main-process log | owed (39e and 13-exit still read Electron's main process) | the restated lines (54n's row 6) | 39e, 13-exit | S | yes |
+| 32 | When it crashes or quits, the log says why | `desktop`: "a window gone" (its second half: a main-process error goes to the log, not a box, with the show still serving); Electron's main-process log | owed (39e and 13-exit still read Electron's main process) | the restated lines (54n's row 6) | 39e, 13-exit | S | yes |
 
 **The gate's own run**
 
@@ -115,12 +116,22 @@ yet use. Size is the ledger's (S under a day, M a few days, L a week or more).
 | 35 | As fast as Chromium on the same looks | `13-native-speed` (2026-11-29): even at 256², the performer's measures even at 512² | 13-native-speed; 13-native-speed-2 (rerun cool and on the new Mac) | S | after |
 | 36 | The list stays true | 54n-11: a line that fails when `desktop` gains a proof the list does not name | 54n-11 | S | yes |
 
+**Found by the check that holds this list (54n-11, 2026-12-19)**
+
+| # | What the buyer has | Electron's proof | Native today | Native's proof | Item | Size | Gate |
+|---|---|---|---|---|---|---|---|
+| 37 | Ambient TV: the plate steps thirty times a second and draws no faster than sixty on a 120 Hz screen, holding the rung it opened on | `desktop`: "ambient TV" | partly: the Show menu's pick reaches the page and ticks (`macshell` host part, "Ambient picked in the menu reaches the page and ticks"); the step rate and the draw cap are not read in the native app | the step rate at 30 and the draws under the cap with Ambient on, 60 again with it off, read from the page in the native app | 54n-12 | S | yes |
+| 38 | A crash report can leave the app: the report Worker's address is in the build the app serves, and the Worker answers the app's origin | `desktop`: "workers" | unproven: `desktop.yml` hands the native build the address, and no line reads it from what the native app serves or asks the Worker from its origin | `desktop`'s "workers" line with the page in the native app | 54n-13 | S | yes |
+
 **Not on the list, and why.** Syphon (13.2) is owed in Electron too (`DESKTOP_OWED: syphon`
-in `desktop.yml`), so no buyer has it to lose; it comes with 13-native-8. The Metal
+in `desktop.yml`, which is why `desktop`'s "Syphon out" has no row), so no buyer has it to
+lose; it comes with 13-native-8. The Metal
 projector is the native app's alone (13-native-1b, a choice off by default), so its open
 items, 13-native-1c, 13-native-1d and 13-native-1e, and 13.8d (the wall's clock) improve on
-Electron rather than match it. Electron's own Metal wall (13.8a) is a road under test that
-the page is told is not there. 13-popup is a bug in Electron. 54n-6 (Game Mode) and
+Electron rather than match it. Electron's own Metal wall (13.8a, `desktop`'s "Metal wall") is a road under test that
+the page is told is not there. The first half of `desktop`'s "a window gone" (a show or a
+hide sent to a destroyed window is dropped) guards a fault in Electron's own windows that
+the native app has no code to have; its second half is row 32. 13-popup is a bug in Electron. 54n-6 (Game Mode) and
 13-native-6 to 13-native-8 are beyond parity.
 
 **The items the native PRs found, placed** (54n's row 1 counted twelve; there are fifteen ids). On the gate: 13-native-2c, 2d, 2f, 3a, 3b,
@@ -128,9 +139,12 @@ the page is told is not there. 13-popup is a bug in Electron. 54n-6 (Game Mode) 
 3c (system exclusive). Not the native app's: 13-popup. 13-native-speed-2 is a rerun, after.
 
 **Found writing it** (new items, rows below the table): 54n-8 (row 18), 54n-9 (rows 15 to
-17), 54n-10 (row 22) and 54n-11 (rows 4, 7 and 36).
+17), 54n-10 (row 22) and 54n-11 (rows 4, 7 and 36). Found by 54n-11's check on its first run
+(2026-12-19): 54n-12 (row 37) and 54n-13 (row 38), two proofs `desktop` makes that the
+list written by hand had missed, and five it named without quoting (rows 10, 23, 32 and
+the two in "Not on the list").
 
-**Tally.** 36 rows. Done: 10 (1, 2, 5, 10, 12, 15 to 18, 28; 15 to 18 by 54n-8 and
+**Tally.** 38 rows (36 as written; 37 and 38 found by `npm run gatelist`, both owed, both S; the counts that follow are 2026-12-05's and the plan run recounts them). Done: 10 (1, 2, 5, 10, 12, 15 to 18, 28; 15 to 18 by 54n-8 and
 54n-9, 2026-12-05). Done with a line still owed: 4 (4, 7, 20, 22). Owed: 20 (was 22). After the gate: 2 (13, 35). Of the owed, six are M or more: the
 packed app (6), updates (8), NDI (23), the stream (24, with rows 25 to 27 riding on it),
 14s's fix if the confirming run finds it deaf (14), and the storage (30), the one whose

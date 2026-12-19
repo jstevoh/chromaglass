@@ -1,9 +1,11 @@
 #if canImport(AppKit)
 import AppKit
 import CGMetalWall
+import ChromaGlassShellCore
 import ImageIO
 import IOSurface
 import QuartzCore
+import WebKit
 
 /// The plate drawn outside the page (PLAN 13-native-6a): the engine's WGSL on Dawn in a
 /// Node helper (scripts/dawnplate-host.mjs), drawing into IOSurfaces this app made, shown
@@ -42,7 +44,7 @@ import QuartzCore
 /// The page's own plate on the helper (PLAN 13-native-6b-7). With `--from-page` the show
 /// opens as it always does, and this window draws the page's plate instead of Classic:
 ///
-///     ChromaGlassNative --dawn-plate <results.json> --from-page [--size 1024] [--seconds 20]
+///     ChromaGlassNative --dawn-plate <results.json> --from-page [--under-page] [--size 1024] [--seconds 20]
 ///
 /// The page finds a door to the helper (Resources/engine.js, injected by ShowWindow only in
 /// this mode) and plays its worker plate through it (src/components/plateMac.ts): every line
@@ -61,6 +63,34 @@ import QuartzCore
 /// by type. A lost device inside the helper is its own business: the engine mounts on a
 /// fresh one and the helper imports these surfaces again on it (13-native-6b-11); its
 /// frames meanwhile come back `kept`, and the wall keeps the last one.
+///
+/// Under the page (PLAN 13-native-6b-14). With `--under-page`, or View → Plate Drawn by Metal
+/// (PlateByMetalChoice, 13-native-6), there is no window of its own: the wall's layer goes
+/// under the show's web view where the page's canvas is (PlateUnderPage.swift), so a press on
+/// the canvas stirs the plate at the point it lands on. The page posts its canvas's box
+/// (`rect`) right after each `open`; the open waits here for it, so the surfaces are made the
+/// canvas's size at the page's devicePixelRatio and the helper's engine opens at that size,
+/// not the square's. A later box (a resize, a desk toggled) moves the layer at once and, when
+/// the pixels differ, makes new surfaces and sends the helper `resize` with them; no frame is
+/// asked for until it answers `resized`, so nothing is drawn into a surface of the wrong size.
+///
+/// Record and stills from the surfaces (PLAN 13-native-9, 13-native-6b-20). The web view's
+/// Record reads the page's canvas back and the native app's snapshot read the wall; here a
+/// take is the surfaces themselves, each frame the wall is handed copied on the GPU into
+/// the encoder's own buffer (SurfaceRecorder.swift) with the sound the Mac plays, and a
+/// still is the helper's grab, the engine's own frame:
+///
+///     ChromaGlassNative --dawn-plate <results.json> [--from-page] --record <take.mp4> [--record-seconds 30]
+///
+/// starts a take when the first frame is asked for and ends it after the seconds given; the
+/// results carry what the take was under `takes` (frames offered and kept, what was let go
+/// and why, the copy's time, the app's share of a core). In page mode the page may also say
+/// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
+/// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
+/// and the files go where the show saves its own. Nothing on the page sends those yet: they
+/// wait for View → Plate Drawn by Metal (13-native-6g), as the rest of this file does.
+/// While a frame is being copied its surface is held out of the rotation, as one the wall
+/// still shows is: a surface is never drawn into while it is read.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -80,13 +110,31 @@ final class DawnPlate: NSObject {
         /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
         /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
         var grab: URL?
+        /// The plate under the show's page (`--under-page`, implies `--from-page`; 6b-14).
+        var under = false
+        /// A film played into the plate as IOSurfaces (`--film <path>`, 13-native-6b-3), in page
+        /// mode: the desk's film turned on and fed from this file (FilmFrames.swift), for the
+        /// MacBook Pro's reading of the film path until the desk's own film reaches the app.
+        var film: URL?
+        /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
+        var record: URL?
+        var recordSeconds = 30.0
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
     static func options(packed: Bool) -> Options? {
         #if DEBUG
         let args = CommandLine.arguments
-        guard !packed, let at = args.firstIndex(of: "--dawn-plate"), at + 1 < args.count else { return nil }
+        guard !packed else { return nil }
+        // View → Plate Drawn by Metal (13-native-6): the plate under the page, its numbers
+        // written where a check or a curious owner can read them, every twenty seconds.
+        if !args.contains("--dawn-plate"), PlateByMetalChoice.chosenAtLaunch {
+            var o = Options(out: FileManager.default.temporaryDirectory.appendingPathComponent("chromaglass-plate.json"))
+            o.page = true
+            o.under = true
+            return o
+        }
+        guard let at = args.firstIndex(of: "--dawn-plate"), at + 1 < args.count else { return nil }
         var o = Options(out: URL(fileURLWithPath: args[at + 1]))
         func number(_ name: String) -> Double? {
             guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -98,9 +146,13 @@ final class DawnPlate: NSObject {
         if let v = number("--steps") { o.steps = Int(v) }
         if let v = number("--in-flight") { o.inFlight = max(1, min(3, Int(v))) }
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
-        o.page = args.contains("--from-page")
+        o.under = args.contains("--under-page")
+        o.page = args.contains("--from-page") || o.under
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
+        if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
+        if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
+        if let v = number("--record-seconds") { o.recordSeconds = max(1, v) }
         return o
         #else
         return nil
@@ -108,7 +160,10 @@ final class DawnPlate: NSObject {
     }
 
     private let options: Options
-    private let window: NSWindow
+    /// The square window of its own; nil under the page, where the show's window holds the layer.
+    private let window: NSWindow?
+    /// The layer's place under the show's page (`under`): attached when the show opens.
+    private var under: PlateUnderPage?
     private let layer = CAMetalLayer()
     private let wall: CGMetalWall
     private var surfaces: [IOSurfaceRef] = []
@@ -156,17 +211,50 @@ final class DawnPlate: NSObject {
     private(set) var format = "bgra8unorm"
     /// The helper's answers to `--grab`, newest last (6b-10).
     private var grabs: [[String: Any]] = []
+    /// Under the page: the open waiting for its canvas's box, the box, the page's
+    /// devicePixelRatio, whether the helper's engine is open, and a resize asked and not yet
+    /// answered (no frames meanwhile).
+    private var heldOpen: [String: Any]?
+    private var place: PlatePlace?
+    private var pageDpr = 2.0
+    private var engineOpen = false
+    private var resizing = false
+    private var resizes = 0
+    /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
+    /// and the page's own `film` lines held back while it plays (the page's desk has no film
+    /// on, and its `kind: none` would close every frame this sends).
+    private var film: FilmFrames?
+    private var filmHeard: [String: Any] = [:]
+    private var pageFilmLines = 0
+    /// Where a take or a still the page asks for is written (AppDelegate: the show's own
+    /// saved-files folder); the Downloads folder if none was given.
+    var savedFolder: URL?
+    /// The take being made, if any (13-native-9), the surfaces it is still reading, the
+    /// takes made so far, and who each grab asked of the helper was for (a still's path, or
+    /// nil for `--grab`'s), in the order sent, since the helper answers in that order and
+    /// its answer does not repeat the path.
+    private var recorder: SurfaceRecorder?
+    private var holding: Set<Int> = []
+    private var takes: [[String: Any]] = []
+    private var grabFor: [String?] = []
 
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
         self.finished = finished
         let screen = NSScreen.main
-        let scale = screen?.backingScaleFactor ?? 2
-        let points = CGFloat(options.size) / scale
-        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
-        let view = DawnPlateView(layer: layer, pixels: CGFloat(options.size))
-        window.contentView = view
+        if options.under {
+            // Until the page's first box, a drawable of the square's size on a layer of no
+            // size: nothing shows, and the wall never asks for a drawable of zero pixels.
+            window = nil
+            layer.drawableSize = CGSize(width: options.size, height: options.size)
+        } else {
+            let scale = screen?.backingScaleFactor ?? 2
+            let points = CGFloat(options.size) / scale
+            let own = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            own.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
+            own.contentView = DawnPlateView(layer: layer, pixels: CGFloat(options.size))
+            window = own
+        }
         guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: .bilinear) else { return nil }
         self.wall = wall
         super.init()
@@ -182,21 +270,8 @@ final class DawnPlate: NSObject {
          */
         let headroom = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
         if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
-        let half = format == "rgba16float"
-        // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
-        // the flag deprecated in favour of passing mach ports, which needs a channel this
-        // first version has not built (PLAN 13-native-6a-1).
-        let props: [CFString: Any] = [
-            kIOSurfaceWidth: options.size, kIOSurfaceHeight: options.size,
-            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: options.size * (half ? 8 : 4),
-            kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
-            kIOSurfaceIsGlobal: true,
-        ]
-        for _ in 0..<(options.inFlight + 3) {
-            guard let s = IOSurfaceCreate(props as CFDictionary) else { return nil }
-            surfaces.append(s)
-            carried.append(0)
-        }
+        if options.page, let url = options.film { film = FilmFrames(url: url) }
+        guard makeSurfaces(width: options.size, height: options.size) else { return nil }
         let script = repository.appendingPathComponent("scripts/dawnplate-host.mjs")
         let env = ProcessInfo.processInfo.environment
         let bundle = env["CG_DAWNPLATE_BUNDLE"] ?? repository.appendingPathComponent("node_modules/.cache/dawnplate/plate.mjs").path
@@ -209,13 +284,59 @@ final class DawnPlate: NSObject {
         child.standardError = FileHandle.standardError
     }
 
+    /// The surfaces the helper draws into, all of one size, in the format chosen above.
+    /// Made again when the page's canvas changes size (under the page); the wall keeps its
+    /// own hold on any it still shows, and the helper on any it imported.
+    private func makeSurfaces(width: Int, height: Int) -> Bool {
+        let half = format == "rgba16float"
+        // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
+        // the flag deprecated in favour of passing mach ports, which needs a channel this
+        // first version has not built (PLAN 13-native-6a-1).
+        let props: [CFString: Any] = [
+            kIOSurfaceWidth: width, kIOSurfaceHeight: height,
+            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: width * (half ? 8 : 4),
+            kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
+            kIOSurfaceIsGlobal: true,
+        ]
+        var made: [IOSurfaceRef] = []
+        for _ in 0..<(options.inFlight + 3) {
+            guard let s = IOSurfaceCreate(props as CFDictionary) else { return false }
+            made.append(s)
+        }
+        surfaces = made
+        carried = Array(repeating: 0, count: made.count)
+        // A frame asked into an old surface is answered into nothing: its `drawn` finds no
+        // ask and is let go (took).
+        asked = [:]
+        shown = nil
+        return true
+    }
+
+    /// Whether the surfaces are already this size.
+    private func fits(_ px: (width: Int, height: Int)) -> Bool {
+        guard let s = surfaces.first else { return false }
+        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height
+    }
+
+    /// The show's window takes the layer, under its web view (AppDelegate.serverReady,
+    /// under the page only). A box the page gave before this is put at once.
+    func attachUnder(window: NSWindow, web: WKWebView) {
+        guard options.under, under == nil else { return }
+        let made = PlateUnderPage(window: window, web: web, layer: layer)
+        under = made
+        if let p = place { made.put(p) }
+    }
+
     func start() throws {
         // Above other windows for the measured seconds, as the web view's row is
         // (CHROMAGLASS_CHECK_ON_TOP): an occluded window is not what a performer sees.
-        // Not in page mode, where the show's window is played beside it.
-        if !options.page { window.level = .floating }
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Not in page mode, where the show's window is played beside it; and no window at
+        // all under the page, where the show's window holds the layer.
+        if let window {
+            if !options.page { window.level = .floating }
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         fromChild.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             DispatchQueue.main.async { self?.heard(data) }
@@ -243,8 +364,15 @@ final class DawnPlate: NSObject {
             if opened { reopens += 1 }
             opened = true
             engineReady = false
+            // Under the page the open waits for the canvas's box, which the page posts next.
+            if options.under {
+                pageDpr = (m["dpr"] as? Double).map { $0.isFinite && $0 > 0 ? $0 : 2 } ?? 2
+                heldOpen = m
+                return
+            }
             // The page sized its open to its canvas and asked for no surfaces: it knows
-            // neither this window's surfaces nor their side. The plate is square.
+            // neither this window's surfaces nor their side. In its own window the plate is
+            // square; under the page it is the canvas's box (placed, below).
             // The format is the surfaces' (above): the helper's engine draws its plate in it.
             m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format]
             m["width"] = options.size
@@ -256,9 +384,88 @@ final class DawnPlate: NSObject {
             // asked for until an open's engine says `ready`, so the wall keeps the last one.
             closes += 1
             engineReady = false
+            engineOpen = false
+            heldOpen = nil
             sendLine(line)
+        case "rect":
+            // The page's canvas box (13-native-6b-14): this app's own word, never the helper's.
+            placed(PlatePlace.parse(m))
+        case "record":
+            // This app's own, not the engine's: the take is made here, from the surfaces.
+            if m["on"] as? Bool == false {
+                endTake { [weak self] stats in
+                    var said = stats
+                    said["type"] = "recorded"
+                    self?.say(said)
+                }
+            } else {
+                let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
+                if let problem = startTake(to: url) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+            }
+        case "still":
+            // The helper's grab, written by the helper to the file named here.
+            guard engineReady else { say(["type": "still", "error": "no engine to grab a frame from"]); return }
+            let url = SavedFiles.destination(suggested: "ChromaGlass still.png", in: folder())
+            grabFor.append(url.path)
+            send(["grab": url.path])
         default:
+            if type == "film", film != nil { pageFilmLines += 1; return }
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
+        }
+    }
+
+    /// The page's canvas box: the layer moved to it, and the helper's engine opened at its
+    /// size or resized to it (see the type's comment). Outside the under mode only kept, for
+    /// the results.
+    private func placed(_ given: PlatePlace?) {
+        guard let p = given else { dropped += 1; return }
+        let moved = p != place
+        place = p
+        guard options.under else { return }
+        under?.put(p)
+        let px = p.pixels(scale: pageDpr)
+        if var m = heldOpen {
+            heldOpen = nil
+            if !fits(px), !makeSurfaces(width: px.width, height: px.height) { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format]
+            m["width"] = p.width
+            m["height"] = p.height
+            m["dpr"] = pageDpr
+            engineOpen = true
+            resizing = false
+            send(m)
+        } else if moved, engineOpen, !fits(px) {
+            guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+            resizing = true
+            send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+        }
+    }
+
+    private func folder() -> URL {
+        savedFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+    }
+
+    /// A take into `url`, or why not. The surfaces' own size and format: a half-float
+    /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
+    private func startTake(to url: URL) -> String? {
+        guard recorder == nil else { return "a take is already being made" }
+        guard let first = surfaces.first else { return "no surfaces" }
+        let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
+        do {
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", fps: max(30, fps))
+            return nil
+        } catch {
+            return "\(error)"
+        }
+    }
+
+    /// Ends the take; `done` hears what it was, on the main thread, once the file is closed.
+    private func endTake(_ done: @escaping ([String: Any]) -> Void) {
+        guard let r = recorder else { done(["error": "no take is being made"]); return }
+        recorder = nil
+        r.finish { [weak self] stats in
+            self?.takes.append(stats)
+            done(stats)
         }
     }
 
@@ -299,10 +506,23 @@ final class DawnPlate: NSObject {
         // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
         _ = wall.stateAndReset(true)
         started = CACurrentMediaTime()
-        let link = window.contentView!.displayLink(target: self, selector: #selector(tick(_:)))
+        // The display link of whichever view holds the layer; under the page, none until the
+        // show's window took it (the next `ready` tries again).
+        guard let view = window?.contentView ?? under?.container else { return }
+        let link = view.displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
+        // A measuring run with a take reports once the take is whole, not before.
+        let wait = options.page || options.record == nil ? options.seconds : max(options.seconds, options.recordSeconds + 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.report() }
+        // `--record`: one take from here, of the seconds asked (the measuring run's report waits for it).
+        if let url = options.record, recorder == nil, takes.isEmpty {
+            if let problem = startTake(to: url) {
+                errors.append("record: \(problem)")
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + options.recordSeconds) { [weak self] in self?.endTake { _ in } }
+            }
+        }
     }
 
     private func took(_ m: [String: Any], line: Data) {
@@ -315,6 +535,12 @@ final class DawnPlate: NSObject {
                 ready = m
                 for w in waiting { sendLine(w) }
                 waiting = []
+                // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
+                // its frames follow on the refreshes (tick).
+                if let film {
+                    send(["type": "film", "kind": "file"])
+                    film.play()
+                }
                 if link == nil { begin() }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
@@ -336,12 +562,32 @@ final class DawnPlate: NSObject {
             }
             drawn += 1
             // In the order asked: the helper's queue finishes frames in the order submitted.
-            carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
+            // The surface's own size: the square, or the page's canvas under the page.
+            carried[i] = wall.push(surfaces[i], visibleWidth: Int32(IOSurfaceGetWidth(surfaces[i])), visibleHeight: Int32(IOSurfaceGetHeight(surfaces[i])))
             shown = i
             asked[i] = nil
+            // A take copies the frame the wall was handed, and holds the surface until it has.
+            // `release` runs on this thread after this returns, so the insert comes first.
+            if let r = recorder, r.push(surfaces[i], at: CACurrentMediaTime(), release: { [weak self] in self?.holding.remove(i) }) {
+                holding.insert(i)
+            }
+        } else if m.keys.contains("resized") {
+            // The helper's engine took the new size and the new surfaces: frames again.
+            resizing = false
+            resizes += 1
+            if !(m["resized"] is [String: Any]) { errors.append("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
-            // The answer to `--grab`: the engine's own frame, read through its copy texture.
-            if let g = m["grab"] as? [String: Any] { grabs.append(g) } else { errors.append("grab: \(m["error"] ?? "none")") }
+            // The answer to `--grab` or to a page's `still`: the engine's own frame, read
+            // through its copy texture. Answers come in the order the grabs were sent.
+            let still: String? = grabFor.isEmpty ? nil : grabFor.removeFirst()
+            if let g = m["grab"] as? [String: Any] {
+                grabs.append(g)
+                if let path = still { say(["type": "still", "path": path, "width": g["width"] ?? 0, "height": g["height"] ?? 0, "lit": g["lit"] ?? 0, "ms": g["ms"] ?? 0]) }
+            } else {
+                errors.append("grab: \(m["error"] ?? "none")")
+                if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
+            }
+            if let f = m["film"] as? [String: Any] { filmHeard = f }
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -355,12 +601,15 @@ final class DawnPlate: NSObject {
     /// so the helper is never asked ahead of the screen.
     @objc private func tick(_ link: CADisplayLink) {
         // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
-        if options.page, !engineReady { return }
+        if options.page, !engineReady || resizing { return }
+        // `--film`: the film's frame due at this refresh, named before any frame is asked, so a
+        // frame the plate could not draw in time is replaced and counted (the helper's `skipped`).
+        if let film, let picture = film.picture(forHostTime: link.targetTimestamp) { send(picture) }
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
         asked[free] = CACurrentMediaTime()
         send(["draw": free])
     }
@@ -371,6 +620,11 @@ final class DawnPlate: NSObject {
     }
 
     private func report() {
+        // The measuring run's take is closed before the results are written, so they carry it.
+        if !options.page, recorder != nil {
+            endTake { [weak self] _ in self?.report() }
+            return
+        }
         // Page mode keeps drawing after each report; the measuring run stops here.
         if !options.page || helperEnded { link?.invalidate() }
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
@@ -381,6 +635,11 @@ final class DawnPlate: NSObject {
         // A refresh the wall took nothing new on is a missed refresh: the cadence a viewer sees.
         let vsyncs = (wallState["vsyncs"] as? NSNumber)?.doubleValue ?? 0
         let repeats = (wallState["repeats"] as? NSNumber)?.doubleValue ?? 0
+        let canvasRect: [Double] = place.map { [$0.left, $0.top, $0.width, $0.height] } ?? []
+        let layerFrame: [Double] = under?.layerFrame ?? []
+        let surfacePixels: [Int] = surfaces.first.map { [IOSurfaceGetWidth($0), IOSurfaceGetHeight($0)] } ?? []
+        let drawablePixels: [Double] = under?.drawableSize ?? []
+        let headroomScreen = window?.screen ?? under?.container.window?.screen ?? NSScreen.main
         let out: [String: Any] = [
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": drawn, "framesPerSecond": seconds > 0 ? Double(drawn) / seconds : 0,
@@ -392,15 +651,26 @@ final class DawnPlate: NSObject {
             "page": options.page,
             "fromPage": fromPageCounts, "toPage": toPageCounts,
             "reopens": reopens, "closes": closes, "kept": kept, "dropped": dropped, "waiting": waiting.count,
-            "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
-            "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
+            "format": format, "headroom": Double(headroomScreen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
+            "extendedRange": wall.extendedRange,
+            "film": (film.map { ["source": $0.counts, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
+            "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
+            // Under the page (6b-14): where the page said its canvas is, where the layer is in
+            // the web view's own points, the surfaces' and the drawable's pixels, the resizes.
+            "under": options.under, "resizes": resizes,
+            "canvasRect": canvasRect, "layerFrame": layerFrame,
+            "surfacePixels": surfacePixels, "drawablePixels": drawablePixels,
+            "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
         if let url = options.png, let i = shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).
-        if let url = options.grab, engineReady { send(["grab": url.path]) }
+        if let url = options.grab, engineReady {
+            grabFor.append(nil)
+            send(["grab": url.path])
+        }
         // Page mode plays on with the show: the results are written again every `seconds`,
         // counted from the first ready, and the helper ends when the app does (its input closes).
         if options.page {

@@ -1,6 +1,6 @@
 import type { ComponentType, PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Grid3x3, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight, Circle } from 'lucide-react';
+import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Grid3x3, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PRESETS } from '../presets';
 import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
@@ -9,7 +9,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
-import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
+import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
 import type { VisualizerSettings } from '../types';
@@ -1144,6 +1144,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
             {settings && (
               <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
                 <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>
@@ -1171,12 +1172,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 aria-pressed={state?.recording != null}
                 onClick={() => action('record-toggle')}
                 disabled={!connected}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] tabular-nums transition-colors active:scale-95 disabled:opacity-65 ${
                   state?.recording != null ? LIVE : 'border-white/10 bg-white/5 text-text-2'
                 }`}
                 data-testid="remote-record"
               >
-                {state?.recording != null ? <Square size={14} fill="currentColor" /> : <Circle size={14} />}
+                <TapeReels seconds={state?.recording ?? 0} running={state?.recording != null} height={14} />
                 {state?.recording != null ? `${Math.floor(state.recording / 60)}:${String(state.recording % 60).padStart(2, '0')}` : 'Record'}
               </button>
             </div>

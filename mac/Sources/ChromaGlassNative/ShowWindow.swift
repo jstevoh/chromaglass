@@ -100,8 +100,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // after the bridge and before the page's first line: the page decides at its
         // plate's first open whether its engine runs in a worker or on the helper, so a
         // door put in later would be missed. Only a launch with `--dawn-plate … --from-page`.
-        if #available(macOS 14.0, *), DawnPlate.options(packed: launch.packed)?.page == true {
+        if #available(macOS 14.0, *), let plate = DawnPlate.options(packed: launch.packed), plate.page {
             config.userContentController.addUserScript(WKUserScript(source: try Bridge.engineScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            // Under the page (6b-14): the page's black off, so the plate shows through its canvas.
+            if plate.under { config.userContentController.addUserScript(WKUserScript(source: PlateUnderPage.clearScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         }
         if launch.checkFile != nil {
             // The check's own witness, placed after the bridge and run at the same
@@ -145,6 +147,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         }
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
         fingers = Fingers(web: web)
+        // The fingers straight to the Dawn helper too, when it plays the page's plate (PLAN
+        // 13-native-6b-4): a `fingers` line beside the page's engine lines. `engine` is nil in
+        // every other launch, and then nothing is written.
+        fingers.direct = { [weak self] batch in
+            guard let engine = self?.engine else { return }
+            var line = batch
+            line["type"] = "fingers"
+            guard let data = try? JSONSerialization.data(withJSONObject: line), let text = String(data: data, encoding: .utf8) else { return }
+            engine(text)
+        }
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
         web.navigationDelegate = self

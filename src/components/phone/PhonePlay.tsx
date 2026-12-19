@@ -113,7 +113,7 @@ export interface PhonePlayProps {
   onDye: (hex: string) => void;
   /** The app's hand: Play sets it from the tray and from the touch itself. */
   onTool: (t: PhoneTool) => void;
-  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode'>>;
+  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode' | 'deskBrightness'>>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   stageStatus?: StageStatus;
   /** The look's own value of a setting, where a double tap on its slider puts it back (8c). */
@@ -150,7 +150,7 @@ function Pill({ onPress, label, testId, children, pressed, live = false }: { onP
 }
 
 const PLAY_SETTING_KEYS: readonly (keyof PhonePlayProps['settings'])[] = [
-  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode',
+  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode', 'deskBrightness',
 ];
 
 function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
@@ -411,10 +411,16 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
     engineStatus: null,
     flashRule: null,
   });
+  const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
   const showHint = !sheet && !touched && picked === 'dropper' && visits < HINT_VISITS && accountShows.length === 0;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between" data-testid="play-screen">
+    <div
+      className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between"
+      style={chromeFilter ? { filter: chromeFilter } : undefined}
+      data-testid="play-screen"
+    >
       {/* ── The top: the look, and Shuffle and Record (Save while the sheet is up) ── */}
       <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(8px, env(safe-area-inset-top))' }}>
         <button
@@ -511,10 +517,12 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
           <div className={`pointer-events-auto w-full ${tablet ? 'max-w-[720px]' : 'max-w-[560px]'} rounded-t-[24px] px-4 pt-1.5 ${GLASS_TRAY}`}
             style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }} data-testid="play-tray">
             {handle}
-            <div className="mb-1">
-              <PhoneStatusStrip status={stageStatus} />
-            </div>
-            <div className="-mx-2 mt-1 flex gap-0.5" role="radiogroup" aria-label="Dye">
+            {/* The strip sits flush between the handle and the dyes, the dye buttons' own 2px
+                padding its only gap. The tray counts against the 70% plate floor (phone.mjs), and
+                with a margin on each side of the strip (they collapse into one 4px gap) and its
+                0.5 padding, portrait Play read 69.4% (19ak-67); the 44px handle stays a full target. */}
+            <PhoneStatusStrip status={stageStatus} />
+            <div className="-mx-2 flex gap-0.5" role="radiogroup" aria-label="Dye">
               {p.dyes.map(hex => {
                 const on = hex.toLowerCase() === p.dye.toLowerCase();
                 return (
@@ -644,6 +652,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   onClick={() => p.onSetting({ stageMode: (s.stageMode ?? 0) > 0.5 ? 0 : 1 })}
                   aria-pressed={(s.stageMode ?? 0) > 0.5}
                   data-testid="play-stage-mode"
+                  data-stage-keep=""
                   className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] border text-[14px] font-medium ${
                     (s.stageMode ?? 0) > 0.5 ? LIT : 'border-white/10 text-text-2'
                   }`}

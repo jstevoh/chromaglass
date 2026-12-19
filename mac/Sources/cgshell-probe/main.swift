@@ -13,7 +13,7 @@ import Foundation
 //       `ready {json}`, `down {json}`, `gaveup {json}`. Runs until stdin closes, then
 //       stops the server and prints `stopped`. Also `state {json}` whenever the
 //       helper's word on the licence, Link, OSC or this machine's addresses changes,
-//       and for a line `osc <port> <bind>` on stdin, `answer {json}`.
+//       and for a line `osc <port> <bind>` or `assistant <mode>` on stdin, `answer {json}`.
 //   cgshell-probe bridge [--license <json>] [--require-signin]
 //       Print the bridge exactly as the app injects it.
 //   cgshell-probe emit <channel> [<json>] [--door <name>]
@@ -48,6 +48,8 @@ import Foundation
 //       Where a window the page opens at that place goes: the display and the frame.
 //   cgshell-probe place <json displays> <on id|none> <show id|none>
 //       Where a projector window goes when the screens become these.
+//   cgshell-probe underpage <rect line> [scale] [container height]
+//       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -135,12 +137,18 @@ case "serve":
         out("state " + json(plain))
     }
     show.start()
-    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` is
-    // the menu's question, asked through the same class the app asks through.
+    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` or
+    // `assistant <mode>` is one of the menu's questions, asked through the same class
+    // the app asks through.
     while let line = readLine(strippingNewline: true) {
         let words = line.split(separator: " ").map(String.init)
-        guard words.count == 3, words[0] == "osc", let port = Int(words[1]) else { continue }
-        show.ask(["do": "osc", "port": port, "bind": words[2]]) { answer in
+        let question: [String: Any]
+        if words.count == 3, words[0] == "osc", let port = Int(words[1]) {
+            question = ["do": "osc", "port": port, "bind": words[2]]
+        } else if words.count == 2, words[0] == "assistant" {
+            question = ["do": "assistant", "mode": words[1]]
+        } else { continue }
+        show.ask(question) { answer in
             var plain = answer
             plain.removeValue(forKey: "event")
             out("answer " + json(plain))
@@ -191,7 +199,8 @@ case "menu", "details":
     let osc = (said["osc"] as? String).flatMap(ShowMenu.OscMode.init(rawValue:)) ?? .off
     let pro = (said["pro"] as? Bool) ?? false
     if mode == "menu" {
-        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false)
+        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false,
+                                   assistant: (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? .off)
         out(json(["items": ShowMenu.items(state).map(\.json), "learnMoreOpensAccount": ShowMenu.learnMoreOpensAccount(tier: state.tier)]))
     } else {
         out(ShowMenu.details(key: (said["key"] as? String) ?? "", port: ShowServer.int(said["port"]) ?? 3000, httpsPort: ShowServer.int(said["httpsPort"]),
@@ -266,6 +275,21 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "underpage":
+    // (Not "place": that word is the projector's, in the screens case above, and the first
+    // case of a switch wins, so a second "place" here was never reached.)
+    // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
+    // args[0] is the `rect` line the page posts, args[1] the screen's scale, args[2] the
+    // container's height in points; prints the layer's frame in a flipped container
+    // (`frame`) and in an unflipped one (`unflipped`), and the surfaces' pixels, or "nil"
+    // for a line that is not a box.
+    let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+    guard let place = PlatePlace.parse(body) else { out("nil"); break }
+    let scale = args.count > 1 ? Double(args[1]) ?? 1 : 1
+    let tall = args.count > 2 ? Double(args[2]) ?? 0 : 0
+    let f = place.frame(inHeight: tall, flipped: true), u = place.frame(inHeight: tall, flipped: false)
+    let px = place.pixels(scale: scale)
+    out(json(["frame": [f.x, f.y, f.width, f.height], "unflipped": [u.x, u.y, u.width, u.height], "pixels": [px.width, px.height]]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)
