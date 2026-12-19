@@ -25,6 +25,7 @@ import { FADE_ROWS } from './mixFade.ts';
 export const CONTROL_HELP: Record<string, string> = {
   // Master and sound
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
+  deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',
   automateRate: 'How fast Evolve wanders the look on its own. At zero it stays where you left it.',
   globalSpeed: 'How fast everything on the plate moves. It is a gentle curve, so most of the useful range is at the low end.',

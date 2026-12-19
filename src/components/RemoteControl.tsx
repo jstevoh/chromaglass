@@ -1129,6 +1129,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
             {settings && (
               <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
                 <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>

@@ -47,6 +47,8 @@ import { keepWall } from './projectorBank';
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'dimmer',
+  // Desk brightness belongs to the performer's room/rig, never overwritten by a look.
+  'deskBrightness',
   // The set's shape, not a look's: a pad laying a new look mid-set must not
   // flatten the scenes the sequence is playing.
   'pacing', 'songFollow',
