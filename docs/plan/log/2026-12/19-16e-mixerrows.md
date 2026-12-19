@@ -1,0 +1,12 @@
+# 16e: a row per plate in the Mixer (audit — blocked on 16d)
+
+Ships: none
+
+Audited `16e` on `origin/main` (`1e06f8f10`). For the two plates currently supported (`layerCount` 1..2 in `src/engine/layers.ts`, `src/gpu/plate.ts`, `src/gpu/wgsl/plateFields.ts`, `src/gpu/wgsl/plate/layer1.ts`, and `src/components/settings/StageSections.tsx`), `MixerPanel` (`src/components/MixerPanel.tsx`, `src/lib/mixer.ts`) already provides a row per plate (`Front Plate` and `Back Plate`), each with its own level (`frontLevel`, `backLevel`), grade (`Bright`, `Contrast`, `Sat`, `Hue`), fade time (`frontFade`, `backFade`), and blend (`backBlend`), reached from the Perform desk (`src/components/desk/DeskPanels.tsx`), Settings (`src/components/settings/PlaySections.tsx`), the phone (`src/components/phone/PhoneStage.tsx`), and the remote (`src/components/RemoteControl.tsx`).
+
+`16e` ("the Mixer's step 6": a row, level, and grade for each plate up to four) cannot be built until `16d` ("Up to four plates") ships in `src/engine/`, `src/gpu/`, and `src/types.ts` (all outside this lane's territory, and gated in `PLAN.md` §2.3 / §7.3 on `16b-cost` and `13-twoproj`). Adding rows 3–4 in `MixerPanel` / `lib/mixer.ts` without `16d` breaks `npm run mixer` (every `MIX_CONTROLS` slider must change the rendered GPU picture), `npm run panel` (registry/slider parity), and `npm run remotemix` (`names.length === 7`).
+
+Measured on `origin/main` (`1e06f8f10`): `npm run lint` (`exit 0`), `npm run sizes` (`all passed`), `npm run remotedelta` (`30/30 checks passed`), `npm run panel` (`275/275 checks passed`), `npm run panelkinds` (`21/21 panel-kind checks passed`), `npm run desk` (`48/48 checks passed`), `npm run remotemix` (`22/22 checks passed`), `npm run rowfade` (`60/60 checks passed`), `npm run planlog` (`planlog: all ok`). `npm run mixer`, `npm run phone` (waiting behind `owner-mac` deploy run `50444277279` after passing portrait/landscape layout and tilt), and the scratch 2-plate remote `backLevel` check (waiting behind deploy run `50444901231`) were stopped after 15 minutes of waiting on the Mac deploy queue.
+
+## Notes
+- **16e** (2026-12-19 audit, no code changed): blocked on `16d` (up to four plates has not shipped, so `layerCount` is clamped to `1..2` in `src/engine/layers.ts`, `src/gpu/` only binds two layers, and `src/types.ts` only defines `front*` and `back*`); on today's two plates, `Front Plate` and `Back Plate` already each have their own row, level, and grade on the desk, Settings, the phone, and the remote. See `docs/plan/needs/16e-mixerrows-check.md`.
