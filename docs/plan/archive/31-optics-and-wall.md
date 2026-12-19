@@ -135,3 +135,14 @@ story in `docs/plan-shipped.md` §31p-3; `npm run polar`).
   The prediction took the oil as 0.8 of its index step, and since 31s-1 the oil's path is its real
   height, 0.0823 rest gaps in its middle against 0.110: read from each lens's own path, 1.72, the
   pour reads 1.03 of it. Shipped in 19ak-61's PR, the owner's choice on a card (12-15).
+
+## 31p. Polarised light: the owner's photograph of dishes between polarisers (2026-11-14)
+
+- **31p-3b. Cellophane: a third retarder of fixed retardation.** — **Shipped** 2026-12-18, #1721 (`docs/plan/log/2026-12/18-31p-3b-cellophane.md`). The classic light-show
+  retarder, a sheet of cellophane laid on the plate (about 400 nm a layer, slow axis along
+  its roll), stacked to climb the orders, turned to swing the colours. A third rotation in
+  `polarSeries` (lib/polarDish.ts's series law takes any number: the Stokes vector through
+  each retarder in turn), its layers and angle as settings. *Measure:* two layers at the same
+  axis add to one of twice the retardation; crossed, they cancel to dark.
+  - 2026-12-18, #1721: `docs/plan/needs/31p-3b-polar-check.md` tracks adding the 31p-3b assertions to `scripts/polar.mjs`.
+  - 2026-12-18, #1727: its check's pure-number half is done (`npm run polar` F3, above); the lab lines (cellophaneLayers 1 and 2, polarSeries3, the 0-byte lines) stay owed   in docs/plan/needs/31p-3b-polar-check.md.

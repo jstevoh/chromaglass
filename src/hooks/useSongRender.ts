@@ -86,6 +86,18 @@ export interface SongRenderState {
   /** Effective dimensions rendered. */
   renderedWidth?: number;
   renderedHeight?: number;
+  /**
+   * What the render actually did, rather than what it set out to do (PLAN.md 34f-3), for
+   * `npm run render-app`: `markedFrames` counts the frames that went through
+   * `drawChromaGlassWatermark`, and `drawnWidth`/`drawnHeight` are the plate's own first
+   * frame before any copy. `watermarked` and `renderedWidth` above are the plan (the tier
+   * flag and the size handed to the encoder), and the film's header copies the encoder, so
+   * a mark step that was skipped, or a landscape plate stretched into a portrait frame by
+   * the mark's `drawImage`, passed every check that read those. These two cannot.
+   */
+  markedFrames?: number;
+  drawnWidth?: number;
+  drawnHeight?: number;
 }
 
 export interface SongRenderRequest {
@@ -235,6 +247,9 @@ export function useSongRender(host: SongRenderHost) {
       const enc = encoder;
       const digests: FrameDigest[] | null = req.test?.hashFrames ? [] : null;
       let shown = performance.now();
+      let markedFrames = 0;
+      let drawnWidth = 0;
+      let drawnHeight = 0;
       for (let i = 0; i < frames; i++) {
         if (cancelled) throw new RenderCancelled();
         const audio = ear.next();
@@ -244,9 +259,11 @@ export function useSongRender(host: SongRenderHost) {
         });
         await enc.addFrame((ts, dur) => {
           const raw = plate.step(audio, ts, dur);
+          if (!drawnWidth) { drawnWidth = raw.displayWidth; drawnHeight = raw.displayHeight; }
           if (markCanvas && markCtx) {
             markCtx.drawImage(raw, 0, 0, renderWidth, renderHeight);
             drawChromaGlassWatermark(markCtx, renderWidth, renderHeight);
+            markedFrames++;
             raw.close();
             return new VideoFrame(markCanvas, { timestamp: ts, duration: dur });
           }
@@ -271,6 +288,7 @@ export function useSongRender(host: SongRenderHost) {
         watermarked: freeGated,
         renderedWidth: renderWidth,
         renderedHeight: renderHeight,
+        markedFrames, drawnWidth, drawnHeight,
         message: `Rendered ${frames} frames (${(summary.durationMs / 1000).toFixed(1)} s) in ${Math.round(elapsed())} s: ${(summary.bytes / 1e6).toFixed(1)} MB of ${format.label}.`,
       });
     } catch (e) {

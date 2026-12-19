@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useMemo, type RefObject, type Dispatch,
 import { askLogoReveal } from '../lib/logoReveal';
 import { type SongAction, type SongLook, type SongShow, titleRows, showFor, type ActionWhen, type ActionWhat, newId, pourGesture } from '../lib/songShows';
 import { setSongCueSink } from './songCue';
-import { publishScore, publishScorePosition, publishSongs, setSongsDoor, showBrief } from './songShowNow';
+import { publishScore, publishScorePosition, publishSongs, setSongsDoor, showBrief, bumpSongMemory } from './songShowNow';
 import { showSongTitle } from './songTitle';
 import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
@@ -168,7 +168,7 @@ export function useSongScore({
   const removeScoreCue = useCallback((actionId: string) => {
     setSongShows(songShowsRef.current.map(s => (s.actions.some(a => a.id === actionId) ? { ...s, actions: s.actions.filter(a => a.id !== actionId) } : s)));
   }, [setSongShows]);
-  const { nudgePosition, nudgeToSection, resetNudge } = musicIntel;
+  const { nudgePosition, nudgeToSection, resetNudge, forgetSongMap } = musicIntel;
 
   /*
     The owner's assistant reads the song shows and drives them through the
@@ -204,9 +204,11 @@ export function useSongScore({
       nudge: (kind) => noSong() ?? (mapRef.current ? (nudgeToSection(kind), null) : 'the song has no map yet, so its sections are not known: nudge by seconds'),
       nudgeBy: (sec) => noSong() ?? (nudgePosition(sec), null),
       resetNudge: () => noSong() ?? (resetNudge(), null),
+      hearAgain: forgetSongMap,
     });
     return () => setSongsDoor(null);
-  }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge]);
+  }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge, forgetSongMap]);
+  useEffect(() => { bumpSongMemory(); }, [musicIntel.state.songMap]);
   const seqNow = useSongSequencerNow();
   const laneSequence = useMemo<SongScoreSequence | null>(() => {
     const running = seqNow.sequenceId ? seqNow.sequences.find(q => q.id === seqNow.sequenceId) ?? null : null;

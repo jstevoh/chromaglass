@@ -345,3 +345,37 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   dial's top and Frame Sway's rock reach it from 384² up, and a 1024² top rung under them most.
   `npm run driftrate` line 4 (256², the whole 11.4 cells taken out, the face 5.67 → 3.55 against
   the control's eight cells on every grid).
+- **46d · The hunt's report** — **Shipped** 2026-12-18, #1719 (`docs/plan/log/2026-12/18-air-readings-batch.md`). (Antigravity, no code): every look through `npm run stages` on
+  the owner's Mac, and the slowest compiles of `openingtime`, written up as new items here,
+  each with its measured share of a frame or of the opening. Claude writes their checks.
+  - 2026-12-17, #1659: Tooling only; the item stays open until the Air's table is read. Under software WebGPU in a   cloud session the script never sees `chromaglassDebug().webgpu` (main's own script fails the same   way): the renderer is not up when it reads, so the loop was checked by syntax and the unknown-id refusal.
+  - 2026-12-17, #1698: Tooling only; the item stays open until the Air's table is read. Under software WebGPU in a   cloud session the script never sees `chromaglassDebug().webgpu` (main's own script fails the same   way): the renderer is not up when it reads, so the loop was checked by syntax and the unknown-id refusal.
+- **46e-7e-8b · Found (46e-7e-8): the Air's and MacBook Pro's rung under a slide.** — **Shipped** 2026-12-18, #1709 (`docs/plan/log/2026-12/18-mbp-readings-metal-helper.md`). The lab's
+  numbers are SwiftShader's; a read on the MBP at 768² or 1024² with Glass Smear 3 and Frame
+  Sway's rock (`npm run toprung`, the governor's log) of whether the rung now holds is owed.
+
+- **46e-7e-2 · Found (46e-7e): the Air's own read of full Speed at thirty.** — **Shipped** 2026-12-18, #1719 (`docs/plan/log/2026-12/18-air-readings-batch.md`). The lab says the
+  carries stay under the cap at 128² and cap from 256² on a rocked Classic plate; the Air at 384² thirty with Speed 0.3 on
+  Classic and Lava Pop (`npm run carrycap`'s governor log, `framecost`) is owed: whether the
+  doubled Courant there costs the grid a rung (53-2's guard) and how often.
+  - 2026-12-17, #1659: Tooling only; "Classic and Lava Pop" in the row are one look (Classic is shown as Lava   Pop), so the read takes Lava Lamp as the second.
+  - 2026-12-17, #1698: Tooling only; "Classic and Lava Pop" in the row are one look (Classic is shown as Lava   Pop), so the read takes Lava Lamp as the second.
+
+## The audit of 2026-11-13: where a frame's CPU and GPU go, measured and read
+
+- **46j-2** — **Shipped** 2026-12-17, #1710 (`docs/plan/log/2026-12/17-46j-2-hypot.md`). (S, open): `Math.hypot` in frame code elsewhere, 80 B a call. About a hundred calls outside this
+  PR's files: oilLay (14), beads (10), fluidSimulation (8), lens (6), bubbleDye (6),
+  vortexFilaments (5), macroCamera (5), engine/coverPinch (5), gpu/fluid/phase (4), tipPad,
+  slosh, pressRing, gpu/fluid.ts (3 each). Swap the ones that run per frame or per cell for
+  `hypot` from src/lib/hypot.ts, then a lint line that refuses `Math.hypot` under src/ outside
+  set-up code.
+
+- **46j-2a** — **Shipped** 2026-12-18, #1730 (`docs/plan/log/2026-12/18-engine-owed-checks.md`). (S, open): Check line owed — add a lint rule refusing `Math.hypot` under `src/` outside set-up code (`docs/plan/needs/46j-2-lint.md`).
+
+- **46j-2b** — **Shipped** 2026-12-18, #1730 (`docs/plan/log/2026-12/18-engine-owed-checks.md`). (S, open): Swap the pair-force `Math.hypot(dx, dy)` in `src/lib/beads.ts` (`BeadField.step`) to `hypot` and re-pin `RINGS_FINGERPRINT` in `scripts/drops.mjs` (`64fc541f:341` → `0b4779a9:341`; `docs/plan/needs/46j-2b-drops-fingerprint.md`).
+
+- **46j-4** — **Shipped** 2026-12-17, #1713 (`docs/plan/log/2026-12/17-46j-4-bubblestep.md`). (S, open): the bubbles' step still makes 54 to 145 B a bubble (54 in eargc's field, 145 in a
+  busier one), in the step's own body; not placed.
+  - 2026-12-17, #1713: `eargc.mjs` only tests the un-crowded 12-bubble swirl under a 400 B bar; a busier touching/merging field and a tightened bar are requested in `docs/plan/needs/46j-4-bubblestep-check.md`.
+  - 2026-12-18, #1730: the needs note asked for a 50 B bar; the code before #1713 reads 50 to 54 B in   this field, so 50 would not have caught the regression it guards. 25 sits eight times above   today and twice below the old code.
+  - 2026-12-18, #1730: two separately written samplers passed to one `BubbleField.step` made the call   polymorphic and the step read 525 B; both lines now take their sampler from one factory   (`plateSampler`), as the plate's single sampler does.

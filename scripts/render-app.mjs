@@ -48,7 +48,11 @@
  *      on the film's clock (one is started in the last half second of a
  *      render on purpose, a blackout, to be sure there is one to leave);
  *      the beat clock not holding the render's lock; and a song that was
- *      playing before the render playing again after it.
+ *      playing before the render playing again after it;
+ *   8. a portrait film (PLAN.md 34f-3): a 720x1280 render is a 720x1280
+ *      film, unmarked, and on the free site (`?tierGates=1`) a 1080x1920
+ *      request is clamped to a 720x1280 film with the mark
+ *      (scripts/renderPortrait.mjs, which says why).
  */
 import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
@@ -56,6 +60,7 @@ import { spawn } from 'node:child_process';
 import { engineQuery, isGpuEngine } from './frame.mjs';
 import { readWebm, readMp4 } from './media-read.mjs';
 import { createHash } from 'node:crypto';
+import { portraitLines } from './renderPortrait.mjs';
 
 const PORT = port(4351);
 const SEED = 7, OTHER_SEED = 8;
@@ -111,7 +116,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', e => console.log('  [pageerror]', e.message.slice(0, 200)));
   page.on('console', m => { if (m.type() === 'error') console.log('  [console]', m.text().slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=${SEED}${engineQuery()}`, { waitUntil: 'load' });
+  const APP_URL = `http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=${SEED}${engineQuery()}`;
+  await page.goto(APP_URL, { waitUntil: 'load' });
   await page.waitForTimeout(9000);
 
   const engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null);
@@ -381,6 +387,9 @@ try {
     lockedAfter.map(([n, r]) => `${n}: period ${r.after.beat.period} ms, confidence ${r.after.beat.confidence}`).join('; '));
   check('the music was playing before render M (so the next gate means something)', M.before.playing);
   check('the music plays on after a render that paused it', M.before.playing && M.after.playing, `playing before ${M.before.playing}, after ${M.after.playing}`);
+
+  // 8. A portrait film, and the free site's clamp on it.
+  await portraitLines({ browser, page, url: APP_URL, song, fps: FPS, seed: SEED, settleMs: 9000, check, isGpu: isGpuEngine });
 } finally {
   await browser.close();
 }

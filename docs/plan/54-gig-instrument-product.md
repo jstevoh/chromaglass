@@ -198,9 +198,4 @@ owner's tests, what is not being done and the sources are in
   runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
   hook at Input Delay 80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
 
-- **54i-3e** (S, Claude, open) The ear's hop after 54i-3c: a CPU profile of `npm run onsettime`
-  puts its cost in `AudioFeatures.update`'s own loops over the bins (about half the run's
-  samples, the harness's own track rendering included), then the analyser's frame and FFT
-  (about a fifth); `candidate` is under 1%. The detectors had been about 40% of the hop, not
-  most of it as 54i-3c read. If a phone's hop reads heavy (54i-3b), `update`'s per-bin loops
-  are next.
+- **54i-3f** `ChromaEar.push` (`src/lib/chroma.ts`): the next ~10% slice of CPU samples in `onsettime` (28-note harmonic-comb summation per hop in `AudioFeatures.update`), alongside analyser FFT/windowing; left untouched inside `54i-3e` territory.

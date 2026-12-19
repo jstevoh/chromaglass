@@ -31,6 +31,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       macshell-live line with it) only if the submit takes read fewer hitches a minute on the
       looks and the twin at the same `GPU done`; otherwise record why and leave the timer.
       - *Audit note (`#1308`):* `47p-7c-2i`'s cloud/check part shipped in `#1304` (`979b541a`); if the Air reading adopts `captureStream(0)` + `requestFrame()` in `useRecorder.ts`, driving `track.requestFrame()` after `device.queue.submit(...)` (`src/gpu/stage.ts` / `src/components/LiquidVisualizer.tsx`) also needs a cross-domain hook (`src/lib/frameTaps.ts` ↔ `src/hooks/useRecorder.ts` or `src/app/useRecording.ts`) and paused/proxy/watermarked paths (`paintAgain` / `watermarkRaf`) kept pumping.
+      - 2026-12-18, #1719: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
@@ -273,23 +274,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       768²; but Lava quiet held 512² for 200 s, its 512² step reading 5.8-6.2 ms that run (3.6-4.3
       in others) so 768² priced 7.76-8.30 (1.73-1.85), over the 1.6 try cap. `EXPLORE_OVER` 1.6
       → 2: with tries only one rung above the opening one, the cap no longer guards Lava's 1024².
-    - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
-      governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
-      3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
-      measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
-      dropped when the app's build changes the solver, so the try is once per machine, not per show;
-      or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
-      **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
-      `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
-      outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
-      or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
-      was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
-      `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
-      `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
-      `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
-      `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
-      `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
-      costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
+    - **47p-7c-2s-a** (S, Claude) `src/lib/governor.ts` is 88 KB, past the 40 KB warning: the memo (`StepMemo`, `memo`,
+      `loadMemo`, `carry`, `keepHeld`, `openOnHeld`) is the natural first split into a
+      `governorMemo.ts` beside it, as a pure move in its own PR.
     - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
       climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
       745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of

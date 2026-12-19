@@ -383,10 +383,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     the clip, solved beside the wall's, fed the same hands and sound: a second solver the
     performer pays for the whole time the clip runs. Measure the frame cost of a second 720p
     plate on the Mac before choosing; until then the Record panel says it is a slice.
-  - **34f-3.** *(S.)* Render a song at 9:16. `render.ts` and `plate.begin` take any width and
-    height already; the Render panel offers landscape sizes only. Add 1080 × 1920 and 720 × 1280
-    beside them (the free site's 720p ceiling and mark apply), then measure the 3-minute render
-    that §6 still has not.
   - **34f-4.** *(S.)* The clip on the phone is the same slice (a phone screen is nearly 9:16, so it
     loses about 18% of its height). Where a phone is held in landscape it is the 16:9 case:
     tell it to turn the phone, or draw the stage at 9:16 as the desk does.

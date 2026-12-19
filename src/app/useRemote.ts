@@ -423,6 +423,9 @@ export function useRemote({
         case 'song-follow':
           if (typeof message.on === 'boolean') askSongs({ do: 'follow', on: message.on });
           break;
+        case 'song-hear-again':
+          if (typeof message.id === 'string') askSongs({ do: 'hear-again', show: message.id });
+          break;
         // The remote phone's Score controls (PLAN 28h-5): nudges, cue pin, cue remove.
         case 'song-score': {
           switch (message.do) {
@@ -588,11 +591,26 @@ export function useRemote({
           wallRef.current?.applyGesture({ tool: 'blow', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'lean') });
           break;
         }
-        case 'drop': {
+        case 'drop':
+        case 'spray':
+        case 'splatter': {
           const g = parseRemoteGesture(message);
-          if (!g || g.type !== 'drop') break;
+          if (!g || (g.type !== 'drop' && g.type !== 'spray' && g.type !== 'splatter')) break;
           // A drop at the pad's edge lands on the dish past the wall, as a finger's on the screen does (PLAN 18a-18).
-          wallRef.current?.applyGesture({ tool: 'drop', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) });
+          wallRef.current?.applyGesture({ tool: g.type, ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) });
+          break;
+        }
+        case 'pour':
+        case 'streak': {
+          const g = parseRemoteGesture(message);
+          if (!g || (g.type !== 'pour' && g.type !== 'streak')) break;
+          wallRef.current?.applyGesture({ tool: g.type, layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke', true, true), ...laidColour(selectedLiquid, g.color) });
+          break;
+        }
+        case 'magnet': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'magnet') break;
+          wallRef.current?.applyGesture({ tool: 'magnet', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount });
           break;
         }
         case 'press': {
