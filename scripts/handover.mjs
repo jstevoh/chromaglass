@@ -238,7 +238,7 @@ try {
   // pass on two empties; four of them in the shape the app writes.
   BACKUP_KEYS.forEach(({ key }, i) => A.setItem(key, JSON.stringify({ store: key, n: i })));
   A.setItem('chromaglass-user-presets', JSON.stringify([{ id: 'user-1', name: 'Fillmore Night', version: 3 }]));
-  A.setItem('chromaglass-setlist', JSON.stringify({ name: 'Dec 30', items: [{ preset: 'oil-wheel' }] }));
+  A.setItem('chromaglass-setlist', JSON.stringify({ name: 'Dec 30', items: [{ preset: 'clock-glass' }] }));
   A.setItem('chromaglass-song-shows', '[{"id":"s1","song":{"title":"Dark Star"},"actions":[]}]');
   A.setItem('chromaglass-desk-tabs', '{"v":1,"tabs":[{"id":"setup","name":"Setup"}]}');
   A.setItem('chromaglass:license-key', 'licence-token-a8d7');
@@ -253,7 +253,7 @@ try {
   check('an ordinary update writes no kit', saved.length === 0 && timers.length === 0);
   await send(S('available'));
   // Work done while the download runs must reach the next kit, not the first one again.
-  A.setItem('chromaglass-setlist', JSON.stringify({ name: 'Dec 30, encore added', items: [{ preset: 'oil-wheel' }, { preset: 'lava' }] }));
+  A.setItem('chromaglass-setlist', JSON.stringify({ name: 'Dec 30, encore added', items: [{ preset: 'clock-glass' }, { preset: 'lava-lamp' }] }));
   check('the hand-over found: the kit is written at once, and again every five minutes', saved.length === 1 && timers.length === 1 && timers[0].ms === 5 * 60 * 1000, `${saved.length} written, timers ${timers.map((t) => t.ms).join(',')}`);
   for (let p = 0; p < 20; p++) await send({ ...S('downloading'), percent: p * 5 });
   check('a download\'s progress writes it once more, not once a percent', saved.length === 2 && timers.length === 1, `${saved.length} written`);
