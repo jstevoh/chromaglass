@@ -62,6 +62,7 @@ import { liveCore, liveInTheApp } from './macshell-live.mjs';
 import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
+import { handoverCore } from './macshell-handover.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -259,11 +260,19 @@ if (electronApi && nativeApi) {
     nativeApi.fillProjector(),
     // What the tap of the system's sound has heard (PLAN.md 13-native-3a): a question with no argument, answered by the app.
     nativeApi.systemAudioStats(),
+    // The show kit the last Electron release left at hand-over (PLAN.md 54n-2c, Handover.swift):
+    // asked once at the page's start, answered with the kit's text or null.
+    nativeApi.handoverKit(),
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'handover-kit:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to handover-kit']), got.join(' '));
+  // Writing the kit is Electron's alone: the native app is the one that reads it. Its member is
+  // there so the bridges match, and must answer "not written" without ever reaching the app.
+  const quiet = page.posted.length;
+  const wrote = await nativeApi.saveHandoverKit('{"format":"chromaglass-show"}');
+  check('the native app never writes a hand-over kit, and says so', wrote === false && page.posted.length === quiet, `answered ${JSON.stringify(wrote)}, ${page.posted.length - quiet} posted`);
 
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
@@ -542,6 +551,13 @@ try {
   updatesCore({ check, PROBE });
 } catch (err) {
   check('the updater part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2g. the hand-over from the Electron app, on throwaway folders (scripts/macshell-handover.mjs, PLAN 54n-2c) ──
+try {
+  handoverCore({ check, probeSays, scratch });
+} catch (err) {
+  check('the hand-over part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──

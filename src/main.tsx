@@ -9,6 +9,8 @@ import { macAppLicensed, handoffFromUrl } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
 import { installIntro, introOut } from './lib/intro';
 import { installTitleTips } from './lib/titleTips';
+import { startHandoverWriter, takeHandoverKit, type HandoverBridge } from './lib/handoverKit';
+import { APP_VERSION } from './lib/appVersion';
 import {
   isSignedInCached,
   hasEmailSignInLink,
@@ -501,7 +503,7 @@ function SiteGate() {
   return <Root />;
 }
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Boot>
       <Suspense fallback={<Loading />}>
@@ -510,3 +512,29 @@ createRoot(document.getElementById('root')!).render(
     </Boot>
   </StrictMode>,
 );
+
+/*
+  The hand-over from the Electron app to the native one (PLAN.md 54n-2c,
+  lib/handoverKit.ts). In the native app's first start after it, the page's
+  storage arrives as the show kit the Electron app left: it goes in before
+  anything is drawn, so no store is read from the empty storage first and
+  written back over it, and the page starts again on it. Everywhere else
+  (the site, the Electron app, every later start) the question is answered
+  with nothing and the page draws at once; three seconds at most, so an app
+  that never answers cannot keep the show from starting. Then, in the
+  Electron app, the kit is kept written while a hand-over release waits.
+*/
+const macBridge = show ? (window as Window & { __CHROMAGLASS_NATIVE__?: HandoverBridge }).__CHROMAGLASS_NATIVE__ : undefined;
+if (macBridge && typeof macBridge.handoverKit === 'function') {
+  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)));
+  let drawn = false;
+  const draw = () => { if (!drawn) { drawn = true; render(); } };
+  setTimeout(draw, 3000);
+  // A kit that goes in after the page was drawn anyway still starts the page again on it.
+  void taken.then((summary) => {
+    if (summary) { console.info(`[handover] the Electron app's show came across: ${summary}`); window.location.reload(); } else draw();
+  });
+} else {
+  render();
+}
+if (macBridge) startHandoverWriter(macBridge, { exportKit: () => import('./lib/showKit').then((m) => m.exportShowKit(APP_VERSION)).then((k) => k.text) });

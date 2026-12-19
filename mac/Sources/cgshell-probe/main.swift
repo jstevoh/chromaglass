@@ -215,6 +215,26 @@ case "oscmode":
     }
     let chosen = ShowStore(dataDir: URL(fileURLWithPath: dir)).oscMode(environment: env)
     out(json(["mode": chosen.rawValue, "bind": chosen.bind]))
+case "handover":
+    // The hand-over on a throwaway pair of folders (PLAN.md 54n-2c, Handover.swift):
+    // `handover carry <from> <to>`, `handover take <dir>`, `handover from KEY=VALUE…`.
+    guard let step = args.first else { exit(64) }
+    switch step {
+    case "carry" where args.count == 3:
+        let done = Handover.carry(from: URL(fileURLWithPath: args[1]), to: URL(fileURLWithPath: args[2]))
+        out(json(["ran": done.ran, "carried": done.carried, "kept": done.kept]))
+    case "take" where args.count == 2:
+        out(json(["kit": Handover.takeKit(dataDir: URL(fileURLWithPath: args[1])) ?? NSNull()]))
+    case "from":
+        var env: [String: String] = [:]
+        for pair in args.dropFirst() {
+            let cut = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            env[String(cut[0])] = cut.count > 1 ? String(cut[1]) : ""
+        }
+        out(json(["from": Handover.electronFolder(environment: env)?.path ?? NSNull()]))
+    default:
+        exit(64)
+    }
 case "midi":
     guard let way = args.first else { exit(64) }
     if way == "in" {
