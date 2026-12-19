@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
   handoverKit() {
     return Promise.resolve(null);
   },
+  // The native app's host log for a feedback note (PLAN.md 54n item 6, 39e restated). This
+  // app takes fixes only from 2026-12-19, and its main.log stays where 13-destroyed put
+  // it: the member answers that there are no lines, so the two bridges stay one
+  // contract (`npm run macshell`) and the page asks one question.
+  hostLog() {
+    return Promise.resolve(null);
+  },
   onAmbientChange(fn) {
     if (typeof fn !== 'function') return () => {};
     const listener = (_event, on) => {

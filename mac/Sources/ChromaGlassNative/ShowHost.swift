@@ -273,6 +273,9 @@ final class ShowHost: NSObject {
             // The Electron copy's show kit, carried over at first launch, handed to the
             // page once (Handover.swift, src/lib/handoverKit.ts); nil ever after.
             reply(Handover.takeKit(dataDir: launch.dataDir), nil)
+        case "host-log":
+            // The host log's last lines for a feedback note (54n item 6, 39e restated; AppLog.swift).
+            reply(AppLog.shared.forNote(), nil)
         case "midi-open":
             guard let web, midi.start() else { reply(nil, nil); return true }
             midiPages.add(web)

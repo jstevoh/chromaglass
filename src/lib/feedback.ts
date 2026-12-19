@@ -55,7 +55,7 @@ export interface FeedbackBody {
   env: Record<string, unknown>;
   snapshot: unknown;
   /** The log and the look's settings: only with the sender's tick. */
-  diagnostics: Pick<CrashReport, 'debug' | 'look' | 'log' | 'previous' | 'history'> & { url: string } | null;
+  diagnostics: Pick<CrashReport, 'debug' | 'look' | 'log' | 'previous' | 'history'> & { url: string; hostLog?: string[] | null } | null;
   picture: CrashReport['screenshot'];
 }
 
@@ -65,6 +65,28 @@ async function macVersion(): Promise<string | null> {
   if (!isDesktopApp()) return null;
   const w = window as unknown as { __CHROMAGLASS_NATIVE__?: { updates?: { state?: () => Promise<{ current?: string }> } } };
   try { return (await w.__CHROMAGLASS_NATIVE__?.updates?.state?.())?.current ?? null; } catch { return null; }
+}
+
+/**
+ * The native Mac app's own log, its last lines (PLAN 39e, restated for the
+ * Mac app as 54n item 6): why the app or its show server last stopped, a crash's
+ * signal, the helper's last words. The page's log cannot hold those: a crash
+ * takes the page down with it, and the show server's stderr never reaches
+ * the page at all. The app hands back the lines with the home folder written
+ * as `~` (HostLog.forNote), and the note scrubs them like the rest. Electron
+ * answers null (it is fixes-only, and its main.log stays where it is), and
+ * a browser has no bridge, so both send none. Asked for only with the
+ * sender's logs tick.
+ */
+const HOST_LINES = 40;
+async function hostLog(): Promise<string[] | null> {
+  if (!isDesktopApp()) return null;
+  const w = window as unknown as { __CHROMAGLASS_NATIVE__?: { hostLog?: () => Promise<unknown> } };
+  try {
+    const lines = await w.__CHROMAGLASS_NATIVE__?.hostLog?.();
+    if (!Array.isArray(lines)) return null;
+    return lines.filter((l): l is string => typeof l === 'string').slice(-HOST_LINES).map((l) => l.slice(0, 500));
+  } catch { return null; }
 }
 
 function onPhone(): boolean {
@@ -98,7 +120,7 @@ export async function buildFeedback(opts: {
       // The path only: a query can carry a show's key.
       page: location.pathname,
     },
-    ...(consented(report, opts) as Pick<FeedbackBody, 'env' | 'snapshot' | 'diagnostics' | 'picture'>),
+    ...(consented({ ...report, hostLog: opts.logs ? await hostLog() : null }, opts) as Pick<FeedbackBody, 'env' | 'snapshot' | 'diagnostics' | 'picture'>),
   };
 }
 

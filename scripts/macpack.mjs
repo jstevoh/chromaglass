@@ -439,6 +439,37 @@ async function checkPacked(app) {
   const runtime = /runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? '');
   const signedByTeam = !!team && team !== 'not';
   check('a Developer ID app runs with the hardened runtime (an ad hoc one has no team and goes without)', signedByTeam ? runtime : !runtime, `${signedByTeam ? `team ${team}` : 'ad hoc'}; ${/flags=[^\n]*/.exec(flags)?.[0]}`);
+  // The packed-app lines `npm run desktop` holds the Electron app to (PLAN 13-native-4d,
+  // Gate A row 6), here on the native app, read off the bundle rather than through a
+  // driven window: version, icon, no debugger, entitlements. Network off is the open below.
+  //
+  // version: the page inside is built calling itself the app's version (13-version, the
+  // Electron release whose About box said 1.3.<run> while its page said 1.3.0). Read from
+  // the meta tag vite.config.ts writes into the packed dist/index.html, against the
+  // bundle's own CFBundleShortVersionString.
+  const pageVersion = /<meta name="chromaglass-version" content="([^"]*)"/.exec(readFileSync(join(res, 'dist', 'index.html'), 'utf8'))?.[1] ?? null;
+  check('version: the page inside the app is built as the app\'s version', !!pageVersion && pageVersion === plist('CFBundleShortVersionString'), `the app is ${plist('CFBundleShortVersionString')}, its page ${pageVersion ?? 'says no version'}`);
+  // icon: the bundle names AppIcon and carries, byte for byte, the .icns `npm run brand` drew
+  // (desktop/resources/icon.icns, the one the Electron app ships), so the Dock never shows
+  // the generic app icon and the two apps never wear different ones.
+  const drawn = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
+  const shipped = existsSync(join(res, 'AppIcon.icns')) ? readFileSync(join(res, 'AppIcon.icns')) : null;
+  check('icon: the app names AppIcon and carries the Mac icon npm run brand drew', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
+  // no debugger: a debug build makes its web view inspectable (ShowWindow.swift, under
+  // #if DEBUG), which lets Safari's Develop menu attach to the show's page and run anything
+  // in it, licence state included. The release build must not even hold the call: its
+  // selector is absent from the binary. And the signature grants no get-task-allow, the
+  // entitlement that lets a debugger attach to the app itself.
+  // codesign must have answered with a plist: an empty answer (codesign missing, the app
+  // unsigned) holds no get-task-allow either, and would pass this line on nothing read.
+  const appEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', app], { encoding: 'utf8' }).stdout ?? '';
+  check('no debugger: the release build never makes its page inspectable, and grants no debugger the app', appEnt.includes('<plist') && !binary.includes(Buffer.from('setInspectable:')) && !/get-task-allow/.test(appEnt), binary.includes(Buffer.from('setInspectable:')) ? 'setInspectable: is in the binary' : (appEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', ') ?? 'no entitlements'));
+  // entitlements: the app's are exactly the two its usage sentences ask for (the microphone
+  // and a camera, mac/packaging/app.entitlements), none that lets a loader variable, an
+  // unsigned library or unsigned executable memory in, which would undo the hardened runtime.
+  const granted = [...new Set(appEnt.match(/com\.apple\.security\.[a-z.-]+/g) ?? [])].sort();
+  const declared = [...new Set(readFileSync(join(root, 'mac', 'packaging', 'app.entitlements'), 'utf8').match(/com\.apple\.security\.[a-z.-]+/g) ?? [])].sort();
+  check('entitlements: the app is signed with the microphone and a camera alone, nothing that opens the hardened runtime', granted.length > 0 && granted.join() === declared.join() && !granted.some((g) => /get-task-allow|disable-library-validation|allow-dyld-environment-variables|allow-unsigned-executable-memory/.test(g)), granted.join(', ') || 'none read');
   const nodeEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', join(res, 'node')], { encoding: 'utf8' }).stdout;
   check('Node inside has the hardened runtime\'s JIT and nothing that lets a loader variable or an unsigned library in', /allow-jit/.test(nodeEnt) && !/disable-library-validation|allow-dyld-environment-variables/.test(nodeEnt), nodeEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', '));
   const nodeRun = spawnSync(join(res, 'node'), ['-e', 'let s=0;for(let i=0;i<5e6;i++)s+=i;console.log(process.versions.node, s)'], { encoding: 'utf8', timeout: 30_000 });
@@ -492,7 +523,29 @@ async function checkPacked(app) {
     console.log('      not opened (--no-open)');
   } else {
     const data = mkdtempSync(join(tmpdir(), 'macpack-open-'));
-    const child = spawn(join(contents, 'MacOS', 'ChromaGlassNative'), [], { env: { ...process.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1' }, stdio: 'ignore' });
+    const logs = mkdtempSync(join(tmpdir(), 'macpack-log-'));
+    // network off (13-native-4d): the app is opened under a sandbox profile that refuses
+    // every connection leaving the machine and allows only this Mac's own addresses, which
+    // its child, the show server's Node, inherits. A gig has no network, so the app must
+    // come up and serve its frozen site without one. The profile is first proved to bite:
+    // the packed Node under it cannot reach the website, so a pass below is not a profile
+    // that let everything through. (WebKit's own processes are launched by the system, not
+    // as the app's children, so the page's requests are not under the profile; what the
+    // page asks of the outside is `desktop`'s "network off" line, and on the native app the
+    // owner's Mac reading in docs/plan/needs/.)
+    const offline = '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(allow network-outbound (remote ip "localhost:*"))';
+    // The same fetch is first made without the profile and must reach the website: a
+    // runner with no network, a dead site or a broken packed Node would otherwise read as
+    // "refused" below, and the line would pass with the profile doing nothing.
+    const probe = "fetch('https://chromaglass.art/', { signal: AbortSignal.timeout(8000) }).then((r) => { console.log('reached ' + r.status); process.exit(0); }, (e) => { console.log('refused ' + (e.cause?.code ?? e.name)); process.exit(3); })";
+    const said = (r) => (r.stdout || r.stderr || `ended ${r.status ?? r.signal}`).trim();
+    const unboxed = spawnSync(join(res, 'node'), ['-e', probe], { encoding: 'utf8', timeout: 20_000 });
+    const outside = spawnSync('sandbox-exec', ['-p', offline, join(res, 'node'), '-e', probe], { encoding: 'utf8', timeout: 20_000 });
+    check('network off: the packed Node reaches the website, and under the profile the app opens in it cannot', unboxed.status === 0 && /^reached/.test(unboxed.stdout) && outside.status === 3 && /^refused/.test(outside.stdout), `without: ${said(unboxed)}; under it: ${said(outside)}`);
+    const child = spawn('sandbox-exec', ['-p', offline, join(contents, 'MacOS', 'ChromaGlassNative')], { env: { ...process.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1', CHROMAGLASS_LOG_DIR: logs }, stdio: 'ignore' });
+    // Listened for from the spawn on, so an app that dies during the 60 s wait below is
+    // seen as ended (with its code), not missed and then reported as never quitting.
+    const ended = new Promise((done) => child.once('exit', (code, sig) => done(sig ?? code)));
     const wantHtml = readFileSync(join(res, 'dist', 'index.html'), 'utf8');
     // Which port this app's own server took, read from the server itself (its Node is
     // the app's child: `pgrep -P`, then `lsof` on that pid), not by trying 3000 and up.
@@ -523,11 +576,23 @@ async function checkPacked(app) {
         } catch { /* not this one, or not yet */ }
       }
     }
-    check('opened, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
+    check('opened with the network off, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
+    // Its own log (Gate A row 32, 39e and 13-exit restated): sent SIGTERM, as launchd or a
+    // shutdown sends it, the app writes why and quits as Quit does, exit 0, rather than
+    // dying on the signal with nothing said. sandbox-exec execs the app, so the pid is its.
     child.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 3000));
-    if (child.exitCode === null) child.kill('SIGKILL');
+    const how = await Promise.race([ended, new Promise((r) => setTimeout(() => r('still running'), 10_000))]);
+    if (how === 'still running') child.kill('SIGKILL');
+    const hostLog = existsSync(join(logs, 'host.log')) ? readFileSync(join(logs, 'host.log'), 'utf8').trim().split('\n') : [];
+    // The last start, quit or crash line must be the SIGTERM quit: a helper's stderr can
+    // land after it while the show server stops, so the file's last line is not the test.
+    const lifeLines = hostLog.filter((l) => /^\S+ (start|quit|crash) /.test(l));
+    const told = lifeLines.map((l) => l.replace(/^\S+ /, '').slice(0, 70));
+    check('its own log: the app writes its start, with its version, and why it quit when sent SIGTERM, then quits as Quit does', how === 0
+      && hostLog.some((l) => new RegExp(` start ChromaGlass Native ${(plist('CFBundleShortVersionString') ?? '').replace(/\./g, '\\.')} \\(`).test(l))
+      && /^\S+ quit the app was sent SIGTERM/.test(lifeLines.at(-1) ?? ''), `ended ${how}; ${told.join(' | ') || `no host.log (${hostLog.length} lines)`}`);
     rmSync(data, { recursive: true, force: true });
+    rmSync(logs, { recursive: true, force: true });
   }
 
   const passed = results.filter(Boolean).length;
