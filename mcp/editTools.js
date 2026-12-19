@@ -45,11 +45,13 @@ const fileProps = {
 export const EDIT_TOOLS = [
   {
     name: 'set_list_edit', mode: 'full',
-    description: 'Build the performer\'s set list, as the Cues panel and the set menu do. Items are numbered from 1 as show_state\'s set lists them; show_state\'s set.saved lists the sets kept by name. add: a look (look: name or id, built-in or saved) or a sequence (sequence: name or id) at the end, or at item (at: its number); name gives the row its own name. remove (item), move (item, to: its new number), name_item (item, name; "" gives back the look\'s own), link_song (item; song_title and song_artist, or the song identified now) and unlink_song (item). rename (name: the set\'s), new (an empty set, named name), save (keep the set under its name, or under name, replacing a kept set of that name), open (name: a kept set becomes the working set), delete_saved (name). import: a set list file (text, or path) becomes the set, or one look or sequence file is added to it, with the saved looks and sequences it carries. export (Suggest): the set\'s file, with the saved looks and sequences it uses, as text or written to path. Undo takes any edit back while the performer has not changed the set since.',
+    description: 'Build the performer\'s set list, as the Cues panel and the set menu do. Items are numbered from 1 as show_state\'s set lists them; show_state\'s set.saved lists the sets kept by name. add: a look (look: name or id, built-in or saved) or a sequence (sequence: name or id) at the end, or at item (at: its number); name gives the row its own name. remove (item), move (item, to: its new number), name_item (item, name; "" gives back the look\'s own), fade (item, seconds: 0 a cut, 1, 2, 4 or 8 into the next look, or null for the desk\'s Fade), capture (item: save the Perform strip\'s pinned rides and their live values onto the entry), link_song (item; song_title and song_artist, or the song identified now) and unlink_song (item). rename (name: the set\'s), new (an empty set, named name), save (keep the set under its name, or under name, replacing a kept set of that name), open (name: a kept set becomes the working set), delete_saved (name). import: a set list file (text, or path) becomes the set, or one look or sequence file is added to it, with the saved looks and sequences it carries. export (Suggest): the set\'s file, with the saved looks and sequences it uses, as text or written to path. Undo takes any edit back while the performer has not changed the set since.',
     inputSchema: { type: 'object', properties: {
-      command: { type: 'string', enum: ['add', 'remove', 'move', 'name_item', 'link_song', 'unlink_song', 'rename', 'new', 'save', 'open', 'delete_saved', 'import', 'export'] },
+      command: { type: 'string', enum: ['add', 'remove', 'move', 'name_item', 'link_song', 'unlink_song', 'fade', 'capture', 'rename', 'new', 'save', 'open', 'delete_saved', 'import', 'export'] },
       item: { type: 'integer', description: 'the item, by its number from 1' }, to: { type: 'integer', description: 'move: its new number' }, at: { type: 'integer', description: 'add: the number it takes (default the end)' },
-      look: { type: 'string' }, sequence: { type: 'string' }, name: { type: 'string' }, song_title: { type: 'string' }, song_artist: { type: 'string' }, ...fileProps,
+      look: { type: 'string' }, sequence: { type: 'string' }, name: { type: 'string' },
+      seconds: { type: ['number', 'null'], description: 'fade: seconds into the next look (0 a cut, 1, 2, 4 or 8), or null for the desk\'s Fade' },
+      song_title: { type: 'string' }, song_artist: { type: 'string' }, ...fileProps,
     }, required: ['command'] },
   },
   {
@@ -100,6 +102,8 @@ export async function editCall(name, a, { askDone, confirmed, asData, fail, text
   if (of === 'set') {
     for (const k of ['item', 'to', 'at']) if (a[k] !== undefined) m[k] = n1(a[k]);
     for (const k of ['look', 'sequence', 'name']) if (a[k] !== undefined) m[k] = a[k];
+    const sec = a.seconds !== undefined ? a.seconds : a.fade;
+    if (sec !== undefined) m.seconds = sec;
     Object.assign(m, song(a));
   } else {
     for (const k of ['sequence', 'on']) if (a[k] !== undefined) m[k] = a[k];
