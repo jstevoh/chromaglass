@@ -51,6 +51,15 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ dimmer: v })}
           settingKey="dimmer"
         />
+        <Slider
+          label="Desk brightness"
+          value={settings.deskBrightness ?? 1}
+          min={0.25}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ deskBrightness: v })}
+          settingKey="deskBrightness"
+        />
         {/* Not on a desk panel: the desk's header has Blackout, in every layout. */}
         {onBlackout && !embed && (
           <button
@@ -89,6 +98,7 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
               onClick={() => onUpdate({ stageMode: (settings.stageMode ?? 0) > 0.5 ? 0 : 1 })}
               className="flex h-8 w-11 shrink-0 items-center justify-center rounded-md p-1"
               data-testid="stage-mode-toggle"
+              data-stage-keep=""
             >
               <SwitchPill on={(settings.stageMode ?? 0) > 0.5} />
             </button>

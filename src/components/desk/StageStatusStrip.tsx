@@ -6,6 +6,8 @@ export interface StageStatusStripProps {
   status: StageStatus;
   stageMode: boolean;
   onToggleStageMode?: () => void;
+  /** Spacing from the parent: the desk places the strip at the top of the plate's column. */
+  className?: string;
 }
 
 /**
@@ -20,13 +22,14 @@ export const StageStatusStrip = memo(function StageStatusStrip({
   status,
   stageMode,
   onToggleStageMode,
+  className = '',
 }: StageStatusStripProps) {
   const { live, armed, ear, wall, lost } = status;
   const lostText = lost.count > 0 ? lost.items.join(' · ') : 'None';
 
   return (
     <div
-      className="col-[1/-1] flex h-6 min-w-0 items-center justify-between gap-2 border-b border-border bg-surface px-3 text-[12px] leading-none"
+      className={`flex h-7 min-w-0 shrink-0 items-center justify-between gap-2 rounded-md border border-border bg-surface px-2 text-[12px] leading-none ${className}`}
       role="region"
       aria-label="Stage status"
       data-testid="stage-status-strip"
@@ -49,7 +52,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
               live.blackout ? 'border border-dashed border-text-2 bg-transparent' : 'bg-live'
             }`}
           />
-          <span className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wide text-text-2">Live</span>
+          <span className="shrink-0 font-mono text-[12px] font-semibold uppercase tracking-wide text-text-2">Live</span>
           <span className="truncate font-medium text-text">{live.name}</span>
         </span>
 
@@ -60,8 +63,8 @@ export const StageStatusStrip = memo(function StageStatusStrip({
           data-slot-shape="dashed"
           title={armed.name ? `Armed next: ${armed.name}` : 'Nothing armed next'}
         >
-          <span aria-hidden className="shrink-0 font-mono text-[11px] leading-none text-accent-text">▸</span>
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-wide text-muted">Armed</span>
+          <span aria-hidden className="shrink-0 font-mono text-[12px] leading-none text-accent-text">▸</span>
+          <span className="shrink-0 font-mono text-[12px] uppercase tracking-wide text-muted">Armed</span>
           <span className="truncate font-medium text-text-2">{armed.name ?? 'None'}</span>
         </span>
 
@@ -77,7 +80,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
               !ear.listening ? 'bg-dim' : ear.deaf ? 'bg-warn' : 'bg-ok'
             }`}
           />
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-wide text-muted">Ear</span>
+          <span className="shrink-0 font-mono text-[12px] uppercase tracking-wide text-muted">Ear</span>
           <span className={`truncate ${ear.deaf ? 'text-warn' : 'text-text-2'}`}>{ear.label}</span>
         </span>
 
@@ -93,7 +96,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
               wall.connected ? 'border-ok bg-ok/25' : 'border-dim bg-transparent'
             }`}
           />
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-wide text-muted">Wall</span>
+          <span className="shrink-0 font-mono text-[12px] uppercase tracking-wide text-muted">Wall</span>
           <span className="truncate text-text-2">{wall.label}</span>
         </span>
 
@@ -104,7 +107,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
           data-lost-count={lost.count}
           title={lost.count > 0 ? `Lost: ${lostText}` : 'Nothing lost'}
         >
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-wide text-muted">Lost</span>
+          <span className="shrink-0 font-mono text-[12px] uppercase tracking-wide text-muted">Lost</span>
           <span className={`truncate ${lost.count > 0 ? 'font-medium text-warn' : 'text-muted'}`}>
             {lostText}
           </span>
@@ -120,13 +123,14 @@ export const StageStatusStrip = memo(function StageStatusStrip({
           onClick={onToggleStageMode}
           data-testid="desk-stage-mode"
           title="Stage mode: darken the desk and phone around the plate"
-          className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-2 font-sans text-[11px] font-medium transition-colors ${
+          data-stage-keep=""
+          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-sm border px-2 font-sans text-[12px] font-medium transition-colors ${
             stageMode
-              ? 'border-live/60 bg-live/15 text-text'
+              ? 'border-lit bg-lit text-on-lit'
               : 'border-border-strong bg-elevated text-text-2 hover:bg-hover hover:text-text'
           }`}
         >
-          <Moon size={11} className="shrink-0" aria-hidden />
+          <Moon size={12} className="shrink-0" aria-hidden />
           <span>{stageMode ? 'Stage mode on' : 'Stage mode'}</span>
         </button>
       )}
