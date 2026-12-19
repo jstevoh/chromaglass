@@ -33,8 +33,9 @@ which must read as a failure, and an honest display, which must pass (Audio Impa
 (`check-pid`, `check-close-show`).
 
 `npm run macshell -- --core` was run whole in a cloud session with a Swift toolchain unpacked
-beside it: 142 of 142, two of them the new core readings. Part 3 and the two door
-cases have been built and run nowhere.
+beside it: 142 of 142, two of them the new core readings. The pull request's native Mac job
+compiles the two door cases when it packs the app (`scripts/macpack.mjs` runs `swift build`),
+and nothing has run them or part 3.
 
 One review of the new checks (the check skeptic) found five ways they could pass while
 measuring nothing, and each is closed with a made case that is red without the fix. `gatelist`
