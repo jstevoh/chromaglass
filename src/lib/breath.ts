@@ -1,4 +1,5 @@
 import { DISH_GAP_METRES } from './turntable';
+import { hypot } from './hypot';
 
 /**
  * A Blow's breath on the liquid as air, not a carry (PLAN.md §15g): what the
@@ -170,7 +171,7 @@ export function jetShare(s: number, t: number): number {
  */
 export function layBreath(out: Float32Array, L: number, x: number, y: number, r: number, dx: number, dy: number, share = 1,
   rows?: { add(y0: number, y1: number): void }): number {
-  const len = Math.hypot(dx, dy);
+  const len = hypot(dx, dy);
   if (!(len > 1e-6) || !(r > 0) || !(share > 0)) return 0;
   const ux = dx / len, uy = dy / len;
   const tau = BREATH_STRESS * share;

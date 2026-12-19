@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * Which way a hand's Blow blows, and whether it is the straw (PLAN.md §15c,
  * 15g-11): the hold a press must keep to be a straw, and the direction a
@@ -96,13 +97,13 @@ export function blowStep(dir: BlowDir | undefined, x: number, y: number, dx: num
     at 60 cells a second read as held: the Pour lost its throw along the
     hand and a slow Blow turned into the straw.
   */
-  const still = Math.hypot(dx, dy) < 0.75 * share;
+  const still = hypot(dx, dy) < 0.75 * share;
   // The press counts as a move, with no direction; its step starts the frame count at 0 rather than counting itself.
   if (!dir) return { x: 0, y: 0, at: now, still: 0, moved: !still, ax: x - dx, ay: y - dy };
   if (still) { if (firstStep) dir.still++; }
   else { dir.at = now; dir.still = 0; dir.moved = true; }
   if (!dir.moved) return dir;
-  const lx = x - dir.ax, ly = y - dir.ay, len = Math.hypot(lx, ly);
+  const lx = x - dir.ax, ly = y - dir.ay, len = hypot(lx, ly);
   if (len > 1e-6) { dir.x = lx / len; dir.y = ly / len; }
   if (len > leash) { dir.ax = x - dir.x * leash; dir.ay = y - dir.y * leash; }
   return dir;

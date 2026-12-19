@@ -23,7 +23,10 @@
  *   app  {"open":{"N":512,"seed":5,"size":1024,"steps":1,"surfaces":[id,id,id]}}
  *   host {"ready":{"adapter":"…","features":[…]}}            or {"error":"…"}
  *   app  {"draw":i}           draw the next frame into surface i (the wall no longer reads it)
- *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…}  finished on the GPU; `at` is process.hrtime in ms
+ *        {"draw":i,"vsync":ms,"sent":ms}  the same, asked from the display link (13-native-7): the
+ *                             refresh's target and the ask's own time on the app's clock
+ *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…,"ts":…}  finished on the GPU; `at` is
+ *        process.hrtime in ms, `ts` the frame time the frame was made with (scripts/dawnplate-clock.mjs)
  *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with)
  *   app  {"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}   the canvas box changed: new surfaces, same engine (6b-14)
  *   host {"resized":{"width":px,"height":px,"canvas":{…},…}}
@@ -76,6 +79,7 @@ import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { cpus } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { makeFrameClock } from './dawnplate-clock.mjs';
 import { makeFilmSurfaces } from './dawnplate-film.mjs';
 
 const args = process.argv.slice(2);
@@ -267,6 +271,7 @@ const closedApps = [];
  * the screen's scale and so seldom square (see `open` in engineIn).
  */
 let size = 0, width = 0, height = 0, steps = 1, frame = 0, lastDone = 0;
+const clock = makeFrameClock(); // 13-native-7: each draw's frame time (scripts/dawnplate-clock.mjs)
 const lines = createInterface({ input: process.stdin });
 let chain = Promise.resolve();
 lines.on('line', (line) => { chain = chain.then(() => handle(JSON.parse(line))).catch((e) => say({ error: String(e?.stack ?? e).slice(0, 600) })); });
@@ -289,6 +294,8 @@ async function handle(m) {
     say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
   } else if (m.draw !== undefined) {
     const i = m.draw, n = ++frame;
+    // The frame's time, on the display's clock when the app stamped the ask (13-native-7, scripts/dawnplate-clock.mjs).
+    const ts = clock.time(m, performance.now());
     if (!app && !run) {
       /*
        * Between a `close` and the next `open` (6b-13) there is no engine: the
@@ -298,7 +305,7 @@ async function handle(m) {
        * frame older than the one on the wall).
        */
       lives.idleFrames++;
-      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true });
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true, ts });
       return;
     }
     if (app && filmDevice !== app.device) {
@@ -326,7 +333,7 @@ async function handle(m) {
        * not run either: its stage is down, and the next mount asks afresh.
        */
       lives.lostFrames++;
-      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true });
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true, ts });
       return;
     }
     const s = surfaces[i];
@@ -335,29 +342,30 @@ async function handle(m) {
     if (app) {
       /*
        * The engine lane (13-native-6b-6): the app's own frame runs, whole, on
-       * this draw. Its time is this process's clock, as a page's rAF hands
-       * the frame the vsync's time; the engine's pace (its catch-up, its
-       * governor) reads it from there. A frame that threw is said as a fault
+       * this draw. Its time is the refresh the app asked it for, mapped onto
+       * this process's clock, as a page's rAF hands the frame the vsync's
+       * time; the engine's pace (its catch-up, its governor, its draw gate)
+       * reads it from there, so its gaps are whole refreshes (13-native-7). A frame that threw is said as a fault
        * and the surface still goes back to the app, since a stale frame on
        * the wall is better than a held one. `drew` is whether the engine
        * drew into the surface at all: it may hold a frame (its draw gate),
        * and then the surface keeps its last one.
        */
-      const f = app.frame(s.texture, performance.now());
+      const f = app.frame(s.texture, ts);
       s.end();
       if (f.threw) say({ type: 'fault', kind: 'crash', message: f.threw.slice(0, 600) });
       const submitted = performance.now();
       // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
       // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
       const dev = app.devices;
-      const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display, dev });
+      const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display, dev, ts });
       app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
     }
     const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
     s.end();
     // Not awaited: the next `draw` is taken while the GPU runs this one (see the top of this file).
-    t.done.then((at) => drawn(i, n, t.encodeMs, t.submitted, at, {}));
+    t.done.then((at) => drawn(i, n, t.encodeMs, t.submitted, at, { ts }));
   } else if (m.quit) {
     process.exit(0);
   } else if (m.lose) {
@@ -638,7 +646,7 @@ async function readBack(i) {
   // The texture's own sides, not the host's surfacesW/H: a check that the wall was remade at
   // the new size (enginehelper-size) must see the surface itself, or a resize that changed
   // the numbers and not the textures would read back its own claim.
-  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, film: film.report(), fingers: hopsRead(), app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
+  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, clock: clock.state(), film: film.report(), fingers: hopsRead(), app: app.report() } : { ...held, lives, clock: clock.state(), unserved: lane.unserved, over: run?.over } });
 }
 
 /*

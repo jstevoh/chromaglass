@@ -7,6 +7,7 @@
  *   npm run dawnplate -- --webview            the same frames in the Mac app's web view (the app opened with no engine of its own)
  *   npm run dawnplate -- --app --web --webview --grid 512 --size 1024 --seconds 20 --out <dir>
  *   npm run dawnplate -- --app --in-flight 1  the app asking for one frame at a time, as before 13-native-6a-2 (the control)
+ *   npm run dawnplate -- --app --clock view   the app asking from a view display link, unstamped, as before 13-native-7 (the control)
  *
  * One file of frames (scripts/dawnplate-entry.ts) runs on every host, so the
  * rows differ only in where the WGSL runs and how the frame reaches the
@@ -44,6 +45,8 @@ const DAWN_NPM = '0.6.2';
 const grid = Number(opt('grid', 512)), size = Number(opt('size', 1024)), seconds = Number(opt('seconds', 20)), steps = Number(opt('steps', 1));
 /** Frames the app asks of its helper at once (PLAN 13-native-6a-2): 2 by default, 1 the first version's. */
 const inFlight = Number(opt('in-flight', 2));
+// Whose clock the app asks for frames on (PLAN 13-native-7): the wall's display link, each ask stamped with its refresh, or `view`, the old control.
+const clockOf = opt('clock', 'wall') === 'view' ? 'view' : 'wall';
 const out = opt('out', mkdtempSync(join(tmpdir(), 'dawnplate-')));
 mkdirSync(out, { recursive: true });
 let failed = 0;
@@ -135,12 +138,28 @@ if (flag('app')) {
   const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
   const file = join(out, 'app.json');
   const env = { ...process.env, CHROMAGLASS_REPO: root, CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: join(cache, 'plate.mjs'), CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-')) };
-  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--in-flight', String(inFlight), '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--in-flight', String(inFlight), '--clock', clockOf, '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
   const app = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { error: `no results (exit ${r.status})` };
   rows.app = app;
   line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer, ${app.inFlight ?? '?'} in flight: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s on a ${(app.refreshHz ?? 0).toFixed(0)} Hz screen, ${(app.missedPerMinute ?? 0).toFixed(0)} missed refreshes a minute${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
   console.log(`  the helper's CPU a frame ${(app.encodeMs ?? 0).toFixed(2)} ms, the GPU's ${(app.gpuFrameMs ?? 0).toFixed(2)} ms (a refresh is ${app.refreshHz ? (1000 / app.refreshHz).toFixed(2) : '?'})`);
   console.log(`the last frame the wall presented, read from its IOSurface: ${join(out, 'app.png')}`);
+  /*
+   * The frame clock (13-native-7). With the wall's clock each frame's time is
+   * its refresh's, so the gaps between the times the helper handed its engine
+   * (`ts` in each `drawn`) are whole refreshes of the link's own target times
+   * (within 0.5 ms), and none is under half of one. This grades the helper's
+   * clock end to end, on the real pipe and the real link; it is not yet the
+   * engine's own reading of those times (its draw gate's refresh and counts,
+   * 13-native-7b). Frames a refresh is printed, never a bar: the app asks at
+   * most once a refresh, so it cannot pass one by construction (a skeptic's
+   * finding). The view clock is the control and must fail the grid bar: its
+   * times are each ask's arrival, off the grid by the pipe's jitter.
+   */
+  const fc = app.frameClock ?? {};
+  const fcText = `${fc.clock ?? '?'} clock, ${(fc.displayHz ?? 0).toFixed(1)} Hz: ${(100 * (fc.onGrid ?? 0)).toFixed(1)}% of ${fc.frameGaps ?? 0} frame gaps whole refreshes, ${fc.short ?? '?'} under half of one, ${(fc.framesPerRefresh ?? 0).toFixed(3)} frames a refresh; paint-to-light ${((app.askedToDrawnMs ?? 0) + (app.wall?.latencyMsMean ?? 0)).toFixed(1)} ms`;
+  if (clockOf === 'wall') line((fc.frameGaps ?? 0) > 0 && fc.onGrid >= 0.95 && fc.short === 0, `the frames are timed by the display link: ${fcText} (bar: 95% whole, none short)`);
+  else line((fc.frameGaps ?? 0) > 0 && (fc.onGrid < 0.9 || fc.short > 0), `control, frames asked by the view's link and timed on arrival, off the grid: ${fcText} (bar: under 90% whole, or some short)`);
   line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
 }
 

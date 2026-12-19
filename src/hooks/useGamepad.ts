@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MidiAction } from '../lib/midi';
+import { hypot } from '../lib/hypot';
 
 /**
  * A game controller as a projectionist's hand.
@@ -135,7 +136,7 @@ export function useGamepad(host: GamepadHost, enabled = true) {
       }
       const c = cursorRef.current;
       // Right stick: a directed blow from the cursor.
-      const push = Math.hypot(rx, ry);
+      const push = hypot(rx, ry);
       if (push > 0 && now - lastBlow.current > 40) {
         lastBlow.current = now;
         h.gesture('blow', c.x, c.y, Math.min(1, push), rx, ry);

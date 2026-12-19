@@ -2,8 +2,9 @@
  * Per-step inner loops and scratch state for `BubbleField` (`src/lib/bubbles.ts`).
  *
  * Extracted from `BubbleField.step` so V8 optimizes each phase with enough
- * inlining budget to inline `sampleRingLiquid`, `hypot`, `filmAt`, `stretchOf`,
- * and the caller's velocity sampler inside the per-bubble and per-pair loops
+ * inlining budget to inline `sampleRingLiquid`, `filmAt`, `stretchOf`, the
+ * lengths (written out in the motion phase, PLAN 46j-4b, `hypot` in the pair
+ * loops) and the caller's velocity sampler inside the per-bubble and per-pair loops
  * (avoiding boxed doubles at un-inlined call sites), and so touching-pair film
  * drainage runs in flat typed arrays rather than a `Map<number, number>` +
  * `Set<number>` whose `.clear()`, `.set()`, `.add()`, and `.keys()` allocate
@@ -63,6 +64,8 @@ export function stretchOf(D: number): number {
   const d = Math.min(0.95, Math.max(0, D));
   return Math.sqrt((1 + d) / (1 - d)) - 1;
 }
+/** The stretch a pocket tears at, worked out once (`stepBubbleMotions` says why it is not called there). */
+const SPLIT_STRETCH = stretchOf(SPLIT_D);
 
 /**
  * Ping-pong flat typed-array table for touching-pair film drainage times.
@@ -239,6 +242,24 @@ function isHeld(held: readonly Bubble[], b: Bubble): boolean {
 /**
  * Advance every bubble's position, film, shape, dissolution, rim venting, and
  * breakup for one step. Called once per step so its callees inline into the loop.
+ *
+ * Why its lengths are `Math.sqrt(x * x + y * y)` written out and not
+ * `hypot` (PLAN 46j-4b). TurboFan inlines a function's callees until their
+ * bytecode adds up to a budget (920 bytes in node 22's V8), and a callee it
+ * leaves out returns its double boxed, a heap number a call. This loop's
+ * callees were the plate's velocity sampler at two call sites (162 bytes
+ * each in eargc's), `sampleRingLiquid` (265), `filmAt` (57), `stretchOf`
+ * (76, and 76 again at the split test once any pocket came near tearing)
+ * and six `hypot` calls (30 each): 902 bytes on a field that never splits,
+ * 978 on one that does. Measured 2026-12-19 on eargc's busy field run on
+ * its own: at V8's own budget it read 1.0 B a bubble a step, at a budget
+ * 20 bytes smaller 40.1 B, so which call was left out, and whether one was,
+ * hung on the trajectory (the 40 B reading of 2026-12-18 was that). Written
+ * out, the lengths cost no budget (`Math.sqrt` is an intrinsic, not a
+ * call), and `stretchOf(SPLIT_D)` is a constant worked out once: 722 bytes,
+ * and the same field reads 1.0 B with the budget cut to 800 (`npm run
+ * eargc` holds that). The sums are the ones `hypot` does, operand for
+ * operand, so every position and shape is the same to the bit.
  */
 export function stepBubbleMotions(
   host: BubbleStepHost,
@@ -299,18 +320,18 @@ export function stepBubbleMotions(
         vx += (res ? res[0] : v[0]) * 0.125;
         vy += (res ? res[1] : v[1]) * 0.125;
       }
-      const vMag = hypot(vx, vy) * CELLS_PER_UNIT;
+      const vMag = Math.sqrt(vx * vx + vy * vy) * CELLS_PER_UNIT;
       const Ca = (mu * vMag * m) / sigma;
       const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
       dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
       dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
-      const fast = hypot(dx, dy);
+      const fast = Math.sqrt(dx * dx + dy * dy);
       const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
       b.x += dx * h;
       b.y += dy * h;
       left -= h;
     }
-    const speed = hypot(dx, dy);
+    const speed = Math.sqrt(dx * dx + dy * dy);
     const R = b.r * m;
 
     // Its film: Bretherton's thickness for its own speed, turning over as fast as it sweeps its width (PLAN 38n).
@@ -336,7 +357,7 @@ export function stepBubbleMotions(
       const k2h = CELLS_PER_UNIT / (2 * h);
       half = 0.5 * ((ux1 - ux0) - (uy3 - uy2)) * k2h;
       exy = 0.5 * ((ux3 - ux2) + (uy1 - uy0)) * k2h;
-      eps = hypot(half, exy);
+      eps = Math.sqrt(half * half + exy * exy);
     }
     const D0 = 2 * eps * tau2;
     let tx = 0, ty = 0;
@@ -356,15 +377,16 @@ export function stepBubbleMotions(
     const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((DISH_METRES / 2) / Math.max(R, 1e-5)));
     b.r = Math.sqrt(Math.max(0, b.r * b.r - (dA / (Math.PI * m * m)) * dt));
 
-    if (!b.venting && hypot(b.x - cx0, b.y - cy0) + b.r >= rimR) {
+    const rx = b.x - cx0, ry = b.y - cy0;
+    if (!b.venting && Math.sqrt(rx * rx + ry * ry) + b.r >= rimR) {
       b.venting = true;
       events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
     }
     if (b.venting) b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
     if (b.r < 0.3 && b.inject <= 0) { bs.splice(i, 1); continue; }
 
-    const sMag = hypot(b.sx, b.sy);
-    if (D0 >= SPLIT_D && sMag >= 0.9 * stretchOf(SPLIT_D) && bs.length < maxBubbles) {
+    const sMag = Math.sqrt(b.sx * b.sx + b.sy * b.sy);
+    if (D0 >= SPLIT_D && sMag >= 0.9 * SPLIT_STRETCH && bs.length < maxBubbles) {
       host.splitAt(i, b, sMag);
     }
   }

@@ -42,6 +42,7 @@ import { tapFrameCopies } from '../../lib/frameTaps';
 import { introPlateFrame } from '../../lib/intro';
 import type { MacroShot } from '../../lib/macroCamera';
 import { DEFAULT_OUTPUT } from '../../lib/outputConfig';
+import { hypot } from '../../lib/hypot';
 import { frameSway, lampRock } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
@@ -133,11 +134,16 @@ export function makePresent(refs: PresentRefs) {
     // plate's rock moves it too (lib/plateRock.ts); off by default, as a
     // jump on every kick reads as the frame moving. The hot-spot stays on
     // the stage's axis whatever this does (wgsl/lampField.ts, 38a).
+    // The rock's length is kept for the frame's uniforms below, which
+    // used to call lampRock a second time and spread its pair into
+    // Math.hypot: two fresh arrays a frame for one number (46j-2d).
+    let lampRockLen = 0;
     {
       const motion = c01(currentSettings.lampMotion ?? 0);
       const rock = rockRef.current;
       const lamp = lampRef.current;
       const [rockLx, rockLy] = lampRock(rock, currentSettings.plateRock, currentSettings.frameSway);
+      lampRockLen = hypot(rockLx, rockLy);
       lamp.x = 0.5 + noise2D(time * 0.021, 11.3) * 0.34 * motion + rockLx;
       lamp.y = 0.5 + noise2D(13.7, time * 0.017) * 0.34 * motion + rockLy;
       lamp.x2 = 0.5 - (lamp.x - 0.5) * 0.7 + noise2D(time * 0.019, 27.1) * 0.3 * motion;
@@ -217,7 +223,7 @@ export function makePresent(refs: PresentRefs) {
         // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
-        lampRock: Math.hypot(...lampRock(rockRef.current, currentSettings.plateRock, currentSettings.frameSway)),
+        lampRock: lampRockLen,
         beatSway: frameSway(currentSettings.frameSway),
         loudness: loudnessRef.current,
         tempoMul: tempoMulRef.current,
