@@ -13,7 +13,7 @@ import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
 import type { LiquidBehaviour } from '../../types';
 import { OPEN_RIM } from '../../lib/turntable';
-import { carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
+import { WATER_SIGMA, carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
 import { BZ_GRID, GAP_METRES, HOLD_APART_FINE, LIES_B0, LIES_GRID, OIL_LIFT, PLATE_METRES, R32, RG32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
@@ -27,6 +27,52 @@ const MULTIPHASE_D_M2_S = 3.2e-4;
 const MULTIPHASE_KAPPA = 0.35;
 const MULTIPHASE_MAX_M = 0.048;
 
+/*
+ * A fresh pour's surfactant film (PLAN 38w-3). A drop of milk, glycerine or any
+ * liquid whose own surface tension sits below the plate's water lands carrying
+ * surface-active matter (milk's proteins and fatty acids) onto a cleaner sheet.
+ * Where the surface is dirtier its tension is lower, so the cleaner water around
+ * pulls the surface outward: the Marangoni spread every kitchen milk-and-soap
+ * demonstration shows, and the radial rays a poured drop throws on a still tray.
+ * That pull is a shear at the surface, not a pressure in the bulk: its
+ * depth-averaged force is the gradient of a scalar (the surface tension), which
+ * the plate's pressure projection removes whole, so pushing it into the velocity
+ * field would do nothing. RM-D's oil film already moves surface matter by the
+ * real surface-shear law (Couette–Marangoni mobility h / 4μ, the flux kernel), so
+ * the pour lays its surfactant into that same film and lets the same law spread
+ * it and carry the surface dye with it.
+ *
+ * The three numbers below are not measured on this rig; the plan log lists them
+ * under Found so a filmed pour can set them.
+ *
+ * - `POUR_FILM_MONOLAYERS`: surface excess a pour lays per unit share of a held
+ *   pour step, in monolayers. A real drop carries thousands of monolayers' worth
+ *   of protein in its bulk, but only what reaches the surface while the drop
+ *   spreads drives the Marangoni flow; a dozen per full share keeps the spread
+ *   front short of the rim on a 0.45 mm gap, as the kitchen demonstration does.
+ * - `POUR_FILM_DESORB_SECONDS`: e-folding time for the film to leave the surface
+ *   (soluble surfactant desorbing into the bulk, the excess diluting). Real
+ *   milk films stop spreading within a few seconds of landing.
+ * - `POUR_FILM_FLOOR`: coverage below which the film is spent; the field is
+ *   released so a plate that was poured on long ago costs nothing.
+ *
+ * What this does not grow is the fingering. A spreading surfactant front breaks
+ * into fingers (Troian, Herbolzheimer & Safran, PRL 65, 333, 1990) because the
+ * thin film just ahead of it cannot keep up with the Marangoni-driven film
+ * behind, and outside a soluble surfactant's clear zone pairs of vortices grow
+ * along the interface and run outward (Roché et al., PRL 112, 208302, 2014,
+ * arXiv 1312.3964). Both live in
+ * the liquid's depth (film thickness, the shear layer), which this surface-
+ * coverage film and the depth-averaged plate do not carry, so the front here
+ * stays round. An angular seed laid with the film was tried and measured: the
+ * film's own spreading smooths it away by the time the front has gone a few
+ * pour radii (plan log, Failed), as a Laplacian smooths any angular mode of a
+ * small source. Streaks wait on a thickness-coupled film (plan log, Found).
+ */
+const POUR_FILM_MONOLAYERS = 12;
+const POUR_FILM_DESORB_SECONDS = 3;
+const POUR_FILM_FLOOR = 0.02;
+
 export class FluidWet extends FluidCover {
   protected oilSpread: PingPong | null = null;
   protected oilSpreadLive = false;
@@ -34,6 +80,13 @@ export class FluidWet extends FluidCover {
   protected multiPhaseMuTex: GPUTexture | null = null;
   protected multiPhaseLive = false;
   protected multiPhaseChi: [number, number, number, number, number, number] = fourPhaseChi();
+  /** True while `oilSpread` holds a pour's surfactant film (38w-3) rather than RM-D's oil, which never desorbs. */
+  private pourFilm = false;
+  /** Seconds of carrier-wet stepping since construction; the pour film's clock. */
+  private filmClock = 0;
+  /** `filmClock` at the last pour-film lay, and the most coverage any cell could hold then. */
+  private filmAt = 0;
+  private filmPeak = 0;
 
   /** Allocate and fill the clear carrier `wet` mask to `1` (full clear liquid) on first use. */
   protected ensureCarrierWetField(pass?: GPUComputePassEncoder): PingPong {
@@ -111,6 +164,7 @@ export class FluidWet extends FluidCover {
     pass.end();
     this.submit(enc);
     this.oilSpreadLive = cov > 0;
+    this.pourFilm = false;
   }
 
   /**
@@ -126,6 +180,13 @@ export class FluidWet extends FluidCover {
     clearTag = true,
   ): void {
     if (!(radius > 0) || !(coverage > 0)) return;
+    // RM-D's oil takes the field over: it never desorbs, so a pour film's clock stops here.
+    this.pourFilm = false;
+    this.splatSpread(x, y, radius, Math.max(0, spreadingCoefficient(what, 1)), coverage, clearTag);
+  }
+
+  /** Lay `coverage` of film with spreading pressure `s0` (N/m) on `oilSpread`. */
+  private splatSpread(x: number, y: number, radius: number, s0: number, coverage: number, clearTag: boolean): void {
     const s = (this.oilSpread ??= new PingPong(this.device, this.disposer, [this.N, this.N], RGBA32, 'oil spread'));
     const enc = this.device.createCommandEncoder({ label: 'pour oil spread' });
     const pass = enc.beginComputePass({ label: 'pour oil spread' });
@@ -135,7 +196,6 @@ export class FluidWet extends FluidCover {
     if (!this.oilSpreadLive) {
       for (const t of [s.a, s.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     }
-    const s0 = Math.max(0, spreadingCoefficient(what, 1));
     this.run(
       pass,
       'oilSpreadSplat',
@@ -147,6 +207,42 @@ export class FluidWet extends FluidCover {
     pass.end();
     this.submit(enc);
     this.oilSpreadLive = true;
+  }
+
+  /**
+   * A fresh pour's surfactant film (38w-3, the constants' comment above). Only a
+   * liquid whose own tension `σ_d` sits below the plate's water lays one: its
+   * spreading pressure is `S₀ = σ_water − σ_d` (milk 0.027 N/m, glycerine 0.009),
+   * and a drop at or above water's tension (syrup) has nothing to spread. Bottles
+   * with an oil–water interface (`interfacial`, RM-D's own oil) or their own
+   * Marangoni models (ethanol, soap) are left to those. A drop poured onto
+   * RM-D's live oil adds nothing: that surface is already covered.
+   */
+  private layPourFilm(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
+    const tension = what.tension;
+    if (!(tension !== undefined && tension > 0) || what.interfacial !== undefined) return;
+    if ((what.ethanol ?? 0) > 0 || (what.soap ?? 0) > 0) return;
+    const s0 = WATER_SIGMA - tension * 1e-3;
+    if (!(s0 > 0)) return;
+    if (this.oilSpreadLive && !this.pourFilm) return;
+    const cov = POUR_FILM_MONOLAYERS * Math.min(1, take);
+    if (!(cov > 0)) return;
+    this.filmPeak = this.filmLeft() + cov;
+    this.filmAt = this.filmClock;
+    this.pourFilm = true;
+    this.splatSpread(x, y, radius, s0, cov, false);
+  }
+
+  /** The most coverage any cell of the pour film can hold now: every lay since, decayed at the desorption rate. */
+  private filmLeft(): number {
+    if (!this.pourFilm) return 0;
+    return this.filmPeak * Math.exp(-(this.filmClock - this.filmAt) / POUR_FILM_DESORB_SECONDS);
+  }
+
+  /** Seconds until the last pour's surfactant film is spent and released (0 when there is none, 38w-3). */
+  pourFilmSeconds(): number {
+    const left = this.filmLeft();
+    return left > POUR_FILM_FLOOR ? POUR_FILM_DESORB_SECONDS * Math.log(left / POUR_FILM_FLOOR) : 0;
   }
 
   /** Read back `oilSpread` (`rgba32float`: `.r` total coverage Γ_o, `.g` Γ_o·S₀, `.b` poured drop tracer). */
@@ -224,6 +320,8 @@ export class FluidWet extends FluidCover {
     plateSigma?: Parameters<FluidCover['pour']>[7],
   ): void {
     super.pour(x, y, radius, take, sp, volume, what, plateSigma);
+    // Only a real pour lands with its surface still fresh; `volume` false lays a pool as though poured long ago.
+    if (volume && what && radius > 0 && take > 0) this.layPourFilm(x, y, radius, take, what as Partial<LiquidBehaviour>);
     if (this.carrierWetLive && this.carrierWet && radius > 0 && take > 0) {
       const enc = this.device.createCommandEncoder({ label: 'carrier wet pour' });
       const pass = enc.beginComputePass({ label: 'carrier wet pour' });
@@ -242,6 +340,7 @@ export class FluidWet extends FluidCover {
     if (this.slicedFresh) { this.slicedFresh = false; return; }
     super.clear();
     this.oilSpreadLive = false;
+    this.pourFilm = false;
     this.multiPhaseLive = false;
     if (this.oilSpread || this.multiPhase) {
       const enc = this.device.createCommandEncoder({ label: 'clear wet extras' });
@@ -333,6 +432,7 @@ export class FluidWet extends FluidCover {
     if (slice === 0) {
       this.resetClearFlags();
       this.oilSpreadLive = false;
+      this.pourFilm = false;
       this.multiPhaseLive = false;
       this.simF[0] = this.N;
       this.simF[1] = this.L;
@@ -497,6 +597,15 @@ export class FluidWet extends FluidCover {
       this.run(pass, 'wetDry', w.write, [w.read], this.arg('wet dry', [delta, 0, 0, 0]));
       w.swap();
     }
+    if (this.pourFilm && seconds > 0) {
+      // The film's clock runs only while it is live: a spent film releases the field here,
+      // so `carrierWetWanted` goes false and a long-ago pour costs no step.
+      this.filmClock += seconds;
+      if (this.filmLeft() <= POUR_FILM_FLOOR) {
+        this.pourFilm = false;
+        this.oilSpreadLive = false;
+      }
+    }
     if (this.oilSpreadLive && this.oilSpread && seconds > 0) {
       const hc = this.coverGap * GAP_METRES;
       const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
@@ -509,7 +618,10 @@ export class FluidWet extends FluidCover {
       const rim = thin ? OPEN_RIM : 0;
       const wetTex = this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r');
       const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
-      const kCov = this.arg('oil spread cov', [kSub, 1, 0, 0, rim, 0, 0, 0]);
+      // The pour film leaves the surface at its desorption rate, applied per sub-step to the
+      // coverage only (`.a.z`, 0 keeps all): the dye it carried stays where the film left it.
+      const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
+      const kCov = this.arg('oil spread cov', [kSub, 1, keep, 0, rim, 0, 0, 0]);
       const sp = this.oilSpread;
       for (let s = 0; s < subs; s++) {
         this.run(pass, 'oilSpreadFlux', this.dye.write, [this.dye.read, sp.read, wetTex], kDye);
