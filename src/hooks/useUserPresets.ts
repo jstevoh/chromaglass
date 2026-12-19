@@ -4,8 +4,9 @@ import type { Preset } from '../presets';
 import type { SongRef } from '../lib/songRef';
 import {
   UserPreset, downloadText, loadUserPresets, makeUserPreset, parsePresetFile, presetFileName,
-  saveUserPresets, serializePreset, USER_PRESETS_KEY,
+  saveUserPresets, serializePreset, isUserPresetId, USER_PRESETS_KEY,
 } from '../lib/userPresets';
+import { registerSavedPresetOrigin } from '../lib/plateAreas';
 import { useCloudSyncReload } from '../lib/cloudSyncApp';
 import { forgetThumb } from '../lib/lookThumbs';
 
@@ -24,6 +25,7 @@ export function useUserPresets() {
   }, []);
 
   const upsert = useCallback((p: UserPreset) => {
+    registerSavedPresetOrigin(p.id, p.fromPreset);
     setPresets((prev) => {
       const next = prev.some((q) => q.id === p.id) ? prev.map((q) => (q.id === p.id ? p : q)) : [...prev, p];
       saveUserPresets(next);
@@ -41,25 +43,29 @@ export function useUserPresets() {
    * wanted one, while there was no way at all to save over the look you were
    * already working on. `exportPreset` is the file.
    */
-  const saveCurrent = useCallback((name: string, description: string, settings: VisualizerSettings, contract: number[] | null, injectStyles: string[] | null, liquids: string[] | null = null, song: SongRef | null = null, rides: string[] | null = null): UserPreset => {
-    const p = makeUserPreset(name, description, settings, contract, injectStyles, liquids, song);
+  const saveCurrent = useCallback((name: string, description: string, settings: VisualizerSettings, contract: number[] | null, injectStyles: string[] | null, liquids: string[] | null = null, song: SongRef | null = null, _rides: string[] | null = null, fromPreset: string | null = null): UserPreset => {
+    const p = makeUserPreset(name, description, settings, contract, injectStyles, liquids, song, fromPreset);
     upsert(p);
     return p;
   }, [upsert]);
 
   /** Save over a look that already exists, keeping its id, name and song. */
-  const saveOver = useCallback((id: string, settings: VisualizerSettings, contract: number[] | null, injectStyles: string[] | null, liquids: string[] | null = null, rides: string[] | null = null): UserPreset | null => {
+  const saveOver = useCallback((id: string, settings: VisualizerSettings, contract: number[] | null, injectStyles: string[] | null, liquids: string[] | null = null, _rides: string[] | null = null, fromPreset?: string | null): UserPreset | null => {
     const existing = loadUserPresets().find(p => p.id === id);
     if (!existing) return null;
     // `null` is how the caller says "none"; the stored shape says `undefined`
     // for the same thing, and a saved look read back does `?? null` anyway.
     // Writing null under an optional field meant two spellings of absent in
     // the same file, which strict mode is what finally said out loud.
+    const nextFrom = fromPreset !== undefined
+      ? (typeof fromPreset === 'string' && fromPreset.trim() && !isUserPresetId(fromPreset.trim()) ? fromPreset.trim() : undefined)
+      : existing.fromPreset;
     const p: UserPreset = {
       ...existing, settings,
       contract: contract ?? undefined,
       injectStyles: injectStyles ?? undefined,
       liquids: liquids ?? undefined,
+      fromPreset: nextFrom,
     };
     upsert(p);
     // Saved over, it looks different: photograph it again (lib/lookThumbs.ts).
@@ -76,6 +82,7 @@ export function useUserPresets() {
   }, [upsert]);
 
   const remove = useCallback((id: string) => {
+    registerSavedPresetOrigin(id, null);
     setPresets((prev) => { const next = prev.filter((p) => p.id !== id); saveUserPresets(next); return next; });
     forgetThumb(id);
   }, []);

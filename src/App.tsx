@@ -888,12 +888,15 @@ export default function App() {
 
   const { layerReport } = useLayerReport({ deskLayout, visualizerRef });
 
+  /** The song playing now, as a file would remember it. */
+  const currentSong = useMemo<SongRef | null>(() => (musicIntel.state.track ? songRefFromTrack(musicIntel.state.track) : null), [musicIntel.state.track]);
+
   const {
     docId, setDocId, docDirty, setDocDirty,
     saveCurrentPreset, replacePresetById, replaceLookById, replaceLook, deleteSavedLook,
   } = useLookDocument({
-    visualizerRef, getSettings: () => settingsRef.current, userPresets, getCurrentSong: () => currentSong,
-    setPinnedPresetId, setToast, openSaveSheet: (on) => setShowSave(on),
+    visualizerRef, getSettings: () => settingsRef.current, userPresets, currentSong,
+    pinnedPresetId, setPinnedPresetId, setToast, openSaveSheet: on => setShowSave(on),
   });
 
   const newPalette = () => {
@@ -927,8 +930,6 @@ export default function App() {
     setDocDirty(false);
     setCued(null);
   };
-  /** The song playing now, as a file would remember it. */
-  const currentSong = useMemo<SongRef | null>(() => (musicIntel.state.track ? songRefFromTrack(musicIntel.state.track) : null), [musicIntel.state.track]);
   const exportSequence = (seq: ShowSequence) => {
     const used = userPresets.presets.filter(p => seq.stages.some(st => st.presetId === p.id));
     downloadText(sequenceFileName(seq), serializeSequence(seq, used));
