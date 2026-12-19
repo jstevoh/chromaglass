@@ -35,6 +35,17 @@
  *    time, for a check that must not depend on how fast the host is.
  *  - The worker's own `close` and the page's `DOMRect`, which Node has not.
  *
+ * An engine that ends and one that starts again (PLAN 13-native-6b-13 and
+ * 6b-11). The page's worker is not mounted once for good: a reload or the
+ * page's own GPU-loss remount sends `close` and then a new `open`, and a
+ * device the GPU took away is replaced by the engine itself (src/engine/
+ * start.ts's loss handler asks for a fresh device and configures the same
+ * canvas with it). So `close()` ends this engine as the worker's `close`
+ * does (its loops, its stage, its ear) and lets the helper open another on
+ * the same surfaces; and `device` is always the device the engine last
+ * configured its canvas with, counted in `devices`, so the helper can see a
+ * new one come and import its surfaces again on it.
+ *
  * The frame is synchronous (nothing in src/engine/frame awaits), so the
  * engine has encoded and submitted the frame into the surface by the time
  * `frame()` returns, and the helper can end its access to the surface there,
@@ -52,6 +63,7 @@
 import { lastDisplayName } from '../src/gpu/plate';
 import { installPageGlobals } from '../src/engine/workerGlobals';
 import { runEngine } from '../src/engine/workerHost';
+import { carryTo } from '../src/lib/crashLog';
 import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
 import type { OpenMsg, ShotMsg } from '../src/engine/messages';
 
@@ -72,7 +84,7 @@ function installFrames(size: number) {
   const g = globalThis as unknown as Mutable;
   g.requestAnimationFrame = (cb: FrameRequestCallback) => { queue.set(++nextAsk, cb); return nextAsk; };
   g.cancelAnimationFrame = (id: number) => { queue.delete(id); };
-  // A worker's `close()` ends the worker; the helper ends itself on the app's `close`, before the engine sees it.
+  // A worker's `close()` ends the worker; here the helper's process outlives its engine (a second `open` mounts another), so it does nothing.
   g.close ??= () => {};
   // The canvas's box (`getBoundingClientRect`), which the pointer reads to place a touch.
   g.DOMRect ??= class {
@@ -124,10 +136,21 @@ export interface AppReport {
   shots: number;
   dropped: Record<string, number>;
   asks: number;
+  /** Devices the engine has configured its canvas with: 1, and one more for each it lost and replaced (6b-11). */
+  devices: number;
 }
 
 export interface AppHost {
-  device: GPUDevice;
+  /** The device the engine drew its last frames with: a new one after a lost device (13-native-6b-11). */
+  readonly device: GPUDevice;
+  /** How many devices the engine has configured its canvas with (1 until a loss). */
+  readonly devices: number;
+  /**
+   * What reached this host after its `close()`: a message the engine posted,
+   * a GPU error on its device, an ask sent to it. Each is dropped, and each
+   * says the old engine is still running beside the next one (13-native-6b-13).
+   */
+  readonly late: Record<string, number>;
   format: GPUTextureFormat;
   /** The engine's message, as the worker takes it. */
   send(m: ToWorker): void;
@@ -144,6 +167,13 @@ export interface AppHost {
    */
   frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string };
   report(): AppReport;
+  /**
+   * End the engine as the worker's `close` does (13-native-6b-13): its loops,
+   * its stage and device, its ear. Its rAF asks are dropped from the queue,
+   * and whatever it posts after is not said: the next engine's lines are the
+   * app's now.
+   */
+  close(): void;
 }
 
 /**
@@ -161,9 +191,27 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let device: GPUDevice | null = null;
   let config: GPUCanvasConfiguration | null = null;
   let current: GPUTexture | null = null;
-  let draws = 0;
+  let draws = 0, devices = 0;
+  let closed = false;
+  const late: Record<string, number> = {};
+  const lateOne = (k: string) => { late[k] = (late[k] ?? 0) + 1; };
+  /*
+   * Each device the engine configures, the first and every one after a loss
+   * (6b-11): its validation errors are the app's faults (from the first
+   * frame of the warm on), and a format the app's surfaces are not is one
+   * too (the open below refuses it outright; a later device says it, since
+   * the app's frames go on).
+   */
+  let faults: ((e: Event) => void) | null = null;
+  const configured = (c: GPUCanvasConfiguration) => {
+    if (c.device === device) return;
+    device = c.device;
+    devices++;
+    if (faults) device.addEventListener('uncapturederror', faults);
+    if (devices > 1 && c.format !== 'bgra8unorm') say({ type: 'fault', kind: 'gpuError', message: `the engine's new device configured ${c.format}; the app's surfaces are bgra8unorm` });
+  };
   const ctx = {
-    configure(c: GPUCanvasConfiguration) { config = c; device = c.device; },
+    configure(c: GPUCanvasConfiguration) { config = c; configured(c); },
     unconfigure() {},
     getCurrentTexture() { draws++; return current; },
     getConfiguration() { return config; },
@@ -176,6 +224,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   const dropped: Record<string, number> = {};
   let failure: string | null = null;
   const post = (o: FromWorker) => {
+    if (closed) { lateOne(o.type); return; }
     switch (o.type) {
       case 'shot': lastShot = o; shots++; return;
       case 'failure':
@@ -230,7 +279,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
    * it has (no media query true above).
    */
   if (cfg.format !== 'bgra8unorm') throw new Error(`the engine configured ${cfg.format}; the app's surfaces are bgra8unorm`);
-  dev.addEventListener('uncapturederror', (e) => say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }));
+  faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
+  dev.addEventListener('uncapturederror', faults);
 
   const warm = dev.createTexture({ size: [size, size], format: 'bgra8unorm', usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
   current = warm;
@@ -250,9 +300,27 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
 
   let asks = 0;
   return {
-    device: dev,
+    get device() { return device as GPUDevice; },
+    get devices() { return devices; },
+    get late() { return late; },
     format: cfg.format,
-    send(msg) { asks++; engine(msg); },
+    send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
+    close() {
+      if (closed) return;
+      engine({ type: 'close' });
+      closed = true;
+      // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
+      queue.clear();
+      // The crash log is one per process, not one per engine: workerHost points
+      // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
+      // half-second count keeps running after the engine closes. In a browser
+      // worker that never shows, since a closed engine ends its worker; here the
+      // process goes on, and the first reopen run found the count still
+      // arriving at the closed host half a second later (`late` {"crashLog":1}).
+      // Point it at nothing until the next engine's workerHost points it at its
+      // own post, so the closed host hears nothing, which `late` then proves.
+      carryTo(() => {});
+    },
     frame(texture, ts) {
       current = texture;
       const before = draws, t0 = performance.now();
@@ -285,6 +353,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         shots,
         dropped: { ...dropped },
         asks,
+        devices,
       };
     },
   };

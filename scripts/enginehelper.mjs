@@ -207,7 +207,13 @@ if (!args.includes('--lane-only')) {
             if (frame < end) send({ draw: frame++ % 2 });
             else send({ read: (frame - 1) % 2 });
           } else if (m.read !== undefined || m.error || m.type === 'fault') {
+            /*
+             * The engine closed, and then the helper: since 6b-13 a `close`
+             * ends the engine and keeps the process for the page's next open
+             * (the two runs below), so the end of its input ends it.
+             */
             send({ type: 'close' });
+            child.stdin.end();
           }
         }
       });
@@ -223,6 +229,76 @@ if (!args.includes('--lane-only')) {
   const warmth = (a) => (a ? a.thumb.reduce((s, v, i) => s + (i % 3 === 0 ? v : i % 3 === 2 ? -v : 0), 0) / (a.thumb.length / 3) : NaN);
   const isLook = (a) => a?.lit > 0.5 && a?.colours >= 8;
 
+  /**
+   * One helper that outlives an engine (13-native-6b-13, 6b-11): `before` +
+   * `after` frames on its first engine and a read, then the event, then frames
+   * until `again` of them were drawn after it, and a second read.
+   *  - `reopen`: a `close`, two frames asked with no engine (answered `kept`:
+   *    the surface not touched, the wall keeps its frame), then the page's
+   *    `hello` and `open` again, as a page that rebuilt its plate sends them.
+   *  - `lose`: `{"lose":true}`, the engine's device destroyed from outside as
+   *    a GPU reset takes one; the engine's loss handler mounts it on a fresh
+   *    device, and the helper must import the surfaces again on that one.
+   * A frame not drawn after the event (no device yet, or the new device's
+   * pipelines still building: some 18 s on software Vulkan) asks the next one
+   * 50 ms later, so the wait is in time, not in thousands of empty frames;
+   * `capSecs` ends the wait, and the bars then fail on what it has: ninety
+   * seconds, five times the build, so a stall still prints its line inside
+   * the check's six minutes rather than being killed by them.
+   *
+   * After a loss a frame counts as drawn only when it was drawn on a device
+   * after the first (`dev`, the engine's count of devices when the frame
+   * ran): the `lose` and the next `draw` come back to back, and a frame begun
+   * before the loss handler ran would otherwise count, drawn on the dead one.
+   */
+  function life(kind, again = 8, capSecs = 90) {
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
+      const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+      const opening = () => {
+        send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
+        send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+      };
+      const got = [], reads = [], idle = [];
+      const since = { drew: 0, kept: 0, undrawn: 0, stale: 0 };
+      let buf = '', frame = 0, phase = 'first', eventAt = 0, ended = false;
+      const t0 = performance.now();
+      const end = () => { if (!ended) { ended = true; child.stdin.end(); } };
+      const guard = setTimeout(() => child.kill(), (capSecs + 60) * 1000);
+      child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      child.stdout.on('data', (d) => {
+        buf += d;
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const text = buf.slice(0, k); buf = buf.slice(k + 1);
+          let m;
+          try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+          got.push(m);
+          if (ended) continue;
+          if (phase === 'idle' && m.drawn !== undefined) {
+            idle.push(m);
+            if (idle.length === 2) { phase = 'after'; eventAt = performance.now(); opening(); }
+          } else if (m.type === 'ready' || m.drawn !== undefined) {
+            if (phase === 'after' && m.drawn !== undefined) since[m.kept ? 'kept' : !m.drew ? 'undrawn' : kind === 'lose' && !(m.dev > 1) ? 'stale' : 'drew']++;
+            const waited = (performance.now() - eventAt) / 1000;
+            if (phase === 'first' ? frame >= before + after : since.drew >= again || waited > capSecs) send({ read: (frame - 1) % 2 });
+            else setTimeout(() => send({ draw: frame++ % 2 }), phase === 'after' && !m.drew ? 50 : 0);
+          } else if (m.read !== undefined) {
+            reads.push(m);
+            if (reads.length > 1) end();
+            else if (kind === 'reopen') { phase = 'idle'; send({ type: 'close' }); send({ draw: frame++ % 2 }); send({ draw: frame++ % 2 }); }
+            else { phase = 'after'; eventAt = performance.now(); send({ lose: true }); send({ draw: frame++ % 2 }); }
+          } else if (m.error || (m.type === 'fault' && m.kind === 'crash')) end();
+        }
+      });
+      child.on('exit', (code) => {
+        clearTimeout(guard);
+        done({ code, got, reads, idle, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      });
+      opening();
+    });
+  }
+  
   const runs = {};
   const t = performance.now();
   runs.bare = await session(() => []);
@@ -267,6 +343,9 @@ if (!args.includes('--lane-only')) {
   runs.relay = await session((at) => [{ type: 'command', at: at(), source: 'desk', command: { op: 'applyPreset', presetId: 'classic' } }]);
   // 6b-6: what only the app's frame loop reads, the dish's motor.
   runs.turn = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { rotationSpeed: 0.3, spinDirection: 1 } }], stirAfter);
+  // Not in `runs`: those are one engine each, read for the plate's response; these are a helper's two engines, and a lost device's fault is expected.
+  const reopen = await life('reopen');
+  const lose = await life('lose');
   const r = runs.bare.ready;
   console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; ${Object.keys(runs).length} runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
 
@@ -429,6 +508,38 @@ if (!args.includes('--lane-only')) {
   const lags = [...(ctl?.lags ?? []), ...['lamp', 'stir', 'speed', 'hold', 'look', 'relay', 'turn'].flatMap(lagsOf)];
   line(lags.length === 9 && lags.every((x) => x >= 0 && x < 250),
     `each stamped patch's lag, page to helper over its pipe, read through hello's origin: ${lags.map((x) => x.toFixed(1)).join(', ')} ms (bar: 0 to 250 ms)`);
+
+  /*
+   * 13-native-6b-13: a second open after a close. The page rebuilds its plate
+   * (a reload, its own remount after a GPU loss) and opens again; until this
+   * the helper refused it and the window froze on the old engine. Bars: the
+   * frames asked with no engine come back `kept` (the wall keeps its frame,
+   * the app's count of frames on their way empties); the new engine draws
+   * `again` frames on the same surfaces and its frame is a look; it is a new
+   * engine: its own frame count (the debug report's, which must be there)
+   * covers only the frames asked since its open, and a couple of the open's
+   * warm, where the old engine carrying on would count its first run's ten
+   * on top; nothing reached the closed engine's host after its close (`late`:
+   * a message, a GPU error, an ask: an old engine still running); no fault,
+   * error or GPU error at all.
+   */
+  const r1 = reopen.reads[0], r2 = reopen.reads[1], rl = r2?.lane?.lives;
+  const newBar = reopen.after.drew + reopen.after.undrawn + reopen.after.kept + 4;
+  line(rl?.opens === 2 && rl?.closes === 1 && rl?.idleFrames === 2 && reopen.idle.length === 2 && reopen.idle.every((m) => m.kept === true)
+    && reopen.after.drew >= 8 && isLook(r1) && isLook(r2) && r2.lane.app.debug === true && r2.lane.app.frames <= newBar && rl && Object.keys(rl.late).length === 0 && r2.lane.app.devices === 1 && reopen.faults.length === 0,
+    `a second open after a close mounts a new engine on the same surfaces: ${reopen.after.drew} frames drawn after it (bar ≥ 8; ${reopen.after.undrawn} not drawn while it built, ${reopen.after.kept} kept) in ${reopen.secsAfter.toFixed(1)} s; the ${reopen.idle.length} asked with no engine came back ${reopen.idle.map((m) => (m.kept ? 'kept' : 'drawn')).join(', ')}; opens ${rl?.opens}, closes ${rl?.closes}; the new engine counted ${r2?.lane?.app?.frames ?? '?'} frames of the helper's ${reopen.frames} (bar ≤ ${newBar}), late to the closed one: ${rl ? JSON.stringify(rl.late) : '?'}; a look before and after (${r1?.colours ?? 0} and ${r2?.colours ?? 0} colours); ${reopen.faults.length} faults${reopen.faults.length ? `: ${JSON.stringify(reopen.faults.slice(0, 2))}` : ''}`);
+  /*
+   * 13-native-6b-11: a device lost mid-run. The engine's loss handler mounts
+   * on a fresh device (src/engine/start.ts); the surfaces belonged to the old
+   * one, so the helper imports them again on the new one. Bars: the engine
+   * configured a second device; the surfaces were imported again on it; it
+   * drew `again` frames after the loss and the last read (a texture made on
+   * the new device) is a look; the only faults are the loss itself.
+   */
+  const l2 = lose.reads[1], ll = l2?.lane?.lives;
+  const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
+  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0,
+    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

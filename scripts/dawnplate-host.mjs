@@ -43,6 +43,14 @@
  * the round trip's. Dawn's shared fence would let the app's wall wait on the
  * GPU itself instead of on this line (13-native-6a-2b); what this wins is
  * the throughput, which the round trip had been capping.
+ *
+ * The engine lane's lines are the engine's own shape (src/engine/messages.ts),
+ * a `type` on each; see `engineIn` below. Since 13-native-6b-13 the helper's
+ * process outlives its engine: `close` ends the engine and keeps the surfaces,
+ * a second `open` mounts a new engine on them, and only the end of standard
+ * input (or `quit`) ends the process. Since 6b-11 a device the engine lost and
+ * replaced gets the surfaces imported again on the new one before its next
+ * frame.
  */
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
@@ -192,9 +200,21 @@ if (args.includes('--offscreen')) {
 }
 
 let run = null;
-/* The app's engine, mounted by the engine lane's `open` (13-native-6b-6); null on 6a's frame lane. */
+/* The app's engine, mounted by the engine lane's `open` (13-native-6b-6); null on 6a's frame lane, and after a `close`. */
 let app = null;
 const surfaces = [];
+/*
+ * What the surfaces were made from and on, so they can be made again: the
+ * app's ids (none: the helper's own two textures), the device they belong to,
+ * and whether that device is gone. An IOSurface imported on one device is a
+ * texture of that device only; a frame the engine draws on its next device
+ * into it is a validation error, and no frame (13-native-6b-11).
+ */
+let surfaceIds = [], surfacesOn = null, surfacesSize = 0, surfacesLost = false;
+/* The engine's lifetimes, for the readback: opens, closes, surfaces imported again on a new device, frames skipped while the device was gone. */
+const lives = { opens: 0, closes: 0, reimports: 0, lostFrames: 0, idleFrames: 0, late: {} };
+// The engines closed in this process: what reaches one after its close is counted in `lives.late` at a read.
+const closedApps = [];
 let size = 0, steps = 1, frame = 0, lastDone = 0;
 const lines = createInterface({ input: process.stdin });
 let chain = Promise.resolve();
@@ -209,11 +229,41 @@ async function handle(m) {
     ({ size, steps = 1 } = m.open);
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
-    await openSurfaces(m.open.surfaces);
+    await openSurfaces(run.device, m.open.surfaces);
     const adapter = await gpu.requestAdapter();
     say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
   } else if (m.draw !== undefined) {
-    const s = surfaces[m.draw], i = m.draw, n = ++frame;
+    const i = m.draw, n = ++frame;
+    if (!app && !run) {
+      /*
+       * Between a `close` and the next `open` (6b-13) there is no engine: the
+       * frame is answered undrawn, so the app's count of frames on their way
+       * empties and its wall keeps the last one: `kept` says the surface was
+       * not touched, so the app does not put it up again (it may hold a
+       * frame older than the one on the wall).
+       */
+      lives.idleFrames++;
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true });
+      return;
+    }
+    if (app && surfacesOn !== app.device) {
+      // The engine replaced a lost device (6b-11): the surfaces again, on the new one, before it draws into them.
+      await openSurfaces(app.device, surfaceIds);
+      lives.reimports++;
+    }
+    if (app && surfacesLost) {
+      /*
+       * The engine's device is gone and its next is not here yet (the loss
+       * handler asks for one a task later, or after a back-off when the device
+       * died young: src/engine/start.ts). The surfaces belong to the dead
+       * device, so the frame is not begun on them, and the engine's queue is
+       * not run either: its stage is down, and the next mount asks afresh.
+       */
+      lives.lostFrames++;
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true });
+      return;
+    }
+    const s = surfaces[i];
     // The surface's old contents are never read (the plate covers every pixel), so it begins uninitialised after its first frame too.
     s.begin(false);
     if (app) {
@@ -231,7 +281,11 @@ async function handle(m) {
       s.end();
       if (f.threw) say({ type: 'fault', kind: 'crash', message: f.threw.slice(0, 600) });
       const submitted = performance.now();
-      app.device.queue.onSubmittedWorkDone().then(() => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display }));
+      // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
+      // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
+      const dev = app.devices;
+      const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display, dev });
+      app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
     }
     const t = await plate.submitFrame(run, size, () => ({ texture: s.texture, format: 'bgra8unorm' }), steps);
@@ -240,6 +294,15 @@ async function handle(m) {
     t.done.then((at) => drawn(i, n, t.encodeMs, t.submitted, at, {}));
   } else if (m.quit) {
     process.exit(0);
+  } else if (m.lose) {
+    /*
+     * `{"lose":true}`: the engine's device destroyed from outside, as a GPU
+     * reset or a driver's crash takes it (a check's way to lose a device on
+     * purpose, 13-native-6b-11). The engine did not destroy it, so its loss
+     * handler takes it as a real loss and mounts again on a fresh device.
+     */
+    if (!app) { say({ error: 'no engine to lose a device from' }); return; }
+    app.device.destroy();
   }
 }
 
@@ -264,12 +327,16 @@ function drawn(i, n, encodeMs, submitted, at, more) {
  * on a host with no screen.
  */
 async function openSurfaces(device, ids) {
+  surfaceIds = [...ids]; surfacesOn = device; surfacesSize = size; surfacesLost = false;
+  device.lost.then(() => { if (surfacesOn === device) surfacesLost = true; });
   // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
   if (!app) {
     const warm = device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
     await plate.drawFrame(run, size, () => ({ texture: warm, format: 'bgra8unorm' }), steps);
     warm.destroy();
   }
+  // The helper's own textures of an engine before go with it (an IOSurface is the app's, and only the import is dropped).
+  for (const old of surfaces) if (old.own) old.texture.destroy();
   surfaces.length = 0;
   if (ids.length) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
@@ -294,7 +361,8 @@ async function openSurfaces(device, ids) {
  * with a `type` is one of them, a line without is 6a's frame lane. The lane's
  * own logic (the stamps, the patches, what each setting reaches) is
  * scripts/dawnplate-engine.ts; what lives here is what needs the GPU: `open`
- * lays the plate and its surfaces, `close` ends the helper. Its answers are
+ * mounts the engine and lays its surfaces, `close` ends the engine (not the
+ * helper: 6b-13). Its answers are
  * the shape's too (`ready`, `fault`, `clockReply`), so the app reads one
  * vocabulary back whichever host drew.
  */
@@ -326,7 +394,15 @@ async function engineIn(raw) {
        * to its height.
        */
       size = m.width;
-      if (app) throw new Error('a second open: the helper plays one engine, from its first open to close');
+      /*
+       * A second open (13-native-6b-13): the page rebuilt itself (a reload,
+       * or its own remount after a GPU loss) and opens again. Until 6b-13 the
+       * helper refused it and the window kept a dead engine's last frame; now
+       * the engine there is closed first, as a worker's would be, and a new
+       * one mounts on the same surfaces, imported again on its device below.
+       */
+      if (app) { app.close(); closedApps.push(app); app = null; lives.closes++; }
+      lives.opens++;
       /*
        * The app's own engine, frame loop and all (13-native-6b-6): what the
        * page's worker runs, mounted on a canvas facade whose frames are the
@@ -338,11 +414,17 @@ async function engineIn(raw) {
       app = await plate.openApp(m, say);
       // The lane keeps the look and desk and stamps each patch's lag; the engine plays them.
       lane.open(m, { settings: m.settings, over: null });
+      // The surfaces, imported on this engine's device: on a second open that is a new device (the ids are the same: the Mac app re-targets every open to its window's own).
       await openSurfaces(app.device, m.target.ids);
       const adapter = await gpu.requestAdapter();
       say({ type: 'ready', adapter: adapter?.info?.description ?? '', features: [...app.device.features], grid: plate.gridOf(m.settings), stepRate: 60 });
     } else if (m.type === 'close') {
-      process.exit(0);
+      /*
+       * The engine ends; the helper and its surfaces stay, for the next open
+       * (6b-13). Frames asked in between are answered undrawn (see `draw`).
+       * The end of standard input, or `quit`, ends the process.
+       */
+      if (app) { app.close(); closedApps.push(app); app = null; lives.closes++; }
     } else {
       /*
        * Every message the page sends goes to the engine, which serves the
@@ -373,7 +455,9 @@ async function engineIn(raw) {
 async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
-  const px = await readTexture(app?.device ?? run.device, s.texture, size);
+  const px = await readTexture(surfacesOn, s.texture, surfacesSize);
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
-  say({ read: i, size, ...frameStats(px, size), lane: app ? { ...held, forwarded, app: app.report() } : { ...held, unserved: lane.unserved, over: run.over } });
+  lives.late = {};
+  for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
+  say({ read: i, size: surfacesSize, ...frameStats(px, surfacesSize), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
 }
