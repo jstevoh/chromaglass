@@ -2,7 +2,7 @@
 Need: mac
 Mac: any
 Item: 16a-stacks
-Run: play Ferro Paint over Quasicrystal Garden, then Lava Lamp over Moiré Star, then a one-plate look, with the palette lock on; still each after 12 s
+Run: play Ferro Paint over Quasicrystal Garden, then Lava Lamp over Moiré Star, then a one-plate look, with the palette lock on; still each after 12 s; once by Go and once by `play_look_now` (16a-stacks-e)
 Waits: the owner's eyes on the two stacks, and the next look's Go taking the back off
 Added: 2026-12-19
 

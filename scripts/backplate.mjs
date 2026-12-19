@@ -64,13 +64,14 @@ await build({
       export { PatchBay, PER_LAYER } from './src/lib/sceneMap.ts';
       export { targetLook, ease } from './src/lib/lookFade.ts';
       export { PRESETS } from './src/presets.ts';
+      export { STACKED_LOOKS } from './src/presetsStacked.ts';
       export { DEFAULT_SETTINGS } from './src/types.ts';
     `,
     resolveDir: root, loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, DEFAULT_SETTINGS } = await import(out);
+const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, STACKED_LOOKS, DEFAULT_SETTINGS } = await import(out);
 rmSync(out, { force: true });
 
 let failed = 0;
@@ -379,6 +380,47 @@ check('a controller reaches both (Go to Back Plate, Back Plate Follows Front)',
   check('the Mixer\'s Back Plate row names the look, on the desk, in Settings and on the phone',
     /\{backLook \? `On \$\{backLook\}` : 'Follows the front'\}/.test(mixer) && /backLook=\{p\.onGoBackPlate \? \(p\.backLook \?\? null\) : undefined\}/.test(desk)
     && /backLook=\{p\.mixer\.backLook\}/.test(phone) && sites >= 3, `${sites} places App hands it over`);
+}
+
+/*
+  A stacked look (PLAN 16a-stacks) is one name for two looks, one on each
+  plate. It reaches the plate two ways, and both must send its back: a Go
+  (sendLook's dissolve) and a look laid at once on clean glass (App's
+  applyPreset, which the remote's and the MCP's `preset`, a MIDI pad and a
+  sound cue all use). The second never did until 12-19: filmed on the Mac,
+  play_look_now of Lava Star drew the lava with no moiré behind it, and these
+  checks were all green, because none of them looked at that road.
+*/
+{
+  const ids = new Set(PRESETS.map(p => p.id));
+  const lost = STACKED_LOOKS.filter(s => !ids.has(s.id) || !ids.has(s.front) || !ids.has(s.back) || s.front === s.back);
+  check('every stacked look is in the look list, and its front and back are two looks that are',
+    STACKED_LOOKS.length >= 2 && lost.length === 0, `${STACKED_LOOKS.length} stacked, ${lost.map(s => s.id).join(', ') || 'none'} broken`);
+}
+check('a Go of a stacked look sends its back over the front\'s look, in the same dissolve',
+  /const backId = isUserPresetId\(next\.id\) \? undefined : stackBackOf\(next\.id\);/.test(app)
+  && /if \(back\) \{\s*stopWait\(backWait\);\s*visualizerRef\.current\?\.sendBack\(back\.id, targetLook\(target, back\.settings\), fade, back\.name, backExtras\(back\.id\)\);\s*setBackLook\(\{ id: back\.id, name: back\.name \}\);\s*stackBack\.current = back\.id;/.test(app));
+{
+  // The body of stackOnLay, from its head to the dependency list that ends it.
+  const body = app.match(/const stackOnLay = useCallback\(\(presetId: string, frontSettings: Partial<VisualizerSettings>\) => \{([\s\S]*?)\}, \[sendBack\]\);/)?.[1] ?? '';
+  check('a look laid at once sends a stacked look\'s back with no fade, over the look about to be laid, not the last one',
+    /const backId = isUserPresetId\(presetId\) \? undefined : stackBackOf\(presetId\);/.test(body)
+    // A back dissolve or deck Go still waiting is cancelled first, or it lands
+    // after the stack's back and overwrites it; and the Mixer's Back Plate row
+    // learns the back is there, as the Go's road above must.
+    && /if \(back\) \{\s*stopWait\(backWait\);\s*stopDeck\(\);\s*const front = targetLook\(settingsRef\.current, frontSettings\);\s*visualizerRef\.current\?\.sendBack\(back\.id, targetLook\(front, back\.settings\), 0, back\.name, backExtras\(back\.id\)\);\s*setBackLook\(\{ id: back\.id, name: back\.name \}\);\s*stackBack\.current = back\.id;/.test(body),
+    body ? '' : 'stackOnLay not found');
+  check('and any other look takes back only a back plate the last stack sent, never the operator\'s',
+    /\} else if \(stackBack\.current\) sendBack\(null, 0\);\s*$/.test(body));
+  // stackOnLay builds the back over targetLook(settingsRef.current, ...): that
+  // is only the front App lays if App's own setSettings lays the same thing,
+  // so both are held here; a change to one without the other goes red.
+  check('App lays both kinds of look through it, right after the front is laid, and lays the front stackOnLay assumed',
+    /setSettings\(prev => \{\s*const next = targetLook\(prev, presetSettings\);/.test(app)
+    && /setSettings\(prev => targetLook\(prev, p\.settings\)\);/.test(app)
+    && /visualizerRef\.current\?\.applyPreset\(presetId, undefined, lookPhase\(targetLook\(settingsRef\.current, presetSettings\)\)\);\s*stackOnLay\(presetId, presetSettings\);\s*\};/.test(app)
+    && /lookPhase\(targetLook\(settingsRef\.current, p\.settings\)\)\);\s*stackOnLay\(p\.id, p\.settings\);\s*\};/.test(app)
+    && /revertLook, stackOnLay,\s*\} = useLookFades\(/.test(app) && /backLookCleared, revertLook, stackOnLay,\s*\};\s*\}/.test(app));
 }
 
 console.log(`\n${total - failed}/${total} checks passed`);

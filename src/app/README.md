@@ -29,7 +29,7 @@ comments, which moved with it.
 | `useCleanScreenTouch` | two-finger tap return from clean screen on touch (PLAN 55-24) |
 | `useWallLook` | Preview's copy for the wall, and Send to wall |
 | `useBlackout` | blackout and the dimmer's fades |
-| `useLookFades` | Go, Go now, the back plate, Revert; a stacked look's Go sends its back look in the same fade, and a one-plate Go keeps the dish of a back look sent by hand (`lib/stackedLook`, takes `backLook`); sets `setNow.ts`'s Go door for the assistant; with Focus Dissolve up, a Go's look change waits inside the visualizer's `rack` (PLAN 51c); with Decks on and two projectors, a Go goes to the dark one, its dish there, the crossfade glided over and the racks from the visualizer's `deck` (`pinBack` keeps a lit back plate's look, PLAN 51c-2) |
+| `useLookFades` | Go, Go now, the back plate, Revert; a stacked look's Go sends its back look in the same fade (and `stackOnLay` does the same, with no fade, for App's `applyPreset` laying a look at once), and a one-plate Go keeps the dish of a back look sent by hand (`lib/stackedLook`, takes `backLook`); sets `setNow.ts`'s Go door for the assistant; with Focus Dissolve up, a Go's look change waits inside the visualizer's `rack` (PLAN 51c); with Decks on and two projectors, a Go goes to the dark one, its dish there, the crossfade glided over and the racks from the visualizer's `deck` (`pinBack` keeps a lit back plate's look, PLAN 51c-2) |
 | `useTimecode` | MIDI timecode, for the sequence |
 | `useShowLibrary` | songs' shows, action sets, what a cloud sync reloads; Follow songs for the assistant (`songShowNow.ts`) |
 | `useSetActions` | the set list's own edits and files; sets `editNow.ts`'s door for the owner's assistant (PLAN 44k-16a) |
