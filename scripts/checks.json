@@ -7341,7 +7341,34 @@
         "and /?cast=true and /?remote=1 each open offline in a fresh tab and render",
         "their own screen from the store (4), with control 4b showing neither",
         "renders once its chunk is taken out. The site \"The load\" just built, not built",
-        "again (`npm run offline` builds first, for a run by hand)."
+        "again (`npm run offline` builds first, for a run by hand). Lines 5 and 5b",
+        "(PLAN 54i-12, scripts/offlineGuide.mjs): offline, the desk's Cmd-K Guide and",
+        "the phone's More > Guide each draw the gig card (pages 1 and 2, 5 items and",
+        "about 1,250 characters each on 2026-12-19) and the symptom table (10 rows),",
+        "with no `npm run` in the text; control 5c flags `npm run` written into page 2",
+        "and page 2 taken out. 12/12 on main in about 2.5 min."
+      ]
+    },
+    {
+      "name": "Stage mode darkens the room and keeps live apart from next",
+      "shard": "browser4",
+      "run": "node scripts/stagemode.mjs",
+      "timeout": 6,
+      "why": [
+        "PLAN 54i-11 (scripts/stagemode.mjs). The built site, no GPU (the plate's box",
+        "is left out or hidden, so only the app's own paint is read). (1) Desk at",
+        "1440x900: stage mode brings the mean luminance outside the plate under 1/3",
+        "of off (0.0383 off, 0.0099 on, 0.26 on 2026-12-19), and off again restores",
+        "it; (1b) the phone the same (0.0098 off, 0.0013 on, 0.13). (2) One status strip, same place, on",
+        "every desk tab, (2b) and one with its five slots on the phone's Stage and",
+        "Play. (3) Live vs next differ in shape and place: the strip's Live slot is",
+        "solid and ends before the dashed Armed slot starts, (3b) the plate bar's",
+        "Live is filled and solid, Preview clear and dashed, (3c) a cued chip is",
+        "dashed while the live one is solid, (3d) the phone's the same. Each line has",
+        "a control on a broken page that must read as a fault: the stage theme",
+        "stripped (judged by the light, not the attribute), the strip hidden on one",
+        "tab or on Stage, the slot border, order or glyph broken one at a time, the",
+        "live chip given an idle chip's ring. 24/24 on main in about a minute."
       ]
     }
   ]
