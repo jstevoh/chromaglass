@@ -196,6 +196,9 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
           )}
           <div className="mb-3">
             <Toggle label="Follow songs" on={follow} onChange={onFollow} testId="songs-follow" />
+            <p className="mt-1.5 text-[12px] leading-relaxed text-dim" data-testid="songs-sure-note">
+              Section cues wait until the song&apos;s place is sure.
+            </p>
           </div>
           <div className="max-h-[220px] min-h-0 flex-1 overflow-y-auto scrollbar-hide @[640px]:max-h-none" role="radiogroup" aria-label="Songs" data-testid="songs-list">
             {shows.length === 0 && (
