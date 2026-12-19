@@ -5710,9 +5710,13 @@
         "over half its area in eight colours or more, where the control (the same texture",
         "never drawn into, through the same readback and count) is not. On a Mac shard",
         "because Linux runners have no Vulkan (a cloud session installs Mesa's and runs it",
-        "on software). The app's own surface (`npm run dawnplate -- --app`, a Dawn build",
-        "of twenty minutes) and the web view's rows (`--web`, `--webview`) are by hand on",
-        "the MacBook Pro under its lock."
+        "on software). Since 13-native-6b-14d one more line stages the helper in a folder",
+        "of its own, as scripts/macpack.mjs packs it into the signed app (the host, the",
+        "modules it imports and plate.mjs, no repository), and runs it there: it must draw",
+        "a look by the same bars, so a module the host imports but the pack leaves out is",
+        "red here and not in the owner's packed app. The app's own surface (`npm run",
+        "dawnplate -- --app`, a Dawn build of twenty minutes) and the web view's rows",
+        "(`--web`, `--webview`) are by hand on the MacBook Pro under its lock."
       ]
     },
     {
