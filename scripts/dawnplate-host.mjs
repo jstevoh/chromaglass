@@ -51,6 +51,13 @@
  * input (or `quit`) ends the process. Since 6b-11 a device the engine lost and
  * replaced gets the surfaces imported again on the new one before its next
  * frame.
+ *
+ * Two more on either lane, for checks and for the app's snapshot: `{"read":i}`
+ * reads the helper's own surface i back (never an IOSurface), and
+ * `{"grab":true}` (or a PNG's path) answers `{"grab":{…}}`, the engine's own
+ * `grabFrame` of the plate (13-native-6b-10). The engine lane's `open` names
+ * its surfaces' format in `target.format`: `rgba16float` when the app's
+ * screen has HDR headroom, `bgra8unorm` (or none) otherwise (6b-9).
  */
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
@@ -114,16 +121,40 @@ function png(rgba, w, h) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** A texture's bytes, row by row (the channels' order does not matter to what reads them). */
-async function readTexture(device, texture, n) {
-  const row = Math.ceil(n * 4 / 256) * 256;
+/** One IEEE half float, from its 16 bits. */
+function half(h) {
+  const e = (h >> 10) & 31, f = h & 1023, s = h >> 15 ? -1 : 1;
+  if (e === 0) return s * f * 2 ** -24;
+  if (e === 31) return f ? NaN : s * Infinity;
+  return s * (1 + f / 1024) * 2 ** (e - 15);
+}
+
+/*
+ * A texture's bytes, row by row, four 8-bit channels a pixel stored blue
+ * first as the helper's 8-bit textures are (frameStats reads that order). A
+ * half-float texture (the app's surfaces on an HDR screen, 13-native-6b-9)
+ * is read at eight bytes a pixel and brought to the same shape: each channel
+ * clamped at 1 (SDR white; what is above it is the XDR's headroom, which an
+ * 8-bit read cannot carry) and swapped from its stored red-first order.
+ */
+async function readTexture(device, texture, n, format = 'bgra8unorm') {
+  const bpp = format === 'rgba16float' ? 8 : 4;
+  const row = Math.ceil(n * bpp / 256) * 256;
   const buf = device.createBuffer({ size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = device.createCommandEncoder();
   enc.copyTextureToBuffer({ texture }, { buffer: buf, bytesPerRow: row }, [n, n]);
   device.queue.submit([enc.finish()]);
   await buf.mapAsync(GPUMapMode.READ);
   const src = new Uint8Array(buf.getMappedRange()), out = new Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n * 4; x++) out[y * n * 4 + x] = src[y * row + x];
+  if (bpp === 8) {
+    const h16 = new Uint16Array(src.buffer, src.byteOffset, src.byteLength >> 1), to8 = (v) => Math.round(Math.min(1, Math.max(0, v || 0)) * 255);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const k = (y * row >> 1) + x * 4, o = (y * n + x) * 4;
+      out[o] = to8(half(h16[k + 2])); out[o + 1] = to8(half(h16[k + 1])); out[o + 2] = to8(half(h16[k])); out[o + 3] = to8(half(h16[k + 3]));
+    }
+  } else {
+    for (let y = 0; y < n; y++) for (let x = 0; x < n * 4; x++) out[y * n * 4 + x] = src[y * row + x];
+  }
   buf.unmap(); buf.destroy();
   return out;
 }
@@ -137,19 +168,20 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
  * pixel, and a 16×16 thumbnail of its mean red, green and blue per block, so a check can say how far two
  * helpers' frames differ without carrying the whole frame over the pipe.
  */
-function frameStats(px, size) {
-  let lit = 0, hash = 2166136261; const hues = new Set();
+function frameStats(px, size, rgba = false) {
+  let lit = 0, nonzero = 0, hash = 2166136261; const hues = new Set();
   const B = 16, thumb = new Array(B * B * 3).fill(0), per = new Array(B * B).fill(0);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    // The helper's own textures are bgra8unorm, read back as stored: blue first.
-    const i = (y * size + x) * 4, b = px[i], g = px[i + 1], r = px[i + 2];
+    // The helper's own textures are read back blue first (readTexture); the engine's grab hands RGBA rows.
+    const i = (y * size + x) * 4, b = px[i + (rgba ? 2 : 0)], g = px[i + 1], r = px[i + (rgba ? 0 : 2)];
     hash = Math.imul(hash ^ ((r << 16) | (g << 8) | b), 16777619) >>> 0;
     if (r + g + b > 60) lit++;
+    if (r || g || b) nonzero++;
     hues.add(`${r >> 5},${g >> 5},${b >> 5}`);
     const k = Math.floor(y * B / size) * B + Math.floor(x * B / size);
     thumb[k * 3] += r; thumb[k * 3 + 1] += g; thumb[k * 3 + 2] += b; per[k]++;
   }
-  return { lit: lit / (size * size), colours: hues.size, hash, thumb: thumb.map((v, i) => +(v / Math.max(1, per[Math.floor(i / 3)])).toFixed(2)) };
+  return { lit: lit / (size * size), nonzero: nonzero / (size * size), colours: hues.size, hash, thumb: thumb.map((v, i) => +(v / Math.max(1, per[Math.floor(i / 3)])).toFixed(2)) };
 }
 
 if (args.includes('--offscreen')) {
@@ -210,7 +242,7 @@ const surfaces = [];
  * texture of that device only; a frame the engine draws on its next device
  * into it is a validation error, and no frame (13-native-6b-11).
  */
-let surfaceIds = [], surfacesOn = null, surfacesSize = 0, surfacesLost = false;
+let surfaceIds = [], surfacesOn = null, surfacesSize = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
 /* The engine's lifetimes, for the readback: opens, closes, surfaces imported again on a new device, frames skipped while the device was gone. */
 const lives = { opens: 0, closes: 0, reimports: 0, lostFrames: 0, idleFrames: 0, late: {} };
 // The engines closed in this process: what reaches one after its close is counted in `lives.late` at a read.
@@ -224,12 +256,13 @@ lines.on('close', () => process.exit(0));
 async function handle(m) {
   if (m.type !== undefined) return engineIn(m);
   if (m.read !== undefined) return readBack(m.read);
+  if (m.grab !== undefined) return grabBack(m.grab);
   if (m.open) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
     ({ size, steps = 1 } = m.open);
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
-    await openSurfaces(run.device, m.open.surfaces);
+    await openSurfaces(run.device, m.open.surfaces, 'bgra8unorm'); // the classic plate draws 8-bit only (6b-9 is the engine's)
     const adapter = await gpu.requestAdapter();
     say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
   } else if (m.draw !== undefined) {
@@ -326,8 +359,8 @@ function drawn(i, n, encodeMs, submitted, at, more) {
  * two textures of its own, which `read` can read back: the same frame lane,
  * on a host with no screen.
  */
-async function openSurfaces(device, ids) {
-  surfaceIds = [...ids]; surfacesOn = device; surfacesSize = size; surfacesLost = false;
+async function openSurfaces(device, ids, format = surfacesFormat) {
+  surfaceIds = [...ids]; surfacesOn = device; surfacesSize = size; surfacesLost = false; surfacesFormat = format;
   device.lost.then(() => { if (surfacesOn === device) surfacesLost = true; });
   // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
   if (!app) {
@@ -340,18 +373,34 @@ async function openSurfaces(device, ids) {
   surfaces.length = 0;
   if (ids.length) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
-    for (const id of ids) surfaces.push({ ...dawn.importIOSurface(device, id, size, size), used: false });
+    for (const id of ids) {
+      /*
+       * The format as a fifth argument (13-native-6b-9): a dawn.node built
+       * before it takes four and imports BGRA whatever the surface is, which
+       * on half-float surfaces would draw a garbled plate, so a texture not
+       * in the asked format is refused here, by name.
+       */
+      const s = dawn.importIOSurface(device, id, size, size, format);
+      if (s.texture.format !== format) throw new Error(`the surface imported as ${s.texture.format}, not ${format}: rebuild dawn.node with mac/dawn/build.sh`);
+      surfaces.push({ ...s, used: false });
+    }
   } else {
     /*
      * TEXTURE_BINDING as well as COPY_SRC: the app's engine configures its
      * canvas with all three (src/gpu/stage.ts), so its own textures stand in
      * for a canvas's whole. An imported IOSurface has no COPY_SRC
-     * (mac/dawn/DawnIOSurface.cpp), so the engine's grabFrame cannot read
-     * one back: the plan's Found list for 13-native-6b-6.
+     * (mac/dawn/DawnIOSurface.cpp), so the engine's grabFrame reads through a
+     * texture of the facade's own (13-native-6b-10, scripts/dawnplate-app.ts).
+     * `CG_HELPER_SURFACES=import` makes these two as an import is, without
+     * COPY_SRC, so a check with no Mac proves that path: the plate draws into
+     * them and a grab still reads a frame. `read` refuses them, as it
+     * refuses an IOSurface.
      */
+    const likeImport = process.env.CG_HELPER_SURFACES === 'import';
+    const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (likeImport ? 0 : GPUTextureUsage.COPY_SRC);
     for (let k = 0; k < 2; k++) {
-      const texture = device.createTexture({ size: [size, size], format: 'bgra8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
-      surfaces.push({ texture, begin() {}, end() {}, used: false, own: true });
+      const texture = device.createTexture({ size: [size, size], format, usage });
+      surfaces.push({ texture, begin() {}, end() {}, used: false, own: !likeImport });
     }
   }
 }
@@ -415,7 +464,8 @@ async function engineIn(raw) {
       // The lane keeps the look and desk and stamps each patch's lag; the engine plays them.
       lane.open(m, { settings: m.settings, over: null });
       // The surfaces, imported on this engine's device: on a second open that is a new device (the ids are the same: the Mac app re-targets every open to its window's own).
-      await openSurfaces(app.device, m.target.ids);
+      // In the format the open names (the app made them so; the engine above refused to configure any other).
+      await openSurfaces(app.device, m.target.ids, m.target.format ?? 'bgra8unorm');
       const adapter = await gpu.requestAdapter();
       say({ type: 'ready', adapter: adapter?.info?.description ?? '', features: [...app.device.features], grid: plate.gridOf(m.settings), stepRate: 60 });
     } else if (m.type === 'close') {
@@ -455,9 +505,30 @@ async function engineIn(raw) {
 async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
-  const px = await readTexture(surfacesOn, s.texture, surfacesSize);
+  const px = await readTexture(surfacesOn, s.texture, surfacesSize, surfacesFormat);
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
   lives.late = {};
   for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
   say({ read: i, size: surfacesSize, ...frameStats(px, surfacesSize), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
+}
+
+/*
+ * `{"grab":true}` or `{"grab":"<file.png>"}`: the picture as the engine's own
+ * `grabFrame` reads it (the crash report's frame, the snapshot; 13-native-6b-10),
+ * which on the Mac reads through the facade's readable texture since the
+ * app's IOSurfaces cannot be copied from. The answer is what a check needs
+ * of it: its size, the surfaces' format, how much is lit and not black, in
+ * how many colours, whether the engine said it painted, how long the grab
+ * took and how many frames the facade has drawn for grabs. With a file name
+ * the picture is written there too (8-bit: a half-float frame is clamped at
+ * white by the grab).
+ */
+async function grabBack(to) {
+  if (!app) { say({ grab: null, error: 'no engine to grab a frame from' }); return; }
+  const t0 = performance.now();
+  const g = await app.grab();
+  if (!g) { say({ grab: null, error: 'the engine has no stage to grab' }); return; }
+  if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height));
+  const st = frameStats(g.pixels, g.width, true);
+  say({ grab: { width: g.width, height: g.height, format: app.format, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
 }

@@ -254,7 +254,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
-  surfaces target the app fills and the page's press counts (`counts`, 50d-5b-5), so a helper
+  surfaces target the app fills, with the surfaces' `format` (`rgba16float` where the Mac's display
+  has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
   films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
