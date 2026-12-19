@@ -76,7 +76,19 @@ import type { VisualizerSettings } from '../types';
 
 /** Whether this plate's engine runs in a worker: asked for, possible here, and the wall's. */
 export function engineInWorker(draft: boolean): boolean {
-  if (draft || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
+  /*
+    The Preview's copy (the draft plate) never goes to a web worker: it is a
+    second engine for the minutes a look is being built, and the worker is
+    the wall's. On the Mac app's helper it is another matter (PLAN
+    13-native-6c-2). There the page asks for no GPU at all (13-native-6c), so
+    a draft left on the page was the one plate that still did, and it drew an
+    opaque canvas over the app's Metal layer. Where the app gives the draft a
+    door of its own (a second helper, `plateMac.ts`), the draft plays there,
+    through the same worker plate as the wall; an app with only the wall's
+    door leaves it on the page as before.
+  */
+  if (draft) return !!macEngineDoor(true);
   /*
     The Mac app's helper (PLAN 13-native-6b-7, `plateMac.ts`): a DEBUG build
     started to play the page on its Dawn helper gives the page a door, and
@@ -117,8 +129,16 @@ const rectOf = (el: Element): PageRect => { const r = el.getBoundingClientRect()
 /** The page's own film and pour, which play here for a worker's plate as for the page's (`plateWorkerPictures.ts`). */
 interface WorkerFilm { acts: FilmActs; boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'> }
 
-/** The page's side of one worker plate (see the header). */
-export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm) {
+/**
+ * The page's side of one worker plate (see the header).
+ *
+ * `draft` is the Preview's copy on the Mac app's second helper (PLAN
+ * 13-native-6c-2, `engineInWorker`): it opens on the draft's door with the
+ * role `draft`, which the engine already knows (no beat in the crash log, no
+ * mirror, no frame copies), and on the page it keeps out of what is the
+ * wall's alone: the crash report's parts and the checks' `chromaglassDebug`.
+ */
+export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm, draft = false) {
   let worker: EngineThread | null = null;
   // Held with what each transfers (a bitmap held without its transfer would be copied across, and the page's left open).
   let held: [ToWorker, Transferable[]][] | null = [];
@@ -411,7 +431,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       surfaces, which the app names when it passes the `open` on, so the
       target goes with no ids here.
     */
-    const mac = macEngineDoor();
+    const mac = macEngineDoor(draft);
     let w: EngineThread;
     bitmapsCross = !mac;
     if (mac) w = macThread(mac, hear);
@@ -434,7 +454,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const desk: DeskState = { ...at.desk, activeLayer: layerNow, activeTool: toolNow as DeskState['activeTool'] };
     const msg: WorkerOpen = {
       type: 'open', width: canvas.clientWidth, height: canvas.clientHeight, dpr: devicePixelRatio,
-      target: offscreen ? { kind: 'canvas', canvas: offscreen } : { kind: 'surfaces', ids: [] }, role: 'show',
+      target: offscreen ? { kind: 'canvas', canvas: offscreen } : { kind: 'surfaces', ids: [] }, role: draft ? 'draft' : 'show',
       settings: at.settings, desk, counts: at.counts, globals, rect: rectOf(canvas), frame: at.frame,
       calls: { aim: at.aim, pinch: at.pinch },
     };
@@ -553,7 +573,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       asks for the next. Without it a report from a worker plate had no
       engine state at all: the worker's `provideReport` lands in its own copy.
     */
-    crashLog.provideReport({
+    if (!draft) crashLog.provideReport({
       debug: () => asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null),
       /*
         Its GPU and its frame (PLAN 50c-2e), which `start.ts` gives the
@@ -572,8 +592,22 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       }),
     });
 
+    /*
+      The Preview's copy offers its one read, as the page's own draft engine
+      does (`engine/debug.ts`, PLAN 50d-5b-3): the clears it was opened at and
+      has been handed, which `npm run draftwall` reads against the wall's.
+      `chromaglassDebug` stays the wall's. Like every ask here it answers the
+      last report and asks for the next, so the first call is null and a
+      check polls.
+    */
+    const draftRead = () => {
+      const d = asked({ what: 'debug', key: 'clears' }, 'debug:clears', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
+      return typeof d === 'number' ? { clears: d } : null;
+    };
+    if (draft && new URLSearchParams(location.search).has('debug')) window.chromaglassDraftDebug = draftRead;
+
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
-    if (new URLSearchParams(location.search).has('debug')) {
+    if (!draft && new URLSearchParams(location.search).has('debug')) {
       /*
         The worker's report, with the pointer's parts that are the page's now
         (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
@@ -624,7 +658,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       for (const done of [...awaiting.values()]) done(null);
       held = [];
       pictures.closed();
-      delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
+      // Each plate takes away only its own: the wall's report is not the Preview copy's to delete, nor the copy's read a later copy's.
+      if (!draft) delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
+      else if (window.chromaglassDraftDebug === draftRead) delete window.chromaglassDraftDebug;
       if (ask) delete (window as unknown as FrameWindow).__chromaglassFrame;   // the helper's thread set none, and the one there may be another plate's
     };
     const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); } };

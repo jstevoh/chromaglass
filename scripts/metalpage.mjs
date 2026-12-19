@@ -76,7 +76,35 @@
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
  *   8. door: the projector's frame ask is not set;
- *   9. no page error in either phase.
+ *   9. preview control: with the wall's door alone, the Preview's plate is
+ *      the page's own engine, and mounting it asks for a GPU adapter the
+ *      page had not asked for before (the ask 13-native-6c-2 removes, seen
+ *      made by the same counter);
+ *  10. preview door: the Preview's plate went to its own door, as the draft
+ *      (`open` with the draft's role, `hello`, `rect` and `settings`);
+ *  11. preview door: the box it posted is where the Preview's canvas lies in
+ *      the desk, with size (the app places the second layer by it);
+ *  12. preview door: the wall's plate stayed at its own door, opened once as
+ *      the show and never closed (the audience's plate plays on);
+ *  13. preview door: the page asked for no GPU adapter, through two Previews;
+ *  14. preview door: leaving Preview closes its engine at its door, and the
+ *      next Preview opens there again;
+ *  15. no page error in any phase.
+ *
+ * The Preview (13-native-6c-2). The Design desk's Preview with a wall up
+ * mounts a second plate, the draft, in a box on the desk (PLAN 8b). Under
+ * the wall's door that second plate was still the page's own engine: the one
+ * place the page asked for a GPU there, drawing an opaque plate over the
+ * Metal layer. The app now gives the page a second door,
+ * `window.__cgMacEngineDraft`, and the draft goes to it (a helper plate of
+ * its own in the app, in a layer of its own under the page). Two more
+ * phases read that, each in a page of its own: the wall's door alone (what
+ * the app gave before this item, and what it still gives when its plate is
+ * not under the page), where the draft is seen to mount as the page's
+ * engine and ask for an adapter; then both doors, where the same clicks
+ * (Preview, a projector window, back to Live, Preview again) make no ask
+ * and the draft's lines cross its own door. The stand-in for the second
+ * door is frozen and counts what crosses, as the wall's does.
  *
  * What this does not claim: that the plate's canvas takes no WebGPU context
  * on the page. An earlier draft had that line and it could not fail: in the
@@ -91,7 +119,11 @@
  * is the Mac's (the debug app launched with `--dawn-plate <out.json>
  * --from-page --under-page`, or View → Plate Drawn by Metal), and the page's
  * WebKit is not this Chromium; the reading on the MacBook Pro is filed in
- * docs/plan/needs/13-native-6c-mbp.md.
+ * docs/plan/needs/13-native-6c-mbp.md. Nor that the Preview's second layer
+ * lies in the desk's box, comes up again at a second Preview and takes the
+ * fingers there: the app's half of 13-native-6c-2 is Swift this check only
+ * reads the page's side of (`npm run enginewire` reads its seams), and its
+ * reading is filed in docs/plan/needs/13-native-6c-2-mbp.md.
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -132,7 +164,7 @@ const until = async (fn, ms, every = 500) => {
   `plateWorker.ts` reaches its engine's thread without the door.
 */
 const INIT = (door) => {
-  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], unread: 0, listening: 0 };
+  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], unread: 0, listening: 0, draft: null };
   window.__mp = mp;
   const gpu = {
     requestAdapter: () => { mp.adapter++; return Promise.resolve(null); },
@@ -161,10 +193,32 @@ const INIT = (door) => {
         const m = JSON.parse(text);
         mp.types[m.type] = (mp.types[m.type] ?? 0) + 1;
         if (m.type === 'film') mp.films.push(m.kind);
+        if (m.type === 'open') mp.roles.push(m.role);
       } catch { mp.unread++; }
       return true;
     },
     listen: (fn) => { if (fn) mp.listening++; },
+  });
+  /*
+    The Preview's door (13-native-6c-2), only when asked for by name: the app
+    makes it only when its plate lies under the page, so `door: true` alone is
+    the app without it, which is the Preview phase's control. Its lines are
+    counted apart from the wall's, with each open's role and the last box.
+  */
+  if (door !== 'both') return;
+  const dr = { types: {}, roles: [], rect: null, unread: 0, listening: 0 };
+  mp.draft = dr;
+  window.__cgMacEngineDraft = Object.freeze({
+    post: (text) => {
+      try {
+        const m = JSON.parse(text);
+        dr.types[m.type] = (dr.types[m.type] ?? 0) + 1;
+        if (m.type === 'open') dr.roles.push(m.role);
+        if (m.type === 'rect') dr.rect = m.rect;
+      } catch { dr.unread++; }
+      return true;
+    },
+    listen: (fn) => { if (fn) dr.listening++; },
   });
 };
 
@@ -269,6 +323,79 @@ async function phase(browser, door) {
   return out;
 }
 
+/*
+  The Design desk's Preview with a wall up (13-native-6c-2). While a wall is up
+  and the desk is in Preview, the page hides the wall's plate from the desk and
+  mounts a second one, the draft (`key="draft"`, canvas `liquid-canvas-draft`),
+  in the desk's preview box. Until this item that second plate was the page's
+  own engine whatever drew the wall's: an opaque canvas over the Metal layer
+  and the one place the page still asked for a GPU. With the Preview's door it
+  goes to a second helper the same way the wall's goes to the first.
+
+  `door` is 'both' (the app with its plate under the page) or true (the wall's
+  door alone: the app as a debug `--from-page` run leaves it, and this phase's
+  control). The wall is raised as the desk raises it (Preview, then
+  Control+Enter, a projector window: `npm run draftwall` is that path's own
+  check), the counts are read once the draft's frame is up, then the desk goes
+  back to Live, and to Preview once more, since the app keeps one helper for
+  every Preview of a launch and each must open on it again.
+*/
+async function preview(browser, door) {
+  const name = door === 'both' ? 'preview door' : 'preview control';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
+  await page.addInitScript(INIT, door);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}`, { waitUntil: 'load' });
+  const read = () => page.evaluate(() => {
+    const m = window.__mp;
+    const box = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height, hidden: getComputedStyle(el).visibility === 'hidden' };
+    };
+    return {
+      adapter: m.adapter, types: { ...m.types }, roles: [...m.roles], unread: m.unread,
+      draft: m.draft && { types: { ...m.draft.types }, roles: [...m.draft.roles], rect: m.draft.rect, unread: m.draft.unread, listening: m.draft.listening },
+      frame: box('[data-testid="plate-frame-draft"]'), canvas: box('canvas#liquid-canvas-draft'), main: box('[data-testid="plate-frame"]'),
+    };
+  });
+  const out = { door, errors };
+  out.wall = !!(await until(() => page.evaluate(() => !!window.chromaglassWall?.()), 60_000));
+  const draftUp = () => page.waitForFunction(() => !!document.querySelector('canvas#liquid-canvas-draft'), null, { timeout: 15_000 }).then(() => true, () => false);
+  const draftGone = () => page.waitForFunction(() => !document.querySelector('canvas#liquid-canvas-draft'), null, { timeout: 15_000 }).then(() => true, () => false);
+  try {
+    if (!out.wall) return out;
+    await page.click('[data-testid="plate-mode-segmented-preview"]');
+    await page.waitForTimeout(300);
+    out.before = await read();
+    const [wall] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 30_000 }),
+      page.keyboard.press('Control+Enter'),
+    ]);
+    await wall.waitForLoadState('load');
+    await wall.waitForSelector('[data-testid="cast-display"]', { timeout: 30_000 }).catch(() => {});
+    out.up = await draftUp();
+    await page.waitForTimeout(1500);
+    out.drafting = await read();
+    await page.click('[data-testid="plate-mode-segmented-live"]');
+    out.gone = await draftGone();
+    await page.waitForTimeout(500);
+    out.live = await read();
+    await page.click('[data-testid="plate-mode-segmented-preview"]');
+    out.again = await draftUp();
+    await page.waitForTimeout(1000);
+    out.second = await read();
+  } catch (e) {
+    out.threw = String(e).slice(0, 200);
+  } finally {
+    await context.close();
+  }
+  return out;
+}
+
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
 const stopServer = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 try {
@@ -314,9 +441,45 @@ try {
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
     line('door: the projector\'s frame ask is not set',
       d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
-    const errors = [...c.errors, ...d.errors];
-    line('no page error in either phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
-    if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d }, null, 1));
+
+    // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
+    const pc = await preview(browser, true);
+    const pd = await preview(browser, 'both');
+    const count = (o, k) => o?.types?.[k] ?? 0;
+    const why = (o) => (o.threw ? `threw: ${o.threw}` : !o.wall ? 'the wall never came up' : !o.up ? 'the Preview\'s plate never mounted' : '');
+    /*
+      The control's bar is the ask this item removes, seen being made: the
+      Preview's plate mounts, and at that the page asks for a GPU adapter
+      it had not asked for before (the wall's door stops the early ask and
+      the wall's own engine, so the count stands at none until the draft
+      mounts). The wall's plate is still at its door, one open, so what asked
+      is the Preview's.
+    */
+    const cAsked = (pc.drafting?.adapter ?? 0) - (pc.before?.adapter ?? 0);
+    line('preview control: with the wall\'s door alone, the Preview\'s plate is the page\'s own engine, and asks for a GPU adapter',
+      !!pc.up && pc.before?.adapter === 0 && cAsked >= 1 && pc.drafting.draft === null && count(pc.drafting, 'open') === 1 && !!pc.drafting.main?.hidden,
+      why(pc) || `${pc.before?.adapter} asks before the Preview's plate, ${pc.drafting?.adapter} with it up; the wall's door took ${count(pc.drafting, 'open')} open; the wall's plate ${pc.drafting?.main?.hidden ? 'hidden from the desk' : 'not hidden'}`);
+    const g = pd.drafting?.draft;
+    const near = (a, b) => !!a && !!b && ['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+    line('preview door: the Preview\'s plate went to its own door, as the draft (open, hello, rect and settings crossed there)',
+      !!pd.up && !!g && g.listening >= 1 && count(g, 'open') === 1 && g.roles.join() === 'draft' && count(g, 'hello') >= 1 && count(g, 'rect') >= 1 && count(g, 'settings') >= 1 && g.unread === 0,
+      why(pd) || (g ? `open ${count(g, 'open')} as [${g.roles.join(', ')}], hello ${count(g, 'hello')}, rect ${count(g, 'rect')}, settings ${count(g, 'settings')}` : 'no Preview door'));
+    line('preview door: the box it posted is where the Preview\'s canvas lies, in the desk\'s preview, with size',
+      !!g && near(g.rect, pd.drafting.canvas) && pd.drafting.canvas.width > 100 && pd.drafting.canvas.height > 50 && !pd.drafting.canvas.hidden,
+      g?.rect && pd.drafting.canvas ? `posted ${g.rect.left.toFixed(0)},${g.rect.top.toFixed(0)} ${g.rect.width.toFixed(0)}x${g.rect.height.toFixed(0)}; the canvas ${pd.drafting.canvas.left.toFixed(0)},${pd.drafting.canvas.top.toFixed(0)} ${pd.drafting.canvas.width.toFixed(0)}x${pd.drafting.canvas.height.toFixed(0)}` : 'no box to read');
+    line('preview door: the wall\'s plate stayed at its own door, opened once as the show, and never closed',
+      !!pd.up && count(pd.second, 'open') === 1 && pd.second.roles.join() === 'show' && count(pd.second, 'close') === 0 && pd.second.unread === 0,
+      why(pd) || `open ${count(pd.second, 'open')} as [${(pd.second?.roles ?? []).join(', ')}], close ${count(pd.second, 'close')}`);
+    line('preview door: the page asked for no GPU adapter, through two Previews',
+      !!pd.up && !!pd.again && pd.second?.adapter === 0, why(pd) || `${pd.second?.adapter} asks`);
+    const l = pd.live?.draft;
+    const s2 = pd.second?.draft;
+    line('preview door: leaving Preview closes its engine at its door, and the next Preview opens there again',
+      !!pd.gone && !!l && count(l, 'close') === 1 && count(l, 'open') === 1 && !!pd.again && !!s2 && count(s2, 'open') === 2 && s2.roles.join() === 'draft,draft' && count(s2, 'close') === 1,
+      why(pd) || `back in Live: open ${count(l, 'open')}, close ${count(l, 'close')}; in Preview again: open ${count(s2, 'open')}, close ${count(s2, 'close')}`);
+    const errors = [...c.errors, ...d.errors, ...pc.errors, ...pd.errors];
+    line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd }, null, 1));
   } finally {
     await browser.close();
   }

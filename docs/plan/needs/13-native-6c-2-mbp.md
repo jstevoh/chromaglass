@@ -1,0 +1,32 @@
+# 13-native-6c-2: the Design desk's Preview on a second helper plate, read on the MacBook Pro
+Need: mac
+Mac: mbp
+Item: 13-native-6c-2
+Run: `swift build` in mac/, then launch the debug app with `--dawn-plate <out.json> --from-page --under-page --seconds 10` (under maclock, the window in front; in page mode each report is written again every ten seconds), open a projector window so a wall is up, go to the Design desk and press Preview, wait ten seconds, press Live, wait five, press Preview again, touch the Preview's plate on the touch screen, and take a screenshot in each state; copy `<out>.json` and `<out>-draft.json` in each state too
+Waits: the build compiles the new Swift (the PR's native job should have said so first); in Preview one plate in the desk's box, drawn by Metal, moving, with the draft's settings, its edges on the box's edges and the wall's plate not showing around or behind it; `<out>-draft.json` there with `"draft": true`, frames drawn and a pace near the wall's; the wall's report still drawing through the Preview (the audience's plate plays on); no `requestAdapter` call from the page in the web inspector's console; back in Live the Preview's layer gone and the wall's plate showing as before; the second Preview comes up moving within a second, with no frame of the first one's picture first; a finger on the Preview's plate stirs the Preview and not the wall, and a finger on the wall in Live stirs the wall; the corners of the Preview's box (rounded on the desk) look right or are named as 13-native-6c-7
+Added: 2026-12-19
+
+The cloud's checks are `npm run metalpage` (the built page in Chromium with both of the
+app's doors stood in for: the Preview's plate goes to its own door as the draft, posts its
+canvas's box, asks for no GPU adapter through two Previews, closes on leaving and opens
+again, the wall's plate staying open at its own) and `npm run enginewire` (engine.js with
+and without the app's word, and the Swift's seams read, not built). What neither can see is
+the app: that the second helper starts, that its layer lies in the box under WebKit's
+see-through page, and that it comes back at a second Preview.
+
+Also read, for 13-native-6c-10: with the Preview put away (back in Live), whether the
+draft's helper process still draws (its CPU in Activity Monitor, or `"showing": false` with
+the frame count in `<out>-draft.json` still rising). It should sit idle; say which.
+And the other way round: with the Preview up, the wall's layer lies wholly under a black
+sheet. Its display link should keep asking (the frame count in `<out>.json` still rising
+between two copies ten seconds apart); say if it stops, since the wall's plate must be
+moving when the sheet comes off.
+
+If it can be done safely: end the Preview's helper by its process id while the Preview is
+up (`kill <pid>` of the second `node` helper only). The app and the wall's plate should
+play on, the sheet over the wall's plate should come off, and `<out>-draft.json` should
+name the end in its errors.
+
+Expected and not owed to this reading: a film, a poured still or the mark does not show in
+the Preview's plate (13-native-6c-4, as on the wall), and a Preview's helper that ends is
+not made again until the next launch (13-native-6c-8).

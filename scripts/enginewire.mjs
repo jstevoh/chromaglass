@@ -560,13 +560,23 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
 }
 
+// The page's door finder run against a stand-in window (it reads the global `window`).
+const macEngineDoorIn = (win, draft) => {
+  const was = globalThis.window;
+  globalThis.window = win;
+  try { return macEngineDoor(draft); } finally { globalThis.window = was; }
+};
+
 // engine.js in a stand-in window, then the page's door finder and thread over it.
 {
   const doorScript = readFileSync('mac/Sources/ChromaGlassShellCore/Resources/engine.js', 'utf8');
-  const standIn = (hostname) => {
+  // `word` is what the app's one-line script leaves for engine.js when its plate lies
+  // under the page (PlateUnderPage.draftDoorScript, 13-native-6c-2); undefined leaves none.
+  const standIn = (hostname, word) => {
     const wired = [];
     const win = { location: { hostname }, setTimeout, Promise, Object, webkit: { messageHandlers: { chromaglass: { postMessage: (x) => { wired.push(x); return Promise.resolve(); } } } } };
     win.window = win;
+    if (word !== undefined) runInNewContext(word, win);
     runInNewContext(doorScript, win);
     return { win, wired };
   };
@@ -594,6 +604,47 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     got.length === 1 && got[0].type === 'fault' && got[0].kind === 'crash', `${got.length} heard`);
   const off = standIn('chromaglass.art');
   check('control: on the web\'s address the stand-in window gets no door', !off.win.__cgMacEngine && !off.win.__cgNativeEngine);
+
+  /*
+    13-native-6c-2: the Preview's own door. The Design desk's Preview is a second
+    page plate with its own open, rect and close, so under the app's plate it has a
+    second helper and a second door, `__cgMacEngineDraft`, whose lines go out as
+    `engineDraft` and come back on that channel. The app answers it only when its
+    plate lies under the page, and says so with the one-line script it places before
+    engine.js; the word here is read from the Swift source, so a renamed word on
+    either side fails this rather than leaving a door nobody opens.
+  */
+  check('control: without the app\'s word the stand-in window has the wall\'s door and no Preview door',
+    !!win.__cgMacEngine && win.__cgMacEngineDraft === undefined && macEngineDoorIn(win, true) === null);
+  const word = /static let draftDoorScript = "([^"]+)"/.exec(readFileSync('mac/Sources/ChromaGlassNative/PlateUnderPage.swift', 'utf8'))?.[1];
+  const two = standIn('localhost', word ?? '');
+  const wallDoor = macEngineDoorIn(two.win, false);
+  const draftDoor = macEngineDoorIn(two.win, true);
+  check('6c-2: with the app\'s word engine.js gives the Preview a door of its own, and takes the word away',
+    !!word && !!draftDoor && draftDoor !== wallDoor && wallDoor === two.win.__cgMacEngine && Object.isFrozen(draftDoor) && !('__cgDraftDoor' in two.win),
+    word ? `word: ${word}` : 'no draftDoorScript in PlateUnderPage.swift');
+  let swapped = true;
+  try { two.win.__cgMacEngineDraft = null; swapped = two.win.__cgMacEngineDraft === null; } catch { swapped = false; }
+  check('6c-2: the page cannot replace the Preview\'s door', !!draftDoor && !swapped);
+  const heard = { wall: [], draft: [] };
+  const wallThread = wallDoor && macThread(wallDoor, (m) => heard.wall.push(m), () => {});
+  const draftThread = draftDoor && macThread(draftDoor, (m) => heard.draft.push(m), () => {});
+  draftThread?.postMessage(toWorker.settings);
+  wallThread?.postMessage(toWorker.desk);
+  check('6c-2: a line the Preview posts goes out as { name: engineDraft }, the wall\'s as { name: engine }',
+    two.wired.length === 2 && two.wired[0].name === 'engineDraft' && JSON.parse(two.wired[0].body).type === 'settings'
+      && two.wired[1].name === 'engine' && JSON.parse(two.wired[1].body).type === 'desk', two.wired.map((w) => w.name).join(', ') || 'nothing wired');
+  const draftLine = JSON.stringify({ type: 'fault', kind: 'crash', message: 'the Preview\'s helper' });
+  runInNewContext(emit('engineDraft', draftLine), two.win);
+  const afterDraft = `${heard.wall.length}/${heard.draft.length}`;
+  runInNewContext(emit('engine', line), two.win);
+  runInNewContext(emit('fill-projector', line), two.win);
+  check('6c-2: each helper\'s line reaches its own plate only',
+    afterDraft === '0/1' && heard.wall.length === 1 && heard.draft.length === 1 && heard.draft[0].message === 'the Preview\'s helper' && heard.wall[0].message === 'a second open',
+    `after the Preview's line wall/draft heard ${afterDraft}; after the wall's ${heard.wall.length}/${heard.draft.length}`);
+  const offTwo = standIn('chromaglass.art', word ?? '');
+  check('control: on the web\'s address the word opens no door and is still taken away',
+    !offTwo.win.__cgMacEngine && !offTwo.win.__cgMacEngineDraft && !('__cgDraftDoor' in offTwo.win));
 }
 
 /*
@@ -667,6 +718,21 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
     'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
+    // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
+    // page, its lines have their own case and channel, and the app makes the second plate over the wall's.
+    // The join is read as the Preview's own call (`self.draft(of:show:)?.fromPage(line)`): the
+    // wall's `plate?.fromPage(line)` a few lines above it would satisfy a looser pattern with
+    // the Preview's lines going nowhere. And a helper that ended is given no more of them.
+    'ShowWindow leaves the Preview\'s word before engine.js, only under the page (6c-2)':
+      /if plate\.under \{ config\.userContentController\.addUserScript\(WKUserScript\(source: PlateUnderPage\.draftDoorScript, injectionTime: \.atDocumentStart[^\n]*\}\s*\n\s*config\.userContentController\.addUserScript\(WKUserScript\(source: try Bridge\.engineScript\(\)/.test(show),
+    'ShowWindow takes the page\'s "engineDraft" lines and answers on that channel (6c-2)':
+      /case "engineDraft":/.test(show) && /engineDraft\(line\)/.test(show) && /Bridge\.emit\(channel: "engineDraft", payload: line, door: "__cgNativeEngine"\)/.test(show),
+    'AppDelegate makes the Preview\'s plate over the wall\'s and joins it (6c-2)':
+      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show\)\?\.fromPage\(line\)/.test(app) && /return made\.ended \? nil : made/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
+      && /attachUnder\(over: wall\)/.test(app) && /wall\.draftOptions/.test(app),
+    'DawnPlate has the Preview\'s options and its place over the wall\'s (6c-2)':
+      /var forDraft: Options\?/.test(plate) && /func attachUnder\(over theirs: DawnPlate\)/.test(plate),
+    'Fingers go to the Preview\'s helper while its plate is up (6c-2)': /self\.draftUp\?\(\) == true \? self\.engineDraft : self\.engine/.test(show),
     // 6b-4: Fingers writes each batch to the helper too, stamped with the wall clock for the hop (6b-2),
     // and ShowWindow names it a "fingers" line on the same engine lane the page's lines take.
     'Fingers writes each batch straight to the helper (6b-4)': /var direct: \(\(\[String: Any\]\) -> Void\)\?/.test(fingers)
