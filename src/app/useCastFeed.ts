@@ -12,7 +12,7 @@ import type { OutputConfig } from '../lib/outputConfig';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { SongChange } from '../hooks/useSongChange';
 import { useEarView } from '../hooks/useEarView';
-import { publishRoom } from './earNow';
+import { publishRoom, setLiveAudioReader } from './earNow';
 import { publishMedia, setMediaDoor } from './mediaNow';
 import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
 
@@ -414,6 +414,10 @@ export function useCastFeed({
   const earViewRef = useRef(ear.view);
   earViewRef.current = ear.view;
   useEffect(() => { publishRoom(earViewRef.current.get()?.calibration ?? null); }, [roomHeard, roomCalibrating]);
+  useEffect(() => {
+    setLiveAudioReader(hear);
+    return () => { setLiveAudioReader(null); };
+  }, [hear]);
 
   return {
     castState, relaySendRef, markLoaded, loadMark, clearMark,

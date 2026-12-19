@@ -39,7 +39,7 @@ API_AVAILABLE(macos(14.0))
 + (nullable instancetype)wallOnScreen:(NSScreen *)screen windowedRect:(NSRect)rect windowed:(BOOL)windowed mode:(CGWallMode)mode;
 
 /**
- * The newest frame, a BGRA surface. Answers the frame's number. The surface
+ * The newest frame, a BGRA surface (or 'RGhA', half-float, on an extended-range wall). Answers the frame's number. The surface
  * must not be written again while `busy` lists that number.
  */
 - (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)width visibleHeight:(int)height;
@@ -56,6 +56,15 @@ API_AVAILABLE(macos(14.0))
 - (NSArray<NSNumber *> *)busy;
 
 @property(nonatomic) CGWallMode mode;
+
+/**
+ * An extended-range layer for an HDR plate (13-native-6b-9): the layer becomes
+ * half-float, extended sRGB, wanting EDR, and half-float surfaces ('RGhA')
+ * pushed to it keep their values past 1. Main thread, before the first frame.
+ * NO when the half-float pipeline could not be made. `pushPixels:` stays BGRA.
+ */
+- (BOOL)useExtendedRange:(BOOL)on;
+@property(nonatomic, readonly) BOOL extendedRange;
 
 /** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;

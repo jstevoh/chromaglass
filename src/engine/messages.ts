@@ -147,7 +147,13 @@ export interface HelloMsg { type: 'hello'; port: EnginePort; version: number; or
 export interface OpenMsg {
   type: 'open';
   width: number; height: number; dpr: number;
-  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[] };
+  /**
+   * A surfaces target's `format` is what the Mac app made its IOSurfaces in:
+   * half floats on a screen with headroom (the XDR panel), 8-bit BGRA on any
+   * other and when left out (13-native-6b-9). The helper answers the engine's
+   * `(dynamic-range: high)` from it, so the engine draws the format the wall is.
+   */
+  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[]; format?: 'bgra8unorm' | 'rgba16float' };
   role: 'show' | 'draft' | 'hidden';
   settings: VisualizerSettings;
   desk: DeskState;
