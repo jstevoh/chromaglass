@@ -168,9 +168,31 @@ try {
   // ── 2. A report always returns ───────────────────────────────────
   const healthy = await page.evaluate(async () => {
     const r = await window.chromaglassDebug().crash.report('soak: healthy');
-    return { note: r.note, log: r.log.length, debug: !!r.debug, look: !!r.look, shot: r.screenshot && { w: r.screenshot.width, painted: r.screenshot.painted, bytes: r.screenshot.dataUrl.length }, size: JSON.stringify(r).length };
+    const gpu = r.env?.gpu;
+    return { note: r.note, log: r.log.length, debug: !!r.debug, look: !!r.look, gpu: gpu && { label: gpu.label, format: gpu.format, lost: gpu.lost, failed: gpu.failed }, shot: r.screenshot && { w: r.screenshot.width, painted: r.screenshot.painted, bytes: r.screenshot.dataUrl.length }, size: JSON.stringify(r).length };
   });
   check('a report builds', healthy.note === 'soak: healthy' && healthy.log > 0 && healthy.debug && healthy.look, `${(healthy.size / 1024).toFixed(0)} kB`);
+  /*
+    The report's gpu part comes from the engine (start.ts registers it with the
+    crash log of whichever thread runs it). On the worker path the page's copy
+    had none until 50c-2e: it asks the worker at report time. So the part is
+    held present in both runs, and the canvas format is the proof it is the
+    engine's own answer and not a stand-in: only a configured stage knows it.
+    No drawing device is needed: the adapter and the stage exist on software
+    WebGPU too. `lost` is not held: in a cloud session the page path's own
+    part said lost: true (its first stage was replaced while the headless
+    plate presented nothing), and that is the report telling the truth.
+  */
+  /*
+    And when the plate draws, the part is the live stage's (`lost` false): a part
+    for a stage that was replaced would name a GPU, but not the engine's own.
+    The label is held non-empty and the format to one a configured canvas takes,
+    so an empty stand-in cannot pass (the check-skeptic's pass on 50c-2e).
+  */
+  const g = healthy.gpu;
+  check('it names the engine\'s GPU, wherever the engine runs',
+    !!g && !g.failed && typeof g.label === 'string' && g.label.length > 0 && /^(bgra8unorm|rgba8unorm|rgba16float)$/.test(g.format ?? '') && (!drawing || g.lost === false),
+    JSON.stringify(g));
   if (drawing) check('its screenshot is a painted frame, no wider than 960', healthy.shot && healthy.shot.w <= 960 && healthy.shot.painted, JSON.stringify(healthy.shot));
   else skip('its screenshot is a painted frame', 'no drawing device');
 
