@@ -40,8 +40,18 @@
  * frame closed after its upload is never read again. The mark is not closed:
  * it is the source the post chain's finish lays over the frame and may read
  * again when it is built.
+ *
+ * The Mac app's helper (13-native-6b-3) is the one engine sent a film as a
+ * surface instead: the app decodes the film into IOSurfaces
+ * (`mac/…/FilmFrames.swift`) and names each new frame's surface, and the
+ * helper, which can open a surface on its own device, hands this module the
+ * way to (`surface`, `scripts/dawnplate-host.mjs`). The frame is then a
+ * `HostPicture` in the same `filmRef.frame`, and the draw blits it across on
+ * the GPU (`WebGPUPlate.setSourceTexture`): no pixel of the film reaches the
+ * CPU. A web worker is given no `surface` and drops such a message, as before.
  */
 import type { PictureMsg } from './messages';
+import type { HostPicture } from '../sim/frameTypes';
 import type { EngineState } from './state';
 import type { FilmKind } from './workerLane';
 
@@ -64,8 +74,18 @@ interface PictureActs {
   loadMark: (source: CanvasImageSource, width: number, height: number) => void;
 }
 
+/**
+ * Opens a surface the Mac app named (`PictureRef`'s `surface`) as a picture
+ * the plate can draw: the helper's, null where surfaces cannot be opened.
+ */
+export type SurfaceOpener = (ref: { id: number; width: number; height: number }) => HostPicture | null;
+
 /** The worker's side of the pictures (see the header). */
-export function makeWorkerPictures(state: Pick<EngineState, 'filmRef' | 'pourFrameRef' | 'markRef' | 'videoPourReadsRef'>, acts: PictureActs) {
+export function makeWorkerPictures(
+  state: Pick<EngineState, 'filmRef' | 'pourFrameRef' | 'markRef' | 'videoPourReadsRef'>,
+  acts: PictureActs,
+  surface?: SurfaceOpener,
+) {
   const { filmRef, pourFrameRef, markRef } = state;
   const seen: WorkerPicturesSeen = { got: { image: 0, mark: 0, film: 0, pour: 0 }, image: null, mark: null, filmSize: null, filmCopied: 0 };
   let scratch: OffscreenCanvasRenderingContext2D | null = null;
@@ -81,9 +101,16 @@ export function makeWorkerPictures(state: Pick<EngineState, 'filmRef' | 'pourFra
     return scratch.getImageData(0, 0, b.width, b.height);
   };
 
-  const filmFrame = (b: ImageBitmap) => {
+  /*
+   * A film frame let go because the film went off: a surface's helper is told
+   * so, since it counts an undrawn frame as dropped otherwise, and a film
+   * switched off is not a frame the plate failed to keep up with.
+   */
+  const shut = (p: ImageBitmap | HostPicture) => { if ((p as HostPicture).kind === 'host') (p as HostPicture).close(true); else p.close(); };
+
+  const filmFrame = (b: ImageBitmap | HostPicture) => {
     const f = filmRef.current;
-    if (f.kind === 'none') { b.close(); return; }   // the film went off while its last frame was on its way
+    if (f.kind === 'none') { shut(b); return; }   // the film went off while its last frame was on its way
     if (f.frame) {
       if (!f.frame.fresh) seen.filmCopied++;
       f.frame.picture.close();
@@ -94,9 +121,18 @@ export function makeWorkerPictures(state: Pick<EngineState, 'filmRef' | 'pourFra
 
   return {
     seen,
-    /** A `picture` message. Only bitmaps reach a web worker; a surface or pixels are the Mac helper's (13-native-6b-3). */
+    /** A `picture` message. Only bitmaps reach a web worker; a film's surface is the Mac helper's (13-native-6b-3, the header). */
     picture(m: PictureMsg) {
       const p = m.picture;
+      if (p.kind === 'surface') {
+        // Only the film comes as a surface: a still and the mark are read
+        // once, on the CPU's side or the chain's, and still go as bitmaps.
+        const h = m.use === 'film' && surface ? surface(p) : null;
+        if (!h) return;
+        seen.got.film++;
+        filmFrame(h);
+        return;
+      }
       if (p.kind !== 'bitmap') return;
       const b = p.bitmap as ImageBitmap;
       seen.got[m.use]++;
@@ -116,7 +152,7 @@ export function makeWorkerPictures(state: Pick<EngineState, 'filmRef' | 'pourFra
     film(kind: FilmKind) {
       const f = filmRef.current;
       f.kind = kind;
-      if (kind === 'none' && f.frame) { f.frame.picture.close(); f.frame = null; }
+      if (kind === 'none' && f.frame) { shut(f.frame.picture); f.frame = null; }
     },
     /** The poured video's next frame, or null: its video paused or stopped. */
     pour(frame: { bitmap: ImageBitmap; source: string } | null) {

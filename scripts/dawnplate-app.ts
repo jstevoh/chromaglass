@@ -63,6 +63,7 @@
 import { lastDisplayName } from '../src/gpu/plate';
 import { installPageGlobals } from '../src/engine/workerGlobals';
 import { runEngine } from '../src/engine/workerHost';
+import type { SurfaceOpener } from '../src/engine/workerPictures';
 import { carryTo, grabPlateFrame } from '../src/lib/crashLog';
 import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
 import type { OpenMsg, ShotMsg } from '../src/engine/messages';
@@ -231,8 +232,10 @@ export interface AppHost {
  * two frames into a texture of its own, so its pipelines are built before
  * the app's first frame is counted (as 6a's warm frame); rejects if the
  * device never comes, or comes in a format the app's surfaces are not.
+ * `surface` opens the IOSurfaces the Mac app decodes a film into
+ * (13-native-6b-3): the helper's importer, handed down to the engine.
  */
-export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000): Promise<AppHost> {
+export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000, surface?: SurfaceOpener): Promise<AppHost> {
   /*
    * The plate as the app shows it (13-native-6b-14): `width`×`height` are the
    * page canvas's box in points and `dpr` the screen's scale, and the app's
@@ -385,7 +388,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     frame: null,
     calls: { aim: false, pinch: false },
   };
-  const engine = runEngine(open, post, globals);
+  // The film's surfaces, opened by the helper (13-native-6b-3, `engine/workerPictures.ts`).
+  const engine = runEngine(open, post, globals, surface);
 
   // The queue's callbacks, run with the frame's time; each one alone, so one that throws is reported and the rest still run.
   const pending: FrameRequestCallback[] = [];

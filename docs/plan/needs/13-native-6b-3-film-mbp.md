@@ -1,0 +1,15 @@
+# 13-native-6b-3: a film reaches the Dawn plate as IOSurfaces, on Metal
+Need: mac
+Mac: mbp
+Item: 13-native-6b-3
+Run: `npm run helperfilm`; then `swift build` in mac/; then, under maclock, launch the debug app with `--dawn-plate <out.json> --from-page --film <test film> --grab <out.png> --seconds 60`, where the test film is a 10 s loop of one flat colour (e.g. `ffmpeg -f lavfi -i color=c=0x30c060:s=1280x720:r=60 -t 10 -c:v h264 -pix_fmt yuv420p green.mp4`)
+Waits: helperfilm all ok on Metal; the Swift build clean; in out.json `film.helper.drawn` > 0 with `film.helper.lastError` empty and `refused` 0 (the pool's surfaces are found by id); `film.helper.skipped` over the 60 s (the dropped-frame count; frames named while the film was off are `skippedOff`, not drops) with `blitFailed` 0 and `film.helper.ageMean`/`ageMax` printed; `film.source.decoderDrops` printed; `film.helper.held` <= 12 (memory flat); the grab's centre patch within 24 levels of the film's colour (BT.709 limited range moves it a few levels; more than 24 is a fault)
+Added: 2026-12-19
+
+The cloud proved the path with stand-in surfaces the helper made itself: llvmpipe has no
+IOSurfaces. On the Mac the helper imports the surfaces AVFoundation decodes into, so two things are
+only proved there. First, whether the AVPlayerItemVideoOutput's pool honours `kIOSurfaceIsGlobal`
+(deprecated, but the helper looks surfaces up by id from another process); if `refused` counts and
+`lastError` says the lookup failed, the fix is to send the surface by mach port instead. Second, the
+age and drops at 120 Hz on the XDR display. `FilmFrames.swift` and the `--film` edits to
+`DawnPlate.swift` were written in the cloud and not built.
