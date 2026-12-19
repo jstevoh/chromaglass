@@ -72,10 +72,16 @@ const check = (name, ok, detail = '') => {
  * is out while Vortex Rings is on hold, as both screens leave it out.
  */
 const PHONE_SRC = readFileSync(new URL('../src/components/phone/PhoneStage.tsx', import.meta.url), 'utf8');
+// A list it cannot find, or find the end of, throws: an empty list here would let the checks
+// below compare the remote against nothing and pass.
 const phoneList = (start) => {
   const from = PHONE_SRC.indexOf(start);
-  if (from < 0) return [];
-  return [...PHONE_SRC.slice(from, PHONE_SRC.indexOf('];', from)).matchAll(/(?:label: |\[\s*'[a-z]+',\s*)'([^']+)'/g)].map(m => m[1]);
+  // The list ends at the first line that opens with its closing bracket (`];` or `] as const;`).
+  const to = from < 0 ? -1 : PHONE_SRC.indexOf('\n]', from);
+  if (from < 0 || to < 0) throw new Error(`draw: ${start} not found in PhoneStage.tsx`);
+  const got = [...PHONE_SRC.slice(from, to).matchAll(/(?:label: |\[\s*'[a-z]+',\s*)'([^']+)'/g)].map(m => m[1]);
+  if (!got.length) throw new Error(`draw: no labels read from ${start} in PhoneStage.tsx`);
+  return got;
 };
 const PHONE_TOOLS = phoneList('const ALL_TOOLS').filter(l => !(VORTEX_ON_HOLD && l === 'Rings'));
 const PHONE_SHEETS = phoneList('const DOCK_SHEETS');
@@ -184,7 +190,7 @@ async function wallChecks(d, label) {
   // 55-8: every tool the phone has, so eleven tiles in the rail (ten and the layer), 64 wide and
   // 48 tall: 48 is the design system's floor for anything pressed, and 64 square would not fit
   // eleven down a phone's rail above the bottom bar (the layer check below holds that).
-  check('the phone layout\'s tools and sheets were read from its source', PHONE_TOOLS.length >= 10 && PHONE_SHEETS.length === 5, `${PHONE_TOOLS.join(' ')} · ${PHONE_SHEETS.join(' ')}`);
+  check('the phone layout\'s tools and sheets were read from its source', PHONE_TOOLS.length === (VORTEX_ON_HOLD ? 10 : 11) && PHONE_SHEETS.length === 5, `${PHONE_TOOLS.join(' ')} · ${PHONE_SHEETS.join(' ')}`);
   const tiles = await boxes(page, '[data-testid^="draw-tool-"], [data-testid="draw-layer"]');
   check(`phone: the ${PHONE_TOOLS.length} tools and the layer are 64 × 48 tiles`, tiles.length === PHONE_TOOLS.length + 1 && tiles.every(b => near(b.w, 64, 0.5) && near(b.h, 48, 0.5)), tiles.map(b => `${b.w}×${b.h}`).join(' '));
   const names = await page.locator('[data-testid="draw-tools"] [data-testid^="draw-tool-"] span').allInnerTexts();
@@ -193,9 +199,12 @@ async function wallChecks(d, label) {
   // is the widest thing there: flex 2 to Freeze's 1 shares out the room left after each button's
   // padding, so at 390 wide it is 218 to Freeze's 130 (1.68×, measured), not a clean 2×. The bar
   // is 1.5×: well clear of two equal buttons (1×) and of Blackout only a little the wider.
-  check('phone: Randomise is not on Draw\'s thumb row', (await page.getByTestId('draw-lucky').count()) === 0);
-  const fz = await d.box('draw-freeze'), bk = await d.box('draw-blackout');
-  check('phone: Freeze and Blackout are 52 tall, Blackout the widest (over 1.5× Freeze)', near(fz.height, 52, 0.5) && near(bk.height, 52, 0.5) && bk.width >= 1.5 * fz.width, `${fz.width.toFixed(0)} / ${bk.width.toFixed(0)}`);
+  // The whole row is read, not the buttons by name, so a Randomise back under another id fails.
+  const row = await boxes(page, '[data-testid="draw-footer"] button');
+  const rowText = await page.getByTestId('draw-footer').innerText();
+  check('phone: Randomise is not on Draw\'s thumb row: the row is Freeze and Blackout alone', row.map(b => b.id).join(' ') === 'draw-freeze draw-blackout' && !/Randomise|Lucky/i.test(rowText), row.map(b => b.id).join(' '));
+  const fz = row.find(b => b.id === 'draw-freeze'), bk = row.find(b => b.id === 'draw-blackout');
+  check('phone: Freeze and Blackout are 52 tall, Blackout the widest (over 1.5× Freeze)', !!fz && !!bk && near(fz.h, 52, 0.5) && near(bk.h, 52, 0.5) && bk.w >= 1.5 * fz.w && row.every(b => b === bk || b.w < bk.w), fz && bk ? `${fz.w.toFixed(0)} / ${bk.w.toFixed(0)}` : 'missing');
   const rails = await boxes(page, '[data-testid="draw-dyes"], [data-testid="draw-tools"], footer, header');
   const pairs = [];
   for (let i = 0; i < rails.length; i++) for (let j = i + 1; j < rails.length; j++) if (overlap(rails[i], rails[j])) pairs.push(`${i}/${j}`);
@@ -330,9 +339,11 @@ async function wallChecks(d, label) {
   check('phone: Controls\' sections are named as the phone\'s dock names its sheets', jumps.map(t => t.trim()).join(' ') === PHONE_SHEETS.join(' '), jumps.join(' '));
   // 55-8: Randomise moved here from Draw's thumb row, into Motion, and still sends lucky.
   const lucky = page.locator('[data-testid="remote-sec-motion"] [data-testid="remote-lucky"]');
-  check('phone: Randomise is in Controls\' Motion', (await lucky.count()) === 1);
+  check('phone: Randomise is in Controls\' Motion, named Randomise', (await lucky.count()) === 1 && ((await lucky.textContent()) ?? '').includes('Randomise'), await lucky.textContent().catch(() => 'missing'));
   await lucky.evaluate(el => el.scrollIntoView({ block: 'center' }));
-  got = await during(() => d.tap('remote-lucky'));
+  // Tap the one in Motion, not the first remote-lucky on the page.
+  const lb = await lucky.boundingBox();
+  got = await during(async () => { await d.tapAt(lb.x + lb.width / 2, lb.y + lb.height / 2); await page.waitForTimeout(60); });
   check('phone: and sends lucky', got.some(m => m.type === 'action' && m.action === 'lucky'));
   await page.reload({ waitUntil: 'networkidle' });
   check('phone: and is still Controls after a reload', await page.getByTestId('remote-main').isVisible().catch(() => false) && !(await page.getByTestId('remote-draw').count()));
@@ -371,12 +382,16 @@ for (const [vw, vh, label] of [[1180, 820, 'iPad'], [820, 1180, 'iPad upright']]
   check(`${label}: tools on the left (104), dyes on the right (88)`, near(tools.x, 0, 1) && near(tools.width, 104, 1) && near(dyes.x + dyes.width, vw, 1) && near(dyes.width, 88, 1));
   const tiles = await boxes(page, '[data-testid^="draw-tool-"]');
   check(`${label}: the ${PHONE_TOOLS.length} tool tiles 72 tall`, tiles.length === PHONE_TOOLS.length && tiles.every(b => near(b.h, 72, 0.5)), `${tiles.length}`);
+  // On the iPad each tile also says how it is used ("tap · drag") in a second span: the name is the first.
+  const tnames = await page.locator('[data-testid="draw-tools"] [data-testid^="draw-tool-"]').evaluateAll(els => els.map(e => e.querySelector('span')?.textContent ?? ''));
+  check(`${label}: the tiles are named and ordered as the phone layout names its tools`, tnames.map(n => n.trim()).join(' ') === PHONE_TOOLS.join(' '), tnames.join(' '));
   const sw = await boxes(page, '[data-testid="draw-dye"]');
   check(`${label}: dyes 56`, sw.length >= 8 && sw.every(b => near(b.w, 56, 0.5) && near(b.h, 56, 0.5)));
   // 55-8: Randomise went to Controls; Blackout is the widest on the bar (at least 176).
-  const btns = await boxes(page, '[data-testid="draw-lucky"], [data-testid="draw-clear"], [data-testid="draw-freeze"], [data-testid="draw-blackout"]');
+  // The whole bar is read, not four ids, so a button under any other id fails.
+  const btns = await boxes(page, '[data-testid="draw-footer"] button');
   const black = btns.find(b => b.id === 'draw-blackout');
-  check(`${label}: Clear, Freeze, Blackout at 56, no Randomise, Blackout the widest`, btns.length === 3 && !btns.some(b => b.id === 'draw-lucky') && btns.every(b => near(b.h, 56, 0.5)) && btns.every(b => b.x + b.w <= vw + 0.5)
+  check(`${label}: Clear, Freeze, Blackout at 56, no Randomise, Blackout the widest`, btns.map(b => b.id).join(' ') === 'draw-clear draw-freeze draw-blackout' && !/Randomise|Lucky/i.test(await page.getByTestId('draw-footer').innerText()) && btns.every(b => near(b.h, 56, 0.5)) && btns.every(b => b.x + b.w <= vw + 0.5)
     && black && black.w >= 176 - 0.5 && btns.every(b => b === black || b.w < black.w), btns.map(b => `${b.id} ${b.w.toFixed(0)}`).join(', '));
 
   // A dye picked, for the picture (after the sizes: a tile just tapped is mid-press).
