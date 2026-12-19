@@ -102,7 +102,7 @@ on:
       - 'index.html'
       - 'vite.config.ts'
       - 'scripts/desktop.mjs'
-      - 'scripts/macpack.mjs'
+      - 'scripts/macpack*.mjs'
       - 'scripts/desktop-audio.mjs'
       - 'scripts/desktop-ndi.mjs'
       - 'scripts/desktop-metal.mjs'
@@ -514,6 +514,14 @@ jobs:
             echo "::warning::The plate drawn by Metal is not packed: mac/dawn/build.sh failed"
             tail -20 "$log" | sed "s|$HOME|~|g"
           fi
+      # NDI's library for the native app's NDI Out (PLAN 13.3-7b), fetched as the Electron job
+      # above fetches it and for its reasons (the SDK never sits in this public repository).
+      # macpack.mjs packs it into Contents/Resources/ndi and signs it with the app; if NDI's
+      # download is down the app packs without it, and CHROMAGLASS_NDI_FETCH=failed lets
+      # --check's NDI line skip and say why instead of passing a download with no NDI Out.
+      - name: NDI's library, from NDI (native)
+        run: |
+          node desktop/fetch-ndi.mjs || { echo "::warning::NDI's SDK could not be fetched; the native app has no NDI Out"; echo "CHROMAGLASS_NDI_FETCH=failed" >> "$GITHUB_ENV"; }
       - name: Pack the native app
         env:
           IDENTITY: ${{ steps.identity.outputs.name }}
@@ -531,6 +539,10 @@ jobs:
           fi
       # On the owner's Mac the app opens under the Mac lock, as every check that draws there does.
       - name: Check the packed app
+        env:
+          # The one-time key's private half: --check signs a key the packed app must accept with
+          # it (the licence door's positive control, scripts/macpack-door.mjs, PLAN 13-native-4d-2).
+          DESKTOP_CHECK_PRIVATE_KEY_FILE: ${{ runner.temp }}/check-key.json
         run: |
           check=(node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}")
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ -f "$HOME/cg-scratch/bin/maclock.mjs" ]; then

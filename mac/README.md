@@ -83,7 +83,7 @@ so, and `npm run raytrace -- --core` is the part that needs no Metal.
 |---|---|---|
 | The updater's rules | `Sources/ChromaGlassShellCore/UpdateRules.swift` | The Electron app's (desktop/updates.js), for Sparkle: never a restart, a window or a question on its own; nothing fetched while the show is on a projector or live, looked at again ten minutes later; one notification a version, none over a projector; a version found stays found offline; Install Updates Automatically off fetches nothing until a click; Restart to Update mid-show asks first; the assistant is refused, never the room asked. Foundation only, so `npm run macshell -- --core` drives it on Linux (`cgshell-probe updates`, scripts/macshell-updates.mjs) |
 | Sparkle | `Sources/ChromaGlassNative/Updater.swift` | Sparkle 2 under those rules: `checkForUpdateInformation` when nothing may be fetched, `checkForUpdatesInBackground` with silent downloads when it may, Sparkle's own window only after a click and only when macOS needs a password to replace the app. Sparkle's scheduler is off; the rules' clock is the only one. The ChromaGlass menu's two items, the bridge's `updates` (state, act, setAuto, onChange on "update") and quiet (provisional) notifications. Linked only into the packed app (`canImport(Sparkle)`), so the package keeps no dependencies |
-| The packer | `scripts/macpack.mjs` | "ChromaGlass Native.app" (bundle id `art.chromaglass.native`, beside the Electron app's): the release build, Sparkle without its XPC services, Node (pinned, checksum checked, hardened runtime with only V8's two entitlements: `packaging/node.entitlements`), the server (the Electron build's own file list), the site, the stream's client; signed inside-out, notarized, a .dmg, the .zip Sparkle installs and the EdDSA-signed appcast. `--check` holds each of those to the packed app and opens it to see it serve its own site |
+| The packer | `scripts/macpack.mjs` | "ChromaGlass Native.app" (bundle id `art.chromaglass.native`, beside the Electron app's): the release build, Sparkle without its XPC services, Node (pinned, checksum checked, hardened runtime with only V8's two entitlements: `packaging/node.entitlements`), the server (the Electron build's own file list), the site, the stream's client; signed inside-out, notarized, a .dmg, the .zip Sparkle installs and the EdDSA-signed appcast. NDI's library in `Resources/ndi/` (fetched by `desktop/fetch-ndi.mjs`, never kept in the repository; `scripts/macpack-ndi.mjs`). `--check` holds each of those to the packed app, loads libndi on the packed Node, opens the app to see it serve its own site, and tries its licence door (`scripts/macpack-door.mjs`, below) |
 | The release | `.github/workflows/desktop.yml` (`native`, `native-release`) | On GitHub's macOS 26 runner. "Publish ChromaGlass Native" on main: `native-v<version>`, never GitHub's "latest" (the Electron app's updater and the site read that one), and the appcast and the .dmg re-uploaded to the fixed `native-feed` release, which installed copies read |
 
 The feed's public key is `packaging/sparkle-public-key.txt`; its private half is the
@@ -223,6 +223,19 @@ inside an `.app`'s `Contents/MacOS`. A packed app looks for its
 server, site and Node only inside itself (13-native-4 puts them there; until then a
 packed copy finds no show and says so). `npm run macshell` holds the rule to the
 Electron app's and tries it with a Pro key it signs itself.
+
+`node scripts/macpack.mjs --check` tries the door on the real packed app (13-native-4d-2,
+`scripts/macpack-door.mjs`). It forges a Pro key with a pair of its own and opens the app
+with that key, its public half as `LICENSE_PUBLIC_KEY`, a sign-in emulator and a
+`NODE_OPTIONS` hook. First it shows on the packed Node that the forgery works where the door
+is open (the key verifies with its public half, the hook runs). Then the opened app's server must
+answer Free with sign-in required, refuse the forged key (403), leave no hook mark and name what
+it dropped in `host.log`. When the run holds the one-time check key (desktop.yml), a key signed
+with it must unlock Pro, so the door is shown open to the right key too. Last, it copies the binary
+out of its bundle and runs it with the network off and every repository and Node variable
+pointing into the app. Released builds are always packed, so it must drop them all, say it could
+not find its show and serve nothing. The page's own lines under WebKit with the network off are an
+owner's-Mac reading (`docs/plan/needs/13-native-4d-2-mac.md`).
 
 ## Running it
 

@@ -30,8 +30,8 @@ final class NdiHost {
 
     init() {
         // Where desktop/ndi.js `candidates` looks, in its order: a path the environment
-        // names, the app's own copy (Contents/Resources/ndi/, once macpack packs one: the
-        // log's ## Found), the NDI runtime's folder, then the NDI Tools install.
+        // names, the app's own copy (Contents/Resources/ndi/, which scripts/macpack.mjs packs
+        // and signs with the app, PLAN 13.3-7b), the NDI runtime's folder, then NDI Tools.
         out = NdiOut(places: NdiLibrary.places(resources: Bundle.main.resourceURL))
         out.onChange = { [weak self] state in
             DispatchQueue.main.async {
