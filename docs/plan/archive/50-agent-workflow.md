@@ -641,3 +641,24 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - **50h-9e** — **Shipped** 2026-12-17, #1686 (`docs/plan/log/2026-12/17-main-checks-finish.md`). (S, shipped): the Mac shard's first look waits up to 15 minutes for a film under
   maclock, instead of failing the shard.
+- **50c-2c** — **Shipped** 2026-12-19, #1753 (`docs/plan/log/2026-12/19-50c-2c-checks-on-worker.md`). (S, Claude, open) *The live objects' own calls across the seam.* `fluids[i].gpu.readField`,
+  `readAir()`, the governor's methods and `crash`'s cross only as copies with their methods
+  gone, so the checks that call them (`regrid`, `crash`, the readField harnesses) still need
+  `?engine=worker` off. Name each as a `read` under its object (e.g. `fluids.0.readField`) in
+  `reportParts.ts` and answer it as a `debugCall`, or move those checks to the worker's own
+  global as `engineworker` reads it.
+
+- **50d-5b-5** — **Shipped** 2026-12-19, #1747 (`docs/plan/log/2026-12/19-open-counts-50d-5b-5.md`). The plain `OpenMsg` (src/engine/messages.ts, used by the Dawn plate) still carries no
+  Seed/Clear/Drain counts, so an engine opened mid-show that way would replay every press since the
+  page loaded. The worker's open already carries them.
+  - 2026-12-19, #1747: no needs file, since nothing waits on the Mac or the native lane: the Swift host   edits the open's dictionary in place and keeps the counts.
+- **50e-6c** — **Shipped** 2026-12-19, #1750 (`docs/plan/log/2026-12/19-50e-6c-particles-gate.md`). (S, Claude, open) *Gate `U.particles > 0.001` (foldRaw).* The site in plate/view.ts is
+  `if (U.particles > 0.001 || fine)`: the closeup fine-dye window keeps foldRaw reachable, so
+  writing the test `false` removes no code until that branch is split. Found while shipping 50e-6b.
+  - 2026-12-19, #1750: The gate is corded by particles, so a cord that raises particles on a look that ships it   at 0 falls back to the whole display for that frame, as every other gated effect does.
+
+- **50e-6d** — **Shipped** 2026-12-18, #1738 (`docs/plan/log/2026-12/18-50e-6d-camera-gate.md`). (S, Claude, open) *Gate `U.cameraOn > 1` and rewrite the `<= 1` sites.* layer1.ts:158 and
+  phaseChem.ts:369 use the negative form; `falseByText` does not understand `!(false)`, so they need a
+  `> 1` test with an else (phaseChem.ts:374 stops pinning surfaceHere). The `> 1` sites (derive.ts:57,
+  bubblesDrops.ts:291 and 421) are stand-alone already.
+  - 2026-12-18, #1738: derive.ts's `U.cameraOn > 1` is in the derive pass, not the display, so it is not one of   the gate's places; the display's four are.

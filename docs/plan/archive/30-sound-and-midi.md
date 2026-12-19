@@ -142,3 +142,14 @@ named in the code and each is an item:
   Strength 6 (57-1) bent six times real water's light through the wrapped square's lattice, which the
   owner saw as a cross-hatch laid over the picture; at 1 it is as it was before 57-1, and its beat lock
   measured 0.22 against 0.24 (57-15). Back up once 48f-3 has a wall.
+
+## ~~30a. A sound cord has only a depth~~ (shipped 2026-10-26)
+
+- **30a-4. The patch bay re-renders about 65 times a second while it is off screen** — **Shipped** 2026-12-18, #1743 (`docs/plan/log/2026-12/18-30a-4-baycalm.md`).
+  (Found by #546, 2026-10-30; carried 2026-12-05.) #546 counted about 2,500 DOM writes a
+  second from the patch bay mounted off to the side of the desk, the same with and without
+  #511's strips, so it is the bay's own React state changing every frame, not the strips.
+  *Measure:* React's profiler (or a MutationObserver count, as `stripdraw` counts draws) on
+  Bass Drop with the bay off screen, on main; then hold the bay's live readings in refs read
+  by the strips and the meters, so its tree renders only when a cord changes.
+  - 2026-12-18, #1743: Permanent `MutationObserver` check line in `scripts/stripdraw.mjs` or `scripts/renders.mjs` (and post-edit `stripdraw`, `phone`, and `scratch/measure-baycalm.mjs` run after Mac deploy `50401094472` clears) tracked in `docs/plan/needs/30a-4-baycalm-check.md`.

@@ -40,3 +40,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   same day deploy 667 was cancelled in `lab` at 24:30 of its 25, all eleven green: 19k-11 again.
 - **19ak-65** — **Shipped** 2026-12-17, #1654 (`docs/plan/log/2026-12/17-19ak-65-mac-reds.md`). (S, shipped): the Mac reds new at edde3b3 (deploy run 50079397664), each dated
   by `npm run culprit --line` on its own Mac: flips and old reds, none from #1649 (the table above).
+- **19ak-65b** — **Shipped** 2026-12-18, #1704 (`docs/plan/log/2026-12/18-19ak-65b-sensor-keeps-light.md`). (S, open): "A frame submits what it needs and no more" (46n, browser4) red on
+  6bc42b9 only ("Poster flushed 24 times", at most 14 a frame). Culprit names #1700, which touches
+  nothing it reads, and the line was red on 2 of the 5 deploys before its last green: it flips.
+  Read Poster's flush count over ten runs before touching the bar or the code.
+
+- **19ak-65c** — **Shipped** 2026-12-18, #1708 (`docs/plan/log/2026-12/18-19ak-65c-garden-lab-timeouts.md`). (S, open): the sensor's dim-light noise is scaled using the light the pixel
+  received, which a real sensor does not know; it stands in for a camera's black clip and shadow
+  noise reduction. Replace it with a real black-level pipeline that keeps the light's total
+  where the light is still read (glare, bloom, defocus, the stock) and clips only at the
+  display's encode, with `glarelight`, `irisbokeh`, `thinlens` and the owed black-slide line
+  all held.

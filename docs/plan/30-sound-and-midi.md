@@ -84,14 +84,6 @@ analyzer look; Chladni figures, real physics). Pricing was left out at the owner
   resets its `BandRange` when the band changes, so after a drag its live level reads
   against the old band's range until it catches up; (d) the rule for when a cord gates is
   written out twice in `SettingsPanel.tsx` beside `gated()` in `areaCords.ts`; import `gated`.
-- **30a-4. The patch bay re-renders about 65 times a second while it is off screen
-  (found by #546, 2026-10-30; carried 2026-12-05).** #546 counted about 2,500 DOM writes a
-  second from the patch bay mounted off to the side of the desk, the same with and without
-  #511's strips, so it is the bay's own React state changing every frame, not the strips.
-  *Measure:* React's profiler (or a MutationObserver count, as `stripdraw` counts draws) on
-  Bass Drop with the bay off screen, on main; then hold the bay's live readings in refs read
-  by the strips and the meters, so its tree renders only when a cord changes.
-
 ## ~~30b. The LFOs and envelopes are fixed~~ (shipped 2026-11-08)
 - **30b-loop. A recorded song's onsets driving `Modulators.trigger`.** In `soundowed.mjs` the drum loop is written out; the ear's kick and snare onsets call `trigger('kick')` and `trigger('snare')` in `Modulators.step`, and a check line feeding a recorded song's analysed onsets through the ear to `trigger` remains open here.
 
