@@ -996,6 +996,7 @@ export interface VisualizerSettings {
   filmY: number;              // the film's frame slid up, in plate heights (0 centred)
   filmRing: number;           // 1: the video is the spinning LED platform under the dish, turning with LED Rotation Speed (PLAN 14ag-9); 0 off
   dimmer: number;             // master brightness, the house dimmer: 1 full, 0 blackout
+  stageMode: number;          // 1: dark stage desk & phone that do not light the performer's face, 0: off
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
   beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
   /*
@@ -1669,4 +1670,5 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   scenePeople: true,
   sceneMirror: true,        // a camera on the desk faces the room
   simResolution: 'auto',    // GPU at 384-512² where float render targets exist, else the CPU solver
+  stageMode: 0,
 };
