@@ -727,10 +727,10 @@ export function Desk(p: DeskProps) {
             ? `${sideIds.length > 0 ? `minmax(0, 1fr) ${sideWidth(sideIds)}px` : 'minmax(0, 1fr)'}`
             : `${left ? `${columnWidth('left', windowW)}px ` : ''}minmax(0, 1fr)${right ? ` ${columnWidth('right', windowW)}px` : ''}`,
         gridTemplateRows: stacked
-          ? `minmax(48px, auto) 24px ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
+          ? `minmax(48px, auto) ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
           : namesApart
-            ? `48px 24px minmax(0, 1fr) ${DECK_NAMES_H}px ${deckH}px 28px`
-            : `48px 24px minmax(0, 1fr) ${deckH}px 28px`,
+            ? `48px minmax(0, 1fr) ${DECK_NAMES_H}px ${deckH}px 28px`
+            : `48px minmax(0, 1fr) ${deckH}px 28px`,
       }}
       // The tab's id, which a rename never changes: `perform-desk`,
       // `sequence-desk`, `setup-desk`, or a tab of the owner's own.
@@ -782,16 +782,28 @@ export function Desk(p: DeskProps) {
         )}
       />
 
-      <StageStatusStrip
-        status={stageStatus}
-        stageMode={stageOn}
-        onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
-      />
-
       {!narrow && column('left')}
 
       {/* ── The plate ─────────────────────────────────────────────── */}
       <section className={`flex min-h-0 min-w-0 flex-col ${stacked ? 'px-3 py-2' : 'px-4 py-3'}`}>
+        {/*
+          The stage status strip (54i-11) heads the plate, not the desk. It
+          came in as a 24 px grid row of its own across the whole desk, and
+          the columns' and the deck names' places are written as row numbers
+          (`sideSpan` 2 / 4, the names in row 3): those numbers then named
+          the strip's row and the plate's, so the right column rode up under
+          the strip (the bottles under it at 900 px), the deck's names sat in
+          the plate's row, and every column lost the 24 px the strip took, so
+          rides and the Tip pad fell under the fold (`npm run layout`,
+          deskreach, tippad, 19ak-67). Here it takes its height from the
+          plate alone, which is where Live and Armed are about.
+        */}
+        <StageStatusStrip
+          status={stageStatus}
+          stageMode={stageOn}
+          onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
+          className="mb-2"
+        />
         {/*
           The plate bar. It wraps rather than runs under a column: at 1024 in
           Gig the plate is 440 px wide and its bar holds the name, Record, the
@@ -1081,7 +1093,7 @@ export function Desk(p: DeskProps) {
             const f = gesture?.id === stored.id ? gesture : stored;
             const w = Math.min(f.w, Math.max(220, windowW - 16));
             const left = Math.max(0, Math.min(f.x, Math.max(0, windowW - w)));
-            const top = Math.max(72, Math.min(f.y, Math.max(72, window.innerHeight - 40)));
+            const top = Math.max(48, Math.min(f.y, Math.max(48, window.innerHeight - 40)));
             return (
             <div
               key={f.id}

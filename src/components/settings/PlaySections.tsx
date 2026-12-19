@@ -89,6 +89,7 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
               onClick={() => onUpdate({ stageMode: (settings.stageMode ?? 0) > 0.5 ? 0 : 1 })}
               className="flex h-8 w-11 shrink-0 items-center justify-center rounded-md p-1"
               data-testid="stage-mode-toggle"
+              data-stage-keep=""
             >
               <SwitchPill on={(settings.stageMode ?? 0) > 0.5} />
             </button>
