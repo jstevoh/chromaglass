@@ -1,0 +1,18 @@
+# 13-native-6b-14, 13-native-6: the Metal plate under the page canvas, read on the MacBook Pro
+Need: mac
+Mac: mbp
+Item: 13-native-6b-14, 13-native-6
+Run: `swift build` in mac/, then launch the debug app with `--dawn-plate <out.json> --from-page --under-page --seconds 20 --grab <grab.png>` (under maclock, the window in front: an occluded window stalls, a locked screen drops to about 11 Hz); while it plays, resize the window by hand and toggle a desk (Tab), letting a report land after each; then press on the plate at a canvas point and grab; then turn View → Plate Drawn by Metal on, quit and relaunch with no flags
+Waits: the report's `layerFrame` equal to `canvasRect` (points) after the resize and after the desk toggle; `surfacePixels` equal to `drawablePixels` and to round(canvas × `scale`); `resizes` ≥ 1; the grab lit, the press stirring the plate where it landed; the web view's desks drawn over the plate with nothing of the page's own plate behind them; the relaunch with the switch on opening the plate under the page, the menu item checked
+Added: 2026-12-19
+
+Any build error in `PlateUnderPage.swift`, `PlatePlace.swift`, `DawnPlate.swift`,
+`AppDelegate.swift` or `ShowWindow.swift` is this PR's: none builds in the cloud. The cloud
+checks are `npm run enginehelper -- --size-only` (the helper's resize), `npm run macshell`
+(the core's `place`) and `npm run enginewire` (the `rect` word).
+
+Owed to this reading, not seen in the cloud: the helper importing the app's new IOSurfaces
+(`importIOSurface` with new ids at the new size) after a resize. The cloud's
+`enginehelper -- --size-only` resizes the helper's own textures only, so the import path at
+a new size is read here first: after the window resize, the report's `resizes` ≥ 1 with no
+`misfit` and the plate still moving.

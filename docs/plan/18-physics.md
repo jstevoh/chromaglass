@@ -277,6 +277,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       screen axes while Gravity's direction is turned by the turntable's angle, so with
       the plate turned a tipped phone slops at that angle; Plate Rock's `ext.x * 1.1`
       does the same. Turn both into the fluid frame together.
+      - 2026-12-18, #1726: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
     - **18a-13g. Lenses that move and pull back.** The dish reads where the oil is
       from the plate every frame and holds each lens at its capillary thickness: a
       lens has no inner wave and one stretched thinner does not dewet into droplets.

@@ -1,3 +1,4 @@
+import { hypot } from '../lib/hypot.ts';
 /**
  * Fingers on a Mac's own touch screen, handed to the plate by the native Mac app
  * (PLAN 13-native-touch; the owner asked 2026-12-08, on the MacBook Pro with the
@@ -313,7 +314,7 @@ export function takeFingers(batch: FingerBatch, on?: HTMLCanvasElement): void {
         continue;
       }
       const e = elsewhere.get(f.id);
-      if (e && Math.hypot(f.x - e.x0, f.y - e.y0) > TAP_SLOP_PX) e.far = true;
+      if (e && hypot(f.x - e.x0, f.y - e.y0) > TAP_SLOP_PX) e.far = true;
     }
     if (hand?.chord === 'grab') grabNow('move');
     else if (hand?.chord) play('touchmove', hand.canvas, moved, batch.at);

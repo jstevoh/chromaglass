@@ -133,7 +133,7 @@ import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
 import { askMoment } from './lib/moments';
 import { askMixAction } from './app/mixActions';
-import { nextLensTypeIndex } from './lib/lensUi';
+import { nextLensPick } from './lib/lensFile';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -1628,7 +1628,7 @@ export default function App() {
       case 'spin-back': flickPlate(1); break;
       case 'spin-reverse': updateSettings({ spinRpm: -(settingsRef.current.spinRpm ?? 6) }); break;
       case 'spin-auto': updateSettings({ spinAuto: (Math.round(settingsRef.current.spinAuto ?? 0) + 1) % 3 }); break;
-      case 'lens-type': updateSettings({ lensType: nextLensTypeIndex(settingsRef.current.lensType) }); break;
+      case 'lens-type': updateSettings(nextLensPick(settingsRef.current)); break;
       case 'clear': clearPlate(); break;
       case 'drain': drainPlate(); break;
       case 'lucky': luckyPlate(); break;

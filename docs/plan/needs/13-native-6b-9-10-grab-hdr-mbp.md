@@ -1,0 +1,11 @@
+# 13-native-6b-9, 6b-10: the helper's HDR surfaces on the XDR, and a grab from it
+Need: mac
+Mac: mbp
+Item: 13-native-6b-9, 13-native-6b-10
+Run: rebuild dawn.node (`mac/dawn/build.sh`: `importIOSurface` takes a format now), `swift build` in mac/, then launch the debug app with `--dawn-plate <out.json> --from-page --seconds 20 --png <wall.png> --grab <grab.png>` on the XDR; again with `--sdr`; once on an external SDR display if one is plugged in
+Waits: the report's `format` (rgba16float on the XDR, bgra8unorm with --sdr and on SDR), `headroom`, `extendedRange`, and its `grabs` (looks: non-zero and lit shares, colours, ms); the window seen drawing the page's look, highlights brighter than white on the XDR; then a Record take from the native app with the helper on
+Added: 2026-12-19
+
+Any build error in `CGMetalWall.mm` (`useExtendedRange:`), `DawnIOSurface.cpp` or
+`DawnPlate.swift` is this PR's: none of the three builds in the cloud. The cloud check is
+`npm run enginehelper -- --grab-only`.

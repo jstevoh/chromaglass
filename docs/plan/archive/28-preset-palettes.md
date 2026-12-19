@@ -37,3 +37,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   record, watch the song fill in, play it through, and judge the designed stages and
   cues on the second play. Then decide whether a heard song should be designed from
   its live song shape (28h-3) before the map exists, so its first play has a show.
+- **28h-5.** — **Shipped** 2026-12-18, #1731 (`docs/plan/log/2026-12/18-8e-1-28h-5-remote.md`). The remote phone (`RemoteControl.tsx`, over the show server) does not
+  get the score yet; the phone layout's Play sheet does.
+  - 2026-12-18, #1731: `RemoteScoreMap` omits `chroma`, `pitchCurve`, and `lyricLines` and resamples   `energyCurve` to 160 points, and `scorePosition` rides as its own top-level `RemoteState` field   so 2 Hz playhead ticks send one number rather than re-sending the map.
+- **28h-11.** — **Shipped** 2026-12-18, #1755 (`docs/plan/log/2026-12/18-28h-11-hearagain.md`). Maps made before 28h-9 are still early by their song's ID offset, and
+  nothing kept says by how much. Offer "hear it again" on a song in the Songs panel
+  (forget its map and fingerprint so the next play maps it afresh), or re-anchor an
+  old map from its fingerprint the next time the song is matched locally (the match's
+  offset against the API's says the lead).
+  - 2026-12-18, #1755: check line owed for `SongsPanel` and `RemoteSongs` `"Hear it again"` clearing a song's stored map and fingerprint while leaving other songs untouched (`docs/plan/needs/28h-11-hearagain-check.md`).

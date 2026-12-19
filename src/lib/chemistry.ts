@@ -10,6 +10,7 @@
  * is plenty at the rate the patterns need to move.
  */
 import { makeRng, showSeed, stream, type Rng } from './rng';
+import { hypot } from './hypot';
 
 export class ChemistryField {
   readonly u: Float32Array;
@@ -60,7 +61,7 @@ export class ChemistryField {
     for (let y = cy - r; y <= cy + r; y++) {
       for (let x = cx - r; x <= cx + r; x++) {
         if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) continue;
-        const d = Math.hypot(x - cx, y - cy);
+        const d = hypot(x - cx, y - cy);
         if (d > radius) continue;
         const i = x + y * N;
         this.vCur[i] = Math.max(this.vCur[i], 0.5 + 0.5 * (1 - d / radius));

@@ -61,6 +61,7 @@ import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.m
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
 import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
+import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -256,11 +257,13 @@ if (electronApi && nativeApi) {
     nativeApi.openInBrowser('http://localhost:3000/show?macSignIn=1'),
     nativeApi.bringToFront(),
     nativeApi.fillProjector(),
+    // What the tap of the system's sound has heard (PLAN.md 13-native-3a): a question with no argument, answered by the app.
+    nativeApi.systemAudioStats(),
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats']), got.join(' '));
 
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
@@ -337,6 +340,39 @@ if (electronApi && nativeApi) {
   check('a page that is not the app\'s own gets no bridge', !stranger.threw && stranger.window.__CHROMAGLASS_NATIVE__ === undefined && stranger.posted.length === 0);
 }
 
+/*
+ * 13-native-6b-14: under the page, the app reads the canvas's box from the same `rect`
+ * line the page posts its worker (src/engine/macWire.ts lets it cross) and puts its Metal
+ * layer there, its drawable and the helper's surfaces at the box times the scale. The
+ * pixels must be the helper's own rounding (surfacePixels in scripts/dawnplate-host.mjs,
+ * here as `helperPixels`): a surface a pixel off the engine's canvas is a frame the helper
+ * refuses (`misfit`). 100.25 × 2 is the half pixel where a floor or a banker's rounding
+ * would part from Math.round.
+ */
+{
+  const helperPixels = (w, h, s) => [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+  const box = { left: 12.5, top: 40, width: 100.25, height: 499.75 };
+  const read = probeSays('underpage', JSON.stringify({ type: 'rect', rect: box }), '2', '800');
+  let parsed = null; try { parsed = JSON.parse(read.stdout); } catch { /* reported below */ }
+  check('place: the canvas\'s box is the Metal layer\'s frame, in the page\'s points from the same top-left',
+    JSON.stringify(parsed?.frame) === JSON.stringify([box.left, box.top, box.width, box.height]), read.stdout.trim());
+  // The same box in AppKit's bottom-left container 800 points tall: its y is the height less
+  // the top and the box (800 - 40 - 499.75 = 260.25), never the page's top. A frame that
+  // ignored the flip would put the plate's top where its bottom should be, and this is the
+  // line that sees it (the flipped one above cannot: there the two coordinates agree).
+  check('place: in an unflipped container the layer\'s y is the height less the top and the box (260.25 of 800)',
+    JSON.stringify(parsed?.unflipped) === JSON.stringify([box.left, 800 - box.top - box.height, box.width, box.height]) && parsed?.unflipped?.[1] === 260.25, JSON.stringify(parsed?.unflipped));
+  check('place: the surfaces are the box at the scale, rounded as the helper rounds (201 × 1000 at 2, not 200)',
+    JSON.stringify(parsed?.pixels) === JSON.stringify(helperPixels(box.width, box.height, 2)) && parsed?.pixels?.[0] === 201, JSON.stringify(parsed?.pixels));
+  const refused = [
+    { type: 'rect', rect: { ...box, width: 0 } }, { type: 'rect', rect: { ...box, height: -5 } },
+    { type: 'rect', rect: { ...box, left: '12' } }, { type: 'rect', rect: { ...box, top: true } },
+    { type: 'frame', rect: box }, { type: 'rect' }, [1, 2],
+  ].map((b) => probeSays('underpage', JSON.stringify(b), '2').stdout.trim());
+  check('place: a box with no area, a side that is not a number, or a line that is not a rect is refused',
+    refused.every((r) => r === 'nil'), refused.join(' '));
+}
+
 // Whose page is it: the one question behind every message, permission and address opened.
 {
   const cases = [
@@ -367,7 +403,7 @@ function serve({ data, port, node, packed = false, extra = {} }) {
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
   // The licence door's own names never leak in from whoever runs the check.
-  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND']) delete env[name];
+  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[name];
   Object.assign(env, extra);
   const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
   probes.add(child);
@@ -513,6 +549,13 @@ try {
   await liveCore({ check, note, PROBE, root, bridgeSource: nativePage().source, isMac });
 } catch (err) {
   check('the live stream part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2f. the Gate A lines' own readings, on known answers (scripts/macshell-gate.mjs) ──
+try {
+  await gateCore({ check, root, scratch });
+} catch (err) {
+  check('the gate part ran to its end', false, String(err?.stack ?? err));
 }
 
 /*
@@ -698,7 +741,10 @@ async function litInTheApp() {
     const file = join(data, 'question.js');
     writeFileSync(file, text);
     const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0' };
-    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
+    // The assistant's variables too: a pinned CHROMAGLASS_ASSISTANT makes the server refuse every pick while it
+    // answers the pinned mode (so a Suggest pick would tick with nothing written), and a CHROMAGLASS_ASSISTANT_FILE
+    // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
+    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
     Object.assign(env, extra);
     let output = '';
@@ -727,7 +773,8 @@ async function litInTheApp() {
   const quiet = playTone(scratch);
   let metal = null;
   try {
-    guarded = await ask(question, { offline: true }).finally(quiet);
+    // 180 s, not the default 150: the windows part's cast (13-native-2c, 2f) adds about 20 s of waits.
+    guarded = await ask(question, { offline: true, timeoutMs: 180_000 }).finally(quiet);
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
     // Offline as a show is: the frames' door must be inside the guard too.
@@ -736,6 +783,8 @@ async function litInTheApp() {
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
     // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
+    await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();

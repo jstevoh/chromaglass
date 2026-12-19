@@ -41,6 +41,7 @@ import type { LiquidType } from '../types';
 import type { EngineInbox } from './mount';
 import type { Palette } from './palette';
 import type { EngineState } from './state';
+import { hypot } from '../lib/hypot';
 
 /**
  * A gesture from any hand: `amount` (0..1, default 0.5) how hard this hand
@@ -99,7 +100,7 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
     const strength = (28 + energy * 40) * (0.5 + gust);
     for (let j = Math.max(1, Math.floor(cy - R)); j < Math.min(GRID_SIZE - 1, cy + R); j++) {
       for (let i = Math.max(1, Math.floor(cx - R)); i < Math.min(GRID_SIZE - 1, cx + R); i++) {
-        const d = Math.hypot(i - cx, j - cy) / R;
+        const d = hypot(i - cx, j - cy) / R;
         if (d >= 1) continue;
         const fall = (1 - d) * (1 - d);
         af.addDensity(i, j, strength * fall * 0.06, color.r, color.g, color.b);

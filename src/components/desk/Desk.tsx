@@ -29,6 +29,9 @@ import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
 import { readEngineStatus } from '../../lib/readout';
+import { StageStatusStrip } from './StageStatusStrip';
+import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
+import { hypot } from '../../lib/hypot';
 
 /**
  * The desk (Desk v2, the owner's design of 2026-10-10).
@@ -382,7 +385,7 @@ export function Desk(p: DeskProps) {
   */
   useEffect(() => {
     if (!drag) return;
-    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
+    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
     const up = (e: PointerEvent) => {
       setDrag(d => {
         if (!d || !d.moved) return null;
@@ -693,14 +696,37 @@ export function Desk(p: DeskProps) {
       {frame(id, { popped: true, className: 'min-h-0 flex-1' })}
     </PanelWindow>
   ));
+  const stageStatus = useMemo(() => p.status.stage ?? buildStageStatus({
+    liveName: p.liveName ?? p.lookName ?? null,
+    blackout: !!p.blackout,
+    armedName: p.cuedLook?.name ?? null,
+    audioSource: 'none',
+    earDeaf: false,
+    musicTrackTitle: p.songNow ?? null,
+    musicPlaying: false,
+    bpm: 0,
+    projectorMode: p.dots.wall ? 'auto' : 'off',
+    projectorLabel: null,
+    wallPreviewHeld: !live && !!p.dots.wall,
+    filmCameraLost: false,
+    missingCues: countMissingCues(p.cues),
+    engineStatus: p.status.engine,
+    flashRule: heldRule ?? null,
+  }), [p.status.stage, p.liveName, p.lookName, p.blackout, p.cuedLook?.name, p.songNow, p.dots.wall, live, p.cues, p.status.engine, heldRule]);
+  const stageOn = isStageMode(p.settings);
   // Clean screen on the laptop: the desk is not drawn, but its panels' own
   // windows stay up on the other display (see `bare` in deskProps).
   if (p.bare) return <>{windows}</>;
+
+  // Dim only the desk chrome for dark rooms; never wraps <LiquidVisualizer>.
+  const deskBrightness = Math.max(0.25, Math.min(1, p.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
 
   return (
     <div
       className="fixed inset-0 z-10 grid bg-bg text-text"
       style={{
+        ...(chromeFilter ? { filter: chromeFilter } : {}),
         gridTemplateColumns: stacked
           ? 'minmax(0, 1fr)'
           : narrow
@@ -767,6 +793,24 @@ export function Desk(p: DeskProps) {
       {/* ── The plate ─────────────────────────────────────────────── */}
       <section className={`flex min-h-0 min-w-0 flex-col ${stacked ? 'px-3 py-2' : 'px-4 py-3'}`}>
         {/*
+          The stage status strip (54i-11) heads the plate, not the desk. It
+          came in as a 24 px grid row of its own across the whole desk, and
+          the columns' and the deck names' places are written as row numbers
+          (`sideSpan` 2 / 4, the names in row 3): those numbers then named
+          the strip's row and the plate's, so the right column rode up under
+          the strip (the bottles under it at 900 px), the deck's names sat in
+          the plate's row, and every column lost the 24 px the strip took, so
+          rides and the Tip pad fell under the fold (`npm run layout`,
+          deskreach, tippad, 19ak-67). Here it takes its height from the
+          plate alone, which is where Live and Armed are about.
+        */}
+        <StageStatusStrip
+          status={stageStatus}
+          stageMode={stageOn}
+          onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
+          className="mb-2"
+        />
+        {/*
           The plate bar. It wraps rather than runs under a column: at 1024 in
           Gig the plate is 440 px wide and its bar holds the name, Record, the
           layers, Live | Preview and Save.
@@ -774,7 +818,13 @@ export function Desk(p: DeskProps) {
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
           {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
           <span className="flex min-w-[100px] flex-1 items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: live ? 'var(--color-live)' : 'var(--color-accent)' }} />
+            <span
+              aria-hidden
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                live ? 'bg-live' : 'border border-dashed border-accent bg-transparent'
+              }`}
+              data-plate-shape={live ? 'solid' : 'dashed'}
+            />
             <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
             <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
               {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
@@ -1054,7 +1104,7 @@ export function Desk(p: DeskProps) {
             <div
               key={f.id}
               className="fixed"
-              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i }}
+              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i, ...(chromeFilter ? { filter: chromeFilter } : {}) }}
               onPointerDown={() => set(x => raiseFloating(x, f.id))}
               data-testid={`floating-${f.id}`}
             >

@@ -330,3 +330,9 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   dark side with room (0.000 against 0.01). If it reds again on the Air, the measure is the thing to fix: both grabs on
   one held plate (the paused solver), or the bare region read again right after the masked one
   and the smaller of the two taken. Either changes the check's input, so the owner's call.
+
+- **19ak-65d** (M, new): tools loop seam on the MacBook Pro and Lava Lamp's wax roundness on the
+  Air, both first red at fc62e5b; needs a Mac bisect over #1673, #1697, #1698 and #1699.
+
+- **19ak-65e** (idea): watch-only first reds at 6bc42b9 to date on the next run: the album 0.554
+  vs 0.6, grid move gap 3.01 vs 2.5, depth switching off.

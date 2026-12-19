@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
-import { type RemoteState, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
+import { type RemoteState, parsePadHold, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
+import { padDoor } from '../lib/padDoor';
 import type { VisualizerSettings, LiquidType } from '../types';
 import { sanitizePatch } from '../lib/sanitizeSettings';
 import { PadPictureSender, setPadPictureSender } from '../lib/padPicture';
@@ -272,6 +273,13 @@ export function useRemote({
   const linkPausedRef = useRef(false);
   const linkPausedIdRef = useRef<string | null>(null);
   const remoteLinkRef = useRef<((m: RemoteMessage) => void) | null>(null);
+  const remoteHeldPadsRef = useRef(new Set<number>());
+  const liftRemotePads = useCallback(() => {
+    if (remoteHeldPadsRef.current.size === 0) return;
+    const door = padDoor();
+    for (const key of remoteHeldPadsRef.current) door?.lift(key);
+    remoteHeldPadsRef.current.clear();
+  }, []);
   const [dawStatus, setDawStatus] = useState<DawBridgeStatus>({ on: false });
   const lastPourTextRef = useRef(-Infinity);
   /** The display's word on an assistant's call that carries an `answer` number (PLAN 44f-4, 44k-3, 44k-5). */
@@ -423,6 +431,9 @@ export function useRemote({
         case 'song-follow':
           if (typeof message.on === 'boolean') askSongs({ do: 'follow', on: message.on });
           break;
+        case 'song-hear-again':
+          if (typeof message.id === 'string') askSongs({ do: 'hear-again', show: message.id });
+          break;
         // The remote phone's Score controls (PLAN 28h-5): nudges, cue pin, cue remove.
         case 'song-score': {
           switch (message.do) {
@@ -537,6 +548,29 @@ export function useRemote({
             setSelectedLiquidId(message.id);
           }
           break;
+        case 'pad-hold': {
+          const m = parsePadHold(message);
+          if (!m) break;
+          const door = padDoor();
+          if (!door) break;
+          switch (m.do) {
+            case 'hit':
+              remoteHeldPadsRef.current.add(m.key);
+              door.hit(m.key, m.target, m.squeeze);
+              break;
+            case 'press':
+              door.press(m.key, m.squeeze);
+              break;
+            case 'lift':
+              remoteHeldPadsRef.current.delete(m.key);
+              door.lift(m.key);
+              break;
+            case 'pick':
+              door.pick(m.target);
+              break;
+          }
+          break;
+        }
         case 'action':
           switch (message.action) {
             case 'play':          setIsActive(true); break;
@@ -588,11 +622,26 @@ export function useRemote({
           wallRef.current?.applyGesture({ tool: 'blow', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'lean') });
           break;
         }
-        case 'drop': {
+        case 'drop':
+        case 'spray':
+        case 'splatter': {
           const g = parseRemoteGesture(message);
-          if (!g || g.type !== 'drop') break;
+          if (!g || (g.type !== 'drop' && g.type !== 'spray' && g.type !== 'splatter')) break;
           // A drop at the pad's edge lands on the dish past the wall, as a finger's on the screen does (PLAN 18a-18).
-          wallRef.current?.applyGesture({ tool: 'drop', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) });
+          wallRef.current?.applyGesture({ tool: g.type, ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) });
+          break;
+        }
+        case 'pour':
+        case 'streak': {
+          const g = parseRemoteGesture(message);
+          if (!g || (g.type !== 'pour' && g.type !== 'streak')) break;
+          wallRef.current?.applyGesture({ tool: g.type, layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke', true, true), ...laidColour(selectedLiquid, g.color) });
+          break;
+        }
+        case 'magnet': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'magnet') break;
+          wallRef.current?.applyGesture({ tool: 'magnet', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount });
           break;
         }
         case 'press': {
@@ -729,6 +778,12 @@ export function useRemote({
   });
   const { notifyStateChanged } = remoteLink;
   useEffect(() => {
+    if (remoteLink.status !== 'connected' || peerPhones === 0) {
+      liftRemotePads();
+    }
+  }, [remoteLink.status, peerPhones, liftRemotePads]);
+  useEffect(() => liftRemotePads, [liftRemotePads]);
+  useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
@@ -787,6 +842,12 @@ export function useRemote({
     remoteSend({ type: 'daw-names', names });
   }, [remoteSend]);
   // The DAW bridge's slot names go back to the show server whenever a connection comes up.
+  useEffect(() => {
+    if (remoteLink.status !== 'connected' || peerPhones === 0) {
+      liftRemotePads();
+    }
+  }, [remoteLink.status, peerPhones, liftRemotePads]);
+  useEffect(() => liftRemotePads, [liftRemotePads]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setDawStatus({ on: false });

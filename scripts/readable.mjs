@@ -131,8 +131,151 @@ function measure({ floorPx, floorOpacity, onlyNew = false, only = null }) {
     const id = el.closest('[data-testid]')?.dataset.testid ?? el.tagName.toLowerCase();
     return `${id} "${(el.innerText || el.getAttribute('aria-label') || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 40)}"`;
   };
-  const out = { judged: 0, moving: 0, revealed: 0, small: [], faint: [] };
+  const out = { judged: 0, moving: 0, revealed: 0, small: [], faint: [], cut: [], clipped: [], targets: { bottle: [], knob: [], title: [] } };
   const seen = new Set();
+  // Whole words (PLAN 55-13b). A label can be big and bright and still not
+  // read: cut off by its own box, cut at the foot by the panel it sits in,
+  // or broken in the middle of a word. Three ways, each the browser's own
+  // geometry rather than a guess from class names:
+  //   - its own box clips it: overflow hidden or clip on an axis (truncate,
+  //     line-clamp) and the text reaching past the box on that axis
+  //     (`Glycerine` 53 px in a 37 px bottle before 55-13);
+  //   - a box around it clips it: its ink reaches past the edge of an
+  //     ancestor that hides overflow on that axis while it still shows in
+  //     part (a knob value cut at a panel's foot). A word wholly outside is
+  //     hidden on purpose (a collapsed panel), not cut;
+  //   - a word of it lands on two lines (`Iridesc-ence` in a 62 px knob):
+  //     the rectangles of one word, each its own Range, on two line tops.
+  //     A break at a space, a hyphen or a slash is how text wraps and passes.
+  // Two things the first full run on main (3783 findings) taught, both the
+  // check measuring the wrong thing rather than the desk:
+  //   - Clipping is per axis. 55-13 made panel bodies `overflow-x: hidden;
+  //     overflow-y: auto`: they cut sideways and scroll downwards, and what
+  //     lies below their fold is a scroll away, not cut. Counting either
+  //     hidden axis as hiding both flagged Recipe's Hue Journey, wholly
+  //     inside its scroller's height. Only a hidden or clip axis cuts.
+  //   - Height is the ink, not the line box. A Range's rectangle is the
+  //     font's ascent to descent (14 px for 12 px Inter), so a 12 px label in
+  //     a 12 px row (`Drop`, 31x14 in 31x12) "reached" 2 px past every tight
+  //     box while every glyph sat inside. The glyphs' own top and bottom come
+  //     from canvas measureText in the element's font, placed on each line's
+  //     baseline; the sides stay the Range's, as advance and ink agree there.
+  // And a dial is whole or not there: a knob straddling the edge of a box
+  // that hides it is the bottom row of Macro cut in half before 55-13. A
+  // knob below a scroller's fold is reachable and passes (below). A dial, a
+  // bottle name or a title wholly outside a box that hides it is not "not
+  // there" but gone: the same regression pushed one row further. It fails
+  // too, unless the box is collapsed shut (under 2 px on a side: a closed
+  // disclosure), which hides its contents on purpose.
+  const CLIP = new Set(['hidden', 'clip']);
+  const pen = document.createElement('canvas').getContext('2d');
+  /** The ink box of an element's own text, or null: sides from its Ranges, top and bottom from its glyphs. */
+  const inkOf = (el, cs) => {
+    pen.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    let ink = null;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== Node.TEXT_NODE || !n.nodeValue.trim()) continue;
+      const m = pen.measureText(n.nodeValue.trim());
+      const fa = m.fontBoundingBoxAscent, fd = m.fontBoundingBoxDescent;
+      // A browser without font metrics would give NaN here, and every
+      // comparison with NaN is false: every label would read as whole. Say so.
+      if (![fa, fd, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].every(Number.isFinite)) {
+        throw new Error('readable: canvas measureText gave no font metrics, so ink cannot be measured');
+      }
+      const r = document.createRange(); r.selectNodeContents(n);
+      for (const q of r.getClientRects()) {
+        if (q.width < 0.5) continue;
+        const base = q.top + (q.height - (fa + fd)) / 2 + fa;
+        const box = { left: q.left, right: q.right, top: base - m.actualBoundingBoxAscent, bottom: base + m.actualBoundingBoxDescent };
+        ink = ink ? { left: Math.min(ink.left, box.left), right: Math.max(ink.right, box.right), top: Math.min(ink.top, box.top), bottom: Math.max(ink.bottom, box.bottom) } : box;
+      }
+    }
+    return ink;
+  };
+  /** The inside of a box, its borders and scrollbars off. */
+  const inner = (a) => {
+    const b = a.getBoundingClientRect(), x0 = b.left + a.clientLeft, y0 = b.top + a.clientTop;
+    return { x0, y0, x1: x0 + a.clientWidth, y1: y0 + a.clientHeight };
+  };
+  /** How far `r` reaches past a hidden axis of the box `a`, null if wholly outside it, else 0. */
+  const past = (a, r, cs = getComputedStyle(a)) => {
+    const cx = CLIP.has(cs.overflowX), cy = CLIP.has(cs.overflowY);
+    if (!cx && !cy) return 0;
+    const { x0, y0, x1, y1 } = inner(a);
+    if ((cx && (r.right <= x0 || r.left >= x1)) || (cy && (r.bottom <= y0 || r.top >= y1))) return null;
+    return Math.max(cx ? Math.max(x0 - r.left, r.right - x1) : 0, cy ? Math.max(y0 - r.top, r.bottom - y1) : 0);
+  };
+  // What a scroll box holds is a scroll away on its scrolling axis, so past
+  // it only the part showing in its window can be cut by a box further out:
+  // the eight Camera and Plate knobs below the fold of their panel body, a
+  // scroller inside a panel that hides overflow, were "cut" 29 to 64 px at
+  // the panel's foot on every view while a turn of the wheel shows them
+  // whole. Their rectangle is cut down to the window; one wholly past the
+  // fold is reachable and passes.
+  /** How far `r` reaches past the first ancestor that cuts it while it still shows in part, HIDDEN if one hides it whole and is not shut, or 0. */
+  const HIDDEN = -1;
+  const cutBy = (el, r) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.display === 'inline') continue;
+      const p = past(a, r, cs);
+      if (p === null) return a.clientWidth < 2 || a.clientHeight < 2 ? 0 : HIDDEN;
+      if (p > 1) return p;
+      const sx = /auto|scroll/.test(cs.overflowX), sy = /auto|scroll/.test(cs.overflowY);
+      if (!sx && !sy) continue;
+      const { x0, y0, x1, y1 } = inner(a);
+      r = { left: sx ? Math.max(r.left, x0) : r.left, right: sx ? Math.min(r.right, x1) : r.right,
+        top: sy ? Math.max(r.top, y0) : r.top, bottom: sy ? Math.min(r.bottom, y1) : r.bottom };
+      if (r.right <= r.left || r.bottom <= r.top) return 0;
+    }
+    return 0;
+  };
+  const brokenWord = (el, fontPx) => {
+    for (const n of el.childNodes) {
+      if (n.nodeType !== Node.TEXT_NODE) continue;
+      for (const m of n.nodeValue.matchAll(/[^\s\-‐–—/·]{2,}/g)) {
+        const r = document.createRange();
+        r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+        const tops = [...r.getClientRects()].filter(q => q.width > 0.5).map(q => q.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > fontPx * 0.5) return m[0];
+      }
+    }
+    return null;
+  };
+  // What 55-13 made whole, and what its need asked this line to hold: the
+  // bottle names (the desk's bench and the phone's liquid list, not the
+  // phone's long description under them, which is prose that wraps), the
+  // panel titles, and every dial with its label and value. A cut among these
+  // fails the run (`cut`); a cut anywhere else is reported (`clipped`) and
+  // filed, because the first full runs found real ones outside 55-13's
+  // territory (the settings sheet's narrow label column, the patch bay's
+  // envelope rows, the phone's pads and DAW line) that are other items' fixes,
+  // and a line that is red on main from the day it lands is a line people
+  // learn to read past.
+  const BOTTLE = '[data-testid="bench-left"], [data-testid^="phone-liquid-"]:not([data-testid="phone-liquid-description"])';
+  const TARGET = `${BOTTLE}, [data-panel-head], [data-knob]`;
+  const clip = (el, cs) => {
+    const target = el.closest(TARGET);
+    const ink = inkOf(el, cs);
+    const b = el.getBoundingClientRect(), y0 = b.top + el.clientTop, y1 = y0 + el.clientHeight;
+    const box = cs.display !== 'inline';
+    let why = null;
+    if ((box && CLIP.has(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)
+      || (box && CLIP.has(cs.overflowY) && ink && Math.max(y0 - ink.top, ink.bottom - y1) > 1)) {
+      why = `cut, ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`;
+    } else {
+      const p = ink ? cutBy(el, ink) : 0;
+      if (p === HIDDEN) { if (target) why = 'wholly hidden by the box around it'; }
+      else if (p) why = `cut ${p.toFixed(0)} px by the box around it`;
+      else { const w = brokenWord(el, parseFloat(cs.fontSize)); if (w) why = `"${w}" broken mid-word`; }
+    }
+    if (why) (target ? out.cut : out.clipped).push(`${label(el)} ${why}`);
+    // The census counts the names read, once each, and none that is gone.
+    else if (target) {
+      if (el.closest(BOTTLE)) out.targets.bottle.push(label(el));
+      if (el.closest('[data-panel-head]')) out.targets.title.push(label(el));
+    }
+  };
   // A closed part is judged by what opening it drew (`onlyNew`: not drawn
   // when `markDrawn` ran before the click) or by the one control a hover
   // revealed (`only`), never by the whole page again: a re-walk would judge
@@ -151,6 +294,7 @@ function measure({ floorPx, floorOpacity, onlyNew = false, only = null }) {
     const op = opacityOf(el) * (words ? alpha(cs.color) : 1);
     if (words && parseFloat(cs.fontSize) < floorPx - 0.01) out.small.push(`${label(el)} ${parseFloat(cs.fontSize)} px`);
     if (op < floorOpacity - 0.005) out.faint.push(`${label(el)} ${op.toFixed(2)}`);
+    if (words) clip(el, cs);
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -158,6 +302,14 @@ function measure({ floorPx, floorOpacity, onlyNew = false, only = null }) {
     consider(n.parentElement, true);
   }
   for (const el of document.querySelectorAll(CONTROL)) consider(el, false);
+  for (const k of document.querySelectorAll('[data-knob]')) {
+    if (!fresh(k) || !drawn(k) || moving(k)) continue;
+    const p = cutBy(k, k.getBoundingClientRect());
+    if (p === HIDDEN) out.cut.push(`${label(k)} knob wholly hidden by its panel`);
+    else if (p) out.cut.push(`${label(k)} knob cut ${p.toFixed(0)} px at the edge of its panel`);
+    else out.targets.knob.push(label(k));
+  }
+  for (const k of Object.keys(out.targets)) out.targets[k] = [...new Set(out.targets[k])];
   return out;
 }
 
@@ -244,6 +396,16 @@ async function walkClosed(page, scope, surface, prefix, seen, reset) {
     if (!o) break;
     seen.add(o.key);
     const el = probe(o.probe);
+    // Scrolled to first, and let the scroll's events land, before the click.
+    // Playwright scrolls an opener below the fold into view as part of the
+    // click, and the browser fires that scroll's events a frame later, after
+    // the click has opened the part: a menu that closes when its pane scrolls
+    // (the settings sheet's pin menus, 55-26) shut again before the walk saw
+    // it, and forty-four of them read "not found" (camera's Focus and Bloom,
+    // measured: closed by the click's own scroll; opened, all of them, once
+    // the scroll had settled). Someone's hand scrolls, stops, then clicks.
+    await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+    await page.waitForTimeout(250);
     const before = await drawnIds(page);
     await markDrawn(page);
     await el.click({ timeout: 5_000 }).catch(() => {});
@@ -309,6 +471,51 @@ try {
     await ctx.close();
   }
   {
+    // And it reads whole words (55-13b): the four ways a label was cut before
+    // 55-13, each made up, must fail, and the ways a label is whole beside
+    // them must pass: a bottle name truncated in 37 px, a knob name broken
+    // mid-word in a narrow column, a value cut at a panel's foot, and a dial
+    // straddling the bottom of a panel that hides overflow; then the same
+    // name given room, two words wrapped at their space, a long word wrapped
+    // at its hyphen, a dial wholly hidden, a label and a dial past the fold
+    // of a panel body that cuts sideways and scrolls down inside a panel that
+    // hides overflow (55-13's desk panels),
+    // and a 12 px word in a 12 px row, its line box 2 px past and its ink in.
+    // The bottle name sits in a bench and the broken word under a panel head,
+    // so they and the dial land in the failing list (`cut`); the value at the
+    // foot is no target of 55-13's and lands in the reported one (`clipped`).
+    // A target missed by `TARGET` would leave `held` short and fail here.
+    // Three more hold the review's holes shut: a panel title clamped to two
+    // lines of its three (cut, not counted as read), a dial 300 px past the
+    // foot of a panel that is open (`far`: wholly hidden, which once passed
+    // as "not cut" and swelled the census), and a dial in a box collapsed to
+    // nothing (`shut`: a closed part, judged when it opens, so it passes).
+    // The dials read whole are `knobok`, `below` (past a scroller's fold, a
+    // turn of the wheel away) and `shut`: three, and the census must say so.
+    const ctx = await browser.newContext({ viewport: { width: 600, height: 400 } });
+    const page = await ctx.newPage();
+    await page.setContent(`<body style="background:#000;color:#fff;font:13px sans-serif">
+      <div style="width:37px" data-testid="bench-left"><span data-testid="cut" style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Glycerine</span></div>
+      <div data-panel-head><div data-testid="broke" style="width:44px;overflow-wrap:anywhere">Iridescence</div></div>
+      <div data-panel-head><div data-testid="clamp" style="width:60px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">Rays and Halo Ring Glow</div></div>
+      <div style="height:0;overflow:hidden"><div data-knob data-testid="shut" style="height:50px">Shut</div></div>
+      <div style="height:34px;overflow:hidden"><div style="height:28px"></div><span data-testid="foot" style="display:block">0.42</span></div>
+      <div style="height:80px;overflow:hidden"><div data-knob data-testid="knobok" style="height:50px">Bubbles</div><div data-knob data-testid="knobcut" style="height:50px">Macro</div><div data-knob data-testid="far" style="height:50px;margin-top:300px">Far</div></div>
+      <div style="width:200px"><span data-testid="whole" style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Glycerine</span></div>
+      <div data-testid="spaced" style="width:60px">Turing Reagent</div>
+      <div data-testid="hyphen" style="width:90px">Turing-Reagentish</div>
+      <div style="overflow:hidden"><div style="height:40px;overflow-x:hidden;overflow-y:auto"><div style="height:30px"></div><span data-testid="fold" style="display:block">Hue Journey</span><div data-knob data-testid="below" style="height:50px">Rays</div></div></div>
+      <div style="width:60px;height:12px;overflow:hidden;font-size:12px;line-height:12px"><span data-testid="tight">Drop</span></div>
+    </body>`);
+    const m = await page.evaluate(measure, { floorPx: FLOOR_PX, floorOpacity: FLOOR_OPACITY });
+    const ids = [...new Set([...m.cut, ...m.clipped].map(s => s.split(' ')[0]))].sort().join(',');
+    const held = [...new Set(m.cut.map(s => s.split(' ')[0]))].sort().join(',');
+    check('a made-up page fails a truncated name, a word broken mid-word, a clamped title, a value cut at the foot and a dial cut or hidden by its panel, and nothing else',
+      ids === 'broke,clamp,cut,far,foot,knobcut' && held === 'broke,clamp,cut,far,knobcut' && m.targets.knob.map(s => s.split(' ')[0]).sort().join() === 'below,knobok,shut',
+      `cut: ${m.cut.join('; ') || 'none'}; clipped: ${m.clipped.join('; ') || 'none'}; dials read: ${m.targets.knob.join(', ')}`);
+    await ctx.close();
+  }
+  {
     // And it opens what is closed: a made-up panel whose words fail only once
     // opened (a disclosure's 10 px note, a ⋯ menu's 0.4 item, a × at opacity
     // 0 that hover brings to 0.5) must give three views, each failing on its
@@ -367,11 +574,20 @@ try {
       if (desk) deskIds.add(desk);
       record('desk', `tab ${names[i] || i + 1}`, fresh ? await walk(page) : undefined);
       if (fresh) {
+        // The desk remembers the tab that was up (`chromaglass-desk-mode`),
+        // so a reload made from the Setup tab comes back on Setup, not
+        // Perform: waiting for `perform-desk` there timed out after a minute
+        // and took the whole check down on every deploy from 1806 on, once
+        // #1711 gave Setup's MIDI panel a part that draws something new and
+        // so a reason to reload. Any desk is the sign the page is up; the
+        // click on this tab then has to land on this desk, by its own id,
+        // or the walk after it would judge the wrong one.
         const reset = async () => {
           await page.goto(SHOW, { waitUntil: 'load' });
-          await page.getByTestId('perform-desk').first().waitFor({ state: 'visible', timeout: 60_000 });
+          await page.locator('[data-desk="v2"]').first().waitFor({ state: 'visible', timeout: 60_000 });
           await page.waitForTimeout(900);
           await page.locator('[data-testid="desk-tabs"] button:not([data-testid="tabs-edit"])').nth(i).click();
+          await page.getByTestId(desk).first().waitFor({ state: 'visible', timeout: 10_000 });
           await page.waitForTimeout(600);
         };
         await walkClosed(page, '[data-desk="v2"]', 'desk', `tab ${names[i] || i + 1}`, closedSeen, reset);
@@ -422,6 +638,28 @@ try {
       };
       if (ok) await walkClosed(page, '[data-testid="settings-panel"]', 'desk', `Settings › ${id.replace('settings-nav-', '')}`, new Set(), reopen);
       prev = await paneText();
+    }
+    await ctx.close();
+  }
+
+  // ── The desk again, 1280 x 800 ───────────────────────────────────────
+  {
+    // The short desk (55-13b). Under 900 px tall the desk is `short-desk`:
+    // the bottles go to 20 px rows and the deck's panels lose height, so a
+    // label whole at 1440 x 900 can be cut here, and a 13-inch laptop's
+    // browser is this size. Each tab as it opens, its own surface so the
+    // views floor below still counts the 1440 walk alone.
+    const { ctx, page } = await openPage({ width: 1280, height: 800, url: SHOW, ready: 'perform-desk' });
+    const tabs = await page.locator('[data-testid="desk-tabs"] button:not([data-testid="tabs-edit"])').all();
+    const deskIds = new Set();
+    for (const [i, t] of tabs.entries()) {
+      const name = (await t.innerText()).replace(/\s+/g, ' ').trim() || String(i + 1);
+      await t.click();
+      await page.waitForTimeout(600);
+      const desk = await page.locator('[data-desk="v2"]').first().getAttribute('data-testid').catch(() => null);
+      const fresh = desk && !deskIds.has(desk);
+      if (desk) deskIds.add(desk);
+      record('desk 1280', `tab ${name}`, fresh ? await walk(page) : undefined);
     }
     await ctx.close();
   }
@@ -509,11 +747,38 @@ check('the closed parts are opened and walked: the set menu, the liquid draft, a
 const stillMoving = walked.filter(r => r.moving > 5);
 check('the animation exemption excuses no more than a few elements in any view', stillMoving.length === 0,
   stillMoving.map(r => `${r.surface} ${r.view}: ${r.moving} still moving`).join('; ') || `${walked.reduce((n, r) => n + r.moving, 0)} in all`);
-for (const [kind, what] of [['small', `words under ${FLOOR_PX} px`], ['faint', `words or controls under ${FLOOR_OPACITY * 100}% effective opacity`]]) {
+// The labels 55-13 made whole must have been read at each size, or a walk
+// that stopped finding the bottles or the deck would pass on what is left:
+// the eighteen bottle names at all three sizes, and the knobs and the panel
+// titles on both desks. The phone has neither: its controls are sliders and
+// its sheets have no panel heads, so a floor there would be a floor on
+// nothing (the first full run counted 0 of each).
+// Counted as the most distinct labels any one view of that size read, not a
+// sum over views: summed, one bottle read in eighteen views made eighteen
+// "bottle names" and a census that passed with the bench all but gone (the
+// review of this line).
+const tally = (s, k) => Math.max(0, ...walked.filter(r => r.surface === s && r.targets).map(r => r.targets[k].length));
+const SIZES = [['desk', 'desk 1440x900'], ['desk 1280', 'desk 1280x800'], ['phone', 'phone 390x844']];
+const short = SIZES.filter(([s]) => tally(s, 'bottle') < 17 || (s !== 'phone' && (tally(s, 'knob') < 10 || tally(s, 'title') < 6)));
+check('the labels 55-13 keeps whole were read at every size: bottle names at all three, knobs and panel titles on both desks',
+  short.length === 0,
+  SIZES.map(([s, n]) => `${n}: ${tally(s, 'bottle')} bottle names, ${tally(s, 'knob')} knobs, ${tally(s, 'title')} panel titles`).join('; '));
+for (const [kind, what] of [['small', `words under ${FLOOR_PX} px`], ['faint', `words or controls under ${FLOOR_OPACITY * 100}% effective opacity`],
+  ['cut', 'bottle name, dial or panel title cut by its box, cut at its panel\'s foot or broken mid-word']]) {
   const bad = walked.filter(r => r[kind].length);
   const total = bad.reduce((n, r) => n + r[kind].length, 0);
   check(`no ${what} on the desk, the phone or the remote`, total === 0,
     total ? `${total} in ${bad.length} views: ${bad.map(r => `${r.surface} ${r.view}: ${(LIST ? r[kind] : r[kind].slice(0, 3)).join('; ')}${!LIST && r[kind].length > 3 ? ` (+${r[kind].length - 3})` : ''}`).join(' | ')}` : `${walked.length} views`);
+}
+// Every other label cut, reported and not failed (see `TARGET` in measure):
+// the run prints each once with the views it was seen in, so the item that
+// fixes it (docs/plan/needs/55-13c-clipped-elsewhere.md) can be checked off
+// against a list, and a new cut shows up as a new line here.
+const elsewhere = new Map();
+for (const r of walked) for (const c of r.clipped) elsewhere.set(c, [...(elsewhere.get(c) ?? []), `${r.surface} ${r.view}`]);
+if (elsewhere.size) {
+  console.log(`\nnote  ${elsewhere.size} other labels cut (not failed; 55-13c):`);
+  for (const [c, views] of elsewhere) console.log(`      ${c} (${views.length > 2 ? `${views.slice(0, 2).join(', ')} +${views.length - 2}` : views.join(', ')})`);
 }
 console.log(`\n${fails ? `${fails} failed` : 'all passed'}`);
 process.exit(fails ? 1 : 0);

@@ -72,6 +72,7 @@
 import { lampLinear } from './filmTable';
 import { POLAR_FADE_NM, POLAR_MAX_NM, POLAR_STEP_NM, POLAR_STEPS, polarTable } from './polar';
 import { OPEN_RIM } from './turntable';
+import { hypot } from './hypot';
 
 /** The base's retardation, nm, at half the dish's radius at Dish Stress 1: the first order (about 600 nm) at the rim, the fourth at a quarter. */
 export const DISH_STRESS_NM = 1200;
@@ -100,7 +101,7 @@ function smooth(e0: number, e1: number, x: number) {
  */
 export function dishRetardation(x: number, y: number, stress: number, px = 0): [number, number] {
   const dx = x - 0.5, dy = y - 0.5;
-  const r = Math.hypot(dx, dy) / DISH_RIM_UV;
+  const r = hypot(dx, dy) / DISH_RIM_UV;
   const base = (DISH_STRESS_NM * 0.5) / Math.max(r, DISH_GATE_R);
   const wall = smooth(1 - DISH_WALL_W - px, 1 - DISH_WALL_W, r);
   const inside = 1 - smooth(1, 1 + px, r);

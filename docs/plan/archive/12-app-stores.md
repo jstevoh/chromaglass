@@ -102,3 +102,8 @@ What route 2 still needs, found while building 12-tv-1:
   as one, and the `bodyWater` inside `stepSlump` is not hooked either, so with this fix
   `slumpApply`'s row carries the oil's whole share out and the second join's puts it back. Hook
   `runSlump` and the split there too.
+- **12-tv-loops-5w** — **Shipped** 2026-12-18, #1702 (`docs/plan/log/2026-12/18-violet-water-poured.md`). (S, Claude) *Clock Glass's violet water is laid as sheared pours of differing
+  strength, and its feeds' water drops differ in strength (asked 2026-12-18: "not a lot of
+  contrast and variation").* A feed drop at 0 strength is clear water: a dilution, it opens a
+  pale hole in the ink where it lands. The owner's eyes on the film are owed
+  (`docs/plan/needs/12-tv-loops-5w-violet-film.md`).

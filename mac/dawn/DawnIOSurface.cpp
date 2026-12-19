@@ -2,8 +2,17 @@
 // made, imported into a GPUDevice as Dawn's shared texture memory and handed to
 // JavaScript as a GPUTexture the plate draws into.
 //
-//   const s = dawn.importIOSurface(device, ioSurfaceId, width, height);
+//   const s = dawn.importIOSurface(device, ioSurfaceId, width, height[, format]);
 //   s.begin(initialized); ...draw into s.texture, submit...; s.end();
+//
+// `format` (PLAN 13-native-6b-9) is 'bgra8unorm' (the default, and the only
+// format before it) or 'rgba16float', the plate's format on an HDR display:
+// the surface must have been made with the matching pixel format ('BGRA' or
+// 'RGhA', DawnPlate.swift), checked here, because Dawn reading a half-float
+// surface as 8-bit (or the other way) gives a texture of the wrong size per
+// texel and a plate of noise, not an error. An older dawn.node ignores the
+// fifth argument and hands back BGRA; the helper sees the texture's format
+// and says to rebuild (scripts/dawnplate-host.mjs openSurfaces).
 //
 // Why it lives inside dawn.node and not in an addon beside it: the published
 // dawn.node hides every symbol but Node's module entry, so another addon can
@@ -47,8 +56,16 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
 #else
     if (info.Length() < 4 || !info[0].IsObject() || !info[1].IsNumber() || !info[2].IsNumber() ||
         !info[3].IsNumber()) {
-        return Fail(env, "expected (device, ioSurfaceId, width, height)");
+        return Fail(env, "expected (device, ioSurfaceId, width, height[, format])");
     }
+    std::string format = "bgra8unorm";
+    if (info.Length() > 4 && info[4].IsString()) {
+        format = info[4].As<Napi::String>().Utf8Value();
+    }
+    if (format != "bgra8unorm" && format != "rgba16float") {
+        return Fail(env, "format " + format + " is neither bgra8unorm nor rgba16float");
+    }
+    const bool half = format == "rgba16float";
     auto* unwrapped = wgpu::interop::GPUDevice::Unwrap(info[0].As<Napi::Object>());
     if (unwrapped == nullptr) {
         return Fail(env, "the first argument is not a GPUDevice");
@@ -72,6 +89,12 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
         CFRelease(surface);
         return Fail(env, "the surface is not " + std::to_string(width) + "x" + std::to_string(height));
     }
+    // 'BGRA' and 'RGhA' (kCVPixelFormatType_32BGRA, kCVPixelFormatType_64RGBAHalf).
+    const OSType want = half ? 0x52476841 : 0x42475241;
+    if (IOSurfaceGetPixelFormat(surface) != want) {
+        CFRelease(surface);
+        return Fail(env, "the surface's pixel format is not " + format + "'s (" + (half ? "RGhA" : "BGRA") + ")");
+    }
 
     wgpu::SharedTextureMemoryIOSurfaceDescriptor ioDesc;
     ioDesc.ioSurface = surface;
@@ -88,7 +111,7 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
     wgpu::TextureDescriptor texDesc;
     texDesc.label = "plate IOSurface";
     texDesc.size = {width, height, 1};
-    texDesc.format = wgpu::TextureFormat::BGRA8Unorm;
+    texDesc.format = half ? wgpu::TextureFormat::RGBA16Float : wgpu::TextureFormat::BGRA8Unorm;
     texDesc.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding;
     wgpu::Texture texture = memory.CreateTexture(&texDesc);
     if (texture == nullptr) {

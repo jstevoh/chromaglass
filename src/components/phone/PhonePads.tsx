@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { PALETTE } from '../../constants';
 import { LIT } from '../ui';
 import { DEFAULT_LIQUID_TYPES } from '../../types';
-import { padDoor } from '../../lib/padDoor';
+import { padDoor, type PadDoor } from '../../lib/padDoor';
 import { PAD_LAYOUT_HELP, PAD_LAYOUT_LABELS, padLayoutBindings, type PadLayout } from '../../lib/padLayouts';
 import { PAD_TOOL_LABELS, padTargetLabel, type PadTarget } from '../../lib/padTarget';
 import type { MidiTarget } from '../../lib/midi';
@@ -40,10 +40,16 @@ function caption(t: MidiTarget, layout: PadLayout): string {
   return t.tool ? PAD_TOOL_LABELS[t.tool] : liquidOf(t.liquid)?.name ?? '';
 }
 
-export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
+export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
+  testId?: string;
+  door?: PadDoor | null;
+  disabled?: boolean;
+}) {
   const [layout, setLayout] = useState<PadLayout>('tools-colours');
   const [picked, setPicked] = useState<number | null>(null);
   const held = useRef(new Set<number>());
+  const doorRef = useRef<PadDoor | null>(null);
+  doorRef.current = door !== undefined ? door : padDoor();
   const all = padLayoutBindings(layout, []);
   const grid: (PadTarget | null)[] = Array.from({ length: ROWS * COLS }, () => null);
   for (const b of all) if (b.source.number < ROWS * COLS && b.target.kind === 'pad') grid[(ROWS - 1 - Math.floor(b.source.number / COLS)) * COLS + (b.source.number % COLS)] = b.target;
@@ -51,20 +57,22 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
 
   const squeezeOf = (e: ReactPointerEvent) => (e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 1);
   const down = (i: number, t: PadTarget) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     held.current.add(i);
-    padDoor()?.hit(i, t, squeezeOf(e));
+    doorRef.current?.hit(i, t, squeezeOf(e));
   };
-  const move = (i: number) => (e: ReactPointerEvent) => { if (held.current.has(i) && e.pointerType === 'pen') padDoor()?.press(i, squeezeOf(e)); };
-  const up = (i: number) => () => { if (held.current.delete(i)) padDoor()?.lift(i); };
+  const move = (i: number) => (e: ReactPointerEvent) => { if (!disabled && held.current.has(i) && e.pointerType === 'pen') doorRef.current?.press(i, squeezeOf(e)); };
+  const up = (i: number) => () => { if (held.current.delete(i)) doorRef.current?.lift(i); };
   /*
     Let go of every held pad when the grid goes: closing the sheet with the
     other hand, or a layout switch remounting the pads, loses the pointer
     capture, and the pointerup that would lift the hold never arrives.
   */
-  const liftAll = () => { for (const k of held.current) padDoor()?.lift(k); held.current.clear(); };
+  const liftAll = () => { for (const k of held.current) doorRef.current?.lift(k); held.current.clear(); };
   useEffect(() => liftAll, []);
+  useEffect(() => { if (disabled) liftAll(); }, [disabled]);
 
   return (
     <div className="flex flex-col gap-1.5" data-testid={testId}>
@@ -73,9 +81,10 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
           <button
             key={l}
             onClick={() => { liftAll(); setLayout(l); setPicked(null); }}
+            disabled={disabled}
             role="radio"
             aria-checked={layout === l}
-            className={`min-h-[44px] rounded-lg border px-1 text-[12px] ${layout === l ? LIT : 'border-white/10 text-text-2'}`}
+            className={`min-h-[44px] rounded-lg border px-1 text-[12px] disabled:opacity-65 ${layout === l ? LIT : 'border-white/10 text-text-2'}`}
             data-testid={`${testId}-layout-${l}`}
           >
             {PAD_LAYOUT_LABELS[l]}
@@ -92,8 +101,9 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
             onPointerCancel={up(i)}
             onLostPointerCapture={up(i)}
             onContextMenu={e => e.preventDefault()}
+            disabled={disabled}
             aria-label={padTargetLabel(t, id => liquidOf(id)?.name ?? id, d => PALETTE[d]?.name ?? `Dye ${d + 1}`)}
-            className="flex aspect-square min-h-[36px] items-end justify-center overflow-hidden rounded-md border border-black/40 text-[12px] leading-none text-black/80 active:brightness-150"
+            className="flex aspect-square min-h-[36px] items-end justify-center overflow-hidden rounded-md border border-black/40 text-[12px] leading-none text-black/80 active:brightness-150 disabled:opacity-65"
             style={{ backgroundColor: swatch(t) }}
             data-testid={`${testId}-pad-${i}`}
           >
@@ -114,13 +124,15 @@ export function PhonePads({ testId = 'phone-pads' }: { testId?: string }) {
           <button
             key={`${layout}-pick-${i}`}
             onClick={() => {
+              if (disabled) return;
               const t = b.target;
-              if (t.kind === 'hand' || t.kind === 'dye') { padDoor()?.pick(t); setPicked(i); }
+              if (t.kind === 'hand' || t.kind === 'dye') { doorRef.current?.pick(t); setPicked(i); }
             }}
+            disabled={disabled}
             role="radio"
             aria-checked={picked === i}
             aria-label={caption(b.target, layout)}
-            className={`min-h-[44px] overflow-hidden rounded-md border text-[12px] leading-tight ${picked === i ? LIT : 'border-white/10 text-text-2'}`}
+            className={`min-h-[44px] overflow-hidden rounded-md border text-[12px] leading-tight disabled:opacity-65 ${picked === i ? LIT : 'border-white/10 text-text-2'}`}
             style={b.target.kind === 'dye' ? { boxShadow: `inset 0 -6px 0 ${swatch(b.target)}` } : undefined}
             data-testid={`${testId}-pick-${i}`}
           >

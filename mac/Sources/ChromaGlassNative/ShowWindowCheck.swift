@@ -9,6 +9,9 @@ import WebKit
 /// made up, told to the pages exactly as a real change is, and the show's window covered
 /// or minimised and back, beside a bare window treated the same way, and the rate the
 /// page's frames come at, focused and in the background, beside that bare window's.
+/// The last two cases are the Gate A lines' (scripts/macshell-gate.mjs): the app's own
+/// process id, so the check reads macOS's list of what keeps the display awake for this
+/// process and no other, and the show's window closed as its red button closes it.
 extension ShowWindow {
     /// The bare window: a web view with the engine's defaults, none of `KeepDrawing`'s.
     /// One per launch. It must be in this app: WebKit's settings here are per web view,
@@ -117,6 +120,22 @@ extension ShowWindow {
             reply(all.count, nil)
         case "check-saved":
             reply(saver.saved, nil)
+        case "check-pid":
+            // `pmset -g assertions` lists every process that keeps the Mac awake, one line
+            // each under its pid. The check needs this app's line and not a browser's or a
+            // player's that happens to be open, so it asks the app which pid is its own
+            // rather than guessing from a name two builds of the app would share.
+            reply(Int(ProcessInfo.processInfo.processIdentifier), nil)
+        case "check-close-show":
+            // The show's window closed the way a person closes it: `performClose` is the
+            // red button's own path (the button flashes, `windowShouldClose` is asked, then
+            // `windowWillClose` runs), where `close()` would skip the asking. The answer
+            // goes back first and the close waits a turn of the run loop, because the app
+            // leaves from `windowWillClose` and a page that never heard back could not tell
+            // a close that worked from a door that was never there. After it the launch
+            // ends with no RESULT line, which is what the check reads as "quit".
+            reply(true, nil)
+            DispatchQueue.main.async { [weak self] in self?.window.performClose(nil) }
         default:
             return false
         }

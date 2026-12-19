@@ -47,6 +47,9 @@ export const fadeBarsLabel = (v: number): string => {
 
 /** The settings a number reads better on than a percentage. */
 const UNITS: Record<string, (v: number) => string> = {
+  stageMode:  v => (v > 0.5 ? 'On' : 'Off'),
+  // Stored as 0.25..1 so the readout shows 25%..100% of screen brightness rather than travel from 25%.
+  deskBrightness: v => `${Math.round(v * 100)}%`,
   macroZoom:  v => `${v.toFixed(2)}×`,
   // How many times real: ×1 is the dye's measured index (38u-10).
   dyeIndexBoost: v => v < 1.5 ? '×1 real' : `×${Math.round(v)}`,

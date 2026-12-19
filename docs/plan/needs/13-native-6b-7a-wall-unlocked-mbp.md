@@ -9,3 +9,7 @@ Added: 2026-12-18
 On 2026-12-18 the wall presented 77 of 2237 frames (11.2 Hz, about 46 ms latency) while the
 screen was locked; every other 6b-7 count was clean. Take it only with the screen unlocked and the
 GPU under 30% before the run.
+
+On 2026-12-19 (main `bde6fb7`) it was skipped: the screen was locked again at every check of the
+session. `~/cg-scratch/needs-2026-12-18-mbp/6b7b-run.sh` on that Mac launches whatever Debug binary
+is already under `mac/.build` and does not build it, so run `swift build` in `mac/` first.

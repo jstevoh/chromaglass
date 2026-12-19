@@ -43,6 +43,7 @@ import type { EngineInbox } from './mount';
 import { recolourHandoff } from './paletteRecolour';
 import type { PlateHelpers } from './plate';
 import type { EngineState } from './state';
+import { hypot } from '../lib/hypot';
 
 /** What the acts take from the page that holds the plate (this file's header says why each). */
 export interface ActsPage {
@@ -114,10 +115,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
             const k = i + j * GRID_SIZE;
             const u = vx[k], v = vy[k];
             if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
-            speed += Math.hypot(u, v);
+            speed += hypot(u, v);
             // Turn about the middle: r × v, normalised by r.
             const rx = i - GRID_SIZE / 2, ry = j - GRID_SIZE / 2;
-            curl += (rx * v - ry * u) / Math.max(1, Math.hypot(rx, ry));
+            curl += (rx * v - ry * u) / Math.max(1, hypot(rx, ry));
             m++;
           }
         }
