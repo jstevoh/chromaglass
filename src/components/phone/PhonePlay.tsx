@@ -20,6 +20,8 @@ import { LIT, LIVE } from '../ui';
 import { shareClip } from '../../lib/shareClip';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
+import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
 
 /**
  * Play: ChromaGlass on a phone for someone listening, not performing.
@@ -111,8 +113,9 @@ export interface PhonePlayProps {
   onDye: (hex: string) => void;
   /** The app's hand: Play sets it from the tray and from the touch itself. */
   onTool: (t: PhoneTool) => void;
-  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'deskBrightness'>>;
+  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode' | 'deskBrightness'>>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
+  stageStatus?: StageStatus;
   /** The look's own value of a setting, where a double tap on its slider puts it back (8c). */
   lookValueOf?: (key: keyof VisualizerSettings) => number | undefined;
   onZoom: (z: number) => void;
@@ -147,7 +150,7 @@ function Pill({ onPress, label, testId, children, pressed, live = false }: { onP
 }
 
 const PLAY_SETTING_KEYS: readonly (keyof PhonePlayProps['settings'])[] = [
-  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'deskBrightness',
+  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode', 'deskBrightness',
 ];
 
 function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
@@ -163,7 +166,7 @@ function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
     a.listening !== b.listening || a.deaf !== b.deaf || a.onListen !== b.onListen ||
     a.wandering !== b.wandering || a.onWander !== b.onWander || a.onClear !== b.onClear ||
     a.recording !== b.recording || a.onAllControls !== b.onAllControls ||
-    a.onOpenAccount !== b.onOpenAccount
+    a.onOpenAccount !== b.onOpenAccount || !stageStatusEqual(a.stageStatus, b.stageStatus)
   ) return false;
   if (a.settings === b.settings) return true;
   for (let i = 0; i < PLAY_SETTING_KEYS.length; i++) {
@@ -391,6 +394,23 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   const accountShows = useAccountShows();
   const s = p.settings;
   const zoom = zoomOf(s);
+  const stageStatus = p.stageStatus ?? buildStageStatus({
+    liveName: p.lookName ?? null,
+    blackout: false,
+    armedName: null,
+    audioSource: p.listening ? 'microphone' : 'none',
+    earDeaf: p.deaf,
+    musicTrackTitle: p.songName ?? null,
+    musicPlaying: false,
+    bpm: 0,
+    projectorMode: 'off',
+    projectorLabel: null,
+    wallPreviewHeld: false,
+    filmCameraLost: false,
+    missingCues: 0,
+    engineStatus: null,
+    flashRule: null,
+  });
   const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
   const showHint = !sheet && !touched && picked === 'dropper' && visits < HINT_VISITS && accountShows.length === 0;
@@ -497,6 +517,9 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
           <div className={`pointer-events-auto w-full ${tablet ? 'max-w-[720px]' : 'max-w-[560px]'} rounded-t-[24px] px-4 pt-1.5 ${GLASS_TRAY}`}
             style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }} data-testid="play-tray">
             {handle}
+            <div className="mb-1">
+              <PhoneStatusStrip status={stageStatus} />
+            </div>
             <div className="-mx-2 mt-1 flex gap-0.5" role="radiogroup" aria-label="Dye">
               {p.dyes.map(hex => {
                 const on = hex.toLowerCase() === p.dye.toLowerCase();
@@ -620,6 +643,19 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                   }`}>
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.keepFull ? 'bg-accent' : 'bg-muted'}`} />
                   <span className="truncate">Keep full</span>
+                </button>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => p.onSetting({ stageMode: (s.stageMode ?? 0) > 0.5 ? 0 : 1 })}
+                  aria-pressed={(s.stageMode ?? 0) > 0.5}
+                  data-testid="play-stage-mode"
+                  className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[14px] border text-[14px] font-medium ${
+                    (s.stageMode ?? 0) > 0.5 ? LIT : 'border-white/10 text-text-2'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${(s.stageMode ?? 0) > 0.5 ? 'bg-accent' : 'bg-muted'}`} />
+                  <span className="truncate">Stage mode</span>
                 </button>
               </div>
               <div className="mt-2 flex gap-2">

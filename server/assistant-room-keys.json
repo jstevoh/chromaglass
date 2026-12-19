@@ -88,5 +88,6 @@
  "sensitivity",
  "showWarning",
  "simResolution",
- "songFollow"
+ "songFollow",
+ "stageMode"
 ]

@@ -996,6 +996,7 @@ export interface VisualizerSettings {
   filmY: number;              // the film's frame slid up, in plate heights (0 centred)
   filmRing: number;           // 1: the video is the spinning LED platform under the dish, turning with LED Rotation Speed (PLAN 14ag-9); 0 off
   dimmer: number;             // master brightness, the house dimmer: 1 full, 0 blackout
+  stageMode: number;          // 1: dark stage desk & phone that do not light the performer's face, 0: off
   /**
    * Screen dimmer for the desk and phone chrome in a dark room (PLAN 55-16):
    * 1 (100%, default) down to 0.25 (25%). Dims buttons, look chips, dye
@@ -1678,4 +1679,5 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   scenePeople: true,
   sceneMirror: true,        // a camera on the desk faces the room
   simResolution: 'auto',    // GPU at 384-512² where float render targets exist, else the CPU solver
+  stageMode: 0,
 };

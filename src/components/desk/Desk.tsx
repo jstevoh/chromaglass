@@ -29,6 +29,8 @@ import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
 import { readEngineStatus } from '../../lib/readout';
+import { StageStatusStrip } from './StageStatusStrip';
+import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
 
 /**
  * The desk (Desk v2, the owner's design of 2026-10-10).
@@ -693,6 +695,24 @@ export function Desk(p: DeskProps) {
       {frame(id, { popped: true, className: 'min-h-0 flex-1' })}
     </PanelWindow>
   ));
+  const stageStatus = useMemo(() => p.status.stage ?? buildStageStatus({
+    liveName: p.liveName ?? p.lookName ?? null,
+    blackout: !!p.blackout,
+    armedName: p.cuedLook?.name ?? null,
+    audioSource: 'none',
+    earDeaf: false,
+    musicTrackTitle: p.songNow ?? null,
+    musicPlaying: false,
+    bpm: 0,
+    projectorMode: p.dots.wall ? 'auto' : 'off',
+    projectorLabel: null,
+    wallPreviewHeld: !live && !!p.dots.wall,
+    filmCameraLost: false,
+    missingCues: countMissingCues(p.cues),
+    engineStatus: p.status.engine,
+    flashRule: heldRule ?? null,
+  }), [p.status.stage, p.liveName, p.lookName, p.blackout, p.cuedLook?.name, p.songNow, p.dots.wall, live, p.cues, p.status.engine, heldRule]);
+  const stageOn = isStageMode(p.settings);
   // Clean screen on the laptop: the desk is not drawn, but its panels' own
   // windows stay up on the other display (see `bare` in deskProps).
   if (p.bare) return <>{windows}</>;
@@ -712,10 +732,10 @@ export function Desk(p: DeskProps) {
             ? `${sideIds.length > 0 ? `minmax(0, 1fr) ${sideWidth(sideIds)}px` : 'minmax(0, 1fr)'}`
             : `${left ? `${columnWidth('left', windowW)}px ` : ''}minmax(0, 1fr)${right ? ` ${columnWidth('right', windowW)}px` : ''}`,
         gridTemplateRows: stacked
-          ? `minmax(48px, auto) ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
+          ? `minmax(48px, auto) 24px ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
           : namesApart
-            ? `48px minmax(0, 1fr) ${DECK_NAMES_H}px ${deckH}px 28px`
-            : `48px minmax(0, 1fr) ${deckH}px 28px`,
+            ? `48px 24px minmax(0, 1fr) ${DECK_NAMES_H}px ${deckH}px 28px`
+            : `48px 24px minmax(0, 1fr) ${deckH}px 28px`,
       }}
       // The tab's id, which a rename never changes: `perform-desk`,
       // `sequence-desk`, `setup-desk`, or a tab of the owner's own.
@@ -767,6 +787,12 @@ export function Desk(p: DeskProps) {
         )}
       />
 
+      <StageStatusStrip
+        status={stageStatus}
+        stageMode={stageOn}
+        onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
+      />
+
       {!narrow && column('left')}
 
       {/* ── The plate ─────────────────────────────────────────────── */}
@@ -779,7 +805,13 @@ export function Desk(p: DeskProps) {
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
           {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
           <span className="flex min-w-[100px] flex-1 items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: live ? 'var(--color-live)' : 'var(--color-accent)' }} />
+            <span
+              aria-hidden
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                live ? 'bg-live' : 'border border-dashed border-accent bg-transparent'
+              }`}
+              data-plate-shape={live ? 'solid' : 'dashed'}
+            />
             <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
             <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
               {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
@@ -1054,7 +1086,7 @@ export function Desk(p: DeskProps) {
             const f = gesture?.id === stored.id ? gesture : stored;
             const w = Math.min(f.w, Math.max(220, windowW - 16));
             const left = Math.max(0, Math.min(f.x, Math.max(0, windowW - w)));
-            const top = Math.max(48, Math.min(f.y, Math.max(48, window.innerHeight - 40)));
+            const top = Math.max(72, Math.min(f.y, Math.max(72, window.innerHeight - 40)));
             return (
             <div
               key={f.id}

@@ -343,6 +343,7 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'vortexRings', 'vortexHold',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
+  'stageMode',
   // Desk brightness dims the UI chrome, never a visual to modulate on the beat.
   'deskBrightness',
   ...FADE_CONTROLS.map(c => String(c.key))]);
@@ -558,6 +559,7 @@ export const MIDI_BANKS = 4;
  */
 export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string; min: number; max: number; step?: number; curve?: number; wanderSpan?: number }[] = [
   { key: 'dimmer',          label: 'Dimmer',           min: 0, max: 1 },
+  { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
   { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },
   { key: 'audioImpact',     label: 'Sound Drive',      min: 0, max: 1 },

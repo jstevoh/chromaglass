@@ -75,6 +75,11 @@ final class DawnPlate: NSObject {
         var png: URL?
         /// The page's plate in place of Classic (`--from-page`, above): the show opens beside this.
         var page = false
+        /// 8-bit surfaces even on a display with headroom (`--sdr`), to set the two side by side (6b-9).
+        var sdr = false
+        /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
+        /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
+        var grab: URL?
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -94,6 +99,8 @@ final class DawnPlate: NSObject {
         if let v = number("--in-flight") { o.inFlight = max(1, min(3, Int(v))) }
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
         o.page = args.contains("--from-page")
+        o.sdr = args.contains("--sdr")
+        if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
         return o
         #else
         return nil
@@ -144,6 +151,11 @@ final class DawnPlate: NSObject {
     private var kept = 0
     private var dropped = 0
     private var helperEnded = false
+    /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
+    /// mode, where the page's engine draws its HDR plate; bgra8unorm otherwise.
+    private(set) var format = "bgra8unorm"
+    /// The helper's answers to `--grab`, newest last (6b-10).
+    private var grabs: [[String: Any]] = []
 
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
@@ -158,13 +170,26 @@ final class DawnPlate: NSObject {
         guard let wall = CGMetalWall(layer: layer, refreshRate: Double(screen?.maximumFramesPerSecond ?? 60), mode: .bilinear) else { return nil }
         self.wall = wall
         super.init()
+        /*
+         * HDR (13-native-6b-9). The web app draws its plate as rgba16float in extended sRGB
+         * where the display has headroom ('(dynamic-range: high)'), so a lamp or a glint can be
+         * brighter than paper white; an 8-bit surface clips that to white. Here the window's
+         * screen says whether it has headroom (maximumPotential..., the most it can ever give,
+         * not what it gives this second, which varies with brightness), and if so the surfaces
+         * are half-float ('RGhA'), the wall's layer extended-range, and the page's `open` asks
+         * the helper's engine for rgba16float. Only in page mode: Classic (the measuring run)
+         * draws 8-bit. A display without headroom keeps BGRA, as Chrome does.
+         */
+        let headroom = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
+        if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
+        let half = format == "rgba16float"
         // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
         // the flag deprecated in favour of passing mach ports, which needs a channel this
         // first version has not built (PLAN 13-native-6a-1).
         let props: [CFString: Any] = [
             kIOSurfaceWidth: options.size, kIOSurfaceHeight: options.size,
-            kIOSurfaceBytesPerElement: 4, kIOSurfaceBytesPerRow: options.size * 4,
-            kIOSurfacePixelFormat: 0x4247_5241, // 'BGRA'
+            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: options.size * (half ? 8 : 4),
+            kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
             kIOSurfaceIsGlobal: true,
         ]
         for _ in 0..<(options.inFlight + 3) {
@@ -220,7 +245,8 @@ final class DawnPlate: NSObject {
             engineReady = false
             // The page sized its open to its canvas and asked for no surfaces: it knows
             // neither this window's surfaces nor their side. The plate is square.
-            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }]
+            // The format is the surfaces' (above): the helper's engine draws its plate in it.
+            m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format]
             m["width"] = options.size
             m["height"] = options.size
             m["dpr"] = 1
@@ -313,6 +339,9 @@ final class DawnPlate: NSObject {
             carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
             shown = i
             asked[i] = nil
+        } else if m.keys.contains("grab") {
+            // The answer to `--grab`: the engine's own frame, read through its copy texture.
+            if let g = m["grab"] as? [String: Any] { grabs.append(g) } else { errors.append("grab: \(m["error"] ?? "none")") }
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -363,11 +392,15 @@ final class DawnPlate: NSObject {
             "page": options.page,
             "fromPage": fromPageCounts, "toPage": toPageCounts,
             "reopens": reopens, "closes": closes, "kept": kept, "dropped": dropped, "waiting": waiting.count,
+            "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
+            "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
         if let url = options.png, let i = shown { writePNG(surfaces[i], to: url) }
+        // The next report carries this grab's answer (the helper answers between frames).
+        if let url = options.grab, engineReady { send(["grab": url.path]) }
         // Page mode plays on with the show: the results are written again every `seconds`,
         // counted from the first ready, and the helper ends when the app does (its input closes).
         if options.page {
@@ -387,9 +420,15 @@ final class DawnPlate: NSObject {
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
         let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface), row = IOSurfaceGetBytesPerRow(surface)
         let data = Data(bytes: IOSurfaceGetBaseAddress(surface), count: row * h)
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        // A half-float surface (6b-9) is RGBA halves in extended sRGB; ImageIO writes it as a
+        // 16-bit PNG, values past 1 clipped (a PNG has no headroom), which is enough to see it.
+        let half = IOSurfaceGetPixelFormat(surface) == 0x5247_6841
+        let info = half
+            ? CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
+            : CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        let space = half ? (CGColorSpace(name: CGColorSpace.extendedSRGB) ?? CGColorSpaceCreateDeviceRGB()) : CGColorSpaceCreateDeviceRGB()
         guard let provider = CGDataProvider(data: data as CFData),
-              let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let image = CGImage(width: w, height: h, bitsPerComponent: half ? 16 : 8, bitsPerPixel: half ? 64 : 32, bytesPerRow: row, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
               let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dest, image, nil)
         CGImageDestinationFinalize(dest)
