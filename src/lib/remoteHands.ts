@@ -5,6 +5,7 @@
 import { BLOW_LEASH, blowStep, blowHeld, type BlowDir } from './blowAim';
 import { REMOTE_BREATH_HOLD, strawFlow } from './breath';
 import { showNow } from './showClock';
+import { hypot } from './hypot';
 
 export type FingerTarget = {
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
@@ -105,7 +106,7 @@ export function smoothPointerFinger(
   const prev = state.pointer.get(hand);
   const stepMs = Math.max(4, stepS * 1000);
   let mx = 0, my = 0;
-  if (Math.hypot(dx, dy) > 1e-4) {
+  if (hypot(dx, dy) > 1e-4) {
     const dtMs = prev && now - prev.lastMoveAt > 0 && now - prev.lastMoveAt <= 160 ? now - prev.lastMoveAt : stepMs;
     const steps = Math.max(1, Math.min(6, Math.round(dtMs / stepMs)));
     mx = dx / steps;

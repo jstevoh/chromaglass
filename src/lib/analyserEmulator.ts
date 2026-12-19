@@ -2,6 +2,7 @@
 // audioFeatures.ts (PLAN 19ai, the size ratchet), which re-exports every name.
 
 import { fft } from './fft.ts';
+import { hypot } from './hypot.ts';
 
 /**
  * The live analyser's settings, owned here so the hook and the offline path
@@ -86,7 +87,7 @@ export class AnalyserEmulator {
     fft(this.re, this.im);
     const tau = Math.pow(this.smoothing, Math.max(0, dtSec) * ANALYSER_RATE_HZ);
     for (let k = 0; k < N / 2; k++) {
-      const m = Math.hypot(this.re[k], this.im[k]) / N;
+      const m = hypot(this.re[k], this.im[k]) / N;
       this.smoothed[k] = tau * this.smoothed[k] + (1 - tau) * m;
       this.out[k] = this.smoothed[k] > 0 ? 20 * Math.log10(this.smoothed[k]) : -Infinity;
     }

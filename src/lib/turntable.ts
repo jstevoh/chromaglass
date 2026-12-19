@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * The spinning dish (PLAN.md §22): the dish, the liquid in it, the hand that
  * turns it and the motor that can turn it on its own.
@@ -430,7 +431,7 @@ export class SpinHand {
     const h = this.hands.get(id);
     if (!h) { this.down(id, dx, dy, atMs, scale); return; }
     if (Number.isFinite(scale)) h.scale = scale;
-    if (Math.hypot(dx, dy) < SpinHand.DEAD) { h.phi = Math.atan2(dy, dx); h.at = atMs; return; }
+    if (hypot(dx, dy) < SpinHand.DEAD) { h.phi = Math.atan2(dy, dx); h.at = atMs; return; }
     const phi = Math.atan2(dy, dx);
     const dt = (atMs - h.at) / 1000;
     if (dt > 1e-4) {
