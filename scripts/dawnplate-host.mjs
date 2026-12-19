@@ -108,8 +108,16 @@ globalThis.location ??= new URL(`http://localhost/${process.env.CG_HELPER_QUERY 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const plate = await import(pathToFileURL(bundle).href);
 
-/** A PNG of RGBA rows, for the offscreen run's one picture. */
-function png(rgba, w, h) {
+/*
+ * A PNG of RGBA rows, for the offscreen run's one picture and a page's still.
+ * `p3` tags it as Display P3 (6b-19): on a P3 wall the engine draws in P3's
+ * primaries, and an untagged PNG is read as sRGB by every viewer, so the
+ * still would look washed beside the wall. The tag is cHRM (P3's primaries,
+ * D65 white) and gAMA (1/2.2, the pure power the engine's P3 finish encodes
+ * with, src/gpu/wgsl/physicalLight.ts), the two chunks every decoder of the
+ * last twenty years honours; cICP is newer and not yet read everywhere.
+ */
+function png(rgba, w, h, p3 = false) {
   const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const chunk = (type, data) => {
@@ -120,7 +128,14 @@ function png(rgba, w, h) {
   const raw = Buffer.alloc((w * 4 + 1) * h);
   for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = 0; Buffer.from(rgba.slice(y * w * 4, (y + 1) * w * 4)).copy(raw, y * (w * 4 + 1) + 1); }
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  const tags = [];
+  if (p3) {
+    const chrm = Buffer.alloc(32);
+    [31270, 32900, 68000, 32000, 26500, 69000, 15000, 6000].forEach((v, i) => chrm.writeUInt32BE(v, i * 4));
+    const gama = Buffer.alloc(4); gama.writeUInt32BE(45455);
+    tags.push(chunk('gAMA', gama), chunk('cHRM', chrm));
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), ...tags, chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** One IEEE half float, from its 16 bits. */
@@ -524,14 +539,14 @@ async function readBack(i) {
  * whether the engine said it painted, how long the grab
  * took and how many frames the facade has drawn for grabs. With a file name
  * the picture is written there too (8-bit: a half-float frame is clamped at
- * white by the grab).
+ * white by the grab; tagged Display P3 when the engine drew in it).
  */
 async function grabBack(to) {
   if (!app) { say({ grab: null, error: 'no engine to grab a frame from' }); return; }
   const t0 = performance.now();
   const g = await app.grab();
   if (!g) { say({ grab: null, error: 'the engine has no stage to grab' }); return; }
-  if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height));
+  if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height, app.colorSpace === 'display-p3'));
   const st = frameStats(g.pixels, g.width, true);
   say({ grab: { width: g.width, height: g.height, format: app.format, space: app.colorSpace, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
 }

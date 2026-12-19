@@ -26,6 +26,13 @@ kept) and names `format` and `colorSpace`; `stateAndReset:` splits GPU time into
 the on/off timing reading. The ObjC++ and Swift do not build in the cloud: the MacBook Pro
 reading is `docs/plan/needs/13-native-6b-19-21-mbp.md`. No phone version: Mac wall plumbing.
 
+**Takes and stills on a P3 wall.** Native Record (13-native-9, merged beside this) read every
+half-float surface as extended sRGB; on a P3 wall its source space is now extended Display P3,
+so a take's colours match the wall. A page's still (the helper's grab written to a PNG) is
+tagged with P3's primaries and a 2.2 gamma (cHRM + gAMA) when the engine drew in P3; an sRGB
+wall's still stays untagged. The enginehelper's new `P3 still` line reads the chunks of every
+grab's PNG: the P3 wall's carry gAMA and cHRM with P3's red, the sRGB walls' carry none.
+
 ## Notes
 - **13.8b**: not started this week; it slips past the Metal move. The temporal scaler needs the
   solver's velocity as a motion-vector texture beside the colour, a second field out of the
