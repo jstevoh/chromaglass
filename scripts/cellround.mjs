@@ -35,6 +35,17 @@
  *   no capillary step (Oil Tension 0; a scratch probe, drops placed apart)
  *                                           0.0004     0.0000   0.011
  *
+ * Measured, SwiftShader, 2026-12-18, Jain's phase field (53-16):
+ *
+ *   edge 0.40 cells, as it came (#1715)     fails: stray 0.042
+ *   edge 0.75, curvature as a divergence of nine round normals, the edge
+ *   force read through a three-cell blur    0.0010    -0.0005   0.014
+ *     (round, but pinch's threads beaded 5.55 widths apart: not landed)
+ *   Measured 2026-12-19, the hybrid that landed: edge 0.50, curvature as
+ *   above, half a Cahn-Hilliard step before Jain's (phase.ts MIX_PHASE_CH)
+ *                                           0.0011    -0.0011   0.012
+ *   the control (axis normals, gradIn too)  0.0057    -0.0057   0.026
+ *
  * Asked:
  *
  *   1. the drops are round: their mean fourfold part ≤ ROUND4
@@ -78,6 +89,13 @@ const OLD_GRAD = `fn grad(p: vec2i, n: f32) -> vec2f {
 }
 fn gradIso(p: vec2i, n: f32) -> vec2f {
   let ne = cs(p + vec2i(1, 1), n);`;
+/* And the same for the normals the curvature differences, which grad's stencil reads off one 5 × 5 read (53-16). */
+const ISO_IN_HEAD = 'fn gradIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {\n';
+const OLD_IN = `fn gradIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {
+  return 0.5 * vec2f((*c)[k + 1] - (*c)[k - 1], (*c)[k + 5] - (*c)[k - 5]);
+}
+fn gradInIso(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {
+`;
 const CONTROL = {
   name: 'grad-axes',
   setup(b) {
@@ -85,7 +103,9 @@ const CONTROL = {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(ISO_HEAD).length - 1;
       if (found !== 1) throw new Error(`cellround: the control found ${found} of 1 isotropic gradient in wgsl/fluid/capillary.ts`);
-      return { contents: s.replace(ISO_HEAD, OLD_GRAD), loader: 'ts' };
+      const foundIn = s.split(ISO_IN_HEAD).length - 1;
+      if (foundIn !== 1) throw new Error(`cellround: the control found ${foundIn} of 1 isotropic gradient on a read in wgsl/fluid/capillary.ts`);
+      return { contents: s.replace(ISO_HEAD, OLD_GRAD).replace(ISO_IN_HEAD, OLD_IN), loader: 'ts' };
     });
   },
 };
