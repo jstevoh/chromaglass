@@ -80,6 +80,10 @@ final class DawnPlate: NSObject {
         /// A PNG of a frame grabbed through the helper's engine at each report (`--grab`, 6b-10):
         /// the path snapshot and Record take, where the `--png` is the surface the wall showed.
         var grab: URL?
+        /// A film played into the plate as IOSurfaces (`--film <path>`, 13-native-6b-3), in page
+        /// mode: the desk's film turned on and fed from this file (FilmFrames.swift), for the
+        /// MacBook Pro's reading of the film path until the desk's own film reaches the app.
+        var film: URL?
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -101,6 +105,7 @@ final class DawnPlate: NSObject {
         o.page = args.contains("--from-page")
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
+        if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
         return o
         #else
         return nil
@@ -156,6 +161,12 @@ final class DawnPlate: NSObject {
     private(set) var format = "bgra8unorm"
     /// The helper's answers to `--grab`, newest last (6b-10).
     private var grabs: [[String: Any]] = []
+    /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
+    /// and the page's own `film` lines held back while it plays (the page's desk has no film
+    /// on, and its `kind: none` would close every frame this sends).
+    private var film: FilmFrames?
+    private var filmHeard: [String: Any] = [:]
+    private var pageFilmLines = 0
 
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
@@ -182,6 +193,7 @@ final class DawnPlate: NSObject {
          */
         let headroom = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
         if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
+        if options.page, let url = options.film { film = FilmFrames(url: url) }
         let half = format == "rgba16float"
         // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
         // the flag deprecated in favour of passing mach ports, which needs a channel this
@@ -258,6 +270,7 @@ final class DawnPlate: NSObject {
             engineReady = false
             sendLine(line)
         default:
+            if type == "film", film != nil { pageFilmLines += 1; return }
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
         }
     }
@@ -315,6 +328,12 @@ final class DawnPlate: NSObject {
                 ready = m
                 for w in waiting { sendLine(w) }
                 waiting = []
+                // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
+                // its frames follow on the refreshes (tick).
+                if let film {
+                    send(["type": "film", "kind": "file"])
+                    film.play()
+                }
                 if link == nil { begin() }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
@@ -342,6 +361,7 @@ final class DawnPlate: NSObject {
         } else if m.keys.contains("grab") {
             // The answer to `--grab`: the engine's own frame, read through its copy texture.
             if let g = m["grab"] as? [String: Any] { grabs.append(g) } else { errors.append("grab: \(m["error"] ?? "none")") }
+            if let f = m["film"] as? [String: Any] { filmHeard = f }
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -356,6 +376,9 @@ final class DawnPlate: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
         if options.page, !engineReady { return }
+        // `--film`: the film's frame due at this refresh, named before any frame is asked, so a
+        // frame the plate could not draw in time is replaced and counted (the helper's `skipped`).
+        if let film, let picture = film.picture(forHostTime: link.targetTimestamp) { send(picture) }
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
@@ -393,7 +416,9 @@ final class DawnPlate: NSObject {
             "fromPage": fromPageCounts, "toPage": toPageCounts,
             "reopens": reopens, "closes": closes, "kept": kept, "dropped": dropped, "waiting": waiting.count,
             "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
-            "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
+            "extendedRange": wall.extendedRange,
+            "film": (film.map { ["source": $0.counts, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
+            "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
