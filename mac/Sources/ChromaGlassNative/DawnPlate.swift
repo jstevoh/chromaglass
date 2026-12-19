@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import CGMetalWall
+import ChromaGlassShellCore
 import ImageIO
 import IOSurface
 import QuartzCore
@@ -80,6 +81,24 @@ import QuartzCore
 /// by type. A lost device inside the helper is its own business: the engine mounts on a
 /// fresh one and the helper imports these surfaces again on it (13-native-6b-11); its
 /// frames meanwhile come back `kept`, and the wall keeps the last one.
+///
+/// Record and stills from the surfaces (PLAN 13-native-9, 13-native-6b-20). The web view's
+/// Record reads the page's canvas back and the native app's snapshot read the wall; here a
+/// take is the surfaces themselves, each frame the wall is handed copied on the GPU into
+/// the encoder's own buffer (SurfaceRecorder.swift) with the sound the Mac plays, and a
+/// still is the helper's grab, the engine's own frame:
+///
+///     ChromaGlassNative --dawn-plate <results.json> [--from-page] --record <take.mp4> [--record-seconds 30]
+///
+/// starts a take when the first frame is asked for and ends it after the seconds given; the
+/// results carry what the take was under `takes` (frames offered and kept, what was let go
+/// and why, the copy's time, the app's share of a core). In page mode the page may also say
+/// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
+/// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
+/// and the files go where the show saves its own. Nothing on the page sends those yet: they
+/// wait for View → Plate Drawn by Metal (13-native-6g), as the rest of this file does.
+/// While a frame is being copied its surface is held out of the rotation, as one the wall
+/// still shows is: a surface is never drawn into while it is read.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -102,6 +121,9 @@ final class DawnPlate: NSObject {
         /// Whose refresh asks for frames (see above): the wall's display link, stamped, or the
         /// view's CADisplayLink on the main thread with no stamps (the first version).
         var wallClock = true
+        /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
+        var record: URL?
+        var recordSeconds = 30.0
     }
 
     /// The launch's own words, or nil: a packed app never opens this.
@@ -124,6 +146,8 @@ final class DawnPlate: NSObject {
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
         if let i = args.firstIndex(of: "--clock"), i + 1 < args.count { o.wallClock = args[i + 1] != "view" }
+        if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
+        if let v = number("--record-seconds") { o.recordSeconds = max(1, v) }
         return o
         #else
         return nil
@@ -167,6 +191,10 @@ final class DawnPlate: NSObject {
     private var refreshGaps: [Double] = []
     private var frameGaps: [Double] = []
     private var lastFrameTime: Double = 0
+    /// A take is being made (the main thread's `recorder`, told here), and the surfaces it is
+    /// still copying, kept out of the rotation until the main thread hears each let go.
+    private var recording = false
+    private var holding: Set<Int> = []
     /// The helper's CPU to encode and submit a frame, and the GPU's own time on it.
     private var encodes: [Double] = []
     private var gpuGaps: [Double] = []
@@ -203,6 +231,16 @@ final class DawnPlate: NSObject {
     private(set) var format = "bgra8unorm"
     /// The helper's answers to `--grab`, newest last (6b-10).
     private var grabs: [[String: Any]] = []
+    /// Where a take or a still the page asks for is written (AppDelegate: the show's own
+    /// saved-files folder); the Downloads folder if none was given.
+    var savedFolder: URL?
+    /// The take being made, if any (13-native-9; the surfaces it is still reading are
+    /// `frames`' `holding`), the takes made so far, and who each grab asked of the helper
+    /// was for (a still's path, or nil for `--grab`'s), in the order sent, since the helper
+    /// answers in that order and its answer does not repeat the path.
+    private var recorder: SurfaceRecorder?
+    private var takes: [[String: Any]] = []
+    private var grabFor: [String?] = []
 
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
@@ -305,8 +343,56 @@ final class DawnPlate: NSObject {
             engineReady = false
             frames.async { [weak self] in self?.asking = false }
             sendLine(line)
+        case "record":
+            // This app's own, not the engine's: the take is made here, from the surfaces.
+            if m["on"] as? Bool == false {
+                endTake { [weak self] stats in
+                    var said = stats
+                    said["type"] = "recorded"
+                    self?.say(said)
+                }
+            } else {
+                let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
+                if let problem = startTake(to: url) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+            }
+        case "still":
+            // The helper's grab, written by the helper to the file named here.
+            guard engineReady else { say(["type": "still", "error": "no engine to grab a frame from"]); return }
+            let url = SavedFiles.destination(suggested: "ChromaGlass still.png", in: folder())
+            grabFor.append(url.path)
+            send(["grab": url.path])
         default:
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
+        }
+    }
+
+    private func folder() -> URL {
+        savedFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+    }
+
+    /// A take into `url`, or why not. The surfaces' own size and format: a half-float
+    /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
+    private func startTake(to url: URL) -> String? {
+        guard recorder == nil else { return "a take is already being made" }
+        guard let first = surfaces.first else { return "no surfaces" }
+        let fps = Double(window.screen?.maximumFramesPerSecond ?? 60)
+        do {
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", fps: max(30, fps))
+            frames.async { [weak self] in self?.recording = true }
+            return nil
+        } catch {
+            return "\(error)"
+        }
+    }
+
+    /// Ends the take; `done` hears what it was, on the main thread, once the file is closed.
+    private func endTake(_ done: @escaping ([String: Any]) -> Void) {
+        guard let r = recorder else { done(["error": "no take is being made"]); return }
+        recorder = nil
+        frames.async { [weak self] in self?.recording = false }
+        r.finish { [weak self] stats in
+            self?.takes.append(stats)
+            done(stats)
         }
     }
 
@@ -372,7 +458,17 @@ final class DawnPlate: NSObject {
             link.add(to: .main, forMode: .common)
             viewLink = link
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() }
+        // A measuring run with a take reports once the take is whole, not before.
+        let wait = options.page || options.record == nil ? options.seconds : max(options.seconds, options.recordSeconds + 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.report() }
+        // `--record`: one take from here, of the seconds asked (the measuring run's report waits for it).
+        if let url = options.record, recorder == nil, takes.isEmpty {
+            if let problem = startTake(to: url) {
+                errors.append("record: \(problem)")
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + options.recordSeconds) { [weak self] in self?.endTake { _ in } }
+            }
+        }
     }
 
     /// No more asks: the clocks stopped, and `frames` told (main thread).
@@ -401,8 +497,16 @@ final class DawnPlate: NSObject {
             ready = r
             begin()
         } else if m.keys.contains("grab") {
-            // The answer to `--grab`: the engine's own frame, read through its copy texture.
-            if let g = m["grab"] as? [String: Any] { grabs.append(g) } else { errors.append("grab: \(m["error"] ?? "none")") }
+            // The answer to `--grab` or to a page's `still`: the engine's own frame, read
+            // through its copy texture. Answers come in the order the grabs were sent.
+            let still: String? = grabFor.isEmpty ? nil : grabFor.removeFirst()
+            if let g = m["grab"] as? [String: Any] {
+                grabs.append(g)
+                if let path = still { say(["type": "still", "path": path, "width": g["width"] ?? 0, "height": g["height"] ?? 0, "lit": g["lit"] ?? 0, "ms": g["ms"] ?? 0]) }
+            } else {
+                errors.append("grab: \(m["error"] ?? "none")")
+                if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
+            }
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -433,6 +537,23 @@ final class DawnPlate: NSObject {
         // In the order asked: the helper's queue finishes frames in the order submitted.
         carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
         shown = i
+        // A take copies the frame the wall was handed, and holds the surface until it has
+        // (13-native-9). The recorder is the main thread's and `holding` is this queue's, so
+        // the surface leaves the rotation here, before the hop, and comes back only through
+        // this queue: a frame asked meanwhile goes to another surface, never into this one.
+        if recording {
+            holding.insert(i)
+            let surface = surfaces[i], at = CACurrentMediaTime()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let back: () -> Void = { [weak self] in
+                    guard let self else { return }
+                    self.frames.async { _ = self.holding.remove(i) }
+                }
+                // Let go at once (no take now, the copies behind, the take closing): back at once.
+                guard let r = self.recorder, r.push(surface, at: at, release: { back() }) else { back(); return }
+            }
+        }
     }
 
     /// The control clock (`--clock view`): the view's link on the main thread, unstamped.
@@ -455,7 +576,7 @@ final class DawnPlate: NSObject {
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
         let now = CACurrentMediaTime()
         asked[free] = now
         send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])
@@ -517,6 +638,11 @@ final class DawnPlate: NSObject {
     }
 
     private func report() {
+        // The measuring run's take is closed before the results are written, so they carry it.
+        if !options.page, recorder != nil {
+            endTake { [weak self] _ in self?.report() }
+            return
+        }
         // Page mode keeps drawing after each report; the measuring run stops here.
         if !options.page || helperEnded { stopAsking() }
         let c = counts()
@@ -542,13 +668,17 @@ final class DawnPlate: NSObject {
             "reopens": reopens, "closes": closes, "kept": c.kept, "dropped": dropped, "waiting": waiting.count,
             "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
             "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
+            "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
         if let url = options.png, let i = c.shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).
-        if let url = options.grab, engineReady { send(["grab": url.path]) }
+        if let url = options.grab, engineReady {
+            grabFor.append(nil)
+            send(["grab": url.path])
+        }
         // Page mode plays on with the show: the results are written again every `seconds`,
         // counted from the first ready, and the helper ends when the app does (its input closes).
         if options.page {
