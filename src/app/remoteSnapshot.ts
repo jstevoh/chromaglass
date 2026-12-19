@@ -22,7 +22,7 @@ import { readProjector, subscribeProjector } from './projectorNow';
 import { readDesk, subscribeDesk } from './deskNow';
 import { readTempo, subscribeTempo } from './tempoNow';
 import { readSetNow, subscribeSet } from './setNow';
-import { readSongs, subscribeSongs } from './songShowNow';
+import { readScore, readScorePosition, readSongs, subscribeSongs } from './songShowNow';
 
 type LiveState = ReturnType<typeof useLiveShow>;
 
@@ -428,6 +428,8 @@ export function createRemoteSnapshotBuilder() {
       outputs: readOutputs(),
       projector: readProjector(),
       desk: readDesk(),
+      score: readScore(),
+      scorePosition: readScorePosition(),
     };
   }
 

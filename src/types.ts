@@ -184,6 +184,13 @@ export interface AudioMappings {
   density: AudioFeature;
   color: AudioFeature;
   rotation: AudioFeature;
+  /**
+   * Transient crossfade during a look fade (`blendLooks`): the departing
+   * and arriving rotation routes and eased blend weight `k` in (0, 1).
+   * Absent at both ends (`k <= 0` or `k >= 1`) and when both looks share
+   * the same `rotation` route.
+   */
+  rotationFade?: { from: AudioFeature; to: AudioFeature; k: number };
 }
 
 /**

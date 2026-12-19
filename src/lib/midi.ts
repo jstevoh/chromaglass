@@ -55,6 +55,8 @@ export type MidiAction =
   | 'preset-next' | 'preset-prev'
   /** The house lights: fade the plate to black and back. */
   | 'blackout-toggle'
+  /** Toggle the projector's wall test pattern on and off (PLAN 8e-1). */
+  | 'wall-test'
   /** Record the show to a video file / stop recording. */
   | 'record-toggle'
   /** Start or stop recording a performance (what is painted, with the song playing). */
@@ -275,7 +277,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'seq-play-pause',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -505,7 +507,7 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
-  'blackout-toggle': 'Blackout', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
+  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
   'scene-toggle': 'Watch the Room',
   'cue-next': 'Cue Next Look', 'cue-prev': 'Cue Previous Look', 'go': 'Go', 'revert': 'Back',
   'go-back-plate': 'Go to Back Plate', 'back-follows-front': 'Back Plate Follows Front',

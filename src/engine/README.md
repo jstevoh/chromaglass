@@ -168,7 +168,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
   render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
   of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
-  the engine opens with). `Emit`, the engine's voice back: the `status` and the `event`s
+  the engine opens with; defined with `OpenMsg` in `messages.ts` and named here as well). `Emit`, the engine's voice back: the `status` and the `event`s
   that were the component's callbacks, which every stage that called one now sends
   (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
   `frame/tick.ts`). The page's side, posting the props and turning events back into the
@@ -236,7 +236,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
-  engine's end of the ear's own port (`earPort`, 50d-5e-6), the
+  engine's end of the ear's own port (`earPort`, 50d-5e-6), the worker's crash log carried
+  to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts)`, which puts each picture where the frame reads it (the
@@ -253,7 +254,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
-  surfaces target the app fills; resize, the page canvas's box, frame asks, ports, bitmaps,
+  surfaces target the app fills and the page's press counts (`counts`, 50d-5b-5), so a helper
+  opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
   films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
@@ -314,7 +316,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `reportParts.ts` (50c-2b; imports nothing): `REPORT_PARTS`, every key of the report named
   as one part, `value` (copied as it is), `live` (an object a check reads and calls; a copy
   across the seam), `read` and `act` (functions called across the seam as a `debugCall` ask),
-  `page` (stays on the page); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
+  `page` (stays on the page: `crash` since 50c-2c, the one crash log the worker's lines and
+  heartbeat are carried into); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
   `reportCalls(part)`, `isReportCall(key)`. `debugState` is typechecked against it both ways
   (`satisfies Record<ReportKey, unknown>`), so a key added to the report without a part, or a
   part named for a key the report lost, fails `npm run lint`.
@@ -333,7 +336,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's target (the laptop's screen or a projector's pixels), the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
   ladder, and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
-  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). Owns `ladderKey`. `refs`
+  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). A fresh launch opens on the
+  rung this GPU and look last held (`openOnHeld`), and so does a look applied in the first
+  ten seconds (`LOOK_AT_LAUNCH_S`), so the second launch takes no climb and no 1024² try. Owns `ladderKey`. `refs`
   (`GovernorRefs`, `GovernorFeed`) are `governorRef`, `stageRef`, `gridCapRef`, `tier`, and
   optional `livePresetRef`, `handoffRef`. `govern` is never called in a frame; `syncLook` is a
   single string check unless the look changed.

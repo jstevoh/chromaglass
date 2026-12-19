@@ -360,19 +360,6 @@ through cords and preset patches, and the plate shader is untouched.
   stops being called, would pass. Add a line to a harness that loads the app with a
   sound playing: `calibrate`, then the state's `ear.room` calibrating and then done;
   `song_detection` off, then `ear.detector` false.
-- **44k-10b. The phone's Sound sheet has no Recalibrate, Song Detection or Listen.**
-  *(S, found building 44k-10.)* The desk's Sound panel and Songs panel have all three;
-  the phone layout's Sound sheet (`PhoneStage.tsx`) has none, so a show run on a phone
-  cannot recalibrate the room or name a song by hand. The assistant's tools reach a
-  phone-layout display all the same (the doors are App()'s hooks, not the panels).
-  Give the sheet the three presses, through the same callbacks.
-- **44k-11a. The phone's Record sheet has no quality, fps, format, sound or Takes.**
-  *(S, found building 44k-11.)* The phone layout's More sheet has Record and Record
-  makes; the desk's Record panel also has the Plate video's quality, frame rate,
-  container and sound, and the kept Takes with Replay and the bin. A show run on a phone
-  can record only at whatever the desk last chose, and cannot replay a Take. The
-  assistant reaches a phone-layout display all the same (the door is useRecording's, not
-  the panel's). Give the sheet the same controls, through the same callbacks.
 - **44k-11b. Recording's real door, in a browser.** *(S, found building 44k-11.)* As
   44k-10a: `npm run assistant` holds the guard against a stand-in display and the page's
   `askRecord` against stand-in doors, but no line mounts `useRecording` and watches a real

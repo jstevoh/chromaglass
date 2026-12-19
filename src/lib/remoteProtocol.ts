@@ -17,6 +17,9 @@ import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
+import type { SongSection } from './musicTypes';
+import type { NudgeKind } from './songScore';
+import type { ActionWhat, ActionWhen, SongShow } from './songShows';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -93,7 +96,39 @@ export type RemoteAction =
    * VJ across the room asking for the feed is the usual reason to press it.
    * Pro only; the display refuses below Pro, as its Show menu does.
    */
-  | 'ndi-on' | 'ndi-off';
+  | 'ndi-on' | 'ndi-off'
+  /**
+   * Toggle the projector's alignment test pattern on the wall (PLAN 8e-1), so
+   * someone standing at the wall can walk the corners with the grid up.
+   */
+  | 'wall-test';
+
+/**
+ * The slice of a `SongMap` the phone's Score draws (PLAN 28h-5): sections,
+ * duration, and resampled energy, without the heavy `chroma` array so the
+ * state sent over the show socket stays compact.
+ */
+export interface RemoteScoreMap {
+  isrc: string;
+  durationSec: number;
+  sections: SongSection[];
+  energyCurve: number[];
+}
+
+/**
+ * The song's score as the remote phone sees it (PLAN 28h-5): everything
+ * `SongScore` needs except `scorePosition`, which rides as its own top-level
+ * field so playhead ticks send a single number rather than re-sending the map.
+ */
+export interface RemoteScore {
+  songName: string | null;
+  phase: 'none' | 'unmapped' | 'hearing' | 'analyzing' | 'ready';
+  nudgeSec: number;
+  bpm: number;
+  durationSec: number | null;
+  map: RemoteScoreMap | null;
+  show: SongShow | null;
+}
 
 /** The sequencer as the phone sees it. */
 export interface RemoteSequencer {
@@ -257,6 +292,10 @@ export interface RemoteState {
   projector?: ProjectorNow;
   /** The desk (PLAN 44k-16, 44k-17, app/deskNow.ts): its tabs and their panels, the pins, the palette lock, the tool and plate in hand, Ambient TV and the MIDI activity overlay. */
   desk?: DeskNow;
+  /** The song's score for the phone's Songs screen (PLAN 28h-5). */
+  score?: RemoteScore;
+  /** Where the song's playhead sits, seconds; kept beside `score` so 2 Hz ticks delta as one number. */
+  scorePosition?: number;
 }
 
 /**
@@ -591,6 +630,7 @@ export type RemoteMessage =
   | { type: 'song-run'; id: string }
   | { type: 'song-stop' }
   | { type: 'song-follow'; on: boolean }
+  | { type: 'song-hear-again'; id: string }
   /**
    * The owner's assistant (PLAN 44b–44d; the relay's guard is
    * `server/assistant.js`, the program the assistant talks to
@@ -693,6 +733,16 @@ export type RemoteMessage =
    */
   | { type: 'cue'; presetId: string | null }
   | { type: 'action'; action: RemoteAction }
+  /**
+   * The remote phone's Score controls (PLAN 28h-5), controller → display:
+   * nudge the song's clock, pin a cue onto the current song's show, or remove
+   * a cue from it.
+   */
+  | { type: 'song-score'; do: 'nudge'; deltaSec: number }
+  | { type: 'song-score'; do: 'nudge-section'; kind: NudgeKind }
+  | { type: 'song-score'; do: 'nudge-reset' }
+  | { type: 'song-score'; do: 'pin'; when: ActionWhen; what: ActionWhat }
+  | { type: 'song-score'; do: 'remove'; actionId: string }
   /**
    * The phone as a projectionist: a finger on its pad blows air or drops dye
    * at that point of the plate (normalised, y up), on the layer it holds;

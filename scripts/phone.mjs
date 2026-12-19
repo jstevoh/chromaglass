@@ -57,6 +57,7 @@ import { cleanScreenLines } from './phoneClean.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
 import { heldDropsRead } from './phoneDrops.mjs';
+import { sheetLines } from './phoneSheets.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -372,25 +373,8 @@ try {
       !(await visible(page, 'phone-amount')) && (await visible(page, 'phone-dock')) && (await pressed('magnet')));
     await tap(page, 'phone-tool-dropper');
 
-    // The sheets: each opens, fits, and closes from above it.
-    for (const s of ['dye', 'looks', 'sound', 'play', 'mix', 'more']) {
-      await tap(page, `phone-open-${s}`);
-      const open = await visible(page, `phone-sheet-${s}`);
-      if (!open) { check(`${label}: the ${s} sheet opens`, false); continue; }
-      await shot(page, `${label.replace(/ /g, '-')}-sheet-${s}`);
-      const inner = await page.evaluate((s) => {
-        const sheet = document.querySelector(`[data-testid="phone-sheet-${s}"]`);
-        const panel = sheet?.lastElementChild?.getBoundingClientRect();
-        return panel ? { top: panel.top, bottom: panel.bottom, height: panel.height } : null;
-      }, s);
-      const coveredIn = await coveredControls(page, { skipInside: '[data-testid="needs-webgpu"], [data-testid="phone-stage"] > :not([data-testid^="phone-sheet"])' });
-      check(`${label}: the ${s} sheet opens on screen, over no more than 90% of it, with nothing covered`,
-        inner && inner.top >= 0 && inner.bottom <= h + 0.5 && inner.height <= 0.9 * h && coveredIn.length === 0,
-        inner ? `${Math.round(inner.height)} of ${h} px${coveredIn.length ? `; ${coveredIn.slice(0, 3).join('; ')}` : ''}` : 'no panel');
-      await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
-      await page.waitForTimeout(250);
-      check(`${label}: and a tap above it closes it, back to the dock`, !(await visible(page, `phone-sheet-${s}`)) && (await visible(page, 'phone-dock')));
-    }
+    // The sheets: each opens at its stop, fits, and closes (phoneSheets.mjs).
+    await sheetLines(page, ctx, label, h, { tap, visible, shot, check, coveredControls });
 
     if (label === 'portrait') {
       /*

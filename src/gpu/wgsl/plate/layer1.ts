@@ -155,11 +155,17 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       }
     }
     auxN = mix(auxN, -normal1.xy, fluid1.a * 0.5);
-    if (U.cameraOn <= 1) {
+    // The physical lens first, the classic lens and no camera in the else
+    // (50e-6d). Written as "at most 1" the lean display could not fold the
+    // test; written as "above 1" it folds to false in a look with no camera,
+    // and the strip keeps the else, the camera-off branch, exactly as it ran.
+    if (U.cameraOn > 1) {
+      if (isCamera && U.derivedOn > 0.5) {
+        let shMm1 = tex2(derived1, fuv1).z;
+        if (shMm1 > 0.0) { auxH = max(auxH, clamp(shMm1 / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0)); }
+      }
+    } else {
       auxH = max(auxH, fluid1.a);
-    } else if (isCamera && U.derivedOn > 0.5) {
-      let shMm1 = tex2(derived1, fuv1).z;
-      if (shMm1 > 0.0) { auxH = max(auxH, clamp(shMm1 / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0)); }
     }
   }
 `;

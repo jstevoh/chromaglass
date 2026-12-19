@@ -21,6 +21,8 @@ import { chromium } from 'playwright';
 import { TIP_DELAY_MS } from '../src/lib/tipDelay.ts';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
+import { deskOwedLines } from './layoutOwed.mjs';
+import { dockWindowLines } from './layoutDock.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
@@ -1580,6 +1582,10 @@ try {
       out.length === 0 && panelIds.length >= 31 && controlsSeen > 1500,
       out.length ? out.slice(0, 6).join(' | ') : `${runs.length} desks, ${panelsSeen} panels, ${controlsSeen} controls`);
   }
+
+  await deskOwedLines({ browser, URL, check });
+  await dockWindowLines({ browser, URL, check });
+
 
   // ── Small screens ──────────────────────────────────────────────
   await page.setViewportSize({ width: 420, height: 820 });

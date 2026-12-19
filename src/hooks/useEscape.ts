@@ -30,12 +30,35 @@ import { useEffect, useRef } from 'react';
  * The Desk's own keys were written this way for the same churn
  * (`desk/Desk.tsx`, "Read through a ref and listened for once").
  */
-export function useEscape(onClose: () => void): void {
+/*
+  `view` is the window the asking component is drawn in, when that is not
+  the page's own: a sheet opened inside a panel's window of its own (PLAN.md
+  8g, desk/PanelWindow.tsx), such as the Rides panel's Mixer. That window
+  hands the desk's keys on to the desk's page, Esc among them, so a sheet
+  that listened on the page closed on Esc pressed on the laptop, and Esc
+  pressed in its own window reached it only by being handed on, and then
+  reached the desk as well: the Mixer closed in the window and the Settings
+  open on the laptop closed with it (measured in `npm run layout`'s 8g-1
+  Esc line before this, `settings-panel` 1 before the key and 0 after).
+  So a sheet in another window listens there, ahead of the hand-off (the
+  capture phase runs before the window's own bubbling listener), and marks
+  the key as used, which is what tells the hand-off to keep it: Esc closes
+  the sheet in front of the performer and nothing on the other screen.
+  On the page itself nothing changes, so App's own Esc and a sheet's still
+  both hear the key, as they always have.
+*/
+export function useEscape(onClose: () => void, view?: Window | null): void {
   const latest = useRef(onClose);
   latest.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    const own = !view || view === window;
+    const target = own ? window : view;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (!own) e.preventDefault();
+      latest.current();
+    };
+    target.addEventListener('keydown', onKey, !own);
+    return () => target.removeEventListener('keydown', onKey, !own);
+  }, [view]);
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import type { CordMaster, SceneMapping, VisualizerSettings } from '../../types';
 import { CORD_MASTERS, HAND_VOLUME_MAX, isAreaTarget, reachOf } from '../../lib/areaCords';
 import { LIT } from '../ui';
+import { sameMapping } from './patchLists';
 
 /*
   How a hand acts, on its cord's row in the patch bay (PLAN 38v-1,
@@ -17,12 +18,22 @@ import { LIT } from '../ui';
 type Props = {
   m: SceneMapping;
   i: number;
-  settings: VisualizerSettings;
-  onUpdate: (patch: Partial<VisualizerSettings>) => void;
+  onPatch?: (i: number, patch: Partial<SceneMapping>) => void;
+  settings?: VisualizerSettings;
+  onUpdate?: (patch: Partial<VisualizerSettings>) => void;
 };
 
-export function HandControls({ m, i, settings, onUpdate }: Props) {
+function handControlsEqual(a: Props, b: Props): boolean {
+  return a.i === b.i
+    && a.onPatch === b.onPatch
+    && (a.onPatch ? true : a.settings === b.settings && a.onUpdate === b.onUpdate)
+    && sameMapping(a.m, b.m);
+}
+
+export const HandControls = React.memo(function HandControls({ m, i, onPatch, settings, onUpdate }: Props) {
   const put = (patch: Partial<SceneMapping>) => {
+    if (onPatch) { onPatch(i, patch); return; }
+    if (!settings || !onUpdate) return;
     const next = [...(settings.sceneMappings ?? [])];
     next[i] = { ...m, ...patch };
     onUpdate({ sceneMappings: next });
@@ -83,11 +94,19 @@ export function HandControls({ m, i, settings, onUpdate }: Props) {
       </div>
     </div>
   );
-}
+}, handControlsEqual);
 
 const ROLE_NAMES: Record<string, string> = {
   pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose',
 };
+
+type MusicHandsFoldProps = { roles: readonly string[]; open: boolean; onToggle: () => void };
+
+function musicHandsFoldEqual(a: MusicHandsFoldProps, b: MusicHandsFoldProps): boolean {
+  if (a.open !== b.open || a.onToggle !== b.onToggle || a.roles.length !== b.roles.length) return false;
+  for (let i = 0; i < a.roles.length; i++) if (a.roles[i] !== b.roles[i]) return false;
+  return true;
+}
 
 /*
   The music's own cords, folded into one row of the patch bay until opened
@@ -98,7 +117,7 @@ const ROLE_NAMES: Record<string, string> = {
   them. Folded they are still one press from every dial, and this row says
   which hands there are and what they ride.
 */
-export function MusicHandsFold({ roles, open, onToggle }: { roles: readonly string[]; open: boolean; onToggle: () => void }) {
+export const MusicHandsFold = React.memo(function MusicHandsFold({ roles, open, onToggle }: MusicHandsFoldProps) {
   if (roles.length === 0) return null;
   const names = [...new Set(roles)].map(r => ROLE_NAMES[r] ?? r).join(', ');
   return (
@@ -115,4 +134,4 @@ export function MusicHandsFold({ roles, open, onToggle }: { roles: readonly stri
       <div className="text-[12px] text-dim mt-0.5">{names}, on Sound Drive</div>
     </button>
   );
-}
+}, musicHandsFoldEqual);

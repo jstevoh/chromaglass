@@ -58,8 +58,8 @@
  */
 import type { EngineIn, EngineOut, OpenMsg } from './messages';
 import type { GpuFailure } from '../gpu/device';
-import type { OpenCounts } from './inbox';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
+import type { CrashCarry } from '../lib/crashLog';
 
 /** The film's kind, as the engine's `filmRef` holds it. */
 export type FilmKind = 'none' | 'file' | 'camera' | 'window';
@@ -69,7 +69,6 @@ export interface PageRect { left: number; top: number; width: number; height: nu
 
 /** The worker's `open`: the engine's (with the transferred canvas as its target), and the host's. */
 export interface WorkerOpen extends OpenMsg {
-  counts: OpenCounts;
   globals: PageGlobals;
   rect: PageRect;
   frame: { top: number; left: number; width: number; height: number } | null;
@@ -113,4 +112,6 @@ export type FromWorker =
   | { type: 'lost'; lost: boolean }
   | { type: 'aim'; x: number; y: number }
   | { type: 'drawn'; width: number; height: number; boxed: boolean }
-  | { type: 'reads'; reads: WorkerReads };
+  | { type: 'reads'; reads: WorkerReads }
+  /** The worker's crash-log lines and frame counts, for the page's one log (`lib/crashLog.ts` `carryTo`, PLAN 50c-2c). */
+  | { type: 'crashLog'; carry: CrashCarry };

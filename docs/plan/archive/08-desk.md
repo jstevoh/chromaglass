@@ -66,3 +66,31 @@ row; the cast state's size is unchanged.
   or app file that names `controlKindOf` or `kindFor`. On main's code it fails 8 of 21
   lines (with the old lookup told half the controls are faders, the Recipe drew 133
   knobs + 133 sliders); here 21 of 21 pass.
+- **8e-1** — **Shipped** 2026-12-18, #1731 (`docs/plan/log/2026-12/18-8e-1-28h-5-remote.md`). (S) The wall test from the phone. The remote has no Load-in at all (no
+  corner pin, no masks), so the test pattern and Identify are on the laptop only. A
+  `wall-test` action in the remote protocol (App, MIDI too) would let someone at the
+  wall walk the corners with the pattern up. After 8-draw-a lands, which is in
+  `RemoteControl.tsx` now.
+  - 2026-12-18, #1731: Added `wall-test` to `docs/osc.md` so `npm run rig` stays consistent with `RemoteAction`.
+- ~~**8g** A panel in a window of its own, for a laptop and a monitor at a gig~~ (shipped;
+  check `npm run layout`).
+- **8g-1** — **Shipped** 2026-12-18, #1714 (`docs/plan/log/2026-12/18-8g-panelwindows.md`). (S) The keys in a panel's window. ⌘1–3, ⌘P, Tab and the show's keys (Go,
+  Blackout, R) are listened for on the desk's window, so with the focus in a panel's
+  own window they do nothing. Forwarding them (or listening on both) wants a look at
+  which keys a panel's text fields must keep. Esc too: the Mixer sheet in a panel's
+  window closes on Esc pressed on the laptop, not in its own window.
+  - 2026-12-18, #1714: No `scripts/layout.mjs` check line covers forwarded panel-window keys yet; owed in `docs/plan/needs/8g-panelwindows-checks.md`.
+  - 2026-12-18, #1742: written for ⌘1–3, ⌘P, ?, B, Tab and the field; R, Space and Esc wait.
+  - 2026-12-19, #1752: Space and Esc from a window are checked; R stays a Mac need in the take lane (`docs/plan/needs/8g-1-window-show-keys.md`, rewritten).
+- **8g-2** — **Shipped** 2026-12-18, #1714 (`docs/plan/log/2026-12/18-8g-panelwindows.md`). (S) A panel's window after a reload. A browser will not open a window
+  without a click, so a reload brings every panel back to the desk; a "Reopen the
+  windows" button in the header after a reload would put them back in one click.
+  - 2026-12-18, #1714: No `scripts/layout.mjs` check line covers the post-reload Reopen button yet; owed in `docs/plan/needs/8g-panelwindows-checks.md`.
+  - 2026-12-18, #1742: the check it was owed is written (`npm run layout`).
+- **8g-3** — **Shipped** 2026-12-18, #1714 (`docs/plan/log/2026-12/18-8g-panelwindows.md`). (S) A panel out in its window whose place goes. A layout switched to one
+  without the panel, or the panel's guard closing it after an error, leaves it in its
+  window with no away card, and Bring it back then puts it nowhere: it should dock it
+  in the deck. And the desk itself going (the laptop's window narrowed under 1024, a
+  phone-sized window) still closes every panel window; the clean screen does not.
+  - 2026-12-18, #1714: No `scripts/layout.mjs` check line covers layout-switch Bring-it-back docking or `PanelGuard` Close on a popped window yet; owed in `docs/plan/needs/8g-panelwindows-checks.md`.
+  - 2026-12-18, #1742: the check it was owed is written, Bring it back, failed-card Close and the desk going (`npm run layout`).
