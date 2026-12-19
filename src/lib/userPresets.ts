@@ -15,7 +15,8 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { withStirCordOnce } from './stir.ts';
 import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
-import type { ShowSequence, ShowStage } from './sequencer';
+import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
+import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 
@@ -236,6 +237,16 @@ function parseStagePace(raw: unknown): StagePace | undefined {
   return endDark === undefined && moments === undefined ? undefined : { endDark, moments };
 }
 
+/** Parse a stage's named section target from a sequence file, keeping only known section kinds. */
+const STAGE_SECTIONS: readonly SectionKind[] = ['intro', 'verse', 'chorus', 'bridge', 'drop', 'outro', 'any'];
+function parseAdvanceSection(raw: unknown): StageSectionTarget | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as { section?: unknown; nth?: unknown };
+  if (typeof o.section !== 'string' || !STAGE_SECTIONS.includes(o.section as SectionKind)) return undefined;
+  const nth = typeof o.nth === 'number' && Number.isInteger(o.nth) && o.nth >= 1 && o.nth <= 99 ? o.nth : undefined;
+  return nth !== undefined ? { section: o.section as SectionKind, nth } : { section: o.section as SectionKind };
+}
+
 export function parseSequenceFile(text: string): SequenceFile {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
@@ -245,19 +256,24 @@ export function parseSequenceFile(text: string): SequenceFile {
   if (!s || !Array.isArray(s.stages)) throw new Error('The sequence file has no stages.');
   const stages: ShowStage[] = s.stages
     .filter((st): st is ShowStage => !!st && typeof st === 'object')
-    .map((st, i) => ({
-      id: typeof st.id === 'string' ? st.id : `st-${Date.now().toString(36)}-${i}`,
-      name: typeof st.name === 'string' ? st.name : `Stage ${i + 1}`,
-      seconds: Number.isFinite(st.seconds) ? Math.max(1, st.seconds) : 60,
-      advance: st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time',
-      presetId: typeof st.presetId === 'string' ? st.presetId : undefined,
-      settings: st.settings && typeof st.settings === 'object' ? st.settings : undefined,
-      paletteSize: Number.isFinite(st.paletteSize) ? st.paletteSize : undefined,
-      paletteLead: Number.isFinite(st.paletteLead) ? st.paletteLead : undefined,
-      macro: typeof st.macro === 'boolean' ? st.macro : undefined,
-      transition: Number.isFinite(st.transition) ? Math.max(0, st.transition!) : 8,
-      pace: parseStagePace(st.pace),
-    }));
+    .map((st, i) => {
+      const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
+      const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
+      return {
+        id: typeof st.id === 'string' ? st.id : `st-${Date.now().toString(36)}-${i}`,
+        name: typeof st.name === 'string' ? st.name : `Stage ${i + 1}`,
+        seconds: Number.isFinite(st.seconds) ? Math.max(1, st.seconds) : 60,
+        advance,
+        ...(advanceSection ? { advanceSection } : {}),
+        presetId: typeof st.presetId === 'string' ? st.presetId : undefined,
+        settings: st.settings && typeof st.settings === 'object' ? st.settings : undefined,
+        paletteSize: Number.isFinite(st.paletteSize) ? st.paletteSize : undefined,
+        paletteLead: Number.isFinite(st.paletteLead) ? st.paletteLead : undefined,
+        macro: typeof st.macro === 'boolean' ? st.macro : undefined,
+        transition: Number.isFinite(st.transition) ? Math.max(0, st.transition!) : 8,
+        pace: parseStagePace(st.pace),
+      };
+    });
   const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim() : 'Untitled sequence';
   const presets = Array.isArray(o.presets)
     ? o.presets.flatMap((p) => { try { return [parsePresetFile(JSON.stringify(p))]; } catch { return []; } })
