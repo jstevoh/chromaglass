@@ -267,7 +267,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   IOSurfaces it decoded the film into), and `MAC_HELPER_WORDS`, the words the helper keeps for itself and
   never hands its engine (`fingerMap`, 13-native-6b-4), and `MAC_APP_WORDS`, the words the app keeps
   and the helper never hears (`filmPlay`, 13-native-6b-3b: the app's own decoder follows the desk's
-  film, `FilmFollow.swift`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  film, `mac/Sources/ChromaGlassNative/FilmFollow.swift`). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
