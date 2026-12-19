@@ -18,6 +18,7 @@ import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage } from './sequencer';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
+import { registerSavedPresetOrigin } from './plateAreas.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -94,6 +95,8 @@ export interface UserPreset {
   rides?: string[];
   /** The song this look was made for: it is applied when that song is identified. */
   song?: SongRef;
+  /** The built-in look this one was saved from (for its dish areas, lib/plateAreas.ts). */
+  fromPreset?: string;
 }
 
 export interface SequenceFile {
@@ -108,6 +111,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export const isUserPresetId = (id: string | null | undefined): boolean => !!id && id.startsWith('user-');
 
+function cleanFromPreset(fromPreset: unknown): string | undefined {
+  if (typeof fromPreset !== 'string') return undefined;
+  const trimmed = fromPreset.trim();
+  return trimmed && !isUserPresetId(trimmed) ? trimmed : undefined;
+}
+
 export function makeUserPreset(
   name: string,
   description: string,
@@ -116,8 +125,9 @@ export function makeUserPreset(
   injectStyles: string[] | null,
   liquids: string[] | null = null,
   song: SongRef | null = null,
+  fromPreset: string | null = null,
 ): UserPreset {
-  return {
+  const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
     id: `user-${slug(name)}-${Date.now().toString(36)}`,
@@ -136,7 +146,10 @@ export function makeUserPreset(
     injectStyles: injectStyles && injectStyles.length ? [...injectStyles] : undefined,
     liquids: liquids && liquids.length ? [...liquids] : undefined,
     song: song ?? undefined,
+    fromPreset: cleanFromPreset(fromPreset),
   };
+  registerSavedPresetOrigin(preset.id, preset.fromPreset);
+  return preset;
 }
 
 /** Only known settings, in the order the defaults declare them, and never a pinned solver grid. */
@@ -170,7 +183,9 @@ export function serializePreset(p: UserPreset): string {
  * (a set list's): nothing else about it changes, its id included.
  */
 export function upgradeSaved(p: UserPreset): UserPreset {
-  return { ...p, version: PRESET_VERSION, settings: readAsNow(p.version, p.settings) };
+  const next: UserPreset = { ...p, version: PRESET_VERSION, settings: readAsNow(p.version, p.settings) };
+  registerSavedPresetOrigin(next.id, next.fromPreset);
+  return next;
 }
 
 /**
@@ -200,7 +215,7 @@ export function parsePresetFile(text: string): UserPreset {
   const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : 'Untitled preset';
   // Thin Gap off as the old default, and no stir cord or music cords because there were none (PRESET_VERSION says why).
   const settings = readAsNow(o.version, cleanSettings(o.settings));
-  return {
+  const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
     id: typeof o.id === 'string' && isUserPresetId(o.id) ? o.id : `user-${slug(name)}-${Date.now().toString(36)}`,
@@ -212,7 +227,10 @@ export function parsePresetFile(text: string): UserPreset {
     injectStyles: Array.isArray(o.injectStyles) ? o.injectStyles.filter((s): s is string => typeof s === 'string').slice(0, 6) : undefined,
     liquids: Array.isArray(o.liquids) ? o.liquids.filter((s): s is string => typeof s === 'string').slice(0, 8) : undefined,
     song: parseSongRef(o.song),
+    fromPreset: cleanFromPreset(o.fromPreset),
   };
+  registerSavedPresetOrigin(preset.id, preset.fromPreset);
+  return preset;
 }
 
 export function serializeSequence(seq: ShowSequence, presets: UserPreset[]): string {
@@ -306,5 +324,6 @@ export function loadUserPresets(): UserPreset[] {
 }
 
 export function saveUserPresets(list: UserPreset[]): void {
+  for (const p of list) registerSavedPresetOrigin(p.id, p.fromPreset);
   try { localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(list)); } catch { /* storage full or private */ }
 }
