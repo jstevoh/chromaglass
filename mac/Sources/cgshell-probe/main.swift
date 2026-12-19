@@ -48,6 +48,8 @@ import Foundation
 //       Where a window the page opens at that place goes: the display and the frame.
 //   cgshell-probe place <json displays> <on id|none> <show id|none>
 //       Where a projector window goes when the screens become these.
+//   cgshell-probe underpage <rect line> [scale] [container height]
+//       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -273,7 +275,9 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
-case "place":
+case "underpage":
+    // (Not "place": that word is the projector's, in the screens case above, and the first
+    // case of a switch wins, so a second "place" here was never reached.)
     // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
     // args[0] is the `rect` line the page posts, args[1] the screen's scale, args[2] the
     // container's height in points; prints the layer's frame in a flipped container

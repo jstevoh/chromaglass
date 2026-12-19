@@ -21,7 +21,7 @@ stored choice.
 
 Checks: `npm run enginehelper -- --size-only` (a 320×200 box at scale 1.5 opens 480×300
 surfaces and turns to 200×320, 300×480, the read frame following; a helper that ignores the
-resize fails it), `npm run macshell`'s three `place` lines (`cgshell-probe place`: CSS box to
+resize fails it), `npm run macshell`'s three `place` lines (`cgshell-probe underpage`: CSS box to
 frame and pixels, a fractional scale, a missing field refused), `npm run enginewire` (the
 Mac app keeps `rect`; the worker's other words unchanged). The MacBook Pro reading of the
 layer's frame against the canvas after a resize and a desk toggle, and the hands landing, is

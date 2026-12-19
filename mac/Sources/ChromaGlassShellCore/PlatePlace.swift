@@ -11,7 +11,7 @@ import Foundation
 /// where its canvas is as it tells its worker, a `{ type: "rect", rect: { left, top, width,
 /// height } }` line in CSS pixels from the web view's top-left (src/engine/macWire.ts lets
 /// that one cross); this reads it, once, here, where a Linux probe can hold it to account
-/// (`npm run macshell`, `cgshell-probe place`), because the app's own window cannot be run
+/// (`npm run macshell`, `cgshell-probe underpage`), because the app's own window cannot be run
 /// off a Mac.
 ///
 /// Why the pixels are rounded the helper's way. The helper makes its engine's canvas and

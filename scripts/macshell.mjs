@@ -349,7 +349,7 @@ if (electronApi && nativeApi) {
 {
   const helperPixels = (w, h, s) => [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
   const box = { left: 12.5, top: 40, width: 100.25, height: 499.75 };
-  const read = probeSays('place', JSON.stringify({ type: 'rect', rect: box }), '2', '800');
+  const read = probeSays('underpage', JSON.stringify({ type: 'rect', rect: box }), '2', '800');
   let parsed = null; try { parsed = JSON.parse(read.stdout); } catch { /* reported below */ }
   check('place: the canvas\'s box is the Metal layer\'s frame, in the page\'s points from the same top-left',
     JSON.stringify(parsed?.frame) === JSON.stringify([box.left, box.top, box.width, box.height]), read.stdout.trim());
@@ -365,7 +365,7 @@ if (electronApi && nativeApi) {
     { type: 'rect', rect: { ...box, width: 0 } }, { type: 'rect', rect: { ...box, height: -5 } },
     { type: 'rect', rect: { ...box, left: '12' } }, { type: 'rect', rect: { ...box, top: true } },
     { type: 'frame', rect: box }, { type: 'rect' }, [1, 2],
-  ].map((b) => probeSays('place', JSON.stringify(b), '2').stdout.trim());
+  ].map((b) => probeSays('underpage', JSON.stringify(b), '2').stdout.trim());
   check('place: a box with no area, a side that is not a number, or a line that is not a rect is refused',
     refused.every((r) => r === 'nil'), refused.join(' '));
 }
