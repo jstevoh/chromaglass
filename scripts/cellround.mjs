@@ -42,7 +42,7 @@
  *   force read through a three-cell blur    0.0010    -0.0005   0.014
  *     (round, but pinch's threads beaded 5.55 widths apart: not landed)
  *   Measured 2026-12-19, the hybrid that landed: edge 0.50, curvature as
- *   above, half a Cahn-Hilliard step after Jain's (phase.ts MIX_PHASE_CH)
+ *   above, half a Cahn-Hilliard step before Jain's (phase.ts MIX_PHASE_CH)
  *                                           0.0011    -0.0011   0.012
  *   the control (axis normals, gradIn too)  0.0057    -0.0057   0.026
  *
