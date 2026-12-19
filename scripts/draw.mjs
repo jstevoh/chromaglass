@@ -21,26 +21,33 @@
  *   the rails       every dye, tile and button is the design's touch size, and
  *                   the dye rail, the tool rail and the bottom bar overlap
  *                   nothing (on the phone, in its portrait and on its side)
- *   the tools       each tile sends its pad message (Stir is `finger`); a dye
+ *   the tools       the tiles are the phone layout's tools, named and in its
+ *                   order (55-8, read from PhoneStage.tsx so the two cannot
+ *                   drift apart); each tile sends its own pad message; a dye
  *                   picked is sent and rides the next drop; the bottle (iPad)
  *   Amount          2× doubles what a touch lays and 0.1× is the floor; the
  *                   value read against the same touch at 1×
  *   rings           a held finger draws a ring and two fingers two, counted in
  *                   the header; a lifted one leaves none
- *   buttons         Lucky, Clear, Freeze (pause, then play once the laptop says
- *                   it stopped), Blackout tapped once is one toggle, held is two
- *                   (dark while held), and on a dark wall a tap brings it up
+ *   buttons         Clear, Freeze (pause, then play once the laptop says it
+ *                   stopped), Blackout the widest on the thumb row (55-8),
+ *                   tapped once one toggle, held two (dark while held), and on
+ *                   a dark wall a tap brings it up; Randomise is not on Draw
+ *                   but in Controls' Motion, and still sends lucky
  *   the layer       with two plates on the laptop, the phone's L tile and the
  *                   iPad's segmented row move the next touch to plate 2
- *   Controls        one tap away, remembered across a reload (a Gig remote
- *                   stays one), and its Draw button comes back
+ *   Controls        one tap away, its sections named as the phone's dock
+ *                   names its sheets (55-8), remembered across a reload (a Gig
+ *                   remote stays one), and its Draw button comes back
  *   wrong key       Draw says so, in the frame, rather than a silent pad
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
 import { launchChromium, port } from './chromium.mjs';
+import { readFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { VORTEX_ON_HOLD } from '../src/lib/vortexHold.ts';
 
 const PORT = port(4197, 'DRAW_PORT');
 const KEY = '4321';
@@ -56,6 +63,23 @@ const check = (name, ok, detail = '') => {
   if (!ok) failed++;
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
+/**
+ * What the phone layout names (PLAN 55-8): the remote's tool tiles and its
+ * Controls sections are to read as the phone's own, so a player who learned one
+ * knows the other. They are read from `PhoneStage.tsx` itself rather than
+ * written out here a second time: a fixed list in this file would pass while
+ * the phone moved on without the remote, which is the drift 55-8 closed. Rings
+ * is out while Vortex Rings is on hold, as both screens leave it out.
+ */
+const PHONE_SRC = readFileSync(new URL('../src/components/phone/PhoneStage.tsx', import.meta.url), 'utf8');
+const phoneList = (start) => {
+  const from = PHONE_SRC.indexOf(start);
+  if (from < 0) return [];
+  return [...PHONE_SRC.slice(from, PHONE_SRC.indexOf('];', from)).matchAll(/(?:label: |\[\s*'[a-z]+',\s*)'([^']+)'/g)].map(m => m[1]);
+};
+const PHONE_TOOLS = phoneList('const ALL_TOOLS').filter(l => !(VORTEX_ON_HOLD && l === 'Rings'));
+const PHONE_SHEETS = phoneList('const DOCK_SHEETS');
+
 const near = (a, b, tol = 0.02) => typeof a === 'number' && Math.abs(a - b) <= tol;
 
 const server = spawn(process.execPath, ['server/remote-server.js'], {
@@ -157,10 +181,21 @@ async function wallChecks(d, label) {
   // Sizes and rails.
   const dyes = await boxes(page, '[data-testid="draw-dye"]');
   check('phone: every dye is 44 square', dyes.length >= 8 && dyes.every(b => near(b.w, 44, 0.5) && near(b.h, 44, 0.5)), `${dyes.length} dyes`);
+  // 55-8: every tool the phone has, so eleven tiles in the rail (ten and the layer), 64 wide and
+  // 48 tall: 48 is the design system's floor for anything pressed, and 64 square would not fit
+  // eleven down a phone's rail above the bottom bar (the layer check below holds that).
+  check('the phone layout\'s tools and sheets were read from its source', PHONE_TOOLS.length >= 10 && PHONE_SHEETS.length === 5, `${PHONE_TOOLS.join(' ')} · ${PHONE_SHEETS.join(' ')}`);
   const tiles = await boxes(page, '[data-testid^="draw-tool-"], [data-testid="draw-layer"]');
-  check('phone: Drop, Blow, Press, Stir and the layer are 64 tiles', tiles.length === 5 && tiles.every(b => near(b.w, 64, 0.5) && near(b.h, 64, 0.5)), tiles.map(b => `${b.w}×${b.h}`).join(' '));
-  const btns = await boxes(page, '[data-testid="draw-lucky"], [data-testid="draw-freeze"], [data-testid="draw-blackout"]');
-  check('phone: Lucky, Freeze and Blackout are 52 tall', btns.length === 3 && btns.every(b => near(b.h, 52, 0.5)));
+  check(`phone: the ${PHONE_TOOLS.length} tools and the layer are 64 × 48 tiles`, tiles.length === PHONE_TOOLS.length + 1 && tiles.every(b => near(b.w, 64, 0.5) && near(b.h, 48, 0.5)), tiles.map(b => `${b.w}×${b.h}`).join(' '));
+  const names = await page.locator('[data-testid="draw-tools"] [data-testid^="draw-tool-"] span').allInnerTexts();
+  check('phone: the tiles are named and ordered as the phone layout names its tools', names.map(n => n.trim()).join(' ') === PHONE_TOOLS.join(' '), names.join(' '));
+  // 55-8: Randomise left the thumb row for Controls, so Blackout stands alone beside Freeze and
+  // is the widest thing there: flex 2 to Freeze's 1 shares out the room left after each button's
+  // padding, so at 390 wide it is 218 to Freeze's 130 (1.68×, measured), not a clean 2×. The bar
+  // is 1.5×: well clear of two equal buttons (1×) and of Blackout only a little the wider.
+  check('phone: Randomise is not on Draw\'s thumb row', (await page.getByTestId('draw-lucky').count()) === 0);
+  const fz = await d.box('draw-freeze'), bk = await d.box('draw-blackout');
+  check('phone: Freeze and Blackout are 52 tall, Blackout the widest (over 1.5× Freeze)', near(fz.height, 52, 0.5) && near(bk.height, 52, 0.5) && bk.width >= 1.5 * fz.width, `${fz.width.toFixed(0)} / ${bk.width.toFixed(0)}`);
   const rails = await boxes(page, '[data-testid="draw-dyes"], [data-testid="draw-tools"], footer, header');
   const pairs = [];
   for (let i = 0; i < rails.length; i++) for (let j = i + 1; j < rails.length; j++) if (overlap(rails[i], rails[j])) pairs.push(`${i}/${j}`);
@@ -203,11 +238,17 @@ async function wallChecks(d, label) {
     for (let i = 1; i <= 8; i++) { await d.touch('touchMove', [[x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8]]); await page.waitForTimeout(40); }
     await d.touch('touchEnd', []);
   };
-  for (const [tile, type] of [['blow', 'blow'], ['press', 'press'], ['finger', 'finger']]) {
+  // Every tile but Drop (the taps above are Drop's), each sending its own pad message and only
+  // that one; Finger (Stir) last, for the direction check after the loop. The six 55-8 added are
+  // here as well as the four Draw had: a tile that showed but sent another tool's message is the
+  // fault this catches.
+  const PAD = ['drop', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'rings'];
+  for (const tile of ['spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'magnet', 'spin', 'finger']) {
+    await page.getByTestId(`draw-tool-${tile}`).evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.tap(`draw-tool-${tile}`);
     got = await during(drag);
-    const kinds = new Set(got.filter(m => ['drop', 'blow', 'press', 'finger', 'spin'].includes(m.type)).map(m => m.type));
-    check(`phone: ${tile === 'finger' ? 'Stir' : tile} sends ${type}`, kinds.size === 1 && kinds.has(type) && (await page.getByTestId(`draw-tool-${tile}`).getAttribute('aria-pressed')) === 'true', [...kinds].join(','));
+    const kinds = new Set(got.filter(m => PAD.includes(m.type)).map(m => m.type));
+    check(`phone: ${tile === 'finger' ? 'Finger (Stir)' : tile} sends ${tile}`, kinds.size === 1 && kinds.has(tile) && (await page.getByTestId(`draw-tool-${tile}`).getAttribute('aria-pressed')) === 'true', [...kinds].join(','));
   }
   const stir = got.find(m => m.type === 'finger');
   check('phone: Stir carries the stroke\'s direction (right and up)', stir && stir.dx > 0 && stir.dy > 0, JSON.stringify(stir));
@@ -240,8 +281,6 @@ async function wallChecks(d, label) {
   check('phone: the value reads 1.0× again', (await page.getByTestId('draw-amount').innerText()).includes('1.0×'));
 
   // Buttons.
-  got = await during(() => d.tap('draw-lucky'));
-  check('phone: Lucky', got.some(m => m.type === 'action' && m.action === 'lucky'));
   got = await during(() => d.tap('draw-freeze'));
   check('phone: Freeze pauses the plate', got.some(m => m.type === 'action' && m.action === 'pause'));
   setState({ isActive: false });
@@ -287,6 +326,14 @@ async function wallChecks(d, label) {
   // Controls, remembered.
   await d.tap('draw-controls');
   check('phone: Controls is one tap away', await page.getByTestId('remote-main').isVisible().catch(() => false));
+  const jumps = await page.locator('[data-testid^="remote-jump-"]').allInnerTexts();
+  check('phone: Controls\' sections are named as the phone\'s dock names its sheets', jumps.map(t => t.trim()).join(' ') === PHONE_SHEETS.join(' '), jumps.join(' '));
+  // 55-8: Randomise moved here from Draw's thumb row, into Motion, and still sends lucky.
+  const lucky = page.locator('[data-testid="remote-sec-motion"] [data-testid="remote-lucky"]');
+  check('phone: Randomise is in Controls\' Motion', (await lucky.count()) === 1);
+  await lucky.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  got = await during(() => d.tap('remote-lucky'));
+  check('phone: and sends lucky', got.some(m => m.type === 'action' && m.action === 'lucky'));
   await page.reload({ waitUntil: 'networkidle' });
   check('phone: and is still Controls after a reload', await page.getByTestId('remote-main').isVisible().catch(() => false) && !(await page.getByTestId('remote-draw').count()));
   await page.getByTestId('remote-pad-fullscreen').evaluate(el => el.scrollIntoView({ block: 'center' }));
@@ -323,11 +370,14 @@ for (const [vw, vh, label] of [[1180, 820, 'iPad'], [820, 1180, 'iPad upright']]
   const tools = await d.box('draw-tools'), dyes = await d.box('draw-dyes');
   check(`${label}: tools on the left (104), dyes on the right (88)`, near(tools.x, 0, 1) && near(tools.width, 104, 1) && near(dyes.x + dyes.width, vw, 1) && near(dyes.width, 88, 1));
   const tiles = await boxes(page, '[data-testid^="draw-tool-"]');
-  check(`${label}: four tool tiles 72 tall`, tiles.length === 4 && tiles.every(b => near(b.h, 72, 0.5)));
+  check(`${label}: the ${PHONE_TOOLS.length} tool tiles 72 tall`, tiles.length === PHONE_TOOLS.length && tiles.every(b => near(b.h, 72, 0.5)), `${tiles.length}`);
   const sw = await boxes(page, '[data-testid="draw-dye"]');
   check(`${label}: dyes 56`, sw.length >= 8 && sw.every(b => near(b.w, 56, 0.5) && near(b.h, 56, 0.5)));
+  // 55-8: Randomise went to Controls; Blackout is the widest on the bar (at least 176).
   const btns = await boxes(page, '[data-testid="draw-lucky"], [data-testid="draw-clear"], [data-testid="draw-freeze"], [data-testid="draw-blackout"]');
-  check(`${label}: Lucky, Clear, Freeze, Blackout at 56`, btns.length === 4 && btns.every(b => near(b.h, 56, 0.5)) && btns.every(b => b.x + b.w <= vw + 0.5));
+  const black = btns.find(b => b.id === 'draw-blackout');
+  check(`${label}: Clear, Freeze, Blackout at 56, no Randomise, Blackout the widest`, btns.length === 3 && !btns.some(b => b.id === 'draw-lucky') && btns.every(b => near(b.h, 56, 0.5)) && btns.every(b => b.x + b.w <= vw + 0.5)
+    && black && black.w >= 176 - 0.5 && btns.every(b => b === black || b.w < black.w), btns.map(b => `${b.id} ${b.w.toFixed(0)}`).join(', '));
 
   // A dye picked, for the picture (after the sizes: a tile just tapped is mid-press).
   await page.getByTestId('draw-dye').nth(1).tap();
