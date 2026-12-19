@@ -230,7 +230,8 @@ and `CHROMAGLASS_NODE` (where the repository and Node are, when not found by
 themselves). A debug build run from the repository also takes `--check-eval <file>`,
 which the check uses to read the plate, and then answers the check's own questions
 (the menu as the bar holds it, a pick without a mouse, two virtual MIDI ports, what
-the sound tap heard); a release build has neither, and a packed one ignores the flag.
+the sound tap heard, the app's own process id, the show's window closed as its red
+button closes it); a release build has neither, and a packed one ignores the flag.
 
 The first time the show asks for the microphone, a camera or the system's sound,
 macOS asks the person. The sentences it shows are in `Sources/ChromaGlassNative/Info.plist`,
