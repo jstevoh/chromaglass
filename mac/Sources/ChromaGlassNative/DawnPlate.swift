@@ -49,12 +49,18 @@ import QuartzCore
 /// its plate would post to a worker comes here as `fromPage`, and every line the helper's
 /// engine says goes back to the page through `toPage`. This app reads three of the page's
 /// lines and nothing more. The `open` gets this window's surfaces as its target and their
-/// side as its size, since the page cannot know them; a second `open` is refused, since the
-/// helper plays one engine from its first open (PLAN 13-native-6b-13); a `close` is held, since
-/// the helper's close ends its process and the window would go dark under a page that is
-/// only rebuilding its plate. Lines before the helper is ready wait in order. Frames are
-/// asked for on the display's refresh exactly as for Classic, so the numbers written every
-/// `--seconds` are the page's plate's, beside what crossed each way, by type.
+/// side as its size, since the page cannot know them. A page that rebuilds its plate (a
+/// reload, the remount after a lost GPU) closes its engine and opens another: the `close`
+/// goes to the helper, which ends that engine and keeps its process, and the second `open`
+/// gets the same surfaces, so the helper mounts a new engine on them (PLAN 13-native-6b-13;
+/// until then the second open was refused and the close held, and the window froze on the
+/// old engine's last frame). Between the two, and until the new engine says `ready`, no
+/// frame is asked for: the wall keeps the last one. Lines before the helper is ready wait
+/// in order. Frames are asked for on the display's refresh exactly as for Classic, so the
+/// numbers written every `--seconds` are the page's plate's, beside what crossed each way,
+/// by type. A lost device inside the helper is its own business: the engine mounts on a
+/// fresh one and the helper imports these surfaces again on it (13-native-6b-11); its
+/// frames meanwhile come back `kept`, and the wall keeps the last one.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -131,8 +137,11 @@ final class DawnPlate: NSObject {
     private var waiting: [String] = []
     private var fromPageCounts: [String: Int] = [:]
     private var toPageCounts: [String: Int] = [:]
-    private var refused = 0
-    private var closesHeld = 0
+    /// Opens after the first and closes the page sent the helper (13-native-6b-13).
+    private var reopens = 0
+    private var closes = 0
+    /// Frames the helper answered without touching the surface (no engine, or its device lost).
+    private var kept = 0
     private var dropped = 0
     private var helperEnded = false
 
@@ -204,12 +213,11 @@ final class DawnPlate: NSObject {
         fromPageCounts[type, default: 0] += 1
         switch type {
         case "open":
-            if opened {
-                refused += 1
-                say(["type": "fault", "kind": "crash", "message": "a second open: the Dawn helper plays one engine from the page's first open (PLAN 13-native-6b-13); reload the app to start it again"])
-                return
-            }
+            // A second open is a page rebuilding its plate: the helper mounts a new engine on
+            // the same surfaces, and the lines after it wait for that engine's `ready`.
+            if opened { reopens += 1 }
             opened = true
+            engineReady = false
             // The page sized its open to its canvas and asked for no surfaces: it knows
             // neither this window's surfaces nor their side. The plate is square.
             m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }]
@@ -218,7 +226,11 @@ final class DawnPlate: NSObject {
             m["dpr"] = 1
             send(m)
         case "close":
-            closesHeld += 1
+            // The helper ends the engine and keeps its process (13-native-6b-13); no frame is
+            // asked for until an open's engine says `ready`, so the wall keeps the last one.
+            closes += 1
+            engineReady = false
+            sendLine(line)
         default:
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
         }
@@ -270,13 +282,14 @@ final class DawnPlate: NSObject {
     private func took(_ m: [String: Any], line: Data) {
         if let type = m["type"] as? String {
             // The engine's own voice (page mode): the page hears every typed line as the
-            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go.
+            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
+            // a later engine's `ready` (a second open) lets its own lines go, on the same link.
             if type == "ready", !engineReady {
                 engineReady = true
                 ready = m
                 for w in waiting { sendLine(w) }
                 waiting = []
-                begin()
+                if link == nil { begin() }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
             }
@@ -288,6 +301,13 @@ final class DawnPlate: NSObject {
             turns.append((CACurrentMediaTime() - at) * 1000)
             if let e = m["encodeMs"] as? Double { encodes.append(e) }
             if let g = m["gpuGapMs"] as? Double { gpuGaps.append(g) }
+            // Not drawn at all (no engine, or its device lost): the surface may hold an older
+            // frame than the wall's, so it is not put up; the wall keeps the one it has.
+            if m["kept"] as? Bool == true {
+                kept += 1
+                asked[i] = nil
+                return
+            }
             drawn += 1
             // In the order asked: the helper's queue finishes frames in the order submitted.
             carried[i] = wall.push(surfaces[i], visibleWidth: Int32(options.size), visibleHeight: Int32(options.size))
@@ -305,6 +325,8 @@ final class DawnPlate: NSObject {
     /// into a surface the wall is done with and no asked frame is headed for. One a refresh,
     /// so the helper is never asked ahead of the screen.
     @objc private func tick(_ link: CADisplayLink) {
+        // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
+        if options.page, !engineReady { return }
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
@@ -340,7 +362,7 @@ final class DawnPlate: NSObject {
             "wall": wallState.filter { JSONSerialization.isValidJSONObject([$0.value]) },
             "page": options.page,
             "fromPage": fromPageCounts, "toPage": toPageCounts,
-            "refused": refused, "closesHeld": closesHeld, "dropped": dropped, "waiting": waiting.count,
+            "reopens": reopens, "closes": closes, "kept": kept, "dropped": dropped, "waiting": waiting.count,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)

@@ -316,7 +316,7 @@ const macParam = macTake?.parameters[0]?.type?.getText(macSf).replace(/\s+/g, ' 
 const macSwitch = macTake && switchOf(macTake);
 check('the Mac helper\'s lane takes the host-to-engine set itself (EngineIn), and counts what it does not serve yet',
   /^Exclude<EngineIn\b/.test(macParam) && !!macSwitch?.hasDefault, `take(m: ${macParam || '?'})`);
-if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens and closes); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
+if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens, closes and opens again: 6b-13); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
 
 // The readers' controls: each drift above, written into a lane of its own, is caught.
 {
@@ -448,6 +448,34 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
     guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
     `guard at ${guard}, reader at ${reader} in engineIn`);
+  /*
+   * 6b-13: a page that rebuilds its plate closes its engine and opens another.
+   * The helper's `open` closes an engine already there before it mounts the
+   * next (no refusal), and its `close` ends the engine, not the process; the
+   * Mac app forwards both, the second open re-targeted to its own surfaces.
+   * Text, as above: `npm run enginehelper` runs the pair on a real helper.
+   */
+  const reopens = (text) => {
+    const open = text.indexOf("if (m.type === 'open')"), close = text.indexOf("} else if (m.type === 'close')", open);
+    const opening = open >= 0 && close > open ? text.slice(open, close) : '';
+    const closing = close > 0 ? text.slice(close, text.indexOf('} else {', close)) : '';
+    const shut = opening.indexOf('if (app) { app.close();'), mount = opening.indexOf('app = await plate.openApp(');
+    return { ok: shut >= 0 && mount > shut && !/throw[^;]*second open/.test(opening) && /app\.close\(\)/.test(closing) && !/process\.exit/.test(closing), shut, mount };
+  };
+  const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
+  const caseOf = (name) => { const a = swift.indexOf(`case "${name}":`); return a < 0 ? '' : swift.slice(a, swift.indexOf('\n        case ', a + 1) > 0 ? swift.indexOf('\n        case ', a + 1) : swift.indexOf('default:', a)); };
+  const so = caseOf('open'), sc = caseOf('close');
+  // The app's open re-targets and sends (no `say(`: the old refusal said a fault), and its close is sent on.
+  const forwards = (o, c) => /m\["target"\] =/.test(o) && /\bsend\(m\)/.test(o) && !/say\(/.test(o) && /sendLine\(line\)/.test(c);
+  const r = reopens(body);
+  check('6b-13: the helper closes an engine already open before it mounts the next, and its close keeps the process; the Mac app forwards both',
+    r.ok && forwards(so, sc),
+    `close at ${r.shut}, mount at ${r.mount} in engineIn's open; the app's open ${/say\(/.test(so) ? 'refuses' : 're-targets'}, its close ${/sendLine\(line\)/.test(sc) ? 'forwards' : 'holds'}`);
+  check('control: a helper whose second open throws, or whose close exits, fails it; so does an app whose open refuses a second, or whose close is held',
+    !reopens(body.replace('if (app) { app.close();', "if (app) { throw new Error('a second open');")).ok
+    && !reopens(body.replace(/(\} else if \(m\.type === 'close'\) \{)/, '$1 process.exit(0);')).ok
+    && !forwards(so.replace('if opened { reopens += 1 }', 'if opened { say(["type": "fault", "kind": "protocol"]); return }'), sc)
+    && !forwards(so, sc.replace('sendLine(line)', '')), '');
 }
 
 // Control: a wire that passes the worker's open through whole is caught.
