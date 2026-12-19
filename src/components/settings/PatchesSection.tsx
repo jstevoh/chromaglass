@@ -11,7 +11,7 @@ import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_BARS, LFO_SHAPES, LFO_TRIGGERS, n
 import { Info } from '../Info';
 import { LIT } from '../ui';
 import { Slider, PinChips } from './controls';
-import { PATCH_SOURCES, featuresFor, patchesSectionEqual, sceneTargets, TARGET_GROUPS, usePatchCordCallbacks } from './patchLists';
+import { PATCH_SOURCES, areasForCordLayer, featuresFor, patchesSectionEqual, sceneTargets, TARGET_GROUPS, usePatchCordCallbacks } from './patchLists';
 import { HandControls, MusicHandsFold } from './HandControls';
 import { isMusicCord } from '../../lib/musicCords';
 import type { SectionCtx } from './props';
@@ -53,7 +53,7 @@ const ENV_ON_NAMES: Record<typeof ENVELOPE_TRIGGERS[number], string> = {
 */
 export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
   const {
-    settings, onUpdate, readEar, focusSection, lookAreas, areaColours, pins, keep, shown, goTo, listens,
+    settings, onUpdate, readEar, focusSection, lookAreas, areaColours, backLook, pins, keep, shown, goTo, listens,
     embed, CARD, GRID, TITLE,
   } = c;
   // The music's cords folded until opened (HandControls.tsx MusicHandsFold says why).
@@ -219,9 +219,8 @@ export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
                     <select
                       value={String(m.layer ?? 'all')}
                       aria-label="Plate"
-                      disabled={isAreaTarget(m.setting) || !PER_LAYER.has(String(m.setting))}
-                      title={isAreaTarget(m.setting) ? 'A hand works on the plate the music plays'
-                        : PER_LAYER.has(String(m.setting))
+                      disabled={!isAreaTarget(m.setting) && !PER_LAYER.has(String(m.setting))}
+                      title={isAreaTarget(m.setting) || PER_LAYER.has(String(m.setting))
                         ? 'Which plate this patch moves'
                         : `${sceneTargets.find(t => t.key === m.setting)?.label ?? 'This control'} is part of the finished picture, not one plate`}
                       onChange={(e) => {
@@ -234,7 +233,7 @@ export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
                       data-testid={`patch-layer-${i}`}
                     >
                       <option value="all">All plates</option>
-                      {Array.from({ length: Math.max(1, settings.layerCount ?? 1) }, (_, n) => (
+                      {Array.from({ length: Math.max(1, settings.layerCount ?? 1, backLook ? 2 : 1) }, (_, n) => (
                         <option key={n} value={String(n)}>Layer {n + 1}</option>
                       ))}
                     </select>
@@ -287,17 +286,20 @@ export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
                     setting again (Turbulence), so the cord is never left
                     naming something its aim cannot take.
                   */}
-                  {lookAreas && (
-                    <div className="mt-2">
-                      <AreaPicker
-                        areas={lookAreas}
-                        colours={areaColours}
-                        value={m.area !== undefined && m.area < lookAreas.length ? m.area : undefined}
-                        testId={`patch-area-${i}`}
-                        onChange={areaHandler(i)}
-                      />
-                    </div>
-                  )}
+                  {(() => {
+                    const { areas: cordAreas, colours: cordColours } = areasForCordLayer(m.layer, lookAreas, areaColours, backLook);
+                    return cordAreas && (
+                      <div className="mt-2">
+                        <AreaPicker
+                          areas={cordAreas}
+                          colours={cordColours}
+                          value={m.area !== undefined && m.area < cordAreas.length ? m.area : undefined}
+                          testId={`patch-area-${i}`}
+                          onChange={areaHandler(i)}
+                        />
+                      </div>
+                    );
+                  })()}
                   {/*
                     Shaping the cord (PLAN 30a / 25h-2): gain before the
                     threshold on sound and band cords, and mode (Follow vs Gate)

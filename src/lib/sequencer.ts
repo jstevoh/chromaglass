@@ -20,9 +20,16 @@ import type { VisualizerSettings } from '../types';
 import type { SongRef } from './songRef';
 import { onSettingStep } from './deskPins';
 import type { StagePace } from './scenePacing';
+import { sectionsAt, sectionKind, type SectionKind } from './songShows';
 
 /** How a stage hands over to the next one. */
 export type StageAdvance = 'time' | 'section' | 'hold';
+
+/** Which song section advances a `section` stage (e.g. "the second chorus"). */
+export interface StageSectionTarget {
+  section: SectionKind;
+  nth?: number;
+}
 
 export interface ShowStage {
   id: string;
@@ -30,6 +37,12 @@ export interface ShowStage {
   /** How long the stage lasts (for 'time'), or a minimum before a section change may advance it. */
   seconds: number;
   advance: StageAdvance;
+  /**
+   * When `advance === 'section'`, which section triggers the handover (e.g.
+   * `{ section: 'chorus', nth: 2 }` for "the second chorus"). Omit, or use
+   * `{ section: 'any' }` without `nth`, to advance on any section change.
+   */
+  advanceSection?: StageSectionTarget;
   /** Adopt this preset's settings and dye contract on entry — the plate is not cleared. */
   presetId?: string;
   /** Settings to move toward over `transition` seconds, on top of the preset. */
@@ -378,6 +391,200 @@ export function saveUserSequences(seqs: ShowSequence[]): void {
   } catch { /* private mode, full storage: the show still runs */ }
 }
 
+/** A section change without a named target can only advance a stage after this long in it. */
+export const MIN_SECTION_SECONDS = 8;
+
+const ordinal = (n: number): string => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
+
+/** True when a `section` stage names a specific kind or occurrence rather than "any section change". */
+export function isNamedSectionTarget(target: StageSectionTarget | undefined): target is StageSectionTarget {
+  return !!target && (target.section !== 'any' || target.nth !== undefined);
+}
+
+/** Short label for a stage's advance rule in the stage strip ("2nd chorus", "section", "hold", "0:30"). */
+export function describeStageAdvance(st: Pick<ShowStage, 'seconds' | 'advance' | 'advanceSection'>): string {
+  if (st.advance === 'hold') return 'hold';
+  if (st.advance === 'section') {
+    const t = st.advanceSection;
+    if (!isNamedSectionTarget(t)) return 'section';
+    const sec = t.section === 'any' ? 'section' : t.section;
+    return t.nth ? `${ordinal(t.nth)} ${sec}` : sec;
+  }
+  const sec = Math.max(0, Math.floor(st.seconds));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+export interface SectionClockSample {
+  section: { label: string; index: number } | null;
+  sectionCounts: Record<string, number>;
+}
+
+/**
+ * Whether a `section` stage should advance at this tick, given how long we
+ * have been in it, the section we entered it in, and the current song section
+ * (from `sectionsAt`). Pure so both `useShowSequencer` and `stageWindowsOnSong`
+ * (the lane on the Score) apply the exact same rule.
+ */
+export function shouldAdvanceSectionStage(
+  stage: Pick<ShowStage, 'seconds' | 'advance' | 'advanceSection'>,
+  elapsed: number,
+  entrySection: { label: string; index: number } | null,
+  clock: SectionClockSample,
+): boolean {
+  if (stage.advance !== 'section') return false;
+  if (clock.section === null) {
+    // No song map yet, or follower unsure: run on our own clock, a little long.
+    return elapsed >= Math.max(stage.seconds, MIN_SECTION_SECONDS) * 1.5;
+  }
+  if (entrySection === null) return false;
+  if (clock.section.index === entrySection.index && clock.section.label === entrySection.label) return false;
+  const target = stage.advanceSection;
+  if (!isNamedSectionTarget(target)) {
+    return elapsed >= Math.min(MIN_SECTION_SECONDS, Math.max(1, stage.seconds));
+  }
+  const kind = sectionKind(clock.section.label);
+  const matchesKind = target.section === 'any' || kind === target.section;
+  if (!matchesKind) return false;
+  const count = target.section === 'any'
+    ? clock.section.index + 1
+    : (clock.sectionCounts[target.section] ?? 0);
+  return target.nth === undefined || count === target.nth;
+}
+
+export interface StageWindow {
+  index: number;
+  id: string;
+  name: string;
+  start: number;
+  end: number;
+  advance: StageAdvance;
+  advanceSection?: StageSectionTarget;
+}
+
+/**
+ * Lay a sequence's stages end to end against a song's sections and length
+ * (seconds). Timed stages keep their `seconds`; `section` stages run until
+ * the section that advances them (named or any next change), or fall back to
+ * their clock when no sections exist; `hold` stages stay to the song's end.
+ * Both the Score lane (`songScore.ts`) and `stageAtSongOffset` read this, so
+ * what is drawn on the lane is where `startAt` and the song-synced sequencer
+ * stand.
+ */
+export function stageWindowsOnSong(
+  stages: readonly Pick<ShowStage, 'id' | 'name' | 'seconds' | 'advance' | 'advanceSection'>[],
+  sections: readonly { start: number; end: number; label: string }[] | null | undefined,
+  durationSec: number,
+  loop: boolean,
+): StageWindow[] {
+  if (stages.length === 0) return [];
+  const limit = Math.max(1, durationSec);
+  const windows: StageWindow[] = [];
+  let t = 0;
+  let idx = 0;
+  const maxWindows = Math.max(stages.length, stages.length * 16);
+
+  for (let guard = 0; guard < maxWindows; guard++) {
+    if (idx >= stages.length) {
+      if (!loop || t >= limit) break;
+      idx = 0;
+    }
+    if (guard > 0 && t >= limit) break;
+    const st = stages[idx];
+    let end: number;
+    if (st.advance === 'time') {
+      end = t + Math.max(1, st.seconds);
+    } else if (st.advance === 'hold') {
+      end = Math.max(limit, t + Math.max(1, st.seconds));
+    } else if (!sections || sections.length === 0) {
+      end = t + Math.max(st.seconds, MIN_SECTION_SECONDS) * 1.5;
+    } else {
+      const entry = sectionsAt(sections, t);
+      let entryIdx = entry.section?.index ?? null;
+      let foundEnd: number | null = null;
+      const named = isNamedSectionTarget(st.advanceSection);
+      const minWait = Math.min(MIN_SECTION_SECONDS, Math.max(1, st.seconds));
+      for (let k = 0; k < sections.length; k++) {
+        const sec = sections[k];
+        if (sec.end <= t) continue;
+        if (sec.start <= t) {
+          if (entryIdx === null) entryIdx = k;
+          continue;
+        }
+        if (entryIdx === null) {
+          entryIdx = k;
+          continue;
+        }
+        if (named) {
+          const clockAtK = sectionsAt(sections, sec.start);
+          if (shouldAdvanceSectionStage(st, sec.start - t, { label: sections[entryIdx].label, index: entryIdx }, clockAtK)) {
+            foundEnd = sec.start;
+            break;
+          }
+        } else {
+          const fireAt = Math.max(sec.start, t + minWait);
+          if (fireAt < sec.end) {
+            const clockAtFire = sectionsAt(sections, fireAt);
+            if (shouldAdvanceSectionStage(st, fireAt - t, { label: sections[entryIdx].label, index: entryIdx }, clockAtFire)) {
+              foundEnd = fireAt;
+              break;
+            }
+          }
+        }
+      }
+      end = foundEnd ?? Math.max(limit, t + Math.max(1, st.seconds));
+    }
+    if (end <= t) end = t + 1;
+    windows.push({
+      index: idx,
+      id: st.id,
+      name: st.name,
+      start: t,
+      end,
+      advance: st.advance,
+      advanceSection: st.advanceSection,
+    });
+    t = end;
+    idx++;
+  }
+  return windows;
+}
+
+/**
+ * Where a sequence started `offsetSec` into a song stands, accounting for both
+ * timed stages and `section` stages against `sections`.
+ */
+export function stageAtSongOffset(
+  stages: readonly Pick<ShowStage, 'id' | 'name' | 'seconds' | 'advance' | 'advanceSection'>[],
+  offsetSec: number,
+  loop: boolean,
+  sections?: readonly { start: number; end: number; label: string }[] | null,
+  durationSec?: number | null,
+): { index: number; into: number; duration: number; finished: boolean } {
+  if (stages.length === 0) return { index: 0, into: 0, duration: 1, finished: false };
+  if (!sections || sections.length === 0) {
+    const { index, into } = stageAtOffset(stages, offsetSec, loop);
+    const len = Math.max(1, stages[index].seconds);
+    const total = stages.reduce((t, st) => t + Math.max(1, st.seconds), 0);
+    return { index, into, duration: len, finished: !loop && offsetSec >= total };
+  }
+  const mapEnd = sections[sections.length - 1].end;
+  const limit = Math.max(1, durationSec ?? mapEnd, loop ? offsetSec + 1 : 1);
+  const windows = stageWindowsOnSong(stages, sections, limit, loop);
+  const off = Math.max(0, offsetSec);
+  for (const w of windows) {
+    if (off < w.end) {
+      return { index: w.index, into: Math.max(0, off - w.start), duration: Math.max(1, w.end - w.start), finished: false };
+    }
+  }
+  const last = windows[windows.length - 1];
+  return {
+    index: last.index,
+    into: Math.max(0, last.end - last.start),
+    duration: Math.max(1, last.end - last.start),
+    finished: !loop && off >= last.end,
+  };
+}
+
 /**
  * Where a sequence started `offsetSec` into its song stands: the stage, and
  * how far into it. Stages laid end to end by their seconds (a looping
@@ -406,7 +613,12 @@ export function duplicateSequence(seq: ShowSequence, name?: string): ShowSequenc
     id: `seq-${Date.now().toString(36)}-${(idCounter++).toString(36)}`,
     name: name ?? `${seq.name} copy`,
     builtIn: false,
-    stages: seq.stages.map(st => ({ ...st, id: stageId(), settings: st.settings ? { ...st.settings } : undefined })),
+    stages: seq.stages.map(st => ({
+      ...st,
+      id: stageId(),
+      ...(st.advanceSection ? { advanceSection: { ...st.advanceSection } } : {}),
+      settings: st.settings ? { ...st.settings } : undefined,
+    })),
   };
 }
 
@@ -419,5 +631,5 @@ export interface SequencerStatus {
   stageName: string | null;
   /** 0..1 through the current stage (time-based), or time since entry for section stages. */
   progress: number;
-  stages: { name: string; seconds: number; advance: StageAdvance }[];
+  stages: { name: string; seconds: number; advance: StageAdvance; advanceSection?: StageSectionTarget }[];
 }
