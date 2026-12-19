@@ -11,7 +11,9 @@ import WebKit
 /// Node helper (scripts/dawnplate-host.mjs), drawing into IOSurfaces this app made, shown
 /// on the app's own CAMetalLayer by the Metal wall (native/metal) with no copy between.
 ///
-/// Only a debug build run from the repository opens it, and only when asked:
+/// A debug build run from the repository opens it when asked, and any build whose
+/// performer turned on View → Plate Drawn by Metal; a signed app runs the helper it carries
+/// (DawnPlatePacked.swift, 13-native-6b-14d):
 ///
 ///     ChromaGlassNative --dawn-plate <results.json> [--seconds 20] [--grid 512] [--size 1024] [--steps 1] [--in-flight 2] [--clock wall|view]
 ///
@@ -141,21 +143,29 @@ final class DawnPlate: NSObject {
         /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
         var record: URL?
         var recordSeconds = 30.0
+        /// Opened for View → Plate Drawn by Metal, not a measuring run: a helper that cannot
+        /// start or ends turns the choice off and the show plays the page's own plate.
+        var chosen = false
+        /// The helper the signed app carries (DawnPlatePacked.swift), in place of the repository's.
+        var helper: URL?
     }
 
-    /// The launch's own words, or nil: a packed app never opens this.
+    /// The launch's own words, or nil. A packed app opens only the performer's choice, and
+    /// only when it carries the helper (6b-14d); the measuring runs are a debug build's.
     static func options(packed: Bool) -> Options? {
-        #if DEBUG
         let args = CommandLine.arguments
-        guard !packed else { return nil }
         // View → Plate Drawn by Metal (13-native-6): the plate under the page, its numbers
         // written where a check or a curious owner can read them, every twenty seconds.
-        if !args.contains("--dawn-plate"), PlateByMetalChoice.chosenAtLaunch {
+        if !args.contains("--dawn-plate"), PlateByMetalChoice.playing, !packed || PackedPlateHelper.folder != nil {
             var o = Options(out: FileManager.default.temporaryDirectory.appendingPathComponent("chromaglass-plate.json"))
             o.page = true
             o.under = true
+            o.chosen = true
+            if packed { o.helper = PackedPlateHelper.folder }
             return o
         }
+        #if DEBUG
+        guard !packed else { return nil }
         guard let at = args.firstIndex(of: "--dawn-plate"), at + 1 < args.count else { return nil }
         var o = Options(out: URL(fileURLWithPath: args[at + 1]))
         func number(_ name: String) -> Double? {
@@ -323,13 +333,22 @@ final class DawnPlate: NSObject {
         if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
         if options.page, let url = options.film { film = FilmFrames(url: url) }
         guard makeSurfaces(width: options.size, height: options.size) else { return nil }
-        let script = repository.appendingPathComponent("scripts/dawnplate-host.mjs")
         let env = ProcessInfo.processInfo.environment
-        let bundle = env["CG_DAWNPLATE_BUNDLE"] ?? repository.appendingPathComponent("node_modules/.cache/dawnplate/plate.mjs").path
+        let script: URL, bundle: String
+        if let packed = options.helper {
+            // The signed app's own helper (DawnPlatePacked.swift): nothing from a repository.
+            script = packed.appendingPathComponent("dawnplate-host.mjs")
+            bundle = packed.appendingPathComponent("plate.mjs").path
+            child.currentDirectoryURL = packed
+            child.environment = PackedPlateHelper.environment(env, folder: packed)
+        } else {
+            script = repository.appendingPathComponent("scripts/dawnplate-host.mjs")
+            bundle = env["CG_DAWNPLATE_BUNDLE"] ?? repository.appendingPathComponent("node_modules/.cache/dawnplate/plate.mjs").path
+            child.currentDirectoryURL = repository
+            child.environment = env
+        }
         child.executableURL = URL(fileURLWithPath: node[0])
         child.arguments = Array(node.dropFirst()) + [script.path, bundle]
-        child.currentDirectoryURL = repository
-        child.environment = env
         child.standardInput = toChild
         child.standardOutput = fromChild
         child.standardError = FileHandle.standardError
@@ -884,6 +903,11 @@ final class DawnPlate: NSObject {
             helperEnded = true
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
+            // The performer's choice (13-native-6b-14e, in part): off, so the next launch plays
+            // the page's own plate rather than meet the same end. The page's plate cannot take
+            // over in this launch (its engine was given to the helper at its first open). A
+            // helper that ends with 0 was let go (its input closed as the app quits), not failed.
+            if options.chosen, status != 0 { PlateByMetalChoice.refuse("its helper ended (\(status)) after \(drawn) frames") }
             return
         }
         if begun, counts().drawn == 0 {

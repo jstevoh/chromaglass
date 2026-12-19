@@ -30,8 +30,9 @@ import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildPlateBundle, stagePlateHelper } from './dawnplate-pack.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cache = join(root, 'node_modules', '.cache', 'dawnplate');
@@ -52,7 +53,7 @@ let failed = 0;
 const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; };
 
 async function bundles() {
-  await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(cache, 'plate.mjs'), logLevel: 'warning', absWorkingDir: root });
+  await buildPlateBundle(join(cache, 'plate.mjs'));
   await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'iife', platform: 'browser', outfile: join(cache, 'plate-page.js'), logLevel: 'warning', absWorkingDir: root,
     // The crash log's optional address read from Vite's import.meta.env: empty here, as no crash is sent from this page.
     logOverride: { 'empty-import-meta': 'silent' } });
@@ -69,9 +70,9 @@ function npmDawn() {
   return index;
 }
 
-function runHost(env, extra) {
+function runHost(env, extra, { host = join(root, 'scripts/dawnplate-host.mjs'), bundle = join(cache, 'plate.mjs'), cwd } = {}) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs'), ...extra], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [host, bundle, ...extra], { env: { ...process.env, ...env }, cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
@@ -95,6 +96,27 @@ if (!flag('app') && !flag('web') && !flag('webview')) {
   line(Array.isArray(drawn.errors) && drawn.errors.length === 0, `no GPU error building or running the engine's pipelines (${drawn.errors?.length ?? '?'}${drawn.errors?.length ? `: ${drawn.errors[0]}` : ''})`);
   line(drawn.lit > 0.5 && drawn.colours >= 8, `frames drawn one at a time and then two in flight, and the last is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
   line(blank.code === 0 && !(blank.lit > 0.5 && blank.colours >= 8), `control, a frame never drawn, fails that line: ${(100 * (blank.lit ?? 0)).toFixed(0)}% lit, ${blank.colours} colours`);
+  /*
+   * The helper as the signed Mac app packs it (PLAN 13-native-6b-14d):
+   * scripts/dawnplate-pack.mjs stages the host, its film module and the
+   * bundle into one folder, and macpack copies that folder into
+   * Contents/Resources/dawnplate/ beside dawn.node. Staged here into a
+   * temporary folder outside the repository and run from there, with the
+   * working directory there too, so an import or a file read that reached
+   * back into the repository (a script the host forgot to pack, a path
+   * from the repository's root) fails this line in the cloud, before a
+   * signed app on a Mac is the first to find it. The same bars as the
+   * repository's run above; macpack --check runs the same folder again on
+   * the packed Node and the packed dawn.node on a Mac.
+   */
+  const staged = await stagePlateHelper(mkdtempSync(join(tmpdir(), 'dawnplate-packed-')));
+  // A temporary folder inside the repository (TMPDIR pointed at scratch/) would let
+  // Node's package lookup walk up to the repository's node_modules, and an import the
+  // pack forgot would pass here; and CG_DAWN_NODE from the shell would swap the pinned
+  // Dawn for another build. Neither is the run this line describes.
+  if (resolve(staged).startsWith(resolve(root) + sep)) throw new Error(`the staged helper must be outside the repository (TMPDIR is inside it: ${staged})`);
+  const packed = await runHost({ ...env, CG_DAWN_NODE: '' }, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '8'], { host: join(staged, 'dawnplate-host.mjs'), bundle: join(staged, 'plate.mjs'), cwd: staged });
+  line(packed.code === 0 && !packed.error && packed.errors?.length === 0 && packed.lit > 0.5 && packed.colours >= 8, `the helper as the Mac app packs it (its own folder, no repository: ${staged}) draws a look too: ${(100 * (packed.lit ?? 0)).toFixed(0)}% lit, ${packed.colours} colours${packed.error ? `; ${packed.error}` : ''}${packed.errors?.length ? `; ${packed.errors[0]}` : ''}`);
   rows.offscreen = drawn;
 }
 

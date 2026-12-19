@@ -134,9 +134,14 @@ private final class FlippedView: NSView {
 /// show's window takes the layer when it is made, so turning it over in the middle of a set
 /// would mean tearing the page's plate down under the performer. The item shows the stored
 /// choice and says when that differs from what is running: it takes effect at the next
-/// launch. Only a debug build run from the repository has it, because the helper
-/// (scripts/dawnplate-host.mjs and Node) is not yet in the packed app; a packed app never
-/// shows the item and never reads the choice.
+/// launch. A debug build run from the repository has it, and a signed app that carries the
+/// helper (DawnPlatePacked.swift, 13-native-6b-14d); a signed app packed without it never
+/// shows the item and never plays the choice.
+///
+/// A helper that will not start, or ends with an error, turns the choice off (`refuse`) and
+/// says why in the system log (13-native-6b-14e, in part): at launch the show then plays the
+/// page's own plate at once, with no dialog in front of the performer; in the middle of a set
+/// the next launch does.
 ///
 /// A check's run (`--check-eval`, or `--dawn-plate` asking its own way) never takes the
 /// stored choice: an owner who turned it on must not find every desktop check playing on
@@ -153,11 +158,29 @@ final class PlateByMetalChoice: NSObject {
 
     /// What this launch plays: forced, or stored when no check is running.
     static let chosenAtLaunch: Bool = {
-        let args = CommandLine.arguments
         if forced { return true }
+        // Debug only, as both doors are: a signed app runs this too since it carries the helper
+        // (13-native-6b-14d), and macpack's check holds that the words of the check door are
+        // not in a release binary.
+        #if DEBUG
+        let args = CommandLine.arguments
         if args.contains("--check-eval") || args.contains("--dawn-plate") { return false }
+        #endif
         return stored
     }()
+
+    /// Turned off in this launch after its helper failed (`refuse`).
+    private(set) static var refused = false
+
+    /// What this launch plays: chosen at launch, and not refused since.
+    static var playing: Bool { chosenAtLaunch && !refused }
+
+    /// The helper failed: off for this launch and the next, and why, in the system log.
+    static func refuse(_ why: String) {
+        NSLog("ChromaGlass: Plate Drawn by Metal turned off: %@", why)
+        refused = true
+        stored = false
+    }
 
     private var item: NSMenuItem?
 
