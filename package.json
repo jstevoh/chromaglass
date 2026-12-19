@@ -119,6 +119,7 @@
     "checks": "node scripts/checks.mjs",
     "quick": "node scripts/quick.mjs",
     "planlog": "node scripts/planlog.mjs",
+    "gatelist": "node scripts/gatelist.mjs",
     "planfold": "node scripts/planfold.mjs",
     "needs": "node scripts/needs.mjs",
     "tunnel": "cloudflared tunnel --url http://localhost:3000",
