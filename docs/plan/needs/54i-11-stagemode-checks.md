@@ -12,3 +12,4 @@ Added: 2026-12-18
 Still needed on the Mac runner:
 - Run `npm run phone` and `npm run layout` on `antigravity/feed-54i-11-stagemode`.
 - Measure mean luminance outside the plate at `1440x900` with Stage mode off vs on (verifying on is well under a third of off) and add assertions covering the strip on every desk tab + phone and shape/place live-vs-next cues.
+- Optional: if `Back` without a prior `laterWrites` stamp should also preserve `stageMode`, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`).

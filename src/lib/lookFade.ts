@@ -73,7 +73,7 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // when the look changes, or a look would reset a film graded for this room.
   ...MIX_KEYS,
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
-  'simResolution', 'stageMode',
+  'simResolution',
   // The magnet in the performer's hand, as the tool's Amount is (kept in the
   // browser, lib/toolAmount.ts): a look change must not swap the magnet they
   // are holding for another size.
@@ -190,7 +190,7 @@ export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof V
   'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'pacing', 'songFollow',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
-  'simResolution', 'stageMode',
+  'simResolution',
   // Where the logo sits and how big it is: placed once for the room, like a
   // projector, not ridden in a show.
   'markX', 'markY', 'markScale',
