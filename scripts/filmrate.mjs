@@ -131,7 +131,8 @@ const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 
 */
 function mostWave(S, w) {
   let m = 0;
-  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  // cos² as capFace's capSpreadFor since 53-16: the edge force reads mixSmooth3's [1 2 1] blur.
+  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 2 + 2));
   return m;
 }
 {

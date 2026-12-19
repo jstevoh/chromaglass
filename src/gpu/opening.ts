@@ -101,7 +101,7 @@ export interface Opening {
   standing: boolean;
   /**
    * The plate stood up (Plate Upright), or the dye given weight (Dye
-   * Weight): the mix's push on the flow (mixSmooth, mixForce) runs from the
+   * Weight): the mix's push on the flow (mixSmooth3, mixForce) runs from the
    * first step, where on every other look it waits for oil or soap to be
    * poured. Added with Lava Lamp (PLAN.md 28a), the first look to stand
    * the plate up: `npm run startup` on Metal found it asking for both in

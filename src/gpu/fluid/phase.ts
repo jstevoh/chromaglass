@@ -234,6 +234,68 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
 }
 
 /*
+  Conservative phase field for the oil/water interface (Jain 2022, J. Comput.
+  Phys. 469, "Accurate conservative phase-field method for simulation of
+  two-phase flows"; PLAN 53-16 rung 2).
+
+  What was wrong with Cahn-Hilliard (`mixMu` + `mixUpdate`):
+  - Eight to sixteen explicit substeps per step (`mixCHPlan`) cost 12-16
+    dispatches at 512^2-768^2 and dissolved small drops / stretched filaments
+    into sub-0.5 haze under stirring (`stircount`: 35.7% oil at c >= 0.5 at
+    rate 8 on Metal, exponent -0.352 even at zero tension).
+  - Jain (2022) is a second-order conservative Allen-Cahn regularization
+    d_t c = div[ Gamma * (eps * grad c - 0.25 * (1 - tanh^2(psi / (2 eps))) n) ]
+    using the signed-distance field psi = eps * ln(c / (1 - c)) to evaluate
+    both the interface normal n = grad(psi)/|grad(psi)| and the face-interpolated
+    sharpening flux. It preserves drop mass identically, does not dissolve small
+    curved drops, scales interface regularization Gamma = Gamma_0 + c_Gamma |u|
+    with local flow speed so stirred drops remain sharp without smearing, and
+    needs only 1 baseline pass at 60 Hz up to 768^2 (parabolic bound 0.25 vs
+    fourth-order Cahn-Hilliard's 0.0147).
+*/
+/**
+ * Equilibrium tanh interface thickness in grid cells. Jain (2022) needs eps >= ~0.5 for
+ * boundedness, and cellround's reader, given a perfectly round analytic drop with this
+ * profile, reads its rim 0.023 cells from round at 0.40 (over the 0.018 bar before any
+ * physics), 0.013 at 0.60 and 0.009 at 0.75. Measured 2026-12-18 on the cloud lab: at 0.75
+ * (with the isotropic curvature in capillary.ts) cellround passes, stray 0.013; but pinch's
+ * 3.5-cell threads, nearly all interface at this width, beaded 5.55 widths apart against the
+ * law's 4.7 (bar 15%) while the edge force still read the oil through mixSmooth's five-cell
+ * blur: the wider edge plus that blur spread the pull too far across a thin thread. With the
+ * force read through mixSmooth3's three cells (oil.ts says why) both pass: pinch 5.06 pooled
+ * (threads 4.31 5.18 5.49 5.66), cellround stray 0.014. 0.70 passes too but sits on the
+ * cellround bar (stray 0.018), and 0.40 with any blur strays 0.042.
+ */
+export const MIX_PHASE_EPS = 0.75;
+/** Baseline interface regularization speed in m/s at rest (paced by seconds/dx, matching oilpace's n/384 scaling). */
+export const MIX_PHASE_GAMMA = 0.0012;
+/** Flow-coupled regularization multiplier in Jain (2022): Gamma = Gamma_0 + MIX_PHASE_FLOW * |u|. */
+export const MIX_PHASE_FLOW = 1.0;
+/** Explicit 5-point parabolic stability cap on (Gamma * dt_sub / dx) * eps (< 0.25). */
+export const MIX_PHASE_MAX_CFL = 0.20;
+/** Odd cap on baseline substeps (must stay odd so 1 + 2 * pairs parity always ends in mix.read). */
+export const MIX_PHASE_SUBSTEPS = 15;
+
+/**
+ * Plan the oil's conservative phase field step into `out` (zero allocations):
+ * `out[0]` = odd minimum baseline substeps (>= 1),
+ * `out[1]` = baseline dimensionless `Gamma_0 * seconds / dx` for the step,
+ * `out[2]` = Film Hold's chemical-potential step integral (`chStep`; `mixFilmMu` already scales by `FILM_MU`).
+ */
+export function mixPhasePlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
+  const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
+  const dx = PLATE_METRES / Math.max(1, n);
+  const tau = (MIX_PHASE_GAMMA * s) / dx;
+  const maxTau = MIX_PHASE_MAX_CFL / Math.max(MIX_PHASE_EPS, 0.25);
+  const rawSubs = tau > 0 ? Math.max(1, Math.ceil(tau / maxTau - 1e-9)) : 1;
+  const oddSubs = rawSubs % 2 === 0 ? rawSubs + 1 : rawSubs;
+  out[0] = Math.min(MIX_PHASE_SUBSTEPS, oddSubs);
+  out[1] = tau;
+  out[2] = MIX_CH_STEP * (s * 60) * (Math.max(MIX_CH_HOLD_GRID, n) / PHASE_CH_GRID);
+  return out;
+}
+
+/*
   Acidity diffusion and oil packing relaxation paced in real seconds and
   metres (PLAN 53-3c, `npm run mixpace`).
 

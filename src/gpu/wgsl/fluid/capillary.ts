@@ -186,6 +186,34 @@ export const THREAD_PULL = 8;
   faint common square (−0.0016). Differencing the normals (normalising
   first) is what keeps a cell off the middle right; the normals had to be
   round.
+
+  Then the divergence too (53-16). The normals' divergence was a central
+  difference along each axis alone, the same ∂³/∂x³ error the gradient had,
+  and on the smallest drops (four to five cells) it read a diamond: under
+  Cahn–Hilliard that was hidden, because Cahn–Hilliard's own surface
+  diffusion pulls a drop the other way (the faint square above). Jain's
+  conservative phase field (oil.ts, mixPhase) has no surface diffusion, only
+  a profile it keeps, so cellround on 53-16's branch read what the tension
+  alone does: with the curvature zeroed the drops it judges were round
+  (signed fourfold −0.0002, the 4.5-cell drop 0.0000), with it a diamond
+  (+0.0015, bar ±0.0012; the 4.5-cell drop +0.0055). Averaging each of the
+  divergence's differences across it 1 : 4 : 1, as grad's are, made it
+  −0.0007 (4.5 cells +0.0010, 3.5 cells +0.0151 → −0.0010), the stray from
+  round 0.014 → 0.013 cells, sizes as before. It is the divergence that
+  "held threads" above; its common square was Cahn–Hilliard's. The nine
+  normals come from one 5 × 5 read of the blurred oil (25 loads, where four
+  normals by grad took 32), so the round reading costs less than the old.
+
+  Failed, so not this (53-16): making the oil's [1 4 6 4 1]² blur isotropic
+  at fourth order (mixSmooth less 1/384 of a spacing-two mixed fourth
+  difference) made the diamond worse (+0.0019): the blur's lean was against
+  it, not its cause. Curvature from the log-ratio ψ = ln(c/(1 − c)) the phase
+  field steers by, worse again (+0.0019).
+
+  The numbers above were read with the five-cell blur. Since the edge force
+  reads mixSmooth3's three (oil.ts), cellround reads fourfold 0.0010, signed
+  −0.0005, stray 0.014 (12-18, cloud lab), with axis normals (grad and gradIn) as its
+  control still failing (0.0045, −0.0045, 0.025).
 */
 export const CAPILLARY = /* wgsl */ `
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
@@ -199,10 +227,22 @@ fn grad(p: vec2i, n: f32) -> vec2f {
     4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + (ne - se) + (nw - sw)) / 12.0;
 }
 // The edge's unit normal, fading to nothing where there is no edge to have one.
-fn nrm(p: vec2i, n: f32) -> vec2f { let g = grad(p, n); return g / sqrt(dot(g, g) + 0.0004); }
-// κ = −∇·n̂, by central differences of the normals themselves; positive where the oil is convex.
+fn edgeUnit(g: vec2f) -> vec2f { return g / sqrt(dot(g, g) + 0.0004); }
+fn nrm(p: vec2i, n: f32) -> vec2f { return edgeUnit(grad(p, n)); }
+// grad's stencil at cell k of a 5 × 5 read (row-major, five to a row), and the normal from it.
+fn gradIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f {
+  return vec2f(4.0 * ((*c)[k + 1] - (*c)[k - 1]) + ((*c)[k + 6] - (*c)[k + 4]) + ((*c)[k - 4] - (*c)[k - 6]),
+    4.0 * ((*c)[k + 5] - (*c)[k - 5]) + ((*c)[k + 6] - (*c)[k - 4]) + ((*c)[k + 4] - (*c)[k - 6])) / 12.0;
+}
+fn nrmIn(c: ptr<function, array<f32, 25>>, k: i32) -> vec2f { return edgeUnit(gradIn(c, k)); }
+// κ = −∇·n̂, by differences of the normals themselves, each averaged across it 1 : 4 : 1 (above);
+// positive where the oil is convex.
 fn curvature(p: vec2i, n: f32) -> f32 {
-  return -0.5 * ((nrm(p + vec2i(1, 0), n).x - nrm(p - vec2i(1, 0), n).x) + (nrm(p + vec2i(0, 1), n).y - nrm(p - vec2i(0, 1), n).y));
+  var c: array<f32, 25>;
+  for (var j = 0; j < 5; j++) { for (var i = 0; i < 5; i++) { c[j * 5 + i] = cs(p + vec2i(i - 2, j - 2), n); } }
+  let e = nrmIn(&c, 13); let w = nrmIn(&c, 11); let u = nrmIn(&c, 17); let d = nrmIn(&c, 7);
+  let ne = nrmIn(&c, 18); let nw = nrmIn(&c, 16); let se = nrmIn(&c, 8); let sw = nrmIn(&c, 6);
+  return -(4.0 * (e.x - w.x) + (ne.x - nw.x) + (se.x - sw.x) + 4.0 * (u.y - d.y) + (ne.y - se.y) + (nw.y - sw.y)) / 12.0;
 }
 // The ring rimLaplace integrates along: two cells inside the rim, inside
 // every cell the solve holds (the rim's and the grid's edge, hsPrep).
@@ -651,8 +691,9 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
 
     **Capillary force**, σ κ ∇c̃ (continuum surface force, Brackbill 1992):
     surface tension as a push along the edge's normal, as strong as the edge
-    is curved, with κ = −∇·(∇c̃/|∇c̃|) and c̃ the oil blurred [1 4 6 4 1]²
-    (mixSmooth). It is what makes an oil blob in water pull itself round and
+    is curved, with κ = −∇·(∇c̃/|∇c̃|) and c̃ the oil blurred [1 2 1]²
+    (mixSmooth3; five cells wide, mixSmooth, until 53-16 widened the oil's
+    own edge: oil.ts says why). It is what makes an oil blob in water pull itself round and
     carry the dye inside it along. A.a.x = σ (in cells, so the host scales it
     by N² for the same force on every grid), A.a.y the most it may add.
 
@@ -810,7 +851,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     physics). The disjoining pressure is a pressure, so the film pushes on
     the liquid as well as costing the oil: without this, two drops a few
     cells apart were pulled together by the capillary force itself, which is
-    taken from the oil blurred five cells wide (mixSmooth) and so reads two
+    taken from the oil blurred (mixSmooth3, five cells wide when this was
+    written) and so reads two
     drops that close as one body with a waist, whose curvature pulls the
     waist shut. That is the numerical coalescence every smoothed-interface
     solver has, and it is cured the way Montessori, Lauricella, Tirelli and
