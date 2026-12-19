@@ -3917,6 +3917,29 @@
       ]
     },
     {
+      "name": "The page does none of a plate's work when the Mac app's helper draws it",
+      "shard": "browser",
+      "run": "npm run metalpage",
+      "timeout": 8,
+      "why": [
+        "PLAN 13-native-6c (scripts/metalpage.mjs): with View > Plate Drawn by",
+        "Metal on, the Mac app's helper draws the plate under a see-through",
+        "page, and the page must not draw or work for one of its own. The",
+        "built page in Chromium with a stand-in for the app's engine door, a",
+        "film and a poured video really playing, a still and the mark given:",
+        "it asks for no GPU adapter, makes no bitmap (112 in three seconds",
+        "before this item, each dropped at the door), posts no picture, pour",
+        "frame or draw, and offers no frame ask. Each zero is held against",
+        "the same page without the door (?engine=worker), where the adapter",
+        "is asked for, the film's and the pour's frames, the still and the",
+        "mark are each seen posted to the thread, and the frame ask, called,",
+        "posts a draw, by the same counters in the same run. No GPU needed: what",
+        "is counted is what the page asks for, not what it is given. The",
+        "app's own window showing one plate is the Mac's",
+        "(docs/plan/needs/13-native-6c-mbp.md)."
+      ]
+    },
+    {
       "name": "The spectrum strips draw only on screen",
       "shard": "browser",
       "run": "node scripts/stripdraw.mjs",

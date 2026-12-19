@@ -5,7 +5,7 @@ import { install as installCrashLog, record as crashRecord } from './lib/crashLo
 import { isPhoneApp } from './lib/appLink';
 import { SHOW_PATH, isLandingAddress } from './lib/showPath';
 import { BASE, at, appPath } from './lib/basePath';
-import { macAppLicensed, handoffFromUrl } from './lib/macApp';
+import { macAppLicensed, handoffFromUrl, macDrawsPlate } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
 import { installIntro, introOut } from './lib/intro';
 import { installTitleTips } from './lib/titleTips';
@@ -102,11 +102,23 @@ function landingFirst(mustSignIn: boolean): boolean {
  * (the page's preload script, vite.config.ts). The webpage asks for the app
  * once it has loaded, when the line is free, and Play asks for the GPU.
  */
+/*
+  The GPU asked for early, unless the Mac app draws this page's plate on Metal
+  (PLAN 13-native-6c, the wall). Under View → Plate Drawn by Metal the wall
+  plate's engine runs in the app's Dawn helper and never starts on the page,
+  so no stage here ever takes the early answer: the page held a WebGPU
+  adapter and device of its own, on the GPU the helper draws with, for a
+  plate it does not draw. `npm run metalpage` counted it: one adapter asked
+  with the app's door on the page, none after this. A plate the page does
+  still draw there (the Design desk's Preview) asks when it mounts, as every
+  request after the first does (`gpu/device.ts`).
+*/
+const askGpuEarly = () => { if (!macDrawsPlate()) requestGpuEarly(); };
 type PreloadWindow = Window & { __cgPreloadApp?: () => void };
 const preloadApp = () => (window as PreloadWindow).__cgPreloadApp?.();
 const meetsLanding = show && landingFirst(false);
 if (show && !meetsLanding) {
-  requestGpuEarly();
+  askGpuEarly();
   preloadApp();
 } else if (meetsLanding) {
   /*
@@ -141,7 +153,7 @@ if (show && !meetsLanding) {
   const reaching = (e: Event) => {
     if (!(e.target instanceof Element) || !e.target.closest('[data-cg-landing-play]')) return;
     preloadApp();
-    if (isSignedInCached() || hasValidLicenseSync()) requestGpuEarly();
+    if (isSignedInCached() || hasValidLicenseSync()) askGpuEarly();
   };
   document.addEventListener('pointerover', reaching, { passive: true });
   document.addEventListener('focusin', reaching);
@@ -402,7 +414,7 @@ function SiteGate() {
     // The show is wanted now: its chunks if the webpage's load had not yet
     // asked for them, and the GPU, for a visitor who goes straight to it.
     preloadApp();
-    if (phase === 'app') requestGpuEarly();
+    if (phase === 'app') askGpuEarly();
     try {
       if (appPath() === '/') {
         window.history.pushState(window.history.state, '', `${at(SHOW_PATH)}${window.location.search}${window.location.hash}`);

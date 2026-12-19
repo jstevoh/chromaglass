@@ -239,7 +239,26 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     return v ? of(v) : fallback;
   };
   const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
-  const pictures = makePagePictures(post, film.boxes, () => held === null);
+  /*
+    Whether the open thread takes a bitmap (PLAN 13-native-6c, the wall). A
+    worker does. The Mac app's Dawn helper does not: it is another process,
+    and its wire dropped every bitmap and every frame ask this file posted,
+    after the page had done the work of making them. `npm run metalpage`
+    counted, with the app's door on the page and a film and a poured video
+    playing: 109 bitmaps made in three seconds and none carried, and the
+    projector's frame ask left on the window for a plate the page does not
+    draw. So with the helper as the thread the page makes no bitmap and posts
+    no frame ask (`open` below), and says once what the Mac's plate goes
+    without, where the wire's own "stays on the page" line used to say it.
+  */
+  let bitmapsCross = true;
+  let withoutSaid = new Set<string>();
+  const without = (what: string) => {
+    if (withoutSaid.has(what)) return;
+    withoutSaid = new Set(withoutSaid).add(what);
+    console.info(`[engine mac] ${what} not made on the page: a bitmap cannot cross to the helper (PLAN 13-native-6c; pictures are the surface lane, 13-native-6b-3)`);
+  };
+  const pictures = makePagePictures(post, film.boxes, () => held === null, () => bitmapsCross, without);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -258,6 +277,14 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     pourText: (rows, opts) => {
       const logo = opts?.logo;
       if (!logo) { command({ op: 'pourText', rows, colour: opts?.colour }); return; }
+      /*
+        On the Mac app's helper the words pour without the logo (13-native-6c).
+        Its bitmap crossed the wire as JSON, which is `{}`: a picture the
+        helper could not read, made on the page for nothing. The words are
+        words and cross; the logo waits for a carriage that does
+        (`PictureRef`'s `pixels`, which no engine reads yet).
+      */
+      if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
       void createImageBitmap(logo.source as ImageBitmapSource).then((bitmap) => post({
         type: 'command', at: now(), source: 'desk',
@@ -369,6 +396,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const mac = macEngineDoor();
     let w: EngineThread;
+    bitmapsCross = !mac;
     if (mac) w = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
@@ -491,9 +519,15 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       plate offers it (`plateHost.ts`): the videos' new frames first, then the
       ask, so the frame it draws has the film's frame the page has now, as far
       as the bitmap is made in time (a task later; else the one before it).
+
+      Not on the Mac app's helper (13-native-6c): the app's wall asks the
+      helper's frames itself, so an ask from the page drew nothing (the wire
+      dropped each `draw`), and a projector window or a check that found the
+      ask on the window would take it for a plate that answers. Without it
+      they find what a page with no plate of its own has: no ask.
     */
-    const ask = (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
-    (window as unknown as FrameWindow).__chromaglassFrame = ask;
+    const ask = mac ? null : (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
+    if (ask) (window as unknown as FrameWindow).__chromaglassFrame = ask;
 
     /*
       The crash report's `debug` part (PLAN 50c-2c): the engine's report is
@@ -556,7 +590,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       held = [];
       pictures.closed();
       delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
-      delete (window as unknown as FrameWindow).__chromaglassFrame;
+      if (ask) delete (window as unknown as FrameWindow).__chromaglassFrame;   // the helper's thread set none, and the one there may be another plate's
     };
     const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); } };
     live = opened;
