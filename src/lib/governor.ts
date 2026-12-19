@@ -92,6 +92,30 @@ const WORK_BUDGET_MS = 11;
  * Mac's 120.5. It is a fit to two machines, each measured, and not a reading
  * of that cost itself (PLAN 53-5b-4).
  *
+ * The reading came after (53-5b-4, 12-18, `npm run framecost` at 120.5 Hz,
+ * six looks and screens): the GPU's lag behind submit less the governor's own
+ * work figure was 2.2 to 2.7 ms in every case, and no refresh was missed in
+ * any of them with this 2 ms. That difference is not the cost a refresh pays
+ * but an upper bound on it: the lag also holds the time a frame waits behind
+ * the one before it, which the work figure leaves out. So the reading puts
+ * the cost at or under 2.2 to 2.7 ms, and the fit's 2 sits just under that,
+ * where a cost that is all of the gap minus a little queueing would be.
+ * 53-5b-5 asked whether to raise it to the reading, and the 120 Hz replays
+ * say no. `npm run rungs` holds 202 of 202 only from 2.0 to 2.05 ms (swept
+ * 12-19 in steps of 0.05): at 1.95 or less the line at 120.5 Hz rises past
+ * mid's 4.5 ms and mid takes 120 steps a 120 Hz frame cannot carry (46e-4);
+ * at 2.1 Lava Lamp's quiet 512², read dear, no longer climbs to the 768² it
+ * held on the owner's Mac with no misses (47p-7c-2r), at 2.15 Classic at 90
+ * and 165 Hz ends lower than at 60 (46e-3), and at 2.45 and up the stored
+ * second launch loses 768² too (47p-7c-2s). Those are outcomes measured on
+ * the Mac at this 2 ms, so a reserve of 2.2 to 2.7 would trade frames the
+ * Mac was seen to hold for a margin no reading showed it needed. Nor does
+ * the reading ask for a reserve per refresh rate: at 60 Hz the reserve
+ * cancels (the line is 11 whatever it is) and 120.5 Hz is the only other
+ * screen read, so one number is all two machines can say. What would move
+ * it is a 120 Hz run at the edge rung that misses where this line lets it
+ * in, on the Mac's Metal path once the show draws there (53-5b-5a).
+ *
  * What that leaves where. On a 60 Hz screen at sixty both readings are the
  * frame, and the line is 53-5b's 11 exactly; at thirty there the stepping
  * frame is the larger, which is the fix (the Clock's 384², 13 to 16 ms
