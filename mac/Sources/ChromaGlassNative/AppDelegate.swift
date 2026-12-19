@@ -255,6 +255,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         server?.stop()
     }
+
+    /// The standard About panel with NDI's lines in its credits (PLAN.md 13.3-7): the NDI
+    /// SDK's licence asks for its trademark line and a link to ndi.video wherever the app
+    /// names NDI, and the Electron app's About panel carries the same two (desktop/main.js
+    /// `credits`). The link is a real link, as a panel of plain text would leave it dead.
+    @objc func showAbout(_ sender: Any?) {
+        let credits = NSMutableAttributedString(string: NdiText.credits, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        let at = (NdiText.credits as NSString).range(of: NdiText.link)
+        if at.location != NSNotFound, let url = URL(string: NdiText.link) { credits.addAttribute(.link, value: url, range: at) }
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: centred, range: NSRange(location: 0, length: credits.length))
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
+    }
 }
 
 /// The menu bar every Mac app has. The Show menu (Ambient TV mode, the server's
@@ -286,7 +304,7 @@ enum Menus {
             return made
         }
         menu("ChromaGlass", [
-            item("About ChromaGlass", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item("About ChromaGlass", #selector(AppDelegate.showAbout(_:))),
             .separator(),
             item("Hide ChromaGlass", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

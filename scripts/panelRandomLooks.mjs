@@ -8,6 +8,7 @@ import { MOIRE_LOOKS } from '../src/presetsMoire.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
+import { stackBackOf } from '../src/presetsStacked.ts';
 
 // ── Random looks: the moiré pack is one choice, owned, and never the same liquid twice (PLAN 45a-13) ──
 // Part of `npm run panel`, in a module of its own because panel.mjs is at its size ceiling.
@@ -90,17 +91,27 @@ export function randomLooks({ check }) {
   check('the app opens on many different house looks and never on an art pack\'s',
     openings.size >= 20 && openPack === 0, `${openings.size} different opening looks over 60 seeds, ${openPack} pack looks`);
 
+  /*
+    The rolls start from a look whose own (front) plate carries the sheets. A
+    stacked look (presetsStacked.ts) is in the moiré pack because its back
+    plate is a moiré look, so a locked pack stays locked behind it, but its
+    front has no sheets to take off: a stacked look whose front lays no
+    sheets is left out here (one whose front does stays in), every look left
+    must still carry sheets, and the count must equal MOIRE_LOOKS, so a new
+    look with sheets is never dropped unmeasured (2026-12-19).
+  */
+  const sheetLooks = packLooks.filter(m => !(stackBackOf(m.id) && !((m.settings.moireAmount ?? 0) > 0)));
   let kept = 0;
   let named = 0;
-  for (const m of packLooks) for (let i = 0; i < 50; i++) {
+  for (const m of sheetLooks) for (let i = 0; i < 50; i++) {
     const out = luckyLook({ ...DEFAULT_SETTINGS, ...m.settings }, ['#ff0000'], rand);
     // A number, not a missing key read as zero: the roll must say "off".
     if (typeof out.moireAmount === 'number') named++;
     if (!(out.moireAmount === 0)) kept++;
   }
   check('Randomise takes the moiré sheets off the look it replaces rather than keeping them under every roll',
-    packLooks.every(m => (m.settings.moireAmount ?? 0) > 0) && named === packLooks.length * 50 && kept === 0,
-    `${kept} of ${packLooks.length * 50} rolls from a moiré look kept its sheets`);
+    sheetLooks.length === MOIRE_LOOKS.length && sheetLooks.every(m => (m.settings.moireAmount ?? 0) > 0) && named === sheetLooks.length * 50 && kept === 0,
+    `${kept} of ${sheetLooks.length * 50} rolls from a moiré look kept its sheets`);
 
   /*
     And now and then a pair of sheets of its own, on a copy with the pack

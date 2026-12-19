@@ -287,8 +287,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         contract,
         // The front's sequencer windows and hue journey are the front's; the
         // back plate takes its look's dyes whole, as a look laid fresh does.
-        // A look with no dyes of its own takes what its seed lays (below).
-        harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : harmonyRef.current,
+        // A look with no dyes of its own takes what its seed lays (below);
+        // until then the front's working palette, unless that is a palette
+        // lock, which colours only the front and a back that follows it
+        // (see `harmonyOf`): then a palette of its own.
+        harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : (harmonyLockRef.current ? pickHarmony() : harmonyRef.current),
         styles: PRESET_INJECT_STYLES[presetId] || ['drop'],
         liquids: PRESET_LIQUIDS[presetId] ?? [],
       };

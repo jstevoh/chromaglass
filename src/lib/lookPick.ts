@@ -1,5 +1,6 @@
 import type { Preset } from '../presets';
 import { MOIRE_LOOKS } from '../presetsMoire';
+import { STACK_BASE } from '../presetsStacked';
 
 /**
  * Which shipped look a random pick lands on: the phone's Surprise me, a new
@@ -40,8 +41,8 @@ import { MOIRE_LOOKS } from '../presetsMoire';
 export const PACK_WEIGHT = 2;
 export const RECENT = 6;
 
-/** The liquid a look is: a pack look is the house look it is laid over. */
-const BASE: ReadonlyMap<string, string> = new Map(MOIRE_LOOKS.map(m => [m.id, m.from]));
+/** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look. */
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**

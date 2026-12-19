@@ -160,8 +160,9 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   const menu = (state) => say('menu', JSON.stringify(state));
   const flat = (m) => (m?.items ?? []).flatMap((i) => [i, ...(i.children ?? [])]);
   const by = (m, id) => flat(m).find((i) => i.id === id);
-  const free = menu({ pro: false, tier: 'free', osc: 'local', link: true, ambient: false, assistant: 'play' });
-  const gated = ['osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link'];
+  const free = menu({ pro: false, tier: 'free', osc: 'local', link: true, ambient: false, assistant: 'play', ndi: true });
+  // NDI Out is Pro's alone (desktop/main.js `enabled: pro`), so a sender said to be on is still grey and unticked below it.
+  const gated = ['osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link', 'ndi-out'];
   const minds = ['assistant-menu', 'assistant-off', 'assistant-suggest', 'assistant-play', 'assistant-full'];
   check('below Pro the menu\'s OSC and Link are grey and unticked whatever the server was last told, and one item says where Pro is',
     !!free && [...gated, ...minds].every((id) => by(free, id)?.enabled === false && by(free, id)?.checked === false) && by(free, 'pro-learn-more')?.enabled === true && by(free, 'ambient')?.enabled === true && by(free, 'details')?.enabled === true,
@@ -177,20 +178,30 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     !!home && minds.every((id) => by(home, id)?.enabled === true) && gated.every((id) => by(home, id)?.enabled === false && by(home, id)?.checked === false)
     && same(flat(home).filter((i) => i.checked).map((i) => i.id), ['assistant-suggest']) && !!by(home, 'pro-learn-more'),
     JSON.stringify(flat(home).map((i) => `${i.id}:${i.enabled ? 'on' : 'grey'}${i.checked ? '✓' : ''}`)));
+  // Sending at Pro: the switch is ticked, and the grey line under it is the line it was handed, word for word (the
+  // host hands it NdiState.statusLine; the line's own wording is checked against Electron's in scripts/macshell-ndi.mjs).
+  const sending = menu({ pro: true, tier: 'pro', ndi: true, ndiLine: 'Sending as “ChromaGlass” · 2 receivers' });
+  check('at Pro a sending NDI Out is ticked, its grey line is the host\'s line carried as handed, and About and the trademark line sit under it',
+    by(sending, 'ndi-out')?.checked === true && by(sending, 'ndi-out')?.enabled === true && by(sending, 'ndi-status')?.title === 'Sending as “ChromaGlass” · 2 receivers' && by(sending, 'ndi-status')?.enabled === false
+    && by(pro, 'ndi-out')?.checked === false && by(sending, 'ndi-about')?.enabled === true && by(sending, 'ndi-trademark')?.enabled === false,
+    JSON.stringify(['ndi-out', 'ndi-status', 'ndi-about', 'ndi-trademark'].map((id) => by(sending, id) ?? id)));
   const titles = flat(free).filter((i) => i.kind !== 'separator');
-  const strangers = titles.filter((i) => !main.includes(`'${i.title}'`)).map((i) => i.title);
+  // NDI's trademark line and its idle status line are written in desktop/ndi.js and main.js's `ndiStatusLine`, so
+  // both files are where a title may be found.
+  const electronWords = main + readFileSync(join(root, 'desktop', 'ndi.js'), 'utf8');
+  const strangers = titles.filter((i) => !electronWords.includes(`'${i.title}'`)).map((i) => i.title);
   const ids = ['osc-menu', 'link', 'assistant-menu', 'pro-learn-more'].filter((id) => !main.includes(`'${id}'`) || !by(free, id));
-  check('every title in the native Show menu is one the Electron app\'s has, and the ids its checks use are the same', titles.length === 13 && strangers.length === 0 && ids.length === 0 && main.includes('`osc-${mode}`') && main.includes('`assistant-${mode}`'), `${titles.length} items; not Electron's: ${strangers.join(' | ') || 'none'}; ids not Electron's: ${ids.join(' | ') || 'none'}`);
+  check('every title in the native Show menu is one the Electron app\'s has, and the ids its checks use are the same', titles.length === 17 && strangers.length === 0 && ids.length === 0 && main.includes('`osc-${mode}`') && main.includes('`assistant-${mode}`'), `${titles.length} items; not Electron's: ${strangers.join(' | ') || 'none'}; ids not Electron's: ${ids.join(' | ') || 'none'}`);
   // And the other way round: an item added to the Electron app's Show menu turns this red until the native menu has it,
   // or it is written down here as owed with the step that brings it.
   // NDI Out reached the Electron app's menu (13.3, #1105) while this was in review, and this line said so
-  // the first time the two met. The native app has no NDI to switch (its bridge has no `ndi` member either,
-  // owed above to the same step): 13.3-7 brings the two items, NDI's trademark line under them and its line
-  // in the About box. Owed there by name, and nothing is owed quietly: the line prints what is.
+  // the first time the two met. It was owed here to 13.3-7, which brought the switch, its status line, the
+  // link to ndi.video and NDI's trademark line (ShowMenu.swift), so nothing is owed now.
   // Assistant Control (PLAN 44l-1) reached the Electron app's menu the same way and was owed here to 44l-1c,
   // which brought it: the helper now carries the switch's door (serve.mjs `do: 'assistant'`), and the menu
-  // has it, so it is no longer written down as owed.
-  const MENU_OWED = { 'NDI® Out (Pro)': '13.3-7', 'About NDI® (ndi.video)…': '13.3-7' };
+  // has it, so it is no longer written down as owed. Anything owed again is written here by name with its step:
+  // nothing is owed quietly, and the line prints what is.
+  const MENU_OWED = {};
   const showBlock = main.slice(main.indexOf("label: 'Show'"), main.indexOf('// What the updater found'));
   const electronLabels = [...showBlock.matchAll(/label: '([^']+)'/g)].map((m) => m[1]).filter((l) => l !== 'Show');
   const lacking = electronLabels.filter((l) => !titles.some((t) => t.title === l) && !(l in MENU_OWED));
@@ -321,12 +332,13 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     const native = page.window.__CHROMAGLASS_NATIVE__;
     const heard = [];
     const before = page.posted.length;
-    const offA = native.onSystemAudioPcm((samples, rate) => heard.push([samples, rate]));
+    const offA = native.onSystemAudioPcm((samples, rate, channels) => heard.push([samples, rate, channels]));
     const offB = native.onSystemAudioPcm(() => {});
     const asks = () => page.posted.slice(before).filter((m) => m.name === 'system-audio').map((m) => m.body);
     const started = same(asks(), [true]);
-    // 1030 frames of two channels: left a ramp, right silence, so the fold is half the ramp; then one frame that is
-    // not a number and one far too loud. One packet of 1024 must come out and the six frames over must wait.
+    // 1030 frames of two channels: left a ramp, right silence; then one frame that is not a number on the left
+    // and one far too loud on both. One packet of 1024 frames must come out, left and right in turn (13-native-3b:
+    // the recorder takes this stream, so the left stays the left), and the six frames over must wait.
     const frames = [];
     for (let i = 0; i < 1030; i++) frames.push(i / 1024, 0);
     frames[2 * 5] = 'nan'; frames[2 * 6] = 9; frames[2 * 6 + 1] = 9;
@@ -335,18 +347,35 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     const got = heard[0]?.[0];
     const wrong = [];
     for (let i = 0; got && i < 1024; i++) {
-      const want = i === 5 ? 0 : i === 6 ? 1 : Math.fround(Math.fround(i / 1024) * 0.5);
-      if (Math.abs(got[i] - want) > 1e-6) wrong.push(i);
+      const wantL = i === 5 ? 0 : i === 6 ? 1 : Math.fround(i / 1024);
+      const wantR = i === 6 ? 1 : 0;
+      if (Math.abs(got[2 * i] - wantL) > 1e-6 || Math.abs(got[2 * i + 1] - wantR) > 1e-6) wrong.push(i);
     }
-    check('known samples come out of the fold, the packing and the bridge the same: one channel, 1024 to a packet, silence for not-a-number, held at full scale',
-      js.length === 1 && heard.length === 1 && got?.constructor?.name === 'Float32Array' && got.length === 1024 && heard[0][1] === 44100 && wrong.length === 0, `${js.length} packets, ${got?.length ?? 0} samples, wrong at ${wrong.slice(0, 5).join(',') || 'none'}`);
+    check('known samples come out of the packing and the bridge the same: two channels in turn, 1024 frames to a packet, silence for not-a-number, held at full scale',
+      js.length === 1 && heard.length === 1 && got?.constructor?.name === 'Float32Array' && got.length === 2048 && heard[0][1] === 44100 && heard[0][2] === 2 && wrong.length === 0,
+      `${js.length} packets, ${got?.length ?? 0} samples, ${heard[0]?.[2]} channels, wrong at frames ${wrong.slice(0, 5).join(',') || 'none'}`);
     const planar = [];
     for (let i = 0; i < 1024; i++) planar.push(i / 1024);
     for (let i = 0; i < 1024; i++) planar.push(0);
     const before2 = heard.length;
     for (const line of probeSays('pcm', '48000', '2', 'planar', ...planar.map(String)).stdout.trim().split('\n').filter(Boolean)) vm.runInContext(line, page.context);
     const second = heard[before2]?.[0];
-    check('a device that hands each channel whole folds to the same samples', !!second && second.length === 1024 && Math.abs(second[512] - 0.25) < 1e-6 && Math.abs(second[1023] - 1023 / 2048) < 1e-6 && heard[before2][1] === 48000);
+    check('a device that hands each channel whole comes out the same, left and right in turn', !!second && second.length === 2048 && Math.abs(second[2 * 512] - 0.5) < 1e-6 && second[2 * 512 + 1] === 0 && Math.abs(second[2 * 1023] - 1023 / 1024) < 1e-6 && heard[before2][1] === 48000 && heard[before2][2] === 2,
+      `${second?.length ?? 0} samples, left at 512 ${second?.[1024]}, right at 512 ${second?.[1025]}`);
+    // One channel (a mono interface) is heard on both sides; four (a surround device) fold the even ones left and
+    // the odd ones right, each averaged over its own count, so a left-only tone stays left.
+    const before3 = heard.length;
+    const mono = [];
+    for (let i = 0; i < 1024; i++) mono.push(i / 2048);
+    for (const line of probeSays('pcm', '48000', '1', 'interleaved', ...mono.map(String)).stdout.trim().split('\n').filter(Boolean)) vm.runInContext(line, page.context);
+    const quad = [];
+    for (let i = 0; i < 1024; i++) quad.push(0.5, 0, 0.25, 0);
+    for (const line of probeSays('pcm', '48000', '4', 'interleaved', ...quad.map(String)).stdout.trim().split('\n').filter(Boolean)) vm.runInContext(line, page.context);
+    const m = heard[before3]?.[0];
+    const q = heard[before3 + 1]?.[0];
+    check('one channel is heard on both sides, and four fold even to the left and odd to the right',
+      !!m && m.length === 2048 && m[2 * 700] === m[2 * 700 + 1] && Math.abs(m[2 * 700] - 700 / 2048) < 1e-6 && !!q && q.length === 2048 && Math.abs(q[2 * 9] - 0.375) < 1e-6 && q[2 * 9 + 1] === 0,
+      `mono ${m?.[1400]}/${m?.[1401]}, four ${q?.[18]}/${q?.[19]}`);
     offA(); offA();
     const still = same(asks(), [true]);
     offB();
@@ -422,9 +451,9 @@ export const hostQuestion = `
         h.sunk = await until(async () => { const s = await app('check-midi-sunk'); return s && s.length >= 3 ? s : null; }, 2000) || await app('check-midi-sunk');
 
         // The system's sound: the script outside is playing a quiet tone.
-        const pcm = { packets: 0, samples: 0, rate: 0, peak: 0, kind: '' };
-        const offP = native.onSystemAudioPcm((s, rate) => {
-          pcm.packets++; pcm.samples += s.length; pcm.rate = rate; pcm.kind = s.constructor.name;
+        const pcm = { packets: 0, samples: 0, rate: 0, peak: 0, kind: '', channels: 0 };
+        const offP = native.onSystemAudioPcm((s, rate, channels) => {
+          pcm.packets++; pcm.samples += s.length; pcm.rate = rate; pcm.kind = s.constructor.name; pcm.channels = channels;
           for (let i = 0; i < s.length; i += 4) { const a = Math.abs(s[i]); if (a > pcm.peak) pcm.peak = a; }
         });
         await sleep(4000);
@@ -463,9 +492,9 @@ export function judgeHost(answer, { check, note }) {
     same((h.notes ?? []).map((n) => n.data), [[0x90, 60, 100], [0xb0, 7, 64], [0x80, 60, 0]]) && late.every((ms) => ms >= 0 && ms < 50), `stamped ${late.map((ms) => ms.toFixed(1)).join(', ')} ms before they were heard`);
   check('what the page sends comes out of the app at the port it named', same(h.sunk, [[0x90, 5, 127], [0xb0, 16, 3], [0x80, 5, 0]]), JSON.stringify(h.sunk));
   const s = h.sound ?? {};
-  check('the tap on the system\'s sound runs while the page listens, at the device\'s own rate, as floats, and stops with the last listener',
-    s.running === true && s.callbacks > 20 && h.pcm?.packets > 20 && h.pcm.kind === 'Float32Array' && h.pcm.rate === Math.round(s.sampleRate) && h.soundAfter?.running === false,
-    `${s.callbacks ?? 0} callbacks, ${h.pcm?.packets ?? 0} packets at ${h.pcm?.rate ?? 0} Hz, ${s.problem || 'no problem said'}`);
+  check('the tap on the system\'s sound runs while the page listens, at the device\'s own rate, as floats in two channels, and stops with the last listener',
+    s.running === true && s.callbacks > 20 && h.pcm?.packets > 20 && h.pcm.kind === 'Float32Array' && h.pcm.rate === Math.round(s.sampleRate) && h.pcm.channels === 2 && h.soundAfter?.running === false,
+    `${s.callbacks ?? 0} callbacks, ${h.pcm?.packets ?? 0} packets at ${h.pcm?.rate ?? 0} Hz in ${h.pcm?.channels ?? 0} channels, ${s.problem || 'no problem said'}`);
   check('the tone this script is playing is in what the page heard (red on a Mac that has not allowed the app the system\'s sound)', h.pcm?.peak > 0.002 && h.pcm.peak < 0.5, `loudest sample ${Number(h.pcm?.peak ?? 0).toFixed(4)} in the page, ${Number(s.peak ?? 0).toFixed(4)} at the tap; the tone is 0.04`);
   // What the page's notice is made from (src/lib/systemHeard.ts) must be the tap's real count, through the member the page
   // itself calls and not only through the check's door: frames delivered, the loudest of them above zero while the tone

@@ -32,8 +32,12 @@ import Foundation
 //       The licence door's decision for that launch, as JSON: `requireSignIn`, the
 //       environment the helper would be started with, what was dropped, and whether
 //       the path is a packed app's.
-//   cgshell-probe menu <json state>     (ambient, pro, tier, osc, link)
+//   cgshell-probe menu <json state>     (ambient, pro, tier, osc, link, assistant, ndi, ndiLine)
 //       The Show menu for that state, as JSON.
+//   cgshell-probe ndiframe <file>       one bridge-made NDI body through NdiFrame.parse
+//   cgshell-probe ndi <stand-in libndi>
+//       NDI Out driven against scripts/ndistub/libndi_stub.c (NdiProbe.swift): the
+//       switch, sixty frames, refusals, receivers, off, and a licence dropped mid-send.
 //   cgshell-probe details <json>        (key, port, httpsPort, hosts, pro, osc)
 //       The words of Show Server Details.
 //   cgshell-probe oscmode <data dir> [NAME=value]...
@@ -111,7 +115,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -254,7 +258,8 @@ case "menu", "details":
     let pro = (said["pro"] as? Bool) ?? false
     if mode == "menu" {
         let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false,
-                                   assistant: (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? .off)
+                                   assistant: (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? .off,
+                                   ndiOn: (said["ndi"] as? Bool) ?? false, ndiLine: (said["ndiLine"] as? String) ?? NdiText.idle)
         out(json(["items": ShowMenu.items(state).map(\.json), "learnMoreOpensAccount": ShowMenu.learnMoreOpensAccount(tier: state.tier)]))
     } else {
         out(ShowMenu.details(key: (said["key"] as? String) ?? "", port: ShowServer.int(said["port"]) ?? 3000, httpsPort: ShowServer.int(said["httpsPort"]),
@@ -510,6 +515,21 @@ case "updates":
             "timers": timers.sorted { $0.at < $1.at }.map { $0.at - clock }, "said": said,
         ]))
     }
+case "ndi":
+    // NDI Out against the stand-in libndi (NdiProbe.swift, PLAN.md 13.3-7).
+    guard let stub = args.first else { exit(64) }
+    out(json(ndiProbe(stub: stub)))
+case "ndiframe":
+    // One body as the bridge posts it to cgframe://frame/ndi, read by the core's own
+    // parser: the checks hand it the bytes bridge.js wrote, so the two sides of the
+    // header are asked of each other and not each of a copy of the layout.
+    guard let file = args.first, let body = FileManager.default.contents(atPath: file) else { exit(64) }
+    let (f, refusal) = NdiFrame.parse(body)
+    out(json([
+        "refusal": refusal ?? NSNull(), "bytes": body.count,
+        "frame": f.map { ["width": $0.width, "height": $0.height, "stride": $0.stride, "format": $0.format, "fps": $0.fps,
+                          "droppedBefore": $0.droppedBefore, "rateN": Int($0.rate.n), "rateD": Int($0.rate.d)] as [String: Any] } ?? NSNull(),
+    ]))
 default:
     out("unknown mode \(mode)")
     exit(64)

@@ -1321,11 +1321,7 @@ export default function App() {
   const liveItemIdRef = useRef<string | null>(null);
   liveItemIdRef.current = liveItemId;
 
-  const {
-    blackout, blackoutRef, fadeRef, toggleBlackout,
-  } = useBlackout({
-    settingsRef, setSettings, laterWrites,
-  });
+  const { blackout, blackoutRef, fadeRef, toggleBlackout } = useBlackout({ settingsRef, setSettings, laterWrites });
 
   const {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
@@ -1334,7 +1330,7 @@ export default function App() {
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
     setFading, rowFades, laterWrites, setLiveItemId, setRideKeys, setCued, sequencerRef,
     previousLook, pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, fadeSeconds,
-    userPresetsRef, setBackLook, setRowFading, blackoutRef, setListRef,
+    userPresetsRef, backLook, setBackLook, setRowFading, blackoutRef, setListRef,
   });
 
   const { timecodeRef, timecode } = useTimecode();
