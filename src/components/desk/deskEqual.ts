@@ -135,6 +135,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
+  'deskBrightness',
   'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in

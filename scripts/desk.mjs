@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRESETS } from '../src/presets.ts';
 import { DEFAULT_SETTINGS, AUDIO_FEATURES } from '../src/types.ts';
-import { controlKindOf, apc40Mk2Map, launchControlXlMap, nanoKontrol2Map, apcMiniMk2Map } from '../src/lib/midi.ts';
+import { controlKindOf, apc40Mk2Map, launchControlXlMap, nanoKontrol2Map, apcMiniMk2Map, LEARNABLE_SETTINGS, soundMappable } from '../src/lib/midi.ts';
 import { KNOB_SWEEP, onRing, ringTravel } from '../src/lib/knobDrag.ts';
 import { blendLooks, targetLook, evolvedLook, STRUCTURE, ease, LOOK_BASE, RIG_KEYS, lookOf, lookFadeStep } from '../src/lib/lookFade.ts';
 
@@ -578,6 +578,31 @@ function drive({ from, to, seconds, clearing }) {
     house.includes("const wFrom = fade && fade.from !== 'none' ? 1 - fk : 0;")
       && house.includes("const wTo = toFeat !== 'none' ? fk : 0;")
       && house.includes('rotationMod = (wFrom * fromVal + wTo * toVal) * 0.04 + totalW * layerFeature * 0.03;'));
+}
+
+// ── Desk brightness belongs to the room, not to a look (PLAN 55-16) ──
+// Desk brightness dims the desk's and the phone's chrome in a dark room and
+// never the plate. Three ways it could stop being the room's: a look or a
+// song's look change carries a saved desk level and lights the desk back up
+// mid-show (it must be a rig key, kept by a Go), a sound or LFO patch dims
+// the controls on the beat (it must not be sound-mappable), or a MIDI fader
+// cannot reach it (it must be learnable over its whole range). Each is read
+// through the function the app calls, not by looking the key up in a list,
+// so a key left in the list but no longer honoured goes red too.
+{
+  const dark = { ...look('classic'), deskBrightness: 0.3 };
+  const cyber = PRESETS.find(p => p.id === 'cyberpunk').settings;
+  const arrived = targetLook(dark, { ...cyber, deskBrightness: 1 });
+  check('a Go to a look that saved a bright desk leaves a dimmed desk dim',
+    arrived.deskBrightness === 0.3, `${arrived.deskBrightness}`);
+  const mid = blendLooks(dark, arrived, 0.5);
+  check('and the desk does not brighten halfway through the fade', mid.deskBrightness === 0.3, `${mid.deskBrightness}`);
+  check('it is the room\'s (RIG_KEYS), with the lens and the grid', RIG_KEYS.has('deskBrightness'));
+  check('no sound or LFO patch can dim the desk on the beat', !soundMappable('deskBrightness'));
+  const learn = LEARNABLE_SETTINGS.find(s => s.key === 'deskBrightness');
+  check('a MIDI fader can learn it, 25% to 100%, the default at the top',
+    learn && learn.min === 0.25 && learn.max === 1 && DEFAULT_SETTINGS.deskBrightness === 1,
+    learn ? `${learn.min}..${learn.max}, default ${DEFAULT_SETTINGS.deskBrightness}` : 'not learnable');
 }
 
 console.log('');

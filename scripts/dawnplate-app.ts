@@ -63,6 +63,7 @@
 import { lastDisplayName } from '../src/gpu/plate';
 import { installPageGlobals } from '../src/engine/workerGlobals';
 import { runEngine } from '../src/engine/workerHost';
+import type { SurfaceOpener } from '../src/engine/workerPictures';
 import { carryTo, grabPlateFrame } from '../src/lib/crashLog';
 import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
 import type { OpenMsg, ShotMsg } from '../src/engine/messages';
@@ -85,8 +86,16 @@ let installed: ReturnType<typeof installPageGlobals> | null = null;
  * sets what its surfaces are before its engine mounts (13-native-6b-9).
  */
 const media: Record<string, boolean> = {};
-function installFrames(size: number) {
-  if (installed) return installed;
+/*
+ * Each open says the page's size again (13-native-6b-14): the plate's canvas
+ * box in points and the screen's scale, which the engine's sizeCanvas reads
+ * as `innerWidth`, `innerHeight` and `devicePixelRatio`. The globals install
+ * once per process (a second `open` mounts another engine on them), and a
+ * worker's globals move only at a `resize`, so the size is set here at every
+ * open rather than only at the first.
+ */
+function installFrames(width: number, height: number, dpr: number) {
+  if (installed) { installed.resized(width, height, dpr); return installed; }
   const g = globalThis as unknown as Mutable;
   g.requestAnimationFrame = (cb: FrameRequestCallback) => { queue.set(++nextAsk, cb); return nextAsk; };
   g.cancelAnimationFrame = (id: number) => { queue.delete(id); };
@@ -112,7 +121,7 @@ function installFrames(size: number) {
   installed = installPageGlobals({
     href: String((g.location as URL | undefined)?.href ?? 'http://localhost/'),
     origin: performance.timeOrigin,
-    innerWidth: size, innerHeight: size, devicePixelRatio: 1,
+    innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
     storage: {}, media, visibility: 'visible',
   }, () => {});
   return installed;
@@ -199,6 +208,15 @@ export interface AppHost {
   /** The engine's camera as it last posted it (`shot`), which the finger lane maps Swift's fingers with (13-native-6b-4), or null before its first. */
   shot(): ShotMsg | null;
   /**
+   * The page's plate box changed (13-native-6b-14): `width`×`height` points at
+   * `dpr`, the same rule the open used. The engine hears it as the worker hears
+   * a window's `resize` and the box's `rect`, so it sizes its canvas again on
+   * its next frame with no new device, no new solver and no new look: what a
+   * window drag or a desk toggle does to the page's own plate. Returns the
+   * canvas's backing size once the engine has heard it.
+   */
+  resize(width: number, height: number, dpr: number): { width: number; height: number };
+  /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
    * and whatever it posts after is not said: the next engine's lines are the
@@ -214,10 +232,42 @@ export interface AppHost {
  * two frames into a texture of its own, so its pipelines are built before
  * the app's first frame is counted (as 6a's warm frame); rejects if the
  * device never comes, or comes in a format the app's surfaces are not.
+ * `surface` opens the IOSurfaces the Mac app decodes a film into
+ * (13-native-6b-3): the helper's importer, handed down to the engine.
  */
-export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000): Promise<AppHost> {
-  const size = m.width;
-  const globals = installFrames(size);
+export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000, surface?: SurfaceOpener): Promise<AppHost> {
+  /*
+   * The plate as the app shows it (13-native-6b-14): `width`×`height` are the
+   * page canvas's box in points and `dpr` the screen's scale, and the app's
+   * surfaces are that box in pixels (`surfacePixels`, dawnplate-host.mjs, and
+   * PlatePlace in mac/Sources/ChromaGlassShellCore, which round the same
+   * way). Until 6b-14 the plate was a square of `width` pixels at a dpr of 1,
+   * in a window of its own; an app older than the field sends no dpr, and
+   * gets that square still when it sends a square.
+   */
+  const dpr = Number(m.dpr) > 0 ? Number(m.dpr) : 1;
+  const points = { width: Number(m.width), height: Number(m.height ?? m.width) };
+  const pixels = { width: Math.max(1, Math.round(points.width * dpr)), height: Math.max(1, Math.round(points.height * dpr)) };
+  const globals = installFrames(points.width, points.height, dpr);
+  /*
+   * Whether the engine's canvas fits the surface it draws into. The engine
+   * sizes its canvas from the page's box and its own dpr, which is the
+   * quality governor's rung (src/frame/grid.ts) and may sit below the screen's
+   * scale, so the canvas can be smaller than the surface: the plate's last
+   * pass draws the whole attachment it is handed (no viewport is set in
+   * src/gpu), so a smaller canvas is the same picture scaled up, as the
+   * page's own canvas is on a lowered rung. Larger is never right (the frame
+   * would be cut), and a different shape is the picture stretched, the touch
+   * landing off its point: the shape may differ only by the one pixel either
+   * side loses to rounding.
+   */
+  let sized = pixels;
+  const misfit = (w: number, h: number): string | null => {
+    if (w > sized.width || h > sized.height) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
+    if (Math.abs(w / h - sized.width / sized.height) > 2 / Math.min(h, sized.height)) return `the engine sized its canvas ${w}×${h}, not the surface's shape ${sized.width}×${sized.height}`;
+    return null;
+  };
+  const fits = (w: number, h: number) => { const e = misfit(w, h); if (e) throw new Error(e); };
 
   let device: GPUDevice | null = null;
   let config: GPUCanvasConfiguration | null = null;
@@ -305,7 +355,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     getConfiguration() { return config; },
   };
   const canvas = new EventTarget() as unknown as Mutable;
-  Object.assign(canvas, { width: size, height: size, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
+  Object.assign(canvas, { width: pixels.width, height: pixels.height, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
 
   let lastShot: ShotMsg | null = null;
   let shots = 0;
@@ -334,11 +384,12 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     // The page's counts, so an open mid-show replays no press (50d-5b-5); a line from a page older than the field has none, and starts from zero as it always did.
     counts: m.counts ?? { seeds: 0, clears: 0, drains: 0 },
     globals: null as unknown as WorkerOpen['globals'],
-    rect: { left: 0, top: 0, width: size, height: size },
+    rect: { left: 0, top: 0, width: points.width, height: points.height },
     frame: null,
     calls: { aim: false, pinch: false },
   };
-  const engine = runEngine(open, post, globals);
+  // The film's surfaces, opened by the helper (13-native-6b-3, `engine/workerPictures.ts`).
+  const engine = runEngine(open, post, globals, surface);
 
   // The queue's callbacks, run with the frame's time; each one alone, so one that throws is reported and the rest still run.
   const pending: FrameRequestCallback[] = [];
@@ -374,7 +425,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
   dev.addEventListener('uncapturederror', faults);
 
-  const warm = dev.createTexture({ size: [size, size], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
+  const warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
   current = warm;
   // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
   const start = draws;
@@ -385,8 +436,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     await pause(5);
   }
   if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
-  // The canvas's backing size is the surface's (the helper says a dpr of 1): a frame that resized it would draw past the surface.
-  if (canvas.width !== size || canvas.height !== size) throw new Error(`the engine sized its canvas ${canvas.width}×${canvas.height}, not the surface's ${size}`);
+  fits(Number(canvas.width), Number(canvas.height));
   current = null;
   warm.destroy();
 
@@ -403,6 +453,17 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       return (await grabPlateFrame()) ?? null;
     },
     send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
+    resize(width, height, scale) {
+      if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
+      const s = Number(scale) > 0 ? Number(scale) : 1;
+      engine({ type: 'resize', width, height, dpr: s });
+      engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
+      sized = { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+      // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
+      const e = misfit(Number(canvas.width), Number(canvas.height));
+      if (e) say({ type: 'fault', kind: 'gpuError', message: e });
+      return { width: Number(canvas.width), height: Number(canvas.height) };
+    },
     close() {
       if (closed) return;
       engine({ type: 'close' });

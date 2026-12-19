@@ -67,6 +67,31 @@ export type FrameDigest = Record<string, number | string | boolean | null>;
 export interface SentFrame { picture: ImageBitmap; fresh: boolean; source: string }
 
 /**
+ * A texture shared with another process, as the plate draws it: an IOSurface
+ * the Mac app filled and the helper imported on its device (13-native-6b-3).
+ * `begin` and `end` bracket the GPU's use of it (Dawn's BeginAccess and
+ * EndAccess); `begin` is false when the surface would not open.
+ */
+export interface HostTexture { texture: GPUTexture; width: number; height: number; begin(): boolean; end(): void }
+
+/**
+ * A film frame that never was a bitmap: the Mac app's decoder wrote it into
+ * an IOSurface, and the helper hands the engine a way to open it on whichever
+ * device the plate has now (13-native-6b-3). `open` gives the same import for
+ * the same surface and device, and a fresh one after the device was lost, so
+ * a lost GPU costs one import per surface and no frame (the 6b-11 pattern);
+ * null when the surface is gone. `close` lets the helper forget it (`off`:
+ * the film went off, so an undrawn frame was not a dropped one). `drew`
+ * says the blit landed (or did not): the helper counts a frame as drawn only
+ * there, because an import that opened but whose blit failed put nothing on
+ * the plate, and a count taken at the open would call it drawn.
+ */
+export interface HostPicture { kind: 'host'; id: number; width: number; height: number; open(device: GPUDevice): HostTexture | null; drew(ok: boolean): void; close(off?: boolean): void }
+
+/** The film's last frame: a bitmap the page sent, or a surface the Mac app filled (`HostPicture`). */
+export interface FilmFrame { picture: ImageBitmap | HostPicture; fresh: boolean; source: string }
+
+/**
  * A song render's hold on the plate (lib/render.ts, PLAN.md §6).
  *
  * The show normally draws a frame when the browser asks and steps the solver
@@ -167,7 +192,7 @@ export interface FrameView {
   filmGain: number;
   /** The mark laid over the finished frame, and the film projected through it. */
   mark: { source: CanvasImageSource; aspect: number; dirty: boolean } | null;
-  film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: SentFrame | null };
+  film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: FilmFrame | null };
   /**
    * What the plate hears this frame: the pitch class and brightness from the
    * audio features, and where the frame sits between two beats (0..1, 0 with

@@ -57,7 +57,7 @@ import { makePlate } from './plate';
 import { makeActs } from './acts';
 import { mountEngine, type MountLends, type EngineHost } from './mount';
 import { makeHands, type Hands } from './hands';
-import { makeWorkerPictures } from './workerPictures';
+import { makeWorkerPictures, type SurfaceOpener } from './workerPictures';
 import { makeWorkerEar } from './workerEar';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
@@ -74,8 +74,18 @@ import type { VisualizerSettings } from '../types';
 
 type Post = (m: FromWorker, transfer?: Transferable[]) => void;
 
-/** Runs the engine on `open`'s canvas; gives back what takes each later message. */
-export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<typeof installPageGlobals>): (m: ToWorker) => void {
+/**
+ * Runs the engine on `open`'s canvas; gives back what takes each later message.
+ * `surface` is the Mac helper's alone: it opens the IOSurfaces the Mac app
+ * decodes a film into (13-native-6b-3, `workerPictures.ts`); a web worker has
+ * none and drops a film sent as a surface.
+ */
+export function runEngine(
+  open: WorkerOpen,
+  post: Post,
+  globals: ReturnType<typeof installPageGlobals>,
+  surface?: SurfaceOpener,
+): (m: ToWorker) => void {
   const state = makeEngineState();
   const inbox = makeInbox({ settings: open.settings, desk: open.desk, counts: open.counts }, state);
   const plate = makePlate(state, inbox);
@@ -91,7 +101,7 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
     startFilmCamera: async () => ({ label: null, fellBack: false }), clearFilm: () => {}, filmVideoEl: () => null,
   };
   const acts = makeActs(state, inbox, plate, { emit, film: noFilm });
-  const pictures = makeWorkerPictures(state, acts);
+  const pictures = makeWorkerPictures(state, acts, surface);
   // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
   const ear = makeWorkerEar(inbox.heard);
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.

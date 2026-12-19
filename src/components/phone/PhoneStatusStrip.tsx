@@ -14,7 +14,7 @@ export const PhoneStatusStrip = memo(function PhoneStatusStrip({ status }: Phone
   const { live, armed, ear, wall, lost } = status;
   return (
     <div
-      className="flex min-w-0 items-center justify-between gap-1.5 rounded-md border border-border bg-surface px-2 py-0.5 text-[11px] leading-tight text-text-2"
+      className="flex min-w-0 items-center justify-between gap-1.5 rounded-md border border-border bg-surface px-2 py-px text-[12px] leading-tight text-text-2"
       role="region"
       aria-label="Stage status"
       data-testid="phone-status-strip"

@@ -646,6 +646,38 @@ export class WebGPUPlate {
   }
 
   /**
+   * A picture that is already a texture on this device (13-native-6b-3): a
+   * film frame the Mac app decoded into an IOSurface and the helper imported,
+   * so no pixel of it crosses the CPU. `copyExternalImageToTexture` takes no
+   * texture, and a copy texture to texture cannot serve either: the import
+   * has neither copy usage (DawnIOSurface.cpp) and is BGRA where the source
+   * is RGBA. So it is drawn across with the kept picture's blit, whose
+   * `textureLoad` hands back the channels in order whatever the storage, into
+   * the same texture `setSource` would have filled. `begin` and `end` bracket
+   * the GPU's use of a shared surface (Dawn's BeginAccess and EndAccess);
+   * false when the blit is not built or the surface would not open.
+   */
+  setSourceTexture(name: string, pic: { texture: GPUTexture; width: number; height: number; begin(): boolean; end(): void }): boolean {
+    const pipe = this.pipelines.renderPipeline(blitName('rgba8unorm'), blitRecipe(this.device, 'rgba8unorm'));
+    if (!pipe || !pic.begin()) return false;
+    try {
+      const encoder = this.device.createCommandEncoder({ label: `source ${name} blit` });
+      const pass = encoder.beginRenderPass({ colorAttachments: [{
+        view: viewOf(this.sourceAt(name, pic.width, pic.height)), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0],
+      }] });
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, groupOf(this.device, pipe, [pic.texture]));
+      pass.draw(6);
+      pass.end();
+      this.device.queue.submit([encoder.finish()]);
+    } finally {
+      pic.end();
+    }
+    this.sourceVer++;
+    return true;
+  }
+
+  /**
    * The beads' mask from the field itself, on a frame they moved (PLAN
    * 14ab-6): their list is written across now and the mask drawn on the GPU
    * at the head of the next `draw`, into the texture a picture of it would
