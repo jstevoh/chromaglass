@@ -1,4 +1,4 @@
-import {StrictMode, Component, lazy, Suspense, useEffect, useState} from 'react';
+import {StrictMode, Component, lazy, Suspense, useEffect, useLayoutEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
 import { install as installCrashLog, record as crashRecord } from './lib/crashLog';
@@ -8,6 +8,12 @@ import { BASE, at, appPath } from './lib/basePath';
 import { macAppLicensed, handoffFromUrl, macDrawsPlate } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
 import { installIntro, introOut } from './lib/intro';
+import {
+  formatLoadingLine,
+  getNetworkConnection,
+  readBytesReceived,
+  staleWaitMs,
+} from './loadingProgress';
 import { installTitleTips } from './lib/titleTips';
 import { startHandoverWriter, takeHandoverKit, type HandoverBridge } from './lib/handoverKit';
 import { APP_VERSION } from './lib/appVersion';
@@ -318,14 +324,98 @@ class Boot extends Component<{ children: any }, { failed: any; recovering: boole
  * The black rectangle, with a way out of it.
  *
  * A chunk that rejects is caught above. A chunk that simply never arrives is
- * not an error and never will be, so after a few seconds this stops being a
- * blank screen and starts being a button.
+ * not an error and never will be, so after 8 s with no bytes arriving (or 24 s
+ * when `navigator.connection` reports a slow link) this stops being a blank
+ * screen and starts being a button. While resources keep finishing, the loading
+ * line shows the bytes received so far and resets the stall timer.
  */
 function Loading() {
+  const [bytes, setBytes] = useState(() => readBytesReceived());
   const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, []);
-  // The intro sits over this rectangle, so the way out would be under it.
-  useEffect(() => { if (slow) introOut('slow'); }, [slow]);
+
+  useEffect(() => {
+    let lastBytes = readBytesReceived();
+    let lastProgressAt = performance.now();
+    setBytes(lastBytes);
+
+    let timer = 0;
+    let poll = 0;
+    let observer: PerformanceObserver | null = null;
+    const conn = getNetworkConnection();
+
+    const stopWatching = () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      observer?.disconnect();
+      try {
+        conn?.removeEventListener?.('change', schedule);
+      } catch { /* ignore */ }
+    };
+
+    const schedule = () => {
+      window.clearTimeout(timer);
+      const limit = staleWaitMs(conn);
+      const wait = Math.max(0, lastProgressAt + limit - performance.now());
+      timer = window.setTimeout(() => {
+        const current = readBytesReceived();
+        if (current > lastBytes) {
+          lastBytes = current;
+          lastProgressAt = performance.now();
+          setBytes(current);
+          schedule();
+          return;
+        }
+        if (performance.now() - lastProgressAt >= staleWaitMs(conn) - 20) {
+          stopWatching();
+          setSlow(true);
+        } else {
+          schedule();
+        }
+      }, wait);
+    };
+
+    const checkProgress = () => {
+      const current = readBytesReceived();
+      if (current > lastBytes) {
+        lastBytes = current;
+        lastProgressAt = performance.now();
+        setBytes(current);
+        schedule();
+      }
+    };
+
+    schedule();
+    poll = window.setInterval(checkProgress, 250);
+    if (typeof PerformanceObserver !== 'undefined') {
+      try {
+        observer = new PerformanceObserver(checkProgress);
+        observer.observe({ type: 'resource', buffered: false });
+      } catch {
+        observer = null;
+      }
+    }
+    try {
+      conn?.addEventListener?.('change', schedule);
+    } catch { /* connection change events unsupported */ }
+
+    return stopWatching;
+  }, []);
+
+  const line = formatLoadingLine(bytes);
+  // The intro sits over this rectangle, so keep its line updated until it is
+  // adopted into the plate, and dismiss it when the stale-copy button appears.
+  // A layout effect, not a plain one: a plain effect runs after the browser
+  // has painted, so for one frame the intro said one count and the line under
+  // it another (intro check 8b read "991 kB" over "2.9 MB" at 111 ms). Written
+  // before the paint, the two always say the same number.
+  useLayoutEffect(() => {
+    if (slow) {
+      introOut('slow');
+      return;
+    }
+    const sub = document.querySelector<HTMLElement>('#cg-intro:not(.cg-in-plate):not(.cg-out) .cg-sub');
+    if (sub) sub.textContent = line;
+  }, [slow, line]);
   /*
     The mark under it too (the owner, 2026-11-14: "add the logo to the
     loading screen"): once the intro has gone for a slow download this is
@@ -340,7 +430,7 @@ function Loading() {
         <img src={at('/intro-hub.svg')} alt="" className="absolute" style={{ left: '31.43%', top: '31.43%', width: '37.14%', height: '37.14%' }} />
       </div>
       <img src={at('/intro-name.svg')} alt="ChromaGlass" className="h-7 w-auto" />
-      {!slow && <p className="font-mono text-[12px] text-white/60">Loading</p>}
+      {!slow && <p className="font-mono text-[12px] whitespace-nowrap text-white/60" data-testid="app-loading-line">{line}</p>}
       {slow && (
         <>
           <p className="text-[13px] text-white/50">Still loading. A stale cached copy can do this.</p>
