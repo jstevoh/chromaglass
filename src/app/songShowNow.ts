@@ -23,7 +23,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import { describeWhat, describeWhen, type ActionWhat, type ActionWhen, type SongShow } from '../lib/songShows';
-import { songLabel } from '../lib/songRef';
+import { forgetSongMemory } from '../lib/musicDb';
+import { songLabel, type SongRef } from '../lib/songRef';
 import type { NudgeKind } from '../lib/songScore';
 import type { RemoteScore } from '../lib/remoteProtocol';
 
@@ -48,6 +49,7 @@ export interface SongsDoor {
   nudge: (kind: NudgeKind) => string | null;
   nudgeBy: (seconds: number) => string | null;
   resetNudge: () => string | null;
+  hearAgain?: (song: SongRef) => Promise<string[]>;
 }
 
 /** What `song_show` answers with: one show whole, its actions in words and with their ids. */
@@ -72,6 +74,29 @@ let scorePosNow = 0;
 let door: SongsDoor | null = null;
 let followDoor: ((on: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
+let memoryRev = 0;
+const memoryListeners = new Set<() => void>();
+
+export function bumpSongMemory(): void {
+  memoryRev++;
+  for (const l of memoryListeners) l();
+}
+export const useSongMemoryRev = () => useSyncExternalStore(
+  (fn) => { memoryListeners.add(fn); return () => { memoryListeners.delete(fn); }; },
+  () => memoryRev,
+  () => memoryRev,
+);
+
+/**
+ * Forget `song`'s stored map and fingerprint (PLAN 28h-11): goes through
+ * `useMusicIntelligence` when the show runtime is mounted (so an active map in
+ * state clears too), or directly to IndexedDB otherwise.
+ */
+export async function hearSongAgain(song: SongRef): Promise<string[]> {
+  const isrcs = door?.hearAgain ? await door.hearAgain(song) : await forgetSongMemory(song);
+  bumpSongMemory();
+  return isrcs;
+}
 
 const sameNow = (a: SongsNow, b: SongsNow) => a.follow === b.follow && a.current === b.current
   && a.running?.showId === b.running?.showId && a.running?.song === b.running?.song && a.running?.manual === b.running?.manual
@@ -167,6 +192,12 @@ export function askSongs(m: { do?: unknown; show?: unknown; actionId?: unknown; 
       if (m.to === 'reset') return done(door.resetNudge());
       if (typeof m.seconds === 'number' && Number.isFinite(m.seconds) && m.seconds !== 0 && Math.abs(m.seconds) <= SONG_NUDGE_MAX_S) return done(door.nudgeBy(m.seconds));
       return no(`nudge: to next-section, section-start or reset, or seconds up to ${SONG_NUDGE_MAX_S} either way`);
+    case 'hear-again': {
+      const s = findShow(shows, m.show, current);
+      if (typeof s === 'string') return no(s);
+      void hearSongAgain(s.song);
+      return { ok: true };
+    }
     default: return no(`not a song show call this build knows: ${String(m.do)}`);
   }
 }
