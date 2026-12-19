@@ -90,27 +90,53 @@ let lastRange: { first: number; last: number } | null = null;
  * and B flat in every frame of the song, and every frame correlated 0.99
  * with every other.
  */
+// Raw-double scratch slots so V8 never boxes loop doubles into HeapNumbers (`npm run eargc`).
+const CACC = new Float64Array(16);
+
 export function chromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: number[] | Float64Array): void {
   const { first, last } = chromaRange(hzPerBin, db.length);
+  CACC[13] = hzPerBin;
+  CACC[0] = -Infinity;
+  for (let k = first; k <= last; k++) if (db[k] > CACC[0]) CACC[0] = db[k];
   for (let i = 0; i < 12; i++) out[i] = 0;
-  let peak = -Infinity;
-  for (let k = first; k <= last; k++) if (db[k] > peak) peak = db[k];
-  if (!(peak >= CHROMA_SILENCE_DB)) return;
-  const floor = peak - CHROMA_RANGE_DB;
-  let total = 0;
+  chromaFromDbFromPeak(db, first, last, CACC, 13, out);
+}
+
+function chromaFromDbFromPeak(
+  db: ArrayLike<number>,
+  first: number,
+  last: number,
+  hzArr: Float64Array,
+  hzIdx: number,
+  out: number[] | Float64Array,
+): void {
+  const acc = CACC;
+  if (!(acc[0] >= CHROMA_SILENCE_DB)) return;
+  const hz = hzArr[hzIdx];
+  const floor = acc[0] - CHROMA_RANGE_DB;
+  acc[2] = 0; // total
   for (let k = first; k <= last; k++) {
     const a = db[k - 1], b = db[k], c = db[k + 1];
     if (!(b >= a && b >= c)) continue;
     const v = b - floor;
     if (v <= 0) continue;
     const den = a - 2 * b + c;
-    const d = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;
-    const m = 69 + 12 * Math.log2(((k + d) * hzPerBin) / 440);
-    const lo = Math.floor(m), fr = m - lo;
-    out[((lo % 12) + 12) % 12] += v * (1 - fr);
-    out[(((lo + 1) % 12) + 12) % 12] += v * fr;
-    total += v;
+    if (den < 0) {
+      acc[8] = (0.5 * (a - c)) / den;
+      if (acc[8] < -0.5) acc[8] = -0.5;
+      else if (acc[8] > 0.5) acc[8] = 0.5;
+    } else {
+      acc[8] = 0;
+    }
+    const m = 69 + 12 * Math.log2(((k + acc[8]) * hz) / 440);
+    const lo = Math.floor(m);
+    const fr = m - lo;
+    const pc = ((lo % 12) + 12) % 12;
+    out[pc] += v * (1 - fr);
+    out[(pc + 1) % 12] += v * fr;
+    acc[2] += v;
   }
+  const total = acc[2];
   if (total > 0) for (let i = 0; i < 12; i++) out[i] /= total;
 }
 
@@ -132,53 +158,82 @@ export function chromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: numbe
  */
 export class ChromaEar {
   private ring: Float64Array[] = [];
-  private times: number[] = [];
+  private times = new Float64Array(0);
   private pos = 0;
   private lastHzPerBin = 0;
   private lastCount = -1;
+  private first = 0;
+  private last = 0;
   private med = new Float64Array(0);
   private readonly col = new Float64Array(32);
   private readonly live = new Int32Array(32);
 
-  reset(): void { this.ring = []; this.times = []; this.pos = 0; this.lastHzPerBin = 0; this.lastCount = -1; }
+  reset(): void { this.ring = []; this.times = new Float64Array(0); this.pos = 0; this.lastHzPerBin = 0; this.lastCount = -1; }
+
+  private initRing(hzPerBin: number, n: number): void {
+    this.lastHzPerBin = hzPerBin;
+    this.lastCount = n;
+    const { first, last } = chromaRange(hzPerBin, n);
+    this.first = first;
+    this.last = last;
+    this.ring = Array.from({ length: 32 }, () => new Float64Array(n));
+    this.times = new Float64Array(32).fill(-Infinity);
+    this.pos = 0;
+    this.med = new Float64Array(n).fill(-Infinity);
+  }
 
   /** One frame of bins in dBFS, at `time` seconds; writes the profile into `out`. */
   push(db: ArrayLike<number>, hzPerBin: number, time: number, out: number[] | Float64Array): void {
+    CACC[13] = hzPerBin;
+    CACC[15] = time;
+    this.pushFrom(db, CACC, 13, CACC, 15, out);
+  }
+
+  /** Same as `push`, reading `hzPerBin` and `time` from typed array slots so callers never box doubles across an un-inlined call. */
+  pushFrom(db: ArrayLike<number>, hzArr: Float64Array, hzIdx: number, timeArr: Float64Array, timeIdx: number, out: number[] | Float64Array): void {
     const n = db.length;
+    const acc = CACC;
+    acc[13] = hzArr[hzIdx];
+    acc[14] = timeArr[timeIdx];
     // Enough slots for a quarter second at 120 fps; frames older than the
     // window are skipped by their time, so 30 fps takes the median of 8.
-    if (hzPerBin !== this.lastHzPerBin || n !== this.lastCount) {
-      this.lastHzPerBin = hzPerBin;
-      this.lastCount = n;
-      this.ring = Array.from({ length: 32 }, () => new Float64Array(n));
-      this.times = new Array(32).fill(-Infinity);
-      this.pos = 0;
-      this.med = new Float64Array(n).fill(-Infinity);
-    }
-    const { first, last } = chromaRange(hzPerBin, n);
+    if (acc[13] !== this.lastHzPerBin || n !== this.lastCount) this.initRing(acc[13], n);
+    const first = this.first;
+    const last = this.last;
     const slot = this.ring[this.pos];
     for (let k = first - 1; k <= last + 1; k++) slot[k] = db[k];
-    this.times[this.pos] = time;
+    this.times[this.pos] = acc[14];
     this.pos = (this.pos + 1) % this.ring.length;
     // Which slots are in the window, once a frame; then each bin's median by
     // insertion into a sorted run (at most 32 values; a comparator sort per
     // bin added 49 µs to the ear's frame, measured in node over 1800
     // frames; this adds 5, on 237).
     const live = this.live;
+    const times = this.times;
+    const ring = this.ring;
     let m = 0;
-    for (let j = 0; j < this.ring.length; j++) if (time >= this.times[j] && time - this.times[j] < CHROMA_MEDIAN_SEC - 1e-9) live[m++] = j;
+    for (let j = 0; j < ring.length; j++) {
+      acc[12] = times[j];
+      if (acc[14] >= acc[12] && acc[14] - acc[12] < CHROMA_MEDIAN_SEC - 1e-9) live[m++] = j;
+    }
     const col = this.col;
+    const med = this.med;
+    acc[0] = -Infinity;
     for (let k = first - 1; k <= last + 1; k++) {
       for (let a = 0; a < m; a++) {
-        const v = this.ring[live[a]][k];
+        acc[12] = ring[live[a]][k];
         let b = a;
-        while (b > 0 && col[b - 1] > v) { col[b] = col[b - 1]; b--; }
-        col[b] = v;
+        while (b > 0 && col[b - 1] > acc[12]) { col[b] = col[b - 1]; b--; }
+        col[b] = acc[12];
       }
       const h = m >> 1;
-      this.med[k] = m % 2 ? col[h] : 0.5 * (col[h - 1] + col[h]);
+      if (m % 2) acc[12] = col[h];
+      else acc[12] = 0.5 * (col[h - 1] + col[h]);
+      med[k] = acc[12];
+      if (k >= first && k <= last && acc[12] > acc[0]) acc[0] = acc[12];
     }
-    chromaFromDb(this.med, hzPerBin, out);
+    for (let i = 0; i < 12; i++) out[i] = 0;
+    chromaFromDbFromPeak(med, first, last, hzArr, hzIdx, out);
   }
 }
 

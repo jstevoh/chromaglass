@@ -358,6 +358,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
   - 2026-12-17, #1663: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
+  - 2026-12-17, #1698: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
 - **52-4d. The wall's light traced through the real surface.** The caustic trace's 2D
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
@@ -671,6 +672,17 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - 2026-12-17, #1683: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
     - 2026-12-17, #1683: Unchanged; tracked separately from `52-10`.
   - 2026-12-17, #1674: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-17, #1698: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
+    - 2026-12-17, #1698: Unchanged; tracked separately from `52-10`.
+  - 2026-12-17, #1698: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-18, #1704: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
+  - 2026-12-18, #1705: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
+
+- **52-10c** (S, open): sensornoise line 4's made sensors are worked in Node from the shader's
+  constants, so they show the bar can tell the #1578 draft from today's held noise but line 5 has
+  never gone red on a real render. Give the lab a switch that takes the hold out (`held` at 1 in
+  `sensorChannel`, so read noise reaches black), render the black slide with it on SwiftShader, and
+  require line 5's bar to fail.
 - **52-11b-2. Fold `divTiles`/`divFold` by subgroup and verify in `wgsl` and `gpufeat`** (owed
   from `52-11b`, Claude Code): update `scripts/wgsl-entry.ts` to compile `KERNELS` through
   `specialise(code, shaderCaps(device))` with `optionalFeatures(adapter)` (today it calls

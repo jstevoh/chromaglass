@@ -267,12 +267,6 @@ Part 2 of 2 of §28; it begins at 28i. The section starts in `28-preset-palettes
     and `stockType` 62. Each is a different kind of jump (a layer appearing, a blend
     changing, the solver's viscosity stepping); none is fixed by one rule, so take the
     most-seen first and look at each on the Mac.
-  - **28j-5. `audioMappings` switch at the midpoint** on 944 of 992 pairs, so the sound
-    drives the old look's settings until 0.5 and the new look's after. The numbers they
-    drive are mid-blend at that moment, so a mapping that swaps can pull a setting off
-    its blended value by its full depth in one tick. Crossfade the depths as 28j-1 does
-    the patches, and add the same step-per-tick bar to `desk`.
-
 - **28k. Splodascope: a crowd of oil drops that do not merge** (the owner, 2026-10-25, from a
   photograph of a splodascope: round cells of yellow, green, red and pink oil packed edge
   to edge in blue water, some inside others; "if not, let's fix the physics").

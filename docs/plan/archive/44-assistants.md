@@ -236,3 +236,17 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   revokes it; `setup` has a Vimeo line. Every endpoint as Vimeo's OpenAPI file
   (github.com/vimeo/openapi, API 3.4) and its Node SDK say, read 2026-11-28: the developer
   pages are script-drawn and a fetch of them is empty. 30 lines, 25 mutants, each caught.
+- **44k-10b. The phone's Sound sheet has no Recalibrate, Song Detection or Listen.** — **Shipped** 2026-12-18, #1740 (`docs/plan/log/2026-12/18-44k-10b-11a-phonesheets.md`).
+  *(S, found building 44k-10.)* The desk's Sound panel and Songs panel have all three;
+  the phone layout's Sound sheet (`PhoneStage.tsx`) has none, so a show run on a phone
+  cannot recalibrate the room or name a song by hand. The assistant's tools reach a
+  phone-layout display all the same (the doors are App()'s hooks, not the panels).
+  Give the sheet the three presses, through the same callbacks.
+  - 2026-12-18, #1740: `PhoneSoundEar` calls `askEar({ do: 'calibrate' })`, which requires `ear.room` to be non-null (a sound source active and `autoCalibrate !== false`) and displays the refusal reason inline if pressed while waiting for audio.
+- **44k-11a. The phone's Record sheet has no quality, fps, format, sound or Takes.** — **Shipped** 2026-12-18, #1740 (`docs/plan/log/2026-12/18-44k-10b-11a-phonesheets.md`).
+  *(S, found building 44k-11.)* The phone layout's More sheet has Record and Record
+  makes; the desk's Record panel also has the Plate video's quality, frame rate,
+  container and sound, and the kept Takes with Replay and the bin. A show run on a phone
+  can record only at whatever the desk last chose, and cannot replay a Take. The
+  assistant reaches a phone-layout display all the same (the door is useRecording's, not
+  the panel's). Give the sheet the same controls, through the same callbacks.

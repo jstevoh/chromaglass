@@ -133,12 +133,16 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full
       reading now (this PR's `Check changes:`); the 50c-7d-1 line's numbers moved with it
       (Classic 193 → 209 B on main's bay). Shipped with 50c-7d-3.
-- **50c-2c** (S, Claude, open) *The live objects' own calls across the seam.* `fluids[i].gpu.readField`,
-  `readAir()`, the governor's methods and `crash`'s cross only as copies with their methods
-  gone, so the checks that call them (`regrid`, `crash`, the readField harnesses) still need
-  `?engine=worker` off. Name each as a `read` under its object (e.g. `fluids.0.readField`) in
-  `reportParts.ts` and answer it as a `debugCall`, or move those checks to the worker's own
-  global as `engineworker` reads it.
+- **50c-2d** (S, open): `bottles`, `bubbles` and `dyeprobe` still read the engine through the
+  page's report, so they need `?engine=worker` off. `bottles` sets `window.__bottleTest`, which
+  `src/sim/tools.ts` reads in the engine's thread, and spies on the fluids' methods, so its setup
+  must move to the worker through `scripts/engineside.mjs`; `bubbles` photographs through
+  `frame.mjs`'s `__cgShot`, which falls back to `drawImage` without the renderer's `grabFrame`, so
+  `frame.mjs` needs the worker's grab first; `dyeprobe` is a Mac probe on `chromaglassRender`.
+
+- **50c-2e** (S, open): on the worker path the page's crash reports lack the `gpu` and `grab`
+  parts, which only the worker provides (`start.ts`); carry them as the lines are carried, or ask
+  the worker for them when a report is made.
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's
@@ -205,9 +209,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         pointer's refs carry `desk`, the inbox's door (`mount.ts` hands it
         `inbox.take({ type: 'desk', … })`), and the page's sink lends through it, as a worker's
         page already posted the same patch; nothing writes `activeToolRef` past the inbox.
-    - **50d-5b-5** The plain `OpenMsg` (src/engine/messages.ts, used by the Dawn plate) still carries no
-      Seed/Clear/Drain counts, so an engine opened mid-show that way would replay every press since the
-      page loaded. The worker's open already carries them.
+    - **50d-5b-6** (S) `scripts/enginehelper.mjs` builds three `open` literals without counts and leans
+      on the `openApp` fallback to zeros; give them the page's counts once #1728 (which touches that
+      file) has merged.
     - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12, #1532): the
       plate component's one long effect (the GPU state and fault doors, every stage's make, the
       render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
@@ -482,24 +486,21 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
          No Claude Code brief or red check for `50d-7` exists on `main`, and
          `scripts/enginewire.mjs:155-158` pins `READ_FIELDS` and `wr.onsets.kick.strength`.
   - 2026-12-17, #1647: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
+  - 2026-12-17, #1698: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-5** *(found in 50e-4)*: Metal's own compiler cache answers a display it has built before in 14–27 ms, across app launches, keyed on the Metal source, so on a Mac the 1 s lean compile is paid at a look's first opening after an install or an update, then never. A show Mac can pay it all before the show: after an update, build every launch look's lean display (and the whole one) behind the first idle minute, one pipeline at a time, so every opening on show night is cached. Check: the opening time of a look the warm-up built, against one it did not, on the Air (`npm run openingtime`). Far cheaper than the split for the Mac; the split still matters for a browser's first visit and the phone.
+    - 2026-12-18, #1719: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
   - **50e-7** *(the split, planned from 50e-4)*: the display into two passes at the plate's fields: a first that decodes the fluid, heights, normals and bubbles into textures, a second that lights, colours and grades from them. Dawn builds async pipelines on worker threads, so two halves can compile side by side; the gain is unmeasured. First a timing line in `wgsl -- --time` that compiles the two halves of Classic's lean text at once against the one (Air and MacBook Pro), and the split only if the pair's wall time is under 0.6 of the one; the pass's extra texture reads are then timed on the plate (`npm run framecost`).
     - 2026-12-17, #1653: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
+    - 2026-12-17, #1698: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
   - **50e-7a** (S, open, Mac): the pair-over-one ratio on the Air and the MacBook Pro
     (`docs/plan/needs/50e-7a-pair-compile-mac.md`). Under 1.2 there, write the halves and time them;
     near 2, close 50e-7 as "no parallel compile" unless a half compiles in under half the time.
     - 2026-12-17, #1668: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
+    - 2026-12-17, #1698: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
+    - 2026-12-18, #1719: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
 
-- **50e-6c** (S, Claude, open) *Gate `U.particles > 0.001` (foldRaw).* The site in plate/view.ts is
-  `if (U.particles > 0.001 || fine)`: the closeup fine-dye window keeps foldRaw reachable, so
-  writing the test `false` removes no code until that branch is split. Found while shipping 50e-6b.
-
-- **50e-6d** (S, Claude, open) *Gate `U.cameraOn > 1` and rewrite the `<= 1` sites.* layer1.ts:158 and
-  phaseChem.ts:369 use the negative form; `falseByText` does not understand `!(false)`, so they need a
-  `> 1` test with an else (phaseChem.ts:374 stops pinning surfaceHere). The `> 1` sites (derive.ts:57,
-  bubblesDrops.ts:291 and 421) are stand-alone already.
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
   headroom alone: finer dye, more of the macro look on the plate. Judged by the owner on the
@@ -657,6 +658,9 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     The daily plan run's brief and the scorecard routine call it first. Open: **50j-3a**
     re-run attempts (a red then green on the same run's second attempt is read as its last
     attempt only), **50j-3b** the foreman's fix jobs call it before starting.
+  - **50j-3c** (S, open): a culprit verdict on a check that sits near its bound can name an innocent
+    merge, as #1721 was named here for a runner's noise. `npm run culprit` could say so when the
+    check's time on the last green deploys was within a tenth of its timeout.
 - **50k** *The foreman checks `Measured:` receipts before it merges* (shipped 2026-11-27, the
   foreman on the owner's Mac). A green Antigravity PR used to merge on CI alone, which checks
   that the `Measured:` section is well formed (`scripts/measured.mjs`), not that the command
