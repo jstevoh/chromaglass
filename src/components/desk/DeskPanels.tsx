@@ -84,13 +84,14 @@ function setControl(
  * ride or look fade renders only the controls whose value actually moved.
  */
 const DeskControl = memo(function DeskControl({
-  spec, value: v, cc, resetTo, disabled, automated, onSetting, onAutomate, testId, asKnob, dense,
+  spec, value: v, cc, resetTo, disabled, muted, automated, onSetting, onAutomate, testId, asKnob, dense,
 }: {
   spec: DeskSpec;
   value: number;
   cc: number | null;
   resetTo: number | undefined;
   disabled: string | false;
+  muted?: string | false;
   automated: boolean;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   onAutomate: (on: boolean) => void;
@@ -139,6 +140,7 @@ const DeskControl = memo(function DeskControl({
       white={WHITE.has(String(key))}
       resetTo={resetTo}
       disabled={disabled}
+      muted={muted}
       onChange={onChange}
       midiKey={`setting:${String(key)}`}
       testId={testId}
@@ -569,6 +571,7 @@ const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps;
                 cc={p.ccFor(spec.key)}
                 resetTo={p.lookValueOf?.(spec.key)}
                 disabled={settingDisabledReason(spec.key, p.settings, { backLook: !!p.backLook })}
+                muted={spec.key === 'dimmer' && p.blackout ? 'Blackout is on (press B for lights up)' : false}
                 automated={spec.key === 'automateRate' ? p.automated : false}
                 onSetting={p.onSetting}
                 onAutomate={p.onAutomate}

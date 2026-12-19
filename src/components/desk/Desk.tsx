@@ -639,7 +639,6 @@ export function Desk(p: DeskProps) {
   }, [dockToDeck, scrollDeckPanel, set, triggerDockFlash]);
   const breadcrumb = useMemo(() => (
     <DocMenu
-      crumb="Look"
       lookName={p.lookName}
       edited={p.edited}
       liveLookId={p.liveLookId}
@@ -1462,18 +1461,17 @@ const Layers = memo(function Layers({
 });
 
 /**
- * The document menu, hung off the look's own name: New, Save, Save over, and
- * your saved presets to open or take out.
+ * The one look menu in the header, hung off the look's own name (PLAN 55-27):
+ * Looks grid, Save, Save as new, your saved looks, and New at the foot under a rule.
  *
  * Drawn into the body at the name's position, not inside the desk: the plate
  * is painted over its hole from a layer above the desk, so a menu inside the
  * desk that hangs down over the preview went under the picture.
  */
 const DocMenu = memo(function DocMenu({
-  crumb, lookName, edited, liveLookId, openLookId, savedLooks,
+  lookName, edited, liveLookId, openLookId, savedLooks,
   onNew, onSave, onSaveOver, onOpenSaved, onDeleteSaved, onSendSaved,
 }: {
-  crumb: string;
   lookName: string | null;
   edited: boolean;
   liveLookId: string | null;
@@ -1487,6 +1485,8 @@ const DocMenu = memo(function DocMenu({
   onSendSaved: (id: string) => void;
 }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
+  const closeGrid = useCallback(() => setGridOpen(false), []);
   const button = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const toggle = () => {
@@ -1512,18 +1512,17 @@ const DocMenu = memo(function DocMenu({
   }, [at]);
   return (
     <>
-      <LooksGrid label={crumb} activeLookId={liveLookId} onSelectLook={onSendSaved} />
-      <span className="text-faint">/</span>
       <div className="relative flex min-w-0 items-center gap-2">
         <button
           ref={button}
           onClick={toggle}
+          aria-expanded={!!at}
           className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium text-text transition-colors hover:bg-hover"
-          title="New, Save, and your saved looks"
+          title="Looks grid, Save, and your saved looks"
           data-testid="doc-menu-button"
         >
           <span className="truncate">{lookName ?? 'Untitled'}</span>
-          <span className="shrink-0 text-faint">⌄</span>
+          <span className="shrink-0 text-[12px] text-faint" aria-hidden="true">▾</span>
         </button>
         {edited && <Tag>edited</Tag>}
         {at && createPortal((
@@ -1534,13 +1533,14 @@ const DocMenu = memo(function DocMenu({
             data-testid="doc-menu"
           >
               {([
-                ['New — an empty plate', '', onNew, 'doc-new'],
-                ['Save as a new look…', '⌘S', onSave, 'doc-save'],
-                ...(onSaveOver ? [[`Save over “${lookName ?? 'Untitled'}”`, '', onSaveOver, 'doc-save-over']] : []),
-              ] as [string, string, () => void, string][]).map(([label, kbd, run, id]) => (
+                ['Looks grid', '', () => setGridOpen(true), 'looks-grid-open', 'Browse all looks'],
+                ...(onSaveOver ? [['Save', '', onSaveOver, 'doc-save-over', `Save over “${lookName ?? 'Untitled'}”`]] : []),
+                ['Save as new', '⌘S', onSave, 'doc-save', 'Save the current plate as a new look'],
+              ] as [string, string, () => void, string, string][]).map(([label, kbd, run, id, title]) => (
                 <button
                   key={id}
                   onClick={() => { setAt(null); run(); }}
+                  title={title}
                   className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-[13px] text-text-2 transition-colors hover:bg-hover hover:text-text"
                   data-testid={id}
                 >
@@ -1577,9 +1577,20 @@ const DocMenu = memo(function DocMenu({
                   </div>
                 </div>
               )}
+              <div className="border-t border-border">
+                <button
+                  onClick={() => { setAt(null); onNew(); }}
+                  title="Clear the plate and start an empty look"
+                  className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-[13px] text-text-2 transition-colors hover:bg-hover hover:text-text"
+                  data-testid="doc-new"
+                >
+                  <span className="truncate">New</span>
+                </button>
+              </div>
             </div>
         ), document.body)}
       </div>
+      <LooksGrid open={gridOpen} onClose={closeGrid} activeLookId={liveLookId} onSelectLook={onSendSaved} />
     </>
   );
 });

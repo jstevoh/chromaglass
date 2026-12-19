@@ -361,8 +361,8 @@ const decode = (page, srcs, pairSize) => page.evaluate(async ([srcs, [pw, ph]]) 
  * its cards, the desk being where a show is played from.
  */
 const SURFACES = [
-  { name: 'the Perform desk', w: 1440, h: 900, touch: false, opener: 'looks-grid-open', root: 'looks-grid', prefix: 'looks-grid-' },
-  { name: 'the narrow window', w: 900, h: 800, touch: false, folded: true, opener: 'looks-grid-open', root: 'looks-grid', prefix: 'looks-grid-' },
+  { name: 'the Perform desk', w: 1440, h: 900, touch: false, menu: 'doc-menu-button', opener: 'looks-grid-open', root: 'looks-grid', prefix: 'looks-grid-' },
+  { name: 'the narrow window', w: 900, h: 800, touch: false, folded: true, menu: 'doc-menu-button', opener: 'looks-grid-open', root: 'looks-grid', prefix: 'looks-grid-' },
   { name: 'the phone', w: 390, h: 844, touch: true, opener: 'phone-open-looks', root: 'phone-sheet-looks', prefix: 'phone-look-' },
 ];
 
@@ -376,11 +376,28 @@ async function openSurface(sf, query) {
   const up = sf.touch ? 'phone-open-looks' : 'perform-desk';
   for (let i = 0; i < 240 && !(await page.getByTestId(up).count()); i++) await page.waitForTimeout(250);
   await page.waitForTimeout(800);
+  /*
+    Since 55-25/55-27 the desk has one look menu: the look's name with a ▾
+    (`doc-menu-button`), and the Looks grid is the first row of the menu it
+    opens, not a second "Look ▾" button beside it. So on the desk the grid
+    is two presses away, the menu and then its row, and the row only exists
+    while the menu is open (the menu is a portal). Opening the menu first
+    every try, rather than looking for the row anywhere on the page, keeps
+    this from passing on a stray `looks-grid-open` left in the header: that
+    is the one-menu line's to fail, below.
+  */
+  const reveal = async () => {
+    if (!sf.menu || await page.getByTestId('doc-menu').count()) return;
+    await page.getByTestId(sf.menu).first().click({ timeout: 5_000 }).catch(() => {});
+    await page.getByTestId('doc-menu').first().waitFor({ timeout: 3_000 }).catch(() => {});
+  };
+  await reveal();
   const opener = page.getByTestId(sf.opener).first();
   const hasOpener = (await opener.count()) > 0;
   // Pressed up to three times: a press in the page's first second can land before its handler.
   let grid = false;
   for (let i = 0; hasOpener && !grid && i < 3; i++) {
+    await reveal();
     await (sf.touch ? opener.tap({ timeout: 5_000 }) : opener.click({ timeout: 5_000 })).catch(() => {});
     grid = await page.getByTestId(sf.root).first().waitFor({ timeout: 4_000 }).then(() => true, () => false);
   }
@@ -424,6 +441,7 @@ try {
       await page.waitForTimeout(3_000);
       const rate = async () => { const a = await stepsNow(page); await page.waitForTimeout(BUDGET_WINDOW_MS); const b = await stepsNow(page); return a === null || b === null ? null : (b - a) / (BUDGET_WINDOW_MS / 1000); };
       const before = await rate();
+      await page.getByTestId(sf.menu).first().click({ timeout: 5_000 }).catch(() => {});
       await page.getByTestId(sf.opener).first().click({ timeout: 5_000 }).catch(() => {});
       await page.getByTestId(`${sf.prefix}${A}`).first().hover({ timeout: 5_000 }).catch(() => {});
       const c = await waitCanvas(page, sf.root, sf.prefix, A, 6_000);
@@ -455,6 +473,46 @@ try {
     await ctx.close();
   } else {
     const query = 'debug&look=classic&dpr=0.35&play=0';
+    /*
+      One look menu (55-27). The desk's header had two look menus side by
+      side, the look's name and a "Look ▾" that opened the grid; 55-25/55-27
+      folded them into one, the name with a ▾, whose menu starts with the
+      Looks grid and ends with New. Read from the page, not the source: the
+      name button sits above the plate with its ▾, no grid opener is drawn
+      anywhere until that menu opens (a second header button would show as a
+      stray), and in the open menu the grid row comes before Save and New is
+      the last button, in its own ruled foot.
+    */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(60_000);
+      await page.goto(`${base}/?${query}`, { waitUntil: 'load' });
+      for (let i = 0; i < 240 && !(await page.getByTestId('perform-desk').count()); i++) await page.waitForTimeout(250);
+      await page.waitForTimeout(800);
+      const shut = await page.evaluate(() => {
+        const b = document.querySelector('[data-testid="doc-menu-button"]');
+        const plate = document.querySelector('[data-testid="desk-preview"]');
+        return { button: !!b, caret: !!b && b.textContent.trim().endsWith('▾'),
+          above: !!b && !!plate && b.getBoundingClientRect().bottom <= plate.getBoundingClientRect().top + 1,
+          stray: document.querySelectorAll('[data-testid="looks-grid-open"]').length };
+      });
+      await page.getByTestId('doc-menu-button').first().click({ timeout: 5_000 }).catch(() => {});
+      await page.getByTestId('doc-menu').first().waitFor({ timeout: 3_000 }).catch(() => {});
+      const menu = await page.evaluate(() => {
+        const m = document.querySelector('[data-testid="doc-menu"]');
+        if (!m) return null;
+        const ids = [...m.querySelectorAll('button[data-testid]')].map((e) => e.dataset.testid);
+        const neu = m.querySelector('[data-testid="doc-new"]');
+        return { ids, foot: !!neu && /\bborder-t\b/.test(neu.parentElement?.className ?? '') && neu.parentElement !== m };
+      });
+      const at = (id) => menu?.ids.indexOf(id) ?? -1;
+      check('the desk has one look menu: the name with a ▾, the Looks grid its first row and New its foot',
+        shut.button && shut.caret && shut.above && shut.stray === 0
+          && !!menu && at('looks-grid-open') === 0 && at('doc-save') > 0 && menu.ids.at(-1) === 'doc-new' && menu.foot,
+        `name button ${shut.button ? `${shut.caret ? 'with' : 'without'} ▾, ${shut.above ? 'above' : 'not above'} the plate` : 'missing'}; ${shut.stray} grid opener${shut.stray === 1 ? '' : 's'} drawn with the menu shut; menu ${menu ? `[${menu.ids.join(', ')}], New ${menu.foot ? 'in' : 'not in'} a ruled foot` : 'did not open'}`);
+      await ctx.close();
+    }
     const opened = [];
     for (const sf of SURFACES) {
       const o = await openSurface(sf, query);
