@@ -506,8 +506,11 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
             ))}
           </div>
         )}
+        {/* py-0.5, not py-1: the hint counts against the 70% plate floor (phone.mjs). At py-1 portrait
+            Play read 70.15% here and under 70% on the deploy's Linux runner, whose wider glyphs widen
+            the hint and the look pill (19ak-67f). */}
         {showHint && (
-          <div className={`mb-2 rounded-2xl px-3 py-1 text-center text-[12px] leading-snug text-text-2 ${GLASS_PILL}`} data-testid="play-hint">
+          <div className={`mb-2 rounded-2xl px-3 py-0.5 text-center text-[12px] leading-snug text-text-2 ${GLASS_PILL}`} data-testid="play-hint">
             {zoom > 1.05 ? 'tap drops · drag streaks · pinch zooms · hold presses' : 'tap drops · drag streaks · pinch squeezes · hold presses'}
             {/* The chords, the same on every glass (lib/playGesture.ts, PLAN 13-native-touch-d): a line of their own. */}
             <br />{zoom > 1.05 ? 'fingers: 3 blow · 4 press · 5 turn the dish' : 'fingers: 2 stir · 3 blow · 4 press · 5 turn the dish'}
@@ -538,7 +541,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                 );
               })}
             </div>
-            <div className="mt-2.5 flex gap-2">
+            <div className="mt-2 flex gap-2">
               <div className="contents" role="radiogroup" aria-label="Hand">
                 {TRAY_TOOLS.map(t => {
                   const on = picked === t.id;
