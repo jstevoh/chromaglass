@@ -109,7 +109,7 @@ import WebKit
 /// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
 /// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
 /// and the files go where the show saves its own. Nothing on the page sends those yet: they
-/// wait for View → Plate Drawn by Metal (13-native-6g), as the rest of this file does.
+/// wait for the page's own buttons (13-native-9b).
 /// While a frame is being copied its surface is held out of the rotation, as one the wall
 /// still shows is: a surface is never drawn into while it is read.
 @available(macOS 14.0, *)
@@ -154,16 +154,43 @@ final class DawnPlate: NSObject {
         /// Opened for View → Plate Drawn by Metal, not a measuring run: a helper that cannot
         /// start or ends turns the choice off and the show plays the page's own plate.
         var chosen = false
+        /// The Design desk's Preview (the draft plate, PLAN 13-native-6c-2), not the wall: a
+        /// second plate with its own helper, its layer over the wall's and under the same
+        /// page, put away whenever its engine is closed (PlateUnderPage.init(over:layer:)).
+        var draft = false
         /// The helper the signed app carries (DawnPlatePacked.swift), in place of the repository's.
         var helper: URL?
+
+        /// The options of this wall's Preview plate, or nil when the wall is not under the
+        /// page (the measuring runs draw one plate in a window of their own). The same
+        /// helper, range and pacing as the wall, so the Preview reads as the wall will; its
+        /// numbers go beside the wall's, in `<name>-draft.json`. No film, take or picture:
+        /// those are the wall's. Never `chosen`: a Preview whose helper ends is a Preview
+        /// lost, not a reason to turn the performer's choice off for the wall.
+        var forDraft: Options? {
+            guard under else { return nil }
+            let name = out.deletingPathExtension().lastPathComponent + "-draft.json"
+            var o = Options(out: out.deletingLastPathComponent().appendingPathComponent(name))
+            o.seconds = seconds
+            o.size = size
+            o.inFlight = inFlight
+            o.page = true
+            o.sdr = sdr
+            o.wallClock = wallClock
+            o.under = true
+            o.draft = true
+            o.helper = helper
+            return o
+        }
     }
 
     /// The launch's own words, or nil. A packed app opens only the performer's choice, and
     /// only when it carries the helper (6b-14d); the measuring runs are a debug build's.
     static func options(packed: Bool) -> Options? {
         let args = CommandLine.arguments
-        // View → Plate Drawn by Metal (13-native-6): the plate under the page, its numbers
-        // written where a check or a curious owner can read them, every twenty seconds.
+        // View → Plate Drawn by Metal (13-native-6; what a launch plays unless told otherwise,
+        // 13-native-6g): the plate under the page, its numbers written where a check or a
+        // curious owner can read them, every twenty seconds.
         if !args.contains("--dawn-plate"), PlateByMetalChoice.playing, !packed || PackedPlateHelper.folder != nil {
             var o = Options(out: FileManager.default.temporaryDirectory.appendingPathComponent("chromaglass-plate.json"))
             o.page = true
@@ -254,6 +281,9 @@ final class DawnPlate: NSObject {
     private var drawn = 0
     /// The surface the wall was last handed, for the closing picture.
     private var shown: Int?
+    /// The Preview's first frame since its engine opened is still to come: when it lands,
+    /// the sheet over its layer comes off (PlateUnderPage.unveil).
+    private var unveilOwed = false
     private var busyWaits = 0
     /// Frames the helper answered without touching the surface (no engine, or its device lost).
     private var kept = 0
@@ -431,6 +461,26 @@ final class DawnPlate: NSObject {
         if let p = place { made.put(p) }
     }
 
+    /// The Preview's layer goes into the same window, over the wall's plate and under the
+    /// same web view (13-native-6c-2). Nothing shows until the Preview's engine opens.
+    func attachUnder(over theirs: DawnPlate) {
+        guard options.under, options.draft, under == nil, let below = theirs.under else { return }
+        let made = PlateUnderPage(over: below, layer: layer)
+        under = made
+        if let p = place { made.put(p) }
+    }
+
+    /// What a Preview plate of this wall is opened with, or nil when this wall is not under
+    /// the page (AppDelegate makes the Preview's plate from it, 13-native-6c-2).
+    var draftOptions: Options? { options.draft ? nil : options.forDraft }
+
+    /// The Preview is up: its open is held for the canvas's box, or its engine is open. While
+    /// it is, the hands on the glass are the Preview's (ShowWindow's `fingers.direct`).
+    var playing: Bool { heldOpen != nil || engineOpen }
+
+    /// The helper's process is gone; a plate that has ended draws nothing more.
+    var ended: Bool { helperEnded }
+
     func start() throws {
         // Above other windows for the measured seconds, as the web view's row is
         // (CHROMAGLASS_CHECK_ON_TOP): an occluded window is not what a performer sees.
@@ -492,6 +542,12 @@ final class DawnPlate: NSObject {
             frames.async { [weak self] in self?.asking = false }
             engineOpen = false
             heldOpen = nil
+            // The Preview is put away with its engine (leaving the Design desk, or the wall
+            // coming down): the wall's plate shows again where the sheet was.
+            if options.draft {
+                frames.async { [weak self] in self?.unveilOwed = false }
+                under?.show(false)
+            }
             sendLine(line)
         case "rect":
             // The page's canvas box (13-native-6b-14): this app's own word, never the helper's.
@@ -540,6 +596,12 @@ final class DawnPlate: NSObject {
             engineOpen = true
             frames.sync { resizing = false }
             send(m)
+            // The Preview comes up with its engine: its layer in place so its clock runs,
+            // under a black sheet until this engine's first frame is on it.
+            if options.draft {
+                frames.sync { unveilOwed = true }
+                under?.show(true)
+            }
         } else if moved, engineOpen, !fits(px) {
             guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
             frames.sync { resizing = true }
@@ -598,10 +660,16 @@ final class DawnPlate: NSObject {
         write(Data(line.utf8) + Data([0x0a]))
     }
 
+    /// The throwing write, its error dropped: a helper that has just ended leaves a closed
+    /// pipe, and between its end and the main thread hearing of it (`childEnded`) a line from
+    /// the page or a finger can still arrive. `write(_:)` raises an Objective-C exception
+    /// there, which nothing catches and which takes the app down, the wall with it; since the
+    /// Preview has a helper of its own (13-native-6c-2) that is a second process whose end
+    /// could do it. A line lost to a helper that is gone is nothing lost.
     private func write(_ data: Data) {
         writing.lock()
         defer { writing.unlock() }
-        toChild.fileHandleForWriting.write(data)
+        try? toChild.fileHandleForWriting.write(contentsOf: data)
     }
 
     /// The helper's output, on the reader's queue: a frame's answer goes to `frames` and on to
@@ -734,6 +802,10 @@ final class DawnPlate: NSObject {
         // The surface's own size: the square, or the page's canvas under the page.
         carried[i] = wall.push(surfaces[i], visibleWidth: Int32(IOSurfaceGetWidth(surfaces[i])), visibleHeight: Int32(IOSurfaceGetHeight(surfaces[i])))
         shown = i
+        if unveilOwed {
+            unveilOwed = false
+            DispatchQueue.main.async { [weak self] in self?.under?.unveil() }
+        }
         // A take copies the frame the wall was handed, and holds the surface until it has
         // (13-native-9). The recorder is the main thread's and `holding` is this queue's, so
         // the surface leaves the rotation here, before the hop, and comes back only through
@@ -881,6 +953,8 @@ final class DawnPlate: NSObject {
             // Under the page (6b-14): where the page said its canvas is, where the layer is in
             // the web view's own points, the surfaces' and the drawable's pixels, the resizes.
             "under": options.under, "resizes": resizes,
+            // The Preview's plate (6c-2): which plate these numbers are, and whether it is up.
+            "draft": options.draft, "showing": under?.showing ?? false,
             "canvasRect": canvasRect, "layerFrame": layerFrame,
             "surfacePixels": surfacePixels, "drawablePixels": drawablePixels,
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
@@ -935,8 +1009,13 @@ final class DawnPlate: NSObject {
             helperEnded = true
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
-            // The performer's choice (13-native-6b-14e, in part): off, so the next launch plays
-            // the page's own plate rather than meet the same end. The page's plate cannot take
+            // The Preview's helper went with its plate up: its layer is put away and the sheet
+            // over the wall's plate comes off, so the box shows the wall's plate through the
+            // page rather than black until the desk leaves Preview.
+            if options.draft { under?.show(false) }
+            // The performer's choice or the default (13-native-6b-14e, in part): this build is
+            // refused, so its next launch plays the page's own plate rather than meet the same
+            // end, and the build after it tries again (PlateChoice). The page's plate cannot take
             // over in this launch (its engine was given to the helper at its first open). A
             // helper that ends with 0 was let go (its input closed as the app quits), not failed.
             if options.chosen, status != 0 { PlateByMetalChoice.refuse("its helper ended (\(status)) after \(drawn) frames") }

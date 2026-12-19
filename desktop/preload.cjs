@@ -59,6 +59,23 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
   systemAudioStats() {
     return Promise.resolve(null);
   },
+  // The hand-over to the native app (PLAN.md 54n-2c, src/lib/handoverKit.ts). This app
+  // writes the show kit the native app reads at its first launch: saveHandoverKit keeps
+  // it beside show.json (updates.js), and handoverKit, the native app's side, has
+  // nothing here to hand over. The two members are on both bridges (`npm run macshell`).
+  saveHandoverKit(text) {
+    return ipcRenderer.invoke('chromaglass:handover-kit-save', typeof text === 'string' ? text : '');
+  },
+  handoverKit() {
+    return Promise.resolve(null);
+  },
+  // The native app's host log for a feedback note (PLAN.md 54n item 6, 39e restated). This
+  // app takes fixes only from 2026-12-19, and its main.log stays where 13-destroyed put
+  // it: the member answers that there are no lines, so the two bridges stay one
+  // contract (`npm run macshell`) and the page asks one question.
+  hostLog() {
+    return Promise.resolve(null);
+  },
   onAmbientChange(fn) {
     if (typeof fn !== 'function') return () => {};
     const listener = (_event, on) => {

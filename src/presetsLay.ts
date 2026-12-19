@@ -14,6 +14,7 @@ import { layMusicCords } from './lib/musicCords';
 import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
+import { layStackedLooks } from './presetsStacked';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -38,7 +39,9 @@ import { layLightLooks } from './presetsLight';
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
   (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
-  of the look they were made from until they are measured themselves.
+  of the look they were made from until they are measured themselves; and
+  at the very end the stacked looks, each a finished front look with a look
+  of its own on the back plate (presetsStacked.ts), copied after every pass.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -59,4 +62,5 @@ export function layLooks(presets: Preset[]): void {
   finishBeatLooks(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
+  layStackedLooks(presets);
 }

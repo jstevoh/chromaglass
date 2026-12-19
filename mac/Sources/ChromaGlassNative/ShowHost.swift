@@ -34,6 +34,8 @@ final class ShowHost: NSObject {
     private var midiPages = NSHashTable<WKWebView>.weakObjects()
     private let sound = SystemSound()
     private var soundPages = NSHashTable<WKWebView>.weakObjects()
+    /// NDI® Out (NdiHost.swift): the menu's switch and status line follow its state.
+    let ndi = NdiHost()
 
     init(launch: Launch) {
         self.launch = launch
@@ -48,6 +50,19 @@ final class ShowHost: NSObject {
         midi.onHeard = { [weak self] heard in self?.say("in", Midi.heard(heard), to: self?.midiPages, door: "__cgNativeMidi") }
         sound.onPackets = { [weak self] packets in
             for packet in packets { self?.say("system-audio-pcm", packet, to: self?.soundPages) }
+        }
+        // Every page hears the sender's state on `ndi-state`, as every Electron window hears
+        // `chromaglass:ndi-state` (src/lib/ndiOut.ts drops its port when the sender stops),
+        // and the menu's tick and status line follow it. The status line is redrawn only
+        // when it reads differently: the sender polls once a second while on.
+        ndi.onChange = { [weak self] ndi in
+            guard let self else { return }
+            self.say("ndi-state", ndi.json, to: nil)
+            let line = ndi.statusLine
+            guard ndi.on != self.state.ndiOn || line != self.state.ndiLine else { return }
+            self.state.ndiOn = ndi.on
+            self.state.ndiLine = line
+            self.redraw()
         }
     }
 
@@ -69,6 +84,10 @@ final class ShowHost: NSObject {
         state.link = (said["link"] as? Bool) ?? false
         state.assistant = (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? state.assistant
         hosts = (said["hosts"] as? [String]) ?? hosts
+        // A licence that lapses while NDI Out is on stops it, as desktop/main.js does when
+        // the tier changes (`ndiOut.tierChanged`). The helper says this every second below
+        // Pro; NdiOut does nothing when there is nothing to stop.
+        if !state.pro, state.ndiOn { ndi.tierChanged(pro: false) }
         redraw()
     }
 
@@ -113,6 +132,10 @@ final class ShowHost: NSObject {
                     made.isHidden = false
                     made.isEnabled = item.enabled
                     made.state = item.checked ? .on : .off
+                    // The only title that moves is NDI Out's status line (ShowMenu's
+                    // `ndi-status`); set only when it differs, so an open menu does not
+                    // relayout every second for the same words.
+                    if made.submenu == nil, made.title != item.title { made.title = item.title }
                 } else {
                     made.isHidden = true
                 }
@@ -140,6 +163,14 @@ final class ShowHost: NSObject {
             // and the server refuses it besides.
             guard state.pro else { redraw(); return }
             say("link", !state.link, to: nil)
+        case "ndi-out":
+            // Thrown here, the tick follows the sender's own word (`ndi.onChange`), not the
+            // click: a switch that could not start stays unticked and the status line under
+            // it says why (NdiState.statusLine), as desktop/main.js's menu does.
+            guard state.pro else { redraw(); return }
+            ndi.set(!state.ndiOn, pro: state.pro) { [weak self] _, _ in self?.redraw() }
+        case "ndi-about":
+            if let url = URL(string: NdiText.link) { NSWorkspace.shared.open(url) }
         case "pro-learn-more":
             if ShowMenu.learnMoreOpensAccount(tier: state.tier), let show {
                 show.comeForward()
@@ -252,6 +283,14 @@ final class ShowHost: NSObject {
         case "set-ambient":
             setAmbient((body as? Bool) ?? false)
             reply(nil, nil)
+        case "ndi-set":
+            // desktop/main.js `chromaglass:ndi-set`: `{ error, state }`, the reason it did
+            // not start (null when it did) beside the state after.
+            ndi.set((body as? Bool) == true, pro: state.pro) { why, after in
+                reply(["error": (why as Any?) ?? NSNull(), "state": after.json] as [String: Any], nil)
+            }
+        case "ndi-state":
+            ndi.state { reply($0.json, nil) }
         case "system-audio":
             // Listening is the ask (bridge.js): the tap on the system's sound runs
             // while any page listens and stops with the last.
@@ -269,6 +308,13 @@ final class ShowHost: NSObject {
             // delivers silence, and macOS says nothing, so the page reads the count
             // and says so itself (src/lib/systemHeard.ts).
             reply(sound.stats, nil)
+        case "handover-kit":
+            // The Electron copy's show kit, carried over at first launch, handed to the
+            // page once (Handover.swift, src/lib/handoverKit.ts); nil ever after.
+            reply(Handover.takeKit(dataDir: launch.dataDir), nil)
+        case "host-log":
+            // The host log's last lines for a feedback note (54n item 6, 39e restated; AppLog.swift).
+            reply(AppLog.shared.forNote(), nil)
         case "midi-open":
             guard let web, midi.start() else { reply(nil, nil); return true }
             midiPages.add(web)

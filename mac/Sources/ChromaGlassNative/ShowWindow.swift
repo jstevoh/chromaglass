@@ -61,6 +61,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// 13-native-6b-7; a signed app too since 6b-14d). Nil in every other launch, and the page
     /// then has no door.
     var engine: ((String) -> Void)?
+    /// Who takes the lines of the page's Preview plate (`engineDraft` messages, the door
+    /// `window.__cgMacEngineDraft`, PLAN 13-native-6c-2): the Preview's own Dawn helper, a
+    /// second plate the app makes at the first of these lines (AppDelegate). Set only when
+    /// the wall's plate lies under the page; nil in every other launch.
+    var engineDraft: ((String) -> Void)?
+    /// Whether the Preview's plate is up, so a finger on the screen goes to its helper and
+    /// not the wall's: the Preview is the plate under the finger then, and the wall's is
+    /// covered (PlateUnderPage's curtain).
+    var draftUp: (() -> Bool)?
     /// The Mac's touch screen on the plate (Fingers.swift, PLAN 13-native-touch): on the web view once the page says where its plate is.
     private var fingers: Fingers!
 
@@ -104,6 +113,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // (13-native-6b-14d). A choice whose helper failed to start was turned off before this
         // window was made (AppDelegate), so the page then keeps its own engine.
         if #available(macOS 14.0, *), let plate = DawnPlate.options(packed: launch.packed), plate.page {
+            // Under the page the app has a second plate for the Design desk's Preview
+            // (13-native-6c-2), and says so before engine.js, which then makes the Preview's
+            // door too. Not under the page there is no such plate, so no word and no door.
+            if plate.under { config.userContentController.addUserScript(WKUserScript(source: PlateUnderPage.draftDoorScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
             config.userContentController.addUserScript(WKUserScript(source: try Bridge.engineScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
             // Under the page (6b-14): the page's black off, so the plate shows through its canvas.
             if plate.under { config.userContentController.addUserScript(WKUserScript(source: PlateUnderPage.clearScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
@@ -149,13 +162,21 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             guard let self else { return }
             self.web.evaluateJavaScript(Bridge.emit(channel: "live-event", payload: payload), completionHandler: nil)
         }
+        // NDI Out's frames (NdiHost.swift) come by the same door. Any window's page may send
+        // them, as in the Electron app the port goes to whichever window asked; the show's
+        // page is the one that does.
+        host.ndi.attach(frames)
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
         fingers = Fingers(web: web)
         // The fingers straight to the Dawn helper too, when it plays the page's plate (PLAN
         // 13-native-6b-4): a `fingers` line beside the page's engine lines. `engine` is nil in
-        // every other launch, and then nothing is written.
+        // every other launch, and then nothing is written. While the Preview's plate is up the
+        // finger is on the Preview, so its batch goes to the Preview's helper and the wall's
+        // is not stirred by a touch its audience cannot see the cause of (13-native-6c-2).
         fingers.direct = { [weak self] batch in
-            guard let engine = self?.engine else { return }
+            guard let self else { return }
+            let to = self.draftUp?() == true ? self.engineDraft : self.engine
+            guard let engine = to else { return }
             var line = batch
             line["type"] = "fingers"
             guard let data = try? JSONSerialization.data(withJSONObject: line), let text = String(data: data, encoding: .utf8) else { return }
@@ -209,6 +230,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         web.evaluateJavaScript(Bridge.emit(channel: "engine", payload: line, door: "__cgNativeEngine"), completionHandler: nil)
     }
 
+    /// One line the Preview's Dawn helper said, to the page's door for the Preview
+    /// (`window.__cgMacEngineDraft`, PLAN 13-native-6c-2): the same hearer, on its own channel,
+    /// so a line from one plate's engine never reaches the other's page plate.
+    func engineDraftSays(_ line: String) {
+        web.evaluateJavaScript(Bridge.emit(channel: "engineDraft", payload: line, door: "__cgNativeEngine"), completionHandler: nil)
+    }
+
     private var home: URL { URL(string: "http://localhost:\(port)/\(launch.query)")! }
 
     private func load() { web.load(URLRequest(url: home)) }
@@ -233,7 +261,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
                 then()
             } else {
                 // Offline was asked for and cannot be had: not a show to open quietly online.
-                NSLog("ChromaGlass: the offline rules did not compile: %@", String(describing: error))
+                AppLog.say("web", "the offline rules did not compile: \(String(describing: error))")
                 self?.finish(1)
             }
         }
@@ -287,7 +315,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NSLog("ChromaGlass: the web engine's process for %@ ended. Loading it again.", webView === web ? "the show" : "a projector")
+        AppLog.say("web", "the web engine's process for \(webView === web ? "the show" : "a projector") ended. Loading it again.")
         if webView === web { loaded = false }
         webView.reload()
     }
@@ -380,6 +408,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             others.forEach { projectors.close($0.window) }
             closeMetal()
             live.close()
+            host.ndi.close()
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }
@@ -437,6 +466,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // only when a debug launch gave it the helper; false tells the door it went nowhere.
             guard message.webView === web, let line = body as? String, let engine else { replyHandler(false, nil); return }
             engine(line)
+            replyHandler(true, nil)
+        case "engineDraft":
+            // A line for the Preview's Dawn helper (the door `window.__cgMacEngineDraft`,
+            // PLAN 13-native-6c-2), written to it unread as the wall's are. The show's page
+            // only, and only when the wall's plate lies under the page.
+            guard message.webView === web, let line = body as? String, let engineDraft else { replyHandler(false, nil); return }
+            engineDraft(line)
             replyHandler(true, nil)
         case "fill-projector":
             replyHandler(projectors.fillNewest(), nil)

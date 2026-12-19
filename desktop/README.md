@@ -184,6 +184,13 @@ download, once more, and update in place from then on.
 - `updates.js`: finds new releases and offers or installs them (above), with
   electron-updater; `npm run updates` checks it in plain Node, and `npm run
   desktop -- --packaged` checks the packed app against a feed of its own.
+  The hand-over to the native app (PLAN 54n-1, 54n-2c): `macOSHold(info,
+  systemVersion)` holds a release whose feed names a `minimumMacOS` this Mac is
+  below and says why (state `held`, and Check for Updates says it); a feed's
+  `handover: true` is the page's `state.handover`, and while it is on its way the
+  page's show kit is kept in `userData` by `saveHandoverKit(fs, join, dir, text)`
+  (`HANDOVER_KIT`, `HANDOVER_KIT_MAX`; ipc `chromaglass:handover-kit-save`).
+  The feed itself is `node scripts/handoverfeed.mjs`; `npm run handover` checks both.
 - `metalWall.js`: a wall drawn by Metal (PLAN 13.8a). A page renders offscreen at two
   thirds of a screen's pixels each way and is never shown; each frame goes, as the
   IOSurface it was painted into, to a native window on that screen, where MetalFX

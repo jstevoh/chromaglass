@@ -292,7 +292,7 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
     lost: (l) => setGlLost(l),
     aim: () => propsRef.current!.onAim,
     pinch: () => propsRef.current!.onPinchZoom,
-  }, { acts: film.acts, boxes: state }) : null)[0];
+  }, { acts: film.acts, boxes: state }, draft) : null)[0];
   const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
     audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
     isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,

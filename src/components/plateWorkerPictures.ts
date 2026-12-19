@@ -35,6 +35,21 @@
  * (`closed`) drops any frame still being made for it. A worker made again
  * (`opened`) is told the film's kind and given the mark again; the videos'
  * next frames follow by themselves.
+ *
+ * A thread that takes no bitmap (`bitmaps`, PLAN 13-native-6c): the Mac
+ * app's Dawn helper is another process, a bitmap cannot cross to it, and its
+ * wire (`engine/macWire.ts`) dropped every one this made. Until 6c the page
+ * made them all the same: `npm run metalpage` counted 109 in three seconds of
+ * a film and a poured video playing with the app's door on the page, each a
+ * copy of a video frame made on the page's thread and thrown away at the
+ * door, beside a helper drawing the plate on the same GPU. So for such a
+ * thread nothing here makes a bitmap: not of the film's frames or the pour's,
+ * not of a still or the mark. `without` is told which each time, and its
+ * owner says it once, so a film missing from the Mac's plate still reads as
+ * "not carried yet" and not as a fault. The film's kind is words and goes as
+ * before; the videos go on playing where they play, because who plays a film
+ * for the helper is its surface lane's to say (13-native-6b-3), not this
+ * file's.
  */
 import type { LiquidVisualizerHandle } from '../engine/handle';
 import type { EngineState } from '../engine/state';
@@ -52,8 +67,18 @@ const shownOf = (v: HTMLVideoElement) => {
   return n > 0 ? n : v.currentTime;
 };
 
-/** The page's side of the pictures (see the header). */
-export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'>, live: () => boolean) {
+/** What a thread that takes no bitmap goes without, by name, for its owner to say once. */
+export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames' | 'a poured still' | 'the mark';
+
+/**
+ * The page's side of the pictures (see the header). `bitmaps` says whether
+ * the open thread takes a bitmap (a worker does, the Mac app's helper does
+ * not); `without` hears what was not made for one that does not.
+ */
+export function makePagePictures(
+  post: Post, boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'>, live: () => boolean,
+  bitmaps: () => boolean = () => true, without: (what: PictureWithout) => void = () => { /* nobody to tell */ },
+) {
   const { filmRef, videoPourRef } = boxes;
   const film = freshStream(), pour = freshStream();
   let filmSent: FilmKind = 'none';
@@ -82,6 +107,7 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
   const sendMark = () => {
     const m = mark;
     if (!m || !live()) return;
+    if (!bitmaps()) { without('the mark'); return; }
     // An SVG with no size of its own will not make a bitmap at its own size: ask for the size the page gave.
     createImageBitmap(m.source as ImageBitmapSource)
       .catch(() => createImageBitmap(m.source as ImageBitmapSource, { resizeWidth: Math.max(1, Math.round(m.width)), resizeHeight: Math.max(1, Math.round(m.height)) }))
@@ -96,13 +122,16 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
     const f = filmRef.current;
     if (f.kind !== filmSent) { filmSent = f.kind; stop(film); post({ type: 'film', kind: f.kind }); }
     const fv = f.video;
+    const carried = bitmaps();
     if (f.kind !== 'none' && fv && fv.readyState >= 2 && fv.videoWidth > 0) {
-      offer(film, fv, (bitmap) => post({ type: 'picture', at: now(), use: 'film', picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]));
+      if (!carried) without('the film\'s frames');
+      else offer(film, fv, (bitmap) => post({ type: 'picture', at: now(), use: 'film', picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]));
     }
     const pv = videoPourRef.current;
     if (pv && !pv.paused && pv.readyState >= 2 && pv.videoWidth > 0) {
       const source = `${handed}:${pv.currentSrc || 'stream'}`;
-      offer(pour, pv, (bitmap) => { pourSent = true; post({ type: 'pour', frame: { bitmap, source } }, [bitmap]); });
+      if (!carried) without('the poured video\'s frames');
+      else offer(pour, pv, (bitmap) => { pourSent = true; post({ type: 'pour', frame: { bitmap, source } }, [bitmap]); });
     } else if (pourSent || pour.busy) {
       pourSent = false;
       stop(pour);
@@ -120,6 +149,7 @@ export function makePagePictures(post: Post, boxes: Pick<EngineState, 'filmRef' 
         is what the pour lays (`npm run engineworker` line 14).
       */
       if (!live()) return;
+      if (!bitmaps()) { without('a poured still'); return; }
       void createImageBitmap(imageData, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((bitmap) => {
         if (!live()) { bitmap.close(); return; }
         post({ type: 'picture', at: now(), use: 'image', picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]);

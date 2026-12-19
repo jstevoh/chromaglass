@@ -32,13 +32,23 @@ import WebKit
 /// for pixel on a Retina screen.
 @available(macOS 14.0, *)
 final class PlateUnderPage {
+    /// The word that the app has a second plate for the Design desk's Preview
+    /// (13-native-6c-2), placed just before Resources/engine.js, which reads it, takes it
+    /// away and only then makes the Preview's door (`window.__cgMacEngineDraft`). The app
+    /// has that plate only under the page, so a debug `--from-page` run, whose plate is a
+    /// window of its own, never says this and its page's Preview keeps its own engine.
+    static let draftDoorScript = "window.__cgDraftDoor = true;"
+
     /// The page's own black taken away, at document start so the first frame is already
     /// clear: the page, and any box with the canvas somewhere inside it. `!important` wins
     /// over the page's own classes without knowing their names; nothing else changes colour.
+    /// The Preview's canvas (`#liquid-canvas-draft`, 13-native-6c-2) is named beside the
+    /// wall's: its box is a rounded black card over the plate, and its plate lies under the
+    /// glass as the wall's does, so the card has to be as clear as the wall's box.
     static let clearScript = """
     (() => {
       const s = document.createElement('style');
-      s.textContent = 'html, body, *:has(#liquid-canvas), #liquid-canvas { background: transparent !important; }';
+      s.textContent = 'html, body, *:has(#liquid-canvas), #liquid-canvas, *:has(#liquid-canvas-draft), #liquid-canvas-draft { background: transparent !important; }';
       (document.head || document.documentElement).appendChild(s);
     })();
     """
@@ -49,6 +59,18 @@ final class PlateUnderPage {
     private weak var web: WKWebView?
     /// The last place the page gave, for refitting when the window changes screens.
     private(set) var place: PlatePlace?
+    /// The Preview's plate over this one, refitted whenever this one is (a change of screen
+    /// reaches the container once, and both drawables follow the new backing scale).
+    private var also: (() -> Void)?
+    /// The Preview's own three (13-native-6c-2), nil on the wall's: the wall's plate it lies
+    /// over, a black sheet over that plate, and a black sheet over its own until its first
+    /// frame is drawn. See `init(over:layer:)`.
+    private weak var wall: PlateUnderPage?
+    private var curtain: NSView?
+    private var veil: NSView?
+    /// Whether the plate's view has its place or no size at all. The wall's always has; the
+    /// Preview's only while its engine is open.
+    private var up = true
 
     init(window: NSWindow, web: WKWebView, layer: CAMetalLayer) {
         metal = layer
@@ -78,6 +100,93 @@ final class PlateUnderPage {
         box.refit = { [weak self] in _ = self?.fit() }
     }
 
+    /// The Preview's plate, over the wall's and under the same glass (PLAN 13-native-6c-2).
+    ///
+    /// What was wrong. With the plate drawn by Metal, the Design desk's Preview (the draft
+    /// plate, up while a wall is showing) still mounted the page's own WebGPU engine: an
+    /// opaque second plate in a box over the Metal layer, and the one place the page still
+    /// asked for a GPU there.
+    ///
+    /// What this adds, back to front, between the wall's layer and the web view:
+    ///
+    /// - A black sheet over the wall's plate. While the Preview is up the page hides the
+    ///   wall's frame (`visibility: hidden`: the audience's wall plays on the projector, and
+    ///   the desk shows the draft), and in a browser that leaves the page's black there. Here
+    ///   the wall's layer is under the page and would show through the hole, so the sheet
+    ///   gives the same black. The wall's own view is left showing under it on purpose: its
+    ///   layer carries the display link that asks the wall's helper for frames
+    ///   (CGMetalWall's CAMetalDisplayLink), and a hidden layer's link may stop, which would
+    ///   freeze the plate the audience is watching.
+    /// - The Preview's own layer, in a view placed at the draft canvas's rect from the moment
+    ///   its engine opens, so its own link runs and frames are asked for. Between Previews
+    ///   the view is given no size rather than hidden: a view of no size that is then sized
+    ///   is how the wall's own layer starts (it waits at zero for the page's first rect), so
+    ///   it is the one way of putting a layer away that is known to start its link again;
+    ///   whether a link on a hidden layer resumes when it is shown has not been measured.
+    /// - A second black sheet over that layer until the first frame of this engine is drawn
+    ///   (`unveil()`): a layer keeps its last contents, so a second Preview would otherwise
+    ///   open on the last frame of the one before it.
+    ///
+    /// All three start put away and are put away again when the Preview's engine closes;
+    /// nothing here costs a frame while no Preview is up.
+    init(over wall: PlateUnderPage, layer: CAMetalLayer) {
+        metal = layer
+        container = wall.container
+        web = wall.web
+        func sheet() -> NSView {
+            let v = NSView(frame: .zero)
+            v.wantsLayer = true
+            v.layer?.backgroundColor = NSColor.black.cgColor
+            v.isHidden = true
+            return v
+        }
+        let over = sheet()
+        let host = NSView(frame: .zero)
+        host.layer = layer
+        host.wantsLayer = true
+        layer.isOpaque = true
+        let cover = sheet()
+        // Above the wall's plate and below the web view, in this order: the sheet over the
+        // wall, the Preview's layer, the sheet over the Preview.
+        wall.container.addSubview(over, positioned: .above, relativeTo: wall.plate)
+        wall.container.addSubview(host, positioned: .above, relativeTo: over)
+        wall.container.addSubview(cover, positioned: .above, relativeTo: host)
+        plate = host
+        curtain = over
+        veil = cover
+        self.wall = wall
+        up = false
+        wall.also = { [weak self] in _ = self?.fit() }
+    }
+
+    /// Brings up or puts away the Preview's plate; nothing on the wall's own. Up: the sheet
+    /// over the wall and the Preview's layer in its place, with the sheet over the Preview
+    /// still down until `unveil()`. Away: both sheets hidden and the layer's view of no size.
+    func show(_ on: Bool) {
+        guard let curtain else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if on, !up { veil?.isHidden = false }
+        if !on { veil?.isHidden = true }
+        up = on
+        curtain.isHidden = !on
+        if !on { plate.frame = .zero }
+        CATransaction.commit()
+        fit()
+    }
+
+    /// The Preview's first frame is on its layer: the sheet over it comes off.
+    func unveil() {
+        guard let veil, !veil.isHidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        veil.isHidden = true
+        CATransaction.commit()
+    }
+
+    /// Whether the plate's view has its place, for the results.
+    var showing: Bool { up }
+
     /// The window's backing scale: the drawable's pixels per point.
     var scale: Double { Double(container.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2) }
 
@@ -95,10 +204,14 @@ final class PlateUnderPage {
         let px = p.pixels(scale: scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        plate.frame = NSRect(x: f.x, y: f.y, width: f.width, height: f.height)
+        plate.frame = up ? NSRect(x: f.x, y: f.y, width: f.width, height: f.height) : .zero
         metal.contentsScale = CGFloat(scale)
         metal.drawableSize = CGSize(width: px.width, height: px.height)
+        // The Preview's sheets follow their plates: its own, and the wall's it lies over.
+        veil?.frame = NSRect(x: f.x, y: f.y, width: f.width, height: f.height)
+        if let wall { curtain?.frame = wall.plate.frame }
         CATransaction.commit()
+        also?()
         return px
     }
 
@@ -126,48 +239,44 @@ private final class FlippedView: NSView {
     }
 }
 
-/// View → Plate Drawn by Metal (PLAN 13-native-6): the page's plate on the helper, under the
-/// page, in place of the page's own WebGPU. Off by default; kept across launches.
+/// View → Plate Drawn by Metal (PLAN 13-native-6, on by default since 13-native-6g): the
+/// page's plate on the helper, under the page, in place of the page's own WebGPU.
 ///
-/// Why it is read once, at launch. The page decides where its engine runs at its plate's
-/// first open (engine.js is put in before the page's first line, ShowWindow), and the
+/// What is kept, what the default is and what a failure does are the core's `PlateChoice`
+/// (PlateChoice.swift says why each is as it is, and `npm run macshell -- --core` holds it to
+/// known answers); this class is the part that needs the app: the menu item, the system log,
+/// and this launch's own state. In short: the performer's word and a build's failure are kept
+/// apart in the data folder's show.json, an untouched copy plays the helper's plate, and a
+/// helper that failed is not tried again by the build that failed.
+///
+/// Why it is read once, at launch (`begin`). The page decides where its engine runs at its
+/// plate's first open (engine.js is put in before the page's first line, ShowWindow), and the
 /// show's window takes the layer when it is made, so turning it over in the middle of a set
-/// would mean tearing the page's plate down under the performer. The item shows the stored
-/// choice and says when that differs from what is running: it takes effect at the next
-/// launch. A debug build run from the repository has it, and a signed app that carries the
-/// helper (DawnPlatePacked.swift, 13-native-6b-14d); a signed app packed without it never
-/// shows the item and never plays the choice.
+/// would mean tearing the page's plate down under the performer. The item is ticked when the
+/// next launch plays the helper's plate and says when that differs from what is running. A
+/// debug build run from the repository has it, and a signed app that carries the helper
+/// (DawnPlatePacked.swift, 13-native-6b-14d); a signed app packed without it never shows the
+/// item and never plays the choice (DawnPlate.options asks for the helper too), so the
+/// default being on changes nothing for a release that could not play it.
 ///
-/// A helper that will not start, or ends with an error, turns the choice off (`refuse`) and
-/// says why in the system log (13-native-6b-14e, in part): at launch the show then plays the
-/// page's own plate at once, with no dialog in front of the performer; in the middle of a set
-/// the next launch does.
+/// A helper that will not start, or ends with an error, is a refusal (`refuse`), said in the
+/// system log (13-native-6b-14e, in part): at launch the show then plays the page's own plate
+/// at once, with no dialog in front of the performer; in the middle of a set the next launch
+/// of this build does, and the build after it tries the helper again.
 ///
-/// A check's run (`--check-eval`, or `--dawn-plate` asking its own way) never takes the
-/// stored choice: an owner who turned it on must not find every desktop check playing on
-/// the helper. `CG_METAL_PLATE=1` turns it on for one run, held in memory and never written,
-/// as `CG_METAL_PROJECTOR` does (MetalProjectorChoice).
+/// A check's run (`--check-eval`, or `--dawn-plate` asking its own way) never takes the kept
+/// choice or the default: the desktop checks were written against the page's own plate, and
+/// go on measuring it until they are moved over. `CG_METAL_PLATE=1` plays the helper's plate
+/// for one run and `=0` the page's, held in memory and never written, as `CG_METAL_PROJECTOR`
+/// is (MetalProjectorChoice); a failure under that word is not written either, since the
+/// word was the run's and not the performer's.
 final class PlateByMetalChoice: NSObject {
-    private static let key = "plateDrawnByMetal"
-    private static let forced = ProcessInfo.processInfo.environment["CG_METAL_PLATE"] == "1"
+    /// The kept choice, nil until `begin` (and so in a launch that never found its show).
+    private static var choice: PlateChoice?
+    private static let forced = PlateChoice.forced(environment: ProcessInfo.processInfo.environment)
 
-    private static var stored: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
-
-    /// What this launch plays: forced, or stored when no check is running.
-    static let chosenAtLaunch: Bool = {
-        if forced { return true }
-        // Debug only, as both doors are: a signed app runs this too since it carries the helper
-        // (13-native-6b-14d), and macpack's check holds that the words of the check door are
-        // not in a release binary.
-        #if DEBUG
-        let args = CommandLine.arguments
-        if args.contains("--check-eval") || args.contains("--dawn-plate") { return false }
-        #endif
-        return stored
-    }()
+    /// What this launch was to play, decided once in `begin`: false until then.
+    private(set) static var chosenAtLaunch = false
 
     /// Turned off in this launch after its helper failed (`refuse`).
     private(set) static var refused = false
@@ -175,11 +284,49 @@ final class PlateByMetalChoice: NSObject {
     /// What this launch plays: chosen at launch, and not refused since.
     static var playing: Bool { chosenAtLaunch && !refused }
 
-    /// The helper failed: off for this launch and the next, and why, in the system log.
+    /// The item now in the View menu, so a refusal in the middle of a set unticks it.
+    private static weak var shown: PlateByMetalChoice?
+
+    /// Read the choice for this launch, from the data folder this launch plays on (the
+    /// app delegate calls it as soon as the launch is read, before the helper is asked
+    /// for). Another data folder is another show.json: a check that opens the app on a
+    /// folder of its own can neither read nor write the owner's choice (13-native-6b-14g).
+    static func begin(dataDir: URL) {
+        // This build's name, for a failure to be kept under (PlateChoice.build): the packed
+        // app's version, or for a build run from the repository the time its binary was written.
+        let info = Bundle.main.infoDictionary
+        var stamp: Date?
+        if let path = Bundle.main.executableURL?.path, let found = try? FileManager.default.attributesOfItem(atPath: path) {
+            stamp = found[.modificationDate] as? Date
+        }
+        let made = PlateChoice(
+            store: ShowStore(dataDir: dataDir),
+            build: PlateChoice.build(
+                version: info?["CFBundleShortVersionString"] as? String,
+                number: info?["CFBundleVersion"] as? String,
+                stamp: stamp
+            )
+        )
+        // Debug only, as both doors are: a signed app runs this too since it carries the helper
+        // (13-native-6b-14d), and macpack's check holds that the words of the check door are
+        // not in a release binary.
+        var check = false
+        #if DEBUG
+        let args = CommandLine.arguments
+        check = args.contains("--check-eval") || args.contains("--dawn-plate")
+        #endif
+        choice = made
+        chosenAtLaunch = made.plays(forced: forced, check: check)
+    }
+
+    /// The helper failed: the page's plate for the rest of this launch where that is still
+    /// possible, and for the next launch of this build; why, in the system log. Under the
+    /// environment's word nothing is written (the class comment says why).
     static func refuse(_ why: String) {
-        NSLog("ChromaGlass: Plate Drawn by Metal turned off: %@", why)
+        AppLog.say("metal", "Plate Drawn by Metal turned off for this build: \(why)")
         refused = true
-        stored = false
+        if forced == nil { choice?.refuse() }
+        shown?.show()
     }
 
     private var item: NSMenuItem?
@@ -192,17 +339,20 @@ final class PlateByMetalChoice: NSObject {
         made.target = self
         view.addItem(made)
         item = made
+        Self.shown = self
         show()
     }
 
+    /// Ticked when the next launch plays the helper's plate (the kept word or the default,
+    /// less a failure of this build); the title says when this launch plays the other.
     private func show() {
-        let on = Self.stored || Self.forced
-        item?.state = on ? .on : .off
-        item?.title = on == Self.chosenAtLaunch ? "Plate Drawn by Metal" : "Plate Drawn by Metal (at next launch)"
+        let next = Self.choice?.next ?? false
+        item?.state = next ? .on : .off
+        item?.title = next == Self.playing ? "Plate Drawn by Metal" : "Plate Drawn by Metal (at next launch)"
     }
 
     @objc private func toggle(_ sender: NSMenuItem) {
-        Self.stored = !Self.stored
+        Self.choice?.toggle()
         show()
     }
 }

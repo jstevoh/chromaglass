@@ -1,6 +1,7 @@
 import type { Preset } from './presets';
 import { kickSqueeze, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
+import { STACK_BASE } from './presetsStacked';
 
 /*
   The looks that ride the beat (PLAN 57-2 to 57-4, 2026-12-10).
@@ -88,7 +89,7 @@ import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 export const POURS: readonly string[] = ['stream', 'swell'];
 
 /** The silent looks given the squeeze: their Sound Drive (the press's master). */
-export const PRESS_ONLY: Readonly<Record<string, number>> = {
+const PRESS_OWN: Readonly<Record<string, number>> = {
   classic: 0.5,
   'lava-lamp': 0.35,
   'foam-cells': 0.35,
@@ -96,6 +97,18 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
   'moire-star': 0.5,
   'moire-waves': 0.5,
   'moire-tunnel': 0.35,
+};
+
+/*
+  A stacked look (presetsStacked.ts) plays its front plate's settings, hands
+  and all, so it rides the beat as its front look does: Lava Lamp over Moiré
+  Star squeezes on the kick and pours nothing, as Lava Lamp does. Named here by
+  its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
+  sees the stack as the look it is in front, not as a look with every pour.
+*/
+export const PRESS_ONLY: Readonly<Record<string, number>> = {
+  ...PRESS_OWN,
+  ...Object.fromEntries([...STACK_BASE].filter(([, front]) => PRESS_OWN[front] !== undefined).map(([id, front]) => [id, PRESS_OWN[front]])),
 };
 
 /*

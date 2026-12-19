@@ -27,12 +27,13 @@ import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, desktopCapturer, 
 import electronUpdater from 'electron-updater';
 import { randomInt } from 'node:crypto';
 import { createSocket } from 'node:dgram';
+import * as fs from 'node:fs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { autoMenuItem, startUpdates, updateMenuItem, updatesHook, updatesOff } from './updates.js';
+import { autoMenuItem, saveHandoverKit, startUpdates, updateMenuItem, updatesHook, updatesOff } from './updates.js';
 import { wireLive } from './liveSession.js';
 import { makeKeyStore } from './keys.js';
 import { pickSource } from './pickSource.js';
@@ -661,6 +662,8 @@ function startUpdater() {
     busy: showBusy,
     confirm: ({ message, detail, ok, cancel }) => dialog.showMessageBox(showWindow ?? undefined, { type: 'warning', message, detail, buttons: [ok, cancel], defaultId: 1, cancelId: 1 }).then((r) => r.response === 0),
     version: app.getVersion(),
+    // The hand-over's gate reads the Mac's own version (updates.js macOSHold).
+    systemVersion: process.getSystemVersion(),
     signed: !!packedFlags().signed,
     feed,
     // The check's own feed is read a second after opening, not twenty.
@@ -684,6 +687,10 @@ function startUpdater() {
   ipcMain.handle('chromaglass:update-act', async () => { await updates.act(); return { ...updates.state, history: undefined }; });
   // The profile sheet's Install Updates Automatically, the same switch as the menu's.
   ipcMain.handle('chromaglass:update-auto', (_e, on) => { updates.setAuto(on === true); return { ...updates.state, history: undefined }; });
+  // The page's show kit, kept beside show.json for the native app to carry over (updates.js saveHandoverKit, 54n-2c).
+  // Only while a hand-over release is on its way: a kit written at any other time would sit in the
+  // folder and be carried, stale, to a native app installed by hand months later.
+  ipcMain.handle('chromaglass:handover-kit-save', (_e, text) => updates?.state.handover === true && saveHandoverKit(fs, join, app.getPath('userData'), text));
 }
 
 /**
