@@ -336,7 +336,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's target (the laptop's screen or a projector's pixels), the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
   ladder, and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
-  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). Owns `ladderKey`. `refs`
+  and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). A fresh launch opens on the
+  rung this GPU and look last held (`openOnHeld`), and so does a look applied in the first
+  ten seconds (`LOOK_AT_LAUNCH_S`), so the second launch takes no climb and no 1024² try. Owns `ladderKey`. `refs`
   (`GovernorRefs`, `GovernorFeed`) are `governorRef`, `stageRef`, `gridCapRef`, `tier`, and
   optional `livePresetRef`, `handoffRef`. `govern` is never called in a frame; `syncLook` is a
   single string check unless the look changed.

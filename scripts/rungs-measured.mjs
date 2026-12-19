@@ -56,19 +56,19 @@ const SECONDS = 600;
  * the submit), and missed refreshes a minute, as measured. 384² and 256² are
  * not reached.
  */
-const lavaQuiet = {
+export const lavaQuiet = {
   name: 'Lava Lamp, quiet',
   draw: 0.71,
   grids: { 512: { step: 4.28, lag: 8.1, misses: 0 }, 768: { step: 7.8, lag: 9.5, misses: 0 }, 1024: { step: 24, lag: 102, misses: 824 } },
 };
 /** Lava as the Mac's fifth run read it (12-08, d20f3e3): its 512² step 5.8 to 6.2 ms, so 768² prices 1.73 to 1.85 of the budget by its cells. */
-const lavaDear512 = { ...lavaQuiet, name: 'Lava Lamp, quiet, 512² read dear', draw: 0.94, grids: { ...lavaQuiet.grids, 512: { step: 6.0, lag: 8.4, misses: 0 } } };
-const lavaRecording = {
+export const lavaDear512 = { ...lavaQuiet, name: 'Lava Lamp, quiet, 512² read dear', draw: 0.94, grids: { ...lavaQuiet.grids, 512: { step: 6.0, lag: 8.4, misses: 0 } } };
+export const lavaRecording = {
   name: 'Lava Lamp, recording',
   draw: 1.54,
   grids: { 512: { step: 4.37, lag: 5.6, misses: 0 }, 768: { step: 6.1, lag: 10.9, misses: 0 }, 1024: { step: 24, lag: 101, misses: 206 } },
 };
-const clockQuiet = {
+export const clockQuiet = {
   name: 'Chemical Clock, quiet',
   draw: 1.22,
   grids: { 512: { step: 3.64, lag: 6.2, misses: 0 }, 768: { step: 4.0, lag: 5.9, misses: 0 }, 1024: { step: 11.2, lag: 11.1, misses: 1 } },
@@ -81,12 +81,12 @@ const clockQuiet = {
  * with 143 refreshes a minute missed. Here 1024² costs 1.04 of the share
  * with the lag and misses the recording measured, so only that rule sees it.
  */
-const clockBehind = {
+export const clockBehind = {
   name: 'Chemical Clock, recording, behind at 1024²',
   draw: 1.41,
   grids: { 512: { step: 3.68, lag: 7.1, misses: 1 }, 768: { step: 2.8, lag: 7.3, misses: 0 }, 1024: { step: 6.5, lag: 61, misses: 854 } },
 };
-const clockRecording = {
+export const clockRecording = {
   name: 'Chemical Clock, recording',
   draw: 1.41,
   grids: { 512: { step: 3.68, lag: 7.1, misses: 1 }, 768: { step: 2.8, lag: 7.3, misses: 0 }, 1024: { step: 13, lag: 61, misses: 854 } },
@@ -94,16 +94,19 @@ const clockRecording = {
 
 /**
  * Feed `seconds` of the plate `plate(t)` (seconds) to a governor opened at
- * `start` on `ladder`. Returns the governor, its moves, and the seconds it
- * spent on 1024².
+ * `start` on `ladder`, or to `given`, one already built (the engine's feed,
+ * for the 47p-7c-2s launches in rungs-held.mjs). Returns the governor, its
+ * moves, the seconds it spent on 1024², and the grid it drew at half a
+ * second.
  */
-function feed({ QualityGovernor, ladder, start, plate, seconds = SECONDS, seed = 1 }) {
+export function feed({ QualityGovernor, ladder, start, plate, seconds = SECONDS, seed = 1, given = null }) {
   const R = 1000 / MAC_HZ;
   let x = seed >>> 0;
   const rand = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; };
-  const g = new QualityGovernor(ladder, start, 0);
+  const g = given ?? new QualityGovernor(ladder, start, 0);
   const moves = [];
   let on1024 = 0;
+  let atHalf = null;
   let t = 0, owed = 0, k = 0, hitch = 0, nextHitch = 10_000, since = 0;
   while (t < seconds * 1000) {
     // The plate may depend on how long it has been on this rung (`since`, seconds): Chemical Clock's 1024² grows dearer over a visit.
@@ -124,12 +127,13 @@ function feed({ QualityGovernor, ladder, start, plate, seconds = SECONDS, seed =
     if (steps > 0 && hitch > 0) hitch -= 1;
     g.hearLag(m.lag);
     if (g.rung.grid === 1024) on1024 += dtS;
+    if (atHalf === null && t >= 500) atHalf = g.rung.grid;
     if (g.sample(dtS, m.js ?? 0.5, t / 1000, false, p.draw + read * steps, read, steps, steps >= 2)) {
       moves.push({ at: t / 1000, grid: g.rung.grid, stepRate: g.stepRate, why: g.moveLog[g.moveLog.length - 1]?.why });
       since = t / 1000;
     }
   }
-  return { g, moves, on1024 };
+  return { g, moves, on1024, atHalf };
 }
 
 export function linesMeasured({ check, ladderAt, QualityGovernor }) {
