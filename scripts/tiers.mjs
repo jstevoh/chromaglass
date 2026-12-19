@@ -30,6 +30,7 @@ import WebSocket from 'ws';
 import { ARTNET_PORT, encodeArtDmx } from '../server/artnet.js';
 import { signLicenseKey } from '../server/license-key.js';
 import { createServerLicenseManager } from '../server/server-license.js';
+import { renderPortraitLines } from './tiersRender.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -893,6 +894,10 @@ try {
 
     await ctx.close();
   }
+
+  // 16. The song render's portrait sizes (PLAN.md 34f-3): Portrait 720 open to the free site and
+  // Portrait 1080 locked to the app; both open unlocked; Loop for a Canvas picks the one you may have.
+  await renderPortraitLines({ browser, ORIGIN, testPublicJwk, check, waitFor });
 } catch (err) {
   check('the check ran to its end', false, String(err?.message ?? err));
 } finally {
