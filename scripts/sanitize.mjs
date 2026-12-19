@@ -139,7 +139,10 @@ const check = (name, ok, detail = '') => {
     a new choice setting added to the types without a line above fails here
     instead of passing unwalked.
   */
-  const FREE_FORM = new Set(['paperA', 'paperB', 'ledColor', 'clearFilmDyeColor', 'inkTitleColor', 'mixOrder', 'simResolution']);
+  // lensOwn (PLAN 31f-5) is a whole lens as text, not a choice: what it keeps
+  // and drops (a lens entry up to 2048 characters, never 'classic' or junk) is
+  // held by `npm run lensfile`.
+  const FREE_FORM = new Set(['paperA', 'paperB', 'ledColor', 'clearFilmDyeColor', 'inkTitleColor', 'mixOrder', 'simResolution', 'lensOwn']);
   const walked = new Set(lists.map(([k]) => k));
   const unwalked = Object.entries(DEFAULT_SETTINGS)
     .filter(([k, v]) => typeof v === 'string' && !walked.has(k) && !FREE_FORM.has(k)).map(([k]) => k);
