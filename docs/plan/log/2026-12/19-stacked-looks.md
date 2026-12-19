@@ -23,16 +23,19 @@ the palette lock off), and the filming found three things in the way, fixed here
 
 ## Found
 
-- 16a-stacks-a: deck mode's Go uses the back plate for its crossfade, so a stacked look
-  played in deck mode shows its front alone.
-- 16a-stacks-b: Revert after a stacked look leaves its back look on.
-- 16a-stacks-c: two bright looks stacked under Two Projectors blow out pink-white (Macro Bead
-  over Cyberpunk Neon); a stack wants a dark-ground look over a lighter one. A Stack page in
-  the looks browser could say so.
-- 16a-stacks-d: Randomise (useLucky) does not go through the look fades, so rolling off a
-  stacked look seems to leave its back look on plate 1. Nothing measures it yet.
-- 16a-remote (open) is the remote's missing To Back Plate. The phone has it (PhoneStage).
-
-## Notes
-
-- 16a: the back plate's own look is now seen on the Mac (filmed 2026-12-19, six pairings).
+- **16a-palette** (S): a palette lock coloured both plates; the back plate with a look of its
+  own now keeps that look's dyes, and the lock colours the front alone.
+- **16a-hold** (S): a one-plate look's Go reset Layers, Blend and Two Projectors under a held
+  back look; `keepStack` keeps them while the back look is held.
+- **16a-stacks** (S): two stacked presets, Ferro Paint over Quasicrystal Garden and Lava Lamp
+  over Moiré Star, whose Go sends the front and the back look in one fade.
+- **16a-stacks-a** (S, open): deck mode's Go uses the back plate for its crossfade, so a
+  stacked look played in deck mode shows its front alone.
+- **16a-stacks-b** (S, open): Revert after a stacked look leaves its back look on.
+- **16a-stacks-c** (S, open): two bright looks stacked under Two Projectors blow out
+  pink-white (Macro Bead over Cyberpunk Neon); a stack wants a dark-ground look over a lighter
+  one. A Stack page in the looks browser could say so.
+- **16a-stacks-d** (S, open): Randomise (useLucky) does not go through the look fades, so
+  rolling off a stacked look seems to leave its back look on plate 1. Nothing measures it yet.
+- **16a-remote** (S, open): the remote has no To Back Plate. The phone has it (PhoneStage).
+  The back plate's own look was filmed on the Mac 2026-12-19, six pairings.
