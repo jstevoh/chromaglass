@@ -1,7 +1,7 @@
 # 55-13c: labels outside 55-13's targets that are cut on main
-Need: fix
+Need: owner
 Item: 55-13c
-Waits: a UI fix for the labels `npm run readable` reports under "other labels cut (not failed; 55-13c)"; once they are whole, fold the report into the failing `cut` line
+Waits: the owner's call on whether these cuts are fixed before the launch show or after it (the launch focus works only its launch set); then a UI fix for the labels `npm run readable` reports under "other labels cut (not failed; 55-13c)"; once they are whole, fold the report into the failing `cut` line
 Added: 2026-12-19
 
 55-13b's line fails on a cut bottle name, dial or panel title (55-13's targets).

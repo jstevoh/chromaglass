@@ -396,6 +396,16 @@ async function walkClosed(page, scope, surface, prefix, seen, reset) {
     if (!o) break;
     seen.add(o.key);
     const el = probe(o.probe);
+    // Scrolled to first, and let the scroll's events land, before the click.
+    // Playwright scrolls an opener below the fold into view as part of the
+    // click, and the browser fires that scroll's events a frame later, after
+    // the click has opened the part: a menu that closes when its pane scrolls
+    // (the settings sheet's pin menus, 55-26) shut again before the walk saw
+    // it, and forty-four of them read "not found" (camera's Focus and Bloom,
+    // measured: closed by the click's own scroll; opened, all of them, once
+    // the scroll had settled). Someone's hand scrolls, stops, then clicks.
+    await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+    await page.waitForTimeout(250);
     const before = await drawnIds(page);
     await markDrawn(page);
     await el.click({ timeout: 5_000 }).catch(() => {});
@@ -564,11 +574,20 @@ try {
       if (desk) deskIds.add(desk);
       record('desk', `tab ${names[i] || i + 1}`, fresh ? await walk(page) : undefined);
       if (fresh) {
+        // The desk remembers the tab that was up (`chromaglass-desk-mode`),
+        // so a reload made from the Setup tab comes back on Setup, not
+        // Perform: waiting for `perform-desk` there timed out after a minute
+        // and took the whole check down on every deploy from 1806 on, once
+        // #1711 gave Setup's MIDI panel a part that draws something new and
+        // so a reason to reload. Any desk is the sign the page is up; the
+        // click on this tab then has to land on this desk, by its own id,
+        // or the walk after it would judge the wrong one.
         const reset = async () => {
           await page.goto(SHOW, { waitUntil: 'load' });
-          await page.getByTestId('perform-desk').first().waitFor({ state: 'visible', timeout: 60_000 });
+          await page.locator('[data-desk="v2"]').first().waitFor({ state: 'visible', timeout: 60_000 });
           await page.waitForTimeout(900);
           await page.locator('[data-testid="desk-tabs"] button:not([data-testid="tabs-edit"])').nth(i).click();
+          await page.getByTestId(desk).first().waitFor({ state: 'visible', timeout: 10_000 });
           await page.waitForTimeout(600);
         };
         await walkClosed(page, '[data-desk="v2"]', 'desk', `tab ${names[i] || i + 1}`, closedSeen, reset);

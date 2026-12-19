@@ -8,11 +8,12 @@ Ships: 55-13b, 30a-4
 
 ## Found
 - **55-13c**: real cuts outside 55-13's targets, reported by the new line and not failed (settings label column, patch bay envelope rows, phone pads, phone DAW line): `docs/plan/needs/55-13c-clipped-elsewhere.md`.
-- **readable in a cloud session**: `reset()` inside `walkClosed` times out because the reloaded page gets no WebGPU adapter under SwiftShader; the full run only finishes on the Mac. Not this PR's to fix.
+- **55-13b**: readable red on main since deploy 1806 (fixed here; `npm run culprit -- --check 'Readable in a dark room'`: last green 1801, suspects #1711, #1695, #1716, #1713). Two faults in the check, neither in the app. (1) The desk remembers its tab (`chromaglass-desk-mode`), so the per-tab `reset()` in `walkClosed`, reloading from Setup, came back on Setup and waited a minute for `perform-desk`, then took the whole run down; #1711's MIDI panel gave Setup a part that draws something new, and so the first reason to reload there. It now waits for any desk, clicks the tab and waits for that tab's own desk by id. (2) With the run reaching it again, the closed-parts line failed on 44 settings pin menus (55-26) read "not found": Playwright's click scrolled each opener into view and the scroll's events landed a frame after the click, and the pin menu closes on any scroll. Openers are now scrolled to and settled before the click. Before: the run dies at `reset` (exit 1, on CI and in a cloud session alike, not a WebGPU fault as first thought); after: all lines pass in a cloud session, 23 other cuts noted (55-13c).
 - **30a-4**: the one honest bay render on a ride is the look leaving Bass Drop (`activePresetId` to null), which drops the bay's look area pickers.
 
-- **55-13b gap**: a bottle name that spills out of a button that does not clip (overflow visible) and over its neighbour is not caught: nothing hides it, so nothing measures it as cut. None does today; a line for overlap between labels would be its own item.
-- **Manifest words**: `scripts/checks.json`'s `why` for both scripts waits on #1651: `docs/plan/needs/55-13b-30a-4-checks-why.md`.
+- **55-13b**: a gap: a bottle name that spills out of a button that does not clip (overflow visible) and over its neighbour is not caught: nothing hides it, so nothing measures it as cut. None does today; a line for overlap between labels would be its own item.
+- **30a-4**: manifest words: `scripts/checks.json`'s `why` for both scripts waits on #1651: `docs/plan/needs/55-13b-30a-4-checks-why.md`.
 
 ## Notes
+- **55-26**: the pin menu closes on a scroll that the click itself started (any scroll, capture phase); a hand that scrolls then clicks never meets it, so it stays.
 - **55-13b**: `readable.mjs` grows past 40 KB (warned, not failed by `npm run sizes`): `measure()` runs inside the page through `page.evaluate`, so its helpers cannot move into a module beside it.
