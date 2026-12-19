@@ -63,6 +63,7 @@ import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
+import { plateCore } from './macshell-plate.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -645,6 +646,13 @@ try {
   handoverCore({ check, probeSays, scratch });
 } catch (err) {
   check('the hand-over part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h. which plate a launch plays: Metal by default, a refusal per build, each data folder its own (scripts/macshell-plate.mjs, PLAN 13-native-6g) ──
+try {
+  plateCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──

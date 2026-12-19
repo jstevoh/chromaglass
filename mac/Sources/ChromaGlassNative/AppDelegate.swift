@@ -22,8 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var draftPlate: AnyObject?
     /// The Preview's helper could not be made or started: said once, not tried at every line.
     private var draftRefused = false
-    /// View → Plate Drawn by Metal (PlateUnderPage.swift, 13-native-6): a debug build from the
-    /// repository, or a signed app that carries the helper (13-native-6b-14d).
+    /// View → Plate Drawn by Metal's item (PlateUnderPage.swift, 13-native-6): a debug build
+    /// from the repository, or a signed app that carries the helper (13-native-6b-14d).
     private var plateChoice: PlateByMetalChoice?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
@@ -49,15 +49,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         self.launch = launch
+        // Which plate this launch plays (View → Plate Drawn by Metal, on by default since
+        // 13-native-6g), read from this launch's own data folder before the helper is asked for.
+        PlateByMetalChoice.begin(dataDir: launch.dataDir)
         // The plate drawn by Dawn outside the page (DawnPlate.swift, PLAN 13-native-6a): a
         // debug build's measuring run, in place of the show. With `--from-page` (13-native-6b-7)
         // the show opens too, and its page's plate is what the helper plays (serverReady wires them).
         //
         // View → Plate Drawn by Metal opens it too (`asked.chosen`), in a signed app with the
-        // helper it carries (13-native-6b-14d). A performer's choice that cannot open is no
-        // reason to stop the show: the choice is turned off (PlateByMetalChoice.refuse) and the
-        // page plays its own plate, which it decides only when the window below is made, so
-        // turning the choice off here is still in time. A measuring run still stops with a dialog.
+        // helper it carries (13-native-6b-14d). A choice (or the default, since 13-native-6g)
+        // that cannot open is no reason to stop the show: this build is refused
+        // (PlateByMetalChoice.refuse) and the page plays its own plate, which it decides only
+        // when the window below is made, so refusing here is still in time. A measuring run
+        // still stops with a dialog.
         if #available(macOS 14.0, *), let asked = DawnPlate.options(packed: launch.packed) {
             let repository = launch.config.serverRoot.deletingLastPathComponent()
             if let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) {

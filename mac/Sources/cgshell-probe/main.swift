@@ -61,6 +61,11 @@ import Foundation
 //       Where a projector window goes when the screens become these.
 //   cgshell-probe underpage <rect line> [scale] [container height]
 //       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
+//   cgshell-probe platechoice name [version=…] [number=…] [stamp=…]
+//   cgshell-probe platechoice <data dir> <build> [refuse|toggle|check|NAME=value]...
+//       View → Plate Drawn by Metal's rule (PlateChoice.swift): the name a build's failure
+//       is kept under; or the steps done in order as that build on that folder's show.json,
+//       then what is kept and what a launch (a check's, with `check`) plays.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -110,7 +115,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -349,6 +354,40 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "platechoice":
+    // View → Plate Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g,
+    // PlateChoice.swift). A word with `=` in it is a pair (the environment's, or the parts of
+    // a build's name); any other is a step, done in the order given.
+    guard let dir = args.first else { exit(64) }
+    var pairs: [String: String] = [:]
+    var steps: [String] = []
+    for word in args.dropFirst(dir == "name" ? 1 : 2) {
+        let cut = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        if cut.count > 1 { pairs[String(cut[0])] = String(cut[1]) } else { steps.append(word) }
+    }
+    if dir == "name" {
+        let stamp = pairs["stamp"].flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0) }
+        out(json(["build": PlateChoice.build(version: pairs["version"], number: pairs["number"], stamp: stamp)]))
+        break
+    }
+    guard args.count > 1 else { exit(64) }
+    let choice = PlateChoice(store: ShowStore(dataDir: URL(fileURLWithPath: dir)), build: args[1])
+    var check = false
+    for step in steps {
+        switch step {
+        case "refuse": choice.refuse()
+        case "toggle": choice.toggle()
+        case "check": check = true
+        default: exit(64)
+        }
+    }
+    let kept = choice.kept()
+    let forced = PlateChoice.forced(environment: pairs)
+    var said: [String: Any] = ["default": PlateChoice.onByDefault, "next": choice.next, "plays": choice.plays(forced: forced, check: check)]
+    if let word = kept.word { said["word"] = word }
+    if let refusedBy = kept.refusedBy { said["refusedBy"] = refusedBy }
+    if let forced { said["forced"] = forced }
+    out(json(said))
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)
