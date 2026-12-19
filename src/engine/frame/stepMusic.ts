@@ -32,7 +32,7 @@
  */
 import type { StepRefs } from './stepRefs';
 import { PALETTE_RGB } from '../../constants';
-import { plateArea } from '../../lib/areaCords';
+import { isAreaCord, isHandCord, plateArea, type PressAt } from '../../lib/areaCords';
 import type { PlateArea } from '../../lib/plateAreas';
 import type { BandRange } from '../../lib/audioFeatures';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
@@ -71,11 +71,19 @@ export function makeStepMusic(refs: StepRefs) {
     the inline arrow did. The active layer is read when it is called, as
     the inline arrow read it.
   */
+  let curLayer = 0;
   let curPlate: PlateArea | null = null;
   let curPlateDyes: number[] = [];
   const layColour = (a: PlateArea, k: number): { r: number; g: number; b: number } => (a === curPlate
     ? PALETTE_RGB[curPlateDyes[k % curPlateDyes.length] ?? 0]
-    : PALETTE_RGB[areaDyeOf(activeLayerRef.current, a, 0, k)]);
+    : PALETTE_RGB[areaDyeOf(curLayer, a, 0, k)]);
+  // Per-layer cord lists and press results, reused across steps (no per-step allocations, PLAN 25h-3 / eargc).
+  const layerCords: SceneMapping[][] = [];
+  const pressPerLayer: (PressAt | null)[] = [];
+  let cachedCords: readonly SceneMapping[] | undefined;
+  let cachedActive = -1;
+  let cachedOwn = false;
+  let cachedPlates = -1;
   return (simStep: number, simStepS: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, patchCtx: PatchContext, patchNow: number, kickNow: boolean): void => {
     if (isActiveRef.current && drainFrameRef.current === 0) {
       /*
@@ -108,47 +116,66 @@ export function makeStepMusic(refs: StepRefs) {
       if (currentAudioData && kickNow && simStep === 0 && areasOf(activeLayerRef.current)) areaKicksRef.current++;
       // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
       let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
+      const plates = fluidsRef.current;
+      for (let li = 0; li < plates.length; li++) pressPerLayer[li] = null;
       /*
-        The area cords (PLAN 25h, lib/areaCords.ts): a cord aimed at one
-        area of the dish is a hand there, warming it, stirring it with a
-        paddle, pouring its bottles or picking which bottle pours. On the
-        plate the music plays, in its areas, every running step, read
-        from the same sources the patch bay folds this frame. Apart from
-        the music's hands above because a cord need not be on the sound
-        at all (the room, a film, an LFO). The regulator on its pours
-        is AreaHands.lay's, by how full the plate is (28d-A).
+        The area cords (PLAN 25h, lib/areaCords.ts; per-plate routing PLAN 25h-3):
+        a cord aimed at one area of the dish is a hand there, warming it,
+        stirring it with a paddle, pouring its bottles or picking which bottle
+        pours. A cord aimed at a specific plate (`layer` as a number) runs on
+        that plate in that plate's own areas (`areasOf(li)`), even when a back
+        plate has its own look; an unpinned cord (`layer` unset or `'all'`)
+        runs on `activeLayerRef.current` and skips area cords when `active` is
+        a back plate with its own look so the front look's area indices do not
+        hit the back look's areas. The regulator on its pours is AreaHands.lay's,
+        by how full the plate is (28d-A).
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
         musicDropsRef.current.length = 0;
-        const hands = areaHandsRef.current;
-        /*
-          Not on a back plate with a look of its own (PLAN 25h-3): the
-          front look's cords name the front look's areas, and that look's
-          areas are others, which index alone would match them to.
-        */
-        const own = activeLayerRef.current >= 1 && backDyesRef.current;
-        /*
-          The whole plate as an area (PLAN 38v-1): a hand with no area
-          works it, its bottles the look's working dyes. One per count of
-          dyes, made once, so a frame makes none.
-        */
-        const plateDyes = harmonyOf(activeLayerRef.current);
-        const plate = platesAreaRef.current[plateDyes.length] ??= plateArea(plateDyes.length);
-        curPatchCtx = patchCtx;
-        curPatchNow = patchNow;
-        const acts = hands.step(currentSettings.sceneMappings, own ? null : areasOf(activeLayerRef.current), readCord, simStepS, plate, cordMastersRef.current);
-        const af = fluidsRef.current[activeLayerRef.current];
-        if (af && acts.length > 0) {
-          const fill = af.meanDensity / Math.max(0.06, dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget));
-          let sink = areaSinksRef.current.get(af);
-          if (!sink) { sink = musicSink(af, areaSink(af)); areaSinksRef.current.set(af, sink); }
-          // 38x-5: dropper pours by volume/s regardless of gel pace.
-          const opts = layOptsRef.current;
-          opts.plate = plate;
-          curPlate = plate;
-          curPlateDyes = plateDyes;
-          hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
-          bassPressAt = hands.pressAt;
+        const cords = currentSettings.sceneMappings;
+        if (cords && cords.length > 0) {
+          const active = activeLayerRef.current;
+          const own = active >= 1 && !!backDyesRef.current;
+          if (cords !== cachedCords || active !== cachedActive || own !== cachedOwn || plates.length !== cachedPlates) {
+            cachedCords = cords; cachedActive = active; cachedOwn = own; cachedPlates = plates.length;
+            for (let li = 0; li < plates.length; li++) (layerCords[li] ??= []).length = 0;
+            for (let i = 0; i < cords.length; i++) {
+              const m = cords[i];
+              if (!m || !isHandCord(m)) continue;
+              if (typeof m.layer === 'number') {
+                const li = Math.round(m.layer);
+                if (li >= 0 && li < plates.length) layerCords[li].push(m);
+              } else if (active >= 0 && active < plates.length) {
+                if (own && isAreaCord(m)) continue;
+                layerCords[active].push(m);
+              }
+            }
+          }
+          curPatchCtx = patchCtx;
+          curPatchNow = patchNow;
+          for (let li = 0; li < plates.length; li++) {
+            const list = layerCords[li];
+            const af = plates[li];
+            if (!af || !list || list.length === 0) continue;
+            const hands = areaHandsRef.current.forLayer(li, true)!;
+            const plateDyes = harmonyOf(li);
+            const plate = platesAreaRef.current[plateDyes.length] ??= plateArea(plateDyes.length);
+            const acts = hands.step(list, areasOf(li), readCord, simStepS, plate, cordMastersRef.current);
+            if (acts.length > 0) {
+              const fill = af.meanDensity / Math.max(0.06, dyeLookTarget(af.seedMean, currentSettings.dyeBudget ?? 0.85, af.seedBudget));
+              let sink = areaSinksRef.current.get(af);
+              if (!sink) { sink = musicSink(af, areaSink(af)); areaSinksRef.current.set(af, sink); }
+              // 38x-5: dropper pours by volume/s regardless of gel pace.
+              const opts = layOptsRef.current;
+              opts.plate = plate;
+              curLayer = li;
+              curPlate = plate;
+              curPlateDyes = plateDyes;
+              hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
+              bassPressAt = hands.pressAt;
+              pressPerLayer[li] = bassPressAt;
+            }
+          }
         }
       }
       stepMelodyAndVoices(
@@ -159,24 +186,22 @@ export function makeStepMusic(refs: StepRefs) {
         layMelody,
       );
       /*
-        The bass's hand on the glass, on the plate the music plays (the
-        active one), every running step: let up on every other plate,
-        and on this one when the music is quiet, off or Sound Drive is
-        0, so nothing is left pressed when the bass stops. Stopped or
-        draining, the plate does not step, so a held press moves
-        nothing; the first running step after lets it up if the music
-        has gone, and a drain's clear forgets it.
+        The bass's hand on the glass, on each plate its Press cords work,
+        every running step: let up on every other plate, and on this one when
+        the music is quiet, off or Sound Drive is 0, so nothing is left pressed
+        when the bass stops. Stopped or draining, the plate does not step, so
+        a held press moves nothing; the first running step after lets it up
+        if the music has gone, and a drain's clear forgets it.
       */
       /*
         A plain loop and not `forEach` (PLAN 50c-7c-5): the arrow held
         `bassPressAt`, so it was a new closure every running step.
       */
-      const plates = fluidsRef.current;
       for (let li = 0; li < plates.length; li++) {
         const pl = plates[li];
         if (!pl) continue;
-        const on = bassPressAt && li === activeLayerRef.current;
-        pl.pressBass(on ? bassPressAt!.x : 0, on ? bassPressAt!.y : 0, on ? bassPressAt!.r : 1, on ? bassPressAt!.depth : 0);
+        const p = pressPerLayer[li] ?? null;
+        pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r : 1, p ? p.depth : 0);
       }
     }
   };

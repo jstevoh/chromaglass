@@ -6,8 +6,12 @@ import { HIT_FEATURES, HIT_FEATURE_LABELS } from '../../lib/hitSource';
 import { NOTE_FEATURES, NOTE_FEATURE_LABELS } from '../../lib/noteVoices';
 import { MUSIC_SOURCE_LABELS } from '../../lib/midi';
 import { isAreaTarget } from '../../lib/areaCords';
+import { areaDye, areaFamily, plateAreas, type PlateArea } from '../../lib/plateAreas';
 import { PATCH_TARGETS } from '../../lib/sceneMap';
 import { SETTINGS_SECTIONS } from '../../lib/settingsMap';
+import { PALETTE } from '../../constants';
+import { PRESET_CONTRACTS } from '../../presetPlate';
+import { PRESETS } from '../../presets';
 import type { SectionCtx } from './props';
 
 /*
@@ -162,6 +166,7 @@ export function patchesSectionEqual(prev: { c: SectionCtx }, next: { c: SectionC
     && a.CARD === b.CARD && a.GRID === b.GRID && a.TITLE === b.TITLE
     && a.onUpdate === b.onUpdate
     && a.lookAreas === b.lookAreas && a.areaColours === b.areaColours
+    && a.backLook === b.backLook
     && !!a.readEar === !!b.readEar
     && (ap === bp || (!!ap && !!bp && ap.perform === bp.perform && ap.design === bp.design && ap.onPin === bp.onPin))
     && samePatchesSettings(a.settings, b.settings);
@@ -211,7 +216,7 @@ export function usePatchCordCallbacks(
         const cur = list[idx];
         if (!cur) return;
         const next = [...list];
-        const { area: _drop, layer: _layer, ...rest } = cur;
+        const { area: _drop, ...rest } = cur;
         next[idx] = area === undefined
           // Off its area a hand works the whole plate (38v-1), so it stays a hand.
           ? { ...rest, layer: cur.layer ?? 'all' }
@@ -238,4 +243,39 @@ export function usePatchCordCallbacks(
     return fn;
   };
   return { readEarStable, bandHandler, areaHandler, patchHandler };
+}
+
+let cachedBackName: string | null | undefined;
+let cachedBackAreas: PlateArea[] | null = null;
+let cachedBackColours: string[][] = [];
+
+/**
+ * The dish areas and family colours a cord's `AreaPicker` shows (PLAN 25h-3):
+ * when the cord is aimed at a back plate (`layer >= 1`) that carries its own
+ * built-in look (`backLook`), that look's areas and colours; otherwise the
+ * front look's (`lookAreas`, `areaColours`). Cached by `backLook` so
+ * `AreaPicker`'s `React.memo` keeps stable references.
+ */
+export function areasForCordLayer(
+  layer: SceneMapping['layer'],
+  lookAreas: PlateArea[] | null,
+  areaColours: string[][],
+  backLook?: string | null,
+): { areas: PlateArea[] | null; colours: string[][] } {
+  if (typeof layer === 'number' && layer >= 1 && backLook) {
+    if (cachedBackName !== backLook) {
+      cachedBackName = backLook;
+      const preset = PRESETS.find(p => p.name === backLook || p.id === backLook);
+      if (preset) {
+        cachedBackAreas = plateAreas(preset.id);
+        cachedBackColours = (cachedBackAreas ?? []).map(a => areaFamily(a).map((_, k) =>
+          PALETTE[areaDye(a, PRESET_CONTRACTS[preset.id] ?? [0], 0, k)]?.hex ?? '#888'));
+      } else {
+        cachedBackAreas = lookAreas;
+        cachedBackColours = areaColours;
+      }
+    }
+    return { areas: cachedBackAreas, colours: cachedBackColours };
+  }
+  return { areas: lookAreas, colours: areaColours };
 }
