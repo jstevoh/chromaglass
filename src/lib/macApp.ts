@@ -48,6 +48,10 @@ export interface DesktopUpdateState {
   auto?: boolean;
   /** An 'available' version installs in place (Install downloads it) rather than from the .dmg in the browser. */
   inPlace?: boolean;
+  /** The release found is the hand-over to the native app (PLAN 54n-2c): the page keeps its show kit written for it (lib/handoverKit.ts). */
+  handover?: boolean;
+  /** Why a release was found and not offered: it needs a newer macOS than this Mac has (PLAN 54n-1). Missing from an older app. */
+  held?: string | null;
   version: string | null;
   url: string | null;
   percent: number;
