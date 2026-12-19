@@ -563,6 +563,18 @@ struct PooledSurface {
 /* The display link's thread: once per refresh of the wall's screen. */
 - (void)metalDisplayLink:(CAMetalDisplayLink *)link needsUpdate:(CAMetalDisplayLinkUpdate *)update {
   (void)link;
+  /*
+    The host's frame clock (13-native-7). The host asks its painter for a frame here, on the
+    refresh itself, rather than on a CADisplayLink of its own on the main thread, which is
+    late by however long the main thread is busy (a web view's layout, a menu) and so asks on
+    a beat that is not the screen's. `targetPresentationTimestamp` is the refresh's own time,
+    the same for every caller and evenly spaced, which is what an engine that reads its frame
+    rate from the gaps between its frames' times needs (src/lib/drawGate.ts says why the time
+    at the callback is not). Called before the newest frame is taken: what the host asks for
+    now is for a later refresh, and this one shows what was already pushed.
+  */
+  void (^refresh)(CFTimeInterval, CFTimeInterval) = self.onRefresh;
+  if (refresh) refresh(update.targetPresentationTimestamp, CACurrentMediaTime());
   WallFrame frame;
   BOOL snap = NO;
   {
@@ -715,6 +727,8 @@ struct PooledSurface {
 }
 
 - (void)close {
+  // No more refreshes for the host: the link stops below, and a host closing its wall is done asking.
+  self.onRefresh = nil;
   if (_thread) {
     _stop = true;
     dispatch_semaphore_wait(_stopped, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));

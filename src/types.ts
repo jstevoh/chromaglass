@@ -997,6 +997,13 @@ export interface VisualizerSettings {
   filmRing: number;           // 1: the video is the spinning LED platform under the dish, turning with LED Rotation Speed (PLAN 14ag-9); 0 off
   dimmer: number;             // master brightness, the house dimmer: 1 full, 0 blackout
   stageMode: number;          // 1: dark stage desk & phone that do not light the performer's face, 0: off
+  /**
+   * Screen dimmer for the desk and phone chrome in a dark room (PLAN 55-16):
+   * 1 (100%, default) down to 0.25 (25%). Dims buttons, look chips, dye
+   * swatches and panels so they do not pull eye adaptation from a dim wall,
+   * while never dimming the plate itself.
+   */
+  deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
   beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
   /*
@@ -1597,6 +1604,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   lampWarmth: 0,
   transmission: 1,            // the dye's real depth (Beer–Lambert): thin washes pale, thick pools deep; at 0.5 until the dyes stopped being perfect filters (lib/dye.ts)
   dimmer: 1,
+  // 100% by default so every existing desk keeps its look until turned down.
+  deskBrightness: 1,
   fingering: 0,
   // A few. The plate is oil on water and the reference for the whole look is a
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat

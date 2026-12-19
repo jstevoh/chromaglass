@@ -49,7 +49,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BassPress, squishDisc } from '../src/lib/squish.ts';
 import { BarGrid } from '../src/lib/barGrid.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
-import { busyBubbles, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
+import * as chroma from '../src/lib/chroma.ts';
+import { chromaAgainstSort } from './eargcchroma.mjs';
+import { busyBubbles, busyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -233,6 +235,26 @@ if (!gc) {
   check('a whole reading costs only its own object', u.during === 0 && u.kb < 8, `${u.kb.toFixed(2)} KB an update, ${u.during} collections in the window`);
 
   /*
+    PLAN 54i-3f: the reading's chroma keeps each bin's quarter-second column
+    sorted between pushes instead of sorting it afresh (11.6% of the ear's
+    CPU in `npm run onsettime`'s profile to 2.5%). A median does not depend on
+    the order its values came in, so every profile must be the old sort's bit
+    for bit, on every way a window can move (`scripts/eargcchroma.mjs`). The
+    same outputs would also come from an ear that sorted afresh on every push,
+    so each stream counts its full sorts: none on a steady clock, some where a
+    NaN or a clock stepping back owes one. The control, a lower-middle median,
+    must disagree.
+  */
+  const cr = chromaAgainstSort(chroma);
+  const crDiff = cr.rows.reduce((t, r) => t + r.diff, 0), crFrames = cr.rows.reduce((t, r) => t + r.frames, 0);
+  const steady = ['worklet hop', '30 fps', 'jitter', 'ties', 'gap'], owed = ['clock back', 'NaN bins', 'NaN time'];
+  const crRow = (name) => cr.rows.find((r) => r.name === name);
+  check('54i-3f: the ear\'s chroma, kept in sorted columns, is the old sort\'s on every stream, all twelve outputs bit for bit, each stream sounding; the columns, not a full sort, serve a steady clock; a lower-middle median is told apart',
+    crDiff === 0 && cr.rows.every((r) => r.frames > 100 && r.sounding > r.frames / 2) && cr.control > 100
+      && steady.every((n) => crRow(n).rebuilds === 0) && owed.every((n) => crRow(n).rebuilds > 0),
+    `${crDiff} of ${crFrames} pushes differ over ${cr.rows.map((r) => `${r.name} ${r.diff}/${r.frames} (${r.rebuilds} sorted afresh)`).join(', ')}; the control ${cr.control}`);
+
+  /*
     PLAN 46j: three more of the show's per-frame callers stopped making garbage
     (#1045): the bubbles' step, the bass's press on the glass, and the bar and
     beat clocks the ear feeds. Each is measured the same way as the ear above,
@@ -328,6 +350,20 @@ if (!gc) {
     check(`46j-4: a busy field of ${BUSY_BUBBLES} bubbles, touching, draining and merging in a sheared swirl, makes under 20 B a bubble a step (about 42 before #1713), with merges in the window, every bubble moved and stretched`,
       b.during === 0 && busyPer < 20 && b.n === BUSY_BUBBLES && b.merges >= 2 && b.moved && b.stretch > 0.005,
       `${busyPer.toFixed(1)} B a bubble a step over ${b.n} bubbles, ${b.during} collections; ${b.merges} merges, ${b.left} left, moved ${b.moved}, largest stretch ${b.stretch.toFixed(3)}`);
+
+    /*
+      PLAN 46j-4b: the busy field alone, with TurboFan's inlining budget cut
+      from 920 to 800 bytes, so the step inlines its helpers with room to
+      spare (`scripts/eargcbubbles.mjs` says why). Measured 2026-12-19: 27.2 or 105.6 B
+      a bubble a step before 46j-4b (which helper is left out varies from run
+      to run), 1.0 after, in every run. The control at 300 must still
+      read garbage (167 B): it shows the flag reaches the step.
+    */
+    const t = busyAlone(800), c = busyAlone(300);
+    check('46j-4b: the busy field alone, with V8\'s inlining budget cut to 800 bytes, makes under 20 B a bubble a step (27 to 106 before 46j-4b), with its merges; at 300 it still makes garbage',
+      t.error === undefined && t.during === 0 && t.per < 20 && t.n === BUSY_BUBBLES && t.merges >= 2 && t.moved
+        && c.error === undefined && c.per > 20 && c.n === BUSY_BUBBLES && c.merges >= 2,
+      t.error ?? c.error ?? `${t.per.toFixed(1)} B a bubble a step at 800 (${t.merges} merges, ${t.during} collections), ${c.per.toFixed(1)} B at 300`);
   }
   {
     /*

@@ -32,6 +32,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { engineSide, workerQuery } from './engineside.mjs';
 import { engineQuery, installFrameReader, isGpuEngine, settlePlate, waitForEngine, developPlate } from './frame.mjs';
 
 const PORT = port(4321);
@@ -88,8 +89,18 @@ const browser = await launchChromium(chromium, { present: true });
 
 try {
   const page = await browser.newPage({ viewport: { width: 1060, height: 700 } });
+  /*
+    Where the engine is (PLAN 50c-2d). The bubbles, the air field and the
+    density mirror are the engine's live objects, so every call on them goes
+    to its side: the page itself on the default path, the engine's worker under
+    `--worker`, where the page's report carries no methods. The sliders, the
+    photographs (`__cgShot`, which since 50c-2d asks the worker for its frame)
+    and the arithmetic on them stay on the page.
+  */
+  const eng = engineSide(page);
   await installFrameReader(page);
-  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic${engineQuery({ lockstep: true })}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic${engineQuery({ lockstep: true })}${workerQuery()}`, { waitUntil: 'load' });
+  await eng.ready(240_000);
   // In software, the opening's first step first (25 to 100 s), then the Mac's nine seconds in steps (frame.mjs).
   await waitForEngine(page);
   await developPlate(page, 9000);
@@ -97,7 +108,7 @@ try {
   // The bundle the page loaded must be the one just built. `bubbleUniforms`
   // was added alongside the change under test, so its absence means the page
   // is serving an older build — the exact failure that wasted three runs.
-  const fresh = await page.evaluate(() => typeof window.chromaglassDebug?.().bubbleUniforms === 'function');
+  const fresh = await eng.evaluate(() => typeof window.chromaglassDebug?.().bubbleUniforms === 'function');
   check('the page is running the build that was just made', fresh,
     fresh ? 'bubbleUniforms present' : 'stale bundle — rebuild, or a stray preview server is answering');
 
@@ -108,7 +119,7 @@ try {
     bubble is a handful of cells across. `mid` starts at 384², which has
     somewhere to fall to and is fine enough to measure.
   */
-  const engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null);
+  const engine = await eng.evaluate(() => window.chromaglassDebug?.().engine ?? null);
   check('the GPU solver is the one being measured', isGpuEngine(engine), engine ?? 'no debug hook');
   if (!isGpuEngine(engine)) throw new Error('not on the GPU path — nothing below would mean anything');
 
@@ -202,7 +213,7 @@ try {
   await developPlate(page, 9000);
   const slowed = await setControl('globalSpeed', 0.005) && await setControl('automateRate', 0);
   check('the plate can be slowed down to be photographed', slowed, slowed ? 'Speed and Evolve on the bench' : 'no recipe sliders found');
-  await page.evaluate(() => window.chromaglassDebug().bubbles.clear());
+  await eng.evaluate(() => window.chromaglassDebug().bubbles.clear());
   await settlePlate(page, 1500);
 
   /*
@@ -255,7 +266,7 @@ try {
   check('there is coloured liquid on it to blend into', colour > 20000, `${colour} saturated pixels`);
 
   // Bubbles on the thickest dye, which is where they are supposed to gather.
-  const placed = await page.evaluate(() => {
+  const placed = await eng.evaluate(() => {
     const d = window.chromaglassDebug();
     d.bubbles.clear();
     const N = d.gridSize;
@@ -281,7 +292,7 @@ try {
   // the lines below read how far it has opened (in software, at settlePlate's
   // three steps against the Mac's 54, 14 of 850 bubble pixels were lit).
   await developPlate(page, 900);
-  const told = await page.evaluate(() => window.chromaglassDebug().bubbleUniforms());
+  const told = await eng.evaluate(() => window.chromaglassDebug().bubbleUniforms());
   check('and the shader is told about them',
     told.count >= 8 && told.strength > 0.05,
     `count ${told.count}, strength ${told.strength.toFixed(2)}, setting ${told.amount}`);
@@ -307,7 +318,7 @@ try {
     pull request are for. What a harness can hold is the physics, and the
     physics is that there is no liquid where the air is.
   */
-  const hole = await page.evaluate(async () => {
+  const hole = await eng.evaluate(async () => {
     const d = window.chromaglassDebug();
     const field = await d.readAir();
     const dens = d.fluids?.[0]?.readDensity;
@@ -369,7 +380,7 @@ try {
 
   // …and straight back off again, so the "after" is as close in time as the
   // machine allows.
-  await page.evaluate(() => window.chromaglassDebug().bubbles.clear());
+  await eng.evaluate(() => window.chromaglassDebug().bubbles.clear());
   await settlePlate(page, 400);
   await grab('bareAfter');
   /*
@@ -400,7 +411,7 @@ try {
     was caught.
   */
   if (hole && hole.k > 30) {
-    const refill = async () => page.evaluate(() => {
+    const refill = async () => eng.evaluate(() => {
       const d = window.chromaglassDebug();
       const dens = d.fluids?.[0]?.readDensity;
       const spots = window.__holeSpots ?? [];
@@ -669,7 +680,7 @@ try {
     developed run there read "air at 0.32,0.13 against 0.33,0.20" (0.073 off,
     the bar 0.06). Five minutes at most, for a plate that has stopped.
   */
-  await page.evaluate(() => {
+  await eng.evaluate(() => {
     window.__airSettles = async (ms) => {
       const steps = () => { const f = window.chromaglassDebug().fluids?.[0]; return f?.stepCount ?? f?.stepIndex; };
       const s0 = steps(), t0 = performance.now();
@@ -680,7 +691,7 @@ try {
     };
   });
   {
-    const air = await page.evaluate(async () => {
+    const air = await eng.evaluate(async () => {
       const d = window.chromaglassDebug();
       d.bubbles.clear();
       const N = d.gridSize;
@@ -717,7 +728,7 @@ try {
 
     // And the control: with nothing on the plate the field is empty. Without
     // this, a field that is simply full of air passes everything above.
-    const empty = await page.evaluate(async () => {
+    const empty = await eng.evaluate(async () => {
       const d = window.chromaglassDebug();
       d.bubbles.clear();
       await window.__airSettles(500);

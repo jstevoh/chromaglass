@@ -264,6 +264,11 @@ final class ShowHost: NSObject {
                 if soundPages.count == 0 { sound.stop() }
                 reply(true, nil)
             }
+        case "system-audio-stats":
+            // What the tap has heard (PLAN.md 13-native-3a). A refused tap runs and
+            // delivers silence, and macOS says nothing, so the page reads the count
+            // and says so itself (src/lib/systemHeard.ts).
+            reply(sound.stats, nil)
         case "midi-open":
             guard let web, midi.start() else { reply(nil, nil); return true }
             midiPages.add(web)

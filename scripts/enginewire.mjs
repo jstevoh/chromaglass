@@ -66,7 +66,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { stream } from '../src/lib/rng.ts';
 import { renderBand } from './band.mjs';
 import { runInNewContext } from 'node:vm';
-import { wireOf, MAC_WORKER_WORDS } from '../src/engine/macWire.ts';
+import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../src/engine/macWire.ts';
 import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 
 const checks = [];
@@ -351,6 +351,8 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
  *   counts unchanged.
  * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
  *   helper routes them past the engine's reader (dawnplate-host.mjs).
+ * - The app's own word (`rect`, the canvas's box on the page, 6b-14) crosses for the
+ *   Mac app, which places its Metal layer under the canvas with it and keeps it there.
  * - The door itself: engine.js run in a stand-in window, its line reaching the
  *   app's wire as `{ name: 'engine', body }`, the app's reply (Bridge.emit's very
  *   shape) reaching the page's listener, and the door absent off this Mac.
@@ -384,6 +386,7 @@ const worker = {
   visibility: { type: 'visibility', visibility: 'hidden' },
   license: { type: 'license' },
   retry: { type: 'retry' },
+  fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
 };
 const toWorker = { ...IN, ...worker };
 const ownTypes = toW?.own ?? [];
@@ -421,7 +424,10 @@ earChannel.port1.close();
 // Which stay is a decision, written here: each of these has no meaning off the page (its
 // canvas, its frame asks, a port, pixels that are the IOSurface lane's) or would reach a
 // reader that refuses it. A new crossing or a new staying type changes this list on purpose.
-const STAYS = ['resize', 'film', 'pour', 'draw', 'earPort', 'rect', 'frame', 'calls', 'visibility', 'license'];
+// `film` left the list in 13-native-6b-3 (its frames cross as IOSurfaces) and `rect` in 13-native-6b-14: the canvas's box on the page crosses for the
+// Mac app, which places its Metal layer under it and sizes the helper's surfaces from it
+// (and never sends it on to the helper, checked below).
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -431,9 +437,9 @@ check('6b-7: every engine message but resize crosses (resize: the helper\'s plat
   const w = wireOf(bitmap);
   check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
 }
-check('6b-7: the worker\'s own types that cross are exactly the words the helper routes',
-  MAC_WORKER_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS]),
-  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${MAC_WORKER_WORDS.join(', ')}`);
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4) and the words the app keeps (6b-14)',
+  MAC_WORKER_WORDS.length > 0 && MAC_HELPER_WORDS.length > 0 && MAC_APP_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS, ...MAC_APP_WORDS].filter((t, i, a) => a.indexOf(t) === i)),
+  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${[...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS].join(', ')}; the app's: ${MAC_APP_WORDS.join(', ')}`);
 {
   const host = readFileSync('scripts/dawnplate-host.mjs', 'utf8');
   const entry = readFileSync('scripts/dawnplate-entry.ts', 'utf8');
@@ -446,8 +452,33 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const reader = body.indexOf('plate.readEngineIn(raw)');
   const sends = guard >= 0 ? body.slice(guard, body.indexOf('}', guard)) : '';
   check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
-    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
+    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS, MAC_HELPER_WORDS \}/.test(entry),
     `guard at ${guard}, reader at ${reader} in engineIn`);
+  /*
+   * 6b-4: Swift's own lines, `fingers` (from the app, never the page) and the
+   * page's `fingerMap` (MAC_HELPER_WORDS), are taken before the engine's
+   * reader too, and neither reaches the app as itself: the fingers become
+   * `hands`, the map stays in the finger lane. The page's `hands` pass through
+   * that lane before the engine.
+   */
+  const takesFingers = (text) => {
+    const at = text.indexOf("if (raw?.type === 'fingers') {");
+    const words = text.indexOf('if (plate.MAC_HELPER_WORDS.includes(raw?.type)) {');
+    const read = text.indexOf('plate.readEngineIn(raw)');
+    const fb = at >= 0 ? text.slice(at, text.indexOf('\n  }', at)) : '';
+    const wb = words >= 0 ? text.slice(words, text.indexOf('\n  }', words)) : '';
+    const hands = /if \(m\.type === 'hands'\) \{[^}]*fingerLane\.page\(m\.samples/.test(text);
+    const ok = at >= 0 && words >= 0 && read > at && read > words && /fingerLane\.swift\(/.test(fb) && /type: 'hands'/.test(fb)
+      && !/app\.send\(raw\)/.test(fb + wb) && /fingerLane\.map\(/.test(wb) && hands;
+    return { ok, at, words, read, hands };
+  };
+  const tf = takesFingers(body);
+  check('6b-4: the helper takes Swift\'s fingers and the page\'s finger map before the engine\'s reader, sends neither to its app as itself, and passes the page\'s hands through the finger lane',
+    tf.ok && /export \{ makeFingerLane, hopStats \}/.test(entry),
+    `fingers at ${tf.at}, finger map at ${tf.words}, reader at ${tf.read}; page hands through the lane: ${tf.hands}`);
+  check('control: a helper that hands Swift\'s fingers to its app raw, or sends the page\'s hands past the lane, fails it',
+    !takesFingers(body.replace("if (raw?.type === 'fingers') {", "if (raw?.type === 'fingers') { app.send(raw);")).ok
+    && !takesFingers(body.replace('fingerLane.page(m.samples', 'm.samples.filter(Boolean')).ok, '');
   /*
    * 6b-13: a page that rebuilds its plate closes its engine and opens another.
    * The helper's `open` closes an engine already there before it mounts the
@@ -465,6 +496,28 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
   const caseOf = (name) => { const a = swift.indexOf(`case "${name}":`); return a < 0 ? '' : swift.slice(a, swift.indexOf('\n        case ', a + 1) > 0 ? swift.indexOf('\n        case ', a + 1) : swift.indexOf('default:', a)); };
   const so = caseOf('open'), sc = caseOf('close');
+  /*
+   * 13-native-6b-14: the app's own words end at the app. A `rect` that reached the
+   * helper would reach its engine's reader, which refuses a type it does not have, and
+   * a page box offset in the window would be a pointer offset if it ever were read. So
+   * each word has its case in the app's switch, and the case sends nothing on. Text, as
+   * above: the app is Swift, which only the Mac's CI builds.
+   */
+  const keeps = (text) => MAC_APP_WORDS.every((w) => { const c = text(w); return c.length > 0 && !/\bsend(Line)?\(/.test(c); });
+  /*
+   * The rect case hands the box to `placed`, which does send (the held open, a resize), so
+   * the case alone could keep its hands clean while `placed` passed the page's own line on.
+   * `placed` may send what it builds, never the line it was given: `sendLine(line)` there
+   * fails, with its own control.
+   */
+  const funcOf = (name) => { const a = swift.indexOf(`func ${name}(`); if (a < 0) return ''; const e = swift.indexOf('\n    }\n', a); return swift.slice(a, e < 0 ? undefined : e); };
+  const placedKeeps = (f) => f.length > 0 && !/\bsendLine\(\s*line\s*\)/.test(f);
+  const placed = funcOf('placed');
+  check('6b-14: the Mac app keeps its own words (a case each, none sent on to the helper; placed sends no raw line)',
+    keeps(caseOf) && placedKeeps(placed),
+    `${MAC_APP_WORDS.map((w) => `${w}: ${caseOf(w) ? (/\bsend(Line)?\(/.test(caseOf(w)) ? 'sent on' : 'kept') : 'no case'}`).join('; ')}; placed: ${placed ? (placedKeeps(placed) ? 'kept' : 'sends the line on') : 'missing'} (${placed.length} chars)`);
+  check('control: an app whose rect case sends the line on, or has no case, or whose placed forwards the line, fails it',
+    !keeps((w) => caseOf(w) + '\n sendLine(line)') && !keeps(() => '') && !placedKeeps(placed + '\n sendLine(line)') && !placedKeeps(''), '');
   // The app's open re-targets and sends (no `say(`: the old refusal said a fault), and its close is sent on.
   const forwards = (o, c) => /m\["target"\] =/.test(o) && /\bsend\(m\)/.test(o) && !/say\(/.test(o) && /sendLine\(line\)/.test(c);
   const r = reopens(body);
@@ -498,10 +551,10 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   heard?.('not json'); heard?.('{"no":"type"}');
   const sentTypes = posted.map((l) => JSON.parse(l).type);
   check('6b-7: the page thread posts the crossing messages as JSON lines, in order',
-    sentTypes.join() === 'open,settings,desk,cover' && JSON.parse(posted[1]).patch !== undefined
+    sentTypes.join() === 'open,settings,desk,rect,cover' && JSON.parse(posted[1]).patch !== undefined
       && !openIsEngineOnly(JSON.parse(posted[0]), toWorker.open).length, sentTypes.join(', '));
   check('6b-7: it keeps the rest, counted, and says why once a type',
-    thread.counts.kept.draw === 2 && thread.counts.kept.rect === 1 && thread.counts.kept.resize === 1 && logs.length === 3, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
+    thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
 }
@@ -550,6 +603,7 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
   const bridge = read('mac/Sources/ChromaGlassShellCore/Bridge.swift');
   const pkg = read('mac/Package.swift');
+  const fingers = read('mac/Sources/ChromaGlassNative/Fingers.swift');
   const seams = {
     'Package.swift copies engine.js': /\.copy\("Resources\/engine\.js"\)/.test(pkg),
     'Bridge reads it': /func engineScript\(\)/.test(bridge) && /resource\("engine", "js"\)/.test(bridge),
@@ -557,6 +611,11 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
     'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
+    // 6b-4: Fingers writes each batch to the helper too, stamped with the wall clock for the hop (6b-2),
+    // and ShowWindow names it a "fingers" line on the same engine lane the page's lines take.
+    'Fingers writes each batch straight to the helper (6b-4)': /var direct: \(\(\[String: Any\]\) -> Void\)\?/.test(fingers)
+      && /line\["epoch"\]/.test(fingers) && /direct\(line\)/.test(fingers)
+      && /fingers\.direct = /.test(show) && /line\["type"\] = "fingers"/.test(show),
   };
   const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');

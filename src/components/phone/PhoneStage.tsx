@@ -42,6 +42,7 @@ const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
+import { SystemSoundNote } from '../SystemSoundNote';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -464,9 +465,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
 
   const accountShows = useAccountShows();
   const groups = [...new Set(p.looks.map(l => l.group))];
+  const deskBrightness = Math.max(0.25, Math.min(1, p.mixer.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between" data-testid="phone-stage">
+    <div
+      className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between"
+      style={chromeFilter ? { filter: chromeFilter } : undefined}
+      data-testid="phone-stage"
+    >
       {/* ── Along the top: the look, and the three things a thumb reaches for mid-show ── */}
       {/*
         The row itself lets touches through to the plate; only its two
@@ -1090,6 +1097,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               Not hearing anything: the sound has stopped arriving. Tap the plate to wake it, or pick the source again.
             </p>
           )}
+          <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}

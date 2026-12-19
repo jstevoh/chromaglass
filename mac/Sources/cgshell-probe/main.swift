@@ -48,6 +48,8 @@ import Foundation
 //       Where a window the page opens at that place goes: the display and the frame.
 //   cgshell-probe place <json displays> <on id|none> <show id|none>
 //       Where a projector window goes when the screens become these.
+//   cgshell-probe underpage <rect line> [scale] [container height]
+//       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -273,6 +275,21 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "underpage":
+    // (Not "place": that word is the projector's, in the screens case above, and the first
+    // case of a switch wins, so a second "place" here was never reached.)
+    // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
+    // args[0] is the `rect` line the page posts, args[1] the screen's scale, args[2] the
+    // container's height in points; prints the layer's frame in a flipped container
+    // (`frame`) and in an unflipped one (`unflipped`), and the surfaces' pixels, or "nil"
+    // for a line that is not a box.
+    let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+    guard let place = PlatePlace.parse(body) else { out("nil"); break }
+    let scale = args.count > 1 ? Double(args[1]) ?? 1 : 1
+    let tall = args.count > 2 ? Double(args[2]) ?? 0 : 0
+    let f = place.frame(inHeight: tall, flipped: true), u = place.frame(inHeight: tall, flipped: false)
+    let px = place.pixels(scale: scale)
+    out(json(["frame": [f.x, f.y, f.width, f.height], "unflipped": [u.x, u.y, u.width, u.height], "pixels": [px.width, px.height]]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)

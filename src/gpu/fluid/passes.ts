@@ -30,6 +30,7 @@ import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
 import { SOAP_FRAME_SPAN } from '../soapFrame';
 import { GARDEN_RATE, GARDEN_TEAR_PA, gardenWater } from '../../lib/garden';
+import { hypot } from '../../lib/hypot';
 
 /**
  * How much of the plate the air's cover has to change in a step (a bubble of
@@ -562,7 +563,7 @@ export class FluidPasses extends FluidFields {
 
     const upright = Math.max(0, Math.min(1, p.plateUpright ?? 0));
     const gx = p.gravityX ?? 0, gy = p.gravityY ?? -1;
-    const gl = Math.hypot(gx, gy) || 1;
+    const gl = hypot(gx, gy) || 1;
     const upX = -upright * gx / gl;
     const upY = -upright * gy / gl;
     const holds = p.boilHolds;

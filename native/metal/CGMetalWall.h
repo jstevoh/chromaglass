@@ -12,7 +12,8 @@
  * Threads. `pushSurface:` and `pushPixels:` may be called from any one thread
  * at a time (they store the newest frame and return; `pushPixels:` copies it
  * first); the drawing happens on the wall's own display-link thread.
- * Everything else is the caller's main thread.
+ * `onRefresh` is called on that thread. Everything else is the caller's main
+ * thread.
  */
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
@@ -56,6 +57,17 @@ API_AVAILABLE(macos(14.0))
 - (NSArray<NSNumber *> *)busy;
 
 @property(nonatomic) CGWallMode mode;
+
+/**
+ * Called once a refresh of the wall's screen, on the wall's display-link thread, before the
+ * wall takes its newest frame (13-native-7): `target` is when that refresh's picture will
+ * light the screen and `now` when the link woke, both on CACurrentMediaTime's clock. A host
+ * that makes its frames on this clock asks for one here, on the display's own beat, at 120 Hz
+ * on an XDR screen and 60 on a projector, whatever its main thread is doing. Keep it short:
+ * the wall presents after it returns. Set it before the first frame; nil (the default) for
+ * none.
+ */
+@property(atomic, copy, nullable) void (^onRefresh)(CFTimeInterval target, CFTimeInterval now);
 
 /**
  * An extended-range layer for an HDR plate (13-native-6b-9): the layer becomes

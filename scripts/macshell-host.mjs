@@ -428,6 +428,8 @@ export const hostQuestion = `
           for (let i = 0; i < s.length; i += 4) { const a = Math.abs(s[i]); if (a > pcm.peak) pcm.peak = a; }
         });
         await sleep(4000);
+        // The page's own question about the tap (PLAN.md 13-native-3a), asked beside the check's door so the two can be held together.
+        h.heard = await native.systemAudioStats().catch((e) => ({ error: String(e) }));
         h.sound = await app('check-sound');
         offP(); await sleep(500);
         h.soundAfter = await app('check-sound');
@@ -465,6 +467,14 @@ export function judgeHost(answer, { check, note }) {
     s.running === true && s.callbacks > 20 && h.pcm?.packets > 20 && h.pcm.kind === 'Float32Array' && h.pcm.rate === Math.round(s.sampleRate) && h.soundAfter?.running === false,
     `${s.callbacks ?? 0} callbacks, ${h.pcm?.packets ?? 0} packets at ${h.pcm?.rate ?? 0} Hz, ${s.problem || 'no problem said'}`);
   check('the tone this script is playing is in what the page heard (red on a Mac that has not allowed the app the system\'s sound)', h.pcm?.peak > 0.002 && h.pcm.peak < 0.5, `loudest sample ${Number(h.pcm?.peak ?? 0).toFixed(4)} in the page, ${Number(s.peak ?? 0).toFixed(4)} at the tap; the tone is 0.04`);
+  // What the page's notice is made from (src/lib/systemHeard.ts) must be the tap's real count, through the member the page
+  // itself calls and not only through the check's door: frames delivered, the loudest of them above zero while the tone
+  // plays, at the tap's own rate. On a Mac that refused the app this line is red beside the tone's, and what it prints
+  // (frames with a peak of exactly zero, or no frames at all) is the reading docs/plan/needs/13-native-3a-mac.md waits on.
+  const w = h.heard ?? {};
+  check('the page\'s own question about the tap is answered with the tap\'s count: running, frames delivered and the tone\'s peak in them',
+    w.running === true && w.frames > 0 && w.frames <= s.frames && w.peak > 0.002 && w.peak < 0.5 && Math.round(w.sampleRate) === Math.round(s.sampleRate) && (w.problem ?? '') === '',
+    w.error ? w.error : `${w.frames ?? 0} frames, loudest ${Number(w.peak ?? 0).toFixed(4)}, at ${w.sampleRate ?? 0} Hz, ${w.problem || 'no problem said'}; the door then read ${s.frames ?? 0} frames`);
   check('the page asking to share the screen is refused at once, with no picker (the system\'s sound has its own door)', String(h.display).startsWith('refused'), String(h.display));
   note(`sound: ${JSON.stringify(s)}`);
 }

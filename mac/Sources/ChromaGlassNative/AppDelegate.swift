@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
     private var dawnPlate: AnyObject?
+    /// View → Plate Drawn by Metal (PlateUnderPage.swift, 13-native-6): a debug build from the
+    /// repository, or a signed app that carries the helper (13-native-6b-14d).
+    private var plateChoice: PlateByMetalChoice?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
     /// 27.2, where it also has half-float shaders, GPU timers and an HDR canvas).
@@ -39,16 +42,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The plate drawn by Dawn outside the page (DawnPlate.swift, PLAN 13-native-6a): a
         // debug build's measuring run, in place of the show. With `--from-page` (13-native-6b-7)
         // the show opens too, and its page's plate is what the helper plays (serverReady wires them).
+        //
+        // View → Plate Drawn by Metal opens it too (`asked.chosen`), in a signed app with the
+        // helper it carries (13-native-6b-14d). A performer's choice that cannot open is no
+        // reason to stop the show: the choice is turned off (PlateByMetalChoice.refuse) and the
+        // page plays its own plate, which it decides only when the window below is made, so
+        // turning the choice off here is still in time. A measuring run still stops with a dialog.
         if #available(macOS 14.0, *), let asked = DawnPlate.options(packed: launch.packed) {
             let repository = launch.config.serverRoot.deletingLastPathComponent()
-            guard let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) else {
-                fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac.")
-                return
+            if let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) {
+                // A take or a still the page asks for goes where the show saves its own (13-native-9).
+                plate.savedFolder = SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir)
+                do {
+                    try plate.start()
+                    dawnPlate = plate
+                } catch {
+                    guard asked.chosen else { fail("The Dawn plate's helper did not start.", "\(error)"); return }
+                    PlateByMetalChoice.refuse("its helper did not start: \(error)")
+                }
+            } else {
+                guard asked.chosen else { fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac."); return }
+                PlateByMetalChoice.refuse("no Metal wall or no IOSurface on this Mac")
             }
-            dawnPlate = plate
-            // A take or a still the page asks for goes where the show saves its own (13-native-9).
-            plate.savedFolder = SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir)
-            do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)"); return }
             if !asked.page { return }
         }
         // The Show menu, and the controller and system sound the page asks for
@@ -95,11 +110,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
             self.show = show
             host.show = show
+            // The item where the choice can be played: a debug build from the repository, or a
+            // signed app that carries the helper (13-native-6b-14d). A release packed without it
+            // has no item, so its performer is never offered a switch that can only fail. (A
+            // release build is packed wherever it runs: Launch.swift.)
+            if !launch.packed || PackedPlateHelper.folder != nil {
+                let choice = PlateByMetalChoice()
+                choice.install()
+                plateChoice = choice
+            }
             // The page's plate on the Dawn helper (DawnPlate.swift, PLAN 13-native-6b-7): its
             // lines to the helper, the helper's lines to it. Only a debug `--from-page` launch.
             if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate {
                 show.engine = { [weak plate] line in plate?.fromPage(line) }
                 plate.toPage = { [weak show] line in show?.engineSays(line) }
+                // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
+                // into the show's window, behind its web view.
+                plate.attachUnder(window: show.window, web: show.web)
             }
             if let updater {
                 show.updater = updater
