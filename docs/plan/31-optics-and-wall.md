@@ -175,12 +175,17 @@ liquid that lights where its flow stretches it ("Let's do it!").*
   (E alpha dT over 2, the plane-stress disc) to the moulded one, and let the rings drift as
   it warms. *Measure:* with the lamp on, the rings move outward over minutes in the lab and
   stop when the temperature does.
-- **31p-3b. Cellophane: a third retarder of fixed retardation.** The classic light-show
-  retarder, a sheet of cellophane laid on the plate (about 400 nm a layer, slow axis along
-  its roll), stacked to climb the orders, turned to swing the colours. A third rotation in
-  `polarSeries` (lib/polarDish.ts's series law takes any number: the Stokes vector through
-  each retarder in turn), its layers and angle as settings. *Measure:* two layers at the same
-  axis add to one of twice the retardation; crossed, they cancel to dark.
+- **31p-3b-gap** (S, open): the cellophane branch taken at 0 layers costs a three-retarder
+  evaluation for nothing and no check can see it, because its picture is the same bytes. A
+  per-frame cost reading would be the only line that could.
+
+- **31p-3b-size** (S, open): `scripts/polar.mjs` is 58 KB, over the 40 KB warning. Its lab block is one `page.evaluate`; the
+  next part added should go in a file of its own (`scripts/polar*.mjs`), not here.
+
+- **31p-3b-rot** (S, open): no F4 line renders the plate turned, so nothing tells a cellophane
+  angle fixed on the wall from one that turns with the plate (the dish and liquid angles go
+  through the screen axes, `U.cellophaneAngle` is used raw). One `rotation: PI/4` render against
+  the law, as `dPlaneTurned` does for the dish, would close it.
 - **31p-4. The second plate's liquid.** 31p-1 reads the lead plate's flow (`vel0`); a
   two-plate look's back plate retards too. Two retarders in series at different axes are
   not one retarder; for small retardations the doubled-angle vectors add, and exactly they
@@ -352,3 +357,7 @@ lens-shaped drop, no shadow beside it.*
   the audit finds becomes a plan item in the section it belongs to. Antigravity runs it after 31s-1
   lands. 38w-7 (small cells drawn as rounded squares) was the capillary step's
   normals (the oil's gradient along the axes), shipped 2026-12-14 (`npm run cellround`), not this one.
+
+- **31p-3c** (S, open): series3Colour reads the table, so past POLAR_MAX_NM (3000 nm) its orders
+  fade to grey by design, and dish, liquid and three layers of cellophane together can pass it
+  (1400 + 700 + 1200 nm does). Decide whether Cellophane's table should run further.

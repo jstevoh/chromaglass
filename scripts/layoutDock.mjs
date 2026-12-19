@@ -432,4 +432,160 @@ export async function dockWindowLines({ browser, URL, check }) {
       out4.length === 0, out4.length ? out4.join(' | ') : 'closed');
     await ctx.close();
   }
+
+  // ── 8g-1, the rest: Space sends the cue from the set list's window; Esc there closes only its own sheet ──
+  /*
+    The 8g-1 line above leaves out the keys whose effect is the show itself.
+    Space is Go: with the set list out on the second display, a cue armed
+    there by a click must go up when Space is pressed in that window, as it
+    does on the laptop. What is asked is the cue's own state in the window's
+    chips (`data-state` next, then live) and the Go button's words (the next
+    cue's name, then "Nothing cued"): the look reaching the plate is the
+    desk's Go, asked by `npm run desk`. Run red with Space kept in the window
+    (forwardPanelKey returning for ' '): the cue stayed "next".
+
+    Esc in a panel's window closes the sheet open in that window, the Rides
+    panel's Mixer, and stops there. The window hands Esc to the desk like the
+    other keys, so it used to close the Mixer and, on the laptop, every sheet
+    App closes on Esc as well: Settings open on the desk closed too. Settings
+    is opened on the desk first so that line has something to lose, and a
+    listener on the desk's page counts the Escapes that reach it. Run red on
+    the commit before the fix (useEscape listening on the page alone):
+    the Mixer closed, Settings closed with it, the desk heard one Escape.
+    R (record) from a window is not here: the take needs the recorder, the
+    Mac's `npm run take` lane (docs/plan/needs/8g-1-window-show-keys.md).
+  */
+  {
+    const out = [];
+    const { ctx, pg } = await openDesk(browser, URL, { w: 1440, h: 900, mode: 'perform' });
+    const states = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid="cue-chips"] [data-state]')]
+      .filter(e => e.dataset.state !== 'idle').map(e => [e.dataset.testid, e.dataset.state])));
+    const body = (w) => w.evaluate(() => { document.activeElement?.blur?.(); document.body.focus(); });
+    const cues = await popOut(pg, 'cues');
+    if (!cues) out.push('the set list did not open in its own window');
+    else {
+      const first = await cues.evaluate(() => document.querySelector('[data-testid="cue-chips"] [data-state]')?.dataset.testid ?? null);
+      if (!first) out.push('no cue in the set list');
+      else {
+        await clickAt(cues, first);
+        const armed = await until(cues, async () => (await states(cues))[first] === 'next', 2000);
+        const goWords = armed ? await cues.getByTestId('go-button').innerText() : '';
+        // The cue's name, from its chip's tooltip ("01 · Name (note) · 2s fade · …"):
+        // the Go has to name the cue the window armed before Space, so the
+        // line cannot pass on a Go that some other path had already loaded.
+        const name = await cues.evaluate((id) => {
+          const t = document.querySelector(`[data-testid="${id}"]`)?.getAttribute('title') ?? '';
+          return (t.split(' · ')[1] ?? '').replace(/ \(.*\)$/, '').trim();
+        }, first);
+        if (!armed) out.push(`a click on ${first} in the window left it ${JSON.stringify(await states(cues))}`);
+        else if (!name || !goWords.includes(`Go to ${name}`)) out.push(`armed ${first} ("${name}") but the Go reads "${goWords}"`);
+        else {
+          await body(cues);
+          await cues.keyboard.press(' ');
+          const live = await until(cues, async () => (await states(cues))[first] === 'live', 3000);
+          if (!live) out.push(`Space in the window left ${first} ${(await states(cues))[first] ?? 'idle'} (the Go read "${goWords}")`);
+          else if (!/nothing cued/i.test(await cues.getByTestId('go-button').innerText())) out.push(`after Space the Go still reads "${await cues.getByTestId('go-button').innerText()}"`);
+        }
+      }
+    }
+    check('Space pressed in the set list\'s own window sends the cue armed there (next, then live)',
+      out.length === 0, out.length ? out.join(' | ') : 'armed by a click in the window, sent by Space there');
+
+    const outE = [];
+    const rides = await popOut(pg, 'rides');
+    if (!rides) outE.push('the rides did not open in their own window');
+    else {
+      await clickAt(rides, 'open-mixer').catch(() => {});
+      const mixer = await until(rides, async () => (await rides.getByTestId('mixer-sheet').count()) > 0, 2000);
+      await clickAt(pg, 'open-all-settings').catch(() => {});
+      const settings = await until(pg, async () => (await pg.getByTestId('settings-panel').count()) > 0, 3000);
+      if (!mixer) outE.push('the Mixer did not open in the rides\' window');
+      else if (!settings) outE.push('Settings did not open on the desk');
+      else {
+        await pg.evaluate(() => {
+          window.__cgEsc = 0;
+          document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__cgEsc++; }, true);
+        });
+        await body(rides);
+        await rides.keyboard.press('Escape');
+        const shut = await until(rides, async () => (await rides.getByTestId('mixer-sheet').count()) === 0, 2000);
+        await pg.waitForTimeout(300);
+        const heard = await pg.evaluate(() => window.__cgEsc);
+        const kept = await pg.getByTestId('settings-panel').count();
+        if (!shut) outE.push('Esc in the window left its Mixer open');
+        if (!kept) outE.push('Esc in the window closed Settings on the desk');
+        if (heard) outE.push(`the desk heard ${heard} Escape${heard > 1 ? 's' : ''} pressed in the window`);
+      }
+    }
+    check('Esc pressed in a panel\'s own window closes the Mixer open there and never reaches the desk (its Settings stay open)',
+      outE.length === 0, outE.length ? outE.join(' | ') : 'the Mixer closed in the window; Settings on the desk kept, no Escape heard there');
+    await ctx.close();
+  }
+
+  // ── 55-12: Settings is a drawer beside the plate, not a dimmed sheet over it ──
+  /*
+    55-12 (the owner's UI review): Settings opened as a sheet over a dimmed,
+    blurred window, so a setting being changed could not be judged on the
+    plate it changes. It now docks against the right edge with no scrim:
+    the wrapper draws no dim and no blur and lets clicks through, and most of
+    the plate preview stays uncovered. Asked from the computed style of the
+    wrapper (`settings-panel-scrim`), the panel's box against the window's
+    right edge, the share of the plate's box under the panel, and what is
+    under the pointer at the middle of the uncovered part of the plate,
+    which must not be the wrapper. Run red with `docked` taken off Settings'
+    Sheet (SettingsPanel.tsx): a 0.5 black dim, a 4 px blur, the wrapper
+    taking the clicks, the panel in the middle of the window.
+  */
+  {
+    const out = [];
+    const { ctx, pg } = await openDesk(browser, URL, { w: 1440, h: 900, mode: 'perform' });
+    // What is under the pointer at the middle of the plate's left third before
+    // Settings opens: the same element must be there after (the skeptic's
+    // point: "not the wrapper" alone passes on anything else drawn over it).
+    const spot = () => pg.evaluate(() => {
+      const plate = document.querySelector('[data-testid="desk-preview"]')?.getBoundingClientRect();
+      if (!plate) return null;
+      const el = document.elementFromPoint(plate.left + plate.width / 6, plate.top + plate.height / 2);
+      return el ? `${el.tagName}${el.dataset.testid ? `[${el.dataset.testid}]` : ''}${el.className && typeof el.className === 'string' ? `.${el.className.split(' ').slice(0, 2).join('.')}` : ''}` : null;
+    });
+    const before = await spot();
+    await clickAt(pg, 'open-all-settings').catch(() => {});
+    if (!(await until(pg, async () => (await pg.getByTestId('settings-panel').count()) > 0, 3000))) out.push('Settings did not open');
+    else {
+      await pg.waitForTimeout(400);
+      const got = await pg.evaluate(() => {
+        const scrim = document.querySelector('[data-testid="settings-panel-scrim"]');
+        const panel = document.querySelector('[data-testid="settings-panel"]')?.getBoundingClientRect();
+        const plate = document.querySelector('[data-testid="desk-preview"]')?.getBoundingClientRect();
+        if (!scrim || !panel || !plate) return null;
+        const cs = getComputedStyle(scrim);
+        const ix = Math.max(0, Math.min(panel.right, plate.right) - Math.max(panel.left, plate.left));
+        const iy = Math.max(0, Math.min(panel.bottom, plate.bottom) - Math.max(panel.top, plate.top));
+        const left = plate.left, right = Math.min(plate.right, panel.left);
+        const at = right > left ? document.elementFromPoint((left + right) / 2, plate.top + plate.height / 2) : null;
+        return {
+          bg: cs.backgroundColor, blur: cs.backdropFilter, events: cs.pointerEvents,
+          gap: innerWidth - panel.right, left: panel.left, width: panel.width,
+          covered: (ix * iy) / Math.max(1, plate.width * plate.height),
+          through: at ? !scrim.contains(at) : false,
+        };
+      });
+      if (!got) out.push('no settings wrapper, panel or plate on the page');
+      else {
+        if (got.bg !== 'rgba(0, 0, 0, 0)') out.push(`the wrapper's background is ${got.bg}`);
+        if (got.blur !== 'none') out.push(`the wrapper blurs the window (${got.blur})`);
+        if (got.events !== 'none') out.push(`the wrapper takes the pointer (${got.events})`);
+        if (Math.abs(got.gap) > 16 || got.left < 0) out.push(`the panel's right edge is ${Math.round(got.gap)} px from the window's (left at ${Math.round(got.left)})`);
+        if (got.covered >= 0.5) out.push(`the panel covers ${Math.round(got.covered * 100)}% of the plate`);
+        if (!got.through) out.push('the uncovered plate is under the wrapper, not the plate');
+        const after = await spot();
+        if (!before || after !== before) out.push(`the plate's left third shows ${after} with Settings open, ${before} without`);
+        if (!out.length) out.push(`ok: ${Math.round(got.width)} px against the right edge, ${Math.round(got.covered * 100)}% of the plate under it`);
+      }
+    }
+    const fails = out.filter(x => !x.startsWith('ok: '));
+    check('Settings docks against the right edge with no dim, no blur and no hold on the pointer, leaving most of the plate preview uncovered',
+      fails.length === 0, out.join(' | '));
+    await ctx.close();
+  }
 }

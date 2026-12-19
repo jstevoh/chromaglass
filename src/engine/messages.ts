@@ -127,15 +127,41 @@ export interface HelloMsg { type: 'hello'; port: EnginePort; version: number; or
  * is not here. `role` is the component's `draft`/`hidden` today:
  * a draft never paints the wall, answers no projector and keeps out of the
  * crash log.
+ *
+ * `counts` is where the page's three press counters stood when the engine
+ * opened (PLAN 50d-5b-5). Seed, Clear and Drain reach the frame as counters
+ * that grow with each press, and the frame acts when a counter differs from
+ * the value it last saw; the inbox starts both from these counts, so an
+ * engine opened at counts (3, 1, 0) has nothing pending and replays none of
+ * those presses, and goes on counting from where the page stands. The
+ * worker's open has always carried them (`WorkerOpen` inherits this field).
+ * The plain open did not: the Mac wire dropped them on the way and the
+ * helper's `openApp` filled in zeros, so a helper opened mid-show (the app
+ * reloads its page, or the Metal path is switched on an hour into a show)
+ * counted from nothing where the page counted from three, and every report
+ * that sets the two side by side read numbers that never met. It also left
+ * the helper's open one careless edit away from the replay this field
+ * prevents: counts taken from the page with the last-acted values left at
+ * zero would throw the dye in and drain the dish again for every press.
  */
 export interface OpenMsg {
   type: 'open';
   width: number; height: number; dpr: number;
-  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[] };
+  /**
+   * A surfaces target's `format` is what the Mac app made its IOSurfaces in:
+   * half floats on a screen with headroom (the XDR panel), 8-bit BGRA on any
+   * other and when left out (13-native-6b-9). The helper answers the engine's
+   * `(dynamic-range: high)` from it, so the engine draws the format the wall is.
+   */
+  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[]; format?: 'bgra8unorm' | 'rgba16float' };
   role: 'show' | 'draft' | 'hidden';
   settings: VisualizerSettings;
   desk: DeskState;
+  counts: OpenCounts;
 }
+
+/** The counters as they stood when the engine opened: the props' first values. */
+export interface OpenCounts { seeds: number; clears: number; drains: number }
 
 export interface ResizeMsg { type: 'resize'; width: number; height: number; dpr: number }
 

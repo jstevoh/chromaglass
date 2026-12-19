@@ -103,6 +103,7 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'dryTime',
   // Lens Type switches the optical lens rig, never flicked on a beat (its dials are patchable, e.g. prism turn).
   'lensType',
+  'stageMode',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>

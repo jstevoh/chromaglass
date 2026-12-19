@@ -176,3 +176,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   0.8) a ferrofluid pool's speed toward the magnet reads `6.701e-5` still and `6.701e-5` rocked
   (`1.000×`; `11.22×` jump on a control without `magnetOn`/`phaseCapOn` in `hsMid`); permanent
   harness line owed.
+- **15e-9. Two lab checks at once share one bundle.** — **Shipped** 2026-12-18, #1723 (`docs/plan/log/2026-12/18-15e-9-labbundle.md`). `scripts/lab.mjs` writes the plain
+  lab's page to one file in `node_modules/.cache` for every run, so two lab checks started
+  together (`npm run quick` runs them side by side) can load a bundle the other is writing.
+  Name the file per run (the process id), or build once before the runs start.

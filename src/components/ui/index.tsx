@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Info as InfoIcon } from 'lucide-react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
 import { useEscape } from '../../hooks/useEscape';
+import { PortalBody } from '../portalBody';
 import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { KNOB_PX, onRing, ringTravel } from '../../lib/knobDrag';
 import { helpFor } from '../../lib/controlHelp';
@@ -765,7 +766,7 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
   return (
     <div
       ref={el => { tip.anchor.current = el; }}
-      className={`relative flex w-full max-w-[72px] flex-col items-center ${disabled ? 'opacity-65' : ''}`}
+      className={`relative flex w-full max-w-[84px] flex-col items-center ${disabled ? 'opacity-65' : ''}`}
       title={reason}
       data-disabled={disabled ? 'true' : undefined}
       data-testid={testId}
@@ -866,12 +867,12 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
       {/* A finger has no hover: the name is the button there, with an info mark on touch. */}
       <span
         onClick={tip.toggle}
-        className={`mt-1 inline-flex w-full items-center justify-center gap-0.5 text-center text-[12px] font-medium leading-[1.15] ${drag ? 'text-text' : 'text-text-2'}`}
+        className={`mt-0.5 inline-flex w-full items-center justify-center gap-0.5 text-center text-[12px] font-medium leading-[1.15] ${drag ? 'text-text' : 'text-text-2'}`}
       >
-        <span className="line-clamp-2 break-words">{label}</span>
+        <span>{label}</span>
         {knobHelp && <InfoIcon size={12} className="hidden shrink-0 text-dim pointer-coarse:inline" aria-hidden />}
       </span>
-      <span className="max-w-full truncate font-mono text-[12px] leading-tight">
+      <span className="max-w-full truncate font-mono text-[12px] leading-[1.15]">
         <span className={drag ? 'text-text-2' : 'text-dim'}>{disabled ? 'off' : display}</span>
         {mapping && <span className="text-faint"> {mapping}</span>}
       </span>
@@ -952,7 +953,7 @@ export const PanelFrame = memo(function PanelFrame({
       data-collapsed={collapsed ? 'true' : undefined}
     >
       <header
-        className={`flex h-8 shrink-0 items-center gap-1.5 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
+        className={`flex h-8 shrink-0 items-center gap-1 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
         onPointerDown={floating ? onHeaderDown : undefined}
         onContextMenu={onTitleMenu}
         data-panel-head
@@ -971,7 +972,7 @@ export const PanelFrame = memo(function PanelFrame({
           </span>
         )}
         {group && <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: 'var(--cap)' }} data-group-tick aria-hidden />}
-        <span className={`min-w-0 flex-1 truncate text-[13px] font-medium ${collapsed ? 'text-muted' : 'text-text'}`}>{title}</span>
+        <span className={`min-w-0 flex-1 line-clamp-2 leading-[1.1] text-[13px] font-medium ${collapsed ? 'text-muted' : 'text-text'}`}>{title}</span>
         {floating && <span className="shrink-0 rounded-xs bg-accent-bg px-1.5 py-0.5 text-[12px] font-medium text-accent-text">floating</span>}
         {meta && <span className="min-w-0 shrink truncate font-mono text-[12px] text-faint">{meta}</span>}
         {!popped && onTitleMenu && (
@@ -1013,7 +1014,7 @@ export const PanelFrame = memo(function PanelFrame({
         </button>
         )}
         {!popped && (
-          <button className={`${extraIcon} ml-1.5`} onClick={onClose} title="Close it (the + Panel browser opens it again)" aria-label={`Close ${title}`} data-testid={`panel-${id}-close`}>
+          <button className={extraIcon} onClick={onClose} title="Close it (the + Panel browser opens it again)" aria-label={`Close ${title}`} data-testid={`panel-${id}-close`}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden><path d="M3 3l6 6M9 3l-6 6" /></svg>
           </button>
         )}
@@ -1074,7 +1075,7 @@ export interface CueRowProps extends Keyed {
 export const CueRow = memo(function CueRow({ index, name, note, swatch, state, trailing, onClick, onDoubleClick, onContextMenu, testId, midiKey }: CueRowProps) {
   const hit = useMidiTouch(midiKey ?? null);
   const shell = state === 'live' ? 'bg-live-bg border-live-border'
-    : state === 'next' ? 'bg-elevated border-accent-border'
+    : state === 'next' ? 'bg-elevated border-dashed border-accent-border'
     : 'border-transparent hover:bg-hover';
   return (
     <button
@@ -1087,7 +1088,11 @@ export const CueRow = memo(function CueRow({ index, name, note, swatch, state, t
       data-midi-hit={hit ? 'true' : undefined}
       className={`group flex h-12 w-full items-center gap-3 rounded-md border px-2.5 text-left transition-colors duration-[120ms] ${shell} ${hit ? MIDI_HIT : ''}`}
     >
-      <span className="w-5 shrink-0 font-mono text-[12px] text-faint">{String(index).padStart(2, '0')}</span>
+      <span className="flex w-7 shrink-0 items-center gap-1 font-mono text-[12px] text-faint">
+        {state === 'live' && <span aria-hidden data-cue-shape="solid" className="h-2 w-2 shrink-0 rounded-full bg-live" />}
+        {state === 'next' && <span aria-hidden data-cue-shape="chevron" className="shrink-0 text-accent-text">▸</span>}
+        <span>{String(index).padStart(2, '0')}</span>
+      </span>
       <SlideMount swatch={swatch} size={28} />
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[13px] font-medium leading-tight ${state === 'idle' ? 'text-text-2' : 'text-text'}`}>{name}</span>
@@ -1129,7 +1134,10 @@ export function Sheet({ title, onClose, children, width = 720, height = 640, tes
 }) {
   // Listened for once: an effect keyed on onClose could drop the key (useEscape).
   // An embedded one is a panel, which Escape does not close.
-  useEscape(embed ? NOOP : onClose);
+  // In a panel's own window it listens on that window, so Esc there closes
+  // it and goes no further (hooks/useEscape.ts, PLAN.md 8g-1).
+  const view = useContext(PortalBody)?.ownerDocument.defaultView ?? null;
+  useEscape(embed ? NOOP : onClose, view);
   if (embed) {
     return (
       <div className="@container flex h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden" data-testid={testId ? `${testId}-box` : undefined}>

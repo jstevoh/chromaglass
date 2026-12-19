@@ -399,3 +399,5 @@ Found on the way:
   after its review; rollback is a promote of an older sha.
   - 2026-12-18, #1699: both deploy jobs share one concurrency group, and GitHub cancels a waiting run   when a newer one queues, so a promote that waits behind a deploy is cancelled if another merge   lands meanwhile. The release train's promote step reads the run's result and runs it again   when it was cancelled. Only the merge that adds `scripts/channelbuild.sh` may make itself Stable   when the root has no `version.json`; any later deploy stops there and a promote sets Stable.
   - 2026-12-18, #1699: a promote refuses a commit from before this change (its tree lacks   `scripts/channelbuild.sh`): that build's service worker would delete every cache but its own and   answer for /latest/. A phone that already has the old root worker gets the new one on its next   visit and is right from then on.
+- **13-native-6b-8** — **Shipped** 2026-12-18, #1694 (`docs/plan/log/2026-12/18-native-6b-8-drop-6b5-step.md`). (S, open): once the MacBook Pro reads 6b-6 green, delete 6b-5's `openLook`,
+  `stepApp`, `camOf` and `takeLane` from `dawnplate-entry.ts` and the host's 6b-5 path.

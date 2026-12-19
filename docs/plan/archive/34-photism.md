@@ -90,3 +90,8 @@ the button already names it). The Cues set and Your saved looks are a grid of eq
 its name; the phone's Looks sheet the same at 64 px, three to a row on a 390 px phone, a saved
 look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `switches`, `layout`,
 `readable`, `phone`, `looksgrid -- --owed=preview` (stills line).
+- **34f-3.** — **Shipped** 2026-12-18, #1741 (`docs/plan/log/2026-12/18-34f-3-render916.md`). *(S.)* Render a song at 9:16. `render.ts` and `plate.begin` take any width and
+  height already; the Render panel offers landscape sizes only. Add 1080 × 1920 and 720 × 1280
+  beside them (the free site's 720p ceiling and mark apply), then measure the 3-minute render
+  that §6 still has not.
+  - 2026-12-18, #1741: `src/hooks/useSongRender.ts` needed the portrait-aware free-tier ceiling fix alongside `src/components/RenderPanel.tsx` so full-song portrait renders on `?tierGates=1` stay `720x1280` instead of being clamped to `1280x720`. Browser/GPU execution (`npm run quick` browser harnesses and a live app 5 s `720x1280` GPU render) waited 16.5 minutes behind Mac deploy `50401094472` on `owner-mac` and was stopped per the 15-minute queue rule; owed check lines are recorded in `docs/plan/needs/34f-3-render916-check.md`.

@@ -111,7 +111,7 @@ export interface PanelSpec {
 const OWN: PanelSpec[] = [
   { id: 'cues',    name: 'Cues',    category: 'play',  kind: 'own', deckWidth: 304, terms: 'set list setlist go fade cue back saved looks' },
   { id: 'rides',   name: 'Rides',   category: 'play',  kind: 'own', deckWidth: 312, terms: 'faders sliders perform strip choose mixer drain' },
-  { id: 'recipe',  name: 'Recipe',  category: 'play',  kind: 'own', deckWidth: 320, terms: 'knobs controls design bench randomise' },
+  { id: 'recipe',  name: 'Recipe',  category: 'play',  kind: 'own', deckWidth: 352, terms: 'knobs controls design bench randomise' },
   // The song as a timeline, its show's cues and the nudge (PLAN 28h): the deck's widest, because a lane of sections is read across.
   { id: 'score',   name: 'Score',   category: 'play',  kind: 'own', deckWidth: 400, terms: 'song timeline sections nudge cues' },
   { id: 'bottles', name: 'Bottles', category: 'pour', kind: 'own', deckWidth: 312, terms: 'liquids pour drop viscosity' },
@@ -143,8 +143,8 @@ const OWN: PanelSpec[] = [
  */
 const WHOLE = new Set(['audio-input', 'room', 'film', 'patches', 'midi', 'liquids', 'projectors', 'mapping', 'mark', 'simulation']);
 
-/** Wider in the deck: the patch bay's rows, the Wall's corner pin and the closeup's eleven dials six to a row (PLAN 35c-6b) need the room. */
-const WIDE: Record<string, number> = { macro: 324, patches: 340, projectors: 340, mapping: 312, midi: 312, 'audio-input': 340, simulation: 304, mixer: 312 };
+/** Wider in the deck: the patch bay's rows, the Wall's corner pin and the closeup's eleven dials six to a row (PLAN 35c-6b, 55-13) need the room. */
+const WIDE: Record<string, number> = { macro: 400, patches: 340, projectors: 340, mapping: 312, midi: 312, 'audio-input': 340, simulation: 304, mixer: 312 };
 
 const FROM_SECTIONS: PanelSpec[] = SETTINGS_SECTIONS.map(s => {
   const kind: PanelKind = s.id === 'mixer' ? 'mixer' : WHOLE.has(s.id) || !PINNABLE.some(p => p.section === s.id) ? 'section' : 'knobs';
@@ -153,8 +153,8 @@ const FROM_SECTIONS: PanelSpec[] = SETTINGS_SECTIONS.map(s => {
     name: s.name,
     category: s.category,
     kind,
-    // Knobs panels hold four columns; 304 px gives each cell 66 px so knob names wrap cleanly instead of truncating.
-    deckWidth: WIDE[s.id] ?? (kind === 'knobs' ? 304 : 266),
+    // Knobs panels hold four columns; 352 px gives each cell ~78 px so knob names wrap at word breaks instead of breaking mid-word (PLAN 55-13).
+    deckWidth: WIDE[s.id] ?? (kind === 'knobs' ? 352 : 266),
     // Sound holds the player and the drone since PLAN 35c-7: the column they had as Music & Drone.
     ...(s.id === 'audio-input' && { columnWidth: 340 }),
   };

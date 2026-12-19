@@ -316,7 +316,7 @@ const macParam = macTake?.parameters[0]?.type?.getText(macSf).replace(/\s+/g, ' 
 const macSwitch = macTake && switchOf(macTake);
 check('the Mac helper\'s lane takes the host-to-engine set itself (EngineIn), and counts what it does not serve yet',
   /^Exclude<EngineIn\b/.test(macParam) && !!macSwitch?.hasDefault, `take(m: ${macParam || '?'})`);
-if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens and closes); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
+if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.join(', ')} (its host opens, closes and opens again: 6b-13); counts the other ${ENGINE_IN_TYPES.length - 2 - macSwitch.labels.length}`);
 
 // The readers' controls: each drift above, written into a lane of its own, is caught.
 {
@@ -345,8 +345,10 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
  *   fails here as well as in the typecheck's `never`.
  * - What crosses is what went in, byte for byte through JSON: the wire never
  *   rewrites a message, except `open`, which crosses as the engine's OpenMsg and
- *   nothing of the worker's (no counts, globals, rect, frame or calls: the helper
- *   has its own surfaces and no page), with the settings and desk unchanged.
+ *   nothing of the worker's but its press counts (no globals, rect, frame or calls:
+ *   the helper has its own surfaces and no page; the counts go so a helper opened
+ *   mid-show starts where the page stands, 50d-5b-5), with the settings, desk and
+ *   counts unchanged.
  * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
  *   helper routes them past the engine's reader (dawnplate-host.mjs).
  * - The door itself: engine.js run in a stand-in window, its line reaching the
@@ -388,7 +390,7 @@ const ownTypes = toW?.own ?? [];
 check('6b-7: every message the page can send its worker has a Mac wire example', !!toW && same(Object.keys(toWorker), [...ENGINE_IN_TYPES, ...ownTypes].filter((t, i, a) => a.indexOf(t) === i)),
   `${Object.keys(toWorker).length} examples; lane's own ${ownTypes.join(', ')}; missing ${[...ENGINE_IN_TYPES, ...ownTypes].filter((t) => !(t in toWorker)).join(',') || 'none'}`);
 
-const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk'];
+const OPEN_KEYS = ['type', 'width', 'height', 'dpr', 'target', 'role', 'settings', 'desk', 'counts'];
 const openIsEngineOnly = (line, from) => {
   const back = JSON.parse(JSON.stringify(line));
   const keys = Object.keys(back);
@@ -396,6 +398,7 @@ const openIsEngineOnly = (line, from) => {
   if (!same(keys, OPEN_KEYS)) errs.push(`keys ${keys.join(',')}`);
   if (back.target?.kind !== 'surfaces' || !Array.isArray(back.target.ids) || back.target.ids.length) errs.push(`target ${JSON.stringify(back.target)}`);
   try { deepStrictEqual(back.settings, from.settings); deepStrictEqual(back.desk, from.desk); } catch { errs.push('settings or desk changed'); }
+  try { deepStrictEqual(back.counts, from.counts); } catch { errs.push(`counts ${JSON.stringify(back.counts)} for ${JSON.stringify(from.counts)}`); }
   if (back.width !== from.width || back.height !== from.height || back.dpr !== from.dpr || back.role !== from.role) errs.push('size or role changed');
   return errs;
 };
@@ -406,7 +409,7 @@ for (const [k, m] of Object.entries(toWorker)) {
   crossed.push(k);
   if (k === 'open') {
     const errs = openIsEngineOnly(w.line, m);
-    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings and desk unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
+    check('6b-7: the worker\'s open crosses as the engine\'s open alone: surfaces target, settings, desk and press counts unchanged', !errs.length, errs.join('; ') || `${JSON.stringify(w.line).length} bytes`);
   } else {
     let err = null;
     try { deepStrictEqual(JSON.parse(JSON.stringify(w.line)), m); } catch (e) { err = String(e.message).split('\n').slice(0, 3).join(' '); }
@@ -445,12 +448,44 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
     guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
     `guard at ${guard}, reader at ${reader} in engineIn`);
+  /*
+   * 6b-13: a page that rebuilds its plate closes its engine and opens another.
+   * The helper's `open` closes an engine already there before it mounts the
+   * next (no refusal), and its `close` ends the engine, not the process; the
+   * Mac app forwards both, the second open re-targeted to its own surfaces.
+   * Text, as above: `npm run enginehelper` runs the pair on a real helper.
+   */
+  const reopens = (text) => {
+    const open = text.indexOf("if (m.type === 'open')"), close = text.indexOf("} else if (m.type === 'close')", open);
+    const opening = open >= 0 && close > open ? text.slice(open, close) : '';
+    const closing = close > 0 ? text.slice(close, text.indexOf('} else {', close)) : '';
+    const shut = opening.indexOf('if (app) { app.close();'), mount = opening.indexOf('app = await plate.openApp(');
+    return { ok: shut >= 0 && mount > shut && !/throw[^;]*second open/.test(opening) && /app\.close\(\)/.test(closing) && !/process\.exit/.test(closing), shut, mount };
+  };
+  const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
+  const caseOf = (name) => { const a = swift.indexOf(`case "${name}":`); return a < 0 ? '' : swift.slice(a, swift.indexOf('\n        case ', a + 1) > 0 ? swift.indexOf('\n        case ', a + 1) : swift.indexOf('default:', a)); };
+  const so = caseOf('open'), sc = caseOf('close');
+  // The app's open re-targets and sends (no `say(`: the old refusal said a fault), and its close is sent on.
+  const forwards = (o, c) => /m\["target"\] =/.test(o) && /\bsend\(m\)/.test(o) && !/say\(/.test(o) && /sendLine\(line\)/.test(c);
+  const r = reopens(body);
+  check('6b-13: the helper closes an engine already open before it mounts the next, and its close keeps the process; the Mac app forwards both',
+    r.ok && forwards(so, sc),
+    `close at ${r.shut}, mount at ${r.mount} in engineIn's open; the app's open ${/say\(/.test(so) ? 'refuses' : 're-targets'}, its close ${/sendLine\(line\)/.test(sc) ? 'forwards' : 'holds'}`);
+  check('control: a helper whose second open throws, or whose close exits, fails it; so does an app whose open refuses a second, or whose close is held',
+    !reopens(body.replace('if (app) { app.close();', "if (app) { throw new Error('a second open');")).ok
+    && !reopens(body.replace(/(\} else if \(m\.type === 'close'\) \{)/, '$1 process.exit(0);')).ok
+    && !forwards(so.replace('if opened { reopens += 1 }', 'if opened { say(["type": "fault", "kind": "protocol"]); return }'), sc)
+    && !forwards(so, sc.replace('sendLine(line)', '')), '');
 }
 
 // Control: a wire that passes the worker's open through whole is caught.
 {
   const errs = openIsEngineOnly(worker.open, worker.open);
-  check('control: the worker\'s whole open (counts, globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+  check('control: the worker\'s whole open (globals, its canvas target) fails the open\'s check', errs.length >= 2, errs.join('; '));
+  // And a wire that drops the counts (as it did before 50d-5b-5) fails it too: the keys and the counts both differ.
+  const { counts: _dropped, ...noCounts } = wireOf(worker.open).line;
+  const dropped = openIsEngineOnly(noCounts, worker.open);
+  check('control: an open whose counts were dropped fails the open\'s check', dropped.length >= 2, dropped.join('; '));
 }
 
 // macThread over a fake door: what it posts, what it keeps, what it hears.

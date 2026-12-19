@@ -7,6 +7,7 @@ import { DEFAULT_LIQUID_TYPES } from '../types';
 import { bottleSwatch, isClearLiquid } from '../lib/liquidColour';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
+import { ToolGlyph } from './ui/ToolGlyph';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
@@ -18,10 +19,13 @@ import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
+import { PhonePads } from './phone/PhonePads';
+import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
 import { AppModeBar, LaptopLinkForm } from './LaptopLink';
-import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN, type PadTool } from './DrawScreen';
+import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN } from './DrawScreen';
+import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remoteTools';
 import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
@@ -46,17 +50,19 @@ import { at } from '../lib/basePath';
  * Controls.
  */
 
-function ActionButton({ label, icon: Icon, onPress, connected, tone = 'default' }: {
+function ActionButton({ label, icon: Icon, onPress, connected, tone = 'default', testId }: {
   label: string;
   icon: ComponentType<{ size?: number }>;
   onPress: () => void;
   connected: boolean;
   tone?: 'default' | 'warn';
+  testId?: string;
 }) {
   return (
     <button
       onClick={onPress}
       disabled={!connected}
+      data-testid={testId}
       className={`flex flex-1 flex-col items-center gap-1.5 rounded-2xl border py-4 transition-colors active:scale-95 disabled:opacity-65 ${
         tone === 'warn'
           ? 'border-red-400/25 bg-red-500/10 text-red-200 active:bg-red-500/20'
@@ -310,6 +316,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   }, [state?.presets]);
 
   const connected = status === 'connected' && state !== null;
+  const remotePadDoor = useMemo<PadDoor>(() => ({
+    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
+    lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
+    pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
+  }), [send]);
   const sliderProps = { onDrag: onSliderDrag, onChange: onSliderChange };
 
   // ── Keep the screen on while linked ──────────────────────────────
@@ -336,14 +348,14 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     try { const v = localStorage.getItem(REMOTE_VIEW_KEY); return v === 'controls' || v === 'songs' ? v : 'draw'; } catch { return 'draw'; }
   });
   useEffect(() => { try { localStorage.setItem(REMOTE_VIEW_KEY, view); } catch { /* private mode */ } }, [view]);
-  const [activeSection, setActiveSection] = useState<RemoteSectionId>('pad');
+  const [activeSection, setActiveSection] = useState<RemoteSectionId>('looks');
   const headerRef = useRef<HTMLElement>(null);
   const sectionRefs = useRef<Record<RemoteSectionId, HTMLElement | null>>({
-    pad: null,
-    bottles: null,
-    dyes: null,
-    sliders: null,
     looks: null,
+    sound: null,
+    motion: null,
+    mix: null,
+    more: null,
   });
   const jumpTo = useCallback((id: RemoteSectionId) => {
     setActiveSection(id);
@@ -364,7 +376,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     const onScroll = () => {
       const headerH = headerRef.current?.getBoundingClientRect().height ?? 0;
       const cutoff = headerH + 40;
-      let current: RemoteSectionId = 'pad';
+      let current: RemoteSectionId = 'looks';
       for (const { id } of REMOTE_SECTIONS) {
         const el = sectionRefs.current[id];
         if (!el) continue;
@@ -421,21 +433,32 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                    from?: { x: number; y: number }) => {
     const amount = Math.max(0.05, Math.min(1, pressureOf(e) * padAmount));
     if (kind === 'rings') { if (!from) ringFrom.current.set(e.pointerId, p); return; }
-    if (kind === 'drop') send({ type: 'drop', x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
-    else if (kind === 'press') { padPressAmount.current.set(e.pointerId, amount); send({ type: 'press', x: p.x, y: p.y, wall: true, layer: padLayer, amount }); }
-    // A finger on the dish (PLAN §22): it turns under the finger, and the
-    // finger held still keeps sending (below), because a still hand is a brake.
-    else if (kind === 'spin') { padPressAmount.current.set(e.pointerId, amount); send({ type: 'spin', x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId }); }
-    else if (kind === 'finger') {
-      // A finger mixes by moving, so the stroke's own direction is the whole
-      // gesture: where the touch was last, against where it is now. A tap
-      // sends nothing, which is right — a finger held still does not mix.
+    if (kind === 'drop' || kind === 'spray' || kind === 'splatter') {
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
+    } else if (kind === 'pour') {
+      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined });
+    } else if (kind === 'streak') {
+      if (!from) return;
+      const dx = p.x - from.x, dy = p.y - from.y;
+      if (dx === 0 && dy === 0) return;
+      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined });
+    } else if (kind === 'press' || kind === 'magnet') {
+      padPressAmount.current.set(e.pointerId, amount);
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
+    } else if (kind === 'spin') {
+      // A finger on the dish (PLAN §22): it turns under the finger, and held still keeps sending.
+      padPressAmount.current.set(e.pointerId, amount);
+      send({ type: 'spin', x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
+    } else if (kind === 'finger') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
       send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy });
+    } else {
+      const t = tiltOf(e);
+      padPressAmount.current.set(e.pointerId, amount);
+      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) });
     }
-    else { const t = tiltOf(e); padPressAmount.current.set(e.pointerId, amount); send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }); }
   };
   const onPadDown = (e: ReactPointerEvent) => {
     if (!connected) return;
@@ -456,7 +479,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     const from = padTouches.current.get(e.pointerId);
     padTouches.current.set(e.pointerId, p);
     const now = performance.now();
-    if (now - (padLastSend.current.get(e.pointerId) ?? 0) < (padTool === 'press' || padTool === 'spin' ? 16 : 33)) return;   // 30 Hz along a drag, 60 for a held press or a turn
+    if (now - (padLastSend.current.get(e.pointerId) ?? 0) < (padTool === 'press' || padTool === 'spin' || padTool === 'magnet' ? 16 : 33)) return;   // 30 Hz along a drag, 60 for a held press, magnet, or turn
     padLastSend.current.set(e.pointerId, now);
     padSend(e.buttons === 32 ? 'blow' : padTool, e, p, from);
   };
@@ -496,7 +519,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       heard from it, so a finger that stops would otherwise let the dish
       coast on under it instead of stopping it.
     */
-    if ((padTool !== 'press' && padTool !== 'spin' && padTool !== 'blow') || padTouchCount === 0) return;
+    if ((padTool !== 'press' && padTool !== 'spin' && padTool !== 'blow' && padTool !== 'magnet') || padTouchCount === 0) return;
     const id = window.setInterval(() => {
       const now = performance.now();
       // Only pointers that pressed: a pen's barrel button or a right-button
@@ -612,7 +635,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       data-testid="remote-pad"
     >
       <span className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[12px] uppercase tracking-[0.25em] text-dim">
-        {padTool === 'blow' ? 'drag to blow air across the plate' : padTool === 'press' ? 'hold to press the glass: the dye spreads in a ring' : padTool === 'finger' ? 'drag to stir through the liquid' : padTool === 'spin' ? 'drag round the middle to turn the dish; hold still to stop it' : padTool === 'rings' ? 'tap or flick to fire a ring into the liquid' : 'tap or drag to drop dye'}
+        {padToolPrompt(padTool)}
         {penSeen ? ' · pen: press for more, lean to steer' : ''}
       </span>
       {padTouchCount > 0 && (
@@ -647,16 +670,17 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           (`npm run applink`, "linked: ran to the end": 42/43, now 48/48).
         */}
         <div className="flex flex-wrap gap-1.5">
-          {(['blow', 'drop', 'press', 'finger', 'spin', 'rings'] as const).filter(t => !(VORTEX_ON_HOLD && t === 'rings')).map((t) => (
+          {REMOTE_TOOLS.map((t) => (
             <button
-              aria-pressed={padTool === t}
-              key={t}
-              onClick={() => setPadTool(t)}
+              aria-pressed={padTool === t.id}
+              key={t.id}
+              onClick={() => setPadTool(t.id)}
               disabled={!connected}
-              className={`min-h-11 min-w-11 rounded-full border px-3.5 py-2 text-[12px] font-bold uppercase tracking-widest disabled:opacity-65 ${padTool === t ? LIT : 'border-white/10 text-muted'}`}
-              data-testid={`remote-tool-${t}`}
+              className={`flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-bold uppercase tracking-widest disabled:opacity-65 ${padTool === t.id ? LIT : 'border-white/10 text-muted'}`}
+              data-testid={`remote-tool-${t.id}`}
             >
-              {t.charAt(0).toUpperCase() + t.slice(1)}
+              <ToolGlyph id={toolGlyphId(t.id)} size={15} />
+              {t.label}
             </button>
           ))}
           <button
@@ -677,8 +701,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         which meant the most performable gesture in the app — a drop of soap
         on a full plate — was reachable from the laptop and nowhere else.
       */}
-      <div className="mt-4" ref={(el) => { sectionRefs.current.bottles = el; }} id="remote-sec-bottles" data-testid="remote-liquids">
-        <div className="text-[12px] uppercase tracking-widest font-bold text-dim mb-2">Bottle</div>
+      <div className="mt-4" data-testid="remote-liquids">
+        <div className="mb-2 text-[12px] font-bold uppercase tracking-widest text-dim">Bottle</div>
         <div className="flex flex-wrap gap-1.5">
           {DEFAULT_LIQUID_TYPES.map((liq) => {
             const on = padLiquid === liq.id;
@@ -703,7 +727,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         </div>
       </div>
       {/* Dye colours: a tap picks the colour this pad drops and the laptop's dropper with it */}
-      <div className="mt-4 flex flex-wrap gap-2" ref={(el) => { sectionRefs.current.dyes = el; }} id="remote-sec-dyes" data-testid="remote-dyes">
+      <div className="mt-4 flex flex-wrap gap-2" data-testid="remote-dyes">
         {/* The bottle as it is, with no dye in it: its own colour, or clear. */}
         {padBottle?.own && (
           <button
@@ -839,7 +863,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       <main className="px-5 pt-5 md:grid md:grid-cols-2 md:gap-8 md:px-8" data-testid="remote-main">
         {/* Left on a tablet: the pad, kept in view while the right column scrolls */}
         <section className="md:sticky md:top-44 md:self-start">
-          <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" ref={(el) => { sectionRefs.current.pad = el; }} id="remote-sec-pad" data-testid="remote-projectionist">
+          <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-projectionist">
             <div className="mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
                 <Hand size={15} /> Projectionist {penSeen && <PenTool size={12} className="text-dim" />}
@@ -853,563 +877,467 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           </div>
         </section>
 
-        <section>
-          {/* Transport */}
-          <div className="mb-6 flex gap-3">
-            <button
-              aria-pressed={!state?.isActive}
-              onClick={() => action(state?.isActive ? 'pause' : 'play')}
-              disabled={!connected}
-              className={`flex flex-[2] items-center justify-center gap-2 rounded-2xl py-5 text-sm font-bold uppercase tracking-widest transition-colors active:scale-95 disabled:opacity-65 ${
-                !state?.isActive ? `border ${LIT}` : 'border border-white/15 bg-white/5 text-text'
-              }`}
-            >
-              {state?.isActive ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
-              {state?.isActive ? 'Playing' : 'Paused'}
-            </button>
-            <button
-              aria-pressed={!!state?.isAutomated}
-              onClick={() => action(state?.isAutomated ? 'automate-off' : 'automate-on')}
-              disabled={!connected}
-              className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border py-5 transition-colors active:scale-95 disabled:opacity-65 ${
-                state?.isAutomated
-                  ? LIT
-                  : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-            >
-              <Waves size={18} />
-              <span className="text-[12px] font-bold uppercase tracking-widest">Evolve</span>
-            </button>
-            {/* Keep full (PLAN 18a-22): the dropper tops up a dish left running. A setting, so it goes as a patch. */}
-            <button
-              aria-pressed={!!value('keepFull')}
-              onClick={() => patch({ keepFull: !value('keepFull') })}
-              disabled={!connected}
-              data-testid="remote-keepfull"
-              className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border py-5 transition-colors active:scale-95 disabled:opacity-65 ${
-                value('keepFull')
-                  ? LIT
-                  : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-            >
-              <Droplets size={18} />
-              <span className="text-[12px] font-bold uppercase tracking-widest">Full</span>
-            </button>
-          </div>
-
-          {/* The set list and the song shows (PLAN 12-ctl-1), their own screen */}
-          <button
-            onClick={openSongs}
-            className="mb-6 flex min-h-14 w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 text-left active:scale-[0.99]"
-            data-testid="remote-songs-card"
-          >
-            <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
-              <ListMusic size={15} /> Set list &amp; songs
-            </span>
-            <span className="truncate pl-3 text-[12px] text-dim">
-              {state?.songs?.runningId ? state.songs.shows.find(sh => sh.id === state.songs?.runningId)?.title ?? '' : state?.setList?.name ?? ''}
-            </span>
-          </button>
-
-          {/* A song's title as the corner caption (PLAN 37x-10c, 37x-10m), its own file */}
-          <RemotePourText send={send} connected={connected} trackName={state?.trackName} />
-
-          {/* The dials that change the mood most */}
-          <div ref={(el) => { sectionRefs.current.sliders = el; }} id="remote-sec-sliders" data-testid="remote-sliders">
-          <Slider label="Sound Drive" field="audioImpact" step={0.01} value={value('audioImpact') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
-          {/* One Blackout on the remote: the one in the bar under the thumb (PLAN 35f). */}
-          <div className="mb-6 flex gap-3">
-            <button
-              aria-pressed={state?.recording != null}
-              onClick={() => action('record-toggle')}
-              disabled={!connected}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
-                state?.recording != null ? LIVE : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-              data-testid="remote-record"
-            >
-              {state?.recording != null ? <Square size={14} fill="currentColor" /> : <Circle size={14} />}
-              {state?.recording != null ? `${Math.floor(state.recording / 60)}:${String(state.recording % 60).padStart(2, '0')}` : 'Rec'}
-            </button>
-          </div>
-          <Slider label="Dye Budget" field="dyeBudget" step={0.05} value={value('dyeBudget') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Projector Focus" field="projectorFocus" step={0.05} value={value('projectorFocus') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Dye Index Boost" field="dyeIndexBoost" step={1} value={value('dyeIndexBoost') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Heat" field="heat" step={0.05} value={value('heat') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Melody Walk" field="melodyWalk" step={0.05} value={value('melodyWalk') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Kick Bloom" field="kickBloom" step={0.01} value={value('kickBloom') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
-          {/* The two Tilt knobs (lib/handTilt.ts, PLAN 18a-13m): a look saved before them reads level, not the slider's −1. */}
-          <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
-          <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />
-          <Slider label="Frame Sway" field="frameSway" step={0.01} value={value('frameSway') as number | undefined} {...sliderProps} connected={connected} />
-          {/*
-            The dish's own turning (PLAN.md §22): Auto Spin's mode and its
-            rate, so the phone in a hand across the room can set the plate
-            going and stop it without walking back to the laptop. Beats a
-            Turn stays on the laptop and the phone's Play sheet: it is set
-            once for a set, not played.
-          */}
-          <div className="mb-5">
-            <div className="mb-2 flex items-baseline justify-between">
-              <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Auto Spin</span>
+        <section data-testid="remote-sliders">
+          {/* Looks: presets and optics */}
+          <div ref={(el) => { sectionRefs.current.looks = el; }} id="remote-sec-looks" data-testid="remote-sec-looks">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[12px] uppercase tracking-[0.25em] text-dim">Looks — tap to arm, Go sends</h2>
+              <div className="flex gap-1.5">
+                <button onClick={() => action('preset-prev')} disabled={!connected} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 disabled:opacity-65 active:scale-95" aria-label="Previous look" data-testid="remote-preset-prev"><ChevronLeft size={16} /></button>
+                <button onClick={() => action('preset-next')} disabled={!connected} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 disabled:opacity-65 active:scale-95" aria-label="Next look" data-testid="remote-preset-next"><ChevronRight size={16} /></button>
+              </div>
             </div>
-            <Segmented
-              value={Math.max(0, Math.min(2, Math.round((value('spinAuto') as number | undefined) ?? 0)))}
-              options={[
-                [0, SPIN_AUTO_NAMES[0], undefined, 'Auto Spin is off'],
-                [1, SPIN_AUTO_NAMES[1], undefined, 'Turn at the Spin Rate'],
-                [2, SPIN_AUTO_NAMES[2], undefined, 'Turn once every Beats a Turn'],
-              ]}
-              onChange={(v) => patch({ spinAuto: v })}
-              disabled={!connected}
-              fill
-              testId="remote-spin-auto"
-            />
-          </div>
-          <Slider label="Spin Rate" field="spinRpm" step={0.5} value={value('spinRpm') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Accent the One" field="beatAccent" step={0.05} value={value('beatAccent') as number | undefined} {...sliderProps} connected={connected} />
-          {/*
-            Only while a maze is on the plate, as the macro dials are only
-            there with the closeup on: the phone is a surface for the show,
-            not a copy of the settings, and Maze Detail does nothing without
-            Labyrinth. With it, how fine the fingers are is worth a thumb.
-          */}
-          {(settings?.ferroLabyrinth ?? 0) > 0.001 && (
-            <Slider label="Maze Detail" field="mazeDetail" step={0.05} value={value('mazeDetail') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* Light (PLAN 52-2): Classic at 0; above it Physical, the dial giving highlights more of the screen. */}
-          <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
-          {/*
-            Rays (PLAN 52-13d): the Mac app's projector drawn by rays, Off to Max, with its lamp. Still in
-            development (the owner, 2026-11-29; PLAN 52-13v): the phone cannot tell whether the show's Mac can
-            draw them, so it shows them only once they are on there, as Maze Detail is only there with a maze.
-          */}
-          {(settings?.rays ?? 0) >= 0.5 && (<>
-            <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
-            <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
-          </>)}
-          {/* Lens Type picker and its dials (PLAN 31f-4): Classic keeps today's projector and camera bit for bit. */}
-          <div className="mb-5" data-testid="remote-lens">
-            <label className="mb-3 flex flex-col gap-1.5 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">
-              Lens Type
-              <LensTypeSelect
-                lensType={value('lensType') as number | undefined}
-                lensOwn={value('lensOwn') as string | undefined}
-                disabled={!connected}
-                onPatch={patch}
-                className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[15px] font-medium normal-case tracking-normal text-text disabled:opacity-65"
-                optionClassName="bg-zinc-900 text-white"
-                testId="remote-lens-type"
-              />
-            </label>
-            {lensDialsActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isClassicLensType) && (
+            {presetGroups.map(({ label, presets }) => (
+              <section key={label} className="mb-7" data-testid={`remote-presets-${label.toLowerCase().replace(/\s+/g, '-')}`}>
+                <h3 className="mb-3 text-[12px] uppercase tracking-[0.3em] text-dim">{label}</h3>
+                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+                  {presets.map((preset) => {
+                    const isActive = state?.activePresetId === preset.id;
+                    const isCued = state?.cuedPresetId === preset.id;
+                    return (
+                      <button
+                        aria-pressed={!!isActive}
+                        key={preset.id}
+                        onClick={() => send({ type: 'cue', presetId: preset.id })}
+                        disabled={!connected}
+                        className={`flex items-center gap-2.5 rounded-2xl border px-3 py-4 text-left transition-colors active:scale-95 disabled:opacity-65 ${
+                          isActive ? LIT
+                          : isCued ? 'border-lit bg-elevated'
+                          : 'border-white/10 bg-white/5'
+                        }`}
+                        data-testid={`remote-preset-${preset.id}`}
+                      >
+                        <SlideMount swatch={presetSwatch(preset.id)} size={24} />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-sm font-bold leading-tight ${isActive ? 'text-on-lit' : 'text-text-2'}`}>
+                            {preset.name}
+                          </span>
+                          {(isActive || isCued) && (
+                            <span className={`mt-1 block text-[12px] font-bold uppercase tracking-widest ${isActive ? 'text-on-lit' : 'text-violet-300'}`}>
+                              {isActive ? 'live' : 'next'}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            <Slider label="Lamp Ground" field="lampGround" step={0.05} value={value('lampGround') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Two Projectors" field="twoProjectors" step={1} value={(value('twoProjectors') ?? 0) as number} {...sliderProps} connected={connected} />
+            <Slider label="Projector Focus" field="projectorFocus" step={0.05} value={value('projectorFocus') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Dye Index Boost" field="dyeIndexBoost" step={1} value={value('dyeIndexBoost') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Heat" field="heat" step={0.05} value={value('heat') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.rays ?? 0) >= 0.5 && (<>
+              <Slider label="Rays" field="rays" step={1} value={value('rays') as number | undefined} {...sliderProps} connected={connected} />
+              <Slider label="Rays Lamp" field="raysLamp" step={1} value={value('raysLamp') as number | undefined} {...sliderProps} connected={connected} />
+            </>)}
+            <div className="mb-5" data-testid="remote-lens">
+              <label className="mb-3 flex flex-col gap-1.5 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">
+                Lens Type
+                <LensTypeSelect
+                  lensType={value('lensType') as number | undefined}
+                  lensOwn={value('lensOwn') as string | undefined}
+                  disabled={!connected}
+                  onPatch={patch}
+                  className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[15px] font-medium normal-case tracking-normal text-text disabled:opacity-65"
+                  optionClassName="bg-zinc-900 text-white"
+                  testId="remote-lens-type"
+                />
+              </label>
+              {lensDialsActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isClassicLensType) && (
+                <>
+                  <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Distortion" field="lensDistortion" step={0.05} value={value('lensDistortion') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Dispersion" field="lensDispersion" step={0.05} value={value('lensDispersion') as number | undefined} {...sliderProps} connected={connected} />
+                </>
+              )}
+              {lensPrismActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isPrismLensType) && (
+                <Slider label="Prism Turn" field="prismAngle" step={1} value={value('prismAngle') as number | undefined} {...sliderProps} connected={connected} />
+              )}
+            </div>
+            {((settings?.thinFilm ?? 0) > 0.001 || (settings?.iridescence ?? 0) > 0.001) && (
+              <Slider label="Film Physics" field="filmPhysics" step={0.05} value={value('filmPhysics') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.darkField ?? 0) > 0.001 && (
               <>
-                <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />
-                <Slider label="Distortion" field="lensDistortion" step={0.05} value={value('lensDistortion') as number | undefined} {...sliderProps} connected={connected} />
-                <Slider label="Dispersion" field="lensDispersion" step={0.05} value={value('lensDispersion') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Ring Colour" field="rheinberg" step={0.05} value={value('rheinberg') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Inner Hue" field="rheinbergInner" step={5} value={value('rheinbergInner') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Outer Hue" field="rheinbergOuter" step={5} value={value('rheinbergOuter') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {lensPrismActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isPrismLensType) && (
-              <Slider label="Prism Turn" field="prismAngle" step={1} value={value('prismAngle') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.foamOptics ?? 0) > 0.001 && (
+              <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
             )}
-          </div>
-          {/*
-            Only while there is a film to colour (Thin Film on the dye, or the
-            bubbles' Iridescence), as Maze Detail is only there with a maze:
-            Film Physics does nothing without one.
-          */}
-          {((settings?.thinFilm ?? 0) > 0.001 || (settings?.iridescence ?? 0) > 0.001) && (
-            <Slider label="Film Physics" field="filmPhysics" step={0.05} value={value('filmPhysics') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* The frame's soap film (PLAN 32d), and while it is up its clock and the angle it is seen at, as on the desk. */}
-          <Slider label="Soap Film" field="soapFilm" step={0.05} value={value('soapFilm') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.soapFilm ?? 0) > 0.001 && (
-            <>
-              <Slider label="Drain Rate" field="soapFilmRate" step={0.25} value={value('soapFilmRate') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Film Angle" field="soapFilmAngle" step={1} value={value('soapFilmAngle') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Frame Tilt" field="soapFilmTilt" step={1} value={value('soapFilmTilt') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/* The water's glow (PLAN 48c), and while it is up the shear it fires at and how fast it refills, as on the desk. */}
-          <Slider label="Glow" field="glow" step={0.05} value={value('glow') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.glow ?? 0) > 0.001 && (
-            <>
-              <Slider label="Glow Shear" field="glowShear" step={1} value={value('glowShear') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Glow Recharge" field="glowRecharge" step={0.5} value={value('glowRecharge') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/* The chemical garden (PLAN 48t): the silicate the dish's water holds, for a Metal Salt to grow walls in, as on the desk. */}
-          <Slider label="Water Glass" field="waterGlass" step={0.05} value={value('waterGlass') as number | undefined} {...sliderProps} connected={connected} />
-          {/* Glitter and its lens, and the side lamp (PLAN 47e, 47d, 47b-side), each one's dials while it is up, as on the desk. */}
-          <Slider label="Glitter" field="glitter" step={0.05} value={value('glitter') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.glitter ?? 0) > 0.001 && (
-            <Slider label="Lens Stop" field="lensStop" step={0.1} value={value('lensStop') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          <Slider label="Side Light" field="sideLight" step={0.05} value={value('sideLight') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.sideLight ?? 0) > 0.001 && (
-            <>
-              <Slider label="Side Colour" field="sideLightHue" step={5} value={value('sideLightHue') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Side Angle" field="sideLightAngle" step={5} value={value('sideLightAngle') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/* The dish on a speaker (PLAN 48f): Shaker's frequency, and while it is on, how hard it shakes. */}
-          <Slider label="Shaker" field="faradayHz" step={1} value={value('faradayHz') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.faradayHz ?? 0) > 0 && (
-            <>
-              <Slider label="Shake" field="faraday" step={0.01} value={value('faraday') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Second Tone" field="faradayHz2" step={1} value={value('faradayHz2') as number | undefined} {...sliderProps} connected={connected} />
-              {(settings?.faradayHz2 ?? 0) > 0 && (
-                <Slider label="Second Shake" field="faraday2" step={0.01} value={value('faraday2') as number | undefined} {...sliderProps} connected={connected} />
-              )}
-              <Slider label="Rock" field="faradayRock" step={0.01} value={value('faradayRock') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/* Vortex Rings (PLAN 56-1b): the switch, and while on Fire, Hold and the rings' dials, as on the desk. On hold (lib/vortexHold.ts, PLAN 56-1k). */}
-          {!VORTEX_ON_HOLD && (<>
-          <Slider label="Vortex Rings" field="vortexRings" step={1} value={value('vortexRings') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.vortexRings ?? 0) > 0.5 && (
-            <>
-              <button onClick={() => action('rings-fire')} disabled={!connected} data-testid="remote-vortex-fire"
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-text-2 active:bg-white/10">Fire</button>
-              <Slider label="Hold Rings" field="vortexHold" step={1} value={value('vortexHold') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Edge" field="vortexEdge" step={0.01} value={value('vortexEdge') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Ring Speed" field="vortexSpeed" step={0.05} value={value('vortexSpeed') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Collision Angle" field="vortexAngle" step={1} value={value('vortexAngle') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Spin Light" field="vortexLight" step={0.05} value={value('vortexLight') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Ring Dye A" field="vortexHueA" step={5} value={value('vortexHueA') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Ring Dye B" field="vortexHueB" step={5} value={value('vortexHueB') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          </>)}
-          {/* Polarised light (PLAN 31p-1), and while the sheets are in the analyser's turn and the liquid's strength, as on the desk. */}
-          {/* Dark field and Rheinberg's ring (PLAN 47b): the lamp moved outside the lens, so only bent light reaches the wall; its two gels while it is on. */}
-          <Slider label="Dark Field" field="darkField" step={0.05} value={value('darkField') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.darkField ?? 0) > 0.001 && (
-            <>
-              <Slider label="Ring Colour" field="rheinberg" step={0.05} value={value('rheinberg') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Inner Hue" field="rheinbergInner" step={5} value={value('rheinbergInner') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Outer Hue" field="rheinbergOuter" step={5} value={value('rheinbergOuter') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Back Depth" field="backDepth" step={0.05} value={value('backDepth') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/* Foam Optics (PLAN 47b-12), and while it is on the foam's Plateau radius, as on the desk. */}
-          <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.foamOptics ?? 0) > 0.001 && (
-            <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          <Slider label="Polarisers" field="polariser" step={0.05} value={value('polariser') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.polariser ?? 0) > 0.001 && (
-            <>
-              <Slider label="Analyser" field="analyserAngle" step={5} value={value('analyserAngle') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Quarter Wave" field="quarterWave" step={0.05} value={value('quarterWave') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Birefringence" field="birefringence" step={0.05} value={value('birefringence') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Dish Stress" field="dishStress" step={0.05} value={value('dishStress') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Cellophane" field="cellophaneLayers" step={1} value={value('cellophaneLayers') as number | undefined} {...sliderProps} connected={connected} />
-              {(settings?.cellophaneLayers ?? 0) > 0 && (
-                <Slider label="Cellophane Angle" field="cellophaneAngle" step={5} value={value('cellophaneAngle') as number | undefined} {...sliderProps} connected={connected} />
-              )}
-            </>
-          )}
-          {/* The tank seen through its side (PLAN 47n), and while it is up its nozzle, dye and drain, as on the desk. A hold on the phone's pad carries the nozzle as a finger on the screen does. */}
-          <Slider label="Tank" field="tank" step={0.05} value={value('tank') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.tank ?? 0) > 0.001 && (
-            <>
-              <Slider label="Feed" field="tankFeed" step={0.1} value={value('tankFeed') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Dye Weight" field="tankWeight" step={0.05} value={value('tankWeight') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Nozzle" field="tankNozzle" step={0.01} value={value('tankNozzle') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Drain" field="tankDrain" step={0.05} value={value('tankDrain') as number | undefined} {...sliderProps} connected={connected} />
-              <Slider label="Glow Hue" field="tankHue" step={1} value={value('tankHue') as number | undefined} {...sliderProps} connected={connected} />
-            </>
-          )}
-          {/*
-            And, by the same rule, Pushes Dye only while there is ferrofluid
-            on the plate to do the pushing.
-          */}
-          {(settings?.phaseAmount ?? 0) > 0.001 && (
-            <Slider label="Pushes Dye" field="phaseDisplace" step={0.05} value={value('phaseDisplace') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/*
-            Lamp Ground (PLAN 18b), always: the ground the dye is seen on,
-            black or the lamp through it, which turns a look over and is
-            worth a thumb from across the room.
-          */}
-          <Slider label="Lamp Ground" field="lampGround" step={0.05} value={value('lampGround') as number | undefined} {...sliderProps} connected={connected} />
-          {/* Two projectors (PLAN 18b-10), optionally combining lamp inputs. */}
-          <Slider label="Two Projectors" field="twoProjectors" step={1} value={(value('twoProjectors') ?? 0) as number} {...sliderProps} connected={connected} />
-
-          {/*
-            And Ben-Day Dots while the plate prints (the Roy look): how much
-            of a comic it is, for a thumb.
-          */}
-          {printed.current && (
-            <Slider label="Ben-Day Dots" field="benDay" step={0.05} value={value('benDay') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/*
-            And Turing Print while the reaction runs (PLAN 26d): starch in the
-            dish, the pattern printed black on the lamp.
-          */}
-          {((settings?.chemistry ?? 0) > 0.001 || (settings?.turingPrint ?? 0) > 0.001) && (
-            <Slider label="Turing Print" field="turingPrint" step={0.05} value={value('turingPrint') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {((settings?.turingPrint ?? 0) > 0.001) && (
-            <Slider label="Print Ink" field="turingInk" step={0.01} value={value('turingInk') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {((settings?.turingPrint ?? 0) > 0.001) && (
-            <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/*
-            The plate as a thin gap (PLAN §18a), a switch on the slider's two
-            stops, and its liquid's Thickness only while it is on.
-          */}
-          <Slider label="Thin Gap" field="thinGap" step={1} value={(value('thinGap') ?? 1) as number} {...sliderProps} connected={connected} />
-          {(settings?.thinGap ?? 1) > 0.5 && (
-            <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* The liquid under the cover and the glass on it (PLAN 38r-5), as on the desk. */}
-          <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
-          <Slider label="Glass Smear" field="glassSmear" step={0.05} value={value('glassSmear') as number | undefined} {...sliderProps} connected={connected} />
-          {(settings?.glassSmear ?? 0) > 0.001 && (
-            <Slider label="Glass Direction" field="glassSmearAngle" step={5} value={value('glassSmearAngle') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/*
-            The clear film that tears into lace (PLAN §20b), always: laying it
-            and thickening it is a pour, worth a thumb from across the room.
-          */}
-          <Slider label="Clear Film" field="clearFilm" step={0.05} value={value('clearFilm') as number | undefined} {...sliderProps} connected={connected} />
-          {/* Its dye (PLAN 20b-13), while there is a film to dye. */}
-          {(settings?.clearFilm ?? 0) > 0.001 && (
-            <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* And Oil Bodies only while there is oil for the colours to keep to. */}
-          {(settings?.oilTension ?? 0) > 0.001 && (
-            <Slider label="Oil Bodies" field="oilBodies" step={0.05} value={value('oilBodies') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* And Film Hold, which keeps the drops of that oil apart, likewise. */}
-          {(settings?.oilTension ?? 0) > 0.001 && (
-            <Slider label="Film Hold" field="filmHold" step={0.05} value={value('filmHold') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* Meniscus (PLAN 47b-7): each drop's edge the half-round wall it is in the gap, as on the desk. */}
-          <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
-          {/* Satellites (PLAN 47b-8): the foam's tiny air bubbles, as on the desk. */}
-          <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
-          {/* And Oil Weight, how heavy that oil is: a lava lamp's wax on a standing plate (PLAN 27f-9c). */}
-          {(settings?.oilTension ?? 0) > 0.001 && (
-            <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* And Oil Thickness, how thick that oil is: a lamp's thin molten wax against a thick oil (PLAN 38w-31). */}
-          {(settings?.oilTension ?? 0) > 0.001 && (
-            <Slider label="Oil Thickness" field="oilThickness" step={0.05} value={value('oilThickness') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* And Soap Breakdown while Soap Bursts is on, so a long set can let the soap clear. */}
-          {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (
-            <Slider label="Soap Breakdown" field="soapBreakdown" step={0.01} value={value('soapBreakdown') as number | undefined} {...sliderProps} connected={connected} />
-          )}
-          {/* Alcohol Bursts (PLAN 42n-1): alcohol's pull on the tension, and its evaporation; 1 is real. */}
-          <Slider label="Alcohol Bursts" field="alcoholBurst" step={0.05} value={value('alcoholBurst') as number | undefined} {...sliderProps} connected={connected} />
-
-          {/* Song titles in a live set (PLAN 37x-10), the phone's Title switch. */}
-          <div className="mb-6">
-            <PhoneInkTitle settings={settings} onSetting={patch} disabled={!connected} testId="remote-ink-title" hasMark={!!state?.markLoaded} onReveal={() => action('logo-reveal')} onWarn={() => action('show-warning')} />
+            <Slider label="Polarisers" field="polariser" step={0.05} value={value('polariser') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.polariser ?? 0) > 0.001 && (
+              <>
+                <Slider label="Analyser" field="analyserAngle" step={5} value={value('analyserAngle') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Quarter Wave" field="quarterWave" step={0.05} value={value('quarterWave') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Birefringence" field="birefringence" step={0.05} value={value('birefringence') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Dish Stress" field="dishStress" step={0.05} value={value('dishStress') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Cellophane" field="cellophaneLayers" step={1} value={value('cellophaneLayers') as number | undefined} {...sliderProps} connected={connected} />
+                {(settings?.cellophaneLayers ?? 0) > 0 && (
+                  <Slider label="Cellophane Angle" field="cellophaneAngle" step={5} value={value('cellophaneAngle') as number | undefined} {...sliderProps} connected={connected} />
+                )}
+              </>
+            )}
+            {printed.current && (
+              <Slider label="Ben-Day Dots" field="benDay" step={0.05} value={value('benDay') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {((settings?.chemistry ?? 0) > 0.001 || (settings?.turingPrint ?? 0) > 0.001) && (
+              <Slider label="Turing Print" field="turingPrint" step={0.05} value={value('turingPrint') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {((settings?.turingPrint ?? 0) > 0.001) && (
+              <>
+                <Slider label="Print Ink" field="turingInk" step={0.01} value={value('turingInk') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
           </div>
 
-          {/*
-            Macro camera. Its head was a Closeup switch, 4x in and the plate
-            out; the owner asked for the Close-up button gone everywhere
-            (2026-11-14), so the Macro Zoom is here always and is the way in:
-            at 1x the whole plate, up from there the closeup (PLAN QA-32c).
-            The camera's own dials follow it in.
-          */}
-          <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-macro">
-            <span className="mb-3 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
-              <Microscope size={15} /> Macro Closeup
-            </span>
-            <Slider label="Macro Zoom" field="macroZoom" step={0.5} value={value('macroZoom') as number | undefined} {...sliderProps} connected={connected} />
-            {((value('macroZoom') as number | undefined) ?? 1) > 1.05 && (
-              <div>
-                <Slider label="Chase Speed" field="macroChase" step={0.05} value={value('macroChase') as number | undefined} {...sliderProps} connected={connected} />
-                <Slider label="Music Sync" field="macroSync" step={0.05} value={value('macroSync') as number | undefined} {...sliderProps} connected={connected} />
-                <Slider label="Shot Length" field="macroHold" step={0.5} value={value('macroHold') as number | undefined} {...sliderProps} connected={connected} />
+          {/* Sound */}
+          <div ref={(el) => { sectionRefs.current.sound = el; }} id="remote-sec-sound" data-testid="remote-sec-sound">
+            <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Sound</h2>
+            <button
+              onClick={openSongs}
+              className="mb-6 flex min-h-14 w-full items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 text-left active:scale-[0.99]"
+              data-testid="remote-songs-card"
+            >
+              <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                <ListMusic size={15} /> Set list &amp; songs
+              </span>
+              <span className="truncate pl-3 text-[12px] text-dim">
+                {state?.songs?.runningId ? state.songs.shows.find(sh => sh.id === state.songs?.runningId)?.title ?? '' : state?.setList?.name ?? ''}
+              </span>
+            </button>
+            <RemotePourText send={send} connected={connected} trackName={state?.trackName} />
+            <Slider label="Sound Drive" field="audioImpact" step={0.01} value={value('audioImpact') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Melody Walk" field="melodyWalk" step={0.05} value={value('melodyWalk') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Kick Bloom" field="kickBloom" step={0.01} value={value('kickBloom') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Accent the One" field="beatAccent" step={0.05} value={value('beatAccent') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Shaker" field="faradayHz" step={1} value={value('faradayHz') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.faradayHz ?? 0) > 0 && (
+              <>
+                <Slider label="Shake" field="faraday" step={0.01} value={value('faraday') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Second Tone" field="faradayHz2" step={1} value={value('faradayHz2') as number | undefined} {...sliderProps} connected={connected} />
+                {(settings?.faradayHz2 ?? 0) > 0 && (
+                  <Slider label="Second Shake" field="faraday2" step={0.01} value={value('faraday2') as number | undefined} {...sliderProps} connected={connected} />
+                )}
+                <Slider label="Rock" field="faradayRock" step={0.01} value={value('faradayRock') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Wave Strength" field="faradayGain" step={0.05} value={value('faradayGain') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            <Slider label="Glow" field="glow" step={0.05} value={value('glow') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.glow ?? 0) > 0.001 && (
+              <>
+                <Slider label="Glow Shear" field="glowShear" step={1} value={value('glowShear') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Glow Recharge" field="glowRecharge" step={0.5} value={value('glowRecharge') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            {!VORTEX_ON_HOLD && (<>
+              <Slider label="Vortex Rings" field="vortexRings" step={1} value={value('vortexRings') as number | undefined} {...sliderProps} connected={connected} />
+              {(settings?.vortexRings ?? 0) > 0.5 && (
+                <>
+                  <button onClick={() => action('rings-fire')} disabled={!connected} data-testid="remote-vortex-fire"
+                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] text-text-2 active:bg-white/10">Fire</button>
+                  <Slider label="Hold Rings" field="vortexHold" step={1} value={value('vortexHold') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Edge" field="vortexEdge" step={0.01} value={value('vortexEdge') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Ring Speed" field="vortexSpeed" step={0.05} value={value('vortexSpeed') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Collision Angle" field="vortexAngle" step={1} value={value('vortexAngle') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Spin Light" field="vortexLight" step={0.05} value={value('vortexLight') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Ring Dye A" field="vortexHueA" step={5} value={value('vortexHueA') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Ring Dye B" field="vortexHueB" step={5} value={value('vortexHueB') as number | undefined} {...sliderProps} connected={connected} />
+                </>
+              )}
+            </>)}
+          </div>
+
+          {/* Motion: transport, plate actions (Randomise lives here, apart from Blackout), and flow */}
+          <div ref={(el) => { sectionRefs.current.motion = el; }} id="remote-sec-motion" data-testid="remote-sec-motion">
+            <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Motion</h2>
+            <div className="mb-6 flex gap-3">
+              <button
+                aria-pressed={!state?.isActive}
+                onClick={() => action(state?.isActive ? 'pause' : 'play')}
+                disabled={!connected}
+                className={`flex flex-[2] items-center justify-center gap-2 rounded-2xl py-5 text-sm font-bold uppercase tracking-widest transition-colors active:scale-95 disabled:opacity-65 ${
+                  !state?.isActive ? `border ${LIT}` : 'border border-white/15 bg-white/5 text-text'
+                }`}
+              >
+                {state?.isActive ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
+                {state?.isActive ? 'Playing' : 'Paused'}
+              </button>
+              <button
+                aria-pressed={!!state?.isAutomated}
+                onClick={() => action(state?.isAutomated ? 'automate-off' : 'automate-on')}
+                disabled={!connected}
+                className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border py-5 transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.isAutomated ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                <Waves size={18} />
+                <span className="text-[12px] font-bold uppercase tracking-widest">Evolve</span>
+              </button>
+              {/* Keep full (PLAN 18a-22): named as on PhonePlay. */}
+              <button
+                aria-pressed={!!value('keepFull')}
+                onClick={() => patch({ keepFull: !value('keepFull') })}
+                disabled={!connected}
+                data-testid="remote-keepfull"
+                className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border py-5 transition-colors active:scale-95 disabled:opacity-65 ${
+                  value('keepFull') ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                <Droplets size={18} />
+                <span className="text-[12px] font-bold uppercase tracking-widest">Keep full</span>
+              </button>
+            </div>
+            <div className="mb-7 flex gap-3">
+              <ActionButton label="Seed" icon={Droplets} onPress={() => action('seed')} connected={connected} />
+              <ActionButton label="Randomise" icon={Shuffle} onPress={() => action('lucky')} connected={connected} testId="remote-lucky" />
+              <ActionButton label="Drain" icon={Waves} onPress={() => action('drain')} connected={connected} />
+              <ActionButton label="Clear" icon={Eraser} onPress={() => action('clear')} tone="warn" connected={connected} />
+            </div>
+            {/* The controller's grid on the remote (PLAN 30c-1): reuses PhonePads over `pad-hold`. */}
+            <div className="mb-7 rounded-2xl border border-white/10 bg-white/5 p-3" data-testid="remote-pads-section">
+              <div className="mb-2.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                <Grid3x3 size={15} /> Pads
               </div>
+              <PhonePads testId="remote-pads" door={remotePadDoor} disabled={!connected} />
+            </div>
+            <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
+            <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />
+            <Slider label="Frame Sway" field="frameSway" step={0.01} value={value('frameSway') as number | undefined} {...sliderProps} connected={connected} />
+            <div className="mb-5">
+              <div className="mb-2 flex items-baseline justify-between">
+                <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Auto Spin</span>
+              </div>
+              <Segmented
+                value={Math.max(0, Math.min(2, Math.round((value('spinAuto') as number | undefined) ?? 0)))}
+                options={[
+                  [0, SPIN_AUTO_NAMES[0], undefined, 'Auto Spin is off'],
+                  [1, SPIN_AUTO_NAMES[1], undefined, 'Turn at the Spin Rate'],
+                  [2, SPIN_AUTO_NAMES[2], undefined, 'Turn once every Beats a Turn'],
+                ]}
+                onChange={(v) => patch({ spinAuto: v })}
+                disabled={!connected}
+                fill
+                testId="remote-spin-auto"
+              />
+            </div>
+            <Slider label="Spin Rate" field="spinRpm" step={0.5} value={value('spinRpm') as number | undefined} {...sliderProps} connected={connected} />
+          </div>
+
+          {/* Mix */}
+          <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
+            <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
+            <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            {settings && (
+              <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
+                <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>
+                <div className="pb-2 pt-1">
+                  <MixerPanel
+                    settings={{ ...settings, ...localValues } as VisualizerSettings}
+                    onSetting={onMixerSetting}
+                    hasFilm={!!state?.filmLoaded}
+                    hasMark={!!state?.markLoaded}
+                    touch
+                    onFade={(id) => action(`mix-fade-${id}` as RemoteAction)}
+                    fading={state?.rowFading}
+                    testId="remote-mixer-panel"
+                  />
+                </div>
+              </details>
             )}
           </div>
 
-          {/* Clean screen on the laptop, and the projector's wall test pattern (PLAN 8e-1) */}
-          <div className="mb-6 flex flex-col gap-3">
-            <button
-              aria-pressed={state?.overlaysVisible === false}
-              onClick={() => action(state?.overlaysVisible === false ? 'overlays-on' : 'overlays-off')}
-              disabled={!connected}
-              className={`flex w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
-                state?.overlaysVisible === false
-                  ? LIT
-                  : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-            >
-              {state?.overlaysVisible === false ? <Monitor size={16} /> : <MonitorOff size={16} />}
-              {state?.overlaysVisible === false ? 'Show laptop controls' : 'Clean screen on laptop'}
-            </button>
-            <button
-              type="button"
-              aria-pressed={!!state?.projector?.wall?.test}
-              onClick={() => action('wall-test')}
-              disabled={!connected}
-              data-testid="remote-wall-test"
-              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
-                state?.projector?.wall?.test
-                  ? LIT
-                  : 'border-white/10 bg-white/5 text-text-2'
-              }`}
-            >
-              <Grid3x3 size={16} />
-              Test pattern
-            </button>
-          </div>
-
-          {/* The show sequencer's transport: what you reach for when the song changes */}
-          {state?.sequencer && (
-            <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
-                  <Clapperboard size={15} /> Sequencer
-                </span>
-                <span className="text-[12px] text-dim truncate max-w-[50%]">
-                  {state.sequencer.name ?? 'Stopped'}
-                </span>
-              </div>
-              {state.sequencer.name && (
-                <div className="mb-3">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="truncate">{state.sequencer.stageIndex + 1}. {state.sequencer.stageName}</span>
-                    <span className="text-dim">{state.sequencer.stageIndex + 1}/{state.sequencer.stages.length}</span>
-                  </div>
-                  <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
-                    <div className="h-full bg-white/70 transition-[width]" style={{ width: `${Math.round(state.sequencer.progress * 100)}%` }} />
-                  </div>
-                </div>
-              )}
-              <div className="flex gap-2">
-                <button onClick={() => action('seq-prev')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Previous stage" data-testid="remote-seq-prev">
-                  <SkipBack size={16} className="mx-auto" />
-                </button>
-                <button
-                  aria-pressed={!!state.sequencer.running}
-                  onClick={() => action(state.sequencer?.running ? 'seq-pause' : 'seq-play')}
-                  disabled={!connected}
-                  className={`flex min-h-11 flex-[2] items-center justify-center gap-2 rounded-xl border py-3 text-[12px] font-bold uppercase tracking-[0.2em] disabled:opacity-65 active:scale-95 ${
-                    state.sequencer.running ? LIT : 'border-white/10 bg-white/5 text-text'
-                  }`}
-                  data-testid="remote-seq-toggle"
-                >
-                  {state.sequencer.running ? <Pause size={16} /> : <Play size={16} />}
-                  {state.sequencer.running ? 'Pause' : state.sequencer.name ? 'Resume' : 'Play'}
-                </button>
-                <button onClick={() => action('seq-next')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Next stage" data-testid="remote-seq-next">
-                  <SkipForward size={16} className="mx-auto" />
-                </button>
-                <button onClick={() => action('seq-stop')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Stop sequencer" data-testid="remote-seq-stop">
-                  <Square size={16} className="mx-auto" />
-                </button>
-              </div>
-              {/*
-                Pacing only while a sequence runs, by the Maze Detail rule
-                above: it does nothing without one, and with one how deep the
-                scenes go is the thing a thumb wants from across the room.
-              */}
-              {state.sequencer.running && (
-                <div className="mt-4">
-                  <Slider label="Pacing" field="pacing" step={0.05} format={(v) => `${Math.round(v * 100)}%`} value={value('pacing') as number | undefined} {...sliderProps} connected={connected} />
-                  <Slider label="Follow the Song" field="songFollow" step={0.05} format={(v) => `${Math.round(v * 100)}%`} value={value('songFollow') as number | undefined} {...sliderProps} connected={connected} />
+          {/* More */}
+          <div ref={(el) => { sectionRefs.current.more = el; }} id="remote-sec-more" data-testid="remote-sec-more">
+            <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">More</h2>
+            <div className="mb-6 flex gap-3">
+              <button
+                aria-pressed={state?.recording != null}
+                onClick={() => action('record-toggle')}
+                disabled={!connected}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.recording != null ? LIVE : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+                data-testid="remote-record"
+              >
+                {state?.recording != null ? <Square size={14} fill="currentColor" /> : <Circle size={14} />}
+                {state?.recording != null ? `${Math.floor(state.recording / 60)}:${String(state.recording % 60).padStart(2, '0')}` : 'Record'}
+              </button>
+            </div>
+            <div className="mb-6">
+              <PhoneInkTitle settings={settings} onSetting={patch} disabled={!connected} testId="remote-ink-title" hasMark={!!state?.markLoaded} onReveal={() => action('logo-reveal')} onWarn={() => action('show-warning')} />
+            </div>
+            <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-macro">
+              <span className="mb-3 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                <Microscope size={15} /> Macro Zoom
+              </span>
+              <Slider label="Macro Zoom" field="macroZoom" step={0.5} value={value('macroZoom') as number | undefined} {...sliderProps} connected={connected} />
+              {((value('macroZoom') as number | undefined) ?? 1) > 1.05 && (
+                <div>
+                  <Slider label="Chase Speed" field="macroChase" step={0.05} value={value('macroChase') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Music Sync" field="macroSync" step={0.05} value={value('macroSync') as number | undefined} {...sliderProps} connected={connected} />
+                  <Slider label="Shot Length" field="macroHold" step={0.5} value={value('macroHold') as number | undefined} {...sliderProps} connected={connected} />
                 </div>
               )}
             </div>
-          )}
-
-          {/*
-            The mixer (lib/mixer.ts), the same panel the desk and the phone
-            layout draw. Folded, because it is set between songs more than it
-            is ridden, and the dials above are what a thumb across the room
-            wants first. Every move goes as a patch like any slider here.
-          */}
-          {settings && (
-            <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
-              <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>
-              <div className="pb-2 pt-1">
-                <MixerPanel
-                  settings={{ ...settings, ...localValues } as VisualizerSettings}
-                  onSetting={onMixerSetting}
-                  hasFilm={!!state?.filmLoaded}
-                  hasMark={!!state?.markLoaded}
-                  touch
-                  onFade={(id) => action(`mix-fade-${id}` as RemoteAction)}
-                  fading={state?.rowFading}
-                  testId="remote-mixer-panel"
-                />
-              </div>
-            </details>
-          )}
-          </div>
-
-          {/* One-shot gestures */}
-          <div className="mb-7 flex gap-3">
-            <ActionButton label="Seed" icon={Droplets} onPress={() => action('seed')} connected={connected} />
-            <ActionButton label="Randomise" icon={Shuffle} onPress={() => action('lucky')} connected={connected} />
-            <ActionButton label="Drain" icon={Waves} onPress={() => action('drain')} connected={connected} />
-            <ActionButton label="Clear" icon={Eraser} onPress={() => action('clear')} tone="warn" connected={connected} />
-          </div>
-
-          {/* Presets */}
-          <div ref={(el) => { sectionRefs.current.looks = el; }} id="remote-sec-looks" className="mb-3 flex items-center justify-between">
-            <h2 className="text-[12px] uppercase tracking-[0.25em] text-dim">Looks — tap to arm, Go sends</h2>
-            <div className="flex gap-1.5">
-              <button onClick={() => action('preset-prev')} disabled={!connected} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 disabled:opacity-65 active:scale-95" aria-label="Previous look" data-testid="remote-preset-prev"><ChevronLeft size={16} /></button>
-              <button onClick={() => action('preset-next')} disabled={!connected} className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 disabled:opacity-65 active:scale-95" aria-label="Next look" data-testid="remote-preset-next"><ChevronRight size={16} /></button>
+            {/* Clean screen on the laptop, and the projector's wall test pattern (PLAN 8e-1) */}
+            <div className="mb-6 flex flex-col gap-3">
+              <button
+                aria-pressed={state?.overlaysVisible === false}
+                onClick={() => action(state?.overlaysVisible === false ? 'overlays-on' : 'overlays-off')}
+                disabled={!connected}
+                className={`flex w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.overlaysVisible === false ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                {state?.overlaysVisible === false ? <Monitor size={16} /> : <MonitorOff size={16} />}
+                {state?.overlaysVisible === false ? 'Show laptop controls' : 'Clean screen on laptop'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!!state?.projector?.wall?.test}
+                onClick={() => action('wall-test')}
+                disabled={!connected}
+                data-testid="remote-wall-test"
+                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                  state?.projector?.wall?.test ? LIT : 'border-white/10 bg-white/5 text-text-2'
+                }`}
+              >
+                <Grid3x3 size={16} />
+                Test pattern
+              </button>
             </div>
-          </div>
-          {presetGroups.map(({ label, presets }) => (
-            <section key={label} className="mb-7" data-testid={`remote-presets-${label.toLowerCase().replace(/\s+/g, '-')}`}>
-              <h3 className="mb-3 text-[12px] uppercase tracking-[0.3em] text-dim">{label}</h3>
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
-                {presets.map((preset) => {
-                  const isActive = state?.activePresetId === preset.id;
-                  const isCued = state?.cuedPresetId === preset.id;
-                  return (
-                    <button
-                      aria-pressed={!!isActive}
-                      key={preset.id}
-                      onClick={() => send({ type: 'cue', presetId: preset.id })}
-                      disabled={!connected}
-                      className={`flex items-center gap-2.5 rounded-2xl border px-3 py-4 text-left transition-colors active:scale-95 disabled:opacity-65 ${
-                        isActive ? LIT
-                        : isCued ? 'border-lit bg-elevated'
-                        : 'border-white/10 bg-white/5'
-                      }`}
-                      data-testid={`remote-preset-${preset.id}`}
-                    >
-                      <SlideMount swatch={presetSwatch(preset.id)} size={24} />
-                      <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-sm font-bold leading-tight ${isActive ? 'text-on-lit' : 'text-text-2'}`}>
-                          {preset.name}
-                        </span>
-                        {(isActive || isCued) && (
-                          <span className={`mt-1 block text-[12px] font-bold uppercase tracking-widest ${isActive ? 'text-on-lit' : 'text-violet-300'}`}>
-                            {isActive ? 'live' : 'next'}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
+            {state?.sequencer && (
+              <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                    <Clapperboard size={15} /> Sequencer
+                  </span>
+                  <span className="max-w-[50%] truncate text-[12px] text-dim">{state.sequencer.name ?? 'Stopped'}</span>
+                </div>
+                {state.sequencer.name && (
+                  <div className="mb-3">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="truncate">{state.sequencer.stageIndex + 1}. {state.sequencer.stageName}</span>
+                      <span className="text-dim">{state.sequencer.stageIndex + 1}/{state.sequencer.stages.length}</span>
+                    </div>
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full bg-white/70 transition-[width]" style={{ width: `${Math.round(state.sequencer.progress * 100)}%` }} />
+                    </div>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button onClick={() => action('seq-prev')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Previous stage" data-testid="remote-seq-prev">
+                    <SkipBack size={16} className="mx-auto" />
+                  </button>
+                  <button
+                    aria-pressed={!!state.sequencer.running}
+                    onClick={() => action(state.sequencer?.running ? 'seq-pause' : 'seq-play')}
+                    disabled={!connected}
+                    className={`flex min-h-11 flex-[2] items-center justify-center gap-2 rounded-xl border py-3 text-[12px] font-bold uppercase tracking-[0.2em] disabled:opacity-65 active:scale-95 ${
+                      state.sequencer.running ? LIT : 'border-white/10 bg-white/5 text-text'
+                    }`}
+                    data-testid="remote-seq-toggle"
+                  >
+                    {state.sequencer.running ? <Pause size={16} /> : <Play size={16} />}
+                    {state.sequencer.running ? 'Pause' : state.sequencer.name ? 'Resume' : 'Play'}
+                  </button>
+                  <button onClick={() => action('seq-next')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Next stage" data-testid="remote-seq-next">
+                    <SkipForward size={16} className="mx-auto" />
+                  </button>
+                  <button onClick={() => action('seq-stop')} disabled={!connected || !state.sequencer.name} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/10 bg-white/5 py-3 disabled:opacity-65 active:scale-95" aria-label="Stop sequencer" data-testid="remote-seq-stop">
+                    <Square size={16} className="mx-auto" />
+                  </button>
+                </div>
+                {state.sequencer.running && (
+                  <div className="mt-4">
+                    <Slider label="Pacing" field="pacing" step={0.05} format={(v) => `${Math.round(v * 100)}%`} value={value('pacing') as number | undefined} {...sliderProps} connected={connected} />
+                    <Slider label="Follow the Song" field="songFollow" step={0.05} format={(v) => `${Math.round(v * 100)}%`} value={value('songFollow') as number | undefined} {...sliderProps} connected={connected} />
+                  </div>
+                )}
               </div>
-            </section>
-          ))}
+            )}
+            <Slider label="Dye Budget" field="dyeBudget" step={0.05} value={value('dyeBudget') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.ferroLabyrinth ?? 0) > 0.001 && (
+              <Slider label="Maze Detail" field="mazeDetail" step={0.05} value={value('mazeDetail') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Soap Film" field="soapFilm" step={0.05} value={value('soapFilm') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.soapFilm ?? 0) > 0.001 && (
+              <>
+                <Slider label="Drain Rate" field="soapFilmRate" step={0.25} value={value('soapFilmRate') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Angle" field="soapFilmAngle" step={1} value={value('soapFilmAngle') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Frame Tilt" field="soapFilmTilt" step={1} value={value('soapFilmTilt') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            <Slider label="Water Glass" field="waterGlass" step={0.05} value={value('waterGlass') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Glitter" field="glitter" step={0.05} value={value('glitter') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.glitter ?? 0) > 0.001 && (
+              <Slider label="Lens Stop" field="lensStop" step={0.1} value={value('lensStop') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Side Light" field="sideLight" step={0.05} value={value('sideLight') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.sideLight ?? 0) > 0.001 && (
+              <>
+                <Slider label="Side Colour" field="sideLightHue" step={5} value={value('sideLightHue') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Side Angle" field="sideLightAngle" step={5} value={value('sideLightAngle') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            <Slider label="Tank" field="tank" step={0.05} value={value('tank') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.tank ?? 0) > 0.001 && (
+              <>
+                <Slider label="Feed" field="tankFeed" step={0.1} value={value('tankFeed') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Dye Weight" field="tankWeight" step={0.05} value={value('tankWeight') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Nozzle" field="tankNozzle" step={0.01} value={value('tankNozzle') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Drain" field="tankDrain" step={0.05} value={value('tankDrain') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Glow Hue" field="tankHue" step={1} value={value('tankHue') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            {(settings?.phaseAmount ?? 0) > 0.001 && (
+              <Slider label="Pushes Dye" field="phaseDisplace" step={0.05} value={value('phaseDisplace') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Thin Gap" field="thinGap" step={1} value={(value('thinGap') ?? 1) as number} {...sliderProps} connected={connected} />
+            {(settings?.thinGap ?? 1) > 0.5 && (
+              <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Glass Smear" field="glassSmear" step={0.05} value={value('glassSmear') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.glassSmear ?? 0) > 0.001 && (
+              <Slider label="Glass Direction" field="glassSmearAngle" step={5} value={value('glassSmearAngle') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Clear Film" field="clearFilm" step={0.05} value={value('clearFilm') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.clearFilm ?? 0) > 0.001 && (
+              <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {(settings?.oilTension ?? 0) > 0.001 && (
+              <>
+                <Slider label="Oil Bodies" field="oilBodies" step={0.05} value={value('oilBodies') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Hold" field="filmHold" step={0.05} value={value('filmHold') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Oil Thickness" field="oilThickness" step={0.05} value={value('oilThickness') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
+            {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (
+              <Slider label="Soap Breakdown" field="soapBreakdown" step={0.01} value={value('soapBreakdown') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Alcohol Bursts" field="alcoholBurst" step={0.05} value={value('alcoholBurst') as number | undefined} {...sliderProps} connected={connected} />
+          </div>
         </section>
       </main>
 

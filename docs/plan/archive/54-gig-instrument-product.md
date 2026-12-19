@@ -18,3 +18,13 @@ own clock (`src/lib/liveStandby.ts`) and moves the sound with its measured on-ai
 (37x-4f-2): no solver or frame-loop change, so it can be in the 12-04 candidate. Proved by
 `npm run live`'s "stand-by on air" lines (the card's frames held to the clip's own band, the
 plate either side, the card's sound only while it is up, the track whole through both switches).
+
+## 54i. The instrument: timing a performer can trust
+
+- **54i-3e** — **Shipped** 2026-12-17, #1701 (`docs/plan/log/2026-12/17-54i-3e-earhop.md`). (S, Claude, open) The ear's hop after 54i-3c: a CPU profile of `npm run onsettime`
+  puts its cost in `AudioFeatures.update`'s own loops over the bins (about half the run's
+  samples, the harness's own track rendering included), then the analyser's frame and FFT
+  (about a fifth); `candidate` is under 1%. The detectors had been about 40% of the hop, not
+  most of it as 54i-3c read. If a phone's hop reads heavy (54i-3b), `update`'s per-bin loops
+  are next.
+  - 2026-12-17, #1701: Mac Air node reading is owed in `docs/plan/needs/54i-3e-onsettime-mac.md` (`54i-3c` measured 75 µs / 76 µs on the Air in `docs/plan/log/2026-12/18-air-readings-batch.md`); check bar tightening (`onsettime` hop bar 200 µs / 0.04 of hop) is tracked in `docs/plan/needs/54i-3e-onsettime-bar.md`.

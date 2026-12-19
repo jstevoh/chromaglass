@@ -26,8 +26,10 @@
  * `lookFade.ts` is pure, so all of this runs here with no DOM and no GPU.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PRESETS } from '../src/presets.ts';
-import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { DEFAULT_SETTINGS, AUDIO_FEATURES } from '../src/types.ts';
 import { controlKindOf, apc40Mk2Map, launchControlXlMap, nanoKontrol2Map, apcMiniMk2Map } from '../src/lib/midi.ts';
 import { KNOB_SWEEP, onRing, ringTravel } from '../src/lib/knobDrag.ts';
 import { blendLooks, targetLook, evolvedLook, STRUCTURE, ease, LOOK_BASE, RIG_KEYS, lookOf, lookFadeStep } from '../src/lib/lookFade.ts';
@@ -463,6 +465,119 @@ function drive({ from, to, seconds, clearing }) {
   const wantDip = 0.6 * (ease(0.75) - 0.6) / 0.4;
   check('a hand on the ferrofluid slider during the change is not dipped over', held.phaseAmount === 0.33 && Math.abs(dipped.phaseAmount - wantDip) < 1e-9,
     `held ${held.phaseAmount}, the same tick without the hand ${dipped.phaseAmount.toFixed(4)} (computed ${wantDip.toFixed(4)})`);
+}
+
+// ── The rotation route crossfades too (PLAN 28j-5) ───────────────────────
+//
+// `audioMappings.rotation` names one sound feature that turns the layers. A
+// name cannot travel, so until 28j-5 the fade switched it whole at the middle:
+// a look leaving 'bass' for 'none' turned with the bass for half a second and
+// then not at all in one tick, a visible lurch in the plate's spin. 28j-5 lays
+// `rotationFade: { from, to, k }` on the blended mappings and the frame
+// (`src/engine/frame/house.ts`) weighs the departing feature by 1 − k and the
+// arriving one by k. That reading lives in the frame, which needs the engine
+// and a GPU to run; the weights and the formula are mirrored here from it, and
+// the source is read below so that if the frame's formula changes this check
+// says it is measuring a stale copy rather than passing on one.
+//
+// Control first: the same weights read off a route switched at ease(t) ≥ 0.5,
+// what the fade did before, must read a whole weight in one tick.
+{
+  const N = 30;
+  const ticks = Array.from({ length: N + 1 }, (_, i) => i / N);
+  const goStep = lookFadeStep(false, true);
+  // The features a route can name, from the type itself, so a feature added there is held here too.
+  const FEATURES = AUDIO_FEATURES.filter(f => f !== 'none');
+  // A name this copy does not know would add a weight nobody counts and read as no change: refuse it.
+  const known = (f) => { if (f !== 'none' && !FEATURES.includes(f)) throw new Error(`rotation route ${f} is not an audio feature`); return f; };
+  /** Each feature's weight in the rotation, as house.ts reads `audioMappings`. */
+  const weights = (am) => {
+    const w = Object.fromEntries(FEATURES.map(f => [f, 0]));
+    const fade = am?.rotationFade;
+    if (fade) {
+      const k = fade.k < 0 ? 0 : fade.k > 1 ? 1 : fade.k;
+      if (!Number.isFinite(k)) throw new Error(`rotationFade.k read ${fade.k}, not a number`);
+      if (known(fade.from) !== 'none') w[fade.from] += 1 - k;
+      if (known(fade.to) !== 'none') w[fade.to] += k;
+    } else if (am && known(am.rotation) !== 'none') w[am.rotation] = 1;
+    return w;
+  };
+  /** house.ts's rotationMod for these weights, on a frame where every feature reads `val[f]`. */
+  const rotationMod = (w, val, layerFeature) => {
+    let sum = 0, total = 0;
+    for (const f of FEATURES) { sum += w[f] * val[f]; total += w[f]; }
+    return total > 0 ? sum * 0.04 + total * layerFeature * 0.03 : 0;
+  };
+  // Frames to read the turn on: every feature loud; then each feature alone loud with the
+  // rest silent, the layer's own feature loud or silent. A step that a loud departing
+  // feature and a silent arriving one would show is the steepest, and it is among these.
+  const frames = [{ val: Object.fromEntries(FEATURES.map(f => [f, 1])), layer: 1 }];
+  for (const f of FEATURES) for (const layer of [0, 1]) frames.push({ val: Object.fromEntries(FEATURES.map(g => [g, g === f ? 1 : 0])), layer });
+  const steps = (series) => {
+    let weight = 0, mod = 0;
+    for (let i = 1; i < series.length; i++) {
+      const a = weights(series[i - 1]), b = weights(series[i]);
+      for (const f of FEATURES) weight = Math.max(weight, Math.abs(b[f] - a[f]));
+      for (const fr of frames) mod = Math.max(mod, Math.abs(rotationMod(b, fr.val, fr.layer) - rotationMod(a, fr.val, fr.layer)));
+    }
+    return { weight, mod };
+  };
+
+  // Every ordered pair of different routes (56), laid on one look. Not pairs of presets:
+  // every preset today sets rotation 'none' (counted 2026-12-19), so the changes this
+  // fade meets come from the owner's own looks and the lucky roll (lucky.ts
+  // randomFeature), which can land on any feature.
+  const base = look('classic');
+  const routes = AUDIO_FEATURES.flatMap(r1 => AUDIO_FEATURES.filter(r2 => r2 !== r1).map(r2 => [r1, r2]));
+  const pairs = routes.map(([r1, r2]) => {
+    const from = { ...base, audioMappings: { ...base.audioMappings, rotation: r1 } };
+    return [`${r1} → ${r2}`, from, { ...from, audioMappings: { ...from.audioMappings, rotation: r2 } }];
+  });
+
+  let worstW = 0, worstMod = 0, worstAt = '', oldW = 0, oldMod = 0, endsExact = true, faded = true, endsAt = '';
+  for (const [name, from, to] of pairs) {
+    const go = ticks.map(t => goStep(from, to, t, from).audioMappings);
+    const s = steps(go);
+    if (s.weight > worstW || s.mod > worstMod) worstAt = name;
+    worstW = Math.max(worstW, s.weight); worstMod = Math.max(worstMod, s.mod);
+    const o = steps(ticks.map(t => (ease(t) >= 0.5 ? to : from).audioMappings));
+    oldW = Math.max(oldW, o.weight); oldMod = Math.max(oldMod, o.mod);
+    // The ends are the looks themselves, with no fade left on them.
+    if (go[0].rotationFade || go[N].rotationFade || JSON.stringify(go[0]) !== JSON.stringify(from.audioMappings) || JSON.stringify(go[N]) !== JSON.stringify(to.audioMappings)) {
+      endsExact = false; endsAt = name;
+    }
+    // Inside the fade both routes are carried: a tick a little past the middle has
+    // weight on each end (a route switched at 0.5 would have it on one only).
+    const mid = go[Math.round(N * 0.6)];
+    if (!mid.rotationFade || mid.rotationFade.from !== from.audioMappings.rotation || mid.rotationFade.to !== to.audioMappings.rotation) faded = false;
+  }
+  // The bars. A one-second fade is 30 ticks because the look fade steps every 33 ms
+  // (useLookFades.ts, showInterval(…, 33, …)); smoothstep's steepest tick over N is
+  // 1.5/N (0.0499 at 30), so a weight may move 1.5/N a tick and no more. The turn a
+  // route drives is at most 0.04 + 0.03 per unit of weight (house.ts), so the fade's
+  // steepest turn is 0.07 × 1.5/N = 0.0035; the bar is 0.006, under a tenth of the
+  // switch's 0.07, so a route that jumps even a tenth of the way in one tick is red.
+  const W_BAR = 1.5 / N, MOD_BAR = 0.006;
+  check(`control: a rotation route switched at the middle moves a whole weight in one tick (${oldW.toFixed(3)}) and the turn ${oldMod.toFixed(5)}`,
+    oldW >= 0.99 && oldMod >= 0.05, `over ${pairs.length} changes`);
+  check(`no feature's weight in the rotation moves more than ${W_BAR.toFixed(3)} in one tick of a one-second change (${pairs.length} pairs of routes)`,
+    !(worstW > W_BAR), `biggest ${worstW.toFixed(4)} (${worstAt})`);
+  check(`and the turn it drives moves under ${MOD_BAR} in one tick`, !(worstMod >= MOD_BAR), `biggest ${worstMod.toFixed(5)}, switched ${oldMod.toFixed(5)}`);
+  check('inside the change both routes are carried, departing and arriving', faded);
+  check('the change starts and ends on the looks\' own routes exactly, with no fade left on them', endsExact, endsAt);
+  // The frame's reading, as mirrored above. If house.ts reads the fade another way
+  // this copy is stale and the lines above measure nothing: say so. This is a read of
+  // the source, not of a frame: what it does not hold is the road from the fade to the
+  // frame. The fade's ticks reach the frame through setSettings without sanitizePatch,
+  // which would drop rotationFade (sanitizeSettings.ts rebuilds audioMappings from its
+  // four slots); a path that started sanitizing them would bring the jump back with
+  // every line here green. The real reading is the plate's turn across a bass → none
+  // Go on the Mac (docs/plan/needs/28j-5-rotation-fade-plate.md).
+  const house = readFileSync(join(process.cwd(), 'src/engine/frame/house.ts'), 'utf8');
+  check('the frame still reads the route as mirrored here (weights 1 − k and k, then 0.04 and 0.03)',
+    house.includes("const wFrom = fade && fade.from !== 'none' ? 1 - fk : 0;")
+      && house.includes("const wTo = toFeat !== 'none' ? fk : 0;")
+      && house.includes('rotationMod = (wFrom * fromVal + wTo * toVal) * 0.04 + totalW * layerFeature * 0.03;'));
 }
 
 console.log('');

@@ -345,7 +345,8 @@ try {
     line('presstwist', 'a press squeezes the film and writes no turning: the circulation round its palm is under 1% of its flow, the hand\'s and the remote\'s alike, its squeeze reaches the solver, and the solver\'s own flow under the real squish and squeeze turns no more than that',
       nodeTwist.ok && twinOk, `${nodeTwist.detail}; ${twinSay}`, nodeTwist.mainState);
   }
-  const run = (press, trapped = false) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over }) => {
+  const run = (press, trapped = false, glassOf = over) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over }) => {
+    const thin = (over.thinGap ?? 0) > 0.5;
     await lab.create(256, 192);
     const L = 192;
     // The trapped bubbles: their air on the plate, held still, each with the
@@ -373,7 +374,7 @@ try {
     };
     const hold = async (steps) => {
       for (let k = 0; k < steps; k++) {
-        if (press) lab.squish(AT[0], AT[1], RADIUS, AMOUNT, 0, 'press', 0);
+        if (press) lab.squish(AT[0], AT[1], RADIUS, AMOUNT, 0, 'press', 0, thin);
         if (trapped) for (const [x, y, r] of BUBBLES) if (r >= 1.2) lab.squish(Math.round(x * L), Math.round(y * L), Math.max(1, r * 0.85 / 2), AMOUNT, 0, 'press', 0);
         lab.flush(over.dt);
         await lab.step(1, over, true);
@@ -403,7 +404,7 @@ try {
     // with nothing on the plate to be still about.
     const air = trapped ? lab.solver().airDisplacing : 0;
     return { closing, speed, outward, fromPress, peak, gap, rate, air };
-  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over });
+  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over: glassOf });
 
   const still = await run(false);
   const held = await run(true);
@@ -470,6 +471,45 @@ try {
   const outFlow = Math.max(Math.abs(bubbles.outward), Math.abs(bubbles.fromPress)) * bubbles.speed;
   check('and not flowing out from them or from the middle', outFlow < bubbles.closing.speed / 50,
     `${e(outFlow)} of it flows straight out (${bubbles.outward.toFixed(2)} of the far flow about the middle, ${bubbles.fromPress.toFixed(2)} about the bubbles), against ${e(bubbles.closing.speed)} as they arrived (under a fiftieth)`);
+
+  /*
+    On a dome (PLAN 38w-19). Clock glasses are curved, so the gap a press
+    sits in changes across the plate, and a held press there must come to
+    rest as it does flat. It did not: with Classic at Plate Shape 0.2 the
+    far plate sped up the longer the hand stayed (2.7e-4 to 5.3e-4 over the
+    hold, lab), and Classic went flat to keep this check green. The fault
+    was the squeeze film's push: Darcy's flow, −(h²/12ν)∇p, laid on the
+    liquid every step on a plate that has no wall friction to take it back.
+    On a dome h and p vary about different centres, so that push has a
+    curl the projection cannot remove, and it piled up while the press's rim
+    went on closing slowly (squeezeVelBuf, gap.ts). Run at 0.2,
+    the dome Classic had, and 0.6, Comet River's, at Classic's pressure,
+    against the same bars as flat. Flat at a pressure of 0.4 as well, the
+    one Classic was turned down from (0.51 of the flow left then pointed
+    out from the press). Not the Thin Gap at 0.6 yet: its film still drains
+    at the end of this hold (far speed 2.03e-3 to 1.46e-4 over six sixty
+    steps, falling, with 118 cells closing, lab), which is a squeeze film
+    being squeezed, not this fault; PLAN 38w-19d asks whether that drain
+    time is Reynolds' before a line holds it.
+  */
+  const plates = [
+    { name: 'on a 0.2 dome (Classic\'s, before it went flat)', glass: { ...over, plateCurve: 0.2 } },
+    { name: 'on a 0.6 dome (Comet River\'s)', glass: { ...over, plateCurve: 0.6 } },
+    { name: 'flat at a pressure of 0.4', glass: { ...over, platePressure: 0.4 } },
+  ];
+  for (const { name, glass: g } of plates) {
+    // Against this glass's own still plate, not the flat one: a dome that
+    // drifted with no hand on it would otherwise read as the press's motion.
+    const calm = await run(false, false, g);
+    const r = await run(true, false, g);
+    console.log(`  held press ${name}: far speed ${e(r.speed)} (peak ${e(r.peak)}), outward ${r.outward.toFixed(2)} (from the press ${r.fromPress.toFixed(2)}); while closing ${e(r.closing.speed)}; gap under it ${r.gap?.toFixed(4)}, its rate ${r.rate?.toFixed(3)} a second`);
+    check(`${name}, the press moves the far plate while it closes and is nearly still once steady`,
+      r.closing.speed > 4 * Math.max(calm.speed, 1e-7) && r.speed < r.closing.speed / 20 && r.peak < 3e-4,
+      `${e(r.speed)} (peak ${e(r.peak)}, under 3e-4 to pass), against ${e(r.closing.speed)} while the press closed (under a twentieth) and ${e(calm.speed)} on the same glass with no press`);
+    check(`${name}, the press is on the floor, its film has stopped closing and the far plate is not flowing in or out`,
+      r.gap !== null && r.gap < 0.006 && r.rate !== null && Math.abs(r.rate) < 0.1 && Math.abs(r.outward) < 0.5 && Math.abs(r.fromPress) < 0.5,
+      `dh/dt ${r.rate?.toFixed(3)} a second under the press (gap ${r.gap?.toFixed(4)}, under 0.006 to pass); ${r.outward.toFixed(2)} of the far flow radial about the middle, ${r.fromPress.toFixed(2)} about the press (under 0.5 to pass)`);
+  }
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

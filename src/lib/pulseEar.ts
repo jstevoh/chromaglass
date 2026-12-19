@@ -165,28 +165,17 @@ export const SAME_ATTACK_S = 0.1;
  * (over its bar of 8), and 7.95 with the accumulator in `ACC`. Typed-array
  * slots hold raw doubles, so nothing is allocated per bin.
  */
-function superFlux(db: Float64Array, prev: Float64Array, lo: number, hi: number, floor: number): number {
-  const acc = ACC;
-  acc[0] = 0;
-  for (let k = lo; k <= hi; k++) {
-    acc[1] = db[k] > floor ? db[k] : floor;
-    acc[2] = prev[k];
-    if (prev[k - 1] > acc[2]) acc[2] = prev[k - 1];
-    if (prev[k + 1] > acc[2]) acc[2] = prev[k + 1];
-    if (acc[2] < floor) acc[2] = floor;
-    if (acc[1] > acc[2]) acc[0] += acc[1] - acc[2];
-  }
-  return acc[0];
-}
-const ACC = new Float64Array(3);
+// Slots: 0 flux, 1 curDb, 2 prevMax, 3 floor, 4 time, 5 odf, 6 minThr, 7 pulseStrength, 8 rise, 9 typical, 10 prevOdf, 11 scratch, 12 since
+const ACC = new Float64Array(13);
 
-/** The median of `src`'s finite values (Infinity marks an empty slot), sorted in `scratch`; Infinity if none. */
-function medianOf(src: Float64Array, scratch: Float64Array): number {
+/** The median of `src`'s finite values (Infinity marks an empty slot), sorted in `scratch`; writes into `acc[outIdx]` (Infinity if none). */
+function medianInto(src: Float64Array, scratch: Float64Array, acc: Float64Array, outIdx: number): void {
   scratch.set(src);
   scratch.sort();
   let n = 0;
   while (n < scratch.length && scratch[n] !== Infinity) n++;
-  return n ? scratch[(n - 1) >> 1] : Infinity;
+  if (n) acc[outIdx] = scratch[(n - 1) >> 1];
+  else acc[outIdx] = Infinity;
 }
 
 /** How many recent attacks, and recent beat gaps, the ear remembers (see "entrainment" above). */
@@ -221,17 +210,17 @@ export class PulseEar {
   private hasPrev = false;
   /** The last `lag` frames' flux, for an attack's whole rise. */
   private odfRing = new Float64Array(1);
-  /** The last kick's time, and when the kick's present run of steady hits began. */
-  private lastKick = -Infinity;
-  private steadySince = Infinity;
-  /** The beat's own onset state, the reading's `beat`. */
-  private at: number | null = null;
-  private last = 0;
+  // Raw-double state (0 lastHzPerBin, 1 minThr, 2 lastKick, 3 steadySince, 4 period, 5 at, 6 last)
+  private readonly stateF64 = new Float64Array([0, PULSE_MIN_DB + NOISE_DB, -Infinity, Infinity, 0, NaN, 0]);
+  private lastTop = -1;
+  private lo = 1;
+  private hi = 1;
+  private spanN = 1;
+  /** Reused immutable non-hit state so quiet frames allocate nothing (`npm run eargc`); replaced on each beat and reset. */
+  private idleState: OnsetState = { hit: false, strength: 0, at: null, last: 0 };
   /** The last ACCENT_OF attacks' rises (Infinity where none yet), and a scratch copy to sort. */
   private rises = new Float64Array(ACCENT_OF).fill(Infinity);
   private scratch = new Float64Array(ACCENT_OF);
-  /** The beat's period the ear has entrained to, seconds (0: none yet), from the last ACCENT_OF gaps. */
-  private period = 0;
   private periods = new Float64Array(ACCENT_OF).fill(Infinity);
   private gaps = 0;
   /** Beats in a row taken off the period's grid; RELOCK_AFTER of them and the period is heard afresh. */
@@ -247,13 +236,14 @@ export class PulseEar {
     this.prevPos = 0;
     this.prevCount = 0;
     this.odfRing.fill(0);
-    this.lastKick = -Infinity;
-    this.steadySince = Infinity;
-    this.at = null;
-    this.last = 0;
+    this.stateF64[2] = -Infinity;
+    this.stateF64[3] = Infinity;
+    this.stateF64[4] = 0;
+    this.stateF64[5] = NaN;
+    this.stateF64[6] = 0;
+    this.idleState = { hit: false, strength: 0, at: null, last: 0 };
     this.pulses = 0;
     this.rises.fill(Infinity);
-    this.period = 0;
     this.periods.fill(Infinity);
     this.gaps = 0;
     this.offGrid = 0;
@@ -261,20 +251,26 @@ export class PulseEar {
 
   /** Whether the kick is keeping time at `time`: no gap over KICK_GAP_S for KICK_STEADY_S. */
   kickKeepsTime(time: number): boolean {
-    return time - this.lastKick <= KICK_GAP_S && time - this.steadySince >= KICK_STEADY_S;
+    return time - this.stateF64[2] <= KICK_GAP_S && time - this.stateF64[3] >= KICK_STEADY_S;
   }
 
-  /** A beat came `since` seconds after the last: fold the gap into the period. */
-  private entrain(since: number, onGrid: boolean): void {
-    if (this.period > 0 && !onGrid) {
+  /** A beat came `ACC[12]` seconds after the last: fold the gap into the period. */
+  private entrainFrom(onGrid: boolean): void {
+    const sf = this.stateF64;
+    const since = ACC[12];
+    const period = sf[4];
+    if (period > 0 && !onGrid) {
       if (++this.offGrid < RELOCK_AFTER) return;
-      this.period = 0; this.periods.fill(Infinity); this.gaps = 0;
+      sf[4] = 0; this.periods.fill(Infinity); this.gaps = 0;
     }
     this.offGrid = 0;
     // A gap of two periods is a beat the band left out, and says one period.
-    const whole = this.period > 0 ? Math.max(1, Math.round(since / this.period)) : 1;
+    const whole = period > 0 ? Math.max(1, Math.round(since / period)) : 1;
     this.periods[this.gaps++ % ACCENT_OF] = since / whole;
-    if (this.gaps >= LOCK_GAPS) this.period = medianOf(this.periods, this.scratch);
+    if (this.gaps >= LOCK_GAPS) {
+      medianInto(this.periods, this.scratch, ACC, 11);
+      sf[4] = ACC[11];
+    }
   }
 
   /**
@@ -286,89 +282,152 @@ export class PulseEar {
    * the music's beat.
    */
   update(db: Float64Array, hzPerBin: number, top: number, floor: number, time: number, kick: OnsetState, waking: boolean, hand: boolean): OnsetState {
-    if (this.prevRing.length !== this.lag || this.prevRing[0].length !== db.length) {
-      this.prevRing = Array.from({ length: this.lag }, () => new Float64Array(db.length));
-      this.odfRing = new Float64Array(this.lag);
-      this.prevPos = 0; this.prevCount = 0; this.hasPrev = false;
+    ACC[2] = hzPerBin;
+    ACC[3] = floor;
+    ACC[4] = time;
+    return this.updateFrom(db, top, ACC, 2, 3, 4, kick, waking, hand);
+  }
+
+  /** Same as `update`, reading `hzPerBin`, `floor` and `time` from a `Float64Array` so callers avoid boxing floats across an un-inlined call. */
+  updateFrom(
+    db: Float64Array,
+    top: number,
+    src: Float64Array,
+    hzIdx: number,
+    floorIdx: number,
+    timeIdx: number,
+    kick: OnsetState,
+    waking: boolean,
+    hand: boolean,
+  ): OnsetState {
+    const sf = this.stateF64;
+    if (this.prevRing.length !== this.lag || this.prevRing[0].length !== db.length || src[hzIdx] !== sf[0] || top !== this.lastTop) {
+      this.configure(db.length, src[hzIdx], top);
     }
-    const lo = Math.max(1, Math.round(PULSE_LO_HZ / hzPerBin));
-    const hi = Math.min(top - 1, Math.round(PULSE_HI_HZ / hzPerBin));
-    const n = Math.max(1, hi - lo + 1);
-    // Against the frame `lag` back (the last one, reading once a display frame).
+    const acc = ACC;
+    acc[3] = src[floorIdx];
+    acc[4] = src[timeIdx];
     const pos = this.prevPos;
     const was = this.prevRing[this.prevCount < this.lag ? 0 : pos];
-    const flux = this.hasPrev ? superFlux(db, was, lo, hi, floor) : 0;
     const first = !this.hasPrev;
+    acc[0] = 0;
+    if (this.hasPrev) {
+      const lo = this.lo;
+      const hi = this.hi;
+      for (let k = lo; k <= hi; k++) {
+        if (db[k] > acc[3]) acc[1] = db[k];
+        else acc[1] = acc[3];
+        acc[2] = was[k];
+        if (was[k - 1] > acc[2]) acc[2] = was[k - 1];
+        if (was[k + 1] > acc[2]) acc[2] = was[k + 1];
+        if (acc[2] < acc[3]) acc[2] = acc[3];
+        if (acc[1] > acc[2]) acc[0] += acc[1] - acc[2];
+      }
+    }
     // The flux `lag` frames back, before this frame's takes its slot.
-    const prevOdf = this.odfRing[pos];
+    acc[10] = this.odfRing[pos]; // prevOdf
     this.prevRing[pos].set(db);
     this.prevPos = (pos + 1) % this.lag;
     if (this.prevCount < this.lag) this.prevCount++;
     this.hasPrev = true;
 
-    if (kick.hit) {
-      if (time - this.lastKick > KICK_GAP_S) this.steadySince = time;
-      this.lastKick = time;
-    }
+    if (kick.hit) this.onKick();
 
-    const odf = flux / n;
-    let pulse = false, pulseStrength = 0, rise = 0, typical = 0;
-    if (this.det.candidate(time, odf, first || waking, PULSE_MIN_DB + NOISE_DB / Math.sqrt(n))) {
+    acc[5] = acc[0] / this.spanN; // odf
+    acc[6] = sf[1]; // minThr
+    let pulse = false;
+    acc[7] = 0; // pulseStrength
+    acc[8] = 0; // rise
+    acc[9] = 0; // typical
+    if (this.det.candidateFrom(acc, 4, acc, 5, acc, 6, first || waking)) {
       if (hand) this.det.swallow();
       else {
-        pulse = true; pulseStrength = this.det.fire(time, odf); this.pulses++;
-        // The attack's whole rise: this frame's and the one before, since an
-        // attack that falls across the frame boundary is split between two.
-        rise = odf + prevOdf;
-        typical = medianOf(this.rises, this.scratch);
-        this.rises[this.pulses % ACCENT_OF] = rise;
+        pulse = true;
+        this.onPulse();
       }
     }
-    this.odfRing[pos] = odf;
+    this.odfRing[pos] = acc[5];
 
-    // Where the kick keeps time the beat is the kick, to the frame. Where it
-    // does not, the band's pulse is the beat, and a lone kick (a stab, a
-    // fill) still counts as one, unless it is the same attack the pulse heard
-    // a frame or two before (within SAME_ATTACK_S).
-    //
-    // Which of the band's attacks are the beat is the listener's question:
-    // the beat is a period the ear has entrained to, and an attack is on it
-    // when it lands where the next beat was due (a whole number of periods
-    // after the last, within GRID_TOL of one). An attack between (the
-    // cornet's answer on the "and") is the melody, and is the beat only if it
-    // is as hard as the band's usual attack (a push, or the tempo moving).
-    // Before the ear has a period it takes the accented attacks only (at least
-    // BOOT_ACCENT of the usual), so a soft run of eighths cannot set it at
-    // twice the tempo. And no faster than BEAT_MIN_GAP_S, ever.
-    //
-    // All of that is decided only on a frame with an attack in it: most
-    // frames have none, and the ear's garbage bar (`npm run eargc`) counts
-    // every double an unoptimised frame boxes.
-    if ((kick.hit || pulse) && this.decide(time, kick, pulse, pulseStrength, rise, typical)) {
-      return { hit: true, strength: this.last, at: this.at, last: this.last };
+    if ((kick.hit || pulse) && this.decideFrom(kick, pulse)) return this.hitState();
+    return this.idleState;
+  }
+
+  private onKick(): void {
+    const sf = this.stateF64;
+    const t = ACC[4];
+    if (t - sf[2] > KICK_GAP_S) sf[3] = t;
+    sf[2] = t;
+  }
+
+  private hitState(): OnsetState {
+    const sf = this.stateF64;
+    const at = sf[5];
+    const last = sf[6];
+    this.idleState = { hit: false, strength: 0, at, last };
+    return { hit: true, strength: last, at, last };
+  }
+
+  private configure(len: number, hzPerBin: number, top: number): void {
+    const sf = this.stateF64;
+    if (this.prevRing.length !== this.lag || this.prevRing[0].length !== len) {
+      this.prevRing = Array.from({ length: this.lag }, () => new Float64Array(len));
+      this.odfRing = new Float64Array(this.lag);
+      this.prevPos = 0; this.prevCount = 0; this.hasPrev = false;
     }
-    return { hit: false, strength: 0, at: this.at, last: this.last };
+    if (hzPerBin !== sf[0] || top !== this.lastTop) {
+      sf[0] = hzPerBin;
+      this.lastTop = top;
+      const lo = Math.max(1, Math.round(PULSE_LO_HZ / hzPerBin));
+      const hi = Math.min(top - 1, Math.round(PULSE_HI_HZ / hzPerBin));
+      const n = Math.max(1, hi - lo + 1);
+      this.lo = lo;
+      this.hi = hi;
+      this.spanN = n;
+      sf[1] = PULSE_MIN_DB + NOISE_DB / Math.sqrt(n);
+    }
+  }
+
+  private onPulse(): void {
+    const acc = ACC;
+    this.det.fireTo(acc, 4, acc, 5, acc, 7, false);
+    this.pulses++;
+    // The attack's whole rise: this frame's and the one before, since an
+    // attack that falls across the frame boundary is split between two.
+    acc[8] = acc[5] + acc[10];
+    medianInto(this.rises, this.scratch, acc, 9);
+    this.rises[this.pulses % ACCENT_OF] = acc[8];
   }
 
   /** A frame with an attack: is it the beat? If so, mark it and fold its gap into the period. */
-  private decide(time: number, kick: OnsetState, pulse: boolean, pulseStrength: number, rise: number, typical: number): boolean {
-    const since = this.at === null ? Infinity : time - this.at;
+  private decideFrom(kick: OnsetState, pulse: boolean): boolean {
+    const acc = ACC;
+    const sf = this.stateF64;
+    const time = acc[4];
+    const lastAt = sf[5];
+    const since = Number.isNaN(lastAt) ? Infinity : time - lastAt;
     // A stop longer than LOST_S lets the period go: the band may come back at another tempo.
-    if (since > LOST_S) { this.period = 0; this.periods.fill(Infinity); this.gaps = 0; this.offGrid = 0; }
+    let period = sf[4];
+    if (since > LOST_S) { period = 0; sf[4] = 0; this.periods.fill(Infinity); this.gaps = 0; this.offGrid = 0; }
     let onGrid = false;
-    if (this.period > 0 && since !== Infinity) {
-      const e = since / this.period, whole = Math.round(e);
+    if (period > 0 && since !== Infinity) {
+      const e = since / period, whole = Math.round(e);
       onGrid = whole >= 1 && Math.abs(e - whole) <= GRID_TOL;
     }
+    const keepsTime = time - sf[2] <= KICK_GAP_S && time - sf[3] >= KICK_STEADY_S;
+    const rise = acc[8];
+    const typical = acc[9];
     let strength: number;
-    if (kick.hit && (this.kickKeepsTime(time) || since >= SAME_ATTACK_S)) strength = kick.strength;
-    else if (pulse && !this.kickKeepsTime(time) && since >= BEAT_MIN_GAP_S
-      && (this.period > 0
+    if (kick.hit && (keepsTime || since >= SAME_ATTACK_S)) strength = kick.strength;
+    else if (pulse && !keepsTime && since >= BEAT_MIN_GAP_S
+      && (period > 0
         ? onGrid || rise >= OFF_GRID_ACCENT * typical
-        : typical === Infinity || rise >= BOOT_ACCENT * typical)) strength = pulseStrength;
+        : typical === Infinity || rise >= BOOT_ACCENT * typical)) strength = acc[7];
     else return false;
-    if (since <= LOST_S) this.entrain(since, onGrid);
-    this.at = time; this.last = strength;
+    if (since <= LOST_S) {
+      acc[12] = since;
+      this.entrainFrom(onGrid);
+    }
+    sf[5] = time; sf[6] = strength;
     return true;
   }
 }

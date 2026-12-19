@@ -9,6 +9,7 @@ import {
   VISCOSITY_MODES,
   AUDIO_FEATURES,
   RENDER_STYLES,
+  type AudioFeature,
   type VisualizerSettings,
   type SimResolution,
 } from '../types.ts';
@@ -29,7 +30,8 @@ const VALID_LIQUIDS = new Set<string>(DEFAULT_LIQUID_TYPES.map(l => l.id));
 const VALID_AUDIO_FEATURES = new Set<string>(AUDIO_FEATURES);
 const VALID_RENDER_STYLE = new Set<string>(RENDER_STYLES);
 // The audio slots are the default's own, so a slot added to AudioMappings is kept too.
-const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as (keyof VisualizerSettings['audioMappings'])[];
+type AudioSlot = 'velocity' | 'density' | 'color' | 'rotation';
+const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 
 // stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
@@ -139,10 +141,10 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
     // Object settings: audioMappings
     if (key === 'audioMappings' && typeof value === 'object' && value !== null && !Array.isArray(value)) {
       const am = value as Record<string, unknown>;
-      const sanitizedAm: Partial<VisualizerSettings['audioMappings']> = {};
+      const sanitizedAm: Partial<Record<AudioSlot, AudioFeature>> = {};
       for (const slot of AUDIO_SLOTS) {
         if (typeof am[slot] === 'string' && VALID_AUDIO_FEATURES.has(am[slot] as string)) {
-          sanitizedAm[slot] = am[slot] as VisualizerSettings['audioMappings'][typeof slot];
+          sanitizedAm[slot] = am[slot] as AudioFeature;
         }
       }
       if (Object.keys(sanitizedAm).length > 0) {

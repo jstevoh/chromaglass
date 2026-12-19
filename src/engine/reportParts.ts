@@ -53,7 +53,10 @@
  * - `page`: the page's own and never asked for. `wallToPlate` and `aimProbe`
  *   are the pointer's, which stays on the page (50d-5e-1: the page maps the
  *   hands and sends them), so the page's report puts its own in their place,
- *   with `plateAt` and `pinch` beside them.
+ *   with `plateAt` and `pinch` beside them. `crash` is the crash log, one
+ *   log for both threads and the page's (50c-2c, `lib/crashLog.ts`
+ *   `carryTo`): the worker's lines and frame counts are carried to it, so the
+ *   page's report puts its own, methods and all, where the worker's copy was.
  *
  * `markTest` was the page's because it drew its ramp on a `document` canvas.
  * A worker has no `document` but has `OffscreenCanvas`, which the plate takes
@@ -130,7 +133,7 @@ export const REPORT_PARTS = {
   plate: 'value',
   autoEvents: 'value',
   flash: 'value',
-  crash: 'live',
+  crash: 'page',
   throwFrames: 'act',
   simulateOutOfMemory: 'act',
   stepDownFrames: 'act',
