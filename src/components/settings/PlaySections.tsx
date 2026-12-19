@@ -51,6 +51,15 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ dimmer: v })}
           settingKey="dimmer"
         />
+        <Slider
+          label="Desk brightness"
+          value={settings.deskBrightness ?? 1}
+          min={0.25}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ deskBrightness: v })}
+          settingKey="deskBrightness"
+        />
         {/* Not on a desk panel: the desk's header has Blackout, in every layout. */}
         {onBlackout && !embed && (
           <button

@@ -86,6 +86,7 @@ export interface DeskSpec {
 const SECTION_OF: Record<string, string> = {
   dimmer: 'master',
   stageMode: 'master',
+  deskBrightness: 'master',
   audioImpact: 'audio-input',
   automateRate: 'automation',
   globalSpeed: 'master',

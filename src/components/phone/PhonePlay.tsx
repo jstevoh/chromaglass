@@ -113,7 +113,7 @@ export interface PhonePlayProps {
   onDye: (hex: string) => void;
   /** The app's hand: Play sets it from the tray and from the touch itself. */
   onTool: (t: PhoneTool) => void;
-  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode'>>;
+  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode' | 'deskBrightness'>>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   stageStatus?: StageStatus;
   /** The look's own value of a setting, where a double tap on its slider puts it back (8c). */
@@ -150,7 +150,7 @@ function Pill({ onPress, label, testId, children, pressed, live = false }: { onP
 }
 
 const PLAY_SETTING_KEYS: readonly (keyof PhonePlayProps['settings'])[] = [
-  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode',
+  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode', 'deskBrightness',
 ];
 
 function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
@@ -411,10 +411,16 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
     engineStatus: null,
     flashRule: null,
   });
+  const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
   const showHint = !sheet && !touched && picked === 'dropper' && visits < HINT_VISITS && accountShows.length === 0;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between" data-testid="play-screen">
+    <div
+      className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between"
+      style={chromeFilter ? { filter: chromeFilter } : undefined}
+      data-testid="play-screen"
+    >
       {/* ── The top: the look, and Shuffle and Record (Save while the sheet is up) ── */}
       <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(8px, env(safe-area-inset-top))' }}>
         <button

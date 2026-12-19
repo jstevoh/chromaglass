@@ -70,7 +70,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   // First, so the sheet opens on it: what a show is run with, whatever the look.
   { id: 'master', name: 'Master', category: 'play',
-    terms: 'master house lights dimmer blackout black out flash limit strobe photosensitive epilepsy safety speed pace tempo of the plate' },
+    terms: 'master house lights dimmer desk brightness screen dark room chrome blackout black out flash limit strobe photosensitive epilepsy safety speed pace tempo of the plate' },
   /*
     The mixer (lib/mixer.ts, docs/rig-plan.md R7): every picture on the wall
     in one stack, in an order, each with its level and grade. Live, beside
