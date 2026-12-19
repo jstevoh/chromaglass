@@ -257,11 +257,13 @@ if (electronApi && nativeApi) {
     nativeApi.openInBrowser('http://localhost:3000/show?macSignIn=1'),
     nativeApi.bringToFront(),
     nativeApi.fillProjector(),
+    // What the tap of the system's sound has heard (PLAN.md 13-native-3a): a question with no argument, answered by the app.
+    nativeApi.systemAudioStats(),
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats']), got.join(' '));
 
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
