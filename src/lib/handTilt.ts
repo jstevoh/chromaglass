@@ -46,6 +46,7 @@
  * a phone.)
  */
 import { HOLD_TILT } from './plateRock';
+import { hypot } from './hypot';
 
 /**
  * A knob left at its middle is not exactly level. A 7-bit CC's middle is 64
@@ -212,7 +213,7 @@ export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY
   const c = Number.isFinite(a) ? Math.cos(a) : 1, s = Number.isFinite(a) ? Math.sin(a) : 0;
   const hx = h[PHONE_X] + h[REST_X] + h[0], hy = h[PHONE_Y] + h[REST_Y] + h[2];
   let x = hx * c + hy * s, y = -hx * s + hy * c;
-  let l = Math.hypot(x, y);
+  let l = hypot(x, y);
   if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; l = KNOB_CORNER; }
   const rx = swingX * c + swingY * s, ry = -swingX * s + swingY * c;
   p.tiltX = rx * HOLD_TILT + x * 0.0045; p.tiltY = ry * HOLD_TILT + y * 0.0045;

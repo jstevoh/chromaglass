@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
     private var dawnPlate: AnyObject?
+    /// View → Plate Drawn by Metal (PlateUnderPage.swift, 13-native-6): a debug build from the repository only.
+    private var plateChoice: PlateByMetalChoice?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
     /// 27.2, where it also has half-float shaders, GPU timers and an HDR canvas).
@@ -46,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             dawnPlate = plate
+            // A take or a still the page asks for goes where the show saves its own (13-native-9).
+            plate.savedFolder = SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir)
             do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)"); return }
             if !asked.page { return }
         }
@@ -93,11 +97,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
             self.show = show
             host.show = show
+            #if DEBUG
+            if !launch.packed {
+                let choice = PlateByMetalChoice()
+                choice.install()
+                plateChoice = choice
+            }
+            #endif
             // The page's plate on the Dawn helper (DawnPlate.swift, PLAN 13-native-6b-7): its
             // lines to the helper, the helper's lines to it. Only a debug `--from-page` launch.
             if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate {
                 show.engine = { [weak plate] line in plate?.fromPage(line) }
                 plate.toPage = { [weak show] line in show?.engineSays(line) }
+                // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
+                // into the show's window, behind its web view.
+                plate.attachUnder(window: show.window, web: show.web)
             }
             if let updater {
                 show.updater = updater

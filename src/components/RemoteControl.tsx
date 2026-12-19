@@ -1,6 +1,6 @@
 import type { ComponentType, PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Grid3x3, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight, Circle } from 'lucide-react';
+import { ListMusic, Play, Pause, Shuffle, Droplets, Eraser, Waves, Microscope, Monitor, MonitorOff, Grid3x3, Hand, Compass, Clapperboard, SkipBack, SkipForward, Square, Maximize2, PenTool, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PRESETS } from '../presets';
 import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
@@ -9,7 +9,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
-import { LensCap, SlideMount, presetSwatch } from './ui/Playful';
+import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
 import type { VisualizerSettings } from '../types';
@@ -19,6 +19,8 @@ import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
+import { PhonePads } from './phone/PhonePads';
+import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
 import { AppModeBar, LaptopLinkForm } from './LaptopLink';
@@ -28,7 +30,9 @@ import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
-import { LENS_TYPE_OPTIONS, isClassicLensType, isPrismLensType, lensTypeIndex } from '../lib/lensUi';
+import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
+import { lensDialsActive, lensPrismActive } from '../lib/lensFile';
+import { LensTypeSelect } from './LensTypeSelect';
 import { at } from '../lib/basePath';
 
 /**
@@ -312,6 +316,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   }, [state?.presets]);
 
   const connected = status === 'connected' && state !== null;
+  const remotePadDoor = useMemo<PadDoor>(() => ({
+    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
+    lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
+    pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
+  }), [send]);
   const sliderProps = { onDrag: onSliderDrag, onChange: onSliderChange };
 
   // ── Keep the screen on while linked ──────────────────────────────
@@ -927,26 +937,24 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <div className="mb-5" data-testid="remote-lens">
               <label className="mb-3 flex flex-col gap-1.5 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">
                 Lens Type
-                <select
-                  value={lensTypeIndex(value('lensType') as number | undefined)}
+                <LensTypeSelect
+                  lensType={value('lensType') as number | undefined}
+                  lensOwn={value('lensOwn') as string | undefined}
                   disabled={!connected}
-                  onChange={(e) => patch({ lensType: Number(e.target.value) })}
+                  onPatch={patch}
                   className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[15px] font-medium normal-case tracking-normal text-text disabled:opacity-65"
-                  data-testid="remote-lens-type"
-                >
-                  {LENS_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.index} className="bg-zinc-900 text-white">{opt.label}</option>
-                  ))}
-                </select>
+                  optionClassName="bg-zinc-900 text-white"
+                  testId="remote-lens-type"
+                />
               </label>
-              {!isClassicLensType(value('lensType') as number | undefined) && (
+              {lensDialsActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isClassicLensType) && (
                 <>
                   <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />
                   <Slider label="Distortion" field="lensDistortion" step={0.05} value={value('lensDistortion') as number | undefined} {...sliderProps} connected={connected} />
                   <Slider label="Dispersion" field="lensDispersion" step={0.05} value={value('lensDispersion') as number | undefined} {...sliderProps} connected={connected} />
                 </>
               )}
-              {isPrismLensType(value('lensType') as number | undefined) && (
+              {lensPrismActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isPrismLensType) && (
                 <Slider label="Prism Turn" field="prismAngle" step={1} value={value('prismAngle') as number | undefined} {...sliderProps} connected={connected} />
               )}
             </div>
@@ -1098,6 +1106,13 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <ActionButton label="Drain" icon={Waves} onPress={() => action('drain')} connected={connected} />
               <ActionButton label="Clear" icon={Eraser} onPress={() => action('clear')} tone="warn" connected={connected} />
             </div>
+            {/* The controller's grid on the remote (PLAN 30c-1): reuses PhonePads over `pad-hold`. */}
+            <div className="mb-7 rounded-2xl border border-white/10 bg-white/5 p-3" data-testid="remote-pads-section">
+              <div className="mb-2.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                <Grid3x3 size={15} /> Pads
+              </div>
+              <PhonePads testId="remote-pads" door={remotePadDoor} disabled={!connected} />
+            </div>
             <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
@@ -1129,6 +1144,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
             {settings && (
               <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
                 <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>
@@ -1156,12 +1172,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 aria-pressed={state?.recording != null}
                 onClick={() => action('record-toggle')}
                 disabled={!connected}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] transition-colors active:scale-95 disabled:opacity-65 ${
+                className={`flex flex-1 items-center justify-center gap-2 rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-[0.2em] tabular-nums transition-colors active:scale-95 disabled:opacity-65 ${
                   state?.recording != null ? LIVE : 'border-white/10 bg-white/5 text-text-2'
                 }`}
                 data-testid="remote-record"
               >
-                {state?.recording != null ? <Square size={14} fill="currentColor" /> : <Circle size={14} />}
+                <TapeReels seconds={state?.recording ?? 0} running={state?.recording != null} height={14} />
                 {state?.recording != null ? `${Math.floor(state.recording / 60)}:${String(state.recording % 60).padStart(2, '0')}` : 'Record'}
               </button>
             </div>

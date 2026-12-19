@@ -230,10 +230,10 @@
   border-radius: 9999px;
   background: linear-gradient(
     to right,
-    #fff 0%,
-    #fff var(--fill, 0%),
-    rgb(255 255 255 / 0.12) var(--fill, 0%),
-    rgb(255 255 255 / 0.12) 100%
+    var(--color-text) 0%,
+    var(--color-text) var(--fill, 0%),
+    var(--color-track) var(--fill, 0%),
+    var(--color-track) 100%
   );
 }
 .remote-slider::-webkit-slider-thumb {
@@ -243,25 +243,25 @@
   height: 28px;
   margin-top: -9px;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--color-text);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.55);
 }
 .remote-slider::-moz-range-track {
   height: 10px;
   border-radius: 9999px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--color-track);
 }
 .remote-slider::-moz-range-progress {
   height: 10px;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--color-text);
 }
 .remote-slider::-moz-range-thumb {
   width: 28px;
   height: 28px;
   border: none;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--color-text);
 }
 
 /* The preset menu's entrance — on the compositor, so a busy solver can't delay it. */
@@ -295,7 +295,7 @@
   height: 26px;
   margin-top: -7px;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--color-text);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.6);
 }
 .ride-fader:focus-visible::-webkit-slider-thumb { outline: 2px solid #fbbf24; outline-offset: 2px; }
@@ -304,13 +304,13 @@
   border-radius: 9999px;
   background: rgb(255 255 255 / 0.14);
 }
-.ride-fader::-moz-range-progress { height: 12px; border-radius: 9999px; background: #fff; }
+.ride-fader::-moz-range-progress { height: 12px; border-radius: 9999px; background: var(--color-text); }
 .ride-fader::-moz-range-thumb {
   width: 26px;
   height: 26px;
   border: 0;
   border-radius: 9999px;
-  background: #fff;
+  background: var(--color-text);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.6);
 }
 
@@ -345,7 +345,7 @@
 }
 .ride-slider.is-white::-webkit-slider-runnable-track {
   background: linear-gradient(to right,
-    #FAFAFA 0, #FAFAFA var(--fill, 0%),
+    var(--color-text) 0, var(--color-text) var(--fill, 0%),
     var(--color-track) var(--fill, 0%), var(--color-track) 100%);
 }
 .ride-slider::-webkit-slider-thumb {
@@ -354,7 +354,7 @@
   height: 22px; width: 22px;
   margin-top: -7px;   /* centres the 22px handle on the 8px track */
   border-radius: 9999px;
-  background: #FAFAFA;
+  background: var(--color-text);
   box-shadow: 0 1px 3px rgba(0,0,0,.6);
 }
 .ride-slider.is-touch { height: 44px; }
@@ -375,10 +375,10 @@
 }
 .ride-slider::-moz-range-track { height: 8px; border-radius: 4px; background: var(--color-track); }
 .ride-slider::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--color-accent); }
-.ride-slider.is-white::-moz-range-progress { background: #FAFAFA; }
+.ride-slider.is-white::-moz-range-progress { background: var(--color-text); }
 .ride-slider::-moz-range-thumb {
   height: 22px; width: 22px; border: 0; border-radius: 9999px;
-  background: #FAFAFA; box-shadow: 0 1px 3px rgba(0,0,0,.6);
+  background: var(--color-text); box-shadow: 0 1px 3px rgba(0,0,0,.6);
 }
 
 /* ── Settings sliders ───────────────────────────────────────────────
@@ -403,7 +403,7 @@
 .set-range::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   height: 14px; width: 14px; margin-top: -5px; border-radius: 50%;
-  background: #FAFAFA; box-shadow: 0 0 0 3px rgba(139,92,246,.28), 0 1px 3px rgba(0,0,0,.5);
+  background: var(--color-text); box-shadow: 0 0 0 3px rgba(139,92,246,.28), 0 1px 3px rgba(0,0,0,.5);
   transition: box-shadow 120ms, transform 120ms;
 }
 .set-range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(139,92,246,.30), 0 1px 3px rgba(0,0,0,.5); }
@@ -412,7 +412,7 @@
 .set-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent); }
 .set-range::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.10); }
 .set-range::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--color-accent); }
-.set-range::-moz-range-thumb { height: 14px; width: 14px; border: 0; border-radius: 50%; background: #FAFAFA; box-shadow: 0 0 0 3px rgba(139,92,246,.28); }
+.set-range::-moz-range-thumb { height: 14px; width: 14px; border: 0; border-radius: 50%; background: var(--color-text); box-shadow: 0 0 0 3px rgba(139,92,246,.28); }
 
 /*
  * Small machines inside controls (PLAN 35e, ui/Playful.tsx).
@@ -471,4 +471,90 @@ button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-checked="true"]) 
 @media (prefers-reduced-motion: reduce) {
   .cg-dock-flash > [data-panel-head],
   .cg-dock-flash > [data-panel-head] > .flex-1 { animation: none; }
+}
+
+/*
+ * Stage mode (PLAN 54i-11): a dark desk and phone that do not light the
+ * performer's face or shrink the pupil, while keeping the plate untouched.
+ * Text stays opaque deep crimson so readable/legibility checks see alpha >= 0.6
+ * and real linear luminance outside the plate drops well below a third of off.
+ */
+:root[data-stage-mode="true"] {
+  --color-bg:            #000000;
+  --color-surface:       #030101;
+  --color-elevated:      #070203;
+  --color-hover:         #0D0405;
+  --color-active:        #120607;
+  --color-track:         #120607;
+  --color-knob-off:      #1D0A0C;
+  --color-border:        rgba(176, 56, 48, 0.16);
+  --color-border-strong: rgba(176, 56, 48, 0.28);
+  --color-ring:          rgba(176, 56, 48, 0.20);
+  --color-ring-hover:    rgba(176, 56, 48, 0.34);
+  --color-float-border:  rgba(176, 56, 48, 0.26);
+
+  --color-text:    #A6372E;
+  --color-text-2:  #8A2E27;
+  --color-muted:   #782721;
+  --color-dim:     #6C231D;
+  --color-faint:   #63201A;
+
+  --color-primary:       #38110F;
+  --color-on-primary:    #B0423A;
+  --color-lit:           #3A185C;
+  --color-on-lit:        #AE94D9;
+  --color-accent:        #5B3299;
+  --color-accent-text:   #9775C8;
+  --color-accent-bg:     rgba(91, 50, 153, 0.22);
+  --color-accent-border: rgba(151, 117, 200, 0.45);
+  --color-live:          #9C2C28;
+  --color-live-bg:       rgba(156, 44, 40, 0.16);
+  --color-live-border:   rgba(156, 44, 40, 0.45);
+  --color-ok:            #266D42;
+  --color-warn:          #8D5E18;
+
+  --cap-play:      #6E2A24; --cap-play-mark:      #120404;
+  --cap-pour:      #293C5C; --cap-pour-mark:      #B8CAE6;
+  --cap-feed:      #683D18; --cap-feed-mark:      #140A02;
+  --cap-motion:    #254D32; --cap-motion-mark:    #041208;
+  --cap-chemistry: #1E4F4D; --cap-chemistry-mark: #031211;
+  --cap-look:      #63501E; --cap-look-mark:      #140F03;
+  --cap-stage:     #542828; --cap-stage-mark:     #090202;
+}
+/*
+ * The one control Stage mode keeps at day colours: the switch that turns it
+ * off (desk strip, settings sheet, phone Play). 19ak-67, measured on main's
+ * deploy of 12-19: with the whole palette dimmed, the Stage mode switch lit
+ * itself in the stage tokens, so its on state read 1.00:1 against its own off
+ * (#1a0807 against #18181b on the desk, #3a185c against #101012 on the phone)
+ * and the settings sheet's track was #5b3299, not the accent. A switch that is
+ * on and cannot be seen to be on is worst for exactly this one: in the dark
+ * booth it is the way back out. So under `[data-stage-keep]` the on-state
+ * tokens are the day ones again: a 24 px violet chip is the only lit thing
+ * outside the plate, which leaves the room dark and keeps the way out findable.
+ */
+:root[data-stage-mode="true"] [data-stage-keep] {
+  --color-lit:           #7C4DEB;
+  --color-on-lit:        #FFFFFF;
+  --color-accent:        #8B5CF6;
+  --color-accent-text:   #C4B5FD;
+  --color-accent-bg:     rgba(139,92,246,.20);
+  --color-accent-border: rgba(139,92,246,.50);
+  --color-knob-off:      #3F3F46;
+}
+:root[data-stage-mode="true"] .bg-blue-500\/5,
+:root[data-stage-mode="true"] .bg-purple-500\/5 {
+  opacity: 0 !important;
+}
+:root[data-stage-mode="true"] [data-desk="v2"] img,
+:root[data-stage-mode="true"] [data-desk="v2"] [data-swatch],
+:root[data-stage-mode="true"] [data-testid="play-screen"] img,
+:root[data-stage-mode="true"] [data-testid="phone-stage"] img,
+:root[data-stage-mode="true"] [data-testid="play-dye"] > span {
+  filter: brightness(0.32) saturate(0.8);
+}
+:root[data-stage-mode="true"] [data-testid="phone-dock"],
+:root[data-stage-mode="true"] [data-testid="play-tray"],
+:root[data-stage-mode="true"] [data-testid="play-sheet"] {
+  background-color: rgba(3, 1, 1, 0.92) !important;
 }

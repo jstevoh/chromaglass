@@ -98,6 +98,8 @@ export interface PlateView {
   dimmerGain: number;
   /** Where each projector's shutter vane is, 0 open to 1 shut, as the frame walks it (lib/projectorBank.ts); left out, where the settings put it. */
   shutters?: ArrayLike<number>;
+  /** Where each projector's lamp filament sits as effective variac voltage, as the frame walks it (lib/projectorBank.ts, PLAN 51a-5); left out, where the faders put it. */
+  lamps?: ArrayLike<number>;
   /** Each projector's share of a focus dissolve's rack this frame, A's then B's (lib/focusDissolve.ts, PLAN 51c); left out, at rest. */
   rack?: ArrayLike<number>;
   /** The exposure the film histogram settled on. */
@@ -548,7 +550,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
     });
     pack.set('lensStop', lensUniforms.lensStop);
     pack.set('cameraOn', lensUniforms.cameraOn);
-    projectorGains(bankGains, s, two, view.shutters);
+    projectorGains(bankGains, s, two, view.shutters, view.lamps);
     pack.set('projA', bankGains[0], bankGains[1], bankGains[2], bankGains[3]);
     pack.set('projB', bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
     // Each projector's focus (PLAN 51b), racked by a dissolve (51c): the box its defocus spreads a point into, in this frame's pixels (gpu/focus.ts).

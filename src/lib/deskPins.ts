@@ -85,6 +85,8 @@ export interface DeskSpec {
 /** Where each of the MIDI forty is shown in the panel. */
 const SECTION_OF: Record<string, string> = {
   dimmer: 'master',
+  stageMode: 'master',
+  deskBrightness: 'master',
   audioImpact: 'audio-input',
   automateRate: 'automation',
   globalSpeed: 'master',

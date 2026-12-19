@@ -87,7 +87,7 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
   const cancel = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } };
   const ring = fadeProgress !== null ? 'ring-2 ring-live/25 ring-offset-2 ring-offset-bg'
     : state === 'live' ? 'ring-2 ring-live ring-offset-2 ring-offset-bg'
-    : state === 'next' ? 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
+    : state === 'next' ? ''
     : 'ring-1 ring-white/10 hover:ring-white/40';
   const fadeBox = size + 8;
   const fadeRadius = size / 2 + 3;
@@ -122,7 +122,9 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
         data-fade-progress={fadeProgress !== null ? fadeProgress.toFixed(2) : undefined}
         data-midi-hit={hit ? 'true' : undefined}
         className={`block h-full w-full overflow-hidden rounded-full transition-shadow duration-[120ms] [-webkit-touch-callout:none] select-none ${ring} ${hit ? MIDI_HIT : ''} ${dim ? 'opacity-40' : ''}`}
-        style={{ background: swatch }}
+        style={state === 'next' && fadeProgress === null
+          ? { background: swatch, outline: '2px dashed var(--color-accent)', outlineOffset: '2px' }
+          : { background: swatch }}
       >
         {still && <ChipImage src={still} />}
         {/* The name in the chip's own text, for a screen reader and for anything that reads the list (the checks, the remote's DOM): drawn only on hover or a hold. */}
@@ -151,6 +153,20 @@ export const LookChip = memo(function LookChip({ lookId, name, swatch, size = 40
         </svg>
       )}
       {children}
+      {state === 'live' && (
+        <span
+          aria-hidden
+          data-chip-badge="live"
+          className="pointer-events-none absolute -left-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-bg bg-live"
+        />
+      )}
+      {state === 'next' && (
+        <span
+          aria-hidden
+          data-chip-badge="next"
+          className="pointer-events-none absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-xs border border-accent-border bg-bg font-mono text-[11px] leading-none text-accent-text"
+        >▸</span>
+      )}
       {naming && (
         <span
           role="status"

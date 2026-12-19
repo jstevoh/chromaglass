@@ -8,6 +8,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
 import { isDesktopApp } from '../lib/platform';
+import { windowFills } from '../lib/windowFill';
 import { castBuildTag } from '../lib/castBuild';
 import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
@@ -63,17 +64,19 @@ function goFullscreen() {
 }
 
 /*
-  Filled, as the wall sees it. The page's own full screen, or, in the Mac apps only,
-  a window that covers its whole screen: the native Mac app fills a projector's screen
-  with a borderless window above the menu bar, not with the page's full screen
-  (mac/Sources/ChromaGlassNative/Projectors.swift says why), and the Electron app falls
-  back to the window's own full screen when the page's is refused. Either has no title
-  bar to hide, so the hint asking for a click would be telling the wall to do what is
-  done. The same rule as the laptop's `readWindowFullscreen` (useCastSession). A
-  browser keeps the old rule: there a window the size of the screen still has its bar.
+  Filled, as the wall sees it: `windowFills` (src/lib/windowFill.ts), the very rule the
+  laptop's `readWindowFullscreen` (useCastSession) reads, so the laptop's chip and this
+  hint never disagree about one window. The page's own full screen, or, in the Mac apps
+  only, a window that covers its whole screen with no frame: the native Mac app fills a
+  projector's screen with a borderless window above the menu bar, not with the page's
+  full screen (mac/Sources/ChromaGlassNative/Projectors.swift says why), and on one
+  screen it uses macOS full screen, which on a notched laptop stops below the camera
+  (13-native-2f). Either has no title bar to hide, so the hint asking for a click would
+  be telling the wall to do what is done. Until 13-native-2f this was a copy that kept
+  only the height test, and so asked for a click over a notched full screen. A browser
+  keeps the old rule: there a window the size of the screen still has its bar.
 */
-const filled = () => !!document.fullscreenElement
-  || (isDesktopApp() && window.innerWidth >= window.screen.width - 1 && window.innerHeight >= window.screen.height - 1);
+const filled = () => windowFills(window, isDesktopApp());
 
 function useFullscreen() {
   const [isFullscreen, setIsFullscreen] = useState(filled);
@@ -329,11 +332,14 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
           stage: { width: c?.width, height: c?.height },
           source: { width: (now ?? source).width, height: (now ?? source).height },
           dark: c?.style.opacity === '0',
+          // What the click hint goes by (`useFullscreen`): true hides it. macshell's
+          // windows part reads it after filling a wall on the notched laptop (13-native-2f).
+          filled: isFullscreen,
           ...statsRef.current,
         };
       };
     }
-  }, [gone, source]);
+  }, [gone, source, isFullscreen]);
 
   return (
     <div

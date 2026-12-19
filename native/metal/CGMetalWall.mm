@@ -140,6 +140,9 @@ struct PooledSurface {
   id<MTLDevice> _device;
   id<MTLCommandQueue> _queue;
   id<MTLRenderPipelineState> _pipeline;
+  // The same draw into a half-float target: an extended-range layer (useExtendedRange:, 13-native-6b-9).
+  id<MTLRenderPipelineState> _pipelineHalf;
+  std::atomic<bool> _extended;
   id<MTLSamplerState> _sampler;
   NSThread *_thread;
   dispatch_semaphore_t _stopped;
@@ -355,16 +358,62 @@ struct PooledSurface {
   return out;
 }
 
+/*
+ * An HDR plate (PLAN 13-native-6b-9). On a display with headroom the page
+ * draws its plate as rgba16float in extended sRGB: still gamma-encoded, as the
+ * 8-bit plate is, but with values past 1 where a lamp or a glint is brighter
+ * than paper white. Squeezed into a BGRA surface those clip to white; carried
+ * in a half-float surface ('RGhA') onto a half-float layer that says it wants
+ * extended range, macOS shows them in the display's headroom, as Chrome does
+ * for the page's own canvas.
+ *
+ * The colour space is kCGColorSpaceExtendedSRGB, the non-linear one, because
+ * the values arrive encoded; the linear variant would read them a second time
+ * through the curve. MetalFX is not used on this layer: its perceptual mode is
+ * defined for 0..1 encoded colour and its behaviour past 1 is not documented,
+ * so an extended frame smaller than the layer is enlarged bilinearly (the
+ * native plate's frames are the drawable's size, so nothing is enlarged at all).
+ * The snapshot stays 8-bit BGRA, clipped to 0..1, because what reads it
+ * (`snapshot`) is a picture for a check, not the show.
+ *
+ * Main thread, before the first frame; NO when the half-float pipeline could
+ * not be made (the layer is left as it was).
+ */
+- (BOOL)useExtendedRange:(BOOL)on {
+  if (on && !_pipelineHalf) {
+    NSError *error = nil;
+    id<MTLLibrary> library = [_device newLibraryWithSource:WALL_SHADER options:nil error:&error];
+    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+    pd.vertexFunction = [library newFunctionWithName:@"wall_vertex"];
+    pd.fragmentFunction = [library newFunctionWithName:@"wall_fragment"];
+    pd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
+    _pipelineHalf = library ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+    if (!_pipelineHalf) { NSLog(@"chromaglass metal wall: half-float pipeline: %@", error); return NO; }
+  }
+  _layer.pixelFormat = on ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
+  _layer.wantsExtendedDynamicRangeContent = on;
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(on ? kCGColorSpaceExtendedSRGB : kCGColorSpaceSRGB);
+  _layer.colorspace = space;
+  CGColorSpaceRelease(space);
+  _extended = on;
+  return YES;
+}
+
+- (BOOL)extendedRange { return _extended.load(); }
+
 - (CGWallMode)mode { return (CGWallMode)_mode.load(); }
 - (void)setMode:(CGWallMode)mode { _mode = (int)mode; }
 
 - (id<MTLTexture>)textureOf:(const WallFrame &)frame {
   NSNumber *key = @(IOSurfaceGetID(frame.surface));
   id<MTLTexture> texture = _textures[key];
-  if (texture && (int)texture.width == frame.width && (int)texture.height == frame.height) return texture;
+  if (texture && (int)texture.width == frame.width && (int)texture.height == frame.height &&
+      (texture.pixelFormat == MTLPixelFormatRGBA16Float) == (IOSurfaceGetPixelFormat(frame.surface) == 'RGhA')) return texture;
   // Chromium's pool is a handful of surfaces; a table past that is a resize's leftovers.
   if (_textures.count > 24) [_textures removeAllObjects];
-  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+  // A half-float surface ('RGhA') is the HDR plate's (useExtendedRange:); every other is BGRA.
+  BOOL half = IOSurfaceGetPixelFormat(frame.surface) == 'RGhA';
+  MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:half ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm
                                                                                 width:frame.width
                                                                                height:frame.height
                                                                             mipmapped:NO];
@@ -409,7 +458,7 @@ struct PooledSurface {
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
   pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
   id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
-  [encoder setRenderPipelineState:_pipeline];
+  [encoder setRenderPipelineState:target.pixelFormat == MTLPixelFormatRGBA16Float ? _pipelineHalf : _pipeline];
   [encoder setViewport:viewport];
   [encoder setVertexBytes:crop length:sizeof(float) * 4 atIndex:0];
   [encoder setFragmentTexture:source atIndex:0];
@@ -421,6 +470,18 @@ struct PooledSurface {
 /* The display link's thread: once per refresh of the wall's screen. */
 - (void)metalDisplayLink:(CAMetalDisplayLink *)link needsUpdate:(CAMetalDisplayLinkUpdate *)update {
   (void)link;
+  /*
+    The host's frame clock (13-native-7). The host asks its painter for a frame here, on the
+    refresh itself, rather than on a CADisplayLink of its own on the main thread, which is
+    late by however long the main thread is busy (a web view's layout, a menu) and so asks on
+    a beat that is not the screen's. `targetPresentationTimestamp` is the refresh's own time,
+    the same for every caller and evenly spaced, which is what an engine that reads its frame
+    rate from the gaps between its frames' times needs (src/lib/drawGate.ts says why the time
+    at the callback is not). Called before the newest frame is taken: what the host asks for
+    now is for a later refresh, and this one shows what was already pushed.
+  */
+  void (^refresh)(CFTimeInterval, CFTimeInterval) = self.onRefresh;
+  if (refresh) refresh(update.targetPresentationTimestamp, CACurrentMediaTime());
   WallFrame frame;
   BOOL snap = NO;
   {
@@ -464,7 +525,8 @@ struct PooledSurface {
   BOOL uncropped = vw == frame.width && vh == frame.height;
   if (!larger) {
     used = 3;
-  } else if (_mode.load() == CGWallModeMetalFX && uncropped && [self scalerFrom:vw :vh to:ow :oh]) {
+  } else if (_mode.load() == CGWallModeMetalFX && uncropped && source.pixelFormat == MTLPixelFormatBGRA8Unorm &&
+             drawable.texture.pixelFormat == MTLPixelFormatBGRA8Unorm && [self scalerFrom:vw :vh to:ow :oh]) {
     _scaler.colorTexture = source;
     _scaler.outputTexture = _scaled;
     [_scaler encodeToCommandBuffer:commands];
@@ -550,6 +612,8 @@ struct PooledSurface {
 }
 
 - (void)close {
+  // No more refreshes for the host: the link stops below, and a host closing its wall is done asking.
+  self.onRefresh = nil;
   if (_thread) {
     _stop = true;
     dispatch_semaphore_wait(_stopped, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));

@@ -996,6 +996,14 @@ export interface VisualizerSettings {
   filmY: number;              // the film's frame slid up, in plate heights (0 centred)
   filmRing: number;           // 1: the video is the spinning LED platform under the dish, turning with LED Rotation Speed (PLAN 14ag-9); 0 off
   dimmer: number;             // master brightness, the house dimmer: 1 full, 0 blackout
+  stageMode: number;          // 1: dark stage desk & phone that do not light the performer's face, 0: off
+  /**
+   * Screen dimmer for the desk and phone chrome in a dark room (PLAN 55-16):
+   * 1 (100%, default) down to 0.25 (25%). Dims buttons, look chips, dye
+   * swatches and panels so they do not pull eye adaptation from a dim wall,
+   * while never dimming the plate itself.
+   */
+  deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
   beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
   /*
@@ -1130,6 +1138,7 @@ export interface VisualizerSettings {
   paperB: string;
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
   lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
+  lensOwn: string;            // an own Lens Type (Pro, PLAN 31f-5): its `*.lenses.json` entry as compact JSON, drawn in place of the built-in lensType; '' = none (`lib/lensFile.ts`)
   lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
   lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
   lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
@@ -1496,6 +1505,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   paperB: '#f4c04a',
   camera: 0,
   lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
+  lensOwn: '',              // no own lens: the built-in Lens Type draws, as before 31f-5
   lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
   lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
   lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)
@@ -1594,6 +1604,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   lampWarmth: 0,
   transmission: 1,            // the dye's real depth (Beer–Lambert): thin washes pale, thick pools deep; at 0.5 until the dyes stopped being perfect filters (lib/dye.ts)
   dimmer: 1,
+  // 100% by default so every existing desk keeps its look until turned down.
+  deskBrightness: 1,
   fingering: 0,
   // A few. The plate is oil on water and the reference for the whole look is a
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat
@@ -1669,4 +1681,5 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   scenePeople: true,
   sceneMirror: true,        // a camera on the desk faces the room
   simResolution: 'auto',    // GPU at 384-512² where float render targets exist, else the CPU solver
+  stageMode: 0,
 };

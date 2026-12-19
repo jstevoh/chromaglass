@@ -41,6 +41,26 @@
       ]
     },
     {
+      "name": "The Gate A parity list names every proof `npm run desktop` makes, and quotes none that is gone",
+      "shard": "logic",
+      "run": "npm run gatelist",
+      "always": true,
+      "why": [
+        "PLAN 54n-11, the list's row 36: Gate A hands the download to the native app on the",
+        "word of a list written by hand (docs/plan, 54n-A), and a proof added to the Electron",
+        "check after that day was on no row, so the gate could pass with it unanswered. This",
+        "reads every name scripts/desktop*.mjs can print (the scripts' own syntax tree, not a",
+        "run) and every name the list quotes, and is red on a proof the list does not name and",
+        "on a quoted name no script makes any more. Its first run found seven the list had",
+        "missed or named without quoting. Its own made scripts and made lists come first.",
+        "A name can stand on several lines, so the lines under each are counted and pinned",
+        "(58 under 24 names, 2026-12-19): a new line under an old name is red until it is read",
+        "against its row and the count changed.",
+        "Always, because it finds the Electron check's files by listing scripts/, which the",
+        "trace of what a change reaches cannot name. Seconds, no browser."
+      ]
+    },
+    {
       "name": "Splodascope and Clock Glass lay their dye at the solver's grid",
       "shard": "logic",
       "run": "npm run solverlay",
@@ -1700,6 +1720,20 @@
       ]
     },
     {
+      "name": "Swift's fingers and the ear reach the helper",
+      "shard": "logic",
+      "run": "npm run enginehop -- --lane-only",
+      "why": [
+        "The Mac app's hands and ear lanes (PLAN 13-native-6b-4, 6b-15; src/engine/fingerLane.ts,",
+        "src/engine/macEar.ts): a Swift finger is held until the page's own down claims it, then",
+        "sent at the point pointerOnPlate maps (a picture 40 px over lands 8 cells away), the",
+        "page's moves for it dropped and its end let go once; unmapped, unclaimed and cancelled",
+        "fingers stay the page's. The ear's worklet messages go out as one `ear` line each, with",
+        "the page's bands, the page's own `ear` held back while the port lives and handed back",
+        "when it goes stale. Node only, under a second."
+      ]
+    },
+    {
       "name": "The engine's loop on its host's clock",
       "shard": "logic",
       "run": "npm run enginerun",
@@ -1930,7 +1964,15 @@
         "for byte and in order, the wire refuses a smuggled control record, a",
         "packed app refuses a page's key, a helper killed on air is told to the",
         "page; and 54n-3, every encoder site in src/ listed with its bitrate and",
-        "frame rate rule. Before any of it (54n-8), every usage sentence",
+        "frame rate rule. Then (scripts/macshell-gate.mjs, 54n-10 and 54n-11) the",
+        "readings behind three Gate A lines, on known answers: the reader of",
+        "macOS's list of what keeps the display awake, on a listing with the app's",
+        "hold beside another process's; and the phone that says the show window",
+        "joined as the display, on the real show server with no display, a wrong",
+        "key, a display that is not the page asked about and one deaf to the",
+        "change, all red, and an honest one green. The lines themselves (kept",
+        "awake, joined, quits on close) are the app's and a Mac's.",
+        "Before any of it (54n-8), every usage sentence",
         "Electron's build declares (the microphone, a camera, the system's sound,",
         "the local network) must be in the native Info.plist naming ChromaGlass,",
         "read from both files, the reader proven on a copy with one cut out.",
@@ -2279,6 +2321,20 @@
         "pick the screen they name and a projector not plugged in picks nothing, macOS's display list gives each",
         "display's pixels and refresh, a row's name works pixels out from points and scale, and --screen on the old",
         "1440x900 page is refused. The runs themselves are the Mac's and never a gate."
+      ]
+    },
+    {
+      "name": "The Dawn helper's frames are timed by the display link",
+      "shard": "logic",
+      "run": "npm run dawnplateclock",
+      "why": [
+        "PLAN 13-native-7: the Mac app asks the Dawn helper for each frame from CGMetalWall's display link and stamps",
+        "the ask with that refresh's target and send time; the helper (scripts/dawnplate-clock.mjs) maps them onto its",
+        "own clock and hands the engine that time, as a page's requestAnimationFrame hands it the vsync's. Against made",
+        "refreshes at 120 and 60 Hz with skipped asks and a jittered pipe: every gap after the first second is whole",
+        "refreshes to 0.5 ms, a fixed pipe is exact, the old arrival-time clock fails the same bar, no time is in the",
+        "helper's future or runs backwards, a stalled draw keeps its refresh's time, and an early target moves the",
+        "grid once. Whether the Mac's frames land on the grid is DawnPlate.swift's frame-clock line, the Mac's."
       ]
     },
     {
@@ -4518,6 +4574,52 @@
       ]
     },
     {
+      "name": "A set from files: the second song is heard",
+      "shard": "browser2",
+      "run": "npm run secondsong",
+      "why": [
+        "Three files played one after another, the ear's level read after each",
+        "starts (scripts/secondsong.mjs, PLAN.md 14s, Gate A row 14), on three",
+        "roads: with the element's captureStream; with it taken away as in the",
+        "native app's web view and on an iPhone, where the song goes through",
+        "one media-element source that can only be made once; and that road",
+        "with a music context that does not run until it is resumed. Before the",
+        "fix the second and third file read 0.0000 there against 0.85 for the",
+        "first.",
+        "Media, not the plate, so no GPU; on the same dist/."
+      ]
+    },
+    {
+      "name": "The MIDI ports a performer chose, in another app",
+      "shard": "browser2",
+      "run": "npm run midiports",
+      "why": [
+        "The saved choice of controller and of the port its lights go out on,",
+        "carried from a host with Chromium's port ids to one with CoreMIDI's",
+        "(scripts/midiports.mjs, PLAN.md 13-native-3d, Gate A row 31): the rule",
+        "to known answers in node, then the app with a made Web MIDI across a",
+        "reload. The chosen controller is found by its name once, wired, and",
+        "shown in both pickers; ids with no names, two controllers of one",
+        "name and an unplugged controller are the controls. No GPU; same dist/."
+      ]
+    },
+    {
+      "name": "The Mac app's System audio says when it has heard nothing",
+      "shard": "browser2",
+      "run": "npm run systemheard",
+      "why": [
+        "The notice under System audio when the native app's tap has delivered",
+        "nothing but silence (scripts/systemheard.mjs, PLAN.md 13-native-3a,",
+        "Gate A row 11): the rule to known answers in node, the member's name",
+        "and the tap's fields read from the bridge, the Swift host and",
+        "SystemSound.stats, then the app on a laptop and a phone with a made",
+        "bridge. The notice comes after five seconds of zeros, names the macOS",
+        "setting, turns to the tap's own reason when it has one, and goes when",
+        "a sample is heard; a host with no count, and one that answers null,",
+        "show nothing. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The music shelf reaches the show",
       "shard": "browser4",
       "run": "npm run shelf",
@@ -4668,6 +4770,15 @@
       ]
     },
     {
+      "name": "The back plate's lights through the front surface, per band",
+      "shard": "plate",
+      "run": "npm run backband -- --owed=fringe",
+      "why": [
+        "PLAN 52-4b (scripts/backband.mjs, owed line fringe): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground. Today those lights are read at the green ray and the fringe reads 0.65 of Cauchy's.",
+        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray. The PR that builds 52-4b takes fringe out of --owed."
+      ]
+    },
+    {
       "name": "Every layer's one real surface",
       "shard": "plate",
       "run": "npm run surface",
@@ -4719,10 +4830,11 @@
     {
       "name": "A held press moves only its own neighbourhood",
       "shard": "plate",
-      "run": "npm run heldpress",
+      "run": "npm run heldpress -- --owed=rim",
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
-        "not the whole plate: the projection's source sums to zero exactly."
+        "not the whole plate: the projection's source sums to zero exactly.",
+        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed."
       ]
     },
     {
@@ -5679,6 +5791,45 @@
         "the dish's motor (the frame loop) must each move what they move. On a Mac shard with",
         "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
         "software Vulkan, where the lamp's wait for the whole display is about a minute."
+      ]
+    },
+    {
+      "name": "A film reaches the Dawn plate as surfaces",
+      "shard": "fifth",
+      "run": "npm run helperfilm",
+      "timeout": 6,
+      "why": [
+        "The Mac app's film path (PLAN 13-native-6b-3): the app hands the helper each film",
+        "frame as an IOSurface id, and the helper imports it on its own device and draws it",
+        "on the plate with no copy through the CPU. Run on the helper's own engine with",
+        "stand-in surfaces (a texture of one known colour per id, since Linux has no",
+        "IOSurface): with the film keyed fully over the plate the centre patch must read",
+        "each frame's colour within 24 levels, where the control (frames named while the",
+        "desk's film is off) is the liquid, over 80 from all three. Then a frame named per",
+        "draw drops none and two before one draw drop one (the dropped-frame count sees a",
+        "drop), the import cache holds at its cap of 12 past 16 surfaces (film memory stays",
+        "flat), and after a lost device the surface is imported again on the new one. On a",
+        "Mac shard with `enginehelper`; the real AVFoundation surfaces and the 60-second",
+        "drop count are the MacBook Pro's (docs/plan/needs/13-native-6b-3-film-mbp.md)."
+      ]
+    },
+    {
+      "name": "Hands and ear reach the Dawn plate, timed",
+      "shard": "fifth",
+      "run": "npm run enginehop",
+      "timeout": 6,
+      "why": [
+        "The Mac helper on Dawn in Node (PLAN 13-native-6b-2, 6b-4, 6b-15) sent the lines the app",
+        "sends: the page's fingerMap, a Swift finger moving along an arc while the page reports",
+        "the same id at a corner, and an `ear` line before each frame. The engine's hand must sit",
+        "where pointerOnPlate maps Swift's last point under a held, zoomed camera (within 2",
+        "cells, far from the square-on point and the corner) and the control without a map must",
+        "follow the page to the corner; the stir must move the plate from the bare run and from",
+        "the control, ten times past two bare runs' difference; the engine must hear the bands",
+        "of `ear` lines made by makeMacEar and count their kicks (the bands-only control none).",
+        "Every hop is timed (min, median, p95) and must sit inside the longest wait for the",
+        "helper's answer. On a Mac shard with `dawnplate`; a cloud session runs its six helpers",
+        "on Mesa's software Vulkan in a few minutes."
       ]
     },
     {

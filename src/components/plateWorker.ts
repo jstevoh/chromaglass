@@ -52,7 +52,7 @@
  * the mount was lent (`failure`, `lost`) and the camera's landing (`aim`) to
  * the component's callbacks.
  */
-import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { ENGINE_WIRE_VERSION, wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
@@ -60,6 +60,7 @@ import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
+import { makeMacEar, type MacEar } from '../engine/macEar';
 import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
 import type { HandSample, ShotMsg } from '../engine/messages';
@@ -126,21 +127,32 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     else worker?.postMessage(m, transfer);
   };
 
+  /** An `ear` as the wire carries it: the bands as numbers, the reading as `wireReading`'s copy. */
+  const wireEar = (m: EarMsg) => {
+    const b = m.bands;
+    post({
+      type: 'ear', at: m.at,
+      bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
+      reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
+    });
+  };
+  /** The ear's port read on the page, while the plate is the Mac app's helper's (macEar.ts). */
+  let macEar: MacEar | null = null;
+
   /** A message `usePlateInbox` made, as the wire carries it. */
   const send = (m: EngineIn): boolean => {
     if (m.type === 'ear') {
-      const b = m.bands;
-      const ear: EarMsg = {
-        type: 'ear', at: m.at,
-        bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
-        reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
-      };
-      post(ear);
+      // On the Mac app's helper the ear's port is read here and goes as its own `ear` lines (macEar.ts, 13-native-6b-15); the page's ten a second go only while it is not live.
+      if (macEar && !macEar.page(m)) return true;
+      wireEar(m);
       return true;
     }
     if (m.type === 'desk') {
       if (m.patch.activeLayer !== undefined) layerNow = m.patch.activeLayer;
       if (m.patch.activeTool !== undefined) toolNow = m.patch.activeTool;
+      post(m as ToWorker);
+      sendFingerMap();
+      return true;
     }
     post(m as ToWorker);
     return true;
@@ -175,7 +187,30 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     the hands and the tool's lend in the order the pointer said them.
   */
   let samples: HandSample[] = [];
-  const flush = () => { if (samples.length) { const batch = samples; samples = []; post({ type: 'hands', samples: batch }); } };
+  /*
+    The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
+    Swift's fingers with the page's map of its picture: sent on the helper's
+    lane whenever it changes (the window, the desk's layer or tool) and before
+    any down, so the lane has it when Swift's next finger lands. Only on the
+    Mac (`macFingers`); a worker's pointer is this page's own.
+  */
+  let macFingers = false;
+  let mapSent = '';
+  const sendFingerMap = () => {
+    if (!macFingers || !pointer) return;
+    const map = pointer.fingerMap();
+    const key = JSON.stringify(map);
+    if (key === mapSent) return;
+    mapSent = key;
+    post({ type: 'fingerMap', map });
+  };
+  const flush = () => {
+    if (!samples.length) return;
+    const batch = samples;
+    samples = [];
+    if (batch.some((s) => s.phase === 'down')) sendFingerMap();
+    post({ type: 'hands', samples: batch });
+  };
   const sink: PointerSink = {
     hand: (s) => { if (samples.length === 0) queueMicrotask(flush); samples.push(s); },
     lend: (tool) => { flush(); toolNow = tool; post({ type: 'desk', at: now(), patch: { activeTool: tool as DeskState['activeTool'] } }); },
@@ -359,6 +394,21 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       calls: { aim: at.aim, pinch: at.pinch },
     };
     w.postMessage(msg, offscreen ? [offscreen] : []);
+    /*
+      The page's clock, for the Mac helper (13-native-6b-4): the shape's own
+      `hello`, whose origin lets the helper stamp a finger it maps on this
+      page's clock and time each hop. A worker takes no hello.
+    */
+    if (mac) w.postMessage({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin } satisfies ToWorker);
+    macFingers = !!mac;
+    mapSent = '';
+    /*
+      The Mac app's helper takes the open's engine part only (macWire.ts), so
+      the canvas's box goes after it as its own `rect` line: the app puts its
+      Metal layer under that box and sizes the helper's surfaces from it
+      (13-native-6b-14). Later boxes go as they change, below.
+    */
+    if (mac) w.postMessage({ type: 'rect', rect: msg.rect });
     const early = held ?? [];
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
@@ -371,9 +421,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       restarts). So a hit reaches the plate from the audio thread, not through
       this page's queue and its ear published ten times a second.
     */
-    const unEar = mac ? undefined : props.earPorts()?.(() => {
+    /*
+      On the Mac app's helper (13-native-6b-15) the port cannot cross the
+      lane, so this page keeps the engine's end and reads it (macEar.ts):
+      each reading goes on as an `ear` line, sixty a second and on every hit.
+    */
+    const ear = mac ? makeMacEar(wireEar) : null;
+    macEar = ear;
+    const unEar = props.earPorts()?.(() => {
       const ch = new MessageChannel();
-      post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
+      if (ear) ear.port(ch.port2);
+      else post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
       return ch.port1;
     });
 
@@ -383,12 +441,14 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     // The pointer, the page's half (see the header).
     const mine = attachPagePointer(canvas, view, sink, boxes);
     pointer = mine;
+    sendFingerMap();
     let lastRect = rectOf(canvas);
     const rect = () => {
       const r = rectOf(canvas);
       if (r.left === lastRect.left && r.top === lastRect.top && r.width === lastRect.width && r.height === lastRect.height) return;
       lastRect = r;
       post({ type: 'rect', rect: r });
+      sendFingerMap();
     };
     on(window, 'resize', () => { post({ type: 'resize', width: innerWidth, height: innerHeight, dpr: devicePixelRatio }); rect(); });
     on(document, 'visibilitychange', () => post({ type: 'visibility', visibility: document.visibilityState }));
@@ -482,6 +542,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const stop = () => {
       live = null;
       unEar?.();
+      ear?.close();
+      if (macEar === ear) macEar = null;
       flush();
       mine.detach();
       if (pointer === mine) pointer = null;

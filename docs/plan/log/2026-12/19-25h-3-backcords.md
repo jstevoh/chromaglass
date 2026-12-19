@@ -52,7 +52,8 @@ reach a back plate with its own look. In `palette.ts`, `heldBottle` returned
 - **25d**: `25h-3` ships on top of the existing `areasOf(1)` / `backDyesRef`
   machinery; `25d`'s offset-pool layout for shared-look two-plate looks stays
   open.
-- **25h-3**: `npm run backplate` went `30/31 checks passed` because
-  `scripts/backplate.mjs:281-282` pins `activeLayerRef.current` inside
-  `stepMusic.ts` (`harmonyOf(activeLayerRef.current)`) and `palette.ts`
-  (`musicSink`); tracked in `docs/plan/needs/25h-3-backcords-check.md`.
+- **25h-3**: `scripts/backplate.mjs` `music` and `musicStyles` regexes updated
+  to match per-plate `harmonyOf(li)` (`stepMusic.ts`) and `layerOf(af)`
+  (`palette.ts`); both regexes fail on `origin/main` as control. Remaining
+  check line owed and Mac lab run are in
+  `docs/plan/needs/25h-3-backcords-check.md`.

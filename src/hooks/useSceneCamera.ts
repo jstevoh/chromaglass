@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type SceneReading, type SceneSenseOptions } from '../lib/sceneSense';
 import { VideoSampler, SENSE_FRAME } from '../lib/videoSense';
 import { cameraError, cameraPresent, openCamera } from '../lib/cameras';
+import { hypot } from '../lib/hypot';
 
 /**
  * The camera that watches the room.
@@ -279,7 +280,7 @@ function drawPreview(canvas: HTMLCanvasElement, frame: ImageData, r: SceneReadin
     if (m < 0.08) continue;
     const x = (c % L + 0.5) * cw, y = (((c / L) | 0) + 0.5) * chh;
     // A vector long enough to read, capped so a burst does not draw a web.
-    const len = Math.min(cw * 2.2, Math.hypot(r.flowX[c], r.flowY[c]) * w * 0.35);
+    const len = Math.min(cw * 2.2, hypot(r.flowX[c], r.flowY[c]) * w * 0.35);
     const a = Math.atan2(r.flowY[c], r.flowX[c]);
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);

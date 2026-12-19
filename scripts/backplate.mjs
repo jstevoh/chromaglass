@@ -278,11 +278,12 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
     // three hidden hands that laid dye on every plate nobody touched. With no
     // pour there is nothing to take the back plate's colours, so no site.
     // The music's colour, styles and liquids: since PLAN 38v-1 its hands are
-    // cords, laid by the hands on the active plate, whose bottles are that
-    // plate's dyes (`plateDyes`), and whose sink (`musicSink`) pours in that
-    // plate's styles and doses its liquids.
-    music: /const plateDyes = harmonyOf\(activeLayerRef\.current\);/,
-    musicStyles: /const layer = activeLayerRef\.current;\s*let style = slug \? 'drop' : \(DICE\.music\.pick\(stylesOf\(layer\)\)/,
+    // cords, and since PLAN 25h-3 each plate steps its own cords (`li`), whose
+    // bottles are that plate's dyes (`plateDyes`), and whose sink (`musicSink`)
+    // resolves the fluid's own layer (`layerOf(af)`) to pour its styles and
+    // dose its liquids.
+    music: /for \(let li = 0; li < plates\.length; li\+\+\) \{\s*const list = layerCords\[li\];[\s\S]{0,200}const plateDyes = harmonyOf\(li\);/,
+    musicStyles: /const layerOf = \(af: FluidSimulation\): number => \{\s*const i = fluidsRef\.current\.indexOf\(af\);\s*return i >= 0 \? i : activeLayerRef\.current;\s*\};[\s\S]{0,400}const layer = layerOf\(af\);\s*let style = slug \? 'drop' : \(DICE\.music\.pick\(stylesOf\(layer\)\)/,
     musicLiquids: /else doseLiquid\(af, liquidsOf\(layer\), x, y, strength\);/,
     themeMotion: /case 'motion': \{\s*const c = harmonyColor\(harmonyOf\(activeLayerRef\.current\)\);/,
     themeDefault: /default: \{\s*const c = harmonyColor\(harmonyOf\(activeLayerRef\.current\)\);\s*af\.autoInject\('drop'/,

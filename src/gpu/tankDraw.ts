@@ -6,10 +6,14 @@
  * (gpu/tankPlate.ts) and nothing else. Its glow is the dye's own
  * fluorescence, 1 − exp(−k·c) of the lamp's light absorbed and re-emitted
  * (Beer–Lambert through the thread's depth, so a thin thread is dim and a
- * thick pool saturates instead of clipping), tinted toward white where the
- * dye is dense, as a camera's sensor clips a bright fluorescent core. The
- * halo it bleeds into the black is the camera's bloom (post.ts), which runs
- * after this as it does after the plate.
+ * thick pool saturates instead of clipping). Adding white directly in display
+ * space washed out the dye's hue at every exposure (PLAN 47n-8 / RS-31);
+ * instead, the dye's colour is decoded to linear light, the base emission and
+ * the dense core's extra radiance are summed in the dye's own linear light and
+ * scaled by glow, and the dense core now saturates in the dye's colour
+ * through the shoulder, which is what a camera's tone curve does to a coloured
+ * source. The halo it bleeds into the black is the camera's bloom (post.ts),
+ * which runs after this as it does after the plate.
  *
  * The tank keeps its own 16:9 shape: it fills the frame's width, or its
  * height on a screen wider than 16:9, with black water beyond it.
@@ -20,6 +24,14 @@
  */
 import { layoutFromWgsl, type PipelineCache, type Prep, type RenderRecipe } from './kit';
 import type { TankPlateField } from './tankPlate';
+import { TONE_KNEE, TONE_WHITE } from './wgsl/physicalLight';
+
+const TANK_ABSORB = 3.0;
+const TANK_CORE_GAIN = 0.35;
+const TANK_GAMMA = 2.2;
+const TANK_TONE_SPAN = 1.0 - TONE_KNEE;
+const TANK_TONE_Q = (TONE_WHITE - TONE_KNEE) / TANK_TONE_SPAN;
+const f32 = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
 
 export const TANK_DRAW_WGSL = /* wgsl */ `
 override FLIP_Y: f32 = 1.0;
@@ -38,6 +50,21 @@ fn dyeAt(i: i32, j: i32) -> f32 {
   let ii = u32(clamp(i, 0, i32(D.n.x) - 1)); let jj = u32(clamp(j, 0, i32(D.n.y) - 1));
   return c[jj * D.n.x + ii];
 }
+fn tankToneShoulder(x: f32) -> f32 {
+  if (x <= ${f32(TONE_KNEE)}) { return max(x, 0.0); }
+  let s = (x - ${f32(TONE_KNEE)}) / ${f32(TANK_TONE_SPAN)};
+  return min(1.0, ${f32(TONE_KNEE)} + ${f32(TANK_TONE_SPAN)} * (s * (1.0 + s / ${f32(TANK_TONE_Q * TANK_TONE_Q)})) / (1.0 + s));
+}
+fn tankToneCurve(l: vec3f) -> vec3f {
+  let c = max(l, vec3f(0.0));
+  let m = max(c.r, max(c.g, c.b));
+  if (m <= ${f32(TONE_KNEE)}) { return c; }
+  let top = tankToneShoulder(m);
+  let d = c * (top / m);
+  if (m <= 1.0) { return d; }
+  let t = min(1.0, log(m) / ${f32(Math.log(TONE_WHITE))});
+  return mix(d, vec3f(top), t * t);
+}
 struct FsOut { @location(0) colour: vec4f, @location(1) aux: vec4f };
 @fragment fn fs(in: VsOut) -> FsOut {
   // The screen's uv (y up) to the tank's, keeping the tank's shape.
@@ -54,9 +81,10 @@ struct FsOut { @location(0) colour: vec4f, @location(1) aux: vec4f };
   let i = i32(floor(g.x)); let j = i32(floor(g.y));
   let f = g - floor(g);
   let d = mix(mix(dyeAt(i, j), dyeAt(i + 1, j), f.x), mix(dyeAt(i, j + 1), dyeAt(i + 1, j + 1), f.x), f.y);
-  let e = 1.0 - exp(-3.0 * max(d, 0.0));
-  let lit = D.colour * e + vec3f(0.35 * e * e);
-  out.colour = vec4f(lit * D.glow, 1.0);
+  let e = 1.0 - exp(-${f32(TANK_ABSORB)} * max(d, 0.0));
+  let dyeLin = pow(max(D.colour, vec3f(0.0)), vec3f(${f32(TANK_GAMMA)}));
+  let lit = (dyeLin * e + dyeLin * (${f32(TANK_CORE_GAIN)} * e * e)) * D.glow;
+  out.colour = vec4f(pow(tankToneCurve(lit), vec3f(1.0 / ${f32(TANK_GAMMA)})), 1.0);
   return out;
 }
 `;

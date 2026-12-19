@@ -38,6 +38,13 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
     /// as well as the button.
     private var taken: [(identity: NSObjectProtocol, id: Int)] = []
     private var nextId = 1
+    /// Where each batch also goes, straight, before the page has it (PLAN 13-native-6b-4):
+    /// the Dawn helper's finger lane when it plays the page's plate (ShowWindow.swift sets
+    /// it to write a `fingers` line), nil otherwise. The page still decides which fingers
+    /// are hands (src/engine/fingerLane.ts); this only saves a claimed finger's moves the
+    /// trip through the page's main thread. Each batch carries `epoch`, the wall clock in
+    /// milliseconds when it left here, so the helper can time the two paths (6b-2).
+    var direct: (([String: Any]) -> Void)?
     private func idOf(_ touch: NSTouch) -> Int? {
         taken.first { $0.identity.isEqual(touch.identity) }?.id
     }
@@ -102,7 +109,13 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
             if phase == .ended || phase == .cancelled { taken.removeAll { $0.id == id } }
         }
         if fingers.isEmpty { return }
-        web.evaluateJavaScript(Bridge.emit(channel: "fingers", payload: FingerRegion.batch(phase: name, fingers: fingers)), completionHandler: nil)
+        let batch = FingerRegion.batch(phase: name, fingers: fingers)
+        if let direct {
+            var line = batch
+            line["epoch"] = Date().timeIntervalSince1970 * 1000
+            direct(line)
+        }
+        web.evaluateJavaScript(Bridge.emit(channel: "fingers", payload: batch), completionHandler: nil)
     }
 
     override func touchesBegan(with event: NSEvent) {

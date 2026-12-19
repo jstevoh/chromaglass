@@ -3,6 +3,8 @@
  *
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
+ *   npm run enginehelper -- --grab-only   the lane's logic, then only the two grab/HDR helpers (6b-10, 6b-9; about a minute)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -66,6 +68,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
+import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -299,6 +302,145 @@ if (!args.includes('--lane-only')) {
     });
   }
   
+  /**
+   * The engine's own picture of the plate (13-native-6b-10) and the app's HDR
+   * surfaces (6b-9), on one helper each. `before` + `after` frames, a `grab`
+   * (the engine's `grabFrame`, as the crash report's frame and the snapshot
+   * take it), four more frames, a second grab, and a read of the last
+   * surface drawn, sent before the second grab where the surfaces are
+   * readable. A grab comes from a promise, outside the helper's frame, so it
+   * always draws into the facade's own texture and never into a surface
+   * (`grabs` counts those frames); the read then holds the wall's frame and
+   * the grab its own redraw of the same state, two textures, which is what
+   * makes their agreement a measure. A review once took a grab on readable
+   * surfaces to draw into the surface itself (the check comparing a frame
+   * with itself); the first run with a bar of 0 on `grabs` read 2, so the
+   * bar says what the facade does.
+   *  - `import`: 8-bit surfaces made as an imported IOSurface is, without
+   *    COPY_SRC (`CG_HELPER_SURFACES=import`), so this host with no Mac asks
+   *    what the Mac's does: a grab reads the plate anyway, through the
+   *    facade's own texture, and the wall's frames still go to the surfaces.
+   *    The read is refused, as it is for an IOSurface.
+   *  - `hdr`: the open names half-float surfaces, as the app does on a screen
+   *    with headroom; the engine must configure that format by itself, from
+   *    the media query the helper answers, and its frames, read back from a
+   *    surface, must be a look. Once readable (the wall's frame against the
+   *    grab's), and once as an import, the Mac's own path: half floats read
+   *    through the facade's half-float texture.
+   */
+  function grabRun(format, likeImport, capSecs = 150) {
+    return new Promise((done) => {
+      const env = { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY };
+      if (likeImport) env.CG_HELPER_SURFACES = 'import'; else delete env.CG_HELPER_SURFACES;
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+      const got = [], grabs = [];
+      let buf = '', frame = 0, drewAfter = 0, ended = false, readSent = false;
+      const readFirst = !likeImport;
+      const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
+      const guard = setTimeout(() => child.kill(), capSecs * 1000);
+      child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      child.stdout.on('data', (d) => {
+        buf += d;
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const text = buf.slice(0, k); buf = buf.slice(k + 1);
+          let m;
+          try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+          got.push(m);
+          if (ended) continue;
+          if (m.type === 'ready' || m.drawn !== undefined) {
+            if (grabs.length && m.drew) drewAfter++;
+            const upTo = before + after + (grabs.length ? 4 : 0);
+            if (frame < upTo) send({ draw: frame++ % 2 });
+            else if (readFirst && grabs.length === 1 && !readSent) { readSent = true; send({ read: (frame - 1) % 2 }); }
+            else send({ grab: true });
+          } else if (m.grab !== undefined) {
+            grabs.push(m);
+            if (!m.grab || grabs.length === 2) { if (readFirst) end(); else send({ read: (frame - 1) % 2 }); }
+            else send({ draw: frame++ % 2 });
+          } else if (m.read !== undefined && readFirst && grabs.length === 1) send({ grab: true });
+          else if (m.read !== undefined || m.error || (m.type === 'fault' && m.kind === 'crash')) end();
+        }
+      });
+      child.on('exit', (code) => {
+        clearTimeout(guard);
+        done({ code, got, grabs, drewAfter, frames: frame, ready: got.find((m) => m.type === 'ready'), read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.gpuError || (m.error && !/not the helper's own/.test(m.error))), refused: got.filter((m) => m.error && /not the helper's own/.test(m.error)) });
+      });
+      send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
+      send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+    });
+  }
+  {
+    /*
+     * 13-native-6b-14: the helper at the page canvas's box, any shape, at the
+     * Retina ratio, and resized with it on the same engine
+     * (scripts/enginehelper-size.mjs says why and what it runs). Bars: the
+     * first read is the open's box in pixels (480 × 300) and a look; the
+     * resize answered with the turned box's pixels (300 × 480) and an engine
+     * canvas of that shape at once (the engine's resizers run as it takes the
+     * line, so a canvas left at the old size shows here, not a frame later);
+     * `again` frames drawn after it with none refused; the second read is
+     * 300 × 480 and a look, from one open, one resize and one device (a new
+     * engine or a new device would be the picture starting over); the
+     * engine's own grab after it is the new shape; no fault, error or GPU
+     * error at all.
+     */
+    const ts = performance.now();
+    const sz = await sizeRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const a = sz.reads[0], b = sz.reads[1], lv = b?.lane?.lives, p0 = pixelsOf(SIZE_OPEN), p1 = pixelsOf(SIZE_TURN), cv = sz.resized?.canvas;
+    const ok = a?.width === p0.width && a?.height === p0.height && isLook(a)
+      && sz.resized?.width === p1.width && sz.resized?.height === p1.height && sameShape(cv?.width, cv?.height, p1) && cv?.width <= p1.width
+      && sz.drewAfter >= 8 && b?.width === p1.width && b?.height === p1.height && isLook(b)
+      && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
+      && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
+    line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+  const tg = performance.now();
+  const grabImport = await grabRun('bgra8unorm', true);
+  const grabHdr = await grabRun('rgba16float', false);
+  const grabHdrImport = await grabRun('rgba16float', true);
+  console.log(`grabs and HDR surfaces: three helpers in ${((performance.now() - tg) / 1000).toFixed(0)} s`);
+  {
+    /*
+     * 13-native-6b-10. Bars: both grabs answered with a picture that is a
+     * look (over half lit, eight colours or more), its non-black share and
+     * format printed; the facade drew exactly one frame a grab into its own
+     * texture (more would mean the wall's frames went there, and the window
+     * would freeze while the grab read on); the wall's surfaces kept drawing
+     * between the grabs (four frames, all drawn); the read of a surface
+     * without COPY_SRC refused by name; no fault or GPU error, which is
+     * where a copy from the import, before this, would have shown.
+     */
+    const [g1, g2] = grabImport.grabs.map((m) => m.grab);
+    const gl = (g) => (g ? `${g.width}×${g.height} ${g.format}, ${(100 * g.nonzero).toFixed(1)}% non-zero, ${(100 * g.lit).toFixed(1)}% lit, ${g.colours} colours, ${g.ms} ms` : 'none');
+    line(isLook(g1) && isLook(g2) && g1.format === 'bgra8unorm' && g2.grabs === 2 && grabImport.drewAfter === 4 && grabImport.refused.length === 1 && grabImport.faults.length === 0,
+      `a grab reads the plate from surfaces an import's way (no COPY_SRC): ${gl(g1)}; again after ${grabImport.drewAfter} wall frames (bar 4): ${gl(g2)}; frames drawn for grabs ${g2?.grabs ?? '?'} (bar 2); the read refused ${grabImport.refused.length} (bar 1); ${grabImport.faults.length} faults${grabImport.faults.length ? `: ${JSON.stringify(grabImport.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-9. Bars: the engine configured half floats from the open's
+     * `format` alone (the grab's format is the engine's canvas format; the
+     * helper refuses to draw when the two differ); the surface read back
+     * (half floats clamped at white) and the grab are looks; the grab is the
+     * wall's last frame on the surface, read before the grab drew, to
+     * GRAB_BAR levels in the mean of a 16×16 thumbnail (the grab redraws the
+     * plate's state without a step), and it drew into the facade's own
+     * texture, one frame a grab (`grabs` 2), so the surface it is compared
+     * with is the wall's draw and not the grab's; no fault or GPU error. Then the Mac's path, half-float surfaces without
+     * COPY_SRC: both grabs looks in rgba16float through the facade's texture
+     * (one frame a grab), four wall frames drawn between, the read refused.
+     */
+    const GRAB_BAR = 6;
+    const h2 = grabHdr.grabs[1]?.grab, hr = grabHdr.read;
+    const hd = diff(h2, hr);
+    line(grabHdr.ready && h2?.format === 'rgba16float' && h2?.surfaces === 'rgba16float' && h2?.grabs === 2 && isLook(h2) && isLook(hr) && hd < GRAB_BAR && grabHdr.faults.length === 0,
+      `half-float surfaces asked by the open: the engine drew ${h2?.format ?? 'nothing'} into ${h2?.surfaces ?? '?'}; grab ${gl(h2)}, drawn into its own texture (frames ${h2?.grabs ?? '?'}, bar 2); the wall's frame read ${(100 * (hr?.nonzero ?? 0)).toFixed(1)}% non-zero, ${(100 * (hr?.lit ?? 0)).toFixed(1)}% lit, ${hr?.colours ?? 0} colours; grab to surface ${hd.toFixed(2)} levels (bar < ${GRAB_BAR}); ${grabHdr.faults.length} faults${grabHdr.faults.length ? `: ${JSON.stringify(grabHdr.faults.slice(0, 2))}` : ''}`);
+    const [i1, i2] = grabHdrImport.grabs.map((m) => m.grab);
+    line(isLook(i1) && isLook(i2) && i1.format === 'rgba16float' && i2.surfaces === 'rgba16float' && i2.grabs === 2 && grabHdrImport.drewAfter === 4 && grabHdrImport.refused.length === 1 && grabHdrImport.faults.length === 0,
+      `half-float surfaces an import's way (the Mac's): ${gl(i1)}; again after ${grabHdrImport.drewAfter} wall frames (bar 4): ${gl(i2)}; frames drawn for grabs ${i2?.grabs ?? '?'} (bar 2); the read refused ${grabHdrImport.refused.length} (bar 1); ${grabHdrImport.faults.length} faults${grabHdrImport.faults.length ? `: ${JSON.stringify(grabHdrImport.faults.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--grab-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+
   const runs = {};
   const t = performance.now();
   runs.bare = await session(() => []);

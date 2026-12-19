@@ -57,6 +57,7 @@ import {
   WATER_DENSITY,
   fieldOnAxis,
 } from '../wgsl/spikes';
+import { hypot } from '../../lib/hypot';
 
 /** Reference grid where the baseline Cahn-Hilliard mobility (`0.006 + 0.012 * sharp` x 4 at 60 Hz) was tuned. */
 export const PHASE_CH_GRID = 384;
@@ -321,13 +322,13 @@ export function phaseTiltDrive(
   const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
   if (!(seconds > 0)) return false;
   const upright = Math.max(0, Math.min(1, p.plateUpright ?? 0));
-  const gl = Math.hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
+  const gl = hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
   const gx = (upright * (p.gravityX ?? 0)) / gl;
   const gy = (upright * (p.gravityY ?? -1)) / gl;
   const rg = p.rockGain ?? 1;
   const tx = rg * (p.rockX || 0) + gx;
   const ty = rg * (p.rockY || 0) + gy;
-  if (Math.hypot(tx, ty) <= 1e-6) return false;
+  if (hypot(tx, ty) <= 1e-6) return false;
   const wWater = (FERRO_DENSITY - WATER_DENSITY) / LIQUID_DENSITY;
   const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
   // hsPrep multiplies body-force velocity deltas by NU_REF / nu, so passing
@@ -398,7 +399,7 @@ export function planStandingPatches(
   const sumBz = (x: number, y: number): number => {
     let s = 0;
     for (const m of active) {
-      s += (m.strength * discFieldVec(Math.hypot(x - m.x, y - m.y), m.height, radius)[1]) / SPIKE_B_REF;
+      s += (m.strength * discFieldVec(hypot(x - m.x, y - m.y), m.height, radius)[1]) / SPIKE_B_REF;
     }
     return Math.abs(s);
   };
@@ -440,7 +441,7 @@ export function planStandingPatches(
   const filmMags: FilmMagnet[] = [];
   if (held) {
     const soloSuper = active.some((m) => fieldOnAxis(m.strength, m.height, radius) >= SPIKE_ONSET);
-    const closePair = active.some((a, i) => active.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < 1 / 12));
+    const closePair = active.some((a, i) => active.some((b, j) => j > i && hypot(a.x - b.x, a.y - b.y) < 1 / 12));
     if (!soloSuper || (active.length === 2 && closePair)) {
       filmMags.push({ ...active[0], radius, cx: bestX, cy: bestY, others: active.slice(1) });
     } else {
