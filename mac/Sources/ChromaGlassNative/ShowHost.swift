@@ -287,7 +287,7 @@ final class ShowHost: NSObject {
             // desktop/main.js `chromaglass:ndi-set`: `{ error, state }`, the reason it did
             // not start (null when it did) beside the state after.
             ndi.set((body as? Bool) == true, pro: state.pro) { why, after in
-                reply(["error": why ?? NSNull(), "state": after.json], nil)
+                reply(["error": (why as Any?) ?? NSNull(), "state": after.json] as [String: Any], nil)
             }
         case "ndi-state":
             ndi.state { reply($0.json, nil) }
