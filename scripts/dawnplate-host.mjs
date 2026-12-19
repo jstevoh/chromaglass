@@ -61,6 +61,15 @@
  * `grabFrame` of the plate (13-native-6b-10). The engine lane's `open` names
  * its surfaces' format in `target.format`: `rgba16float` when the app's
  * screen has HDR headroom, `bgra8unorm` (or none) otherwise (6b-9).
+ *
+ * A film (13-native-6b-3) comes on the engine lane as the page's would, a
+ * `{"type":"film","kind":"file"}` and then a `picture` a frame, but each
+ * picture names an IOSurface the app's AVFoundation decoded the frame into
+ * (`{"kind":"surface","id":…,"width":…,"height":…}`), which the engine opens
+ * here on its own device (scripts/dawnplate-film.mjs). `{"film":{"id":…,
+ * "width":…,"height":…,"colour":[r,g,b]}}` makes a stand-in surface of one
+ * colour under that id, for a check on a Dawn with no IOSurfaces; the read
+ * and grab answers carry the film's counts (`film`).
  */
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
@@ -69,6 +78,7 @@ import { deflateSync } from 'node:zlib';
 import { cpus } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { makeFrameClock } from './dawnplate-clock.mjs';
+import { makeFilmSurfaces } from './dawnplate-film.mjs';
 
 const args = process.argv.slice(2);
 const bundle = args[0];
@@ -248,6 +258,8 @@ const surfaces = [];
  */
 let surfaceIds = [], surfacesOn = null, surfacesSize = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
 /* The engine's lifetimes, for the readback: opens, closes, surfaces imported again on a new device, frames skipped while the device was gone. */
+// The engine device the film's counts last heard of (see `film.down` in the draw).
+let filmDevice = null;
 const lives = { opens: 0, closes: 0, reimports: 0, lostFrames: 0, idleFrames: 0, late: {} };
 // The engines closed in this process: what reaches one after its close is counted in `lives.late` at a read.
 const closedApps = [];
@@ -262,6 +274,7 @@ async function handle(m) {
   if (m.type !== undefined) return engineIn(m);
   if (m.read !== undefined) return readBack(m.read);
   if (m.grab !== undefined) return grabBack(m.grab);
+  if (m.film !== undefined) { say(film.standIn(m.film)); return; }
   if (m.open) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
     ({ size, steps = 1 } = m.open);
@@ -285,6 +298,17 @@ async function handle(m) {
       lives.idleFrames++;
       drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true, ts });
       return;
+    }
+    if (app && filmDevice !== app.device) {
+      /*
+       * The film's counts are told when the engine's device is lost and when
+       * its next arrives: a film frame let go in between was not a frame the
+       * plate failed to keep up with (nothing could draw it), so it is not
+       * counted as a drop (scripts/dawnplate-film.mjs, `down`).
+       */
+      const d = (filmDevice = app.device);
+      film.down(false);
+      d.lost.then(() => { if (filmDevice === d) film.down(true); });
     }
     if (app && surfacesOn !== app.device) {
       // The engine replaced a lost device (6b-11): the surfaces again, on the new one, before it draws into them.
@@ -424,6 +448,8 @@ async function openSurfaces(device, ids, format = surfacesFormat) {
  * vocabulary back whichever host drew.
  */
 const lane = new plate.EngineLane(performance.timeOrigin);
+/* The film's surfaces, opened on the engine's device as its pictures name them (6b-3). */
+const film = makeFilmSurfaces(dawn);
 /* The messages handed to the app's engine, by type, for the readback. */
 const forwarded = {};
 /*
@@ -465,9 +491,9 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and three of its messages are the worker's and not the
+   * worker's lane, and four of its messages are the worker's and not the
    * engine shape's (the cover glass's press, the phone's tilt, the sheet's
-   * retry). The app's engine serves them as a worker does, so they go to it;
+   * retry, and the film's kind, 6b-3). The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
@@ -519,7 +545,8 @@ async function engineIn(raw) {
        * cords, the hands, the bubbles, the music, the dish's turning, the
        * rings, evolve, the back layer and the phrase.
        */
-      app = await plate.openApp(m, say);
+      // The film's opener (6b-3): the engine opens each surface a film picture names on its own device, through it.
+      app = await plate.openApp(m, say, undefined, film.opener);
       // The lane keeps the look and desk and stamps each patch's lag; the engine plays them.
       lane.open(m, { settings: m.settings, over: null });
       // The surfaces, imported on this engine's device: on a second open that is a new device (the ids are the same: the Mac app re-targets every open to its window's own).
@@ -568,7 +595,7 @@ async function readBack(i) {
   const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
   lives.late = {};
   for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
-  say({ read: i, size: surfacesSize, ...frameStats(px, surfacesSize), lane: app ? { ...held, forwarded, lives, clock: clock.state(), fingers: hopsRead(), app: app.report() } : { ...held, lives, clock: clock.state(), unserved: lane.unserved, over: run?.over } });
+  say({ read: i, size: surfacesSize, ...frameStats(px, surfacesSize), lane: app ? { ...held, forwarded, lives, clock: clock.state(), film: film.report(), fingers: hopsRead(), app: app.report() } : { ...held, lives, clock: clock.state(), unserved: lane.unserved, over: run?.over } });
 }
 
 /*
@@ -589,5 +616,5 @@ async function grabBack(to) {
   if (!g) { say({ grab: null, error: 'the engine has no stage to grab' }); return; }
   if (typeof to === 'string') writeFileSync(to, png(g.pixels, g.width, g.height));
   const st = frameStats(g.pixels, g.width, true);
-  say({ grab: { width: g.width, height: g.height, format: app.format, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs } });
+  say({ grab: { width: g.width, height: g.height, format: app.format, surfaces: surfacesFormat, painted: g.painted, lit: st.lit, nonzero: st.nonzero, colours: st.colours, hash: st.hash, thumb: st.thumb, ms: +(performance.now() - t0).toFixed(1), grabs: app.grabs }, film: film.report() });
 }

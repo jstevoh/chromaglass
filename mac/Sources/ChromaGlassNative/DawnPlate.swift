@@ -121,6 +121,10 @@ final class DawnPlate: NSObject {
         /// Whose refresh asks for frames (see above): the wall's display link, stamped, or the
         /// view's CADisplayLink on the main thread with no stamps (the first version).
         var wallClock = true
+        /// A film played into the plate as IOSurfaces (`--film <path>`, 13-native-6b-3), in page
+        /// mode: the desk's film turned on and fed from this file (FilmFrames.swift), for the
+        /// MacBook Pro's reading of the film path until the desk's own film reaches the app.
+        var film: URL?
         /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
         var record: URL?
         var recordSeconds = 30.0
@@ -146,6 +150,7 @@ final class DawnPlate: NSObject {
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
         if let i = args.firstIndex(of: "--clock"), i + 1 < args.count { o.wallClock = args[i + 1] != "view" }
+        if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
         if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
         if let v = number("--record-seconds") { o.recordSeconds = max(1, v) }
         return o
@@ -231,6 +236,12 @@ final class DawnPlate: NSObject {
     private(set) var format = "bgra8unorm"
     /// The helper's answers to `--grab`, newest last (6b-10).
     private var grabs: [[String: Any]] = []
+    /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
+    /// and the page's own `film` lines held back while it plays (the page's desk has no film
+    /// on, and its `kind: none` would close every frame this sends).
+    private var film: FilmFrames?
+    private var filmHeard: [String: Any] = [:]
+    private var pageFilmLines = 0
     /// Where a take or a still the page asks for is written (AppDelegate: the show's own
     /// saved-files folder); the Downloads folder if none was given.
     var savedFolder: URL?
@@ -267,6 +278,7 @@ final class DawnPlate: NSObject {
          */
         let headroom = screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
         if options.page, !options.sdr, headroom > 1, wall.useExtendedRange(true) { format = "rgba16float" }
+        if options.page, let url = options.film { film = FilmFrames(url: url) }
         let half = format == "rgba16float"
         // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
         // the flag deprecated in favour of passing mach ports, which needs a channel this
@@ -362,6 +374,7 @@ final class DawnPlate: NSObject {
             grabFor.append(url.path)
             send(["grab": url.path])
         default:
+            if type == "film", film != nil { pageFilmLines += 1; return }
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
         }
     }
@@ -488,6 +501,12 @@ final class DawnPlate: NSObject {
                 ready = m
                 for w in waiting { sendLine(w) }
                 waiting = []
+                // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
+                // its frames follow on the refreshes (tick).
+                if let film {
+                    send(["type": "film", "kind": "file"])
+                    film.play()
+                }
                 if !begun { begin() } else { frames.async { [weak self] in self?.asking = true } }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
@@ -507,6 +526,7 @@ final class DawnPlate: NSObject {
                 errors.append("grab: \(m["error"] ?? "none")")
                 if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
             }
+            if let f = m["film"] as? [String: Any] { filmHeard = f }
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -572,6 +592,11 @@ final class DawnPlate: NSObject {
         refreshes += 1
         if lastTarget > 0 { keep(&refreshGaps, (target - lastTarget) * 1000) }
         lastTarget = target
+        // `--film`: the film's frame due at this refresh, named before any frame is asked, so a
+        // frame the plate could not draw in time is replaced and counted (the helper's `skipped`).
+        // Named here on `frames`, with the display link's own target time, so the film's frame
+        // and the ask that draws it share one refresh; the report reads its counts through `frames`.
+        if let film, let picture = film.picture(forHostTime: target) { send(picture) }
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
@@ -667,7 +692,9 @@ final class DawnPlate: NSObject {
             "fromPage": fromPageCounts, "toPage": toPageCounts,
             "reopens": reopens, "closes": closes, "kept": c.kept, "dropped": dropped, "waiting": waiting.count,
             "format": format, "headroom": Double(window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
-            "extendedRange": wall.extendedRange, "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
+            "extendedRange": wall.extendedRange,
+            "film": (film.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
+            "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {

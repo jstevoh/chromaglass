@@ -61,6 +61,7 @@ import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.m
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
 import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
+import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -515,6 +516,13 @@ try {
   check('the live stream part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2f. the Gate A lines' own readings, on known answers (scripts/macshell-gate.mjs) ──
+try {
+  await gateCore({ check, root, scratch });
+} catch (err) {
+  check('the gate part ran to its end', false, String(err?.stack ?? err));
+}
+
 /*
   3b. The projector drawn by Metal (PLAN 13-native-1b: MetalProjector.swift,
   FrameDoor.swift, src/lib/metalProjector.ts). The app is opened with the View
@@ -739,6 +747,8 @@ async function litInTheApp() {
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
     // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
+    await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();
