@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
-import { type RemoteState, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
+import { type RemoteState, parsePadHold, parseRemoteGesture, type RemoteMessage } from '../lib/remoteProtocol';
+import { padDoor } from '../lib/padDoor';
 import type { VisualizerSettings, LiquidType } from '../types';
 import { sanitizePatch } from '../lib/sanitizeSettings';
 import { PadPictureSender, setPadPictureSender } from '../lib/padPicture';
@@ -272,6 +273,13 @@ export function useRemote({
   const linkPausedRef = useRef(false);
   const linkPausedIdRef = useRef<string | null>(null);
   const remoteLinkRef = useRef<((m: RemoteMessage) => void) | null>(null);
+  const remoteHeldPadsRef = useRef(new Set<number>());
+  const liftRemotePads = useCallback(() => {
+    if (remoteHeldPadsRef.current.size === 0) return;
+    const door = padDoor();
+    for (const key of remoteHeldPadsRef.current) door?.lift(key);
+    remoteHeldPadsRef.current.clear();
+  }, []);
   const [dawStatus, setDawStatus] = useState<DawBridgeStatus>({ on: false });
   const lastPourTextRef = useRef(-Infinity);
   /** The display's word on an assistant's call that carries an `answer` number (PLAN 44f-4, 44k-3, 44k-5). */
@@ -540,6 +548,29 @@ export function useRemote({
             setSelectedLiquidId(message.id);
           }
           break;
+        case 'pad-hold': {
+          const m = parsePadHold(message);
+          if (!m) break;
+          const door = padDoor();
+          if (!door) break;
+          switch (m.do) {
+            case 'hit':
+              remoteHeldPadsRef.current.add(m.key);
+              door.hit(m.key, m.target, m.squeeze);
+              break;
+            case 'press':
+              door.press(m.key, m.squeeze);
+              break;
+            case 'lift':
+              remoteHeldPadsRef.current.delete(m.key);
+              door.lift(m.key);
+              break;
+            case 'pick':
+              door.pick(m.target);
+              break;
+          }
+          break;
+        }
         case 'action':
           switch (message.action) {
             case 'play':          setIsActive(true); break;
@@ -747,6 +778,12 @@ export function useRemote({
   });
   const { notifyStateChanged } = remoteLink;
   useEffect(() => {
+    if (remoteLink.status !== 'connected' || peerPhones === 0) {
+      liftRemotePads();
+    }
+  }, [remoteLink.status, peerPhones, liftRemotePads]);
+  useEffect(() => liftRemotePads, [liftRemotePads]);
+  useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
@@ -805,6 +842,12 @@ export function useRemote({
     remoteSend({ type: 'daw-names', names });
   }, [remoteSend]);
   // The DAW bridge's slot names go back to the show server whenever a connection comes up.
+  useEffect(() => {
+    if (remoteLink.status !== 'connected' || peerPhones === 0) {
+      liftRemotePads();
+    }
+  }, [remoteLink.status, peerPhones, liftRemotePads]);
+  useEffect(() => liftRemotePads, [liftRemotePads]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setDawStatus({ on: false });

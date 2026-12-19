@@ -19,6 +19,8 @@ import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
+import { PhonePads } from './phone/PhonePads';
+import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
 import { AppModeBar, LaptopLinkForm } from './LaptopLink';
@@ -312,6 +314,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   }, [state?.presets]);
 
   const connected = status === 'connected' && state !== null;
+  const remotePadDoor = useMemo<PadDoor>(() => ({
+    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
+    lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
+    pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
+  }), [send]);
   const sliderProps = { onDrag: onSliderDrag, onChange: onSliderChange };
 
   // ── Keep the screen on while linked ──────────────────────────────
@@ -1097,6 +1105,13 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <ActionButton label="Randomise" icon={Shuffle} onPress={() => action('lucky')} connected={connected} testId="remote-lucky" />
               <ActionButton label="Drain" icon={Waves} onPress={() => action('drain')} connected={connected} />
               <ActionButton label="Clear" icon={Eraser} onPress={() => action('clear')} tone="warn" connected={connected} />
+            </div>
+            {/* The controller's grid on the remote (PLAN 30c-1): reuses PhonePads over `pad-hold`. */}
+            <div className="mb-7 rounded-2xl border border-white/10 bg-white/5 p-3" data-testid="remote-pads-section">
+              <div className="mb-2.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
+                <Grid3x3 size={15} /> Pads
+              </div>
+              <PhonePads testId="remote-pads" door={remotePadDoor} disabled={!connected} />
             </div>
             <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
