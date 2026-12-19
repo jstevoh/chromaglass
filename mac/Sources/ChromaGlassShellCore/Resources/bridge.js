@@ -68,10 +68,12 @@
     boot && boot.license && typeof boot.license === 'object' ? boot.license : null,
   );
 
-  // The system's sound (PLAN.md 13-native-3): CoreAudio's tap on what the Mac plays,
-  // folded to one channel by the app and sent as base64 of 32-bit floats (the core's
-  // Pcm.swift says why). The page is handed a Float32Array, which is what it copies
-  // into an audio buffer anyway. Every Mac is little-endian, as the bytes are, so
+  // The system's sound (PLAN.md 13-native-3, 13-native-3b): CoreAudio's tap on what
+  // the Mac plays, folded to a left and a right by the app and sent as base64 of
+  // 32-bit floats, the two in turn, with `channels` saying how many to a frame (the
+  // core's Pcm.swift says why two: the page's recorder takes this stream). The page
+  // is handed a Float32Array and the count, which is what it copies into an audio
+  // buffer anyway; a payload with no count is one channel, as Electron's tap sends. Every Mac is little-endian, as the bytes are, so
   // the array is laid straight over them. A payload with `samples` already in it is
   // passed on as it is: the check speaks that way, as Electron's own tap does.
   const floats = (text) => {
@@ -80,7 +82,11 @@
     for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
     return new Float32Array(bytes.buffer);
   };
-  const onPcm = on('system-audio-pcm', (fn, p) => fn(p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples), p && p.sampleRate));
+  const onPcm = on('system-audio-pcm', (fn, p) => fn(
+    p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples),
+    p && p.sampleRate,
+    p && p.channels > 1 ? Math.floor(p.channels) : 1,
+  ));
   // Electron's app is told the page wants the system's sound by the page asking to
   // share the screen. This app has no such question to answer, and a tap that ran
   // from launch would light the Mac's "recording the system's sound" mark all night
@@ -228,6 +234,110 @@
   });
 
   /*
+    NDI® Out (PLAN.md 13.3-7, the app's NdiHost.swift, the core's NdiOut.swift): the
+    Electron preload's `ndi` member, call for call. `set` answers what desktop/main.js
+    answers `chromaglass:ndi-set` (`{ error, state }`), `state` the sender's state, and
+    the app says each change on "ndi-state".
+
+    The frames take the Electron app's road as far as the page can see it: a
+    MessagePort handed over by `window.postMessage({ chromaglassNdi: 'port' })`, frames
+    `{ width, height, stride, format, fps, data }` posted on it, each answered with
+    `{ type: 'ack' }` (src/lib/ndiOut.ts, unchanged). In Electron the port's other end
+    is in the helper process; here it is this bridge, which makes the port itself and
+    carries each frame to the app as bytes by `cgframe://frame/ndi` (FrameDoor.swift):
+    the message handler would carry a frame's pixels as an array of numbers, eight
+    million of them for 1080p, thirty times a second.
+
+    The port follows the sender's state, every state this bridge sees (an answer or an
+    "ndi-state"): on with no port, a port is made and handed over; off with one, it is
+    closed and the page told 'closed', as desktop/ndi.js does on `stop`. A page that
+    reloads asks `state()` as it starts and so gets a port again (Electron's `pageLoaded`).
+
+    One frame is in flight to the app at a time, and the newest waiting frame goes
+    next: a frame overtaken while it waited is acknowledged at once, so the page's own
+    count of frames in flight never sticks, and counted in the next frame's header
+    (`dropped before`), so the sender's `dropped` says how many the road let go. The
+    answer to a frame comes only once the app has handed it to NDI, so a slow receiver
+    shows here as frames overtaken, never as a queue that grows.
+  */
+  const NDI_DOOR = 'cgframe://frame/ndi';
+  const NDI_FORMATS = ['BGRA', 'BGRX', 'RGBA', 'RGBX'];
+  let ndiPort = null;
+  let ndiInFlight = false;
+  let ndiWaiting = null;
+  let ndiOvertaken = 0;
+  /** `[CGN1][width][height][stride][format][fps x 1000][dropped before]` and the pixels (NdiOut.swift `NdiFrame`). */
+  const ndiBody = (f, droppedBefore) => {
+    const pixels = bytesOf(f.data);
+    const out = new Uint8Array(28 + pixels.length);
+    const v = new DataView(out.buffer);
+    out.set([67, 71, 78, 49], 0);
+    const width = Math.max(0, Math.floor(Number(f.width) || 0));
+    v.setUint32(4, width, true);
+    v.setUint32(8, Math.max(0, Math.floor(Number(f.height) || 0)), true);
+    v.setUint32(12, Math.max(0, Math.floor(Number(f.stride) || width * 4)), true);
+    // A format this side does not know goes as four spaces, and the app refuses it
+    // by name (`format`), as the helper refuses one.
+    const format = NDI_FORMATS.includes(f.format) ? f.format : '    ';
+    for (let i = 0; i < 4; i++) out[16 + i] = format.charCodeAt(i);
+    v.setUint32(20, Math.max(0, Math.min(0xffffffff, Math.round((Number(f.fps) || 0) * 1000))), true);
+    v.setUint32(24, droppedBefore >>> 0, true);
+    out.set(pixels, 28);
+    return out;
+  };
+  const ndiAck = (port) => { try { port.postMessage({ type: 'ack' }); } catch { /* closed */ } };
+  const ndiFlush = (port) => {
+    if (ndiInFlight || !ndiWaiting || port !== ndiPort) return;
+    const f = ndiWaiting;
+    ndiWaiting = null;
+    const body = ndiBody(f, ndiOvertaken);
+    ndiOvertaken = 0;
+    ndiInFlight = true;
+    const settle = () => { ndiInFlight = false; ndiAck(port); ndiFlush(port); };
+    try {
+      fetch(NDI_DOOR, { method: 'POST', body, mode: 'no-cors', cache: 'no-store' }).then(settle, settle);
+    } catch { settle(); }
+  };
+  const ndiFollow = (state) => {
+    // On and not refused by the runtime: a switch thrown on a Mac with no NDI stays on with
+    // its reason (`loaded: false`, as desktop/ndi.js keeps it), and frames sent to it would
+    // be read back and copied for nothing.
+    const onNow = Boolean(state && typeof state === 'object' && state.on === true && state.loaded !== false);
+    if (onNow && !ndiPort) {
+      const channel = new MessageChannel();
+      const port = channel.port2;
+      ndiPort = port;
+      ndiInFlight = false;
+      ndiWaiting = null;
+      ndiOvertaken = 0;
+      port.onmessage = (e) => {
+        const f = e.data;
+        if (port !== ndiPort || !f || typeof f !== 'object') { ndiAck(port); return; }
+        if (ndiWaiting) { ndiOvertaken++; ndiAck(port); }
+        ndiWaiting = f;
+        ndiFlush(port);
+      };
+      window.postMessage({ chromaglassNdi: 'port' }, '*', [channel.port1]);
+    } else if (!onNow && ndiPort) {
+      const port = ndiPort;
+      ndiPort = null;
+      ndiWaiting = null;
+      try { port.close(); } catch { /* already */ }
+      window.postMessage({ chromaglassNdi: 'closed' }, '*');
+    }
+    return state;
+  };
+  // The app's own word comes first: this listener is in before the page's (it is the
+  // bridge's, made before the page's first line), so the port is handed over before the
+  // page reads the state that asked for it.
+  on('ndi-state', (fn, p) => fn(p))(ndiFollow);
+  const ndi = Object.freeze({
+    set: (onNow) => invoke('ndi-set', onNow === true).then((r) => { if (r && typeof r === 'object') ndiFollow(r.state); return r; }),
+    state: () => invoke('ndi-state').then(ndiFollow),
+    onState: on('ndi-state', (fn, p) => fn(p)),
+  });
+
+  /*
     The updater (PLAN 13-native-4, the core's UpdateRules.swift, the app's Updater.swift):
     the profile sheet's view of it, the Electron preload's `updates` member for member.
     `state` asks, `act` does what the menu item does (only ever a click), `setAuto` is
@@ -277,6 +387,7 @@
     bringToFront: () => invoke('bring-to-front'),
     fillProjector: () => invoke('fill-projector'),
     live,
+    ndi,
     // The projector drawn by Metal (PLAN.md 13-native-1b, src/lib/metalProjector.ts):
     // this app's alone. Electron's preload has the member too, answering that there is
     // none, so the two stay one contract. The frames themselves do not come this way; they

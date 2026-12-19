@@ -149,6 +149,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             guard let self else { return }
             self.web.evaluateJavaScript(Bridge.emit(channel: "live-event", payload: payload), completionHandler: nil)
         }
+        // NDI Out's frames (NdiHost.swift) come by the same door. Any window's page may send
+        // them, as in the Electron app the port goes to whichever window asked; the show's
+        // page is the one that does.
+        host.ndi.attach(frames)
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
         fingers = Fingers(web: web)
         // The fingers straight to the Dawn helper too, when it plays the page's plate (PLAN
@@ -380,6 +384,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             others.forEach { projectors.close($0.window) }
             closeMetal()
             live.close()
+            host.ndi.close()
             DispatchQueue.main.async { [finish] in finish(0) }
         } else {
             opened.removeAll { $0.window === closing }

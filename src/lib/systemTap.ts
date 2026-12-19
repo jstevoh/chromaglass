@@ -46,7 +46,13 @@
   so a run on which even the first stream does not open says so.
 */
 
-export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number) => void) => () => void;
+/**
+ * The host's tap. `samples` holds `channels` floats to a frame, in turn (left, right,
+ * left…); `channels` is missing or 1 from Electron's own tap, which sends one, and 2
+ * from the native app since 13-native-3b, which sends a left and a right so a take
+ * recorded from this stream keeps the system's stereo (Gate A row 26).
+ */
+export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number) => void) => () => void;
 
 export interface SystemTapStats {
   /** The tap context's state and clock. */
@@ -59,6 +65,8 @@ export interface SystemTapStats {
   packets: number;
   scheduled: number;
   samples: number;
+  /** Packets that came with two channels (left and right in turn); `samples` counts frames. */
+  stereoPackets: number;
   /** Where the next packet is scheduled on the tap context's clock. */
   nextTime: number;
   /** The destination stream's one audio track. */
@@ -97,15 +105,34 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
   let packets = 0;
   let scheduled = 0;
   let samples = 0;
-  const unsubPcm = nativeTap((pcm, sampleRate) => {
+  let stereoPackets = 0;
+  const unsubPcm = nativeTap((pcm, sampleRate, channelsIn) => {
     // Counted on arrival, before anything can throw (the preload swallows a
     // throw), so the check's "packets in the page" is the wire and not the scheduling.
     packets += 1;
     if (!pcm || pcm.length === 0 || ctx.state === 'closed') return;
     if (ctx.state === 'suspended') void ctx.resume();
     const sr = sampleRate > 0 ? sampleRate : ctx.sampleRate;
-    const buf = ctx.createBuffer(1, pcm.length, sr);
-    buf.getChannelData(0).set(pcm);
+    // One buffer channel for each of the host's. The destination is two channels
+    // (its default), so a one-channel buffer was played to both sides alike: a
+    // track that said stereo and held mono, which is what every take from the
+    // native app's system sound was until the app sent two (13-native-3b). Two in
+    // turn are split here, so left stays left in the take; the ear's analyser
+    // sums them back, as it summed the destination's two before.
+    const channels = channelsIn === 2 ? 2 : 1;
+    const frames = Math.floor(pcm.length / channels);
+    if (frames === 0) return;
+    const buf = ctx.createBuffer(channels, frames, sr);
+    if (channels === 1) {
+      buf.getChannelData(0).set(pcm);
+    } else {
+      const left = buf.getChannelData(0);
+      const right = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        left[i] = pcm[2 * i];
+        right[i] = pcm[2 * i + 1];
+      }
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(dest);
@@ -116,7 +143,8 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
     src.start(nextTime);
     nextTime += buf.duration;
     scheduled += 1;
-    samples += pcm.length;
+    samples += frames;
+    stereoPackets += channels === 2 ? 1 : 0;
   });
   const stats = (): SystemTapStats => {
     const track = dest.stream.getAudioTracks()[0];
@@ -129,6 +157,7 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
       packets,
       scheduled,
       samples,
+      stereoPackets,
       nextTime,
       track: track ? { readyState: track.readyState, muted: track.muted, enabled: track.enabled } : null,
       display,

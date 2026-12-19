@@ -63,6 +63,7 @@ import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
+import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -82,8 +83,12 @@ const QUERY = '?debug&look=classic';
 */
 const METAL_QUERY = (() => { const at = process.argv.indexOf('--metal-query'); return at > 0 ? String(process.argv[at + 1] ?? '') : ''; })();
 
-/** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { ndi: '13.3-7 (NDI Out in the native app)' };
+/**
+  Members of Electron's bridge the native app does not have yet, and the step of PLAN.md
+  13-native that brings each. Empty since 13.3-7 brought `ndi` (scripts/macshell-ndi.mjs
+  asks it); a member Electron gains goes here, with its step, until the native app has it.
+*/
+const OWED = {};
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -283,7 +288,9 @@ if (electronApi && nativeApi) {
     ['onAmbientChange', 'ambient', true, '[true]'],
     ['onLinkMenu', 'link', false, '[false]'],
     ['onOpenAccount', 'open-account', undefined, '[]'],
-    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000]'],
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000,1]'],
+    // Two channels to a frame, as the app's own tap sends since 13-native-3b: the count reaches the page.
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000, channels: 2 }, '[[0.25,-0.5],48000,2]'],
   ];
   for (const [member, channel, payload, wantArgs] of channels) {
     const heard = [];
@@ -292,7 +299,7 @@ if (electronApi && nativeApi) {
     const once = heard.slice();
     off();
     speak(channel, payload);
-    check(`${member} hears the app on "${channel}", and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
+    check(`${member} hears the app on "${channel}"${payload && payload.channels ? ` (${payload.channels} channels to a frame)` : ''}, and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
   }
   // The updater (PLAN 13-native-4): the profile sheet's three calls reach the app as one
   // message with its op, and what the app's updater says reaches onChange on "update".
@@ -610,6 +617,13 @@ try {
   check('the menu, door, MIDI and sound part ran to its end', false, String(err?.stack ?? err));
 } finally {
   for (const child of probes) child.kill('SIGKILL');
+}
+
+// ── 2b'. NDI® Out: the sender, its grey line, the page's road (scripts/macshell-ndi.mjs, PLAN 13.3-7) ──
+try {
+  await ndiCore({ check, probeSays, root, scratch });
+} catch (err) {
+  check('the NDI Out part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2c. the screens, the projector window, saved files (scripts/macshell-windows.mjs) ──
