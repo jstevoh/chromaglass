@@ -158,6 +158,8 @@ export interface FrameView {
   dimmerGain: number;
   /** Where each projector's shutter vane is, 0 open to 1 shut, as the loop walks it (lib/projectorBank.ts, PLAN 51a). */
   shutters?: ArrayLike<number>;
+  /** Where each projector's lamp filament sits as effective variac voltage, as the loop walks it (lib/projectorBank.ts, PLAN 51a-5). */
+  lamps?: ArrayLike<number>;
   /** Each projector's share of a focus dissolve's rack, A's then B's (lib/focusDissolve.ts, PLAN 51c). */
   rack?: ArrayLike<number>;
   /** The exposure the film histogram settled on. */
