@@ -11,7 +11,8 @@
 // runs it tallies every colour a hand lays and in which liquid (dye.tally.water, .oil), every volume
 // pour's species, and how often each method of the plate and its solver is called (a render replaces
 // the solver: the new one is hooked at the next reading and counted as gpu1.*, gpu2.*, ...). --set and --patch apply settings once the plate
-// runs and are read back at every reading (patched). Found with it, 2026-12-15: the water's
+// runs and are read back at every reading (patched). With --worker it reads the engine in its worker
+// (PLAN 50c-2d). Found with it, 2026-12-15: the water's
 // blue-absorbing dye climbs nine times in eight minutes of a render with no hand laying any, and not
 // on the live plate (5u).
 import fs from 'node:fs';
@@ -37,6 +38,7 @@ await new Promise((r) => setTimeout(r, 2500));
 const { chromium } = await import('playwright');
 const { launchChromium } = await import('./chromium.mjs');
 const { AUTOPLAY, untilRunning } = await import('./recorder.mjs');
+const { engineSide, workerQuery } = await import('./engineside.mjs');
 const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => say({ pageerror: e.message.slice(0, 200) }));
@@ -53,16 +55,26 @@ await page.addInitScript(() => {
 });
 const silence = (() => { const n = 8000 * (SECONDS + 2), b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); return b; })();
 await page.route('**/__probe/silence.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: silence }));
-await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}`, { waitUntil: 'load' });
-for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); if (e && /gpu|webgpu/i.test(String(e))) break; }
-await untilRunning(page);
+// Where the engine is (PLAN 50c-2d): with --worker the solver, its fluids and their GPU objects live in
+// the engine's worker, and the page's chromaglassDebug is only the worker's last report as plain values,
+// with none of the methods this probe hooks and reads. So every read of the engine below goes through
+// `eng` (the page itself without --worker, the worker with it), and only what the page owns (the
+// settings, Evolve, the render) stays on `page`. It must be asked before the page loads, to see the
+// worker start.
+const eng = engineSide(page);
+await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}${workerQuery()}`, { waitUntil: 'load' });
+for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await eng.evaluate(() => window.chromaglassDebug?.().engine ?? null).catch(() => null); if (e && /gpu|webgpu/i.test(String(e))) break; }
+// untilRunning reads the engine's heartbeat (crash.beats, a method): the worker's, through `eng`.
+// A plate that never beat steadily is said, loudly: the readings below would carry no tally and no call
+// census, and a finding written from them would be the blind spot 5u's "no hand dye" was.
+{ const run = await untilRunning(eng); if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
 // --set=key:value,key:value applies settings once the plate runs (live mode: a render may lay the look afresh).
 const SET = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
 const PATCH = { ...SET, ...JSON.parse(opt('patch', '{}')) };
 if (Object.keys(PATCH).length) await page.evaluate((p) => { window.__cgPatch = p; window.chromaglassSettings?.(p); }, PATCH);
 say({ set: PATCH });
-say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await page.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
+say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await eng.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
 
 // Tally every colour a hand lays after the seed: which liquid it was laid as (addDensity = the water's
 // unless the bottle's oil takes it, addOilDensity = the oil's own) and every volume pour's species.
@@ -80,10 +92,10 @@ say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SE
 // inputs (the fill in r, g, b; the dye's negatives in the next three), and the `od dyeDisperse`
 // row's raw negatives are the third (5u: which of them browns the water?).
 const [LE, LF] = (opt('ledger', '0') + ':0').split(':').map(Number);
-await page.evaluate(({ every, from }) => {
+await eng.evaluate(({ every, from }) => {
   window.__cgLedgerOpt = every > 0 ? { every, from } : null;
   const d = window.chromaglassDebug?.(); const f = d?.fluids?.find?.((x) => x?.gpu);
-  if (!f) return;
+  if (!f) { console.warn('dyeprobe: no GPU fluid to hook; the readings carry no tally'); return; }
   const T = window.__cgTally = { water: {}, oil: {}, pours: {} };
   const key = (r, g, b) => [r, g, b].map((v) => (+v).toFixed(2)).join(',');
   let inOil = 0;
@@ -308,14 +320,26 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
   window.__cgHookGpu();
 }, { every: LE, from: LF });
 const KEYS = ['oilTension', 'oilBodies', 'filmHold', 'platePressure', 'plateCurve', 'turbulenceScale', 'globalSpeed', 'advection', 'surge', 'gooeyEffect', 'fingering', 'evaporationRate', 'buoyancy', 'centerGravity', 'rotationSpeed', 'dyeBudget', 'bubbles', 'airVelocity', 'depthDrag', 'damping', 'diffusionRate'];
-const read = async () => page.evaluate(async (KEYS) => {
+// A reading is two halves read where each lives (PLAN 50c-2d): the solver's fields, the hooks' tallies
+// and the ledger from the engine (`eng`), Evolve's dials and the patched settings from the page, which
+// owns the settings on either path. The dials are read after the fields, as they always were.
+const readDials = () => page.evaluate((KEYS) => {
+  const s = window.chromaglassCastState?.().settings ?? {};
+  const patched = Object.fromEntries(Object.keys(window.__cgPatch ?? {}).map((k) => [k, s[k]]));
+  const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
+  return { patched, dials };
+}, KEYS);
+const read = async () => {
+  const r = await readEngine();
+  const { patched, dials } = await readDials();
+  return r.noGpu ? { ...r, dials } : { ...r, patched, dials };
+};
+const readEngine = () => eng.evaluate(async () => {
   window.__cgHookGpu?.();
   const d = window.chromaglassDebug?.(); const g = d?.fluids?.find?.((f) => f?.gpu)?.gpu;
-  const s0 = window.chromaglassCastState?.().settings ?? {};
-  const dials0 = Object.fromEntries(KEYS.map((k) => [k, typeof s0[k] === 'number' ? +s0[k].toFixed(4) : s0[k]]));
   const sv = d?.solver?.();
   const ledger = window.__cgLedgerTake?.() ?? null;
-  if (!g) return { noGpu: true, ledger, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs, dials: dials0 };
+  if (!g) return { noGpu: true, ledger, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs };
   const m = await g.readChemistry('mix'); const n = m.n, c = m.data;
   let oil = 0, inside = 0, edge = 0;
   const lab = new Int32Array(n * n).fill(-1), sizes = [], st = [];
@@ -353,12 +377,9 @@ const read = async () => page.evaluate(async (KEYS) => {
     dye = { so: r(so), sw: r(sw), wInOil: r(wInOil), oInWater: r(oInWater), oil, water, tally: window.__cgTally ?? null };
   } catch (e) { dye = { err: String(e).slice(0, 120) }; }
   const car = await g.readCarry?.();
-  const s = window.chromaglassCastState?.().settings ?? {};
-  const patched = Object.fromEntries(Object.keys(window.__cgPatch ?? {}).map((k) => [k, s[k]]));
-  const dials = Object.fromEntries(KEYS.map((k) => [k, typeof s[k] === 'number' ? +s[k].toFixed(4) : s[k]]));
   return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
-    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, patched, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs, dials };
-}, KEYS);
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs };
+});
 const t0 = Date.now();
 try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
 const ticker = setInterval(async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } }, 20000);

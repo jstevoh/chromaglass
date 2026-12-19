@@ -218,7 +218,7 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
   };
 
   const debugOf = () => (globalThis as unknown as { chromaglassDebug?: () => Record<string, unknown> }).chromaglassDebug?.() ?? null;
-  const answerAsk = (a: Ask): AnswerValue => {
+  const answerAsk = (a: Ask): AnswerValue | Promise<AnswerValue> => {
     switch (a.what) {
       case 'kicks': return { what: 'kicks', kicks: acts.kicks() };
       case 'songShape': return { what: 'songShape', report: acts.songShape() };
@@ -242,6 +242,16 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         if (typeof fn !== 'function') return { what: 'debugCall', value: null };
         return { what: 'debugCall', value: cloneable((fn as (...args: unknown[]) => unknown)(...a.args) ?? null) };
       }
+      /*
+        The crash report's GPU and frame (PLAN 50c-2e): `start.ts` gives them
+        to this thread's copy of the log, so the page's report asks for them
+        here when it is made. Both answer later than the rest, the frame by a
+        GPU read-back, so they go out when they resolve.
+      */
+      case 'reportGpu': return crashLog.reportGpu().then((gpu) => ({ what: 'reportGpu', gpu: cloneable(gpu) as Record<string, unknown> | null }));
+      case 'reportGrab': return Promise.resolve(crashLog.grabPlateFrame()).then((shot) => ({
+        what: 'reportGrab', frame: shot && shot.width && shot.height ? { picture: thinned(shot, a.maxWidth), painted: shot.painted } : null,
+      }));
     }
   };
 
@@ -312,8 +322,11 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
         return;
       }
       case 'ask':
-        try { post({ type: 'answer', id: m.id, value: answerAsk(m.ask) }); }
-        catch (err) { post({ type: 'answer', id: m.id, error: String(err) }); }
+        try {
+          const value = answerAsk(m.ask);
+          if (value instanceof Promise) value.then((v) => post({ type: 'answer', id: m.id, value: v }), (err) => post({ type: 'answer', id: m.id, error: String(err) }));
+          else post({ type: 'answer', id: m.id, value });
+        } catch (err) { post({ type: 'answer', id: m.id, error: String(err) }); }
         return;
       // `at` is the page's clock, which this worker's `performance.now()` is shifted onto (workerGlobals.ts).
       case 'gesture': acts.applyGesture(m.gesture as PlateGesture, m.at); return;
@@ -386,6 +399,29 @@ export function runEngine(open: WorkerOpen, post: Post, globals: ReturnType<type
  * drew one frame and stopped (found by bisecting the mount, 2026-12-13). So
  * the report is asked for, not pushed, and copied as it is.
  */
+/**
+ * The report's frame as a `pixels` picture no wider than `maxWidth` (PLAN
+ * 50c-2e): every `step`-th pixel of every `step`-th row, the step the
+ * smallest whole number that fits. A crash screenshot is read for what is on
+ * the plate, not for its grain, and the report shrinks it to that width
+ * anyway (`crashLog.ts`, `screenshot`); thinning here keeps a 4K frame's
+ * answer at a few megabytes of base64 instead of forty-four.
+ */
+function thinned(shot: { width: number; height: number; pixels: Uint8Array }, maxWidth: number): { kind: 'pixels'; width: number; height: number; rgba: string } {
+  const step = Math.max(1, Math.ceil(shot.width / Math.max(1, maxWidth)));
+  const w = Math.floor(shot.width / step), h = Math.floor(shot.height / step);
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const from = ((y * step) * shot.width + x * step) * 4, to = (y * w + x) * 4;
+      out[to] = shot.pixels[from]; out[to + 1] = shot.pixels[from + 1]; out[to + 2] = shot.pixels[from + 2]; out[to + 3] = shot.pixels[from + 3];
+    }
+  }
+  let bin = '';
+  for (let i = 0; i < out.length; i += 0x2000) bin += String.fromCharCode(...out.subarray(i, i + 0x2000));
+  return { kind: 'pixels', width: w, height: h, rgba: btoa(bin) };
+}
+
 function cloneable(x: unknown, seen = new WeakMap<object, unknown>()): unknown {
   if (typeof x === 'function') return undefined;
   if (x === null || typeof x !== 'object') return x;

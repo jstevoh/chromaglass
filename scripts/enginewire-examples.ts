@@ -81,6 +81,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' },
     dyeRoom: { what: 'dyeRoom' }, describePlate: { what: 'describePlate' }, plateReading: { what: 'plateReading', voices: 4 },
     digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' }, debugCall: { what: 'debugCall', key: 'throwFrames', args: [10] },
+    reportGpu: { what: 'reportGpu' }, reportGrab: { what: 'reportGrab', maxWidth: 960 },
   };
   const answers: ByKey<AnswerValue, 'what'> = {
     kicks: { what: 'kicks', kicks: 214 },
@@ -93,6 +94,8 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     digest: { what: 'digest', digest: { frame: 123456, grid: 512, look: 'classic', flipped: false, back: null } },
     debug: { what: 'debug', value: { rung: 3, ladder: [256, 384, 512, 768] } },
     debugCall: { what: 'debugCall', value: { mean: 0.42, max: 1.7 } },
+    reportGpu: { what: 'reportGpu', gpu: { label: 'Apple GPU', gpuClass: 'apple', fallback: false, format: 'rgba16float', limits: { maxTextureDimension2D: 16384 }, lost: false } },
+    reportGrab: { what: 'reportGrab', frame: { picture: { kind: 'pixels', width: 2, height: 1, rgba: 'AAAA/wAAAP8=' }, painted: true } },
     rack: { what: 'rack', plan: { delayMs: 250, seconds: 4 } },
     pinBack: { what: 'pinBack', pinned: true },
     renderBegun: { what: 'renderBegun', grid: 512, lookId: 'classic', stepRate: 60 },

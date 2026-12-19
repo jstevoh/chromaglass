@@ -238,6 +238,21 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const v = answers.get(key);
     return v ? of(v) : fallback;
   };
+  /*
+    An ask whose answer is awaited, not read from the last one (PLAN 50c-2e):
+    the crash report's GPU and frame, asked once when the report is made and
+    worth nothing a report late. Null after two seconds, or once the plate is
+    closed, so a wedged or gone engine never holds the report.
+  */
+  const awaiting = new Map<number, (v: AnswerValue | null) => void>();
+  const askNow = (a: Ask): Promise<AnswerValue | null> => new Promise((resolve) => {
+    if (!worker) { resolve(null); return; }
+    const id = nextId++;
+    const done = (v: AnswerValue | null) => { clearTimeout(late); awaiting.delete(id); resolve(v); };
+    const late = setTimeout(() => done(null), 2000);
+    awaiting.set(id, done);
+    post({ type: 'ask', id, ask: a });
+  });
   const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
   const pictures = makePagePictures(post, film.boxes, () => held === null);
 
@@ -322,6 +337,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     switch (m.type) {
       case 'status': case 'event': calls.emit(m); return;
       case 'answer': {
+        const once = awaiting.get(m.id);
+        if (once) { once(m.value ?? null); return; }
         const key = waiting.get(m.id);
         waiting.delete(m.id);
         if (key && m.value) answers.set(key, m.value);
@@ -495,7 +512,24 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       asks for the next. Without it a report from a worker plate had no
       engine state at all: the worker's `provideReport` lands in its own copy.
     */
-    crashLog.provideReport({ debug: () => asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null) });
+    crashLog.provideReport({
+      debug: () => asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null),
+      /*
+        Its GPU and its frame (PLAN 50c-2e), which `start.ts` gives the
+        worker's copy of the log: asked for when the report is made, so the
+        GPU's `lost` is the device's now, not a report ago. The frame comes as
+        RGBA rows already thinned to the report's width (`workerHost.ts`); the
+        saved looks' chips read the same door (`grabPlateFrame`).
+      */
+      gpu: () => askNow({ what: 'reportGpu' }).then((v) => (v?.what === 'reportGpu' ? v.gpu : null)),
+      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }).then((v) => {
+        if (v?.what !== 'reportGrab' || !v.frame) return null;
+        const { picture, painted } = v.frame;
+        const bin = atob(picture.rgba), pixels = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) pixels[i] = bin.charCodeAt(i);
+        return { width: picture.width, height: picture.height, pixels, painted };
+      }),
+    });
 
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
     if (new URLSearchParams(location.search).has('debug')) {
@@ -546,6 +580,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
+      for (const done of [...awaiting.values()]) done(null);
       held = [];
       pictures.closed();
       delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
