@@ -1,11 +1,14 @@
-import { SceneFeature, PatchSource, AudioFeature } from '../../types';
+import React from 'react';
+import { SceneFeature, PatchSource, AudioFeature, SceneMapping, VisualizerSettings } from '../../types';
 import { MODULATOR_FEATURES, modulatorLabel, type ModulatorSettingsSlice } from '../../lib/modulators';
-import { SOURCE_NAMES } from '../../lib/audioFeatures';
+import { SOURCE_NAMES, type BandSource } from '../../lib/audioFeatures';
 import { HIT_FEATURES, HIT_FEATURE_LABELS } from '../../lib/hitSource';
 import { NOTE_FEATURES, NOTE_FEATURE_LABELS } from '../../lib/noteVoices';
 import { MUSIC_SOURCE_LABELS } from '../../lib/midi';
+import { isAreaTarget } from '../../lib/areaCords';
 import { PATCH_TARGETS } from '../../lib/sceneMap';
 import { SETTINGS_SECTIONS } from '../../lib/settingsMap';
+import type { SectionCtx } from './props';
 
 /*
   What a patch can listen to and be plugged into (PLAN 19ai-9, moved from
@@ -94,3 +97,145 @@ export const TARGET_GROUPS = SETTINGS_SECTIONS
     targets: sceneTargets.filter(t => t.section === sec.id).sort((a, b) => a.label.localeCompare(b.label)),
   }))
   .filter(g => g.targets.length > 0);
+
+/** Field-by-field comparison of one patch cord (`masters` and `band` arrays included). */
+export function sameMapping(a: SceneMapping, b: SceneMapping): boolean {
+  if (a === b) return true;
+  const ar = a as unknown as Record<string, unknown>, br = b as unknown as Record<string, unknown>;
+  for (const k in ar) if (!(k in br) && ar[k] !== undefined) return false;
+  for (const k in br) {
+    const x = ar[k], y = br[k];
+    if (Object.is(x, y)) continue;
+    if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) return false;
+  }
+  return true;
+}
+
+function sameSceneMappings(a?: SceneMapping[], b?: SceneMapping[]): boolean {
+  if (a === b) return true;
+  const al = a?.length ?? 0, bl = b?.length ?? 0;
+  if (al !== bl) return false;
+  for (let i = 0; i < al; i++) {
+    if (!sameMapping(a![i], b![i])) return false;
+  }
+  return true;
+}
+
+function samePatchesSettings(a: VisualizerSettings, b: VisualizerSettings): boolean {
+  if (a === b) return true;
+  return a.layerCount === b.layerCount
+    && a.shapeImpact === b.shapeImpact
+    && a.lfo1Bars === b.lfo1Bars && a.lfo1Shape === b.lfo1Shape && a.lfo1Restart === b.lfo1Restart
+    && a.lfo2Bars === b.lfo2Bars && a.lfo2Shape === b.lfo2Shape && a.lfo2Restart === b.lfo2Restart
+    && a.lfo3Bars === b.lfo3Bars && a.lfo3Shape === b.lfo3Shape && a.lfo3Restart === b.lfo3Restart
+    && a.lfo4Bars === b.lfo4Bars && a.lfo4Shape === b.lfo4Shape && a.lfo4Restart === b.lfo4Restart
+    && a.env1On === b.env1On && a.env1Attack === b.env1Attack && a.env1Decay === b.env1Decay
+    && a.env2On === b.env2On && a.env2Attack === b.env2Attack && a.env2Decay === b.env2Decay
+    && sameSceneMappings(a.sceneMappings, b.sceneMappings);
+}
+
+/**
+ * Memo comparator for `PatchesSection` (PLAN 30a-4).
+ *
+ * When the Settings sheet is open on another section (`!shown('patches')`),
+ * `PatchesSection` stays mounted with `hidden` off screen; re-rendering it on
+ * unrelated setting rides or sheet updates re-synced ~105 `<input>` attributes
+ * per render (~1,200 DOM writes/s on a fader ride). Skipping renders while
+ * hidden, and skipping renders when visible unless the bay's own settings,
+ * pins, areas, or focus changed (ignoring fresh `readEar` / `goTo` closures),
+ * keeps DOM writes at zero while no cord changes.
+ */
+export function patchesSectionEqual(prev: { c: SectionCtx }, next: { c: SectionCtx }): boolean {
+  const a = prev.c, b = next.c;
+  const aKeep = a.keep('patches'), bKeep = b.keep('patches');
+  if (!aKeep && !bKeep) return true;
+  if (aKeep !== bKeep) return false;
+  const aShown = a.shown('patches'), bShown = b.shown('patches');
+  if (!aShown && !bShown) {
+    return a.embed === b.embed && a.CARD === b.CARD && a.GRID === b.GRID && a.TITLE === b.TITLE;
+  }
+  if (aShown !== bShown) return false;
+  const ap = a.pins, bp = b.pins;
+  return a.embed === b.embed
+    && (a.focusSection === 'patches') === (b.focusSection === 'patches')
+    && a.CARD === b.CARD && a.GRID === b.GRID && a.TITLE === b.TITLE
+    && a.onUpdate === b.onUpdate
+    && a.lookAreas === b.lookAreas && a.areaColours === b.areaColours
+    && !!a.readEar === !!b.readEar
+    && (ap === bp || (!!ap && !!bp && ap.perform === bp.perform && ap.design === bp.design && ap.onPin === bp.onPin))
+    && samePatchesSettings(a.settings, b.settings);
+}
+
+/**
+ * Stable per-cord callbacks and ear-reading getter backed by refs, so
+ * memoised strips, area pickers and hand controls skip re-renders when a
+ * sibling cord or unrelated bay state changes.
+ */
+export function usePatchCordCallbacks(
+  mappings: SceneMapping[] | undefined,
+  onUpdate: (patch: Partial<VisualizerSettings>) => void,
+  readEar: SectionCtx['readEar'],
+) {
+  const latestRef = React.useRef({ mappings, onUpdate });
+  latestRef.current = { mappings, onUpdate };
+  const readEarRef = React.useRef(readEar);
+  readEarRef.current = readEar;
+  const readEarStable = React.useCallback(() => readEarRef.current?.() ?? null, []);
+  const cacheRef = React.useRef<{
+    band: Map<number, (band: [number, number] | undefined, feature: BandSource) => void>;
+    area: Map<number, (area: number | undefined) => void>;
+    patch: Map<number, (idx: number, patch: Partial<SceneMapping>) => void>;
+  }>({ band: new Map(), area: new Map(), patch: new Map() });
+  const bandHandler = (idx: number) => {
+    let fn = cacheRef.current.band.get(idx);
+    if (!fn) {
+      fn = (band, feature) => {
+        const list = latestRef.current.mappings ?? [];
+        const cur = list[idx];
+        if (!cur) return;
+        const next = [...list];
+        const { band: _oldBand, ...rest } = cur;
+        next[idx] = band ? { ...rest, band, feature } : { ...rest, feature };
+        latestRef.current.onUpdate({ sceneMappings: next });
+      };
+      cacheRef.current.band.set(idx, fn);
+    }
+    return fn;
+  };
+  const areaHandler = (idx: number) => {
+    let fn = cacheRef.current.area.get(idx);
+    if (!fn) {
+      fn = (area) => {
+        const list = latestRef.current.mappings ?? [];
+        const cur = list[idx];
+        if (!cur) return;
+        const next = [...list];
+        const { area: _drop, layer: _layer, ...rest } = cur;
+        next[idx] = area === undefined
+          // Off its area a hand works the whole plate (38v-1), so it stays a hand.
+          ? { ...rest, layer: cur.layer ?? 'all' }
+          : { ...rest, area, setting: isAreaTarget(cur.setting) ? cur.setting : 'areaStir' };
+        latestRef.current.onUpdate({ sceneMappings: next });
+      };
+      cacheRef.current.area.set(idx, fn);
+    }
+    return fn;
+  };
+  const patchHandler = (idx: number) => {
+    let fn = cacheRef.current.patch.get(idx);
+    if (!fn) {
+      fn = (cordIdx, patch) => {
+        const list = latestRef.current.mappings ?? [];
+        const cur = list[cordIdx];
+        if (!cur) return;
+        const next = [...list];
+        next[cordIdx] = { ...cur, ...patch };
+        latestRef.current.onUpdate({ sceneMappings: next });
+      };
+      cacheRef.current.patch.set(idx, fn);
+    }
+    return fn;
+  };
+  return { readEarStable, bandHandler, areaHandler, patchHandler };
+}
