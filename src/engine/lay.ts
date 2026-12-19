@@ -126,8 +126,9 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       const own = backDyesRef.current;
       if (own) {
         backHandoffRef.current = null;
-        const seeded = later.seedPreset(own.id, noise2D, harmonyLockRef.current);
-        if (!own.contract && !harmonyLockRef.current && seeded.length > 0) own.harmony = seeded;
+        // Its own look's dyes, not the front's palette lock (see `harmonyOf`).
+        const seeded = later.seedPreset(own.id, noise2D, null);
+        if (!own.contract && seeded.length > 0) own.harmony = seeded;
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);

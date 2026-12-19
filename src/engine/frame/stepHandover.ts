@@ -167,8 +167,13 @@ export function makeStepHandover(refs: StepRefs) {
             fluid.clearChemistry();
             fluid.liquid.clear();
             let seeded: number[] = [];
-            h.seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(dyes.id, noise2D, harmonyLockRef.current); });
-            if (!dyes.contract && !harmonyLockRef.current && seeded.length > 0) dyes.harmony = seeded;
+            // The back plate lays in its own look's dyes, never the palette
+            // lock's: the lock pins the front plate only (PLAN 16a-palette,
+            // the owner 2026-12-19: two stacked looks under a lock came out
+            // one palette). Before this the first lay of every Go to Back
+            // Plate seeded in the lock's colours and kept them.
+            h.seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(dyes.id, noise2D, null); });
+            if (!dyes.contract && seeded.length > 0) dyes.harmony = seeded;
             const backAreas = plateAreas(dyes.id);
             if (backAreas) layAreaLiquids(fluid, 1, backAreas, 2);
             else for (let i = 0; i < 4; i++) {
