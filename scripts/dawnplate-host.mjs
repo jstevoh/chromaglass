@@ -462,7 +462,42 @@ async function resizeTo(r) {
 const lane = new plate.EngineLane(performance.timeOrigin);
 /* The messages handed to the app's engine, by type, for the readback. */
 const forwarded = {};
+/*
+ * The Mac app's fingers, straight from Swift (PLAN 13-native-6b-4,
+ * src/engine/fingerLane.ts): Swift writes each batch here as well as to the
+ * page, and a finger the page has claimed with its `down` moves the engine's
+ * hand from here, one hop after Swift saw it, instead of four. The page's own
+ * moves for that finger, later, are dropped by the same lane. The ear's
+ * arrivals are timed beside them (6b-15): how long an `ear` line took from the
+ * page's stamp to here, on the same machine's wall clock.
+ */
+let fingerLane = plate.makeFingerLane();
+let fingerMapLast = null;
+const earHops = [];
+const fingerClock = () => ({ now: performance.now(), origin: performance.timeOrigin, pageOrigin: lane.origins.page ?? null });
+const hopsRead = () => {
+  const c = fingerLane.counts();
+  const { swiftHops, pageHops, ...counts } = c;
+  return { ...counts, swiftHop: plate.hopStats(swiftHops), pageHop: plate.hopStats(pageHops), earHop: plate.hopStats(earHops) };
+};
 async function engineIn(raw) {
+  /*
+   * Swift's own lines (6b-4), never the page's: a batch of fingers, and the
+   * page's map of its picture (`fingerMap`, src/engine/macWire.ts's
+   * MAC_HELPER_WORDS) that places them. Neither is the engine's or the
+   * worker's, so neither reaches the engine as itself: the lane keeps the map
+   * and turns the fingers into the engine's own `hands`.
+   */
+  if (raw?.type === 'fingers') {
+    const out = fingerLane.swift(raw, app ? app.shot() : null, fingerClock());
+    if (app && out.length) { forwarded.hands = (forwarded.hands ?? 0) + 1; app.send({ type: 'hands', samples: out }); }
+    return;
+  }
+  if (plate.MAC_HELPER_WORDS.includes(raw?.type)) {
+    forwarded[raw.type] = (forwarded[raw.type] ?? 0) + 1;
+    if (raw.map) { fingerMapLast = raw.map; fingerLane.map(raw.map); }
+    return;
+  }
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
@@ -476,8 +511,24 @@ async function engineIn(raw) {
     app.send(raw);
     return;
   }
-  const m = plate.readEngineIn(raw);
+  let m = plate.readEngineIn(raw);
   if (!m) { say({ type: 'fault', kind: 'crash', message: `no engine message of type ${JSON.stringify(raw.type)} in version ${plate.ENGINE_WIRE_VERSION}` }); return; }
+  if (m.type === 'ear' && lane.origins.page !== undefined) {
+    earHops.push(performance.timeOrigin + performance.now() - (lane.origins.page + m.at));
+    if (earHops.length > 2000) earHops.splice(0, earHops.length - 2000);
+  }
+  if (m.type === 'hands') {
+    // The page's hands, less the moves of a finger Swift already moved (and plus a claimed finger's held point).
+    const samples = fingerLane.page(m.samples, fingerClock());
+    if (!samples.length) return;
+    m = { ...m, samples };
+  }
+  /*
+   * A new engine (the page's plate rebuilt, 6b-13: the process outlives it)
+   * starts with no finger of the last one's held or claimed; the map is the
+   * window's, not the engine's, so it carries until the page sends the next.
+   */
+  if (m.type === 'open') { fingerLane = plate.makeFingerLane(); if (fingerMapLast) fingerLane.map(fingerMapLast); earHops.length = 0; }
   try {
     if (m.type === 'open') {
       if (m.target.kind !== 'surfaces') throw new Error(`the helper draws into IOSurfaces, not a ${m.target.kind}`);
@@ -560,7 +611,7 @@ async function readBack(i) {
   // The texture's own sides, not the host's surfacesW/H: a check that the wall was remade at
   // the new size (enginehelper-size) must see the surface itself, or a resize that changed
   // the numbers and not the textures would read back its own claim.
-  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
+  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, fingers: hopsRead(), app: app.report() } : { ...held, lives, unserved: lane.unserved, over: run?.over } });
 }
 
 /*

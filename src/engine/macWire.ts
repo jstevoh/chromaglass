@@ -35,14 +35,16 @@
  *   further: the helper's engine has its own canvas at the origin, and a box
  *   offset by the page's desk would move its pointer off the picture.
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
- *   reaches the helper as `ear` messages instead, ten a second, until 6b-2
- *   times the hop) and a `picture` by bitmap. Film and pours are 6b-3's
+ *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
+ *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
+ *   sixty a second and on every hit) and a `picture` by bitmap. Film and pours are 6b-3's
  *   IOSurface lane, so `film` and `pour` stay too: a film's kind without its
  *   frames would leave the engine waiting on a picture that never comes.
  * - `license` stays: the helper reads no page storage.
  * - Everything else goes as it is, the worker's own `cover`, `tilt` and
  *   `retry` with it (`MAC_WORKER_WORDS`), which the helper's engine takes as
- *   the worker does.
+ *   the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
+ *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
 import type { OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
@@ -52,6 +54,12 @@ export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry'] as const;
 
 /** The worker's words that cross for the Mac app itself, which reads them and never hands them to the helper (see the header). */
 export const MAC_APP_WORDS = ['rect'] as const;
+/**
+ * The worker's words the helper keeps for itself and never hands its engine
+ * (13-native-6b-4): `fingerMap`, where the page's picture sits, which the
+ * helper's finger lane (fingerLane.ts) maps Swift's fingers with.
+ */
+export const MAC_HELPER_WORDS = ['fingerMap'] as const;
 
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
 export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
@@ -76,7 +84,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry':
+    case 'cover': case 'tilt': case 'retry': case 'fingerMap':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

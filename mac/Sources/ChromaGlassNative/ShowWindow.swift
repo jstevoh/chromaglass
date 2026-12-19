@@ -147,6 +147,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         }
         projectors = Projectors(showWindow: { [weak self] in self?.window }, pages: { [weak self] in self?.everyWeb ?? [] })
         fingers = Fingers(web: web)
+        // The fingers straight to the Dawn helper too, when it plays the page's plate (PLAN
+        // 13-native-6b-4): a `fingers` line beside the page's engine lines. `engine` is nil in
+        // every other launch, and then nothing is written.
+        fingers.direct = { [weak self] batch in
+            guard let engine = self?.engine else { return }
+            var line = batch
+            line["type"] = "fingers"
+            guard let data = try? JSONSerialization.data(withJSONObject: line), let text = String(data: data, encoding: .utf8) else { return }
+            engine(text)
+        }
 
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.handlerName)
         web.navigationDelegate = self

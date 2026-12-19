@@ -236,7 +236,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
-  engine's end of the ear's own port (`earPort`, 50d-5e-6), the worker's crash log carried
+  engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
+  Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
@@ -258,10 +259,27 @@ same engine runs on the page and each message is a call (Safari's worker support
   has headroom, the page's HDR plate; `bgra8unorm` otherwise, 13-native-6b-9), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps,
   films and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`cover`, `tilt`, `retry`), and `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14). The page's half is `components/plateMac.ts` (`macEngineDoor`,
+  (`cover`, `tilt`, `retry`), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14), and
+  `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
+  13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
   worker plate through the door the app injects (`mac/.../Resources/engine.js`). Checked by
   `npm run enginewire`.
+- `fingerLane.ts` (13-native-6b-4): `makeFingerLane()` (`FingerLane`: `map`, `swift`, `page`,
+  `counts`), `hopStats(ms)` (min, median and p95), and the types `FingerMap`, `SwiftFingers`,
+  `FingerShot`, `FingerClock`, `FingerCounts`. The Mac helper's lane for Swift's fingers: the native
+  window's touches (`Fingers.swift`) are written straight to the helper as `fingers` lines,
+  without the page's round trip; each is held until the page's own down for the same id
+  claims it (the page keeps its chords, tools and grab), then sent as `hands` at the point
+  `pointerOnPlate` maps with the page's `fingerMap` and the helper's own camera, the page's
+  moves for it dropped. Every hop is timed: Swift's from its wall-clock stamp, the page's
+  through the port's origin. Run by `scripts/dawnplate-host.mjs`; checked by `npm run enginehop`.
+- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?)` (`MacEar`). A `MessagePort` cannot
+  cross the Mac lane, so in the Mac page mode the page reads the ear worklet's lent port itself
+  (`EarWorkletReadings`) and sends each new reading to the helper as an `ear` message, sixty a
+  second and on every hit, with the page's last bands; the page's own ten-a-second ear is held
+  back while the port is live, and goes again when the worklet hears the room or falls stale.
+  Its page half is `components/plateWorker.ts`. Checked by `npm run enginehop`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,
@@ -278,7 +296,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `plateAtRef`, `wallPointRef`. Returns `detach`. Since 50d-5e-1 it is two halves joined by a
   call: `attachPagePointer(canvas, view, sink, boxes)` (the events, the chords, the camera, the
   cover pinch, the grab; places each hand through a `PointerView` and tells the engine through
-  a `PointerSink`; returns `PagePointer`: `detach`, `drawnRect`, `plateAt`, `wallPoint`) and
+  a `PointerSink`; returns `PagePointer`: `detach`, `drawnRect`, `plateAt`, `wallPoint`, and
+  `fingerMap`, what the Mac helper maps Swift's fingers with, 13-native-6b-4) and
   `hands.ts`; a worker's plate joins the same two by its port. `PointerRefs.desk` (50d-5b-4) is
   the inbox's door: a chord's lent tool goes in as a `desk` patch, as a worker's page sends it,
   not as a write to `activeToolRef`. Exports the types
