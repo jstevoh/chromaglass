@@ -761,6 +761,10 @@ export type RemoteMessage =
    */
   | { type: 'blow'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'spray'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'splatter'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'pour'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
+  | { type: 'streak'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
   /** A hand pressing the top glass: the film thins under it and the dye spreads out in a ring. */
   | { type: 'press'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   /**
@@ -769,6 +773,8 @@ export type RemoteMessage =
    * without them there is no drag, because you mix by moving.
    */
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
+  /** A magnet held under the glass where the finger is, pulling ferrofluid toward it. */
+  | { type: 'magnet'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   /**
    * A finger on the dish (the Spin tool, PLAN §22): the dish turns under it
    * as it goes round the middle, and holds still while it holds still. Sent
@@ -894,8 +900,13 @@ export async function relayInfo(): Promise<RelayInfo | null> {
 export type ParsedRemoteGesture =
   | { type: 'blow'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'spray'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'splatter'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'pour'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
+  | { type: 'streak'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
   | { type: 'press'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
+  | { type: 'magnet'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
   | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number };
@@ -923,7 +934,11 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     };
   }
 
-  if (type !== 'blow' && type !== 'drop' && type !== 'press' && type !== 'finger' && type !== 'spin' && type !== 'rings') {
+  if (
+    type !== 'blow' && type !== 'drop' && type !== 'spray' && type !== 'splatter'
+    && type !== 'pour' && type !== 'streak' && type !== 'press' && type !== 'finger'
+    && type !== 'magnet' && type !== 'spin' && type !== 'rings'
+  ) {
     return null;
   }
 
@@ -933,36 +948,44 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
   const layer = typeof msg.layer === 'number' && Number.isFinite(msg.layer) ? msg.layer : 0;
   const amount = typeof msg.amount === 'number' && Number.isFinite(msg.amount) ? msg.amount : undefined;
   const wall = msg.wall === true ? true : undefined;
+  const finiteOrUndef = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
   switch (type) {
     case 'blow': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'blow', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'blow', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
     }
-    case 'drop': {
+    case 'drop':
+    case 'spray':
+    case 'splatter': {
       if (msg.color !== undefined && (typeof msg.color !== 'string' || msg.color.length > 9)) {
         return null;
       }
       const color = typeof msg.color === 'string' ? msg.color : undefined;
-      return { type: 'drop', x: msg.x, y: msg.y, layer, amount, color, wall };
+      return { type, x: msg.x, y: msg.y, layer, amount, color, wall };
+    }
+    case 'pour':
+    case 'streak': {
+      if (msg.color !== undefined && (typeof msg.color !== 'string' || msg.color.length > 9)) {
+        return null;
+      }
+      const color = typeof msg.color === 'string' ? msg.color : undefined;
+      return { type, x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), color, wall };
     }
     case 'press': {
       return { type: 'press', x: msg.x, y: msg.y, layer, amount, wall };
     }
     case 'finger': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'finger', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'finger', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
+    }
+    case 'magnet': {
+      return { type: 'magnet', x: msg.x, y: msg.y, layer, amount, wall };
     }
     case 'spin': {
       const id = typeof msg.id === 'number' && Number.isInteger(msg.id) ? msg.id : undefined;
       return { type: 'spin', x: msg.x, y: msg.y, layer, amount, id, wall };
     }
     case 'rings': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
     }
   }
 }

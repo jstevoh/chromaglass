@@ -8,11 +8,13 @@ import type { RemoteStatus } from '../hooks/useRemoteLink';
 import { isPadPicture, type PadPictureMessage } from '../lib/padPicture';
 import { MARK_URL } from '../brand';
 import { LIT } from './ui';
+import { ToolGlyph } from './ui/ToolGlyph';
 import { LensCap } from './ui/Playful';
 import { LiveRemoteChip } from './LiveRemoteChip';
 import { AppToast } from './ui/AppToast';
 import type { ToastItem } from '../app/useToast';
 import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
+import { REMOTE_TOOLS, isLayingPadTool, toolGlyphId, type PadTool, type RemoteToolDef } from './remoteTools';
 
 /**
  * Draw (PLAN §8-draw, the Desk v2 design's #3c phone and #3d iPad): the
@@ -34,22 +36,7 @@ import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
  * repeats would drift apart the first time one of them was fixed.
  */
 
-export type PadTool = 'blow' | 'drop' | 'press' | 'finger' | 'spin' | 'rings';
-
-/**
- * The tiles, in the design's order and words. Stir is the pad's `finger`: a
- * finger drawn through the liquid, mixing by its own direction (the name the
- * design gives it, because "finger" on a screen you touch with a finger says
- * nothing). Spin, the dish turned under a finger (PLAN §22), is not one of
- * the design's four and stays in Controls, and so does Rings (PLAN 56-1a), a
- * ring fired as the finger lifts, along the flick or in toward the middle.
- */
-const TILES: { tool: PadTool; name: string; hint: string }[] = [
-  { tool: 'drop', name: 'Drop', hint: 'tap · drag' },
-  { tool: 'blow', name: 'Blow', hint: 'drag' },
-  { tool: 'press', name: 'Press', hint: 'hold' },
-  { tool: 'finger', name: 'Finger', hint: 'stir' },
-];
+export type { PadTool };
 
 /** The Amount slider's travel, as a multiple of a finger's own amount (see RemoteControl's padSend). */
 export const DRAW_AMOUNT_MIN = 0.1;
@@ -233,7 +220,7 @@ export function DrawScreen(p: DrawScreenProps) {
         ? 'linear-gradient(to bottom, transparent, black 18px, black 100%)'
         : undefined;
   const size = tablet ? 56 : 44;
-  const ringFill = p.tool === 'drop' ? (p.color ?? bottle?.own ?? bottle?.color ?? '#ffffff') : null;
+  const ringFill = isLayingPadTool(p.tool) ? (p.color ?? bottle?.own ?? bottle?.color ?? '#ffffff') : null;
   const placeRing = (e: ReactPointerEvent, el: HTMLDivElement) => {
     const box = ringsRef.current!.getBoundingClientRect();
     el.style.transform = `translate(${e.clientX - box.left - size / 2}px, ${e.clientY - box.top - size / 2}px)`;
@@ -387,20 +374,23 @@ export function DrawScreen(p: DrawScreenProps) {
     </>
   );
 
-  const tile = (t: typeof TILES[number], h: number, w?: number) => {
-    const on = p.tool === t.tool;
+  const tile = (t: RemoteToolDef, h: number, w?: number) => {
+    const on = p.tool === t.id;
+    const compact = w !== undefined;
     return (
       <button
-        key={t.tool}
-        onClick={() => p.setTool(t.tool)}
+        key={t.id}
+        onClick={() => p.setTool(t.id)}
         disabled={!p.connected}
-        className={`flex shrink-0 flex-col items-center justify-center rounded-2xl disabled:opacity-65 ${on ? LIT : `${GLASS} text-text`}`}
+        title={t.hint}
+        className={`flex shrink-0 flex-col items-center justify-center rounded-2xl disabled:opacity-65 ${compact ? 'gap-0.5' : ''} ${on ? LIT : `${GLASS} text-text`}`}
         style={{ height: h, width: w }}
         aria-pressed={on}
-        data-testid={`draw-tool-${t.tool}`}
+        data-testid={`draw-tool-${t.id}`}
       >
-        <span className="text-[14px] font-semibold">{t.name}</span>
-        <span className={`mt-0.5 text-[12px] ${on ? 'text-on-lit' : 'text-muted'}`}>{t.hint}</span>
+        <ToolGlyph id={toolGlyphId(t.id)} size={18} />
+        <span className={compact ? 'text-[12px] font-medium leading-none' : 'mt-0.5 text-[13px] font-semibold leading-none'}>{t.label}</span>
+        {!compact && <span className={`mt-0.5 text-[12px] ${on ? 'text-on-lit' : 'text-muted'}`}>{t.hint}</span>}
       </button>
     );
   };
@@ -442,7 +432,7 @@ export function DrawScreen(p: DrawScreenProps) {
       onPointerCancel={blackUp}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.action('blackout-toggle'); } }}
       disabled={!p.connected}
-      className={`flex items-center justify-center gap-2 rounded-2xl border px-5 text-[15px] font-semibold disabled:opacity-65 ${flex ? 'flex-1' : ''} ${
+      className={`flex items-center justify-center gap-2 rounded-2xl border px-5 text-[15px] font-semibold disabled:opacity-65 ${flex ? 'flex-[2]' : 'min-w-[176px]'} ${
         dark ? 'border-live bg-live text-on-primary' : 'border-border-strong bg-[rgba(17,17,19,.78)] text-text'
       }`}
       style={{ height: h, touchAction: 'none' }}
@@ -520,7 +510,7 @@ export function DrawScreen(p: DrawScreenProps) {
           {p.connected && touches}
         </header>
         <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-border p-3" data-testid="draw-tools">
-          {TILES.map(t => tile(t, 72))}
+          {REMOTE_TOOLS.map(t => tile(t, 72))}
           <div className="mt-3 px-1 text-[12px] font-medium uppercase tracking-wider text-dim">Bottle</div>
           <div className="flex flex-col gap-2" data-testid="draw-bottles">
             {DEFAULT_LIQUID_TYPES.map((liq) => {
@@ -549,7 +539,6 @@ export function DrawScreen(p: DrawScreenProps) {
         <footer data-testid="draw-footer" className="col-span-3 flex items-center gap-4 border-t border-border px-6">
           {amountRow(420)}
           <div className="ml-auto flex gap-3">
-            {button('Randomise', () => p.action('lucky'), 'draw-lucky', { h: 56 })}
             {button('Clear', () => p.action('clear'), 'draw-clear', { h: 56 })}
             {button(frozen ? 'Frozen' : 'Freeze', () => p.action(frozen ? 'play' : 'pause'), 'draw-freeze', { h: 56, on: frozen })}
             {blackout(56, false)}
@@ -622,23 +611,22 @@ export function DrawScreen(p: DrawScreenProps) {
         >
           {dyes(44)}
         </div>
-        <div className="absolute right-3 top-1 flex w-16 flex-col gap-2.5 overflow-y-auto py-1" style={{ bottom: foot, scrollbarWidth: 'none' }} data-testid="draw-tools">
-          {TILES.map(t => tile(t, 64, 64))}
+        <div className="absolute right-3 top-1 flex w-16 flex-col gap-1 overflow-y-auto py-1" style={{ bottom: foot, scrollbarWidth: 'none' }} data-testid="draw-tools">
+          {REMOTE_TOOLS.map(t => tile(t, 48, 64))}
           <button
             onClick={() => p.setLayer((p.layer + 1) % p.layerCount)}
             disabled={!p.connected || p.layerCount < 2}
-            className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl text-text disabled:opacity-65 ${GLASS}`}
+            className={`flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-2xl text-text disabled:opacity-65 ${GLASS}`}
             title={p.layerCount > 1 ? 'Step to the next plate' : 'The laptop has one plate'}
             data-testid="draw-layer"
           >
-            <span className="text-[14px] font-semibold">L{p.layer + 1}</span>
-            <span className="mt-0.5 text-[12px] text-muted">layer</span>
+            <span className="text-[13px] font-semibold leading-none">L{p.layer + 1}</span>
+            <span className="mt-0.5 text-[12px] leading-none text-muted">layer</span>
           </button>
         </div>
         <footer data-testid="draw-footer" className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pb-3 ${side ? 'flex items-center gap-4 pt-3' : 'pt-6'}`}>
           {side ? <div className="min-w-0 flex-1">{amountRow()}</div> : amountRow()}
-          <div className={side ? 'flex w-[420px] shrink-0 gap-2.5' : 'mt-2 flex gap-2.5'}>
-            {button('Randomise', () => p.action('lucky'), 'draw-lucky', { h: 52, flex: true })}
+          <div className={side ? 'flex w-[320px] shrink-0 gap-2.5' : 'mt-2 flex gap-2.5'}>
             {button(frozen ? 'Frozen' : 'Freeze', () => p.action(frozen ? 'play' : 'pause'), 'draw-freeze', { h: 52, on: frozen, flex: true })}
             {blackout(52, true)}
           </div>
