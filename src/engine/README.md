@@ -236,7 +236,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
-  engine's end of the ear's own port (`earPort`, 50d-5e-6), the
+  engine's end of the ear's own port (`earPort`, 50d-5e-6), the worker's crash log carried
+  to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts)`, which puts each picture where the frame reads it (the
@@ -314,7 +315,8 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `reportParts.ts` (50c-2b; imports nothing): `REPORT_PARTS`, every key of the report named
   as one part, `value` (copied as it is), `live` (an object a check reads and calls; a copy
   across the seam), `read` and `act` (functions called across the seam as a `debugCall` ask),
-  `page` (stays on the page); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
+  `page` (stays on the page: `crash` since 50c-2c, the one crash log the worker's lines and
+  heartbeat are carried into); `ReportPart`, `ReportKey`, `ReportCall`, `ReportArg`,
   `reportCalls(part)`, `isReportCall(key)`. `debugState` is typechecked against it both ways
   (`satisfies Record<ReportKey, unknown>`), so a key added to the report without a part, or a
   part named for a key the report lost, fails `npm run lint`.

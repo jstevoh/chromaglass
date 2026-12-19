@@ -40,6 +40,9 @@ export interface CrashEntry {
   source: string;
   msg: string;
   snap?: CrashSnapshot;
+  /** 'worker' for a line the engine's worker wrote and carried here (`carried`), so a report, and
+   *  `npm run crash`, can tell the engine's own lines from the page's on the worker path. */
+  via?: 'worker';
   /** The same line again, this many more times, until `lastT`. */
   repeats?: number;
   lastT?: number;
@@ -133,6 +136,7 @@ function snapshot(): CrashSnapshot {
   for (const [key, fn] of providers) {
     try { Object.assign(out, fn()); } catch { out[`${key}Failed`] = true; }
   }
+  if (carriedSnap) Object.assign(out, carriedSnap);
   return out;
 }
 
@@ -150,13 +154,38 @@ function persist(now = false, force = false) {
   if (!saveTimer) saveTimer = setTimeout(write, now ? 250 : 500);
 }
 
+/*
+  The engine's worker (PLAN 50d-5e, 50c-2c). Under `?engine=worker` the
+  render loop, the device's loss and its recovery all run in a worker, with a
+  copy of this module of their own that the page never installs. Before
+  50c-2c that copy kept a ring of its own and persisted it through the
+  worker's localStorage stand-in (`workerGlobals.ts`) to the same key as the
+  page's, so the two rings wrote over each other; the engine's lines never
+  reached the page's log, the corner dot or a report; and the heartbeat's only
+  input, `beat()`, ran where no watchdog listened, so a worker plate that
+  stopped was never called stopped. One log, the page's: the worker's copy is
+  told where to send (`carryTo`), and sends each line with its own snapshot
+  (the engine's half of what a line knows: rung, fps, steps) and its frame
+  count, which the page's copy takes in (`carried`) as if its own.
+*/
+
+/** What a worker's crash log sends the page's: a line with the engine's snapshot, or frames drawn since the last count. */
+export type CrashCarry =
+  | { line: { level: CrashLevel; source: string; msg: string; snap: CrashSnapshot } }
+  | { frames: number; snap: CrashSnapshot };
+
+let carry: ((c: CrashCarry) => void) | null = null;
+/** On the page: the engine's last snapshot from its worker, part of every line the page writes itself. */
+let carriedSnap: CrashSnapshot | null = null;
+
 /** Add a line. Errors and fatals are written through at once: the page may not get another chance. */
-export function record(level: CrashLevel, source: string, msg: string): CrashEntry | null {
+export function record(level: CrashLevel, source: string, msg: string, snap?: CrashSnapshot, via?: 'worker'): CrashEntry | null {
   const text = clip(msg);
   if (level !== 'fatal' && ignore.some((re) => re.test(text))) return null;
+  if (carry) { carry({ line: { level, source, msg: text, snap: snapshot() } }); return null; }
   // The same line again: counted on the last one rather than filling the ring.
   const prev = ring[ring.length - 1];
-  if (prev && prev.load === LOAD && prev.level === level && prev.source === source && prev.msg === text && level !== 'fatal') {
+  if (prev && prev.load === LOAD && prev.level === level && prev.source === source && prev.msg === text && prev.via === via && level !== 'fatal') {
     prev.repeats = (prev.repeats ?? 0) + 1;
     prev.lastT = Date.now();
     persist();
@@ -169,7 +198,8 @@ export function record(level: CrashLevel, source: string, msg: string): CrashEnt
     level,
     source,
     msg: text,
-    snap: snapshot(),
+    snap: snap ? { ...snapshot(), ...snap } : snapshot(),
+    ...(via ? { via } : {}),
   };
   ring.push(entry);
   if (ring.length > RING) ring.splice(0, ring.length - RING);
@@ -209,18 +239,7 @@ export function install(opts: { ignore?: RegExp[] } = {}): void {
   });
   window.addEventListener('unhandledrejection', (e) => record('error', 'promise', describe(e.reason)));
 
-  for (const level of ['error', 'warn'] as const) {
-    const original = console[level].bind(console);
-    let inside = false;
-    console[level] = (...args: unknown[]) => {
-      if (!inside) {
-        inside = true;
-        const text = args.map(describe).join(' ');
-        try { record(level, /WebGPU/.test(text) ? 'gpu' : 'console', text); } finally { inside = false; }
-      }
-      original(...args);
-    };
-  }
+  hookConsole();
 
   window.addEventListener('pagehide', () => { record('info', 'unload', 'pagehide'); persist(true, true); });
   document.addEventListener('visibilitychange', () => {
@@ -251,10 +270,69 @@ export function install(opts: { ignore?: RegExp[] } = {}): void {
   }, 1000);
 }
 
+/** `console.error` and `warn` as lines: the page's, and the worker's when it carries. */
+function hookConsole(): void {
+  for (const level of ['error', 'warn'] as const) {
+    const original = console[level].bind(console);
+    let inside = false;
+    console[level] = (...args: unknown[]) => {
+      if (!inside) {
+        inside = true;
+        const text = args.map(describe).join(' ');
+        try { record(level, /WebGPU/.test(text) ? 'gpu' : 'console', text); } finally { inside = false; }
+      }
+      original(...args);
+    };
+  }
+}
+
 /** One frame drawn. The render loop calls this; it is the heartbeat's only input. */
 export function beat(): void {
   frames++;
   if (seenFrames < 0) { seenFrames = frames; lastAdvance = performance.now(); }
+}
+
+/**
+ * The worker's side of the one log (see `CrashCarry`): every line from here
+ * on goes to `send` instead of a ring of this copy's own, and the frames
+ * `beat()` counts go with it twice a second. Twice a second because the
+ * page's watchdog looks once a second and calls a plate stalled after six
+ * quiet ones: a count a frame would be sixty messages a second for nothing,
+ * and half a second late is far inside the six. A worker that stops drawing
+ * sends no more frames, which is what the watchdog listens for. The engine's
+ * snapshot rides with the count (and goes alone when it changed with no
+ * frame, as before the first), so a line the page writes itself (the
+ * watchdog's stall and fatal above all) says the rung and the engine it
+ * stopped in, as the same line on the page path does. The worker's own `console.error` and `warn` are
+ * hooked here too: the device's loss and its validation errors are said there.
+ */
+export function carryTo(send: (c: CrashCarry) => void): void {
+  if (carry) { carry = send; return; }
+  carry = send;
+  hookConsole();
+  let sent = 0;
+  let said = '';
+  setInterval(() => {
+    const snap = snapshot();
+    const text = JSON.stringify(snap);
+    if (frames === sent && text === said) return;
+    const n = frames - sent;
+    sent = frames;
+    said = text;
+    carry?.({ frames: n, snap });
+  }, 500);
+}
+
+/** The page's side: a worker's line or frame count, taken in as this log's own. */
+export function carried(c: CrashCarry): void {
+  if ('frames' in c) {
+    frames += c.frames;
+    carriedSnap = c.snap;
+    // Armed by a frame, as `beat()` is: a snapshot that moved before the first frame is not one.
+    if (c.frames > 0 && seenFrames < 0) { seenFrames = frames; lastAdvance = performance.now(); }
+    return;
+  }
+  record(c.line.level, c.line.source, c.line.msg, c.line.snap, 'worker');
 }
 
 /**
