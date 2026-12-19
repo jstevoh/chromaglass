@@ -66,7 +66,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { stream } from '../src/lib/rng.ts';
 import { renderBand } from './band.mjs';
 import { runInNewContext } from 'node:vm';
-import { wireOf, MAC_WORKER_WORDS } from '../src/engine/macWire.ts';
+import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS } from '../src/engine/macWire.ts';
 import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 
 const checks = [];
@@ -384,6 +384,7 @@ const worker = {
   visibility: { type: 'visibility', visibility: 'hidden' },
   license: { type: 'license' },
   retry: { type: 'retry' },
+  fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
 };
 const toWorker = { ...IN, ...worker };
 const ownTypes = toW?.own ?? [];
@@ -431,9 +432,9 @@ check('6b-7: every engine message but resize crosses (resize: the helper\'s plat
   const w = wireOf(bitmap);
   check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
 }
-check('6b-7: the worker\'s own types that cross are exactly the words the helper routes',
-  MAC_WORKER_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS]),
-  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${MAC_WORKER_WORDS.join(', ')}`);
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4)',
+  MAC_WORKER_WORDS.length > 0 && MAC_HELPER_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS]),
+  `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${[...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS].join(', ')}`);
 {
   const host = readFileSync('scripts/dawnplate-host.mjs', 'utf8');
   const entry = readFileSync('scripts/dawnplate-entry.ts', 'utf8');
@@ -446,8 +447,33 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const reader = body.indexOf('plate.readEngineIn(raw)');
   const sends = guard >= 0 ? body.slice(guard, body.indexOf('}', guard)) : '';
   check('6b-7: the helper sends those words to its app before the engine\'s reader (which would refuse them)',
-    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS \}/.test(entry),
+    guard >= 0 && reader > guard && /app\.send\(raw\);\s*return;/.test(sends) && /export \{ MAC_WORKER_WORDS, MAC_HELPER_WORDS \}/.test(entry),
     `guard at ${guard}, reader at ${reader} in engineIn`);
+  /*
+   * 6b-4: Swift's own lines, `fingers` (from the app, never the page) and the
+   * page's `fingerMap` (MAC_HELPER_WORDS), are taken before the engine's
+   * reader too, and neither reaches the app as itself: the fingers become
+   * `hands`, the map stays in the finger lane. The page's `hands` pass through
+   * that lane before the engine.
+   */
+  const takesFingers = (text) => {
+    const at = text.indexOf("if (raw?.type === 'fingers') {");
+    const words = text.indexOf('if (plate.MAC_HELPER_WORDS.includes(raw?.type)) {');
+    const read = text.indexOf('plate.readEngineIn(raw)');
+    const fb = at >= 0 ? text.slice(at, text.indexOf('\n  }', at)) : '';
+    const wb = words >= 0 ? text.slice(words, text.indexOf('\n  }', words)) : '';
+    const hands = /if \(m\.type === 'hands'\) \{[^}]*fingerLane\.page\(m\.samples/.test(text);
+    const ok = at >= 0 && words >= 0 && read > at && read > words && /fingerLane\.swift\(/.test(fb) && /type: 'hands'/.test(fb)
+      && !/app\.send\(raw\)/.test(fb + wb) && /fingerLane\.map\(/.test(wb) && hands;
+    return { ok, at, words, read, hands };
+  };
+  const tf = takesFingers(body);
+  check('6b-4: the helper takes Swift\'s fingers and the page\'s finger map before the engine\'s reader, sends neither to its app as itself, and passes the page\'s hands through the finger lane',
+    tf.ok && /export \{ makeFingerLane, hopStats \}/.test(entry),
+    `fingers at ${tf.at}, finger map at ${tf.words}, reader at ${tf.read}; page hands through the lane: ${tf.hands}`);
+  check('control: a helper that hands Swift\'s fingers to its app raw, or sends the page\'s hands past the lane, fails it',
+    !takesFingers(body.replace("if (raw?.type === 'fingers') {", "if (raw?.type === 'fingers') { app.send(raw);")).ok
+    && !takesFingers(body.replace('fingerLane.page(m.samples', 'm.samples.filter(Boolean')).ok, '');
   /*
    * 6b-13: a page that rebuilds its plate closes its engine and opens another.
    * The helper's `open` closes an engine already there before it mounts the
@@ -550,6 +576,7 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
   const bridge = read('mac/Sources/ChromaGlassShellCore/Bridge.swift');
   const pkg = read('mac/Package.swift');
+  const fingers = read('mac/Sources/ChromaGlassNative/Fingers.swift');
   const seams = {
     'Package.swift copies engine.js': /\.copy\("Resources\/engine\.js"\)/.test(pkg),
     'Bridge reads it': /func engineScript\(\)/.test(bridge) && /resource\("engine", "js"\)/.test(bridge),
@@ -557,6 +584,11 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
     'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
+    // 6b-4: Fingers writes each batch to the helper too, stamped with the wall clock for the hop (6b-2),
+    // and ShowWindow names it a "fingers" line on the same engine lane the page's lines take.
+    'Fingers writes each batch straight to the helper (6b-4)': /var direct: \(\(\[String: Any\]\) -> Void\)\?/.test(fingers)
+      && /line\["epoch"\]/.test(fingers) && /direct\(line\)/.test(fingers)
+      && /fingers\.direct = /.test(show) && /line\["type"\] = "fingers"/.test(show),
   };
   const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');

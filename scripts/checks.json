@@ -1700,6 +1700,20 @@
       ]
     },
     {
+      "name": "Swift's fingers and the ear reach the helper",
+      "shard": "logic",
+      "run": "npm run enginehop -- --lane-only",
+      "why": [
+        "The Mac app's hands and ear lanes (PLAN 13-native-6b-4, 6b-15; src/engine/fingerLane.ts,",
+        "src/engine/macEar.ts): a Swift finger is held until the page's own down claims it, then",
+        "sent at the point pointerOnPlate maps (a picture 40 px over lands 8 cells away), the",
+        "page's moves for it dropped and its end let go once; unmapped, unclaimed and cancelled",
+        "fingers stay the page's. The ear's worklet messages go out as one `ear` line each, with",
+        "the page's bands, the page's own `ear` held back while the port lives and handed back",
+        "when it goes stale. Node only, under a second."
+      ]
+    },
+    {
       "name": "The engine's loop on its host's clock",
       "shard": "logic",
       "run": "npm run enginerun",
@@ -5693,6 +5707,25 @@
         "the dish's motor (the frame loop) must each move what they move. On a Mac shard with",
         "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
         "software Vulkan, where the lamp's wait for the whole display is about a minute."
+      ]
+    },
+    {
+      "name": "Hands and ear reach the Dawn plate, timed",
+      "shard": "fifth",
+      "run": "npm run enginehop",
+      "timeout": 6,
+      "why": [
+        "The Mac helper on Dawn in Node (PLAN 13-native-6b-2, 6b-4, 6b-15) sent the lines the app",
+        "sends: the page's fingerMap, a Swift finger moving along an arc while the page reports",
+        "the same id at a corner, and an `ear` line before each frame. The engine's hand must sit",
+        "where pointerOnPlate maps Swift's last point under a held, zoomed camera (within 2",
+        "cells, far from the square-on point and the corner) and the control without a map must",
+        "follow the page to the corner; the stir must move the plate from the bare run and from",
+        "the control, ten times past two bare runs' difference; the engine must hear the bands",
+        "of `ear` lines made by makeMacEar and count their kicks (the bands-only control none).",
+        "Every hop is timed (min, median, p95) and must sit inside the longest wait for the",
+        "helper's answer. On a Mac shard with `dawnplate`; a cloud session runs its six helpers",
+        "on Mesa's software Vulkan in a few minutes."
       ]
     },
     {

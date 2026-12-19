@@ -1,0 +1,10 @@
+# 13-native-6b-2, 6b-4, 6b-15: the hands' and the ear's hops on the MacBook Pro
+Need: mac
+Mac: mbp
+Item: 13-native-6b-2, 13-native-6b-4, 13-native-6b-15
+Run: `swift build` in mac/, then launch the debug app with `--dawn-plate <out.json> --from-page --seconds 30` on the XDR with the microphone on and music playing; draw on the touch screen with one and then two fingers for the last 20 s
+Waits: the report's `lane.fingers` (claimed ≥ 1, sent > 0, dropped > 0; `swiftHop` and `pageHop` median and p95, ms) and its `earHop` (n about 60 a second, median and p95); the stroke seen landing under the finger on the plate; the Swift path's median below the page's
+Added: 2026-12-19
+
+Any build error in `Fingers.swift` (`direct`, `epoch`) or `ShowWindow.swift` (`fingers.direct`)
+is this PR's: neither builds in the cloud. The cloud check is `npm run enginehop`.
