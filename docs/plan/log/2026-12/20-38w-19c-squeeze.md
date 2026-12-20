@@ -19,13 +19,14 @@ Removed the now-unused `squeezeRedBlack` and `squeezeVelBuf` kernels from
 `src/gpu/wgsl/fluid/gap.ts` (and their unused `PACKED` / `PACKED_BILERP` imports), removed
 them from `oldPlateBuilds`, and dropped the unused `SQUEEZE_SWEEPS` import in
 `src/gpu/fluid.ts`. Kept `export const SQUEEZE_SWEEPS = 5` in `src/gpu/fluid/constants.ts`
-because `scripts/stepcuts.mjs` bundles it directly to assert the baseline control. Took
-`squeeze` out of `--owed=` in `scripts/checks.json` (`--owed=chsub`).
+because `scripts/stepcuts.mjs` bundles it directly to assert the baseline control. With
+53-16c (#1836) already on main, `stepcuts` in `scripts/checks.json` now runs with no owed line.
 
-GPU verification (`stepcuts`, `heldpress`, `presslift`, `physics`, `wgsl`) could not run
-during this session because `maclock` was held by `mutation run (weekly)` (started
-`2026-12-20 03:30:46`, 172 -> 186 min while waiting); stopped after 15 minutes per the
-feed brief.
+Antigravity's run could not take the Mac (`maclock` held by the weekly mutation run), so the
+landing measured it in the cloud on software WebGPU, carried onto main after #1836:
+`npm run stepcuts` 4/4 ok (open step 220 dispatches with 1 `squeezeUpdate`, 0
+`squeezeRedBlack`, 0 `squeezeVelBuf`; thin step `mixMu` 4 at 768², M·dt 0.048);
+`npm run heldpress -- --owed=rim` every line ok; `presslift` (PW_WEBGPU=1) 6/6: ring 0.3001 → 0.3248 (100% of the displaced-volume shift), colour kept to 0.00%, 71% back after 1 s and all of it after 3 s.
 
 ## Found
 - **38w-19c-spress** (S, open): `this.spress` (`src/gpu/fluid/core.ts`, cleared in `core.ts`
