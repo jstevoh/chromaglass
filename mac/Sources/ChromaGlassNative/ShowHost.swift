@@ -35,11 +35,12 @@ final class ShowHost: NSObject {
     private let sound = SystemSound()
     private var soundPages = NSHashTable<WKWebView>.weakObjects()
     /// NDI® Out (NdiHost.swift): the menu's switch and status line follow its state.
-    let ndi = NdiHost()
+    let ndi: NdiHost
 
     init(launch: Launch) {
         self.launch = launch
         self.store = ShowStore(dataDir: launch.dataDir)
+        self.ndi = NdiHost(packed: launch.packed)
         super.init()
         state.oscMode = launch.oscMode
         // From the repository with no sign-in asked the show is open, Pro included,

@@ -66,6 +66,23 @@ func ndiProbe(stub: String) -> [String: Any] {
     out["missing"] = seen(none.state)
     out["missingTook"] = noneTook
 
+    // A packed app (PLAN.md 13-native-4d-3): the same environment, told it is packed, looks
+    // in no place CHROMAGLASS_LIBNDI names, on either platform's list. Then the door itself:
+    // pointed at the stand-in, a loadable library the run below proves NdiOut does open from
+    // the repository, the packed list does not open it. NDI Tools' place is left out of this
+    // one (mac: false) so a Mac with NDI installed does not announce a real source for a check;
+    // the app's own place is one that is not there, so the switch says where it looked.
+    out["placesPacked"] = NdiLibrary.places(env: env, resources: URL(fileURLWithPath: "/x/Resources"), packed: true).map { ["path": $0.path, "from": $0.from] }
+    out["placesPackedOther"] = NdiLibrary.places(env: env, resources: URL(fileURLWithPath: "/x/Resources"), mac: !NdiLibrary.onMac, packed: true).map { ["path": $0.path, "from": $0.from] }
+    let madeBefore = count(0)
+    let shutPlaces = NdiLibrary.places(env: ["CHROMAGLASS_LIBNDI": stub], resources: nil, mac: false, packed: true)
+        + [NdiLibrary.Place(path: "/nonexistent/libndi-for-the-check", from: "app")]
+    let shut = NdiOut(places: shutPlaces)
+    out["packedWhy"] = shut.set(true, pro: true) ?? NSNull()
+    out["packedStub"] = seen(shut.state)
+    out["packedMade"] = Int(count(0) - madeBefore)
+    _ = shut.set(false, pro: true)
+
     let places = NdiLibrary.places(env: ["CHROMAGLASS_LIBNDI": stub], resources: nil)
     let ndi = NdiOut(places: places)
     var said: [[String: Any]] = []
