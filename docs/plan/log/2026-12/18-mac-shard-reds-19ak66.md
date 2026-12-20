@@ -58,6 +58,12 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
 - **55-4** (AG lane, open): at a 1440 px desk the Rec clock now hides behind Status while recording,
   since the No sound chip widened the header's right side. A recording light should stay in
   view; worth a look when 55-4 is next touched.
+- **19ak-66i** (S, Claude, open) in a cloud session on main of 12-20 a plain reload of the app
+  takes 50-59 s to reach commit (scratch probe, two reloads of a settled classic plate, no take
+  made), so take.mjs now passes its first 4 lines in cloud and stops at its 30 s reload. The
+  12-18 cloud run of the same check reloaded inside 30 s, so something merged since slows the
+  old page's leaving in software WebGPU. Find what holds the page on unload before giving the
+  reload more time; the Mac's plate shard is take's home and its read decides.
 
 ## Notes
 
