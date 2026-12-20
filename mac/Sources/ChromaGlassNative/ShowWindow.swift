@@ -338,7 +338,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
-        panel.beginSheetModal(for: webView.window ?? window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
+        // The picked files are kept by name and size, so the desk's film can be played by the
+        // Metal plate's own decoder (FilmFollow.swift, 13-native-6b-3b): the page only sees a blob.
+        panel.beginSheetModal(for: webView.window ?? window) { answer in
+            if answer == .OK { PickedFiles.picked(panel.urls) }
+            completionHandler(answer == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {

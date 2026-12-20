@@ -393,6 +393,8 @@ export function runEngine(
       case 'hello': case 'render': case 'clock': case 'open': return;
       // The Mac helper's (fingerLane.ts): here the pointer is the page's own and maps its fingers itself.
       case 'fingerMap': return;
+      // The Mac app's (macFilm.ts): it plays the film in its own decoder; here the page sends the frames.
+      case 'filmPlay': return;
     }
   };
 }

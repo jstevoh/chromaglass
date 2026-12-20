@@ -65,6 +65,14 @@ import type { FingerMap } from './fingerLane';
 /** The film's kind, as the engine's `filmRef` holds it. */
 export type FilmKind = 'none' | 'file' | 'camera' | 'window';
 
+/**
+ * Which film the page's `<video>` plays, as the Mac app can open it again
+ * (13-native-6b-3b, `macFilm.ts`): a file the app's own picker handed the page,
+ * by its name and size (the page has only an object URL the app cannot open),
+ * or an address the app can open itself; null when the film is no file.
+ */
+export type FilmPlaySrc = { kind: 'file'; name: string; size: number } | { kind: 'url'; url: string } | null;
+
 /** A box on the page, as `getBoundingClientRect` gives it. */
 export interface PageRect { left: number; top: number; width: number; height: number }
 
@@ -99,7 +107,9 @@ export type ToWorker =
   | { type: 'license' }
   | { type: 'retry' }
   /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
-  | { type: 'fingerMap'; map: FingerMap };
+  | { type: 'fingerMap'; map: FingerMap }
+  /** The film's transport, for the Mac app's own decoder (13-native-6b-3b, `macFilm.ts`): a worker has the page's frames, so a worker ignores it. */
+  | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {

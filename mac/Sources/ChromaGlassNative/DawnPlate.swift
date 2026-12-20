@@ -331,6 +331,12 @@ final class DawnPlate: NSObject {
     private var film: FilmFrames?
     private var filmHeard: [String: Any] = [:]
     private var pageFilmLines = 0
+    /// The desk's own film, following the page's transport (`filmPlay`, FilmFollow.swift, 13-native-6b-3b).
+    /// `frames`' own, like the asks: tick takes its frames there, and the main thread reaches it
+    /// only through `frames.sync` (the filmPlay case, filmShown, the report).
+    private let follow = FilmFollow()
+    /// Whether the helper was last told a film is showing (`filmShown`).
+    private var followShown = false
     /// Where a take or a still the page asks for is written (AppDelegate: the show's own
     /// saved-files folder); the Downloads folder if none was given.
     var savedFolder: URL?
@@ -564,6 +570,12 @@ final class DawnPlate: NSObject {
                 let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
                 if let problem = startTake(to: url) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
             }
+        case "filmPlay":
+            // This app's own (macWire's MAC_APP_WORDS): the desk's film transport, which the
+            // app's decoder follows. The helper never hears it; it gets the frames (tick).
+            // Under the harness's `--film` that film is the one shown, so no second decoder.
+            // `follow` is the frames queue's (tick reads its frames there), so it hears there too.
+            if film == nil { frames.sync { follow.heard(m) }; filmShown() }
         case "still":
             // The helper's grab, written by the helper to the file named here.
             guard engineReady else { say(["type": "still", "error": "no engine to grab a frame from"]); return }
@@ -648,6 +660,21 @@ final class DawnPlate: NSObject {
     private func tell(_ line: String, type: String) {
         toPageCounts[type, default: 0] += 1
         toPage?(line)
+    }
+
+    /// The helper's film switched with this app's decoder. The helper drops the frame it
+    /// holds only when told the film is off (workerPictures' `film('none')`), and the page
+    /// says so only when its own film stops; a film the page still plays but this app cannot
+    /// open (an unnamed blob, a file the panel never saw) would otherwise leave
+    /// the last film's frame on the plate. So each change of "this decoder has a film" is
+    /// said to the helper, once the engine can hear it; a later engine hears it again
+    /// (`followShown` is cleared on its `ready`).
+    private func filmShown() {
+        guard engineReady else { return }
+        let showing = frames.sync { follow.showing }
+        guard showing != followShown else { return }
+        followShown = showing
+        send(["type": "film", "kind": followShown ? "file" : "none"])
     }
 
     private func send(_ message: [String: Any]) {
@@ -738,6 +765,7 @@ final class DawnPlate: NSObject {
             if type == "ready", !engineReady {
                 engineReady = true
                 ready = m
+                followShown = false
                 for w in waiting { sendLine(w) }
                 waiting = []
                 // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
@@ -846,7 +874,9 @@ final class DawnPlate: NSObject {
         // frame the plate could not draw in time is replaced and counted (the helper's `skipped`).
         // Named here on `frames`, with the display link's own target time, so the film's frame
         // and the ask that draws it share one refresh; the report reads its counts through `frames`.
-        if let film, let picture = film.picture(forHostTime: target) { send(picture) }
+        // The desk's own film (`filmPlay`, `follow`, also only this queue's) when no `--film` overrides it.
+        let picture = film != nil ? film?.picture(forHostTime: target) : follow.picture(forHostTime: target)
+        if let picture { send(picture) }
         guard asked.count < options.inFlight else { return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
@@ -949,6 +979,7 @@ final class DawnPlate: NSObject {
             "format": format, "gamut": gamut, "upscale": options.upscale, "metalFX": options.metalFX, "headroom": Double(headroomScreen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
             "extendedRange": wall.extendedRange,
             "film": (film.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
+            "follow": frames.sync { follow.counts },
             "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
             // Under the page (6b-14): where the page said its canvas is, where the layer is in
             // the web view's own points, the surfaces' and the drawable's pixels, the resizes.
