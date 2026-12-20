@@ -572,6 +572,7 @@ final class DawnPlate: NSObject {
             // Under the page the open waits for the canvas's box, which the page posts next.
             if options.under {
                 pageDpr = (m["dpr"] as? Double).map { $0.isFinite && $0 > 0 ? $0 : 2 } ?? 2
+                under?.rebase()
                 heldOpen = m
                 return
             }

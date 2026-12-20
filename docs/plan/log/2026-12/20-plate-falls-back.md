@@ -18,7 +18,9 @@ starts again the next time the Preview opens.") and the helper is made again at 
 `open` line, and at no other line. A move to a screen of another backing scale (6b-14b) now
 scales the page's ratio by new over old (its zoom kept, 6b-14c) and, when the canvas no longer
 fits the surfaces, makes new ones and sends the helper `resize` with the new dpr; before, only
-the drawable changed.
+the drawable changed. The scale is counted from the page's own `open` (its dpr was measured on the
+screen the window is on then), and a move before the canvas's first box still counts, so the
+dpr is never scaled twice.
 
 The decisions are in `ChromaGlassShellCore/PlateFallback.swift` (Foundation only), driven by
 `cgshell-probe platefallback`; `npm run macshell -- --core` gains 8 lines (215 in all, every

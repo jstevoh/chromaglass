@@ -229,6 +229,11 @@ final class PlateUnderPage {
 
     @discardableResult
     private func fit() -> (width: Int, height: Int) {
+        // The scale is looked at before the box: a screen change while the page has given no
+        // box yet (the wall's view is made at the server's start, the Preview's at its first
+        // line, both before their first rect) must still move the page's dpr, or the first
+        // box would measure from a scale the window left long ago and scale the dpr twice.
+        rescale()
         guard let p = place else { return (0, 0) }
         let f = p.frame(inHeight: Double(container.bounds.height), flipped: container.isFlipped)
         let px = p.pixels(scale: scale)
@@ -242,14 +247,20 @@ final class PlateUnderPage {
         if let wall { curtain?.frame = wall.plate.frame }
         CATransaction.commit()
         also?()
-        let now = scale
-        if now != lastScale {
-            let was = lastScale
-            lastScale = now
-            onScale?(was, now)
-        }
         return px
     }
+
+    private func rescale() {
+        let now = scale
+        guard now != lastScale else { return }
+        let was = lastScale
+        lastScale = now
+        onScale?(was, now)
+    }
+
+    /// The page has just said its own dpr (its engine's `open`), measured on the screen the
+    /// window is on now: later scale changes count from here, not from when the view was made.
+    func rebase() { lastScale = scale }
 
     /// The layer view's frame in the web view's own coordinates (top left origin), for the
     /// results: the check reads it beside the canvas rect the page gave.

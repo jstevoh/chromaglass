@@ -300,8 +300,12 @@ export function fallbackCore({ check, probeSays, root }) {
     && under.includes('afterLoad={[weakself]inself?.note(note)}') && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
     && app.includes('show?.note(PlateFallback.note(.draft))');
-  const rescaled = plate.includes('made.onScale={[weakself]from,toinself?.rescaled(from:from,to:to)}') && plate.includes('pageDpr=PlateFallback.dpr(')
-    && /"resize":\[[^\]]*"dpr":pageDpr/.test(plate) && under.includes('onScale?(was,now)');
+  // The function itself, not any resize with the page's dpr: the box's own resize already
+  // sent one before this change, so a looser match would pass on main's code.
+  const rescaled = plate.includes('made.onScale={[weakself]from,toinself?.rescaled(from:from,to:to)}')
+    && /privatefuncrescaled\(from:Double,to:Double\)\{pageDpr=PlateFallback\.dpr\(page:pageDpr,from:from,to:to\)guard[^}]*PlateFallback\.resize\(place:p,dpr:pageDpr[\s\S]*?send\(\["resize":\[[^\]]*"dpr":pageDpr/.test(plate)
+    && under.includes('onScale?(was,now)') && under.includes('funcrebase(){lastScale=scale}') && plate.includes('heldOpen=m') && /pageDpr=\(m\["dpr"\]as\?Double\)[^;]*?\?\?2under\?\.rebase\(\)heldOpen=m/.test(plate)
+    && /privatefuncfit\(\)->\(width:Int,height:Int\)\{[^}]*?rescale\(\)guardletp=place/.test(under);
   check('the app acts on each: a wall\'s end takes the plate back and reloads with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
     wired && told && remade && rescaled, `take back wired ${wired}, told and reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
 }
