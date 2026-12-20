@@ -7407,6 +7407,49 @@
         "tab or on Stage, the slot border, order or glyph broken one at a time, the",
         "live chip given an idle chip's ring. 24/24 on main in about a minute."
       ]
+    },
+    {
+      "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
+      "shard": "lab40",
+      "run": "npm run stepcuts -- --owed=chsub,squeeze",
+      "minutes": 2,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 53-16c and 38w-19c (scripts/stepcuts.mjs): counts the compute dispatches one",
+        "step records, by pipeline. Controls: a thin 768² step runs the Cahn–Hilliard mix",
+        "(mixMu) the same count on two steps with the same mobility m. Owed chsub: a 768²",
+        "thin step runs mixMu exactly ceil(8 × 0.5) = 4 times (8 today: the CH loop does not",
+        "scale its substeps with the half step) and integrates the same M·dt (0.048, read back",
+        "from the 'mix update ch' uniform) within 1%, no substep past MIX_CH_MAX_M. An open",
+        "step runs squeezeUpdate at least once. Owed squeeze: an open step runs no",
+        "squeezeRedBlack or squeezeVelBuf (10 and 1 today, whose result nothing reads on the",
+        "open plate). The PR that builds each takes its id out of --owed."
+      ]
+    },
+    {
+      "name": "A pour onto a film spreads by what that surface leaves it",
+      "shard": "lab40",
+      "run": "npm run pourover -- --owed=film,partial",
+      "minutes": 1,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38w-3d (scripts/pourover.mjs): the pour film's push is the spreading",
+        "coefficient S = σ_surface − σ_drop. Control: glycerine and milk on clean water lay",
+        "Γ·S₀ with S₀ = 72.8 − σ_drop within 2%; a milk film at one spot leaves a spot a",
+        "quarter-plate away clean, and glycerine there adds what it adds on clean water",
+        "(×1 ± 0.03), so a plate-wide fix fails. Owed film: glycerine onto a full milk film",
+        "adds at most a tenth of the Γ·S₀ it adds on clean water (S < 0 there) and leaves the",
+        "cell's mean S₀ within 3%. Owed partial: milk onto a full glycerine film lays S₀ at",
+        "0.5–0.8 of its clean-water S₀ (17.4/26.8 = 0.65) with at least half its coverage.",
+        "Both read ×1.000 today: the film reads water underneath whatever is there. The PR that builds",
+        "38w-3d takes both ids out of --owed."
+      ]
     }
   ]
 }
