@@ -26,8 +26,10 @@
  */
 
 import { HEAD, W } from './shared';
+import { POUR_FILM_KERNELS } from './pourFilm';
 
 export const WET_KERNELS: Record<string, string> = {
+  ...POUR_FILM_KERNELS,
   wetSplat: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;

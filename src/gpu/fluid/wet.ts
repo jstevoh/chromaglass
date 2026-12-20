@@ -72,6 +72,34 @@ const MULTIPHASE_MAX_M = 0.048;
 const POUR_FILM_MONOLAYERS = 12;
 const POUR_FILM_DESORB_SECONDS = 3;
 const POUR_FILM_FLOOR = 0.02;
+/*
+ * Coupled thin-film thickness constants (PLAN 38w-3b; Troian, Herbolzheimer &
+ * Safran, PRL 65, 333, 1990; Jensen & Grotberg, JFM 239, 255, 1992).
+ *
+ * - `POUR_FILM_THICKNESS_M`: uniform initial thin liquid film thickness `h₀`
+ *   (0.5 mm, a quarter of the dish's 2 mm rest gap) carrying the surface-active
+ *   pour film. At `dx = 1.56 mm` (`128²`), the capillary ridge width
+ *   `w ~ h₀ √(σ / S) ≈ 0.8 mm` is resolved alongside the 10–20 cell reach.
+ * - `POUR_FILM_FLOOR_H_FRAC`: disjoining-pressure floor (`0.02 · h₀`) preventing
+ *   `h = 0` pinchoff behind the advancing Marangoni front.
+ * - `POUR_FILM_MIN_SIGMA`: lower clamp on `σ(Γ) = σ_water − Π(Γ)` in the
+ *   capillary pressure `p = −σ ∇²h`.
+ * - `POUR_FILM_DS_M2_S`: real molecular surface diffusivity of a soluble
+ *   surfactant in water (`10⁻⁹ m²/s`), kept uninflated so angular modes are
+ *   not artificially damped.
+ * - `POUR_FILM_CAP_STABILITY`: explicit stability factor for the 4th-order
+ *   capillary term `−(h³/3μ) σ ∇⁴h` (2D 5-point biharmonic spectral radius is
+ *   `64`, so the exact Euler bound is `1/32 ≈ 0.031` times `3 μ dx⁴ / (σ h³)`
+ *   → `0.06` here with `hPeak = 1.4 h₀` matches the stable run measured in
+ *   `scratch/sim_lubrication2.mjs`, with the per-face `±0.22` guard in
+ *   `pourFilmFlux` for finer grids where `subs` hits `POUR_FILM_MAX_SUBS`).
+ */
+const POUR_FILM_THICKNESS_M = 0.0005;
+const POUR_FILM_FLOOR_H_FRAC = 0.02;
+const POUR_FILM_MIN_SIGMA = 0.01;
+const POUR_FILM_DS_M2_S = 1e-9;
+const POUR_FILM_CAP_STABILITY = 0.06;
+const POUR_FILM_MAX_SUBS = 64;
 
 export class FluidWet extends FluidCover {
   protected oilSpread: PingPong | null = null;
@@ -82,6 +110,11 @@ export class FluidWet extends FluidCover {
   protected multiPhaseChi: [number, number, number, number, number, number] = fourPhaseChi();
   /** True while `oilSpread` holds a pour's surfactant film (38w-3) rather than RM-D's oil, which never desorbs. */
   private pourFilm = false;
+  /** Thin-film thickness `h` (m, `r32float`) and capillary pressure `p` (Pa, `r32float`) for `pourFilm` (38w-3b). */
+  private pourFilmH: PingPong | null = null;
+  private pourFilmP: GPUTexture | null = null;
+  private pourFilmLive = false;
+  private pourFilmMeanH = 0;
   /** Seconds of carrier-wet stepping since construction; the pour film's clock. */
   private filmClock = 0;
   /** `filmClock` at the last pour-film lay, and the most coverage any cell could hold then. */
@@ -165,6 +198,8 @@ export class FluidWet extends FluidCover {
     this.submit(enc);
     this.oilSpreadLive = cov > 0;
     this.pourFilm = false;
+    this.pourFilmLive = false;
+    this.pourFilmMeanH = 0;
   }
 
   /**
@@ -182,6 +217,8 @@ export class FluidWet extends FluidCover {
     if (!(radius > 0) || !(coverage > 0)) return;
     // RM-D's oil takes the field over: it never desorbs, so a pour film's clock stops here.
     this.pourFilm = false;
+    this.pourFilmLive = false;
+    this.pourFilmMeanH = 0;
     this.splatSpread(x, y, radius, Math.max(0, spreadingCoefficient(what, 1)), coverage, clearTag);
   }
 
@@ -246,6 +283,53 @@ export class FluidWet extends FluidCover {
   pourFilmSeconds(): number {
     const left = this.filmLeft();
     return left > POUR_FILM_FLOOR ? POUR_FILM_DESORB_SECONDS * Math.log(left / POUR_FILM_FLOOR) : 0;
+  }
+
+  /**
+   * Current mean thickness (m) of the pour film's lubrication layer `h` (0 when
+   * no pour film is active, PLAN 38w-3b). Conserved by `∂h/∂t + ∇·q = 0` inside
+   * the zero-flux dish rim while the film is live.
+   */
+  pourFilmThickness(): number {
+    return this.pourFilm && this.pourFilmLive ? this.pourFilmMeanH : 0;
+  }
+
+  /** Allocate and fill the pour film's `r32float` thickness (`h`) and capillary pressure (`p`) fields on first use. */
+  private ensurePourFilmFields(pass?: GPUComputePassEncoder): { h: PingPong; p: GPUTexture } {
+    const h = (this.pourFilmH ??= new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'pour film h'));
+    const p = (this.pourFilmP ??= this.disposer.track(this.device.createTexture({
+      label: 'pour film p',
+      size: [this.N, this.N],
+      format: R32,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+    })));
+    if (!this.pourFilmLive) {
+      if (pass) {
+        for (const t of [h.a, h.b]) this.fill(pass, t, [POUR_FILM_THICKNESS_M, 0, 0, 0], this.N);
+        this.fill(pass, p, [0, 0, 0, 0], this.N);
+      } else {
+        const enc = this.device.createCommandEncoder({ label: 'pour film h init' });
+        const own = enc.beginComputePass({ label: 'pour film h init' });
+        this.simF[0] = this.N;
+        this.simF[1] = this.L;
+        this.simWrite();
+        for (const t of [h.a, h.b]) this.fill(own, t, [POUR_FILM_THICKNESS_M, 0, 0, 0], this.N);
+        this.fill(own, p, [0, 0, 0, 0], this.N);
+        own.end();
+        this.submit(enc);
+      }
+      this.pourFilmLive = true;
+      this.pourFilmMeanH = POUR_FILM_THICKNESS_M;
+    }
+    return { h, p };
+  }
+
+  /** Read back the pour film's thickness field `h` (`r32float`, metres; zeros when inactive, 38w-3b). */
+  async readPourFilmThickness(): Promise<{ n: number; data: Float32Array }> {
+    if (!this.pourFilmLive || !this.pourFilmH) {
+      return { n: this.N, data: new Float32Array(this.N * this.N) };
+    }
+    return { n: this.N, data: await this.readTexR32(this.pourFilmH.read) };
   }
 
   /** Read back `oilSpread` (`rgba32float`: `.r` total coverage Γ_o, `.g` Γ_o·S₀, `.b` poured drop tracer). */
@@ -324,7 +408,10 @@ export class FluidWet extends FluidCover {
   ): void {
     super.pour(x, y, radius, take, sp, volume, what, plateSigma);
     // Only a real pour lands with its surface still fresh; `volume` false lays a pool as though poured long ago.
-    if (volume && what && radius > 0 && take > 0) this.layPourFilm(x, y, radius, take, what as Partial<LiquidBehaviour>);
+    if (volume && what && radius > 0 && take > 0) {
+      this.layPourFilm(x, y, radius, take, what as Partial<LiquidBehaviour>);
+      if (this.pourFilm && !this.pourFilmLive) this.ensurePourFilmFields();
+    }
     if (this.carrierWetLive && this.carrierWet && radius > 0 && take > 0) {
       const enc = this.device.createCommandEncoder({ label: 'carrier wet pour' });
       const pass = enc.beginComputePass({ label: 'carrier wet pour' });
@@ -344,14 +431,18 @@ export class FluidWet extends FluidCover {
     super.clear();
     this.oilSpreadLive = false;
     this.pourFilm = false;
+    this.pourFilmLive = false;
+    this.pourFilmMeanH = 0;
     this.multiPhaseLive = false;
-    if (this.oilSpread || this.multiPhase) {
+    if (this.oilSpread || this.pourFilmH || this.pourFilmP || this.multiPhase) {
       const enc = this.device.createCommandEncoder({ label: 'clear wet extras' });
       const pass = enc.beginComputePass({ label: 'clear wet extras' });
       this.simF[0] = this.N;
       this.simF[1] = this.L;
       this.simWrite();
       if (this.oilSpread) for (const t of [this.oilSpread.a, this.oilSpread.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      if (this.pourFilmH) for (const t of [this.pourFilmH.a, this.pourFilmH.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      if (this.pourFilmP) this.fill(pass, this.pourFilmP, [0, 0, 0, 0], this.N);
       if (this.multiPhase) for (const t of [this.multiPhase.a, this.multiPhase.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
       pass.end();
       this.submit(enc);
@@ -436,6 +527,8 @@ export class FluidWet extends FluidCover {
       this.resetClearFlags();
       this.oilSpreadLive = false;
       this.pourFilm = false;
+      this.pourFilmLive = false;
+      this.pourFilmMeanH = 0;
       this.multiPhaseLive = false;
       this.simF[0] = this.N;
       this.simF[1] = this.L;
@@ -501,7 +594,7 @@ export class FluidWet extends FluidCover {
       const hasTail = !!(this.species || this.solvent || this.cloudView || this.garden || this.gardenView
         || this.chem || this.rxn || this.lies || this.carrierWet || this.hsPrev || this.hsMid
         || this.stand || this.holdSoft || this.holdForce || this.meniscusTex
-        || this.psi || this.surfaceHeight || this.oilSpread || this.multiPhase);
+        || this.psi || this.surfaceHeight || this.oilSpread || this.pourFilmH || this.pourFilmP || this.multiPhase);
       if (!hasTail) {
         this.plateClean = true;
         this.slicedFresh = true;
@@ -529,6 +622,8 @@ export class FluidWet extends FluidCover {
     if (this.psi) for (const t of [this.psi.a, this.psi.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.surfaceHeight) this.fill(pass, this.surfaceHeight.field, [0, 0, 0, 0], this.N);
     if (this.oilSpread) for (const t of [this.oilSpread.a, this.oilSpread.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pourFilmH) for (const t of [this.pourFilmH.a, this.pourFilmH.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pourFilmP) this.fill(pass, this.pourFilmP, [0, 0, 0, 0], this.N);
     if (this.multiPhase) for (const t of [this.multiPhase.a, this.multiPhase.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
     pass.end();
     this.submit(enc);
@@ -544,6 +639,8 @@ export class FluidWet extends FluidCover {
       ['wetDry', [R32], false],
       ['oilSpreadSplat', [RGBA32], false],
       ['oilSpreadFlux', [dye, RGBA32], false],
+      ['pourFilmPressure', [R32], false],
+      ['pourFilmFlux', [dye, RGBA32, R32], false],
       ['multiPhaseMu', [RGBA32], false],
       ['multiPhaseStep', [RGBA32], false],
     ];
@@ -606,31 +703,59 @@ export class FluidWet extends FluidCover {
       this.filmClock += seconds;
       if (this.filmLeft() <= POUR_FILM_FLOOR) {
         this.pourFilm = false;
+        this.pourFilmLive = false;
+        this.pourFilmMeanH = 0;
         this.oilSpreadLive = false;
       }
     }
     if (this.oilSpreadLive && this.oilSpread && seconds > 0) {
-      const hc = this.coverGap * GAP_METRES;
       const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
       const mu = Math.max(1000 * nu, 0.05);
       const dx = PLATE_METRES / this.N;
-      // Couette–Marangoni surface-film mobility h / (4 μ) in cell² / (N/m) over this step.
-      const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
-      const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
-      const kSub = kStep / subs;
       const rim = thin ? OPEN_RIM : 0;
       const wetTex = this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r');
-      const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
-      // The pour film leaves the surface at its desorption rate, applied per sub-step to the
-      // coverage only (`.a.z`, 0 keeps all): the dye it carried stays where the film left it.
-      const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
-      const kCov = this.arg('oil spread cov', [kSub, 1, keep, 0, rim, 0, 0, 0]);
       const sp = this.oilSpread;
-      for (let s = 0; s < subs; s++) {
-        this.run(pass, 'oilSpreadFlux', this.dye.write, [this.dye.read, sp.read, wetTex], kDye);
-        this.dye.swap();
-        this.run(pass, 'oilSpreadFlux', sp.write, [sp.read, sp.read, wetTex], kCov);
-        sp.swap();
+      if (this.pourFilm) {
+        // Coupled Troian / Jensen–Grotberg thin-film lubrication (38w-3b):
+        // p = −σ(Γ)∇²h, q = (h²/2μ)∇σ − (h³/3μ)∇p, u_s = (h/μ)∇σ − (h²/2μ)∇p.
+        const { h, p: pTex } = this.ensurePourFilmFields(pass);
+        const h0 = POUR_FILM_THICKNESS_M;
+        const hPeak = 1.4 * h0;
+        const dtCap = (POUR_FILM_CAP_STABILITY * 3 * mu * dx * dx * dx * dx) / (WATER_SIGMA * hPeak * hPeak * hPeak);
+        const dtMar = (0.16 * mu * dx * dx) / (h0 * 0.027);
+        const subs = Math.max(1, Math.min(POUR_FILM_MAX_SUBS, Math.ceil(seconds / Math.min(seconds, dtCap, dtMar))));
+        const dtSub = seconds / subs;
+        const k = dtSub / (mu * dx * dx);
+        const keep = Math.exp(-dtSub / POUR_FILM_DESORB_SECONDS);
+        const diffSub = (POUR_FILM_DS_M2_S * dtSub) / (dx * dx);
+        const hFloor = POUR_FILM_FLOOR_H_FRAC * h0;
+        const pArgs = this.arg('pour film p', [WATER_SIGMA, 1 / (dx * dx), POUR_FILM_MIN_SIGMA, rim]);
+        const kDye = this.arg('pour film dye', [k, 0, 0, 0, rim, 0, 0, 0]);
+        const kCov = this.arg('pour film cov', [k, 1, keep, 0, rim, diffSub, 0, 0]);
+        const kH = this.arg('pour film h', [k, 2, 0, hFloor, rim, 0, 0, 0]);
+        for (let s = 0; s < subs; s++) {
+          this.run(pass, 'pourFilmPressure', pTex, [h.read, sp.read, wetTex], pArgs);
+          this.run(pass, 'pourFilmFlux', this.dye.write, [this.dye.read, sp.read, wetTex, h.read, pTex], kDye);
+          this.run(pass, 'pourFilmFlux', sp.write, [sp.read, sp.read, wetTex, h.read, pTex], kCov);
+          this.run(pass, 'pourFilmFlux', h.write, [h.read, sp.read, wetTex, h.read, pTex], kH);
+          this.dye.swap();
+          sp.swap();
+          h.swap();
+        }
+      } else {
+        const hc = this.coverGap * GAP_METRES;
+        // Couette–Marangoni surface-film mobility h / (4 μ) in cell² / (N/m) over this step.
+        const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
+        const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
+        const kSub = kStep / subs;
+        const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
+        const kCov = this.arg('oil spread cov', [kSub, 1, 0, 0, rim, 0, 0, 0]);
+        for (let s = 0; s < subs; s++) {
+          this.run(pass, 'oilSpreadFlux', this.dye.write, [this.dye.read, sp.read, wetTex], kDye);
+          this.dye.swap();
+          this.run(pass, 'oilSpreadFlux', sp.write, [sp.read, sp.read, wetTex], kCov);
+          sp.swap();
+        }
       }
     }
     if (this.multiPhaseLive && this.multiPhase && this.multiPhaseMuTex && seconds > 0) {
