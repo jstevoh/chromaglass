@@ -4031,7 +4031,10 @@
         "animation loop from mount, and Bass Drop's two, off to the side of the",
         "window, cost its plate about a quarter of its steps under Beat Squeeze",
         "on the Mac runner. Needs no GPU: the loop and the observer are the",
-        "browser's."
+        "browser's. And the quiet patch bay (30a-4): a 60 Hz ride of every RIDE_ORDER",
+        "fader on Bass Drop renders the bay at most 4 times in 2 s while it is off screen",
+        "on the desk and hidden in the sheet; the tree before the fix (1e903872) renders",
+        "it 118 and 72 times."
       ]
     },
     {
@@ -4134,8 +4137,13 @@
         "and More tiles and the remote at 390 x 844: no words under 12 px, nothing to read",
         "or press under 60% effective opacity (its own times its ancestors', times its",
         "text colour's alpha). A made-up page must fail first. On the tree before 49i",
-        "(#972) it fails 8,110 small and 2,458 faint. No GPU; the site the steps above",
-        "built. About two minutes."
+        "(#972) it fails 8,110 small and 2,458 faint. And no label cut (55-13b): the desk",
+        "walked again at 1280 x 800, a bottle name, dial or panel title cut by its box,",
+        "cut at its panel's foot or broken mid-word fails (the tree before 55-13, 7c3aa19e,",
+        "fails it); it counts those labels read at each size, so an empty walk cannot pass,",
+        "and prints the other cuts it finds as a note (55-13c). No GPU; the site the steps",
+        "above built. About eight minutes on CI's Linux runner (7 min 55 s and 7 min 58 s",
+        "on main's runs of 2026-12-20)."
       ]
     },
     {
@@ -4330,6 +4338,23 @@
         "the display's settings. No GPU: the display's socket, settings and",
         "fades run on its \"needs WebGPU\" screen. The phone's step above built",
         "dist/, which the show server serves, so this runs the script alone."
+      ]
+    },
+    {
+      "name": "The phone's wall test, song score and Hear it again",
+      "shard": "browser2",
+      "run": "node node_modules/esbuild/bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
+      "why": [
+        "PLAN 8e-1, 28h-5, 28h-11 (scripts/remotesongs.mjs): the show server, a display",
+        "and phones on ?remote=1. The phone's wall test lights only from what the display",
+        "publishes, and the same action reached as a MIDI binding stays off a beat; the",
+        "phone's song score nudges, pins and removes a cue, each read back in the",
+        "display's published score and its stored show; Hear it again on the desk and on",
+        "the phone each forgets one song's map and fingerprint in IndexedDB and keeps the",
+        "playing song's. No GPU: the display's desk, socket, song memory and score run on",
+        "its \"needs WebGPU\" screen. The phone's step above built dist/, so this bundles",
+        "the script (the app's modules import without extensions) and runs it. About a",
+        "minute."
       ]
     },
     {
