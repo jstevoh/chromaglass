@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -3598,25 +3598,40 @@
     },
     {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
-      "shard": "lab6",
-      "run": "npm run inktitle -- --thin",
-      "minutes": 10.9,
-      "timeout": 16,
+      "shard": "lab45",
+      "run": "npm run inktitle -- --thin --part=flow",
+      "minutes": 14,
+      "timeout": 20,
       "why": [
         "PLAN 37x-10g and 37x-10e: in the private rehearsal of the first live stream the",
         "title cards were smeared by the looks' own flow in about a second. On the thin",
         "gap every look opens on, the title now lands on a pad of thick clear liquid and",
         "the wash rinses it with clear liquid that fingers through the pad. Through the",
-        "app's own stepInkTitle on the lab's solver: under a lively flow (whose control,",
-        "the title in thin ink, reads under 0.6 at 1 s) it reads 0.7 at 2.5 s and 0.3 or",
-        "worse by 12 s; it lands at 0.8; the rinse takes it by 2 s at the top and leaves",
-        "it at 0.7 at 6 s at 0.01; every arm keeps 90% of its dye; the pad is there. About",
-        "21 s of plate, seven minutes on SwiftShader's fast runner tier and about fourteen on",
-        "the slow one: in lab5, whose samelook says \"not asked\" off the speed hunt's PRs,",
-        "since lab4 with it was cancelled at the 25-minute limit on the slow tier (#778).",
-        "Then lab6, with logomelt: on a pull request the speed hunt's title asks samelook",
-        "for (H2c-labels, 2026-11-10), samelook ran 15:18 and this check was cancelled at",
-        "the limit seven minutes in, twice, on a tree it never touched (PLAN 19k-17)."
+        "app's own stepInkTitle on the lab's solver, the flow half: under a lively flow",
+        "(whose control, the title in thin ink, reads under 0.6 at 1 s) it reads 0.7 at",
+        "2.5 s and 0.3 or worse by 12 s, keeps 90% of its dye, and lies on a pad. History:",
+        "in lab5 since lab4 with it was cancelled at the 25-minute limit (#778); then lab6",
+        "with logomelt (PLAN 19k-17), where the whole run, 21 s of plate, passed its",
+        "16-minute timeout in its fourth arm on 4 of 9 deploys of 12-19 (about a minute a",
+        "plate second on the slow tier). Split in two (PLAN 19ak-67e), as smear was",
+        "(#1651), no bar moved: this part is the control and the lively arm, 13 s of plate,",
+        "about fourteen minutes on the slow tier, alone in lab45. The still half is in lab6."
+      ]
+    },
+    {
+      "name": "A song's title lands and is rinsed at the dial's ends on the thin gap",
+      "shard": "lab6",
+      "run": "npm run inktitle -- --thin --part=still",
+      "minutes": 8.5,
+      "timeout": 13,
+      "why": [
+        "PLAN 37x-10g and 37x-10e, the still half of the thin-gap title (the flow half is",
+        "in lab45; split in PLAN 19ak-67e, no bar moved): through the app's own",
+        "stepInkTitle on the lab's solver, on a still plate the title lands at 0.8 with",
+        "strokes four times their gaps and the dye risen by what was poured; the rinse",
+        "takes it by 2 s at the dial's top and leaves it at 0.7 at 6 s at 0.01; both arms",
+        "keep 90% of their dye. 8 s of plate, about eight and a half minutes on the slow",
+        "tier, in lab6 beside logomelt."
       ]
     },
     {
