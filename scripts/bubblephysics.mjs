@@ -652,6 +652,72 @@ const still = () => [0, 0];
     `thin gap: ${thin.pressed} presses over 10 steps of ${thin.pockets} pockets; old plate: ${old.pressed} over 10 steps of ${old.pockets}`);
 }
 
+// ── 16. A drop's speed is smooth across a cell's edge (PLAN 29a-9) ─────────
+/*
+  The plate hands each oil drop the solver's velocity at the drop
+  (sim/beadStep.ts `stepPlateBeads`). It used to read the nearest cell
+  (`Math.round`), so the drop's speed was held flat across a cell and
+  stepped whenever it crossed one's edge: in a shear or a gradient, which
+  is every real flow, a drop moved in jerks, and in the closeup at 6x a
+  jump of a few thousandths of a cell a step is a visible twitch, sixty
+  times a second. 29a-9 reads it bilinearly at (x − ½, y − ½), as the
+  solver's own advection does (`BILERP_N`, p = uv·n − ½), so the speed is
+  continuous and only its slope bends at a cell's centre.
+
+  Asked, through the frame's own bead step with a stand-in solver (its
+  readVx/readVy, dt 0.05 at sixty steps so the flow scale is 1): one drop
+  carried at about 0.3 cells a step for 160 steps, through (a) a shear,
+  vx = 0.035 + 0.0002·y with vy = 0.02, so it crosses edges in x and y
+  while its speed changes with y, and (b) a gradient, vx = 0.04 + 0.0001·x
+  along x. The speed a step is the drop's move; its second difference,
+  max |Δ²v|, is how hard the speed kinks from one step to the next. Both
+  flows are linear, which a bilinear read gives back exactly, so the new
+  read kinks only by float rounding; the nearest cell's read jumps by the
+  whole change in speed across a cell each time it crosses one. Bar 0.0001
+  cells/step (the needs file's, 12-19). Measured here: before 29a-9
+  (c5f0478's parent) 1.1e-3 in the shear and 6.0e-4 in the gradient, after
+  1.1e-8 and 1.1e-7. The drop must also have moved at least 0.2 of its
+  0.3 cells a step, so a step that never reached the drop cannot pass.
+*/
+{
+  const outStep = 'node_modules/.cache/bubblephysics-beadstep.mjs';
+  await build({ entryPoints: ['src/sim/beadStep.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outStep, logLevel: 'warning' });
+  const { stepPlateBeads } = await import(`../${outStep}`);
+  const G = 192;   // GRID_SIZE (sim/constants.ts), the grid readVx/readVy are laid on
+  const ride = (fx, fy, x0, y0) => {
+    const readVx = new Float32Array(G * G), readVy = new Float32Array(G * G);
+    // Cell (i, j) holds the flow at its centre (i + ½, j + ½), as the solver's readback does.
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      readVx[i + j * G] = fx(i + 0.5, j + 0.5);
+      readVy[i + j * G] = fy(i + 0.5, j + 0.5);
+    }
+    const lead = { readVx, readVy, dt: 0.05, dtSeconds: 1 / 60, gpu: { coverMetres: GAP } };
+    const settings = { beads: 1, beadDrops: 0, advection: 1, thinGap: 1, gapThickness: 0.45 };
+    const beads = new BeadField(G);
+    beads.drops = 0;
+    beads.beads.push({ x: x0, y: y0, r: 2, age: 0, seed: 1 });
+    const b = beads.beads[0];
+    const xs = [b.x], ys = [b.y];
+    // simStep 1 keeps the populate pass (every thirtieth frame on step 0) out of it: one drop, stepped.
+    for (let k = 0; k < 160; k++) {
+      stepPlateBeads(beads, lead, settings, [0], [{ r: 1, g: 1, b: 1 }], 1, 1, true, 1 / 60, 0, 0);
+      xs.push(b.x); ys.push(b.y);
+    }
+    const speed = [];
+    for (let k = 1; k < xs.length; k++) speed.push(Math.hypot(xs[k] - xs[k - 1], ys[k] - ys[k - 1]));
+    let kink = 0;
+    for (let k = 2; k < speed.length; k++) kink = Math.max(kink, Math.abs(speed[k] - 2 * speed[k - 1] + speed[k - 2]));
+    const mean = speed.reduce((s, v) => s + v, 0) / speed.length;
+    return { kink, mean, alive: beads.beads.length === 1 };
+  };
+  const shear = ride((x, y) => 0.035 + 0.0002 * y, () => 0.02, 40.2, 60.3);
+  const grad = ride((x) => 0.04 + 0.0001 * x, () => 0, 40.2, 96.3);
+  const fmt = (v) => v.toExponential(1);
+  check('a drop\'s speed has no step where it crosses a cell\'s edge: max |Δ²v| under 0.0001 cells/step in a shear and a gradient at ~0.3 cells/step (29a-9)',
+    shear.alive && grad.alive && shear.kink < 1e-4 && grad.kink < 1e-4 && shear.mean > 0.2 && grad.mean > 0.2,
+    `shear ${fmt(shear.kink)} at ${shear.mean.toFixed(2)} cells/step; gradient ${fmt(grad.kink)} at ${grad.mean.toFixed(2)} cells/step`);
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);

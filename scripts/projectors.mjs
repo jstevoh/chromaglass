@@ -23,6 +23,10 @@
  *      the circular segment (read against a Monte Carlo count of the disc);
  *      the crossfade's two weights sum to one everywhere; a vane walks a
  *      full travel in 80 ms and no faster, on the stage's clocks;
+ *  0b. the filament's heat (51a-5): a variac step glows down to a tenth in
+ *      0.1 to 0.3 s and warmer as it goes, up to nine tenths in 0.1 to 0.3 s
+ *      and no faster than down, an overdriven lamp cools faster, and a lamp
+ *      at rest is its fader's own gains to the bit;
  *   1. at the default the bank multiplies nothing: a plate with the bank's
  *      settings written at their defaults is the plate with them left out,
  *      to the byte (one projector and two);
@@ -95,6 +99,79 @@ const lumOf = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     flux.every(e => e < 0.001) && kelvin < 2 && keepsFlux < 1e-6 && warmer && cooler && worstVane < 0.004 && ends && sums
       && Math.abs(half - 0.5) < 1e-6 && shut === 1 && Math.abs(clocks.shutters[1] - 0.25) < 1e-6,
     `flux off ${flux.map(f3).join('/')}; kelvin off ${f2(kelvin)}; at 0.6 r/b ${f2(dim[0] / dim[2])}, at 1.25 ${f2(over[0] / over[2])}; vane worst ${worstVane.toFixed(4)}; walk ${f3(half)} at 40 ms, ${shut} at 80, the stage clock's B ${f3(clocks.shutters[1])} at 20 ms`);
+}
+
+// ── 0b. The filament's heat: a variac step glows up and down ─────────
+/*
+  Why (PLAN 51a-5): a lamp's light comes from a coil of tungsten at about
+  3200 K, and a coil has heat in it. Pull its variac to zero and it does not
+  go dark on the next frame: it cools, its light falling as a power of its
+  temperature and its colour sliding down the blackbody line from white
+  through amber to an ember, over a tenth to three tenths of a second (a
+  250-300 W quartz-halogen coil holds about 0.03 J/K against some 300 W
+  radiated, so C·ΔT/P is of that order). Push it up and it warms over the
+  same sort of time, a little slower, since cooling is helped by the T^4 of
+  radiation and warming is not. Before 51a-5 the bank's gains followed the
+  fader in one frame, so a variac step was a cut.
+
+  Asked of the stage's own clocks at 60 Hz (turnClocks then projectorGains
+  with the clocks' lamps, as the frame does), the wall's light read as the
+  luminance of A's gains in linear light:
+    - 100% to 0: the light falls to a tenth of where it began between 0.1
+      and 0.3 s, and half way down it is warmer than at rest (red over blue
+      up: the coil cooling down the blackbody line, not a dimmer on white);
+    - 0 to 100%: it reaches nine tenths between 0.1 and 0.3 s, and no sooner
+      than the fall reached its tenth (warming is the slower);
+    - 160 V to 100 V: an overdriven coil cools to a tenth of the step faster
+      than a rated one falls to a tenth of its own (the T^4);
+    - the control: a lamp left at rest on its fader, at 0, 0.4, 0.6, 1 and
+      4/3, gives the fader's own gains to the bit for a second of frames, so
+      what is measured is the step and the lag never shifts a still plate
+      (`lampzero`'s promise).
+  Read 2026-12-20: fall 0.233 s, rise 0.283, 160 to 100 V 0.200; on 51a-5's
+  parent (f7d756a~1), where the clocks carry no lamp, every step is done in
+  one frame, 0.017 s.
+*/
+{
+  const DT = 1 / 60;
+  const light = (g) => lumOf([0, 1, 2].map(c => Math.pow(g[c], 2.2)));
+  // Settle the clocks on `from`, then step the fader to `to` and walk frames
+  // until `done(fraction of the step left)`; the time is the frame it holds.
+  const stepTime = (from, to, done, onFrame) => {
+    const c = stageClocks(), g = new Float32Array(8);
+    for (let i = 0; i < 600; i++) turnClocks(c, DT, { projLampA: from });
+    projectorGains(g, { projLampA: from }, false, c.shutters, c.lamps);
+    const l0 = light(g);
+    for (let i = 1; i <= 120; i++) {
+      turnClocks(c, DT, { projLampA: to });
+      projectorGains(g, { projLampA: to }, false, c.shutters, c.lamps);
+      const l = light(g);
+      const target = light((() => { const t = new Float32Array(8); projectorGains(t, { projLampA: to }, false); return t; })());
+      const left = (l - target) / (l0 - target);
+      onFrame?.(g, left);
+      if (done(left)) return i * DT;
+    }
+    return Infinity;
+  };
+  let warmMid = 0;
+  const restColour = (() => { const g = new Float32Array(8); projectorGains(g, { projLampA: 1 }, false); return g[0] / g[2]; })();
+  const fall = stepTime(1, 0, (left) => left <= 0.1, (g, left) => { if (!warmMid && left <= 0.5 && g[2] > 0) warmMid = g[0] / g[2]; });
+  const rise = stepTime(0, 1, (left) => left <= 0.1);
+  const overFall = stepTime(4 / 3, 1, (left) => left <= 0.1);
+  let restOff = 0;
+  for (const v of [0, 0.4, 0.6, 1, 4 / 3]) {
+    const c = stageClocks(), g = new Float32Array(8), want = new Float32Array(8);
+    projectorGains(want, { projLampA: v }, false);
+    for (let i = 0; i < 600; i++) turnClocks(c, DT, { projLampA: v });
+    for (let i = 0; i < 60; i++) {
+      turnClocks(c, DT, { projLampA: v });
+      projectorGains(g, { projLampA: v }, false, c.shutters, c.lamps);
+      for (let k = 0; k < 8; k++) restOff = Math.max(restOff, Math.abs(g[k] - want[k]));
+    }
+  }
+  check('0b. a variac step glows: 100% to 0 falls to a tenth in 0.1 to 0.3 s and warmer on the way down, 0 to 100% rises to nine tenths in 0.1 to 0.3 s and no sooner, an overdriven lamp cools faster, a lamp at rest is its fader to the bit (51a-5)',
+    fall >= 0.1 && fall <= 0.3 && rise >= 0.1 && rise <= 0.3 && rise >= fall && overFall < fall && warmMid > restColour * 1.05 && restOff === 0,
+    `fall ${f3(fall)} s, rise ${f3(rise)} s, 160 to 100 V ${f3(overFall)} s; r/b ${f2(restColour)} at rest, ${f2(warmMid)} half way down; at rest off by ${restOff}`);
 }
 
 // ── 1a. The defaults, in numbers, and the bank is the rig's ──────────

@@ -376,20 +376,27 @@ if (!gc) {
       own tree, 9054cc5; the lens models since added the rest). What is left
       is the function's own boxed doubles (767 B of it in its body, 280 in
       `set`, 146 in `clamp01`, 120 in the lens's uniforms, by a sampling
-      profile), recorded under 46j's Found for a later cut. The bar is 3 KB:
-      over the reading by half, so the next lens or grade that adds a
-      kilobyte a frame trips it, and a thirteenth of the old code's.
+      profile), cut by 46j-3 (#1821) to about half a kilobyte. The bar
+      was 3 KB; since 46j-6 (2026-12-20) the bars are 1.25 KB at rest and 1.5 KB
+      on the fuller view below. Read here 2026-12-20 on this tree: 493 to
+      808 B a frame at rest over three runs and 376 to 381 on the fuller
+      view (the rest view, measured first, carries more of the warm-up the
+      five passes do not settle), against 2,093 and 2,770 with this script on
+      46j-3's parent, 447543e~1 (1,786 and 2,435 in an earlier read
+      there). So each bar holds 46j-3's cut, sits half again above the worst
+      reading here for a busier CI runner, and the next lens or grade
+      that adds a kilobyte a frame trips it.
 
       Bundled like the bubbles (`UniformPack`'s constructor declares a
       parameter property, which type stripping refuses), and the
       WebGPU flag objects some modules read as they load are stood in for
       while it loads and taken away after, so no line below sees a GPU that
-      is not there. The view is the plate's own shape at the defaults with a
-      magnet moving on it, so the magnets' and lamps' paths run too: the
-      plate at rest. Not the audio, macro, close-up, camera and post-chain
-      paths: a fuller view with those on read 2.55 KB a frame (2026-12-17),
-      under the bar but only just, recorded under 46j's Found for a second
-      view once the cut above lands. The control: the frame's time reached
+      is not there. Two views. The plate at rest: its own shape at the
+      defaults with a magnet moving on it, so the magnets' and lamps' paths
+      run. The fuller view (46j-6) turns on what rest leaves off: the ear,
+      the macro and its close-up window, bubbles, a second layer, the camera
+      and the post chain (2.55 KB a frame on 2026-12-17, before 46j-3). The
+      control: the frame's time reached
       the buffer, and every field the layout has was written in the window but
       exactly `screenTop` and `screenGamut`, which the draw writes itself
       (src/engine/frame/draw.ts), not this function. Named, not counted, so a
@@ -407,28 +414,73 @@ if (!gc) {
     for (const n of flags) globalThis[n] = new Proxy({}, { get: () => 0 });
     const { fillPlateUniforms, UniformPack, PLATE_LAYOUT, DEFAULT_SETTINGS } = await import(pathToFileURL(out).href);
     for (const n of flags) delete globalThis[n];
-    const pack = new UniformPack(PLATE_LAYOUT), f32 = new Float32Array(pack.bytes);
     const timeAt = PLATE_LAYOUT.byName.get('time').offset / 4;
-    const magnets = [{ x: 0.4, y: 0.5, height: 0.3, strength: 1, radius: 0.1 }];
-    const view = {
+    const fields = PLATE_LAYOUT.byName.size;
+    const ticks = Array.from({ length: 600 }, (_, i) => i);
+    // One view, measured: five warm passes, then the least of three windows
+    // of 600 frames, each from a cleared `seen` and a time the frame must
+    // overwrite. `move` is what changes between frames on that view.
+    const measure = async (ctx, move) => {
+      const pack = new UniformPack(PLATE_LAYOUT), f32 = new Float32Array(pack.bytes);
+      const frame = (i) => { move(i); fillPlateUniforms(pack, ctx); };
+      for (let k = 0; k < 5; k++) ticks.forEach(frame);
+      const u = await leastOf3(async () => {
+        pack.clearSeen(); f32[timeAt] = -1;
+        const r = await kbPerFrame(ticks, frame);
+        return { ...r, time: f32[timeAt], unset: pack.unset().sort().join(',') };
+      });
+      const missed = u.unset ? u.unset.split(',').length : 0;
+      return { ...u, timed: u.time === Math.fround(599 / 60), missed };
+    };
+    const baseView = (magnets) => ({
       settings: { ...DEFAULT_SETTINGS }, time: 0, shot: { cx: 0.5, cy: 0.5, zoom: 1 }, macroAmount: 0, isDarkBlend: false, flowRate: 1, cellClock: 0,
       rotations: [0, 0], harmony: [0, 1, 2, 3], lamp: { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets, gelAngle: 0, kaleidoPhase: 0,
       layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: 0 }, bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) },
       dimmerGain: 1, filmLevel: 0.05, filmGain: 3, mark: null, film: { kind: 'none', video: null },
-    };
-    const ctx = { view, fluids: [{ gpu: { N: 192, grainMix: 0 } }], width: 1024, height: 1024, derived: true, grid: 192, cameraOn: false };
-    const ticks = Array.from({ length: 600 }, (_, i) => i);
-    const frame = (i) => { view.time = i / 60; view.cellClock = i * 0.3; magnets[0].x = 0.4 + 0.1 * Math.sin(i / 30); fillPlateUniforms(pack, ctx); };
-    for (let k = 0; k < 5; k++) ticks.forEach(frame);
-    const u = await leastOf3(async () => {
-      pack.clearSeen(); f32[timeAt] = -1;
-      const r = await kbPerFrame(ticks, frame);
-      return { ...r, time: f32[timeAt], unset: pack.unset().sort().join(',') };
     });
+
+    // The plate at rest: the defaults with a magnet moving on it.
+    const restMagnets = [{ x: 0.4, y: 0.5, height: 0.3, strength: 1, radius: 0.1 }];
+    const rest = baseView(restMagnets);
+    const u = await measure({ view: rest, fluids: [{ gpu: { N: 192, grainMix: 0 } }], width: 1024, height: 1024, derived: true, grid: 192, cameraOn: false },
+      (i) => { rest.time = i / 60; rest.cellClock = i * 0.3; restMagnets[0].x = 0.4 + 0.1 * Math.sin(i / 30); });
+
+    // The fuller view (46j-6): the paths the plate at rest leaves off. The
+    // ear's readings move every frame, the macro is at 0.6 on a shot zoomed
+    // to 4 so the close-up window is found and handed to the front layer
+    // (whose stand-in keeps it, as the solver's `setCloseupWindow` does, and
+    // the plate reads it back), twelve bubbles with packed values that move,
+    // a back layer the window is cleared on, and the camera and post chain
+    // on, so the camera lens's uniforms and the finish's camera branch run.
+    const fullMagnets = [{ x: 0.4, y: 0.5, height: 0.3, strength: 1, radius: 0.1 }, { x: 0.6, y: 0.45, height: 0.25, strength: -0.8, radius: 0.12 }];
+    const full = baseView(fullMagnets);
+    full.settings = { ...DEFAULT_SETTINGS, macroFine: 1 };
+    full.shot = { cx: 0.45, cy: 0.55, zoom: 4 };
+    full.macroAmount = 0.6;
+    full.audio = { pitchClass: 0, brightness: 0.5, beatPhase: 0, beatSway: 0 };
+    full.bubbles = { count: 12, strength: 1 };
+    for (let b = 0; b < 12; b++) { full.bubblePack.packed.set([0.3 + 0.03 * b, 0.5, 0.02, 1], 4 * b); full.bubblePack.shape.set([1, 0, 0, 1], 4 * b); }
+    const layer = () => ({ N: 192, grainMix: 0.3, fineWindow: null, fineStrength: 0, windows: 0, setCloseupWindow(w, amount) { this.fineWindow = w; this.fineStrength = amount; if (w) this.windows++; } });
+    const fullFront = layer(), fullBack = layer();
+    const v = await measure({ view: full, fluids: [{ gpu: fullFront }, { gpu: fullBack }], width: 1024, height: 1024, derived: true, grid: 192, cameraOn: true, cameraLens: 'standard', postChain: true },
+      (i) => {
+        full.time = i / 60; full.cellClock = i * 0.3; fullMagnets[0].x = 0.4 + 0.1 * Math.sin(i / 30); fullMagnets[1].y = 0.45 + 0.08 * Math.cos(i / 40);
+        full.audio.pitchClass = i % 12; full.audio.brightness = 0.5 + 0.4 * Math.sin(i / 7); full.audio.beatPhase = (i % 30) / 30; full.audio.beatSway = Math.sin(i / 11);
+        full.bubblePack.packed[0] = 0.3 + 0.05 * Math.sin(i / 20);
+      });
     rmSync(out, { force: true });
-    const timed = u.time === Math.fround(599 / 60), fields = PLATE_LAYOUT.byName.size, missed = u.unset ? u.unset.split(',').length : 0;
-    check('46j: the plate\'s uniforms at rest make under 3 KB a frame (38 KB before 53-13), and every field but the draw\'s two was written with the frame\'s time', u.during === 0 && u.kb * 1024 < 3000 && timed && u.unset === 'screenGamut,screenTop' && fields > 100,
-      `${(u.kb * 1024).toFixed(0)} B a frame, ${u.during} collections; ${fields - missed} of ${fields} fields written (not: ${u.unset || 'none'}), time ${u.time.toFixed(3)}`);
+    check('46j: the plate\'s uniforms at rest make under 1.25 KB a frame (1.8 KB before 46j-3, 38 KB before 53-13), and every field but the draw\'s two was written with the frame\'s time', u.during === 0 && u.kb * 1024 < 1280 && u.timed && u.unset === 'screenGamut,screenTop' && fields > 100,
+      `${(u.kb * 1024).toFixed(0)} B a frame, ${u.during} collections; ${fields - u.missed} of ${fields} fields written (not: ${u.unset || 'none'}), time ${u.time.toFixed(3)}`);
+    /*
+      The fuller view's control, beside the field count: the close-up window
+      was found and reached the front layer on every measured frame, and the
+      back layer's was cleared, so a view that lost its window (a zoom of 1,
+      Fine Detail at 0) cannot pass by taking the cheaper path.
+    */
+    const windowed = fullFront.windows >= 5 * 600 + 3 * 600 && fullFront.fineWindow !== null && fullBack.fineWindow === null && fullBack.windows === 0;
+    check('46j-6: the plate\'s uniforms with the ear, macro 0.6 at zoom 4 with its close-up window, twelve bubbles, two layers, the camera and the post chain make under 1.5 KB a frame (2.4 KB before 46j-3), every field but the draw\'s two written',
+      v.during === 0 && v.kb * 1024 < 1536 && v.timed && v.unset === 'screenGamut,screenTop' && windowed,
+      `${(v.kb * 1024).toFixed(0)} B a frame, ${v.during} collections; ${fields - v.missed} of ${fields} fields written (not: ${v.unset || 'none'}), time ${v.time.toFixed(3)}; the window reached the front layer ${fullFront.windows} times, the back's ${fullBack.windows}`);
   }
   {
     const S = 192, gaps = new Float32Array(S * S);

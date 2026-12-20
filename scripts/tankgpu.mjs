@@ -236,6 +236,63 @@ try {
     check('with one, the dye glows under the nozzle (Glow Hue 120 is green) and the water away from it is black', r.under > 100 && r.away < 8, `green ${r.under} under it, ${r.away} at most away; colour ${r.colour.map((v) => v.toFixed(2)).join(',')}`);
   }
   /*
+    The dense dye keeps its colour when the glow is turned down (47n-8). A
+    dye that glows is a coloured light: its core is the same hue as its edge,
+    only brighter, and turning Glow down dims it without washing it white.
+    The first draw added a white core, 0.35·e² on every channel, so at Glow
+    0.25 a blue dye's dense core read as pale steel: the core's white is a
+    fixed share of the light, and dimming everything kept that share. 47n-8
+    (#1779) sums the dye in linear light (its colour times the absorbed
+    fraction, and a brighter core in the same colour) and only the camera's
+    shoulder may pull a channel past 1 toward white, which Glow 0.25 never
+    reaches.
+
+    So: a tank whose left half is full of dye (c = 1, e = 0.95) and right
+    half empty, drawn at Glow 0.25 in four hues round the wheel, and the
+    chroma of the dense pixel, (max − min)/max of the drawn sRGB, held to the
+    dye's own colour's within 5%. Measured: 0.0% off in every hue (the draw
+    is the colour scaled, the 8-bit target's rounding aside); on the white
+    core before 47n-8 (its parent, 5205e6f~1), 24.7% off in every hue. The
+    empty half must be black, so the line is reading the drawn dye, not a
+    cleared target.
+  */
+  {
+    const r = await page.evaluate(async () => {
+      const dev = window.__dev, M = window.tankPlate;
+      const nx = 64, ny = 36, W = 128, H = 72;
+      const dye = new Float32Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx / 2; i++) dye[j * nx + i] = 1;
+      const c = dev.createBuffer({ size: dye.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(c, 0, dye);
+      const pipes = M.PipelineCache.for(dev, 'tankgpu-chroma');
+      const tex = (f) => dev.createTexture({ size: [W, H], format: f, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      const chroma = (v) => { const mx = Math.max(...v), mn = Math.min(...v); return mx > 0 ? (mx - mn) / mx : 0; };
+      const out = [];
+      for (const hue of [0, 120, 205, 300]) {
+        const colour = M.hueColour(hue, [0, 0, 0]);
+        const field = { c, nx, ny, colour, glow: 0.25 };
+        const col = tex('rgba8unorm'), aux = tex('rgba8unorm');
+        const e = dev.createCommandEncoder();
+        M.drawTank(dev, pipes, e, col.createView(), aux.createView(), field, { width: W, height: H }, undefined, false, 'rgba8unorm', (x) => x);
+        const b = dev.createBuffer({ size: 4 * W * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        e.copyTextureToBuffer({ texture: col }, { buffer: b, bytesPerRow: 4 * W }, [W, H]);
+        dev.queue.submit([e.finish()]);
+        await b.mapAsync(GPUMapMode.READ); const px = new Uint8Array(b.getMappedRange().slice(0)); b.unmap(); b.destroy();
+        const at = (x, y) => [px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y * W + x) * 4 + 2]];
+        const dense = at(W / 4, H / 2), empty = at((3 * W) / 4, H / 2);
+        const want = chroma(colour), got = chroma(dense);
+        out.push({ hue, want, got, off: Math.abs(got / want - 1), dense, empty: Math.max(...empty) });
+        col.destroy(); aux.destroy();
+      }
+      c.destroy();
+      return out;
+    });
+    const worst = Math.max(...r.map((x) => x.off));
+    check('a dense dye at Glow 0.25 keeps its colour: the core\'s chroma within 5% of the dye\'s in every hue, the empty water black (47n-8)',
+      worst < 0.05 && r.every((x) => x.empty < 8 && Math.max(...x.dense) > 40),
+      r.map((x) => `hue ${x.hue}: ${(x.got * 100).toFixed(0)}% vs ${(x.want * 100).toFixed(0)}% (${(x.off * 100).toFixed(1)}% off, core ${x.dense.join(',')}, water ${x.empty})`).join('; '));
+  }
+  /*
     The app's tank at the heaviest settings the desk allows (Dye Weight 3%,
     Feed 6 cm/s, the sliders' tops in midi.ts), set through TankPlate.step
     as the desk sets them, so its conversion to g′ and m/s is in the test.
