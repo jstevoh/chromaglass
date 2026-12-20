@@ -51,3 +51,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   where the light is still read (glare, bloom, defocus, the stock) and clips only at the
   display's encode, with `glarelight`, `irisbokeh`, `thinlens` and the owed black-slide line
   all held.
+- **19ak-67** — **Shipped** 2026-12-19, #1799 (`docs/plan/log/2026-12/19-stagemode-reds.md`). (S, shipped here): main's 12-19 Stage mode reds after #1768, five causes, fixed in the app with no check changed.
+  - 2026-12-19, #1810: the plate floor now has about 0.8% of room on a cloud session. A tray or hint that   grows by about 2,500 px² (one more 6 px row across the tray) takes it under 70% again on the   runner; measure with the check's URL (`?debug&look=classic&dpr=0.35`), not `/?`.

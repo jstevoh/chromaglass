@@ -174,6 +174,7 @@ is in the project's files).
   moves the far plate (3.7e-5), so this is a wrong film, not a moving plate: find why those two
   cells do not slow (the press's clamp against the dome's rest gap at the rim, gap.ts) and make
   them.
+  - 2026-12-19, #1796: pass mark `npm run heldpress`, its rim line. Measured while writing it: the fault   is not the dome's. The same two rim cells close at -0.098 a second at 240 held steps and -0.093   at 360 (0.95 of it) on the 0.2 dome, the 0.6 dome and the flat plate at a pressure of 0.4, though   their gaps differ (thinnest 0.018 to 0.023). A draining film's rate follows its own thickness;   one rate on three plates is a rate the press writes at its rim. The builder finds that write   (gap.ts and the press's squeeze path), makes the rim drain as a squeeze film does, and takes   `rim` out of `--owed` in scripts/checks.json; every other heldpress line stays as it is.
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
@@ -273,3 +274,4 @@ is in the project's files).
     4. *Air-carry bug found on `origin/main` while testing:* when Oil Bodies is on and a bubble sits on a poured species (`airCarry`), `carryShares` falls back to `stepSpecies(pass, true)` (`src/gpu/fluid/passes.ts:634`), which runs `bodyAdvectSub` **without `thinAt`** (`argsAt`), leaving `0.408 / 1.35` (`30.1%`) of `species` under the bubble vs `bodyAdvectPairSubAir`/`bodyAdvectSplitPairSubAir`.
     5. *Awaiting MBP measurement & owner/Claude decision:* on M4 Air at `512²`/`768²`, 3-field split loses speed rather than saving it; check on MBP (where `19ak-51e` has `thick` green) whether to close `38w-34` as superseded by `52-13a-1` + `53-11` and instead pass `thinAt` in `stepSpecies` for Oil Bodies + air.
   - 2026-12-19, #1749: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.
+  - 2026-12-19, #1772: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.

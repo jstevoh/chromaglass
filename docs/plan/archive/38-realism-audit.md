@@ -431,3 +431,10 @@ written first. Line numbers are as read on main at d07ac31.
   4-side symmetry `0.14–2.16%`; `160²` white square on black `lightModel 0` vs `1` agrees to
   `0.952–1.011` at `16–40 px`; `lenstypes` `14/14` (Standard even field `0.9998`, dim slide
   moved `2.24%`, kept `1.0023`).
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- **38x-6. The phone turns three of the hands' depths only** — **Shipped** 2026-12-19, #1774 (`docs/plan/log/2026-12/19-38x-6-phonepatch.md`). (S; Low). Kick Pour, Bass
+  Pulse and Bass Press (PhoneStage.tsx `HAND_SLIDERS`). A phone patch view, a list of a
+  look's cords with depth, Size and Volume, would give it the rest.
+  - 2026-12-19, #1774: check lines for `scripts/phone.mjs` (listing every cord of Bass Drop and Classic at 390x844 and matching Depth/Size/Volume with the desk's patch bay) requested in `docs/plan/needs/38x-6-phonepatch-check.md`.

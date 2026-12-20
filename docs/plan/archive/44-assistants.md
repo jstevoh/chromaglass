@@ -250,3 +250,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   can record only at whatever the desk last chose, and cannot replay a Take. The
   assistant reaches a phone-layout display all the same (the door is useRecording's, not
   the panel's). Give the sheet the same controls, through the same callbacks.
+- **44l-1c. Assistant Control in the native Mac app's Show menu.** — **Shipped** 2026-12-19, #1788 (`docs/plan/log/2026-12/19-native-assistant-control-44l1c.md`). *(S, found building
+  44l-1.)* The native app (13-native, `mac/Sources/ChromaGlassShellCore/ShowMenu.swift`) keeps
+  the Electron app's Show menu item for item (`npm run macshell -- --core`); Assistant Control
+  is owed there by name. It needs the bridge to call the show server's `setAssistantSwitch`
+  and read `assistantSwitchState`, greyed below Home as the Electron item is.
+  - 2026-12-19, #1788: done in code; the Mac's host pick is owed in `docs/plan/needs/44l-1c-mac.md`.
+  - 2026-12-19, #1788: `npm run macshell`'s helper runs now clear `CHROMAGLASS_ASSISTANT` and   `CHROMAGLASS_ASSISTANT_FILE` from the parent's environment, so a shell that has the   assistant pinned cannot make the refusal check pass or fail by accident.

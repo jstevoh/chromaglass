@@ -177,3 +177,60 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (APC40 MKII, LAUNCHPAD…) and the "Output" and "Controller" headings are set in spaced capitals
   where every other label is in sentence case. **Fix:** sentence case, the maker's own spelling
   for model names.
+
+## Show safety and what the performer sees (ranked)
+
+- **55-8** — **Shipped** 2026-12-17, #1772 (`docs/plan/log/2026-12/17-55-8-remotenames.md`). *(S, Antigravity; 18)* *The phone remote speaks the phone's words, and Randomise
+  stands apart.* The remote (`?remote`) has Draw · Controls · Songs and four tools, while the
+  phone layout has Looks · Sound · Motion · Mix · More and ten tools: one person holding a phone
+  meets two different instruments. On the remote's thumb row Randomise, Freeze and Blackout are
+  three equal buttons side by side (screenshot `remote-row.jpg`): the plate-wiping one is next
+  to the one a performer reaches for in a hurry. **Fix:** name the remote's tabs and tools as
+  the phone does, add the phone's six missing tools, and put Randomise in the Controls tab with
+  Blackout alone and widest on the thumb row. Pass mark: `npm run remotemix`, `npm run phone`
+  green. (Making the remote and the phone layout one surface is 55-35, left for later.)
+  - 2026-12-17, #1772: the remote's tool list (`remoteTools.ts`), the desks' (`desk/tools.ts`) and the phone's (`PhoneStage.tsx`) are still three lists; `npm run draw` now fails if the remote drifts from the phone, but nothing holds the desks to either.
+- **55-13** — **Shipped** 2026-12-18, #1736 (`docs/plan/log/2026-12/18-55-13-labels.md`). *(M, Antigravity; 13.5)* *No label is cut at 1440×900 or 1280×800.* After 49b,
+  at 1440×900 the bottle names still cut (Plankto, Alcoho, Silicon, Glyceri, Ferroflu, BZ
+  Activat), Recipe's knob names break mid-word (Bubble/s, Saturati/on, Iridesc/ence), values
+  are clipped at the foot (Lamp Warmth's 6500 K, Cell Size's 12%) and the Cues title reads
+  "Cu…"; at 1280×800 the Bottles panel drops its names altogether, leaving 18 bottle outlines
+  told apart only by a small tint (`bottles-1280.jpg`). **Fix:** names wrap at word breaks, two
+  lines allowed, before any cut; bottles keep a name at every width (a two-column list when
+  narrow). Pass mark: `npm run layout` and 55-13b green.
+- **55-13b** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-clipped-bay-checks.md`). *(S, Claude)* *A check that nothing is cut.* `npm run readable` gains a clipped
+  test (scrollWidth past clientWidth, or an ellipsis on a label) over the desk at 1440×900 and
+  1280×800 and the phone at 390×844, proved red on today's main.
+  - 2026-12-18, #1736: `scripts/readable.mjs` check line for clipped labels at 1440×900, 1280×800, and 390×844 is owed by Claude (`docs/plan/needs/55-13b-clipped-check.md`).
+- 2026-12-18, #1736: Unrelated to this PR, `node scripts/readable.mjs` timed out waiting for `perform-desk` inside `reset()` at line 362 during `walkClosed` on `Perform`; `npm run quick` reached 217 checks (`DeskPanels.tsx` serves the app) and stopped at 40 min after 52 checks printed `✓` (`The GPU pass readout, in the app` printed `✗`).
+  - 2026-12-18, #1772: `scripts/readable.mjs` check line for clipped labels at 1440×900, 1280×800, and 390×844 is owed by Claude (`docs/plan/needs/55-13b-clipped-check.md`).
+- 2026-12-18, #1772: Unrelated to this PR, `node scripts/readable.mjs` timed out waiting for `perform-desk` inside `reset()` at line 362 during `walkClosed` on `Perform`; `npm run quick` reached 217 checks (`DeskPanels.tsx` serves the app) and stopped at 40 min after 52 checks printed `✓` (`The GPU pass readout, in the app` printed `✗`).
+  - 2026-12-19, #1772: `readable.mjs` grows past 40 KB (warned, not failed by `npm run sizes`): `measure()` runs inside the page through `page.evaluate`, so its helpers cannot move into a module beside it.
+
+- **55-16** — **Shipped** 2026-12-18, #1764 (`docs/plan/log/2026-12/18-55-16-deskbright.md`). *(S, Antigravity; 12)* *A desk dimmer for a dark room.* The desk runs at full
+  brightness: white primary buttons (Save, the Score's Open Sound), bright saturated look chips
+  and dye swatches. In a dark room they pull the eye's adaptation away from a dim wall the
+  performer is judging, and lighting desks have a screen dimmer for this. **Fix:** a Desk
+  brightness setting (100% to 25%, default 100%) that dims the chrome but never the plate,
+  reachable from the command palette and a MIDI learn; its own key on the phone. Pass mark:
+  `npm run panel`, `npm run desk` green and the setting-auditor agent's rules.
+  - 2026-12-18, #1764: Using CSS `filter: brightness(...)` instead of `opacity` preserves contrast ratios for `npm run readable` and avoids background bleed through dark panels; keeping `style.filter` unset at default `1` avoids any pixel shift when the dimmer is untouched, and `RIG_KEYS` keeps look/preset/song changes from overwriting a dark-room screen dimmer. Measured after final edit: `npm run panel` `275/275 checks passed`, `npm run desk` `48/48 checks passed`, `npm run phone` `415/415 passed`, `npm run layout` `86/86 layout checks passed`, `npm run switches` `1128/1128 passed`, `npm run remotemix` `22/22 checks passed`, `npm run desklayout` `72/72 checks passed`, `npm run panelkinds` `21/21 panel-kind checks passed`, `npm run deskmemo` `30/30 checks passed`, `npm run remotedelta` `30/30 checks passed`, `npm run guidenames` `all passed`, `npm run planlog` `planlog: all ok`, and Playwright check `5/5 desk-brightness checks passed` (`desk=none plate=none` at 100%, `desk=brightness(0.5) plate=none` via palette toggle, `desk=brightness(0.25) plate=none` & `stage=brightness(0.25) plate=none` at 25%).
+  - 2026-12-18, #1764: Re-carried 2026-12-19 from Antigravity's #1734 onto main, which had rebuilt the remote into sections: the Desk brightness slider now sits under Dimmer in the remote's Mix section. `server/assistant-room-keys.json` gains `deskBrightness` (`node scripts/assistant.mjs --write`), which #1734's `npm run assistant` red asked for. `npm run desk` gains five lines (59/59): a Go and a look fade keep a dimmed desk dim, it is a rig key, not sound-mappable, and MIDI-learnable 25% to 100%; with deskBrightness taken out of RIG_KEYS three go red (56/59). The browser lines stay owed in docs/plan/needs/55-16-desk-brightness-check.md.
+  - 2026-12-18, #1764: Merged with main's Stage mode (54i-11, #1768): both settings kept side by side (Stage mode is the dark theme switch, Desk brightness the 25–100% dimmer over it). `server/assistant-room-keys.json` also gains `stageMode`, which #1768 left out (assistant 90 against 91 on main).
+
+## Smaller, all surfaces
+
+- **55-25** — **Shipped** 2026-12-18, #1823 (`docs/plan/log/2026-12/18-55-25-27-header.md`). *(S, Antigravity; 8)* *Blackout's badge does not sit on the tabs.* With
+  Blackout on, its "BLACKOUT · B" badge is drawn over the Perform · Sequence · Setup switch
+  (`blackout-overlap.jpg`). And Blackout writes the Dimmer to 0%, so the Rides panel reads
+  "Dimmer 0%" and the two can be confused. **Fix:** the badge in the plate's own frame; Blackout
+  its own state beside the Dimmer, the Dimmer ride showing its value greyed. Pass mark:
+  `npm run layout`, `npm run switches` green.
+  - 2026-12-18, #1823: the owed rowfade move and the Blackout chip check (`docs/plan/needs/55-25-blackout-check.md`) are done in this PR; the needs file is removed.
+
+- **55-27** — **Shipped** 2026-12-18, #1823 (`docs/plan/log/2026-12/18-55-25-27-header.md`). *(S, Antigravity; 8)* *One look menu in the header, with New kept apart.* The
+  header has "Look ▾" and, beside it, the look's name with a different chevron "⌄"; the second
+  opens a two-item menu whose first item is "New — an empty plate" (`look-menus.jpg`). **Fix:**
+  one menu under the look's name (Looks grid, Save, Save as new), with New at the foot under a
+  rule. Pass mark: `npm run desk`, `npm run looksgrid` green.
+  - 2026-12-18, #1823: the owed opener moves in `looksgrid`, `qaDesk` and `readable` and the one-look-menu line (`docs/plan/needs/55-27-looksgrid-opener.md`) are done in this PR; the needs file is removed.

@@ -279,29 +279,17 @@ again ten times a second for three meters and a percentage.
   - ~~*Fourth call site (`fillPlateUniforms`, `src/gpu/uniforms.ts`, `src/gpu/plateUniforms.ts`):*~~ **shipped** (`53-13`): `UniformPack.setAll` writes directly from `ArrayLike<number>` without `Array.from`/spread, `UniformPack.set`/`setAt` take up to 4 scalars without allocating a rest array (`arguments` fallback beyond 4), and `fillPlateUniforms` reuses module-level `magsScratch`/`mixGradeScratch`/`BLEND_MODE_MAP`/`LED_MODE_MAP` and memoises `mixPositions`/`mixGrade`/`sideLampColour`/`sideLampPlace`/`ringGel` (`42,184.8 → 1,971.5 B/call`, `0 gc`, `48 presets: 0 diffs` vs `origin/main` `0cbac9bf`; `samelook` 0.00%, `framegroups` 9/9, `plate` 52/52). **Open:** check owed — add a `fillPlateUniforms` line to `npm run eargc`. Remaining `46j` sites tracked under `53-13-1` and `53-13-2` (`docs/plan/53-speed-then-visuals.md`).
 
 - **46j-2c** (S, open): Swap `src/lib/vortexFilaments.ts` (`ringLength`, `relay`, `ringRadius`) to `hypot` / `hypot3` once `56-1b-2` (curved-segment kernel) removes the thin-core `a = R/22.5` instability in `npm run vortexrings` `(b)`.
+  - 2026-12-19, #1778: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
 
-- **46j-2d** (S, open): the 100 `Math.hypot` calls left under `src/` (the table in
-  `scripts/linthypot.mjs`); swap those that run per frame or per pointer move (`useCleanScreen`,
-  `usePadHits`, `PhonePlay`, `engine/frame/*`, `gesture`), and lower the table as they go.
-
-- **46j-3** (S, open): `fillPlateUniforms` still makes 2.0 KB a frame, by a sampling profile: 767 B in its own
-  body, 280 B in `UniformPack.set`, 146 B in `clamp01`, 120 B in `lensToPlateUniforms`. A
-  function that long runs its callees un-inlined (as the bubbles' step did), so the next cut is
-  likely splitting it into a few functions V8 can optimize whole.
-
-- **46j-4b** (S, open): `stepBubbleMotions` (src/lib/bubbleStep.ts) has more `hypot` calls than
-  TurboFan's inlining budget takes, so one is left a call and boxes its result: the busy field
-  run alone reads 40 B a bubble a step on some trajectories and 1.0 on others (0.3 inside
-  eargc). Fold the lengths the step takes twice into one, or split the step so each part fits.
-  - 2026-12-18, #1730: until it is fixed, the busy line's reading leans on how V8 inlines the step as much   as on #1713's drainage table (40 B run alone, 0.3 B in eargc's order, both on today's code);   eargc's order is fixed, so the line is steady where it runs, but a control that puts the old   `Map`/`Set` drainage into today's `bubbleStep.ts` in the same run would say which part the bar   holds. Owed with 46j-4b.
-
-- **46j-5** (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
-  biggest per-frame allocator eargc reads now.
+- **46j-2d-b**: four files keep per-frame `Math.hypot` because an open PR owns them: `src/components/phone/PhonePlay.tsx` (#1764), `src/gpu/fluid/inputs.ts` (#1671), `src/lib/vortexFilaments.ts` (#1778), `src/gpu/uniforms/plateUniforms.ts` (#1712). Swap them once those merge; the linthypot table holds them.
 
 - **46j-6** (S, open): eargc measures the plate's uniforms at rest only. A fuller view (audio on, macro 0.6, zoom
   4, twelve bubbles, two layers with the close-up window, camera and post chain on) read 2.55 KB
   a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
   once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
+  - 2026-12-18, #1821: `fillPlateUniforms` now measures `513 B` at rest and `731 B` in the fuller view; ready for `eargc` to add the fuller view and tighten the 3 KB bar (`docs/plan/needs/46j-6-eargc-fuller-check.md`).
+
+- **46j-4c**: `commit` in `stepBubbleMerges` is still not inlined; it runs once a merge, not per bubble, so it was left.
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -400,6 +388,7 @@ again ten times a second for three meters and a percentage.
   a control that a real dropped effect (hundreds of bytes) still fails.
   - 2026-12-17, #1657: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1698: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1772: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
 
 - **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
   display equal to the whole one, but the full table has three others off: milk-marble (plate, 3

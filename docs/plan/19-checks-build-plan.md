@@ -336,3 +336,11 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 
 - **19ak-65e** (idea): watch-only first reds at 6bc42b9 to date on the next run: the album 0.554
   vs 0.6, grid move gap 3.01 vs 2.5, depth switching off.
+
+- **19ak-67b**: "A show night" went red at deploy 1854 (280eb37, 06:13Z) on the owner's Mac; culprit names #1767 (Guide, PerformerGuide, TrackPanel). Not fixed here.
+
+- **19ak-67c**: "The press and its lift" and heldpress are red on owner-mac-b only from deploy 1843 (03:24Z); suspects #1754, #1755, #1753, #1747, #1752 need a Mac bisect (bars are per Mac).
+
+- **19ak-67d**: "The show opens without stopping" has been red on owner-mac-b on every deploy read since 1836 (02:06Z), before today's window; "The sound's renders, with a plate" flips (suspects #1748, #1783, #1785).
+
+- **19ak-67e**: lab33 smear and lab6 inktitle run out of time on the cloud shard; #1651 splits the smear check.

@@ -662,3 +662,15 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `> 1` test with an else (phaseChem.ts:374 stops pinning surfaceHere). The `> 1` sites (derive.ts:57,
   bubblesDrops.ts:291 and 421) are stand-alone already.
   - 2026-12-18, #1738: derive.ts's `U.cameraOn > 1` is in the derive pass, not the display, so it is not one of   the gate's places; the display's four are.
+- **50c-2d** — **Shipped** 2026-12-19, #1809 (`docs/plan/log/2026-12/19-worker-reads-checks-crash.md`). (S, open): `bottles`, `bubbles` and `dyeprobe` still read the engine through the
+  page's report, so they need `?engine=worker` off. `bottles` sets `window.__bottleTest`, which
+  `src/sim/tools.ts` reads in the engine's thread, and spies on the fluids' methods, so its setup
+  must move to the worker through `scripts/engineside.mjs`; `bubbles` photographs through
+  `frame.mjs`'s `__cgShot`, which falls back to `drawImage` without the renderer's `grabFrame`, so
+  `frame.mjs` needs the worker's grab first; `dyeprobe` is a Mac probe on `chromaglassRender`.
+  - 2026-12-19, #1809: what software WebGPU showed of `bottles`/`bubbles` with `--worker` is in the PR; their   magnitudes, the crash screenshot from the worker and dyeprobe on Metal wait in   `docs/plan/needs/50c-2d-2e-worker-reads.md`.
+
+- **50c-2e** — **Shipped** 2026-12-19, #1809 (`docs/plan/log/2026-12/19-worker-reads-checks-crash.md`). (S, open): on the worker path the page's crash reports lack the `gpu` and `grab`
+  parts, which only the worker provides (`start.ts`); carry them as the lines are carried, or ask
+  the worker for them when a report is made.
+  - 2026-12-19, #1809: the GPU line holds a non-empty label, a canvas format, and `lost: false` whenever the   plate draws (a part for a replaced stage names a GPU, not the engine's); in a cloud session nothing   presents, so there it reads `lost: true` and the line holds the rest.

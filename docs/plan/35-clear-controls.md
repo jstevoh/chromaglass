@@ -90,6 +90,9 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
     (tap, MIDI clock, typed), which a heard beat does not set; the ring takes the beat grid's tempo when
     nothing was tapped. Lighting the pad from the grid is a follow-up if the owner wants it.
   - The remote's Record and tempo are still plain buttons (Auto Spin is a `Segmented` since 2026-11-29), and the Settings Source row has no meter (the needle is in the Sound sheet).
+  - 2026-12-19, #1785: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
+
+- **35f-2a** (S, open): add a non-assistant phone tempo tap / `Record makes` protocol action in `src/lib/remoteProtocol.ts`, `src/app/useRemote.ts`, and `server/remote-server.js` if `RemoteControl.tsx` is meant to expose Tap Tempo or `Record makes` (`Segmented`).
 - **35d-2** What batch A left: ~~the remote's own sliders (Speed and Evolve Speed in `RemoteControl.tsx`) have
   no snail and hare~~ (shipped 2026-11-29, re-carried #761: `RemoteSlider.tsx` draws `PaceTrack`), and the remote has no group colours; the phone's Settings sheet takes the cap colours
   only on its rail headings, since its sliders are the white-thumbed `set-range`; Kaleido Spin on a knob has

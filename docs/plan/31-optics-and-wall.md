@@ -121,34 +121,18 @@ phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied
       2. *`projectedShow` gate (`512²`):* with `camera: 1` and `cameraLens: 'standard'`, `projectorLens: 'prism'` vs `'classic'` and `'fast'` vs `'classic'` both differed by `0` levels (`maxDiff=0`), while `camera: 0` (`renderStyle: 'show'`) with `prism` vs `classic` differed by `133` levels.
       3. *Camera Lens Types (`chain: { sensor: false }`, `renderStyle: 'photo'`, `camera: 1`):* on a `BeadField` dome relief (`drops = 1`, `r = 0.25 * N`, `beads: 0.5`, `0..2 mm` height), `macro_1_1` (`aperture: 0.5`) gave sharp foot at `focus = 0 mm` (`0.892 / 0.821 px` at `y = 20 / 60`) vs blurred dome (`4.253 / 4.197 / 4.033 px` at `y = 128 / 192 / 256`), flipping at `focus = 2 mm` (`3.775 / 3.860 px` at foot vs `0.858 / 0.824 / 0.855 px` on dome), and on a flat plate `0.857 → 2.219 → 3.022 px` across `focus = 0 / 0.78 / 1.5 mm`; `tilt_shift` (`z = 0`, `aperture: 0.5`) put the sharp band at `y = 257` (`0.812 px`, edge `y = 400` at `3.853 px`) for `focus = 0 mm` and moved it to `y = 286` (`0.806 px`, `y = 256` at `0.863 px`) for `focus = 2 mm`; `petzval_swirl` (`aperture: 1.0`, `focus: 0 mm`) gave dot `st/sr` rising from `0.999` (centre) to `1.077` (midX), `1.266 / 1.265` (edgeX/edgeY), and `1.373` (diagonal `(0.82, 0.82)`); `anamorphic_2x` (`1024²`, `aperture: 1.0`, `focus: 4 mm`) gave `aspect(sy/sx) = 1.631` on a 1 px dot (`coc ≈ 2.96 px` inferred at `zoom = 1, f/1.15`; `512²`, `aperture: 0.5`, `focus: 0 mm` gave `0.997` on an in-focus circle).
     - *Blockers:* (1) `31f-3b` is purely check/harness work (`scripts/lenstypes.mjs` and `scripts/lab-entry.ts`), which is reserved for Claude Code (`AGENTS.md`, `docs/handoff.md`: Antigravity never writes or edits checks); (2) `scripts/lab-entry.ts:1176` (`fillCameraUniforms`) currently passes only `lensType: cam.cameraLens` and `view.settings` (`camera`, `refraction`, `chromaticAberration`, `focus`, `aperture`, `bloom`), without `fNumber` (`lensFNumber`), `zoom`, `distortion` (`lensDistortion`), `vignette`, `tiltDeg`, `tiltAxisDeg`, or `lensChromaticArg` (`lensDispersion`), capping `anamorphic_2x` `CoC` at `zoom = 1` in `lab.render` until the harness forwards camera dials.
-- **31f-5. Your own Lens Types (Pro).** *The owner, 2026-10-31: "just like liquids, let
-  pro users create new lens types based on customizing key variables".* As a liquid is
-  made from its properties (`lib/liquidFile.ts`, `*.liquids.json`), a Lens Type is made
-  from 31f-1's numbers: a `*.lenses.json` file (`"format": "chromaglass.lenses"`), a name,
-  and any of focal length, f-number, the angle mapping, distortion k1/k2, falloff, blade
-  count and anamorphic squeeze, Petzval radius, the glass's index and Abbe number, and for
-  a prism its facets, apex angle and index; a field left out is the Classic overhead's
-  value, and a number out of range is held to its range (which may run past real lenses,
-  as the dials do), not refused. A Lens Designer on the Design desk starts from any
-  built-in type and shows each change on the plate as it is made; the phone's remote edits
-  the same numbers through the same lib functions. Making, editing and importing a lens
-  is Pro, asked through `tierGates` like custom liquids (the owner's same-day rule,
-  built in its own thread); own lenses travel in presets, set lists, the show kit and
-  Pro's cloud sync beside own liquids. *Measure:* a node check that a file round-trips,
-  out-of-range numbers clamp, a missing field reads as Classic overhead, and a Free or
-  Home licence cannot save or import one; `npm run panel`, `npm run desk`,
-  `npm run phone`, and the `setting-auditor` agent.
+- **31f-5a** (S, open): Pro cloud sync does not carry the lens shelf yet. `lensOwn` rides in
+  settings, so a chosen lens syncs, but the shelf of kept lenses (`chromaglass-custom-lenses`,
+  `lib/lensFile.ts` `CUSTOM_LENSES_KEY`) is local. Add it to the synced keys in the server lane
+  (`server/`, its cloud-sync check); `useOwnLenses` already re-reads the shelf on the `storage`
+  event and on `cg-own-lenses-changed`.
 
-**Not copied.** Sprites and overlays (Lens Flare, Atmospheric Glow, Orbs, Smoke & Fog,
-Light Leaks): pictures laid over the plate, where a show's glow is the lamp through the
-liquid (18b, 18e). Glitch, Scanline, Mosaic, Kaleidoscope, Ripple and Displacement
-warps and the dissolve library: what every VJ tool ships ("Not doing"), and Beat Reactor
-mostly drives them as whole-frame motion, off by default here. The gobo library, Light
-Flicker and Flashing (the flash guard, 14i, keeps flashes off the wall). The
-machine-learning tools (DeNoise, UpRes, Retimer, Face, Matte Assist, Depth Map): they
-repair or mask footage the plate does not have, and anything that reads as generated fails
-the rule that nothing looks like AI. Keying, retouching, titles and the VR tools: footage
-work. The audio visualizer's spectrum bars.
+- **31f-5b** (XS, open): `npm run lensfile` is not in `scripts/checks.json` yet; that file is held
+  by an open PR (smear). Register it (node harness, cloud shard) once that merges
+  (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
+
+- **31f-5c** (XS, open): `src/lib/README.md` has its "Fluid physics." paragraph twice (lines 35
+  and 37); the lensFile entry went into both. Drop one in a docs tidy.
 
 ## 31p. Polarised light: the owner's photograph of dishes between polarisers (2026-11-14)
 

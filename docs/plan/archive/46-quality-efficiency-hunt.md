@@ -379,3 +379,22 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   - 2026-12-17, #1713: `eargc.mjs` only tests the un-crowded 12-bubble swirl under a 400 B bar; a busier touching/merging field and a tightened bar are requested in `docs/plan/needs/46j-4-bubblestep-check.md`.
   - 2026-12-18, #1730: the needs note asked for a 50 B bar; the code before #1713 reads 50 to 54 B in   this field, so 50 would not have caught the regression it guards. 25 sits eight times above   today and twice below the old code.
   - 2026-12-18, #1730: two separately written samplers passed to one `BubbleField.step` made the call   polymorphic and the step read 525 B; both lines now take their sampler from one factory   (`plateSampler`), as the plate's single sampler does.
+- **46j-2d** — **Shipped** 2026-12-19, #1803 (`docs/plan/log/2026-12/19-ear-bubbles-cpu.md`). (S, open): the 100 `Math.hypot` calls left under `src/` (the table in
+  `scripts/linthypot.mjs`); swap those that run per frame or per pointer move (`useCleanScreen`,
+  `usePadHits`, `PhonePlay`, `engine/frame/*`, `gesture`), and lower the table as they go.
+  - 2026-12-19, #1803: files loaded straight by node harnesses (`--experimental-strip-types`) import `hypot.ts` with its extension; bundled-only files keep bare imports like their neighbours.
+
+- **46j-3** — **Shipped** 2026-12-18, #1821 (`docs/plan/log/2026-12/18-46j-3-plateuniforms.md`). (S, open): `fillPlateUniforms` still makes 2.0 KB a frame, by a sampling profile: 767 B in its own
+  body, 280 B in `UniformPack.set`, 146 B in `clamp01`, 120 B in `lensToPlateUniforms`. A
+  function that long runs its callees un-inlined (as the bubbles' step did), so the next cut is
+  likely splitting it into a few functions V8 can optimize whole.
+
+- **46j-4b** — **Shipped** 2026-12-19, #1803 (`docs/plan/log/2026-12/19-ear-bubbles-cpu.md`). (S, open): `stepBubbleMotions` (src/lib/bubbleStep.ts) has more `hypot` calls than
+  TurboFan's inlining budget takes, so one is left a call and boxes its result: the busy field
+  run alone reads 40 B a bubble a step on some trajectories and 1.0 on others (0.3 inside
+  eargc). Fold the lengths the step takes twice into one, or split the step so each part fits.
+  - 2026-12-18, #1730: until it is fixed, the busy line's reading leans on how V8 inlines the step as much   as on #1713's drainage table (40 B run alone, 0.3 B in eargc's order, both on today's code);   eargc's order is fixed, so the line is steady where it runs, but a control that puts the old   `Map`/`Set` drainage into today's `bubbleStep.ts` in the same run would say which part the bar   holds. Owed with 46j-4b.
+  - 2026-12-18, #1772: until it is fixed, the busy line's reading leans on how V8 inlines the step as much   as on #1713's drainage table (40 B run alone, 0.3 B in eargc's order, both on today's code);   eargc's order is fixed, so the line is steady where it runs, but a control that puts the old   `Map`/`Set` drainage into today's `bubbleStep.ts` in the same run would say which part the bar   holds. Owed with 46j-4b.
+
+- **46j-5** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-46j-5-earupdate.md`). (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
+  biggest per-frame allocator eargc reads now.
