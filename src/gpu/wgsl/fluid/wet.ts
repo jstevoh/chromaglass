@@ -17,7 +17,11 @@
  *     under 1.1×, dry glass (`wet = 0`) does not spread, and total coverage × area
  *     is conserved. A fresh pour lays a surfactant film into the same field
  *     (38w-3), and the flux's `A.a.z` is its per-step desorption (0 keeps all,
- *     as for oil); total coverage × area is conserved only while it is 0.
+ *     as for oil); total coverage × area is conserved only while it is 0. When
+ *     `oilSpreadSplat` receives `A.b.w > 0.5` (only from `layPourFilm`, PLAN
+ *     38w-3d), it applies Harkins' spreading coefficient per cell against the
+ *     surface pressure already present (`S = S₀_clean − Π_local`), leaving RM-D's
+ *     oil fill unchanged when `A.b.w` is 0.
  *   - `multiPhaseMu`, `multiPhaseStep`: 4-component conservative Flory–Huggins
  *     Cahn–Hilliard / Onsager solver (`rgba32float`), reading the six pairwise
  *     interaction parameters χ_ij so immiscible pairs (oil–water, χ = 4.5 > 2)
@@ -59,10 +63,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let cur = max(textureLoad(src, p, 0), vec4f(0.0));
   let d = length(uvOf(id) - A.a.xy) / max(A.a.z, 1e-6);
   let prof = smoothstep(1.0, 0.72, d);
-  let addCov = prof * A.b.x;
-  let addTag = prof * A.b.z;
+  // When A.b.w > 0.5 (set only from layPourFilm; RM-D's oil fill passes 0 so
+  // its coverage stays unchanged), apply Harkins' spreading coefficient against
+  // the surface actually present at this cell (Harkins & Feldman 1922; PLAN
+  // 38w-3d). A drop spreads on a contaminated liquid surface only if its own
+  // tension is below that surface's tension. Here the existing film holds a
+  // surface pressure Π(Γ) = S₀·(1 − (1 − min(Γ, 1))²) (matching piAt in
+  // oilSpreadFlux below), lowering the local surface tension to σ_local =
+  // σ_water − Π_local. Because A.b.y carries S₀_clean = σ_water − σ_drop, the
+  // effective spreading coefficient is S = σ_local − σ_drop = S₀_clean − Π_local.
+  // Where S > 0, the drop lays its film with that reduced S; where S ≤ 0, it
+  // cannot spread and lays nothing (no Γ, no Γ·S₀, no tracer tag), leaving
+  // any stronger film already there undiluted.
+  var sEff = A.b.y;
+  var canSpread = true;
+  if (A.b.w > 0.5) {
+    let gamma = cur.r;
+    var piLocal = 0.0;
+    if (gamma > 1e-7) {
+      let s0Prev = max(cur.g / max(gamma, 1e-6), 0.0);
+      let gMono = min(gamma, 1.0);
+      piLocal = s0Prev * (1.0 - (1.0 - gMono) * (1.0 - gMono));
+    }
+    sEff = A.b.y - piLocal;
+    canSpread = sEff > 0.0;
+  }
+  let addCov = select(0.0, prof * A.b.x, canSpread);
+  let addTag = select(0.0, prof * A.b.z, canSpread);
   let prevTag = select(cur.b, 0.0, A.a.w > 0.5);
-  let out = vec4f(cur.r + addCov, cur.g + addCov * A.b.y, prevTag + addTag, 0.0);
+  let out = vec4f(cur.r + addCov, cur.g + select(0.0, addCov * sEff, canSpread), prevTag + addTag, 0.0);
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 

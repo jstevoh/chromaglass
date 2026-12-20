@@ -7432,7 +7432,7 @@
     {
       "name": "A pour onto a film spreads by what that surface leaves it",
       "shard": "lab40",
-      "run": "npm run pourover -- --owed=film,partial",
+      "run": "npm run pourover",
       "minutes": 1,
       "timeout": 5,
       "env": {
