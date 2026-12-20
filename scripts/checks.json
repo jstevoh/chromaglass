@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -3594,6 +3594,33 @@
         "read as teeth) because the solver has no gear field yet. About 6.2 minutes on a",
         "cloud session's SwiftShader, so its minutes are the slow tier's, 6.2 x 1.65 = 10.2, in its",
         "own part, lab41, since lab40 (9.8) has no room under PART_ROOM's 18."
+      ]
+    },
+    {
+      "name": "A pour of a lower-tension liquid lays a film that carries its colour out, round and gone in seconds",
+      "shard": "lab45",
+      "run": "npm run pourstreaks -- --owed=streaks",
+      "minutes": 8.1,
+      "timeout": 15,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Pour Marangoni film (PLAN 38w-3, scripts/pourstreaks.mjs; its fingers 38w-3b): a pour whose",
+        "surface tension is below the dish's water lays a surfactant film in the oilSpread field and the",
+        "surface streams away from it, carrying the colour. Held now: line 0 (the three pours keep the",
+        "same blue, so reach compares like with like), line 1 (a milk stream's colour reaches 6.26 times as",
+        "far as the same stream at water's tension; glycerine strictly between), line 3 (the film desorbs",
+        "first order, tau 3.00 s, nothing left after 30 s) and line 4 (only a bottle below the water's",
+        "tension lays a film; syrup, alcohol, soap and Ink lay none). Owed (streaks, line 2): the",
+        "colour's angular spectrum from 6 to 30 turns on rings round the pour holds a tenth of its mean",
+        "and 0.07 more than the control's. On main it reads 0.003 for milk and 0.003 for the control (the",
+        "front spreads round: a coverage-only front has no fingers, they need a film-thickness field and a",
+        "bulk shear layer, Troian 1990, Roche 2014), so the line is excused only while the pour's film",
+        "thickness is absent, and fails if it is built and still misses, or if it passes while still owed.",
+        "The PR that builds 38w-3b takes streaks out of --owed. About 4.9 minutes on a cloud session's",
+        "SwiftShader, so its minutes are the slow tier's, 4.9 x 1.65 = 8.1, in a part of its own, lab45,",
+        "since no lab part has 8 minutes of room under PART_ROOM's 18; revise from main's first runs."
       ]
     },
     {
@@ -7490,6 +7517,23 @@
         "0.5–0.8 of its clean-water S₀ (17.4/26.8 = 0.65) with at least half its coverage.",
         "Both read ×1.000 today: the film reads water underneath whatever is there. The PR that builds",
         "38w-3d takes both ids out of --owed."
+      ]
+    },
+    {
+      "name": "Own Lens Types: a lens file round-trips, holds its ranges and is Pro's to save and load",
+      "shard": "logic",
+      "run": "npm run lensfile",
+      "why": [
+        "Own Lens Types (PLAN 31f-5, scripts/lensfile.mjs): the *.lenses.json file Pro makes lenses in,",
+        "bundled from src/lib/lensFile.ts, lens.ts and sanitizeSettings.ts and read without a browser.",
+        "A file written and read back returns every number and the same file read twice replaces what is",
+        "on the shelf rather than duplicating it; a value out of range is held to the range with a",
+        "warning that names the field, never refused; a field left out reads as Classic overhead's value;",
+        "Free and Home cannot save or import, Pro can; and the lensOwn setting survives sanitizePatch at",
+        "its real length (under its 2048 cap, where the generic string cap is 64), a junk or too-long one",
+        "is dropped, the default is none so every saved show draws as before, and an unreadable one draws",
+        "the built-in lens, never throws. 46 lines, about 0.2 s, no GPU, so it is a node check that a",
+        "pull request runs."
       ]
     }
   ]
