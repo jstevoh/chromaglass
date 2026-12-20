@@ -313,6 +313,7 @@ phone. In this order, one PR each:
     passed. 0.75 then 0.5 of the asked size reads like the governor's resolution steps under
     load: find whether the show's render scale is being taken as the wall's size, and whether
     the wall should ask for its own pixels whatever the governor does (as NDI's 13.3-8 did).
+    - 2026-12-18, #1719: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
   - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
     `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
     page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
@@ -499,23 +500,24 @@ built beside Gate A and never in its way.
     frames; lags 0.7 to 1.5 ms over the pipe. The app's Swift side still opens the helper
     with 6a's `open`: the web view's messages reaching it is 13-native-6b-2.
     - 2026-12-17, #1672: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
+    - 2026-12-17, #1698: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
   - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
     to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
     lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
     fixed delay must sit above that hop's worst.
     - 2026-12-17, #1688: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
+    - 2026-12-17, #1698: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
   - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
     decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
     with AVFoundation into IOSurfaces and sends their ids (`PictureRef.surface`), the road
     6a built for the plate going the other way.
     - 2026-12-17, #1688: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
+    - 2026-12-17, #1698: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
   - **13-native-6b-4** *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
     (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
     the page only for the desks, instead of through the page and back.
   - 2026-12-17, #1672: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
-
-- **13-native-6b-8** (S, open): once the MacBook Pro reads 6b-6 green, delete 6b-5's `openLook`,
-  `stepApp`, `camOf` and `takeLane` from `dawnplate-entry.ts` and the host's 6b-5 path.
+  - 2026-12-17, #1698: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
 
 - **13-native-6b-9** (S, open): the helper's surfaces are 8-bit; the app's HDR plate format
   (rgba16float on the XDR) is not yet asked of the helper.
@@ -530,6 +532,7 @@ built beside Gate A and never in its way.
   standard output from one of the app's pipelines in a full run; it did not repeat. The check
   now passes such lines to standard error instead of failing to parse them; find which
   pipeline's SPIR-V it was (Metal and Chrome take it).
+  - 2026-12-18, #1694: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
 
 - **13-native-6b-13** (S, open, with 13-native-6b): the page plate opens again when it is
   rebuilt (a reload, a GPU-loss retry that remounts); the helper takes one `open` a run, so
@@ -544,6 +547,23 @@ built beside Gate A and never in its way.
 - **13-native-6b-15** (S, open): the ear crosses as `ear` messages at sixty a second, not the
   worklet's port (a port cannot cross); measure what the hop costs against the worker's port
   (with 13-native-6b-2's hop timing).
+
+- **13-native-6b-6a** *(Claude Code; S, mac: mbp)* `enginehelper`'s control line is red on Metal:
+  Lamp Warmth set to its own value, a desk patch and a clock ping leave one block 1.21 levels from
+  the bare run (bar 0.5); every other line, and the whole run on software Vulkan, is green. Find
+  whether the control run is a frame apart from the bare one on a real GPU's pacing or truly drawn
+  differently, and fix the cause, not the bar. Blocks 13-native-6b-8.
+
+- **13-native-6b-7a** *(Claude Code; S, mac: mbp)* the Dawn wall in the built app presented 77 of
+  2237 frames (11.2 Hz, about 46 ms latency) with the screen locked; read its presentation rate
+  again with the screen awake and unlocked (need filed).
+  - 2026-12-19, #1757: skipped again for the lock. The run script left on that Mac from 2026-12-18   does not build the app; `swift build` in `mac/` comes first (added to the need file).
+
+- **13-native-6b-16** (S, open): `npm run enginehelper` on Mesa's software Vulkan fails one line
+  in about half the runs, on main as on this branch: Speed ×5 once read 41.15× (the bare run's
+  dt halved, 0.00118 → 0.00059), the control once 1.86 levels (bar 0.5), and 6b-12's stray
+  SPIR-V line once failed the no-fault line. Find what in the pace's real dt makes two bare runs
+  differ there and pin it, or read those lines against a twin run.
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
 - **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
   Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.

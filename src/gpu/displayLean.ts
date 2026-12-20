@@ -110,6 +110,16 @@ const GATES: readonly Gate[] = [
   { test: 'U.foamOptics > 0.001', may: above('foamOptics'), corded: ['foamOptics'] },
   { test: 'U.moireAmount >= 0.001', may: above('moireAmount'), corded: ['moireAmount'] },
   { test: 'U.polariser > 0.0', may: above('polariser'), corded: ['polariser'] },
+  // 50e-6d: the physical lens's surface height for the camera's aux target (cameraOn 2; 1 is the classic
+  // lens, 0 no camera). Its two sites in layer1 and phaseChem were written "at most 1" with the camera's
+  // body in the else, which this list cannot fold; they now test "above 1" first. The camera setting is the
+  // superset (a classic lens is on too), which only keeps the branch in a look that did not need it.
+  { test: 'U.cameraOn > 1', may: above('camera'), corded: ['camera'] },
+  // 50e-6c: the particles' fold (foldRaw and its walk over the particle texture). Its one stand-alone test
+  // was `U.particles > 0.001 || fine` in decodeFluidParts, which a false cannot fold while the closeup's fine
+  // dye shares the branch; the fold now has its own `else if` beside fineRaw, and with this gate shut the
+  // dead else-if goes and foldRaw with it. The default is 0: two of the owner's looks set particles.
+  { test: 'U.particles > 0.001', may: above('particles'), corded: ['particles'] },
 ];
 
 /** All of them on: the whole display. */

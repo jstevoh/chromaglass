@@ -1,0 +1,25 @@
+# 13-native-6b-3b: the desk's film on the Metal plate, read on the MacBook Pro
+Need: mac
+Mac: mbp
+Item: 13-native-6b-3b
+Run: a debug build of the native app with `--dawn-plate <out.json> --from-page --seconds 120` (no `--film`), then its report
+Waits: the Swift side of 6b-3b (FilmFollow, PickedFiles, the DawnPlate filmPlay case and filmShown) built and run on a real Mac
+Added: 2026-12-19
+
+The cloud checks only read the Swift as text (`npm run enginewire`). There is no menu item for the
+Metal plate yet (that is 6g); the only way in is the debug launch above. On the MacBook Pro:
+
+1. Build the native app's debug binary from main and launch it as
+   `ChromaGlassNative --dawn-plate /tmp/6b3b.json --from-page --seconds 120`, without `--film`.
+2. In the show window, load a film from the desk with the file picker (the open panel; a dropped
+   file is 6b-3f and counts as unfound). The desk has no pause, seek or rate for its film: let it
+   play and loop at least twice. To try a pause and a seek, use Safari's Web Inspector on the
+   window's film `<video>` (`v.pause()`, `v.currentTime = 20`, `v.play()`).
+3. Read the report's `follow`: opened at least 1, unfound 0, source set, driftSeeks about one per
+   seek made (a loop should add none); and the helper's film frames rising while it plays.
+4. Switch the desk's film to the camera: the Metal plate should drop the film (no frozen frame left
+   from the file). Switch back to the file: it should come back within a second.
+5. Load a served film (an http(s) URL, e.g. one of the landing films). If unfound stays 0 but no
+   frames draw, App Transport Security refused it: 13-native-6b-3h.
+6. Film the plate against the desk's own preview for a before/after: the two should match in time
+   within a quarter second.

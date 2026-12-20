@@ -17,10 +17,11 @@ import { panelBodyEqual } from './deskEqual';
 import { PanelBrowser } from './PanelBrowser';
 import { PanelWindow, loadReopenPanels, openPanelWindow, saveReopenPanels } from './PanelWindow';
 import {
-  PANEL_BY_ID, closePanel, collapseAll, dockPanel, floatPanel, openPanel, openPanels,
+  PANEL_BY_ID, closePanel, collapseAll, dockPanel, floatPanel, openPanels,
   placeFloating, raiseFloating, restoreClosedPanel, snapshotPanelSpot, toggleCollapsed, whereIs,
   type DeskLayout, type Slot,
 } from '../../lib/deskLayout';
+import { DEFAULT_TABS } from '../../lib/deskTabs';
 import { getEffectiveTier } from '../../lib/tierGates';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { useEscape } from '../../hooks/useEscape';
@@ -28,6 +29,9 @@ import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
 import { readEngineStatus } from '../../lib/readout';
+import { StageStatusStrip } from './StageStatusStrip';
+import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
+import { hypot } from '../../lib/hypot';
 
 /**
  * The desk (Desk v2, the owner's design of 2026-10-10).
@@ -53,10 +57,11 @@ import { readEngineStatus } from '../../lib/readout';
  */
 
 /**
- * The deck's height (the design's): taller where knobs are the work, as they
- * were in Build. A tab's deck with a panel of knobs in it gets the knobs' room.
+ * One height for every uncollapsed deck with panels (PLAN 55-36). Knobs
+ * decks already took 268 px; keeping Sequence and Setup at 236 px shifted
+ * the plate's bottom edge by 32 px on every tab switch.
  */
-const DECK_H = { knobs: 268, other: 236 } as const;
+const DECK_H = 268;
 const STRIP_H = 36;
 /**
  * The row of the deck panels' names (55-39), 36 px. Beside a column it is a
@@ -84,14 +89,20 @@ interface PanelSlotActions {
   onTitleMenu: (id: string, e: React.MouseEvent) => void;
 }
 /**
- * A side column: as wide as the widest panel in it asks (`columnWidth`), at
- * least the column's own, and never more than 28% of the window. Uncapped, a
- * Songs panel's 420 beside a 272 set list left a 1024 window a plate 332 wide
- * and the zoom chip ran off it (`npm run layout`); the screens stack their
- * columns when narrow, so the plate keeps the room.
+ * One left and one right column width for a window size across every tab
+ * (PLAN 55-36): the widest a shipped default tab asks (`columnWidth`), at least
+ * the column's own minimum, and capped at 28% of the window. Sizing per active
+ * tab shifted the plate and Save by up to 91 px when switching between Perform,
+ * Sequence and Setup.
  */
-const columnWidth = (slot: 'left' | 'right', ids: string[], windowW: number): number =>
-  Math.max(COLUMN_W[slot], Math.min(Math.round(windowW * 0.28), Math.max(0, ...ids.map(id => PANEL_BY_ID.get(id)?.columnWidth ?? 0))));
+const DEFAULT_COLUMN_ASK = {
+  left: Math.max(LEFT_WIDTH, ...DEFAULT_TABS.flatMap(t => t.layout.left).map(id => PANEL_BY_ID.get(id)?.columnWidth ?? 0)),
+  right: Math.max(RIDES_WIDTH, ...DEFAULT_TABS.flatMap(t => t.layout.right).map(id => PANEL_BY_ID.get(id)?.columnWidth ?? 0)),
+} as const;
+const DEFAULT_SIDE_ASK = Math.max(RIDES_WIDTH, DEFAULT_COLUMN_ASK.left, DEFAULT_COLUMN_ASK.right);
+
+const columnWidth = (slot: 'left' | 'right', windowW: number): number =>
+  Math.max(COLUMN_W[slot], Math.min(Math.round(windowW * 0.28), DEFAULT_COLUMN_ASK[slot]));
 
 /** What is being dragged by its grip, and where the pointer is. */
 interface Drag { id: string; x: number; y: number; x0: number; y0: number; moved: boolean }
@@ -171,6 +182,63 @@ export function Desk(p: DeskProps) {
     const timer = setTimeout(finish, 900);
     box.addEventListener('scrollend', finish);
   }, [deckScroll.ref]);
+  /*
+    A newly docked panel lands where it can be seen (PLAN 55-5): if the deck
+    already overflows (or adding this panel overflows it), dock as the first
+    panel of the visible row rather than two screens off to the right; unfold
+    the deck and panel if hidden, scroll it into view, and flash its title once.
+  */
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (flashTimerRef.current) clearTimeout(flashTimerRef.current); }, []);
+  const triggerDockFlash = useCallback((id: string) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFlashId(null);
+    requestAnimationFrame(() => {
+      setFlashId(id);
+      flashTimerRef.current = setTimeout(() => setFlashId(cur => (cur === id ? null : cur)), 1200);
+    });
+  }, []);
+  const stacked = windowW < 768;
+  const dockToDeck = useCallback((x: DeskLayout, id: string): DeskLayout => {
+    if (!PANEL_BY_ID.has(id)) return x;
+    const spec = PANEL_BY_ID.get(id);
+    const panelW = (w: number) => (stacked ? Math.min(w, Math.max(220, windowW - 72)) : w);
+    const newW = panelW(spec?.deckWidth ?? 266);
+    const existing = x.deck.filter(pid => pid !== id);
+    const naturalW = existing.reduce((sum, pid) => sum + panelW(PANEL_BY_ID.get(pid)?.deckWidth ?? 266), 16 + 8 * existing.length);
+    const box = deckScroll.ref.current;
+    const isFull = box
+      ? (box.scrollWidth > box.clientWidth + 2 || naturalW + newW > box.clientWidth)
+      : (naturalW + newW > windowW);
+    let index: number | undefined;
+    if (isFull && box && existing.length > 0) {
+      const panels = [...box.querySelectorAll<HTMLElement>(':scope > [data-panel]')];
+      const firstVisible = panels.find(el => el.offsetLeft >= box.scrollLeft - 16)
+        ?? panels.find(el => el.offsetLeft + el.offsetWidth > box.scrollLeft);
+      const visId = firstVisible?.getAttribute('data-panel');
+      const idx = visId ? existing.indexOf(visId) : -1;
+      index = idx >= 0 ? idx : 0;
+    } else if (isFull) {
+      index = 0;
+    }
+    const docked = dockPanel(x, id, 'deck', index);
+    const unfolded = docked.deckCollapsed ? { ...docked, deckCollapsed: false } : docked;
+    return unfolded.collapsed.includes(id)
+      ? { ...unfolded, collapsed: unfolded.collapsed.filter(c => c !== id) }
+      : unfolded;
+  }, [deckScroll.ref, stacked, windowW]);
+  const prevDeckRef = useRef<{ tab: string; deck: string[] }>({ tab: p.tab, deck: l.deck });
+  useEffect(() => {
+    const prev = prevDeckRef.current;
+    prevDeckRef.current = { tab: p.tab, deck: l.deck };
+    if (prev.tab !== p.tab) return;
+    const added = l.deck.filter(id => !prev.deck.includes(id));
+    if (added.length !== 1) return;
+    const id = added[0];
+    triggerDockFlash(id);
+    requestAnimationFrame(() => scrollDeckPanel(id));
+  }, [p.tab, l.deck, scrollDeckPanel, triggerDockFlash]);
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.status.flashRule !== undefined ? p.status.flashRule : liveRule;
 
@@ -221,7 +289,7 @@ export function Desk(p: DeskProps) {
     }
     if (win && !win.closed) win.close();
     if (dockIfMissing && !whereIs(slotRef.current.l, id)) {
-      set(x => (whereIs(x, id) ? x : dockPanel(x, id, 'deck')));
+      set(x => (whereIs(x, id) ? x : dockToDeck(x, id)));
     }
   };
   const reopenWindows = useCallback(() => {
@@ -263,7 +331,6 @@ export function Desk(p: DeskProps) {
   }, []);
 
   const narrow = windowW < 1024;
-  const stacked = windowW < 768;
   // The plate is measured where it is; the columns moving round it do not resize the window.
   const { onRelayout } = p;
   useEffect(() => {
@@ -318,7 +385,7 @@ export function Desk(p: DeskProps) {
   */
   useEffect(() => {
     if (!drag) return;
-    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
+    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
     const up = (e: PointerEvent) => {
       setDrag(d => {
         if (!d || !d.moved) return null;
@@ -394,11 +461,11 @@ export function Desk(p: DeskProps) {
   };
 
   // ── One panel ───────────────────────────────────────────────────────
-  const slotRef = useRef({ l, set, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu });
-  slotRef.current = { l, set, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu };
+  const slotRef = useRef({ l, set, dockToDeck, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu });
+  slotRef.current = { l, set, dockToDeck, onPanelClosed: p.onPanelClosed, popOut, popIn, startDrag, startFloatGesture, setMenu };
   const slotActions = useRef<PanelSlotActions>({
     onFloat: (id) => slotRef.current.set(x => floatPanel(x, id)),
-    onDock: (id) => slotRef.current.set(x => dockPanel(x, id, 'deck')),
+    onDock: (id) => slotRef.current.set(x => slotRef.current.dockToDeck(x, id)),
     onPopOut: (id) => slotRef.current.popOut(id),
     onPopIn: (id) => slotRef.current.popIn(id),
     onCollapse: (id) => slotRef.current.set(x => toggleCollapsed(x, id)),
@@ -422,6 +489,7 @@ export function Desk(p: DeskProps) {
 
   const frame = (id: string, opts: { floating?: boolean; popped?: boolean; className?: string; style?: CSSProperties } = {}): ReactNode => {
     if (!PANEL_BY_ID.has(id)) return null;
+    const cls = [opts.className, flashId === id ? 'cg-dock-flash' : ''].filter(Boolean).join(' ') || undefined;
     return (
       <DeskPanelSlot
         key={id}
@@ -433,7 +501,7 @@ export function Desk(p: DeskProps) {
         poppedAway={!!popped[id] && !opts.popped}
         popped={opts.popped}
         dragging={!!(drag?.moved && drag.id === id)}
-        className={opts.className}
+        className={cls}
         style={opts.style}
         actions={slotActions}
       />
@@ -476,7 +544,7 @@ export function Desk(p: DeskProps) {
         Math.round(windowW * 0.41),
         Math.max(
           ids.some(id => l.right.includes(id)) ? RIDES_WIDTH : LEFT_WIDTH,
-          ...ids.map(id => PANEL_BY_ID.get(id)?.columnWidth ?? 0),
+          DEFAULT_SIDE_ASK,
         ),
       ),
     );
@@ -519,7 +587,7 @@ export function Desk(p: DeskProps) {
   };
 
   const rawDeckH = l.deck.length === 0 ? 44 : l.deckCollapsed ? STRIP_H
-    : DECK_H[l.deck.some(id => PANEL_BY_ID.get(id)?.kind === 'knobs') ? 'knobs' : 'other'] + (stacked ? DECK_NAMES_H : 0);
+    : DECK_H + (stacked ? DECK_NAMES_H : 0);
   const deckH = stacked && !l.deckCollapsed && l.deck.length > 0
     ? Math.min(rawDeckH, Math.max(120, Math.round(windowH * 0.28)))
     : rawDeckH;
@@ -555,7 +623,7 @@ export function Desk(p: DeskProps) {
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
   const openLiveShow = useCallback(() => {
     set((x) => {
-      const next = whereIs(x, 'live') ? x : openPanel(x, 'live', 'deck');
+      const next = whereIs(x, 'live') ? x : dockToDeck(x, 'live');
       const uncollapsed = next.collapsed.includes('live')
         ? { ...next, collapsed: next.collapsed.filter(id => id !== 'live') }
         : next;
@@ -563,13 +631,14 @@ export function Desk(p: DeskProps) {
       const unfolded = inDeck && uncollapsed.deckCollapsed ? { ...uncollapsed, deckCollapsed: false } : uncollapsed;
       return whereIs(unfolded, 'live') === 'float' ? raiseFloating(unfolded, 'live') : unfolded;
     });
+    triggerDockFlash('live');
     requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('[data-panel="live"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      if (whereIs(slotRef.current.l, 'live') === 'deck') scrollDeckPanel('live');
+      else document.querySelector<HTMLElement>('[data-panel="live"]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     });
-  }, [set]);
+  }, [dockToDeck, scrollDeckPanel, set, triggerDockFlash]);
   const breadcrumb = useMemo(() => (
     <DocMenu
-      crumb="Look"
       lookName={p.lookName}
       edited={p.edited}
       liveLookId={p.liveLookId}
@@ -626,19 +695,42 @@ export function Desk(p: DeskProps) {
       {frame(id, { popped: true, className: 'min-h-0 flex-1' })}
     </PanelWindow>
   ));
+  const stageStatus = useMemo(() => p.status.stage ?? buildStageStatus({
+    liveName: p.liveName ?? p.lookName ?? null,
+    blackout: !!p.blackout,
+    armedName: p.cuedLook?.name ?? null,
+    audioSource: 'none',
+    earDeaf: false,
+    musicTrackTitle: p.songNow ?? null,
+    musicPlaying: false,
+    bpm: 0,
+    projectorMode: p.dots.wall ? 'auto' : 'off',
+    projectorLabel: null,
+    wallPreviewHeld: !live && !!p.dots.wall,
+    filmCameraLost: false,
+    missingCues: countMissingCues(p.cues),
+    engineStatus: p.status.engine,
+    flashRule: heldRule ?? null,
+  }), [p.status.stage, p.liveName, p.lookName, p.blackout, p.cuedLook?.name, p.songNow, p.dots.wall, live, p.cues, p.status.engine, heldRule]);
+  const stageOn = isStageMode(p.settings);
   // Clean screen on the laptop: the desk is not drawn, but its panels' own
   // windows stay up on the other display (see `bare` in deskProps).
   if (p.bare) return <>{windows}</>;
+
+  // Dim only the desk chrome for dark rooms; never wraps <LiquidVisualizer>.
+  const deskBrightness = Math.max(0.25, Math.min(1, p.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
 
   return (
     <div
       className="fixed inset-0 z-10 grid bg-bg text-text"
       style={{
+        ...(chromeFilter ? { filter: chromeFilter } : {}),
         gridTemplateColumns: stacked
           ? 'minmax(0, 1fr)'
           : narrow
             ? `${sideIds.length > 0 ? `minmax(0, 1fr) ${sideWidth(sideIds)}px` : 'minmax(0, 1fr)'}`
-            : `${left ? `${columnWidth('left', l.left, windowW)}px ` : ''}minmax(0, 1fr)${right ? ` ${columnWidth('right', l.right, windowW)}px` : ''}`,
+            : `${left ? `${columnWidth('left', windowW)}px ` : ''}minmax(0, 1fr)${right ? ` ${columnWidth('right', windowW)}px` : ''}`,
         gridTemplateRows: stacked
           ? `minmax(48px, auto) ${sideIds.length > 0 ? `${windowH >= 560 ? 'minmax(130px, 30vh)' : 'minmax(0, 1fr)'} minmax(0, 1fr)` : 'minmax(0, 1fr)'} ${deckH}px 28px`
           : namesApart
@@ -700,6 +792,24 @@ export function Desk(p: DeskProps) {
       {/* ── The plate ─────────────────────────────────────────────── */}
       <section className={`flex min-h-0 min-w-0 flex-col ${stacked ? 'px-3 py-2' : 'px-4 py-3'}`}>
         {/*
+          The stage status strip (54i-11) heads the plate, not the desk. It
+          came in as a 24 px grid row of its own across the whole desk, and
+          the columns' and the deck names' places are written as row numbers
+          (`sideSpan` 2 / 4, the names in row 3): those numbers then named
+          the strip's row and the plate's, so the right column rode up under
+          the strip (the bottles under it at 900 px), the deck's names sat in
+          the plate's row, and every column lost the 24 px the strip took, so
+          rides and the Tip pad fell under the fold (`npm run layout`,
+          deskreach, tippad, 19ak-67). Here it takes its height from the
+          plate alone, which is where Live and Armed are about.
+        */}
+        <StageStatusStrip
+          status={stageStatus}
+          stageMode={stageOn}
+          onToggleStageMode={() => p.onSetting({ stageMode: stageOn ? 0 : 1 })}
+          className="mb-2"
+        />
+        {/*
           The plate bar. It wraps rather than runs under a column: at 1024 in
           Gig the plate is 440 px wide and its bar holds the name, Record, the
           layers, Live | Preview and Save.
@@ -707,7 +817,13 @@ export function Desk(p: DeskProps) {
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
           {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
           <span className="flex min-w-[100px] flex-1 items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: live ? 'var(--color-live)' : 'var(--color-accent)' }} />
+            <span
+              aria-hidden
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                live ? 'bg-live' : 'border border-dashed border-accent bg-transparent'
+              }`}
+              data-plate-shape={live ? 'solid' : 'dashed'}
+            />
             <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
             <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
               {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
@@ -987,7 +1103,7 @@ export function Desk(p: DeskProps) {
             <div
               key={f.id}
               className="fixed"
-              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i }}
+              style={{ left, top, width: w, height: l.collapsed.includes(f.id) ? undefined : f.h, zIndex: 30 + i, ...(chromeFilter ? { filter: chromeFilter } : {}) }}
               onPointerDown={() => set(x => raiseFloating(x, f.id))}
               data-testid={`floating-${f.id}`}
             >
@@ -1020,6 +1136,7 @@ export function Desk(p: DeskProps) {
           popped={!!popped[menu.id]}
           onPopOut={() => { popOut(menu.id); setMenu(null); }}
           onClose={() => setMenu(null)}
+          onDockToDeck={(id) => set(x => dockToDeck(x, id))}
           act={(change) => { set(change); setMenu(null); }}
           onReset={() => { p.onResetLayout(); setMenu(null); }}
         />,
@@ -1030,11 +1147,19 @@ export function Desk(p: DeskProps) {
           layout={l}
           at={browser}
           anchorRef={browserButton}
-          onDock={(id) => set(x => openPanel(x, id, 'deck'))}
-          onFloat={(id) => set(x => openPanel(x, id, 'float'))}
+          onDock={(id) => set(x => (whereIs(x, id) ? x : dockToDeck(x, id)))}
+          onFloat={(id) => set(x => (whereIs(x, id) ? x : floatPanel(x, id)))}
           onReveal={(id) => {
+            set((x) => {
+              const inDeck = whereIs(x, id) === 'deck';
+              const uncollapsed = x.collapsed.includes(id) ? { ...x, collapsed: x.collapsed.filter(c => c !== id) } : x;
+              const unfolded = inDeck && uncollapsed.deckCollapsed ? { ...uncollapsed, deckCollapsed: false } : uncollapsed;
+              return whereIs(unfolded, id) === 'float' ? raiseFloating(unfolded, id) : unfolded;
+            });
+            triggerDockFlash(id);
             requestAnimationFrame(() => {
-              document.querySelector(`[data-panel="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+              if (whereIs(slotRef.current.l, id) === 'deck') scrollDeckPanel(id);
+              else document.querySelector(`[data-panel="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
             });
           }}
           onStage={p.onStage}
@@ -1209,11 +1334,12 @@ function DeskColumn({ slot, ids, collapsed, dashed, renderFrame, style }: {
 }
 
 /** Right-click a panel's title: where it goes, folding them all, and the layout back as it shipped. */
-function PanelMenu({ at, layout, popped, onPopOut, act, onReset, onClose }: {
+function PanelMenu({ at, layout, popped, onPopOut, onDockToDeck, act, onReset, onClose }: {
   at: { id: string; x: number; y: number };
   layout: DeskLayout;
   popped: boolean;
   onPopOut: () => void;
+  onDockToDeck: (id: string) => void;
   act: (change: (l: DeskLayout) => DeskLayout) => void;
   onReset: () => void;
   onClose: () => void;
@@ -1237,7 +1363,7 @@ function PanelMenu({ at, layout, popped, onPopOut, act, onReset, onClose }: {
     ...(where === 'float' ? [] : [['Float', () => act(x => floatPanel(x, id)), 'float']] as [string, () => void, string][]),
     ...(where === 'left' ? [] : [['Move to the left column', () => act(x => dockPanel(x, id, 'left')), 'left']] as [string, () => void, string][]),
     ...(where === 'right' ? [] : [['Move to the right column', () => act(x => dockPanel(x, id, 'right')), 'right']] as [string, () => void, string][]),
-    ...(where === 'deck' ? [] : [['Move to the deck', () => act(x => dockPanel(x, id, 'deck')), 'deck']] as [string, () => void, string][]),
+    ...(where === 'deck' ? [] : [['Move to the deck', () => { onDockToDeck(id); onClose(); }, 'deck']] as [string, () => void, string][]),
     [allFolded ? 'Open all' : 'Fold all', () => act(x => collapseAll(x, !allFolded)), 'fold-all'],
     ['Reset layout', onReset, 'reset'],
   ];
@@ -1335,18 +1461,17 @@ const Layers = memo(function Layers({
 });
 
 /**
- * The document menu, hung off the look's own name: New, Save, Save over, and
- * your saved presets to open or take out.
+ * The one look menu in the header, hung off the look's own name (PLAN 55-27):
+ * Looks grid, Save, Save as new, your saved looks, and New at the foot under a rule.
  *
  * Drawn into the body at the name's position, not inside the desk: the plate
  * is painted over its hole from a layer above the desk, so a menu inside the
  * desk that hangs down over the preview went under the picture.
  */
 const DocMenu = memo(function DocMenu({
-  crumb, lookName, edited, liveLookId, openLookId, savedLooks,
+  lookName, edited, liveLookId, openLookId, savedLooks,
   onNew, onSave, onSaveOver, onOpenSaved, onDeleteSaved, onSendSaved,
 }: {
-  crumb: string;
   lookName: string | null;
   edited: boolean;
   liveLookId: string | null;
@@ -1360,6 +1485,8 @@ const DocMenu = memo(function DocMenu({
   onSendSaved: (id: string) => void;
 }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [gridOpen, setGridOpen] = useState(false);
+  const closeGrid = useCallback(() => setGridOpen(false), []);
   const button = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const toggle = () => {
@@ -1385,18 +1512,17 @@ const DocMenu = memo(function DocMenu({
   }, [at]);
   return (
     <>
-      <LooksGrid label={crumb} activeLookId={liveLookId} onSelectLook={onSendSaved} />
-      <span className="text-faint">/</span>
       <div className="relative flex min-w-0 items-center gap-2">
         <button
           ref={button}
           onClick={toggle}
+          aria-expanded={!!at}
           className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium text-text transition-colors hover:bg-hover"
-          title="New, Save, and your saved looks"
+          title="Looks grid, Save, and your saved looks"
           data-testid="doc-menu-button"
         >
           <span className="truncate">{lookName ?? 'Untitled'}</span>
-          <span className="shrink-0 text-faint">⌄</span>
+          <span className="shrink-0 text-[12px] text-faint" aria-hidden="true">▾</span>
         </button>
         {edited && <Tag>edited</Tag>}
         {at && createPortal((
@@ -1407,13 +1533,14 @@ const DocMenu = memo(function DocMenu({
             data-testid="doc-menu"
           >
               {([
-                ['New — an empty plate', '', onNew, 'doc-new'],
-                ['Save as a new look…', '⌘S', onSave, 'doc-save'],
-                ...(onSaveOver ? [[`Save over “${lookName ?? 'Untitled'}”`, '', onSaveOver, 'doc-save-over']] : []),
-              ] as [string, string, () => void, string][]).map(([label, kbd, run, id]) => (
+                ['Looks grid', '', () => setGridOpen(true), 'looks-grid-open', 'Browse all looks'],
+                ...(onSaveOver ? [['Save', '', onSaveOver, 'doc-save-over', `Save over “${lookName ?? 'Untitled'}”`]] : []),
+                ['Save as new', '⌘S', onSave, 'doc-save', 'Save the current plate as a new look'],
+              ] as [string, string, () => void, string, string][]).map(([label, kbd, run, id, title]) => (
                 <button
                   key={id}
                   onClick={() => { setAt(null); run(); }}
+                  title={title}
                   className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-[13px] text-text-2 transition-colors hover:bg-hover hover:text-text"
                   data-testid={id}
                 >
@@ -1450,9 +1577,20 @@ const DocMenu = memo(function DocMenu({
                   </div>
                 </div>
               )}
+              <div className="border-t border-border">
+                <button
+                  onClick={() => { setAt(null); onNew(); }}
+                  title="Clear the plate and start an empty look"
+                  className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-[13px] text-text-2 transition-colors hover:bg-hover hover:text-text"
+                  data-testid="doc-new"
+                >
+                  <span className="truncate">New</span>
+                </button>
+              </div>
             </div>
         ), document.body)}
       </div>
+      <LooksGrid open={gridOpen} onClose={closeGrid} activeLookId={liveLookId} onSelectLook={onSendSaved} />
     </>
   );
 });

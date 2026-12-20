@@ -5,9 +5,10 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 ## Start here
 
 - `useAudioAnalyzer.ts`: `useAudioAnalyzer`, `AudioData` (re-exported from `lib/audioData.ts` since PLAN 50d-5d, so the engine can hold one), `Ear`: the show's ear. `Ear.view` is its ten-a-second reading as a store, not state (PLAN 46f): `useEarView.ts` has `EarView` (`get`, `subscribe`), `createEarView` and `useEarView(view, select)`, which renders the component that calls it only when what it selects changes. `Ear.live` is every reading, for readers on their own clock. `Ear.earPorts(make)` lends the ear's AudioWorklet a port `make` returns (asked again at each worklet start; returns the unsubscribe): the wall's plate in a worker hears the hits on it (PLAN 50d-5e-6). Nothing above a readout renders for a reading: a new reader of the level is a leaf with `useEarView`, never state in `App()`.
-- `useMidi.ts` (45 KB, grep it): `useMidi`, `MidiHost` (`playSetItem`), `MidiDevice`, controller maps, clock and timecode; also `bindSlot`, `dawNames` and `onDawSlot` for DAW bridge automation slots (PLAN 13.7a). Its result's `open` (PLAN 44k-14) says Web MIDI answered, what the assistant's MIDI switch waits for.
+- `useMidi.ts` (48 KB, grep it): `useMidi`, `MidiHost` (`playSetItem`), `MidiDevice`, controller maps, clock and timecode; also `bindSlot`, `dawNames` and `onDawSlot` for DAW bridge automation slots (PLAN 13.7a). Its result's `open` (PLAN 44k-14) says Web MIDI answered, what the assistant's MIDI switch waits for. Its result's `ports` is a `SavedPorts` (`lib/midiPorts.ts`): the chosen input's and output's ids in this host with their names beside them (`inputName`, `outputName`), settled against the listed ports whenever they are read, so a choice saved in a host with other port ids is found by its name once (PLAN 13-native-3d, `npm run midiports`).
 - `useMusicIntelligence.ts` (33 KB, grep it): the song named by hand (`manualTag`; automatic song ID, `listenNow`, `identifying` and `fingerprintEnabled` were retired 2026-11-27 to `archive/song-id/`), song maps, performances. Its second argument is the ear's `live` ref, read on the hook's own timers (it was the ear's state, PLAN 46f). `positionNow()` reads the song's position at the call (`state.positionSec` is set every 500 ms). `state.heardMap` keeps the map a first listen made after its song ends (Listen, PLAN 28h-8).
 - `useShowSequencer.ts`: transport over a `ShowSequence`'s stages. `upsertSequence` and `removeSequence` change the owner's list through its own updater (several in one go all land: a set list file's sequences), and `putSequences` replaces it whole (the assistant's edits and their Undo, `app/editNow.ts`, PLAN 44k-16a).
+- `useOwnLenses.ts`: `useOwnLenses()` returns `[shelf, setShelf]`: the owner's own Lens Types (`lib/lensFile.ts` `loadCustomLenses`), re-read when `setShelf` stores a shelf and fires `cg-own-lenses-changed` or another tab writes the key, so every picker lists the same lenses (PLAN 31f-5).
 - `useProjector.ts`: `useProjector`, `pickProjector`, `ProjectorMode`.
 
 ## Contracts
@@ -22,7 +23,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useCastSession.ts`: casting, sender side (`useCastSender`). It also returns `receiverBuild` (the projector window's build when it is not this page's, from the receiver's hello; null when it is) and `dismissBuild` (PLAN 14k).
 - `useDeskLayout.ts`: `useDeskTabs`, `TabEdit`, the desk's tabs; its `restore(change)` commits any change to the list as an edit is, for the owner's assistant's Undo (PLAN 44k-17, `app/deskNow.ts`).
 - `useDeviceTilt.ts`: phone tilt as Gravity.
-- `useEscape.ts`: Esc closes.
+- `useEscape.ts`: Esc closes; given the window a sheet is drawn in (a panel's own window, 8g-1), it listens there and keeps the key from the desk.
 - `useMoirePreview.ts`: whether the moiré pack's controls move here, and a copy without it a minute's try (the desk's Moiré Sheets section and the phone's Looks sheet both call it; PLAN 45a).
 - `useEarView.ts`: the ear's view as a store, and the hook a readout subscribes with.
 - `useFilmSense.ts`: the film, read back.

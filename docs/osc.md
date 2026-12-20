@@ -66,6 +66,7 @@ them is played, in order.
 | `live-stop` | End the Mac app's live stream (going live is only from the desk) |
 | `standby-on`, `standby-off` | The stand-by card on the Mac app's live stream in place of the show, or the show back (both ways, unlike going live: the next press undoes it) |
 | `ndi-on`, `ndi-off` | NDI® Out on or off (Mac app, Pro; the same switch as *Show → NDI® Out* and the phone's Controls row) |
+| `wall-test` | Toggle the projector's alignment test pattern on the wall |
 
 ### Presets
 

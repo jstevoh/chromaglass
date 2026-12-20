@@ -55,6 +55,7 @@ import { areaSink, bottleDye, pourLiquid } from '../../sim/tools';
 import { LIQUIDS_BY_ID } from '../../presetPlate';
 import type { AreaSink } from '../../lib/areaCords';
 import type { VisualizerSettings } from '../../types';
+import { hypot } from '../../lib/hypot';
 
 /** Where on the plate a move lands, in grid cells: written in place (no per-step objects). */
 interface At { x: number; y: number }
@@ -110,7 +111,7 @@ export function makeStepRest(refs: StepRefs) {
     const R = Math.ceil(r * n) + 1;
     for (let j = Math.max(1, Math.floor(y - R)); j <= Math.min(n - 2, Math.ceil(y + R)); j++) {
       for (let i = Math.max(1, Math.floor(x - R)); i <= Math.min(n - 2, Math.ceil(x + R)); i++) {
-        const oil = Math.max(0, Math.min(1, (r - Math.hypot((i + 0.5) / n - u, (j + 0.5) / n - v)) * n + 0.5));
+        const oil = Math.max(0, Math.min(1, (r - hypot((i + 0.5) / n - u, (j + 0.5) / n - v)) * n + 0.5));
         if (oil > 0) af.addOilDensity(i, j, LAVA_DYE * oil, rgb.r, rgb.g, rgb.b);
       }
     }

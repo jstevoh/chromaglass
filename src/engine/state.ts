@@ -87,7 +87,7 @@ import { FluidSimulation } from '../sim/fluidSimulation';
 import { makeLiquidRing } from '../engine/liquidRing';
 import { GRID_SIZE, FILM_BINS } from '../sim/constants';
 import { type DropLaid, freshLaid, type RemoteHoldMap } from '../sim/tools';
-import { type FrameDigest, type SentFrame, type VisualizerRender } from '../sim/frameTypes';
+import { type FrameDigest, type SentFrame, type FilmFrame, type VisualizerRender } from '../sim/frameTypes';
 
 /**
  * A box with its first value: `useRef` without React, with its overloads, so
@@ -247,8 +247,10 @@ export function makeEngineState() {
    * The film. On the page its `video` is the page's own; an engine in a
    * worker has no `<video>`, and the page sends it the film's frames instead,
    * the last one kept here as `frame` (PLAN 50d-5e-2, `engine/workerPictures.ts`).
+   * `named` is the file a film from a file was, by name and size, which the
+   * Mac app opens again in its own decoder (13-native-6b-3b, `macFilm.ts`).
    */
-  const filmRef = box<{ video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: SentFrame | null }>({ video: null, kind: 'none', stream: null, url: null, frame: null });
+  const filmRef = box<{ video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: FilmFrame | null; named?: { name: string; size: number } | null }>({ video: null, kind: 'none', stream: null, url: null, frame: null });
   /** Told when a captured window is taken away from the browser's side. */
   const filmEndedRef = box<(() => void) | null>(null);
   /** Frames the plate's loop found a poured video ready to read, for `npm run myvideo`. */

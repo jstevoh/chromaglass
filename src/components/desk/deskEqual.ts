@@ -6,6 +6,7 @@ import type { SceneMapping, VisualizerSettings } from '../../types';
 import type { DeskProps } from './deskProps';
 import type { PhoneStageProps } from '../phone/PhoneStage';
 import type { SettingsPanelProps } from '../settings/props';
+import { stageStatusEqual } from './stageMode';
 
 /**
  * Per-panel prop comparators for `React.memo` on the desk and phone (PLAN 46h).
@@ -134,7 +135,9 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
+  'deskBrightness',
   'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
+  'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.
   'fingering', 'thinGap', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
@@ -327,6 +330,7 @@ export function ridesEqual(a: DeskProps, b: DeskProps, sameNarrow = true): boole
     (whereIs(a.layout, 'mixer') !== null) === (whereIs(b.layout, 'mixer') !== null) &&
     sameStringList(a.rideKeys, b.rideKeys) &&
     a.automated === b.automated &&
+    a.blackout === b.blackout &&
     a.midiName === b.midiName &&
     a.hasFilm === b.hasFilm &&
     a.hasMark === b.hasMark &&
@@ -506,7 +510,8 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
     a.onOpenAccount !== b.onOpenAccount || a.onMoreOpen !== b.onMoreOpen ||
     a.ambientMode !== b.ambientMode || a.onAmbientMode !== b.onAmbientMode || a.midiProps !== b.midiProps ||
     a.mixer.onSetting !== b.mixer.onSetting || a.mixer.hasFilm !== b.mixer.hasFilm ||
-    a.mixer.hasMark !== b.mixer.hasMark || a.mixer.takes !== b.mixer.takes || a.mixer.backLook !== b.mixer.backLook
+    a.mixer.hasMark !== b.mixer.hasMark || a.mixer.takes !== b.mixer.takes || a.mixer.backLook !== b.mixer.backLook ||
+    !stageStatusEqual(a.stageStatus, b.stageStatus)
   ) return false;
   return sameMixerSettings(a.mixer.settings, b.mixer.settings)
     && samePhoneStageSettings(a.mixer.settings, b.mixer.settings, a.deskTabs?.panels);

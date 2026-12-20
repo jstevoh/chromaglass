@@ -1,7 +1,7 @@
 import { Lightbulb, SlidersVertical } from 'lucide-react';
 import { groupOf } from '../../lib/settingsMap';
 import { MixerPanel } from '../MixerPanel';
-import { Toggle, LIVE } from '../ui';
+import { Toggle, LIVE, SwitchPill } from '../ui';
 import { LensCap } from '../ui/Playful';
 import { Slider, PinChips } from './controls';
 import type { SectionCtx } from './props';
@@ -49,7 +49,17 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           max={1}
           step={0.01}
           onChange={(v: number) => onUpdate({ dimmer: v })}
+          muted={blackout ? 'Blackout is on (B)' : false}
           settingKey="dimmer"
+        />
+        <Slider
+          label="Desk brightness"
+          value={settings.deskBrightness ?? 1}
+          min={0.25}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ deskBrightness: v })}
+          settingKey="deskBrightness"
         />
         {/* Not on a desk panel: the desk's header has Blackout, in every layout. */}
         {onBlackout && !embed && (
@@ -77,6 +87,24 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
             />
           </div>
         )}
+        <div className="mb-4 flex items-center justify-between gap-2" title="Darkens the desk and phone around the plate so the screen does not light your face.">
+          <span className="text-[13px] font-medium text-text">Stage mode</span>
+          <div className="flex items-center gap-2">
+            <PinChips settingKey="stageMode" />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={(settings.stageMode ?? 0) > 0.5}
+              aria-label="Stage mode"
+              onClick={() => onUpdate({ stageMode: (settings.stageMode ?? 0) > 0.5 ? 0 : 1 })}
+              className="flex h-8 w-11 shrink-0 items-center justify-center rounded-md p-1"
+              data-testid="stage-mode-toggle"
+              data-stage-keep=""
+            >
+              <SwitchPill on={(settings.stageMode ?? 0) > 0.5} />
+            </button>
+          </div>
+        </div>
 
         {/* 0–0.3, the desk's and the controller's range: the timestep stops
             growing near 0.21, so 70% of the old 0–1 travel only raced the clocks. */}

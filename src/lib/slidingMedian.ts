@@ -29,6 +29,8 @@
  * Not for NaN: a NaN has no place in an order. Flux is a mean of decibel rises
  * clamped at zero from powers floored at 1e-30, so it is always finite.
  */
+const WACC = new Float64Array(8);
+
 export class SortedWindow {
   private sorted: Float64Array;
   /** How many numbers the window holds now. */
@@ -45,19 +47,29 @@ export class SortedWindow {
 
   /** Adds x, after any equal numbers already held. Doubles the store when full (no other allocation). */
   insert(x: number): void {
-    if (this.count === this.sorted.length) {
-      const next = new Float64Array(this.sorted.length * 2);
-      next.set(this.sorted);
-      this.sorted = next;
-    }
+    WACC[0] = x;
+    this.insertFrom(WACC, 0);
+  }
+
+  private grow(): void {
+    const next = new Float64Array(this.sorted.length * 2);
+    next.set(this.sorted);
+    this.sorted = next;
+  }
+
+  /** Same as `insert`, reading `src[idx]` to avoid passing a float across an un-inlined call. */
+  insertFrom(src: Float64Array, idx: number): void {
+    if (this.count === this.sorted.length) this.grow();
+    const acc = WACC;
+    acc[1] = src[idx];
     const s = this.sorted;
     let lo = 0, hi = this.count;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (s[mid] <= x) lo = mid + 1; else hi = mid;
+      if (s[mid] <= acc[1]) lo = mid + 1; else hi = mid;
     }
     s.copyWithin(lo + 1, lo, this.count);
-    s[lo] = x;
+    s[lo] = acc[1];
     this.count++;
   }
 
@@ -67,11 +79,19 @@ export class SortedWindow {
    * so which of several goes does not matter.
    */
   remove(x: number): void {
+    WACC[0] = x;
+    this.removeFrom(WACC, 0);
+  }
+
+  /** Same as `remove`, reading `src[idx]` to avoid passing a float across an un-inlined call. */
+  removeFrom(src: Float64Array, idx: number): void {
+    const acc = WACC;
+    acc[1] = src[idx];
     const s = this.sorted;
     let lo = 0, hi = this.count;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (s[mid] < x) lo = mid + 1; else hi = mid;
+      if (s[mid] < acc[1]) lo = mid + 1; else hi = mid;
     }
     s.copyWithin(lo, lo + 1, this.count);
     this.count--;
@@ -80,6 +100,33 @@ export class SortedWindow {
   /** The upper middle, `sorted[n >> 1]`: what a partial sort for k = n >> 1 returned. The window must not be empty. */
   median(): number {
     return this.sorted[this.count >> 1];
+  }
+
+  /**
+   * Writes `[median, mad]` into `out[medIdx]` and `out[madIdx]`, keeping all
+   * intermediate doubles in typed-array slots (`WACC`) so un-inlined callers
+   * box zero HeapNumbers.
+   */
+  medianAndMadInto(out: Float64Array, medIdx: number, madIdx: number): void {
+    const s = this.sorted;
+    const n = this.count;
+    const p = n >> 1;
+    const acc = WACC;
+    acc[2] = s[p]; // median
+    out[medIdx] = acc[2];
+    const twoP = p << 1;
+    let lo = (n & 1) ^ 1, hi = p;
+    while (lo < hi) {
+      const i = (lo + hi) >> 1;
+      acc[3] = acc[2] - s[p - 1 - i]; // A[i]
+      acc[4] = s[twoP - i] - acc[2];  // B[want - i - 1]
+      if (acc[3] < acc[4]) lo = i + 1; else hi = i;
+    }
+    const i = lo, j = p + 1 - lo;
+    if (i > 0) acc[5] = acc[2] - s[p - i]; else acc[5] = -Infinity;
+    if (j > 0) acc[6] = s[p + j - 1] - acc[2]; else acc[6] = -Infinity;
+    if (acc[5] > acc[6]) out[madIdx] = acc[5];
+    else out[madIdx] = acc[6];
   }
 
   /**
@@ -98,17 +145,19 @@ export class SortedWindow {
     const n = this.count;
     const p = n >> 1;
     const want = p + 1;
+    const acc = WACC;
+    acc[2] = m;
     // i ranges over what A can give with B still able to give the rest.
     let lo = Math.max(0, want - (n - p)), hi = p;
     while (lo < hi) {
       const i = (lo + hi) >> 1;
-      const aNext = m - s[p - 1 - i];         // A[i]
-      const bLast = s[p + want - i - 1] - m;  // B[want − i − 1]
-      if (aNext < bLast) lo = i + 1; else hi = i;
+      acc[3] = acc[2] - s[p - 1 - i];         // A[i]
+      acc[4] = s[p + want - i - 1] - acc[2];  // B[want − i − 1]
+      if (acc[3] < acc[4]) lo = i + 1; else hi = i;
     }
     const i = lo, j = want - lo;
-    const aLast = i > 0 ? m - s[p - i] : -Infinity;   // A[i − 1]
-    const bLast = j > 0 ? s[p + j - 1] - m : -Infinity; // B[j − 1]
-    return aLast > bLast ? aLast : bLast;
+    if (i > 0) acc[5] = acc[2] - s[p - i]; else acc[5] = -Infinity;
+    if (j > 0) acc[6] = s[p + j - 1] - acc[2]; else acc[6] = -Infinity;
+    return acc[5] > acc[6] ? acc[5] : acc[6];
   }
 }

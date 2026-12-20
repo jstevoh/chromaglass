@@ -35,7 +35,7 @@ import type { DeskProps, SetAction, SetItemAction } from './deskProps';
 import { SHOW_PATH } from '../../lib/showPath';
 import { at } from '../../lib/basePath';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
-import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
+import { LensTypeSelect } from '../LensTypeSelect';
 
 /**
  * The bodies of the desk's panels (Desk v2).
@@ -84,13 +84,14 @@ function setControl(
  * ride or look fade renders only the controls whose value actually moved.
  */
 const DeskControl = memo(function DeskControl({
-  spec, value: v, cc, resetTo, disabled, automated, onSetting, onAutomate, testId, asKnob, dense,
+  spec, value: v, cc, resetTo, disabled, muted, automated, onSetting, onAutomate, testId, asKnob, dense,
 }: {
   spec: DeskSpec;
   value: number;
   cc: number | null;
   resetTo: number | undefined;
   disabled: string | false;
+  muted?: string | false;
   automated: boolean;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   onAutomate: (on: boolean) => void;
@@ -139,6 +140,7 @@ const DeskControl = memo(function DeskControl({
       white={WHITE.has(String(key))}
       resetTo={resetTo}
       disabled={disabled}
+      muted={muted}
       onChange={onChange}
       midiKey={`setting:${String(key)}`}
       testId={testId}
@@ -168,18 +170,17 @@ function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; 
   const specs = keys.map(k => RANGE.get(String(k))).filter((s): s is DeskSpec => !!s);
   if (specs.length === 0) return null;
   /*
-    Four to a row, six when the panel is 292 px wide inside (a container
-    query, so it follows the panel's own width wherever it is docked). Only
-    the Macro panel is that wide in the deck (324 px, `deskLayout`'s WIDE;
-    the other knob panels are 304, 278 inside): its eleven dials four to a
-    row made three rows of 93 px in a 217 px body, so the last three were cut
-    off at 1440×900 (PLAN 35c-6b, `npm run deskreach`'s macro); six to a row
-    is two rows, all eleven whole. Any wider and the panel's right edge goes
-    under the deck's › at 1384 px, so 324 is as wide as it can be.
+    Three to a row when narrow (under 280 px inside, e.g. a side column),
+    four in a 352 px knobs panel (`326 px` inside, ~78 px per knob so long
+    single-word names like Iridescence, Evaporation and Birefringence fit
+    without breaking mid-word), and six when 370 px wide inside (Macro at
+    400 px, PLAN 35c-6b, keeping its eleven dials in two rows so every dial
+    fits without scrolling, `npm run deskreach`'s macro). A container query
+    follows the panel's own width wherever it is docked (PLAN 55-13).
   */
   return (
     <div className="@container">
-      <div className="grid grid-cols-4 justify-items-center gap-x-1 gap-y-1.5 pt-1 @min-[292px]:grid-cols-6">
+      <div className="grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 @min-[370px]:grid-cols-6">
         {specs.map(s => <DeskControl key={String(s.key)} spec={s} value={typeof p.settings[s.key] === 'number' ? p.settings[s.key] as number : s.min} cc={p.ccFor(s.key)} resetTo={p.lookValueOf?.(s.key)} disabled={settingDisabledReason(s.key, p.settings, { backLook: !!p.backLook })} automated={s.key === 'automateRate' ? p.automated : false} onSetting={p.onSetting} onAutomate={p.onAutomate} testId={`${prefix}-${String(s.key)}`} asKnob />)}
       </div>
     </div>
@@ -570,6 +571,7 @@ const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps;
                 cc={p.ccFor(spec.key)}
                 resetTo={p.lookValueOf?.(spec.key)}
                 disabled={settingDisabledReason(spec.key, p.settings, { backLook: !!p.backLook })}
+                muted={spec.key === 'dimmer' && p.blackout ? 'Blackout is on (press B for lights up)' : false}
                 automated={spec.key === 'automateRate' ? p.automated : false}
                 onSetting={p.onSetting}
                 onAutomate={p.onAutomate}
@@ -729,7 +731,7 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
         </div>
       )}
       {/* Pinned rather than at the end of a list that scrolls; Choose shares the row so knobs start at the top. */}
-      <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5">
+      <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1">
         <button
           aria-pressed={picking}
           onClick={() => setPicking(v => !v)}
@@ -767,29 +769,19 @@ const RecipeBody = memo(function RecipeBody({ p }: { p: DeskProps }) {
 
 const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
   /*
-    Four to a row, each named, at every window height (PLAN 35c-6c). When
-    the window is short (`short-desk`, under 900 px tall) the Rides under the
-    Bottles need 192 px for their eight faders, and three to a row the
-    seventeen bottles took 199 (PLAN 35c-6a: `npm run deskreach`'s rides1280
-    at 1280×800, `npm run layout` at 1512×860), so 35c-6a went six to a row
-    there and dropped the names to the buttons' titles. The owner,
-    2026-12-14: the Mac app's liquids had no names when the browser's did.
-    The Mac app's window opens 1440×900 with its title bar inside the 900
-    (desktop/main.js), so its page is 872 px tall, a short desk, while a
-    browser full screen on the same laptop is not: the same desk lost its
-    names in one and kept them in the other. A bottle's colour does not say
-    which liquid it is (Water, Alcohol, Soap, Milk and seven more are all
-    white), so the name stays. On
-    a short window the four columns become rows that wrap, each bottle as wide
-    as its name and the row's slack shared out, the name on one line in a
-    20 px row, not two lines in a 26: in four fixed columns a name had 37 px
-    and nine of the eighteen were cut ("Glycerine" needs 55), where wrapped
-    by their own widths all eighteen are whole in five rows (108 px), and the
-    last ride still ends above the fold at 1280×800 (`npm run deskreach`'s
-    rides1280; four columns of one-line 22 px rows put it 8 px under).
+    Each bottle as wide as its name at every height and width, wrapping across
+    rows with the row's slack shared out (PLAN 35c-6c extended to tall desks
+    for PLAN 55-13). In four fixed columns at 1440×900 a label only had 37 px
+    and seven of the eighteen cut (Plankton, Alcohol, Turing Reagent,
+    Silicone, BZ Activator, Glycerine, Ferrofluid); wrapped by their own
+    widths all eighteen fit whole in five rows at both 1440×900 and 1280×800
+    while keeping all eight Rides visible below (`npm run layout`,
+    `npm run deskreach`'s rides1280). On short windows (`short-desk`, under
+    900 px tall) the rows tighten to 20 px so the last ride stays above the
+    fold at 1280×800.
   */
   return (
-    <div className="grid grid-cols-4 gap-0.5 short-desk:flex short-desk:flex-wrap" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
+    <div className="flex flex-wrap gap-0.5" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
       {[...p.dyeBottles, ...p.behaviourBottles].map(l => (
         <button
           role="radio"
@@ -798,7 +790,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[20px] short-desk:flex-auto short-desk:gap-0.5 short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
+          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[20px] short-desk:gap-0.5 short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
             p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
@@ -812,7 +804,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           {p.bottleId === l.id
             ? <LiveBottle colour={bottleSwatch(l).backgroundColor} read={p.dyeRoom} testId="bottle-in-hand" />
             : <Bottle colour={bottleSwatch(l).backgroundColor} level={1} />}
-          <span className="min-w-0 flex-1 text-[12px] font-medium leading-[1.15] line-clamp-2 short-desk:line-clamp-none short-desk:whitespace-nowrap">{l.name}</span>
+          <span className="whitespace-nowrap text-[12px] font-medium leading-[1.15]">{l.name}</span>
         </button>
       ))}
     </div>
@@ -1100,22 +1092,19 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
   const elsewhere = drawnElsewhere(p.layout, id, keys.map(String), p.rideKeys.map(String), p.recipeKeys.map(String));
   const oilGroundNote = id === 'oil' ? clearFilmGroundNote(p.settings.lampGround, p.settings.clearFilmDye) : undefined;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid={`section-knobs-${id}`}>
-      <div className={scroller}>
+    <div className="-mb-2.5 flex min-h-0 flex-1 flex-col pb-0.5" data-testid={`section-knobs-${id}`}>
+      <div className={`${scroller} -mx-1 px-1`}>
         {id === 'camera' && (
           <label className="mb-1.5 flex items-center justify-between gap-2 text-[12px] text-dim">
             <span className="shrink-0">Lens Type</span>
-            <select
-              value={lensTypeIndex(p.settings.lensType)}
-              onChange={e => p.onSetting({ lensType: Number(e.target.value) })}
+            <LensTypeSelect
+              lensType={p.settings.lensType}
+              lensOwn={p.settings.lensOwn}
+              onPatch={p.onSetting}
               className="h-7 min-w-0 flex-1 rounded-md border border-border-strong bg-elevated px-1.5 text-[12px] text-text outline-none focus:border-accent"
-              aria-label="Lens Type"
-              data-testid="desk-lens-type"
-            >
-              {LENS_TYPE_OPTIONS.map(opt => (
-                <option key={opt.id} value={opt.index}>{opt.label}</option>
-              ))}
-            </select>
+              ariaLabel="Lens Type"
+              testId="desk-lens-type"
+            />
           </label>
         )}
         <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" />
@@ -1133,7 +1122,7 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
       */}
       <button
         onClick={() => p.onOpenSection(id)}
-        className="mt-1.5 h-6 shrink-0 self-start rounded-sm px-1 text-[12px] text-dim underline decoration-dotted underline-offset-2 hover:text-text-2"
+        className="mt-0.5 h-6 shrink-0 self-start rounded-sm px-1 text-[12px] text-dim underline decoration-dotted underline-offset-2 hover:text-text-2"
         data-testid={`panel-${id}-more`}
       >
         All of {name}…

@@ -152,6 +152,7 @@ const esopts = {
     "export { makeInbox } from './src/engine/inbox.ts';",
     "export { makePlate } from './src/engine/plate.ts';",
     "export { makeActs } from './src/engine/acts.ts';",
+    "export { wireOf } from './src/engine/macWire.ts';",
     "export { fitLayers } from './src/engine/layers.ts';",
     "export { DEFAULT_SETTINGS } from './src/types.ts';",
   ].join('\n');
@@ -235,6 +236,65 @@ const esopts = {
     opened === '3,5,7,3,5,7' && tookClear === true && afterClear === '3,6,7,5' && wired.page && wired.wire && wired.host && wired.inbox,
     `opened at ${opened} (seeds, clears, drains, then the last acted on); after one clear ${afterClear} (seeds, clears, drains, last clear); `
       + `the page passes them ${wired.page}, the open carries them ${wired.wire}, the worker's host opens with them ${wired.host}, the page's inbox opens with them ${wired.inbox}`);
+
+  /*
+    The same open on the Mac's path (PLAN 50d-5b-5). The helper's engine is
+    opened by the plain `OpenMsg` the Mac wire makes of the worker's open,
+    and that line used to leave the counts behind: the helper counted from
+    zero where the page stood at three seeds, five clears and seven drains,
+    so its counters never met the page's, and a helper opened mid-show (the
+    app reloads its page, or the owner switches the Metal path on after the
+    show has run) counted differently from the page it plays for. This runs the real path as far as Node reaches: the worker's open as
+    the page builds it goes through `wireOf` and JSON (the line the helper
+    reads), and the helper's open (`openApp`) builds its inbox from that line.
+    Three things are held:
+      - the line carries the page's counts, and an inbox opened from the
+        line sits exactly where the one opened from the worker's open sits,
+        every count equal to its last-acted value (the inbox seeds both from
+        the one reading, so nothing is pending whatever the counts are: what
+        this holds is that the line CARRIES the page's 3, 5, 7, which only
+        the control below distinguishes from the helper's own zeros);
+      - the control: the line as the wire used to make it (the counts
+        taken out of the real line, the helper's own zeros put in their place
+        as openApp does) opens an inbox whose counts are 0,0,0, which is not
+        the page's, so the equality above is a measurement and not zero
+        meeting zero;
+      - `openApp` takes the line's counts (the one source line, found once)
+        and no longer builds the helper's open from literal zeros.
+    The helper's engine itself needs Dawn, so that last is a read of the
+    source, as the worker's three lines above are; the Swift host edits the
+    line's dictionary in place (the target's ids) and keeps its other keys,
+    so no native change is needed (DawnPlate.swift, `m["target"] = …`).
+  */
+  {
+    const desk = { activeLayer: 0, selectedLiquid: 'water', activeTool: 'dropper', toolAmount: 1, isActive: true, isAutomated: false, output: null, soundBindings: [] };
+    const pageOpen = {
+      type: 'open', width: 512, height: 512, dpr: 2, target: { kind: 'canvas', canvas: null }, role: 'show',
+      settings: P.DEFAULT_SETTINGS, desk, counts: { seeds: 3, clears: 5, drains: 7 },
+      globals: null, rect: { left: 0, top: 0, width: 512, height: 512 }, frame: null, calls: { aim: false, pinch: false },
+    };
+    const wired = P.wireOf(pageOpen);
+    const line = 'line' in wired ? JSON.parse(JSON.stringify(wired.line)) : null;
+    const reading = (counts) => {
+      const ib = P.makeInbox({ settings: P.DEFAULT_SETTINGS, desk, counts }, P.makeEngineState());
+      const pending = [ib.seedCountRef.current - ib.lastSeedCount.current, ib.clearTriggerRef.current - ib.lastClearTrigger.current, ib.drainTriggerRef.current - ib.lastDrainTrigger.current];
+      return `${[ib.seedCountRef.current, ib.clearTriggerRef.current, ib.drainTriggerRef.current].join(',')} pending ${pending.join(',')}`;
+    };
+    const fromWorker = reading(pageOpen.counts);
+    const fromLine = line ? reading(line.counts ?? { seeds: 0, clears: 0, drains: 0 }) : 'no line';
+    // The control goes through the wire too: the same line with its counts taken out, as the
+    // wire made it before 50d-5b-5, read the way openApp reads a line (zeros when it has none).
+    const { counts: _dropped, ...bare } = line ?? {};
+    const oldLine = line ? reading(bare.counts ?? { seeds: 0, clears: 0, drains: 0 }) : 'no line';
+    const lineHasCounts = !!line && JSON.stringify(line.counts) === JSON.stringify(pageOpen.counts);
+    const app = src('scripts/dawnplate-app.ts');
+    const takes = once(app, /counts: m\.counts \?\? \{ seeds: 0, clears: 0, drains: 0 \}/) && !/counts: \{ seeds: 0, clears: 0, drains: 0 \},/.test(app);
+    check('a helper opened mid-show on the Mac wire opens with the page\'s counts, every one met by its last-acted value (50d-5b-5)',
+      fromWorker === '3,5,7 pending 0,0,0' && fromLine === fromWorker && lineHasCounts && takes,
+      `worker's open ${fromWorker}; the Mac wire's line ${fromLine} (its counts are the page's: ${lineHasCounts}); openApp takes the line's counts ${takes}`);
+    check('control: the line without its counts (as the wire used to send it) opens the helper at zeros, not the page\'s counts',
+      oldLine === '0,0,0 pending 0,0,0' && oldLine !== fromWorker, `old line ${oldLine} against the page's ${fromWorker}`);
+  }
 
   /*
     The handle's acts (PLAN 50d-5d-1): `engine/acts.ts` was the component's

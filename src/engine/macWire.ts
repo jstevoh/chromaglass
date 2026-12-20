@@ -16,30 +16,68 @@
  * once, so the page and the check (`npm run enginewire`) read one answer:
  *
  * - `open` goes as the engine's plain `OpenMsg`, its target the app's
- *   surfaces (the app writes their IOSurface ids in, and makes the plate the
- *   surfaces' square, as 6a's frame lane did). The worker's extras stay: the
- *   counts, the page's globals, the canvas's box, the preview's hole and the
- *   callbacks are a page canvas's, and the helper builds its own
- *   (`openApp`).
- * - What draws on the page's canvas stays: `resize` (the helper's plate is
- *   the surfaces' square, and a window's size would redraw it past them),
- *   `rect`, `frame`, `calls`, `visibility`, and `draw` (the app's wall asks
- *   the helper's frames on its own display link).
+ *   surfaces (the app writes their IOSurface ids in, and sizes the plate to
+ *   the surfaces: a square in a window of its own, the canvas's box in
+ *   pixels under the page since 6b-14), and it carries the page's
+ *   press counts (50d-5b-5): a helper opened mid-show starts from them and
+ *   replays no press. The worker's other extras stay: the page's globals, the
+ *   canvas's box, the preview's hole and the callbacks are a page canvas's,
+ *   and the helper builds its own (`openApp`).
+ * - What draws on the page's canvas stays: `resize` (the app sizes the
+ *   helper's plate from the canvas's box, below, and a window's size would
+ *   redraw it past its surfaces), `frame`, `calls`, `visibility`, and `draw`
+ *   (the app's wall asks the helper's frames on its own display link).
+ * - `rect` crosses, for the app and not the helper (13-native-6b-14,
+ *   `MAC_APP_WORDS`): the canvas's box in the web view's points is where the
+ *   app puts its Metal layer under the page, and what it sizes the helper's
+ *   surfaces from (a `resize` line of the frame lane, which reopens them and
+ *   resizes the engine in one step). The app reads it and passes it no
+ *   further: the helper's engine has its own canvas at the origin, and a box
+ *   offset by the page's desk would move its pointer off the picture.
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
- *   reaches the helper as `ear` messages instead, ten a second, until 6b-2
- *   times the hop) and a `picture` by bitmap. Film and pours are 6b-3's
- *   IOSurface lane, so `film` and `pour` stay too: a film's kind without its
- *   frames would leave the engine waiting on a picture that never comes.
+ *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
+ *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
+ *   sixty a second and on every hit) and a `picture` by bitmap. A pour's
+ *   frames are still bitmaps the page reads off its `<video>`, so `pour`
+ *   stays too: its kind without its frames would leave the engine waiting on
+ *   a picture that never comes.
+ * - `film` crosses (13-native-6b-3): its frames come from the app, which
+ *   decodes the film into IOSurfaces (FilmFrames.swift) and names each
+ *   frame's surface in a `picture` the helper opens on its own device. Where
+ *   the app sends none (a build before 6b-3, or no film it can decode) the
+ *   film's kind with no frame draws as no film: the plate's film mix waits
+ *   on a frame with a size (`plateUniforms`'s `filmOn`), so nothing shows.
+ * - `filmPlay` crosses to the app, which keeps it (13-native-6b-3b,
+ *   `MAC_APP_WORDS`): the page's film transport (which file, playing or
+ *   paused, where, how fast), for the app's own decoder to follow, so the
+ *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
+ *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
- * - Everything else goes as it is, the worker's own `cover`, `tilt` and
- *   `retry` with it (`MAC_WORKER_WORDS`), which the helper's engine takes as
- *   the worker does.
+ * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
+ *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
+ *   as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
+ *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
 import type { OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
 
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
-export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry'] as const;
+export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
+
+/**
+ * The worker's words that cross for the Mac app itself, which reads them and
+ * never hands them to the helper (see the header): `rect`, the page canvas's
+ * box (13-native-6b-14), and `filmPlay`, the film's transport, which the app's
+ * FilmFollow.swift plays in its own decoder (DawnPlate.swift's `filmPlay`
+ * case, 13-native-6b-3b).
+ */
+export const MAC_APP_WORDS = ['rect', 'filmPlay'] as const;
+/**
+ * The worker's words the helper keeps for itself and never hands its engine
+ * (13-native-6b-4): `fingerMap`, where the page's picture sits, which the
+ * helper's finger lane (fingerLane.ts) maps Swift's fingers with.
+ */
+export const MAC_HELPER_WORDS = ['fingerMap'] as const;
 
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
 export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
@@ -50,20 +88,21 @@ export function wireOf(m: ToWorker): MacWire {
     case 'open': {
       const open: OpenMsg = {
         type: 'open', width: m.width, height: m.height, dpr: m.dpr,
-        target: { kind: 'surfaces', ids: [] }, role: m.role, settings: m.settings, desk: m.desk,
+        target: { kind: 'surfaces', ids: [] }, role: m.role, settings: m.settings, desk: m.desk, counts: m.counts,
       };
       return { line: open };
     }
-    case 'resize': return { drop: 'the helper plate is the app surfaces\' square' };
-    case 'rect': case 'frame': case 'calls': case 'visibility':
+    case 'resize': return { drop: 'the app sizes the helper plate from the canvas\'s rect' };
+    case 'rect': return { line: m };
+    case 'frame': case 'calls': case 'visibility':
       return { drop: 'a page canvas\'s, not the helper plate\'s' };
     case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
     case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };
-    case 'film': case 'pour': return { drop: 'film and pours are the IOSurface lane (13-native-6b-3)' };
+    case 'pour': return { drop: 'a pour\'s frames are the page\'s bitmaps, which cannot cross (13-native-6b-3 moves the film only)' };
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry':
+    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

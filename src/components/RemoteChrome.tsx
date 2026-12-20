@@ -5,14 +5,14 @@ import { LIT } from './ui';
 
 export type RemoteView = 'draw' | 'controls' | 'songs';
 export type RemoteLinkPhase = 'linked' | 'linking' | 'offline';
-export type RemoteSectionId = 'pad' | 'bottles' | 'dyes' | 'sliders' | 'looks';
+export type RemoteSectionId = 'looks' | 'sound' | 'motion' | 'mix' | 'more';
 
 export const REMOTE_SECTIONS: { id: RemoteSectionId; label: string }[] = [
-  { id: 'pad', label: 'Pad' },
-  { id: 'bottles', label: 'Bottles' },
-  { id: 'dyes', label: 'Dyes' },
-  { id: 'sliders', label: 'Sliders' },
   { id: 'looks', label: 'Looks' },
+  { id: 'sound', label: 'Sound' },
+  { id: 'motion', label: 'Motion' },
+  { id: 'mix', label: 'Mix' },
+  { id: 'more', label: 'More' },
 ];
 
 /** The desk address this remote is pointing at, formatted for a compact banner. */
@@ -173,8 +173,8 @@ export function RemoteLinkBanner({
 }
 
 /**
- * Sticky section jumper for Remote Controls so a performer can jump straight to
- * Pad, Bottles, Dyes, Sliders, or Looks without thumb-scrolling past 14 bottles.
+ * Sticky section jumper for Remote Controls, named as the phone layout's tabs
+ * (`Looks`, `Sound`, `Motion`, `Mix`, `More`) so the remote speaks the same words.
  */
 export function RemoteSectionJumper({
   active,

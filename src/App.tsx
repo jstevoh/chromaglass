@@ -109,6 +109,7 @@ import { usePhoneLayout } from './app/usePhoneLayout';
 import { useCleanScreenTouch } from './app/useCleanScreen';
 import { useWallLook } from './app/useWallLook';
 import { useBlackout } from './app/useBlackout';
+import { BlackoutChip } from './components/BlackoutChip';
 import { useLookFades } from './app/useLookFades';
 import { useTimecode } from './app/useTimecode';
 import { useShowLibrary } from './app/useShowLibrary';
@@ -133,7 +134,7 @@ import { useCrashState } from './app/useCrashState';
 import { SCENE_ON_KEY, ArmedLook, OPENING_LOOK, MUSIC_SETTINGS_KEY, loadMusicSettings, randomLook, detectActivePreset, hasAccountOrLicenseUI, isProfileRoute } from './app/shared';
 import { askMoment } from './lib/moments';
 import { askMixAction } from './app/mixActions';
-import { nextLensTypeIndex } from './lib/lensUi';
+import { nextLensPick } from './lib/lensFile';
 
 export default function App() {
   const [isActive, setIsActive] = useState(true);
@@ -637,15 +638,18 @@ export default function App() {
     visualizerRef.current?.applyPreset(OPENING_LOOK);
   }, []);
 
-  // Overlay music-driven parameters onto the user's settings for rendering only
-  // (the settings state itself is untouched, so preset detection keeps working).
-  // And a back plate with a look of its own is on the stage whatever the front
-  // look's plate count says: a Go on the front to a one-plate look would
-  // otherwise drop the plate someone just sent a look to.
+  const {
+    blackout, blackoutRef, blackoutGain, blackoutGainRef, fadeRef, toggleBlackout,
+  } = useBlackout();
+
+  // Overlay music-driven parameters, stage layer count, and blackout dimming onto
+  // the user's settings for rendering only (settings state itself stays untouched
+  // so preset detection and the Dimmer ride's own level stay intact).
   const effectiveSettings = useMemo(() => {
-    const s = musicIntel.overrides ? { ...settings, ...musicIntel.overrides } : settings;
+    let s = musicIntel.overrides ? { ...settings, ...musicIntel.overrides } : settings;
+    if (blackoutGain < 1) s = { ...s, dimmer: (s.dimmer ?? 1) * blackoutGain };
     return (s.layerCount ?? 1) < stageLayers ? { ...s, layerCount: stageLayers } : s;
-  }, [settings, musicIntel.overrides, stageLayers]);
+  }, [settings, musicIntel.overrides, stageLayers, blackoutGain]);
 
   // Pin the visualizer's palette to the track's harmony (with evolution drift)
   // — unless the user has locked a palette themselves.
@@ -804,11 +808,11 @@ export default function App() {
   };
 
   /*
-    Adding and taking off the back layer, from the Design desk and the phone.
-    Two is the most the plate draws (PLAN.md §16d), so adding means two and
-    taking off means one, whatever the look carried. Taking off is not offered
-    while the back plate has a look of its own: the stage keeps that plate
-    (stageLayers above) and the button would do nothing anyone could see.
+    Adding and taking off the back layer (Design desk, phone). Two is the most
+    the plate draws (PLAN.md §16d), so adding means two and taking off one,
+    whatever the look carried. Not offered while the back plate has a look of
+    its own: the stage keeps that plate (stageLayers above), so it would do
+    nothing anyone could see.
   */
   const addLayer = () => updateSettings({ layerCount: 2 });
   const removeLayer = backLook ? undefined : () => updateSettings({ layerCount: 1 });
@@ -826,19 +830,20 @@ export default function App() {
       return next;
     });
     setPinnedPresetId(presetId);
-    // A built-in is somewhere to start, not a file of yours: ⌘S asks for a
-    // name rather than writing over a look that ships with the app.
+    // A built-in is somewhere to start: ⌘S asks for a name rather than
+    // writing over a look that ships with the app.
     setDocId(null);
     setDocDirty(false);
     setPresetSeq(n => n + 1);
     // With the Ferrofluid the look asks for: the settings above reach the plate a render after this.
     visualizerRef.current?.applyPreset(presetId, undefined, lookPhase(targetLook(settingsRef.current, presetSettings)));
+    stackOnLay(presetId, presetSettings);
   };
 
   const applyUserPreset = (p: UserPreset) => {
-    // A saved look is a look like any other. Anything added to the app since it
-    // was saved comes from the base rather than from whatever was playing,
-    // and like any other it stops a take on the gel and the lumia.
+    // A saved look is a look like any other: anything added to the app since
+    // it was saved comes from the base, not whatever was playing, and it
+    // stops a take on the gel and the lumia.
     flushRide();
     lookTakesLevels();
     evolveLetsGo();
@@ -851,6 +856,7 @@ export default function App() {
     setPresetSeq(n => n + 1);
     visualizerRef.current?.applyPreset(p.id, { contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null },
       lookPhase(targetLook(settingsRef.current, p.settings)));
+    stackOnLay(p.id, p.settings);
   };
   /*
     ── The look you are working on, as a document ────────────────────
@@ -1232,7 +1238,7 @@ export default function App() {
     backLook, docId, setSeedCount, setClearTrigger, setDrainTrigger, setSpinFlick, setSettings,
     setPinnedPresetId, setPresetSeq, setBackLook, setDocId, setDocDirty, adoptPreset, stageRef,
     paletteLock, lookPhase, markUrlRef, fadeSeconds, setToast, startCast, effectiveSettings,
-    deskLayout,
+    deskLayout, blackoutGainRef,
   });
 
   /*
@@ -1322,19 +1328,13 @@ export default function App() {
   liveItemIdRef.current = liveItemId;
 
   const {
-    blackout, blackoutRef, fadeRef, toggleBlackout,
-  } = useBlackout({
-    settingsRef, setSettings, laterWrites,
-  });
-
-  const {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueAny, playSetItem,
-    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook,
+    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   } = useLookFades({
     lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings,
     setFading, rowFades, laterWrites, setLiveItemId, setRideKeys, setCued, sequencerRef,
     previousLook, pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, fadeSeconds,
-    userPresetsRef, setBackLook, setRowFading, blackoutRef, setListRef,
+    userPresetsRef, backLook, setBackLook, setRowFading, blackoutRef, setListRef,
   });
 
   const { timecodeRef, timecode } = useTimecode();
@@ -1622,39 +1622,40 @@ export default function App() {
   const runActionRef = useRef<((a: MidiAction) => void) | null>(null);
   const runAction = (a: MidiAction) => {
     switch (a) {
-      case 'seed':            setSeedCount(prev => prev + 1); break;
-      case 'spin-front':      flickPlate(0); break;
-      case 'spin-back':       flickPlate(1); break;
-      case 'spin-reverse':    updateSettings({ spinRpm: -(settingsRef.current.spinRpm ?? 6) }); break;
-      case 'spin-auto':       updateSettings({ spinAuto: (Math.round(settingsRef.current.spinAuto ?? 0) + 1) % 3 }); break;
-      case 'lens-type':       updateSettings({ lensType: nextLensTypeIndex(settingsRef.current.lensType) }); break;
-      case 'clear':           clearPlate(); break;
-      case 'drain':           drainPlate(); break;
-      case 'lucky':           luckyPlate(); break;
-      case 'play-toggle':     setIsActive(v => !v); break;
+      case 'seed': setSeedCount(prev => prev + 1); break;
+      case 'spin-front': flickPlate(0); break;
+      case 'spin-back': flickPlate(1); break;
+      case 'spin-reverse': updateSettings({ spinRpm: -(settingsRef.current.spinRpm ?? 6) }); break;
+      case 'spin-auto': updateSettings({ spinAuto: (Math.round(settingsRef.current.spinAuto ?? 0) + 1) % 3 }); break;
+      case 'lens-type': updateSettings(nextLensPick(settingsRef.current)); break;
+      case 'clear': clearPlate(); break;
+      case 'drain': drainPlate(); break;
+      case 'lucky': luckyPlate(); break;
+      case 'play-toggle': setIsActive(v => !v); break;
       case 'automate-toggle': setIsAutomated(v => !v); break;
       case 'overlays-toggle': if (overlaysVisible) hideOverlays(); else setOverlaysVisible(true); break;
-      case 'seq-play-pause':  if (sequencer.status.running) sequencer.pause(); else sequencer.play(); break;
-      case 'seq-next':        sequencer.next(); break;
-      case 'seq-prev':        sequencer.prev(); break;
-      case 'seq-stop':        sequencer.stop(); break;
-      case 'preset-next':     stepPreset(1); break;
-      case 'preset-prev':     stepPreset(-1); break;
+      case 'seq-play-pause': if (sequencer.status.running) sequencer.pause(); else sequencer.play(); break;
+      case 'seq-next': sequencer.next(); break;
+      case 'seq-prev': sequencer.prev(); break;
+      case 'seq-stop': sequencer.stop(); break;
+      case 'preset-next': stepPreset(1); break;
+      case 'preset-prev': stepPreset(-1); break;
       case 'blackout-toggle': toggleBlackout(); break;
-      case 'scene-toggle':    toggleScene(!sceneOn); break;
-      case 'record-toggle':   toggleRecording(); break;
+      case 'wall-test': setWallTest(w => ({ ...w, pattern: !w.pattern })); break;
+      case 'scene-toggle': toggleScene(!sceneOn); break;
+      case 'record-toggle': toggleRecording(); break;
       case 'performance-toggle': togglePerformance(); break;
       // Cue and Go, from a pad: the desk's safe look change, not only from this keyboard.
-      case 'go':              goLook(); break;
-      case 'revert':          revertLook(); break;
-      case 'go-back-plate':   goBackPlate(); break;
+      case 'go': goLook(); break;
+      case 'revert': revertLook(); break;
+      case 'go-back-plate': goBackPlate(); break;
       case 'back-follows-front': backFollowsFront(); break;
-      case 'cue-next':        stepCue(1); break;
-      case 'cue-prev':        stepCue(-1); break;
-      case 'tap-tempo':       tapTempo(); break;
-      case 'tempo-clear':     clearTempo(); break;
-      case 'bank-next':       midiRef.current?.stepBank(1); break;
-      case 'bank-prev':       midiRef.current?.stepBank(-1); break;
+      case 'cue-next': stepCue(1); break;
+      case 'cue-prev': stepCue(-1); break;
+      case 'tap-tempo': tapTempo(); break;
+      case 'tempo-clear': clearTempo(); break;
+      case 'bank-next': midiRef.current?.stepBank(1); break;
+      case 'bank-prev': midiRef.current?.stepBank(-1); break;
       default: if (!askMixAction(a, raiseMix, stepBlend, fadeRow) && !askMoment(a)) unhandled('an action', a);
     }
   };
@@ -2263,7 +2264,7 @@ export default function App() {
         </div>
       )}
       {blackout && overlaysVisible && (
-        <div className="pointer-events-none fixed top-3 right-1/2 translate-x-[120px] z-40 rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-red-200" data-testid="blackout-chip">Blackout · B</div>
+        <BlackoutChip frame={preview.frame} phone={phone} zoomed={(settings.macroZoom ?? 1) > 1.05 && !phone} />
       )}
 
       <TvAsks tv={tv} />

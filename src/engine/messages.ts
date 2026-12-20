@@ -127,15 +127,46 @@ export interface HelloMsg { type: 'hello'; port: EnginePort; version: number; or
  * is not here. `role` is the component's `draft`/`hidden` today:
  * a draft never paints the wall, answers no projector and keeps out of the
  * crash log.
+ *
+ * `counts` is where the page's three press counters stood when the engine
+ * opened (PLAN 50d-5b-5). Seed, Clear and Drain reach the frame as counters
+ * that grow with each press, and the frame acts when a counter differs from
+ * the value it last saw; the inbox starts both from these counts, so an
+ * engine opened at counts (3, 1, 0) has nothing pending and replays none of
+ * those presses, and goes on counting from where the page stands. The
+ * worker's open has always carried them (`WorkerOpen` inherits this field).
+ * The plain open did not: the Mac wire dropped them on the way and the
+ * helper's `openApp` filled in zeros, so a helper opened mid-show (the app
+ * reloads its page, or the Metal path is switched on an hour into a show)
+ * counted from nothing where the page counted from three, and every report
+ * that sets the two side by side read numbers that never met. It also left
+ * the helper's open one careless edit away from the replay this field
+ * prevents: counts taken from the page with the last-acted values left at
+ * zero would throw the dye in and drain the dish again for every press.
  */
 export interface OpenMsg {
   type: 'open';
   width: number; height: number; dpr: number;
-  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[] };
+  /**
+   * A surfaces target's `format` is what the Mac app made its IOSurfaces in:
+   * half floats on a screen with headroom (the XDR panel), 8-bit BGRA on any
+   * other and when left out (13-native-6b-9). The helper answers the engine's
+   * `(dynamic-range: high)` from it, so the engine draws the format the wall is.
+   * Its `gamut` is the primaries the wall's layer shows (13-native-6b-19):
+   * `p3` when the app tagged its extended-range layer Display P3 (the XDR
+   * panel), sRGB when left out. The helper answers `(color-gamut: p3)` from it
+   * on a half-float wall only, as a browser on that screen would, so the
+   * engine's finish writes P3 primaries into a layer that reads them as P3.
+   */
+  target: { kind: 'canvas'; canvas: unknown } | { kind: 'surfaces'; ids: number[]; format?: 'bgra8unorm' | 'rgba16float'; gamut?: 'srgb' | 'p3' };
   role: 'show' | 'draft' | 'hidden';
   settings: VisualizerSettings;
   desk: DeskState;
+  counts: OpenCounts;
 }
+
+/** The counters as they stood when the engine opened: the props' first values. */
+export interface OpenCounts { seeds: number; clears: number; drains: number }
 
 export interface ResizeMsg { type: 'resize'; width: number; height: number; dpr: number }
 
@@ -309,6 +340,16 @@ export interface RenderMsg { type: 'render'; id: number; render: RenderAct }
  * `tool`) and its acts (`throwFrames`, `markTest`), with arguments JSON
  * keeps. What stays on the page (`wallToPlate`, `aimProbe`, `plateAt`,
  * `pinch`) is never asked for.
+ *
+ * A crash report's two engine parts cross as two more (PLAN 50c-2e): on the
+ * worker path the engine registers its GPU and its frame with the worker's
+ * own copy of `lib/crashLog.ts`, and the page's report, which is the one a
+ * person sends, had neither. `reportGpu` asks for the adapter, format and
+ * limits and whether the device is lost, at the moment of the report;
+ * `reportGrab` for the plate's frame, read back from the stage's texture (a
+ * presented canvas reads back black), as RGBA rows in a `pixels` picture so
+ * it survives JSON like every other answer here, thinned to the report's
+ * width on the engine's side so a 4K plate is not 44 MB of base64.
  */
 export type Ask =
   | { what: 'kicks' }
@@ -320,7 +361,9 @@ export type Ask =
   | { what: 'plateReading'; voices: number }
   | { what: 'digest' }
   | { what: 'debug'; key: string }
-  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] };
+  | { what: 'debugCall'; key: ReportCall; args: ReportArg[] }
+  | { what: 'reportGpu' }
+  | { what: 'reportGrab'; maxWidth: number };
 export interface AskMsg { type: 'ask'; id: number; ask: Ask }
 
 /** A clock ping; the engine replies at once with its own time. */
@@ -389,6 +432,8 @@ export type AnswerValue =
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }
   | { what: 'debugCall'; value: unknown }
+  | { what: 'reportGpu'; gpu: Record<string, unknown> | null }
+  | { what: 'reportGrab'; frame: { picture: Extract<PictureRef, { kind: 'pixels' }>; painted: boolean } | null }
   | { what: 'rack'; plan: DissolvePlan }
   | { what: 'pinBack'; pinned: boolean }
   | { what: 'renderBegun'; grid: number; lookId: string; stepRate: number }

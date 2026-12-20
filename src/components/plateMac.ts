@@ -32,12 +32,27 @@ declare global {
   interface Window {
     /** The Mac app's engine door (mac/…/Resources/engine.js), there only when the app plays the page's plate on its Dawn helper (PLAN 13-native-6b-7). */
     __cgMacEngine?: MacEngineDoor;
+    /** The same app's door for the Design desk's Preview (the draft plate), which has a helper of its own in the app (PLAN 13-native-6c-2). */
+    __cgMacEngineDraft?: MacEngineDoor;
   }
 }
 
-/** The door, where the Mac app made one for this page. */
-export function macEngineDoor(): MacEngineDoor | null {
-  return typeof window === 'undefined' ? null : window.__cgMacEngine ?? null;
+/**
+ * The door, where the Mac app made one for this page.
+ *
+ * `draft` asks for the Preview's door (PLAN 13-native-6c-2). The draft plate
+ * is a second plate with a look of its own (the one being built while the
+ * wall keeps playing what was sent), so it cannot be a second view of the
+ * wall's frames, and it cannot share the wall's door either: both plates post
+ * an `open`, a `rect` and a `close`, and a line carries no word for which
+ * plate it is from. The app answers with a second helper behind a second
+ * door, and a draft takes that one or none: an app from before the draft's
+ * door (only `__cgMacEngine`) leaves the draft on the page's own engine, as
+ * it was, and never on the wall's door.
+ */
+export function macEngineDoor(draft = false): MacEngineDoor | null {
+  if (typeof window === 'undefined') return null;
+  return (draft ? window.__cgMacEngineDraft : window.__cgMacEngine) ?? null;
 }
 
 /** What the page's half of a plate posts to: a web worker, or the Mac app's helper. */

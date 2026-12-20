@@ -3,9 +3,12 @@
  * Does a look's oil reach the solver whenever the look is laid, and not only
  * when a solver happens to be attached already? (PLAN.md 27f-9m)
  *
- *   npm run oillaid                (both halves; the app's wants a GPU that
- *                                   presents WebGPU, a Mac)
+ *   npm run oillaid                (both halves; the app's wants WebGPU: a Mac,
+ *                                   or PW_WEBGPU=1 in a cloud session, about
+ *                                   two minutes there)
  *   npm run oillaid -- --node      (the simulation's side only, anywhere)
+ *   npm run oillaid -- --worker    (the app's half with its engine in its
+ *                                   worker, ?engine=worker: scripts/engineside.mjs)
  *
  * Reported 2026-11-12: on the Mac the Lava Lamp's wax smeared into streaks and
  * folded sheets, where the lab's lamp holds fat round blobs. Measured in the
@@ -188,6 +191,9 @@ if (!nodeOnly) {
   const { chromium } = await import('playwright');
   const { launchChromium, port, untilServing } = await import('./chromium.mjs');
   const { engineQuery } = await import('./frame.mjs');
+  // `--worker` runs the app with its engine in its worker; the solver's reads below are evaluated where it lives.
+  const { engineSide, onWorker, workerQuery } = await import('./engineside.mjs');
+  console.log(`  engine  ${onWorker() ? 'in its worker (?engine=worker)' : 'on the page'}`);
   const PORT = port(4397);
   const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'],
     { stdio: ['ignore', 'ignore', 'inherit'], detached: true });
@@ -196,14 +202,20 @@ if (!nodeOnly) {
   for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { stop(); process.exit(130); });
   // Until the server answers, and an error that names itself if it exits first (ports.mjs).
   console.log(`  preview answering after ${(await untilServing(PORT, { child: server })).toFixed(1)} s`);
-  const browser = await launchChromium(chromium, { headless: true });
+  /*
+    `present`: on a Linux box with PW_WEBGPU, headed into Xvfb as the other app harnesses are (chromium.mjs,
+    PLAN.md 19l). Headless, software WebGPU lost its device between the first steps and the first read
+    ("A valid external Instance reference no longer exists" from mapAsync), so this half was the Mac's
+    alone; presented, it reads there as on the Mac (Lava Lamp 6.67% against its bodies' 6.67%).
+  */
+  const browser = await launchChromium(chromium, { present: true });
   /*
     The oil the solver holds, as a share of the plate: the mix field's oil
     channel summed over its own grid. No fallback: a solver with no mix field,
     or a hook renamed, throws, and does not read as "no oil" (or as "the same
     as the other reading", which would pass the comparison below on nothing).
   */
-  const oilShare = (page) => page.evaluate(async () => {
+  const oilShare = (eng) => eng.evaluate(async () => {
     const gpu = window.chromaglassDebug().fluids[0].gpu;
     if (!gpu) throw new Error('no solver attached');
     const r = await gpu.readChemistry('mix');
@@ -216,7 +228,7 @@ if (!nodeOnly) {
     for (let i = 0; i < n * n; i++) sum += r.data[i * 4];
     return { share: sum / (n * n), poured, n, field: true };
   });
-  const stepped = (page, more) => page.evaluate(async (k) => {
+  const stepped = (eng, more) => eng.evaluate(async (k) => {
     const f = () => window.chromaglassDebug?.().fluids?.[0];
     const t0 = performance.now();
     while (!f()?.gpu && performance.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100));
@@ -231,14 +243,32 @@ if (!nodeOnly) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     page.setDefaultTimeout(120_000);
-    await page.goto(`http://localhost:${PORT}/?debug&${engineQuery()}&look=${look}&seed=1`, { waitUntil: 'load' });
+    const eng = engineSide(page);
+    await page.goto(`http://localhost:${PORT}/?debug&${engineQuery()}${workerQuery()}&look=${look}&seed=1`, { waitUntil: 'load' });
+    await eng.ready(120_000);
     // A few steps in, so what is read is what the solver is running on, not a splat still waiting for its first step.
-    await stepped(page, 4);
-    const opened = await oilShare(page);
+    await stepped(eng, 4);
+    const opened = await oilShare(eng);
     // The same look laid again on the running page: the path that always had its oil.
+    // The page's hook, where the desks lay a look from.
+    /*
+      The look is cued on the page (React), and on the worker path it reaches
+      the solver only through a posted message, so stepping four times after
+      the call could read the first look again and compare it with itself.
+      Laying a look clears the plate first, and every clear counts itself in
+      the solver (core.ts resetClearFlags, the count reads.ts uses to drop a
+      stale species read): wait for that count to move before stepping on.
+    */
+    const clears = () => eng.evaluate(() => {
+      const c = window.chromaglassDebug().fluids[0].gpu?.speciesClears;
+      if (typeof c !== 'number') throw new Error(`the solver's clear count reads ${c}`);
+      return c;
+    });
+    const before = await clears();
     await page.evaluate((id) => window.chromaglassApplyPreset(id), look);
-    await stepped(page, 4);
-    const again = await oilShare(page);
+    await eng.waitFor((was) => window.chromaglassDebug?.().fluids?.[0]?.gpu?.speciesClears > was, before, { timeout: 60_000 });
+    await stepped(eng, 4);
+    const again = await oilShare(eng);
     app[look] = { opened, again };
     console.log(`  ${look}: opened with the page ${(opened.share * 100).toFixed(2)}% oil at ${opened.n}² (mix field ${opened.field ? 'there' : 'absent'}), ${(opened.poured * 100).toFixed(2)}% poured; laid again on the running page ${(again.share * 100).toFixed(2)}% at ${again.n}², ${(again.poured * 100).toFixed(2)}% poured`);
     await ctx.close();

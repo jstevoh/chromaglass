@@ -18,15 +18,14 @@ on every read that finished before 1772 and are filed below with owners.
   the header put it (bar, or the Status list opened and closed again) and asks "stopped" of
   both places. The empty-take note, a 4 s toast, is now waited for from the moment of the
   stop rather than after the header reads. Cloud: 9/9 (was a timeout on its first read).
-- **19ak-66b** (S, Claude, shipped) enginehelper.mjs (fifth, red on both Macs since #1684 added it): its clock control
-  asked the 40-frame run's clock for 4× the 6-frame run's whole, start included. Every run
-  takes about 6 steps before its patch lands, so at a steady step that is (6+40)/(6+6) = 3.8:
-  never met. The Macs read held 0.0059, bare 0.0118, run on 0.0453 (3.8×, red). The control
-  now counts from the held clock: (0.0453−0.0059)/(0.0118−0.0059) = 6.7×, bar 4× unchanged.
-  Since that counts from the held clock, the step bar is tightened to match: the bare run
-  must stand at least five steps above the held one (was: any step above), so a hold that
-  leaks steps cannot pass the new ratio (Macs: 12 against 6). Cloud cannot
-  run it (no Dawn adapter); the Macs read it on this PR's deploy.
+- **19ak-66b** (S, Claude, shipped by #1694) enginehelper.mjs (fifth, red on both Macs since #1684 added it): its clock
+  control asked the 40-frame run's clock for 4x the 6-frame run's whole, start included, about
+  3.8 at a steady step and never met (Macs: held 0.0059, bare 0.0118, run on 0.0453). This PR
+  first fixed it by counting from the held clock; while it waited, #1694 (13-native-6b-8)
+  rewrote the same line on main to read how far the clock gets from the steps (forty-frame
+  clock at least 0.8 of the six-frame run's time a step, over at least twice its steps). When
+  main was brought in (2026-12-20) main's line was kept whole and this PR no longer touches
+  enginehelper.mjs.
 - **19ak-66c** (S, Claude, shipped) lenstypes.mjs 38q-1 control (open, red on every Mac read since #1655 moved its
   Classic render to Light Classic; first red 1743 at #1641): under Light Classic the 8-tap
   bloom wraps the colour in pow 2.2 and back, and Metal's pow does not round-trip to the bit,

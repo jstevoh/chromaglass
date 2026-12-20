@@ -34,7 +34,14 @@ final class LiveHost {
             node: launch.config.node, liveRoot: liveRoot, packed: launch.packed, keys: keys,
             environment: launch.config.environment
         ))
-        helper.onEvent = { payload in DispatchQueue.main.async { tell(payload) } }
+        helper.onEvent = { payload in
+            // A stream that fails on air says so in the host log too (54n item 6): the page's
+            // banner is gone by the time anyone writes a note about it.
+            if payload["event"] as? String == "failed" {
+                AppLog.shared.write("live", payload["detail"] as? String ?? "the stream failed")
+            }
+            DispatchQueue.main.async { tell(payload) }
+        }
         let helper = self.helper
         frames.route(Self.route, on: queue) { body in helper.media(body) }
     }

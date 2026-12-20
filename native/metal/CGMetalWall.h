@@ -12,7 +12,8 @@
  * Threads. `pushSurface:` and `pushPixels:` may be called from any one thread
  * at a time (they store the newest frame and return; `pushPixels:` copies it
  * first); the drawing happens on the wall's own display-link thread.
- * Everything else is the caller's main thread.
+ * `onRefresh` is called on that thread. Everything else is the caller's main
+ * thread.
  */
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
@@ -39,7 +40,7 @@ API_AVAILABLE(macos(14.0))
 + (nullable instancetype)wallOnScreen:(NSScreen *)screen windowedRect:(NSRect)rect windowed:(BOOL)windowed mode:(CGWallMode)mode;
 
 /**
- * The newest frame, a BGRA surface. Answers the frame's number. The surface
+ * The newest frame, a BGRA surface (or 'RGhA', half-float, on an extended-range wall). Answers the frame's number. The surface
  * must not be written again while `busy` lists that number.
  */
 - (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)width visibleHeight:(int)height;
@@ -57,12 +58,44 @@ API_AVAILABLE(macos(14.0))
 
 @property(nonatomic) CGWallMode mode;
 
-/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used. */
+/**
+ * Called once a refresh of the wall's screen, on the wall's display-link thread, before the
+ * wall takes its newest frame (13-native-7): `target` is when that refresh's picture will
+ * light the screen and `now` when the link woke, both on CACurrentMediaTime's clock. A host
+ * that makes its frames on this clock asks for one here, on the display's own beat, at 120 Hz
+ * on an XDR screen and 60 on a projector, whatever its main thread is doing. Keep it short:
+ * the wall presents after it returns. Set it before the first frame; nil (the default) for
+ * none.
+ */
+@property(atomic, copy, nullable) void (^onRefresh)(CFTimeInterval target, CFTimeInterval now);
+
+/**
+ * An extended-range layer for an HDR plate (13-native-6b-9): the layer becomes
+ * half-float, extended sRGB, wanting EDR, and half-float surfaces ('RGhA')
+ * pushed to it keep their values past 1. Main thread, before the first frame.
+ * NO when the half-float pipeline could not be made. `pushPixels:` stays BGRA.
+ * MetalFX works here too (13-native-6b-21): the frame is decoded to linear
+ * half floats, scaled in MetalFX's HDR mode, and encoded back onto the layer.
+ */
+- (BOOL)useExtendedRange:(BOOL)on;
+@property(nonatomic, readonly) BOOL extendedRange;
+
+/**
+ * Display P3 primaries for the extended-range layer (13-native-6b-19): the layer's
+ * colour space becomes extended Display P3, to match a plate the engine drew in P3
+ * (the open message's `target.gamut: 'p3'`). Only the extended layer changes; the
+ * 8-bit layer stays sRGB. Main thread, either side of `useExtendedRange:`.
+ */
+- (void)useDisplayP3:(BOOL)on;
+@property(nonatomic, readonly) BOOL displayP3;
+
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used; gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
 /**
- * The picture as last drawn, for a check: nil on the asking call, `{ data (BGRA), width, height }` once a later frame
- * has been drawn. It is the scaled frame drawn a second time, the same way, into a texture that can be read; the
+ * The picture as last drawn, for a check: nil on the asking call, `{ data, width, height, format, colorSpace }` once a
+ * later frame has been drawn; data is BGRA bytes ('bgra8') or, on the extended layer, RGBA half floats ('rgba16float'),
+ * in the layer's colour space. It is the scaled frame drawn a second time, the same way, into a texture that can be read; the
  * drawable itself stays write-only (`framebufferOnly`), which is what lets the system put it straight on the screen.
  */
 - (nullable NSDictionary<NSString *, id> *)snapshot;

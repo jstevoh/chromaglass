@@ -1,0 +1,10 @@
+# 13-native-6b-14d: the packed app draws through its own Dawn helper
+Need: mac
+Mac: mbp
+Item: 13-native-6b-14d
+Run: on the release Mac once, `brew install cmake go` and `bash mac/dawn/build.sh` (about twenty minutes the first time, for macOS 26); then the signed native release run (desktop.yml, workflow_dispatch on main), or by hand `node scripts/macpack.mjs --dawn-node <dawn.node>` and `node scripts/macpack.mjs --check`; install that build on the MacBook Pro, turn View → Plate Drawn by Metal on, quit and open it
+Waits: the pack's summary names the plate helper; `--check`'s dawnplate lines all ok (team, arm64, minos 26.0, importIOSurface, the packed host drawing a look); on the MacBook Pro the item shows, the plate draws under the page after the relaunch, hands land; moving dawn.node aside makes the next launch fall back to the page's plate and turns the item off
+Added: 2026-12-19
+
+Written and checked in the cloud (the staged helper draws on llvmpipe); the Swift builds only on
+macOS, and the signing, minos and library-validation lines run only on a Mac.

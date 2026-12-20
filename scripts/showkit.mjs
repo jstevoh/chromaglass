@@ -56,7 +56,7 @@ const throws = (f) => { try { f(); return null; } catch (e) { return e.message; 
 /** Strings shaped like a key that are a file's format, a file's name, a channel or a meta tag, never a store. */
 const NOT_STORES = new Set([
   'chromaglass-preset', 'chromaglass-sequence', 'chromaglass-setlist-file', 'chromaglass-show', 'chromaglass-midi',
-  'chromaglass.liquids', 'chromaglass-action-set', 'chromaglass-cast', 'chromaglass-songs.json', 'chromaglass-mark.svg',
+  'chromaglass.liquids', 'chromaglass.lenses', 'chromaglass-action-set', 'chromaglass-cast', 'chromaglass-songs.json', 'chromaglass-mark.svg',
   'chromaglass-version', 'chromaglass-crash-report', 'chromaglass:crash-report', 'chromaglass:license-changed', 'chromaglass:bring-to-front', 'chromaglass-feedback', 'chromaglass-recovered',
   // The song memory's IndexedDB: carried whole as `musicDb`, not as a key.
   'chromaglass-music',

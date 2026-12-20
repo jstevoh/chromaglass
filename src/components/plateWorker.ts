@@ -52,7 +52,7 @@
  * the mount was lent (`failure`, `lost`) and the camera's landing (`aim`) to
  * the component's callbacks.
  */
-import { wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { ENGINE_WIRE_VERSION, wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
@@ -60,6 +60,7 @@ import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
+import { makeMacEar, type MacEar } from '../engine/macEar';
 import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
 import type { HandSample, ShotMsg } from '../engine/messages';
@@ -67,6 +68,7 @@ import type { DeskState } from '../engine/messages';
 import { settingsPatch } from '../engine/inbox';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
+import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
 import type { SceneReading } from '../lib/sceneSense';
 import type { TempoSource, TempoReading } from '../lib/tempo';
@@ -74,7 +76,19 @@ import type { VisualizerSettings } from '../types';
 
 /** Whether this plate's engine runs in a worker: asked for, possible here, and the wall's. */
 export function engineInWorker(draft: boolean): boolean {
-  if (draft || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
+  /*
+    The Preview's copy (the draft plate) never goes to a web worker: it is a
+    second engine for the minutes a look is being built, and the worker is
+    the wall's. On the Mac app's helper it is another matter (PLAN
+    13-native-6c-2). There the page asks for no GPU at all (13-native-6c), so
+    a draft left on the page was the one plate that still did, and it drew an
+    opaque canvas over the app's Metal layer. Where the app gives the draft a
+    door of its own (a second helper, `plateMac.ts`), the draft plays there,
+    through the same worker plate as the wall; an app with only the wall's
+    door leaves it on the page as before.
+  */
+  if (draft) return !!macEngineDoor(true);
   /*
     The Mac app's helper (PLAN 13-native-6b-7, `plateMac.ts`): a DEBUG build
     started to play the page on its Dawn helper gives the page a door, and
@@ -115,8 +129,16 @@ const rectOf = (el: Element): PageRect => { const r = el.getBoundingClientRect()
 /** The page's own film and pour, which play here for a worker's plate as for the page's (`plateWorkerPictures.ts`). */
 interface WorkerFilm { acts: FilmActs; boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'> }
 
-/** The page's side of one worker plate (see the header). */
-export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm) {
+/**
+ * The page's side of one worker plate (see the header).
+ *
+ * `draft` is the Preview's copy on the Mac app's second helper (PLAN
+ * 13-native-6c-2, `engineInWorker`): it opens on the draft's door with the
+ * role `draft`, which the engine already knows (no beat in the crash log, no
+ * mirror, no frame copies), and on the page it keeps out of what is the
+ * wall's alone: the crash report's parts and the checks' `chromaglassDebug`.
+ */
+export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: WorkerFilm, draft = false) {
   let worker: EngineThread | null = null;
   // Held with what each transfers (a bitmap held without its transfer would be copied across, and the page's left open).
   let held: [ToWorker, Transferable[]][] | null = [];
@@ -125,21 +147,32 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     else worker?.postMessage(m, transfer);
   };
 
+  /** An `ear` as the wire carries it: the bands as numbers, the reading as `wireReading`'s copy. */
+  const wireEar = (m: EarMsg) => {
+    const b = m.bands;
+    post({
+      type: 'ear', at: m.at,
+      bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
+      reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
+    });
+  };
+  /** The ear's port read on the page, while the plate is the Mac app's helper's (macEar.ts). */
+  let macEar: MacEar | null = null;
+
   /** A message `usePlateInbox` made, as the wire carries it. */
   const send = (m: EngineIn): boolean => {
     if (m.type === 'ear') {
-      const b = m.bands;
-      const ear: EarMsg = {
-        type: 'ear', at: m.at,
-        bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
-        reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
-      };
-      post(ear);
+      // On the Mac app's helper the ear's port is read here and goes as its own `ear` lines (macEar.ts, 13-native-6b-15); the page's ten a second go only while it is not live.
+      if (macEar && !macEar.page(m)) return true;
+      wireEar(m);
       return true;
     }
     if (m.type === 'desk') {
       if (m.patch.activeLayer !== undefined) layerNow = m.patch.activeLayer;
       if (m.patch.activeTool !== undefined) toolNow = m.patch.activeTool;
+      post(m as ToWorker);
+      sendFingerMap();
+      return true;
     }
     post(m as ToWorker);
     return true;
@@ -174,7 +207,30 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     the hands and the tool's lend in the order the pointer said them.
   */
   let samples: HandSample[] = [];
-  const flush = () => { if (samples.length) { const batch = samples; samples = []; post({ type: 'hands', samples: batch }); } };
+  /*
+    The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
+    Swift's fingers with the page's map of its picture: sent on the helper's
+    lane whenever it changes (the window, the desk's layer or tool) and before
+    any down, so the lane has it when Swift's next finger lands. Only on the
+    Mac (`macFingers`); a worker's pointer is this page's own.
+  */
+  let macFingers = false;
+  let mapSent = '';
+  const sendFingerMap = () => {
+    if (!macFingers || !pointer) return;
+    const map = pointer.fingerMap();
+    const key = JSON.stringify(map);
+    if (key === mapSent) return;
+    mapSent = key;
+    post({ type: 'fingerMap', map });
+  };
+  const flush = () => {
+    if (!samples.length) return;
+    const batch = samples;
+    samples = [];
+    if (batch.some((s) => s.phase === 'down')) sendFingerMap();
+    post({ type: 'hands', samples: batch });
+  };
   const sink: PointerSink = {
     hand: (s) => { if (samples.length === 0) queueMicrotask(flush); samples.push(s); },
     lend: (tool) => { flush(); toolNow = tool; post({ type: 'desk', at: now(), patch: { activeTool: tool as DeskState['activeTool'] } }); },
@@ -202,8 +258,42 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const v = answers.get(key);
     return v ? of(v) : fallback;
   };
+  /*
+    An ask whose answer is awaited, not read from the last one (PLAN 50c-2e):
+    the crash report's GPU and frame, asked once when the report is made and
+    worth nothing a report late. Null after two seconds, or once the plate is
+    closed, so a wedged or gone engine never holds the report.
+  */
+  const awaiting = new Map<number, (v: AnswerValue | null) => void>();
+  const askNow = (a: Ask): Promise<AnswerValue | null> => new Promise((resolve) => {
+    if (!worker) { resolve(null); return; }
+    const id = nextId++;
+    const done = (v: AnswerValue | null) => { clearTimeout(late); awaiting.delete(id); resolve(v); };
+    const late = setTimeout(() => done(null), 2000);
+    awaiting.set(id, done);
+    post({ type: 'ask', id, ask: a });
+  });
   const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
-  const pictures = makePagePictures(post, film.boxes, () => held === null);
+  /*
+    Whether the open thread takes a bitmap (PLAN 13-native-6c, the wall). A
+    worker does. The Mac app's Dawn helper does not: it is another process,
+    and its wire dropped every bitmap and every frame ask this file posted,
+    after the page had done the work of making them. `npm run metalpage`
+    counted, with the app's door on the page and a film and a poured video
+    playing: about 110 bitmaps made in three seconds and none carried, and the
+    projector's frame ask left on the window for a plate the page does not
+    draw. So with the helper as the thread the page makes no bitmap and posts
+    no frame ask (`open` below), and says once what the Mac's plate goes
+    without, where the wire's own "stays on the page" line used to say it.
+  */
+  let bitmapsCross = true;
+  let withoutSaid = new Set<string>();
+  const without = (what: string) => {
+    if (withoutSaid.has(what)) return;
+    withoutSaid = new Set(withoutSaid).add(what);
+    console.info(`[engine mac] ${what} not made on the page: a bitmap cannot cross to the helper (PLAN 13-native-6c; pictures are the surface lane, 13-native-6b-3)`);
+  };
+  const pictures = makePagePictures(post, film.boxes, () => held === null, () => bitmapsCross, without);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -222,6 +312,14 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     pourText: (rows, opts) => {
       const logo = opts?.logo;
       if (!logo) { command({ op: 'pourText', rows, colour: opts?.colour }); return; }
+      /*
+        On the Mac app's helper the words pour without the logo (13-native-6c).
+        Its bitmap crossed the wire as JSON, which is `{}`: a picture the
+        helper could not read, made on the page for nothing. The words are
+        words and cross; the logo waits for a carriage that does
+        (`PictureRef`'s `pixels`, which no engine reads yet).
+      */
+      if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
       void createImageBitmap(logo.source as ImageBitmapSource).then((bitmap) => post({
         type: 'command', at: now(), source: 'desk',
@@ -286,6 +384,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     switch (m.type) {
       case 'status': case 'event': calls.emit(m); return;
       case 'answer': {
+        const once = awaiting.get(m.id);
+        if (once) { once(m.value ?? null); return; }
         const key = waiting.get(m.id);
         waiting.delete(m.id);
         if (key && m.value) answers.set(key, m.value);
@@ -304,6 +404,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
           else localStorage.setItem(m.write.key, m.write.value);
         } catch { /* private browsing: the worker keeps its own copy */ }
         return;
+      case 'crashLog': crashLog.carried(m.carry); return;
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -330,8 +431,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       surfaces, which the app names when it passes the `open` on, so the
       target goes with no ids here.
     */
-    const mac = macEngineDoor();
+    const mac = macEngineDoor(draft);
     let w: EngineThread;
+    bitmapsCross = !mac;
     if (mac) w = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
@@ -352,11 +454,26 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const desk: DeskState = { ...at.desk, activeLayer: layerNow, activeTool: toolNow as DeskState['activeTool'] };
     const msg: WorkerOpen = {
       type: 'open', width: canvas.clientWidth, height: canvas.clientHeight, dpr: devicePixelRatio,
-      target: offscreen ? { kind: 'canvas', canvas: offscreen } : { kind: 'surfaces', ids: [] }, role: 'show',
+      target: offscreen ? { kind: 'canvas', canvas: offscreen } : { kind: 'surfaces', ids: [] }, role: draft ? 'draft' : 'show',
       settings: at.settings, desk, counts: at.counts, globals, rect: rectOf(canvas), frame: at.frame,
       calls: { aim: at.aim, pinch: at.pinch },
     };
     w.postMessage(msg, offscreen ? [offscreen] : []);
+    /*
+      The page's clock, for the Mac helper (13-native-6b-4): the shape's own
+      `hello`, whose origin lets the helper stamp a finger it maps on this
+      page's clock and time each hop. A worker takes no hello.
+    */
+    if (mac) w.postMessage({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin } satisfies ToWorker);
+    macFingers = !!mac;
+    mapSent = '';
+    /*
+      The Mac app's helper takes the open's engine part only (macWire.ts), so
+      the canvas's box goes after it as its own `rect` line: the app puts its
+      Metal layer under that box and sizes the helper's surfaces from it
+      (13-native-6b-14). Later boxes go as they change, below.
+    */
+    if (mac) w.postMessage({ type: 'rect', rect: msg.rect });
     const early = held ?? [];
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
@@ -369,9 +486,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       restarts). So a hit reaches the plate from the audio thread, not through
       this page's queue and its ear published ten times a second.
     */
-    const unEar = mac ? undefined : props.earPorts()?.(() => {
+    /*
+      On the Mac app's helper (13-native-6b-15) the port cannot cross the
+      lane, so this page keeps the engine's end and reads it (macEar.ts):
+      each reading goes on as an `ear` line, sixty a second and on every hit.
+    */
+    const ear = mac ? makeMacEar(wireEar) : null;
+    macEar = ear;
+    const unEar = props.earPorts()?.(() => {
       const ch = new MessageChannel();
-      post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
+      if (ear) ear.port(ch.port2);
+      else post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
       return ch.port1;
     });
 
@@ -381,12 +506,14 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     // The pointer, the page's half (see the header).
     const mine = attachPagePointer(canvas, view, sink, boxes);
     pointer = mine;
+    sendFingerMap();
     let lastRect = rectOf(canvas);
     const rect = () => {
       const r = rectOf(canvas);
       if (r.left === lastRect.left && r.top === lastRect.top && r.width === lastRect.width && r.height === lastRect.height) return;
       lastRect = r;
       post({ type: 'rect', rect: r });
+      sendFingerMap();
     };
     on(window, 'resize', () => { post({ type: 'resize', width: innerWidth, height: innerHeight, dpr: devicePixelRatio }); rect(); });
     on(document, 'visibilitychange', () => post({ type: 'visibility', visibility: document.visibilityState }));
@@ -429,16 +556,64 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       plate offers it (`plateHost.ts`): the videos' new frames first, then the
       ask, so the frame it draws has the film's frame the page has now, as far
       as the bitmap is made in time (a task later; else the one before it).
+
+      Not on the Mac app's helper (13-native-6c): the app's wall asks the
+      helper's frames itself, so an ask from the page drew nothing (the wire
+      dropped each `draw`), and a projector window or a check that found the
+      ask on the window would take it for a plate that answers. Without it
+      they find what a page with no plate of its own has: no ask.
     */
-    const ask = (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
-    (window as unknown as FrameWindow).__chromaglassFrame = ask;
+    const ask = mac ? null : (ts?: number) => { pictures.pump(); post({ type: 'draw', ts }); };
+    if (ask) (window as unknown as FrameWindow).__chromaglassFrame = ask;
+
+    /*
+      The crash report's `debug` part (PLAN 50c-2c): the engine's report is
+      the worker's, so the page's one log (`lib/crashLog.ts`, which takes the
+      worker's lines in) builds its report with the worker's last answer, and
+      asks for the next. Without it a report from a worker plate had no
+      engine state at all: the worker's `provideReport` lands in its own copy.
+    */
+    if (!draft) crashLog.provideReport({
+      debug: () => asked({ what: 'debug', key: '' }, 'debug', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null),
+      /*
+        Its GPU and its frame (PLAN 50c-2e), which `start.ts` gives the
+        worker's copy of the log: asked for when the report is made, so the
+        GPU's `lost` is the device's now, not a report ago. The frame comes as
+        RGBA rows already thinned to the report's width (`workerHost.ts`); the
+        saved looks' chips read the same door (`grabPlateFrame`).
+      */
+      gpu: () => askNow({ what: 'reportGpu' }).then((v) => (v?.what === 'reportGpu' ? v.gpu : null)),
+      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }).then((v) => {
+        if (v?.what !== 'reportGrab' || !v.frame) return null;
+        const { picture, painted } = v.frame;
+        const bin = atob(picture.rgba), pixels = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) pixels[i] = bin.charCodeAt(i);
+        return { width: picture.width, height: picture.height, pixels, painted };
+      }),
+    });
+
+    /*
+      The Preview's copy offers its one read, as the page's own draft engine
+      does (`engine/debug.ts`, PLAN 50d-5b-3): the clears it was opened at and
+      has been handed, which `npm run draftwall` reads against the wall's.
+      `chromaglassDebug` stays the wall's. Like every ask here it answers the
+      last report and asks for the next, so the first call is null and a
+      check polls.
+    */
+    const draftRead = () => {
+      const d = asked({ what: 'debug', key: 'clears' }, 'debug:clears', (v) => (v as Extract<AnswerValue, { what: 'debug' }>).value, null);
+      return typeof d === 'number' ? { clears: d } : null;
+    };
+    if (draft && new URLSearchParams(location.search).has('debug')) window.chromaglassDraftDebug = draftRead;
 
     // The checks' report: the last one the worker sent, and the next asked for (`workerLane.ts`).
-    if (new URLSearchParams(location.search).has('debug')) {
+    if (!draft && new URLSearchParams(location.search).has('debug')) {
       /*
         The worker's report, with the pointer's parts that are the page's now
         (PLAN 50d-5e-1): the maps a check lays a drag out with (`plateAt`,
-        `wallToPlate`) and the Alt-drag's probe, which the worker never sees.
+        `wallToPlate`) and the Alt-drag's probe, which the worker never sees;
+        and the crash log, which is the page's and holds the worker's lines
+        too (50c-2c), with its methods, where the worker's copy had none.
       */
       /*
         The report's functions cross as `debugCall` asks (PLAN 50c-2b,
@@ -460,7 +635,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         if (!d || typeof d !== 'object' || !pointer) return d;
         const p = pointer;
         return {
-          ...(d as Record<string, unknown>), ...reportFns, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
+          ...(d as Record<string, unknown>), ...reportFns, crash: crashLog.crashApi, plateAt: p.plateAt, aimProbe: { ...boxes.aimProbeRef.current }, pinch: boxes.pinchRef.current !== null,
           wallToPlate: (u: number, v: number, layer = layerNow, turned = true, reach = false) => p.wallPoint(u, v, layer, turned, reach),
         };
       };
@@ -469,6 +644,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const stop = () => {
       live = null;
       unEar?.();
+      ear?.close();
+      if (macEar === ear) macEar = null;
       flush();
       mine.detach();
       if (pointer === mine) pointer = null;
@@ -478,10 +655,13 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
+      for (const done of [...awaiting.values()]) done(null);
       held = [];
       pictures.closed();
-      delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
-      delete (window as unknown as FrameWindow).__chromaglassFrame;
+      // Each plate takes away only its own: the wall's report is not the Preview copy's to delete, nor the copy's read a later copy's.
+      if (!draft) delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;
+      else if (window.chromaglassDraftDebug === draftRead) delete window.chromaglassDraftDebug;
+      if (ask) delete (window as unknown as FrameWindow).__chromaglassFrame;   // the helper's thread set none, and the one there may be another plate's
     };
     const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); } };
     live = opened;

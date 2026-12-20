@@ -39,6 +39,7 @@ export function pageFilm(state: EngineState): { stop: () => void; acts: FilmActs
     if (f.url) { URL.revokeObjectURL(f.url); f.url = null; }
     if (f.video) { f.video.pause(); f.video.removeAttribute('src'); f.video.srcObject = null; }
     f.kind = 'none';
+    f.named = null;
   };
   return {
     stop: stopFilm,
@@ -50,6 +51,8 @@ export function pageFilm(state: EngineState): { stop: () => void; acts: FilmActs
         f.url = URL.createObjectURL(file);
         v.src = f.url;
         f.kind = 'file';
+        // The Mac app opens the same file in its own decoder (13-native-6b-3b): an object URL is no path it can open, the picked file's name and size find it.
+        f.named = { name: file.name, size: file.size };
         try { await v.play(); } catch { /* autoplay policy: plays on the next gesture */ }
       },
       loadFilmUrl: async (url: string) => {

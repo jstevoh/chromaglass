@@ -24,7 +24,7 @@ final class Saver: NSObject, WKDownloadDelegate {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
-            NSLog("ChromaGlass: the folder for saved files cannot be made (%@): %@", folder.path, String(describing: error))
+            AppLog.say("save", "the folder for saved files cannot be made (\(folder.path)): \(String(describing: error))")
             completionHandler(nil)
             return
         }
@@ -45,7 +45,7 @@ final class Saver: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let to = names.removeValue(forKey: ObjectIdentifier(download))
         saved.append(["path": to?.path ?? NSNull(), "error": String(describing: error)])
-        NSLog("ChromaGlass: a file the show handed over was not saved: %@", String(describing: error))
+        AppLog.say("save", "a file the show handed over was not saved: \(String(describing: error))")
     }
 }
 #endif

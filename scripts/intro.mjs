@@ -28,6 +28,10 @@
  *   6. a browser with no WebGPU sees the failure screen, not the intro
  *   7. the remote and a cast never show it, not even before the app has run
  *   8. an app that never arrives: it leaves when the way out appears
+ *   8b. and on a phone, while it waits, its loading line counts the bytes
+ *      that have come, on one line inside the screen, and the way out comes
+ *      8 s after the last of them on a link the browser calls 4g
+ *   8c. and 24 s after the last of them on a link it calls 3g
  *   9. it holds still while the opening builds, its render pipelines one
  *      at a time and its compute kernels after them, and moves again once
  *      every build has settled
@@ -554,6 +558,101 @@ for (const q of ['?remote=1', '?cast=true']) {
     slowShown && onTop && r.at.shown > 0 && !r.there,
     `button ${slowShown ? (onTop ? 'up and on top' : 'up but covered') : 'never shown'}; intro shown on ${r.at.shown} frames, ${r.there ? 'still on the page' : `then gone ("${r.record.reason ?? 'no record'}")`}`);
   await context.close();
+}
+
+// ── The app that never arrives, on a phone: what the loading line says ─
+/*
+  PLAN.md 14v-15: while the app has not come, the loading line counts the
+  bytes that have (from Resource Timing), in the intro's line while the intro
+  is up and in Loading's own line under it, kept to one line on a 390 px
+  phone. The way out waits 8 s after the last byte finished, not 8 s after
+  the page opened, and 24 s only on a link the browser itself classes as 3g
+  or slower.
+
+  So that "after the last byte" is told apart from "after the page opened",
+  one picture Loading counts (the intro's name) is answered 4 s late: a timer
+  from mount would put the way out about 4 s after that last byte, the right
+  one 8 s after it, 12 s in. The link is pinned by an init script, because
+  Chromium's own guess moves from run to run around 1.5 Mb/s: 8b pins a 4g
+  link with a 1.0 Mb/s downlink, which the first cut of 14v-15 (that also
+  called a downlink under 1.5 slow) waited 24 s on, so 8b is red against that
+  cut on every run; 8c pins a 3g link and wants the way out 24 s after the
+  last byte.
+
+  Read every 250 ms. The intro's line must be there and say what Loading's
+  says on every read until the way out comes: it is written in a layout
+  effect, before the paint, so no read lands between the two. Loading's own
+  line is whitespace-nowrap, so one row there holds by construction and only
+  "inside the screen" tests it; the intro's line can wrap, so its row count
+  is a real test.
+*/
+async function phoneStall(effectiveType, budgetMs) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.addInitScript((type) => {
+    const conn = { effectiveType: type, downlink: 1.0, rtt: 100, saveData: false, addEventListener() {}, removeEventListener() {} };
+    Object.defineProperty(Navigator.prototype, 'connection', { get: () => conn, configurable: true });
+  }, effectiveType);
+  await page.route(/\/assets\/App-[^/]*\.js$/, () => { /* never answered */ });
+  await page.route(/\/intro-name\.svg$/, async (route) => { await new Promise((r) => setTimeout(r, 4000)); await route.continue(); });
+  await page.goto(`${base}/?look=classic`, { waitUntil: 'domcontentloaded' });
+  const reads = [];
+  let shownAt = null;
+  const t0 = Date.now();
+  while (Date.now() - t0 < budgetMs) {
+    const q = await page.evaluate(() => {
+      const one = (el) => {
+        if (!el || !el.textContent) return null;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rows = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        const b = range.getBoundingClientRect();
+        return { text: el.textContent, rows: rows.size, inside: b.left >= 0 && b.right <= innerWidth + 0.5 };
+      };
+      return {
+        sub: one(document.querySelector('#cg-intro:not(.cg-out) .cg-sub')),
+        line: one(document.querySelector('[data-testid="app-loading-line"]')),
+        button: [...document.querySelectorAll('button')].some((b) => /Clear the cache/.test(b.textContent ?? '')),
+        now: performance.now(),
+        lastByte: Math.max(0, ...performance.getEntriesByType('resource').map((e) => e.responseEnd)),
+        late: performance.getEntriesByType('resource').find((e) => /intro-name\.svg$/.test(e.name))?.responseEnd ?? null,
+      };
+    });
+    reads.push(q);
+    if (q.button) { shownAt = q; break; }
+    await page.waitForTimeout(250);
+  }
+  await context.close();
+  const bytesRe = /^Loading · [\d.]+ (B|kB|MB)$/;
+  const waiting = reads.filter((q) => q.line && !q.button);
+  const counted = waiting.filter((q) => bytesRe.test(q.line.text) && q.sub && q.sub.text === q.line.text).length;
+  const lines = waiting.flatMap((q) => [q.sub, q.line]).filter(Boolean);
+  const bad = lines.filter((l) => l.rows !== 1 || !l.inside);
+  // The last byte as the read before the button saw it: the slow screen's own
+  // text asks for a font the moment it draws, and that lands on the same read
+  // as the button, after the stall it is the answer to.
+  const before = reads.length > 1 ? reads[reads.length - 2] : null;
+  const after = shownAt && before ? shownAt.now - before.lastByte : null;
+  const late = before?.late ?? null;
+  return {
+    reads, waiting, counted, lines, bad, shownAt, after, late,
+    lastText: [...waiting].reverse()[0]?.line.text ?? 'none',
+    tail: shownAt ? `button ${(after / 1000).toFixed(2)} s after the last byte, ${(shownAt.now / 1000).toFixed(1)} s in` : `no button in ${budgetMs / 1000} s`,
+    lateText: late ? `the late picture done at ${(late / 1000).toFixed(1)} s` : 'the late picture never done',
+  };
+}
+{
+  const r = await phoneStall('4g', 20000);
+  check('8b. on a phone the loading line counts the bytes, on one line, and the way out comes 8 s after the last of them',
+    !!r.shownAt && r.counted > 0 && r.counted === r.waiting.length && r.bad.length === 0
+      && r.late >= 3500 && r.after >= 7900 && r.after <= 9000 && r.shownAt.now - r.late >= 7900,
+    `4g link; ${r.reads.length} reads; ${r.counted} of ${r.waiting.length} waiting with the line in bytes ("${r.lastText}") and the intro's line the same; ${r.bad.length} of ${r.lines.length} lines wrapped or past the screen; ${r.lateText}; ${r.tail}`);
+}
+{
+  const r = await phoneStall('3g', 32000);
+  check('8c. on a 3g link the way out waits 24 s after the last byte',
+    !!r.shownAt && r.late >= 3500 && r.after >= 23900 && r.after <= 25000,
+    `3g link; ${r.lateText}; ${r.tail}`);
 }
 
 await browser.close();

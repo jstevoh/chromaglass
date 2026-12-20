@@ -88,6 +88,13 @@
  *   4b. control: the same two routes, with their chunks taken out of the
  *       store and the browser's cache emptied, do not render. Line 4 can
  *       fail, and its probe is not reading the desk or a live network.
+ *   5.  with the network off and the desk reloaded from the store, ⌘K →
+ *       Guide opens the performer's gig card (both pages, each with its
+ *       numbered items) and the symptom-to-fix table, and neither says
+ *       `npm run` (PLAN 54i-12; scripts/offlineGuide.mjs says why).
+ *   5b. the same on the phone, by More › Guide.
+ *   5c. control: line 5's reading, on the same page, flags `npm run`
+ *       written into page 2 and flags page 2 taken out.
  *
  * Owed lines (PLAN.md 50r): an id in `--owed=` prints `owed` while its line
  * fails, and turns the run red once it passes, so the PR that makes it pass
@@ -102,6 +109,7 @@
 
 import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
+import { guideOffline } from './offlineGuide.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -460,6 +468,10 @@ try {
             : `the browser shows ${s.href}, not the stored site; workers ${s.regs}, marker ${kept ? 'kept' : 'gone'}, ${s.stored.length} of ${before} entries stored`);
     await ctx.close();
   }
+
+  // ── Lines 5 to 5c: the gig card and symptoms, offline ────────────
+  // After line 3, whose server is back up, so the visits below are online.
+  await guideOffline({ browser, ORIGIN, visit, check, control });
 } finally {
   await browser.close();
   if (server.listening) await stopServer();

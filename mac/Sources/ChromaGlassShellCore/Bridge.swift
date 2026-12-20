@@ -72,7 +72,11 @@ public enum Bridge {
     /// `window.__cgMacEngine`, through which the page's worker plate posts its lines to
     /// the helper and hears the helper's back on `__cgNativeEngine`. Injected only by a
     /// DEBUG build started with `--dawn-plate … --from-page` (DawnPlate.swift), so a
-    /// shipped app's page never has it and keeps its own plate.
+    /// shipped app's page never has it and keeps its own plate. Where the app's plate
+    /// lies under the page it leaves a word for this script first
+    /// (`PlateUnderPage.draftDoorScript`), and the script then makes a second door,
+    /// `window.__cgMacEngineDraft`, for the Design desk's Preview, whose lines go out
+    /// as `engineDraft` and come back on that channel (PLAN 13-native-6c-2).
     public static func engineScript() throws -> String {
         try String(contentsOf: resource("engine", "js"), encoding: .utf8)
     }

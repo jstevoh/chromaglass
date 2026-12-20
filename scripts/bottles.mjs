@@ -61,6 +61,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import { engineQuery, isGpuEngine, settlePlate, waitForEngine } from './frame.mjs';
+import { engineSide, workerQuery } from './engineside.mjs';
 
 const PORT = port(4351);
 const checks = [];
@@ -81,27 +82,40 @@ const browser = await launchChromium(chromium, { present: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
+  /*
+    Where the engine is (PLAN 50c-2d). The listeners below wrap the lead
+    plate's solver, the flag `src/sim/tools.ts` reads (`__bottleTest`) is read
+    in the engine's thread, and the hand's place, the tool held and the fields
+    are the engine's: all of that goes to its side, which is the page itself on
+    the default path and the engine's worker under `--worker`. Before this the
+    harness could only run with the engine on the page, because the page's
+    report on the worker path is plain values, where a spy on `addDensity`
+    listens to nothing. The app's own hooks (`chromaglassSettings`, `…Liquid`,
+    `…Tool`, `…Action`, the presets) and the mouse stay on the page.
+  */
+  const eng = engineSide(page);
   // The grid pinned: a governor that moved it would lay a new solver under the listeners.
-  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&sim=256${engineQuery()}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&sim=256${engineQuery()}${workerQuery()}`, { waitUntil: 'load' });
+  await eng.ready(240_000);
   await settlePlate(page, 8000);
   await waitForEngine(page);
 
   // A slow adapter takes longer than a runner to open the stage.
   let engine = null;
   for (let k = 0; k < 10 && !isGpuEngine(engine); k++) {
-    engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null);
+    engine = await eng.evaluate(() => window.chromaglassDebug?.().engine ?? null);
     if (!isGpuEngine(engine)) await settlePlate(page, 2000);
   }
   check('the GPU solver is the one being measured', isGpuEngine(engine), engine ?? 'no debug hook');
   if (!isGpuEngine(engine)) process.exit(1);
-  const fresh = await page.evaluate(() => ['chromaglassLiquid', 'chromaglassTool', 'chromaglassSettings', 'chromaglassAction'].every((k) => typeof window[k] === 'function')
-    && typeof window.chromaglassDebug().gesture === 'function' && typeof window.chromaglassDebug().tool === 'function');
+  const fresh = await page.evaluate(() => ['chromaglassLiquid', 'chromaglassTool', 'chromaglassSettings', 'chromaglassAction'].every((k) => typeof window[k] === 'function'))
+    && await eng.evaluate(() => typeof window.chromaglassDebug().gesture === 'function' && typeof window.chromaglassDebug().tool === 'function');
   check('the page is running the build that was just made', fresh, fresh ? 'bottle, tool, gesture hooks present' : 'stale bundle');
   if (!fresh) process.exit(1);
   // The lead plate's solver is attached a moment after the stage reports.
   let solver = false;
   for (let k = 0; k < 15 && !solver; k++) {
-    solver = await page.evaluate(() => !!window.chromaglassDebug().fluids?.[0]?.gpu);
+    solver = await eng.evaluate(() => !!window.chromaglassDebug().fluids?.[0]?.gpu);
     if (!solver) await settlePlate(page, 1000);
   }
   /*
@@ -109,7 +123,7 @@ try {
     never steps the app's plate (CLAUDE.md), and every arm would then read
     nothing: say so and stop, rather than print a column of zeros.
   */
-  const stepAt = () => page.evaluate(() => window.chromaglassDebug().fluids?.[0]?.stepIndex ?? -1);
+  const stepAt = () => eng.evaluate(() => window.chromaglassDebug().fluids?.[0]?.stepIndex ?? -1);
   const s0 = await stepAt(); await settlePlate(page, 1500); const s1 = await stepAt();
   const steps = solver && s1 > s0 && s0 >= 0;
   check('the lead plate has its GPU solver, and it steps', steps,
@@ -118,12 +132,14 @@ try {
 
   // A calm plate, with Oil Bodies on so an oil pour has a body to become, and
   // no drop height, so the Dropper lays every step as the others do.
-  const calm = () => page.evaluate(() => { window.chromaglassSettings({
+  const calm = async () => { await page.evaluate(() => { window.chromaglassSettings({
     rotationSpeed: 0, turbulenceScale: 0, audioImpact: 0, plateRock: 0, beatSqueeze: 0, buoyancy: 0,
     rainDrip: 0, glassSmear: 0, vibrationFrequency: 0, centerGravity: 0, bubbles: 0, beads: 0, automateRate: 0,
     dropHeight: 0, oilTension: 0.6, oilBodies: 1, surfactantFlow: 0.5,
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' }
-  }); window.__bottleTest = true; });
+  }); });
+  // The engine's thread reads it (src/sim/tools.ts), so it is set there.
+  await eng.evaluate(() => { window.__bottleTest = true; }); };
   await calm();
   const canvas = await page.$('canvas');
   const box = await canvas.boundingBox();
@@ -138,7 +154,7 @@ try {
     replace. `same` below asks whether the solver listened to is still the
     plate's.
   */
-  const install = () => page.evaluate(() => {
+  const install = () => eng.evaluate(() => {
     const f = window.chromaglassDebug().fluids[0];
     const g = f?.gpu;
     if (!g) return false;
@@ -214,7 +230,7 @@ try {
   };
   const reset = async () => {
     await install();
-    await page.evaluate(() => { const l = window.__bottleLog; l.phase = []; l.oil = []; l.dye = []; l.push = []; l.press = []; l.squeeze = 0; l.vy = 0; l.vabs = 0; });
+    await eng.evaluate(() => { const l = window.__bottleLog; l.phase = []; l.oil = []; l.dye = []; l.push = []; l.press = []; l.squeeze = 0; l.vy = 0; l.vabs = 0; });
   };
 
   /*
@@ -242,7 +258,7 @@ try {
     a healthy Splat on 59%: about one in eight of its flings land past
     0.12 of the plate (23 cells).
   */
-  const along = (pts, rad) => page.evaluate(({ pts, rad }) => {
+  const along = (pts, rad) => eng.evaluate(({ pts, rad }) => {
     const l = window.__bottleLog;
     const near = (c, path) => path.some((p) => Math.hypot(c.x - p[0], c.y - p[1]) < rad);
     const mirror = pts.map((p) => [1 - p[0], 1 - p[1]]);
@@ -297,7 +313,7 @@ try {
     // The pick is a React render away from the loop, and a hand that pressed
     // before it landed would be the Dropper: wait until the loop holds it.
     for (let k = 0; k < 40; k++) {
-      if (await page.evaluate((t) => window.chromaglassDebug().tool() === t, t)) return;
+      if (await eng.evaluate((t) => window.chromaglassDebug().tool() === t, t)) return;
       await settle(50);
     }
     throw new Error(`the tool never became ${t}`);
@@ -335,7 +351,7 @@ try {
     for (let i = 1; i <= 20; i++) {
       await page.mouse.move(...screen(FROM[0] + (TO[0] - FROM[0]) * i / 20, FROM[1] + (TO[1] - FROM[1]) * i / 20));
       await settle(40);
-      path.push(await page.evaluate(() => { const p = window.chromaglassDebug().pointer(); return [p.x / p.grid, p.y / p.grid]; }));
+      path.push(await eng.evaluate(() => { const p = window.chromaglassDebug().pointer(); return [p.x / p.grid, p.y / p.grid]; }));
     }
     await page.mouse.up();
     await settle(200);
@@ -346,8 +362,8 @@ try {
     await reset();
     const path = await stroke(t);
     const r = await along(path, 0.12);
-    const soap = await page.evaluate(({ path }) => window.__soapNear(path, 0.12), { path });
-    const soapMirror = await page.evaluate(({ path }) => window.__soapNear(path.map((p) => [1 - p[0], 1 - p[1]]), 0.12), { path });
+    const soap = await eng.evaluate(({ path }) => window.__soapNear(path, 0.12), { path });
+    const soapMirror = await eng.evaluate(({ path }) => window.__soapNear(path.map((p) => [1 - p[0], 1 - p[1]]), 0.12), { path });
     return { ...r, soap, soapMirror, path };
   };
   const same = (r) => r.same ? '' : ' (the solver changed under the stroke)';
@@ -387,7 +403,7 @@ try {
   */
   // Neither reads a missing hook as nothing: a counter that is not there would read "no lays" at both ends.
   const lays = async () => {
-    const n = await page.evaluate(() => { const f = window.chromaglassDebug().phaseLays; return typeof f === 'function' ? f() : null; });
+    const n = await eng.evaluate(() => { const f = window.chromaglassDebug().phaseLays; return typeof f === 'function' ? f() : null; });
     if (typeof n !== 'number') throw new Error('chromaglassDebug().phaseLays is missing: the lays below cannot be counted');
     return n;
   };
@@ -397,7 +413,7 @@ try {
     return a;
   };
   await clear();
-  await page.evaluate(() => window.chromaglassDebug().fluids[0].gpu.clearPhase());
+  await eng.evaluate(() => window.chromaglassDebug().fluids[0].gpu.clearPhase());
   const ids = await page.evaluate(() => window.chromaglassBottles?.() ?? []);
   const picks = [];
   for (const id of ids) {
@@ -440,7 +456,7 @@ try {
   await calm();
 
   /** The ferrofluid in the solver, read back: along a path, at its mirror, and in all. */
-  const phaseAlong = (path) => page.evaluate(async ({ path }) => {
+  const phaseAlong = (path) => eng.evaluate(async ({ path }) => {
     const d = window.chromaglassDebug();
     if (typeof d.readPhase !== 'function') return null;
     const f = await d.readPhase();
@@ -502,7 +518,7 @@ try {
     `Finger ${ferro.finger.phase.n}, Blow ${ferro.blow.phase.n}${same(ferro.finger)}${same(ferro.blow)}`);
 
   // Read back: the ferrofluid a Pour laid is on the plate along the stroke, not only asked for.
-  await page.evaluate(() => window.chromaglassDebug().fluids[0].gpu.clearPhase());
+  await eng.evaluate(() => window.chromaglassDebug().fluids[0].gpu.clearPhase());
   await settle(400);
   const poured = await arm('pour');
   await settle(600);
@@ -613,7 +629,7 @@ try {
   const AT = [0.3, 0.25];
   const replay = async (t, n = 4) => {
     await reset();
-    await page.evaluate(({ t, n, at }) => { for (let k = 0; k < n; k++) window.chromaglassDebug().gesture({ tool: t, x: at[0], y: at[1], dx: 1, dy: 0, layer: 0 }); }, { t, n, at: AT });
+    await eng.evaluate(({ t, n, at }) => { for (let k = 0; k < n; k++) window.chromaglassDebug().gesture({ tool: t, x: at[0], y: at[1], dx: 1, dy: 0, layer: 0 }); }, { t, n, at: AT });
     return along([AT], 0.12);
   };
   await bottle('ferrofluid');
@@ -626,7 +642,7 @@ try {
   check('a replayed Finger with the Ferrofluid bottle lays none', rf.same && rf.phase.n === 0, `${rf.phase.n} pours${same(rf)}`);
   await bottle('water');
   await reset();
-  await page.evaluate((at) => { for (let k = 0; k < 4; k++) window.chromaglassDebug().gesture({ tool: 'pour', x: at[0], y: at[1], layer: 0 }); }, AT);
+  await eng.evaluate((at) => { for (let k = 0; k < 4; k++) window.chromaglassDebug().gesture({ tool: 'pour', x: at[0], y: at[1], layer: 0 }); }, AT);
   const push = await along([AT], 0.12);
   check('a replayed Pour pushes out from where it lands, not down the plate',
     push.vabs > 0 && Math.abs(push.vy) < 0.1 * push.vabs,
@@ -652,7 +668,7 @@ try {
 
     Whether the Press still clears the dye into a ring is `npm run tools`.
   */
-  const oilAt = (at) => page.evaluate(async ({ at }) => {
+  const oilAt = (at) => eng.evaluate(async ({ at }) => {
     const r = await window.chromaglassDebug().fluids[0].gpu.readChemistry('mix');
     if (!r) return null;
     const n = Math.round(Math.sqrt(r.data.length / 4)), R = 30 / 128;
@@ -667,36 +683,36 @@ try {
     const v = on ? 1 : 0;
     await page.evaluate((v) => window.chromaglassSettings({ oilBodies: v }), v);
     // The setting reaches the plate a render and a step later: wait until the plate holds it.
-    for (let k = 0; k < 40 && (await page.evaluate(() => window.chromaglassDebug().fluids[0].lastSettings?.oilBodies)) !== v; k++) await settle(50);
-    const holds = await page.evaluate(() => window.chromaglassDebug().fluids[0].lastSettings?.oilBodies);
+    for (let k = 0; k < 40 && (await eng.evaluate(() => window.chromaglassDebug().fluids[0].lastSettings?.oilBodies)) !== v; k++) await settle(50);
+    const holds = await eng.evaluate(() => window.chromaglassDebug().fluids[0].lastSettings?.oilBodies);
     await clear();
     await pickTool('press');
     await page.mouse.move(...screen(...AT));
     await settle(200);
-    const at = await page.evaluate(() => { const p = window.chromaglassDebug().pointer(); return [p.x / p.grid, p.y / p.grid]; });
+    const at = await eng.evaluate(() => { const p = window.chromaglassDebug().pointer(); return [p.x / p.grid, p.y / p.grid]; });
     // A clear body under where the palm will go, smaller than the palm, so its ring is water.
-    await page.evaluate((a) => window.chromaglassDebug().fluids[0].gpu.addMix(a[0], a[1], 0.18, { oil: 1 }), at);
+    await eng.evaluate((a) => window.chromaglassDebug().fluids[0].gpu.addMix(a[0], a[1], 0.18, { oil: 1 }), at);
     await settle(300);
     await reset();
     const before = await oilAt(at);
-    const read0 = await page.evaluate(() => window.chromaglassDebug().fluids[0].gpu.rbDyeLanded);
+    const read0 = await eng.evaluate(() => window.chromaglassDebug().fluids[0].gpu.rbDyeLanded);
     await page.mouse.down();
     await settle(1500);
     await page.mouse.up();
-    const read1 = await page.evaluate(() => window.chromaglassDebug().fluids[0].gpu.rbDyeLanded);
+    const read1 = await eng.evaluate(() => window.chromaglassDebug().fluids[0].gpu.rbDyeLanded);
     await settle(200);
     const after = await oilAt(at);
-    const byMouse = await page.evaluate(() => window.__bottleLog.press.length);
-    const squeezed = await page.evaluate(() => window.__bottleLog.squeeze);
+    const byMouse = await eng.evaluate(() => window.__bottleLog.press.length);
+    const squeezed = await eng.evaluate(() => window.__bottleLog.squeeze);
     // Until the plate is ready to move again (its mirror current, the oil's gate open), then all eight at once.
     for (let k = 0; k < 40; k++) {
-      const ready = await page.evaluate(() => { const f = window.chromaglassDebug().fluids[0]; return f.dyeMirrorCurrent() && f.gpu.rbDyeLanded >= f.oilPressAfter; });
+      const ready = await eng.evaluate(() => { const f = window.chromaglassDebug().fluids[0]; return f.dyeMirrorCurrent() && f.gpu.rbDyeLanded >= f.oilPressAfter; });
       if (ready) break;
       await settle(50);
     }
-    await page.evaluate((a) => { for (let k = 0; k < 8; k++) window.chromaglassDebug().gesture({ tool: 'press', x: a[0], y: a[1], layer: 0 }); }, AT);
+    await eng.evaluate((a) => { for (let k = 0; k < 8; k++) window.chromaglassDebug().gesture({ tool: 'press', x: a[0], y: a[1], layer: 0 }); }, AT);
     await settle(300);
-    const calls = await page.evaluate(({ at, AT, byMouse }) => {
+    const calls = await eng.evaluate(({ at, AT, byMouse }) => {
       const l = window.__bottleLog.press;
       const near = (c, p) => Math.hypot(c.x - p[0], c.y - p[1]) < 0.03;
       const mouse = l.slice(0, byMouse), replay = l.slice(byMouse);
@@ -722,8 +738,8 @@ try {
   */
   await page.evaluate(() => window.chromaglassSettings({ thinGap: 0 }));
   // Turned off in a show that opened thin, the plate stays thin until the old plate's pipelines are built.
-  for (let k = 0; k < 400 && (await page.evaluate(() => !!window.chromaglassDebug().fluids?.[0]?.thinGap)); k++) await settle(50);
-  const oldPlate = await page.evaluate(() => !window.chromaglassDebug().fluids?.[0]?.thinGap);
+  for (let k = 0; k < 400 && (await eng.evaluate(() => !!window.chromaglassDebug().fluids?.[0]?.thinGap)); k++) await settle(50);
+  const oldPlate = await eng.evaluate(() => !window.chromaglassDebug().fluids?.[0]?.thinGap);
   let pOn, pOff;
   try {
     pOn = await hold(true);

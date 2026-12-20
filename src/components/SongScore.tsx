@@ -24,7 +24,7 @@ export type ScorePhase = 'none' | 'unmapped' | 'hearing' | 'analyzing' | 'ready'
 
 export interface SongScoreProps {
   songName: string | null;
-  map: SongMap | null;
+  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve'> | null;
   phase: ScorePhase;
   positionSec: number;
   /** How far the nudge has moved the song, seconds. */
@@ -69,8 +69,10 @@ const FILL: Record<string, string> = {
   outro: 'var(--color-dim)',
 };
 
-const SAYS: Record<Exclude<ScorePhase, 'ready'>, (song: string | null) => string> = {
-  none: () => 'No song playing yet. Start music in Sound (or turn on your microphone) and let a song play through once to build its score.',
+const SAYS: Record<Exclude<ScorePhase, 'ready'>, (song: string | null, touch?: boolean) => string> = {
+  none: (_s, touch) => touch
+    ? 'No song playing yet. Pick Microphone, Your file, A band in a box or a track on The shelf above and let a song play through once to build its score.'
+    : 'No song playing yet. Start music in Sound (or turn on your microphone) and let a song play through once to build its score.',
   unmapped: (s) => `${s ?? 'This song'} has not been heard through yet. Its score is ready after the first full listen.`,
   hearing: (s) => `Hearing ${s ?? 'this song'} for the first time. Its score is ready when it ends.`,
   analyzing: (s) => `Working out the shape of ${s ?? 'the song'}…`,
@@ -83,7 +85,9 @@ export function SongScore(p: SongScoreProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const [every, setEvery] = useState(false);
   // A section picked in one song is not a section of the next.
-  useEffect(() => { setPicked(null); }, [p.map]);
+  // Keyed on the map's song identity (`isrc` + `durationSec`) rather than object identity
+  // so a JSON state update (e.g. pinning a cue from the remote phone) keeps the picked section.
+  useEffect(() => { setPicked(null); }, [p.map?.isrc, p.map?.durationSec]);
   const sel = score ? score.sections[picked ?? head?.index ?? -1] ?? null : null;
 
   const laneH = p.touch ? 72 : 56;
@@ -162,7 +166,7 @@ export function SongScore(p: SongScoreProps) {
         </>
       ) : (
         <div className="flex flex-col items-start gap-2.5">
-          <p className="leading-relaxed text-text-2" data-testid="score-says">{SAYS[p.phase === 'ready' ? 'unmapped' : p.phase](p.songName)}</p>
+          <p className="leading-relaxed text-text-2" data-testid="score-says">{SAYS[p.phase === 'ready' ? 'unmapped' : p.phase](p.songName, p.touch)}</p>
           {p.phase === 'none' && p.onOpenSound && (
             <button
               type="button"

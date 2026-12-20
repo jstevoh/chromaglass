@@ -32,7 +32,9 @@ import {
 import {
   getSongMap, putSongMap, getTrackState, putTrackState, getAllTrackStates,
   putPerformance, getAllPerformances, deletePerformance as dbDeletePerformance,
+  forgetSongMemory,
 } from '../lib/musicDb';
+import { sameSong, songRefFromTrack, type SongRef } from '../lib/songRef';
 
 const SILENCE_END_MS = 5_000;   // this long below the silence floor ⇒ listen ended
 const SILENCE_VOLUME = 2.5;
@@ -112,6 +114,8 @@ export interface MusicIntelResult {
    * read from it lands up to half a second after its section starts.
    */
   positionNow: () => number;
+  /** Forget `song`'s stored map and fingerprint so the next play maps it afresh (PLAN 28h-11). */
+  forgetSongMap: (song: SongRef) => Promise<string[]>;
 }
 
 export function useMusicIntelligence(
@@ -552,10 +556,17 @@ export function useMusicIntelligence(
   }, []);
   useEffect(() => { refreshPerformances(); }, [refreshPerformances]);
 
-  /** The song running now, if one is identified, as a performance attaches it. */
+  /** The nudge (seconds) currently applied to `tr`, or 0 when none. */
+  const trackNudge = (tr: TrackIdentity | null, nowMs: number): number => {
+    if (!tr || tr.identifiedAtMs == null) return 0;
+    posClockRef.current.at(tr, nowMs);
+    return posClockRef.current.nudge;
+  };
+
+  /** The song running now, if one is identified, as a performance attaches it (carrying any nudge). */
   const runningSong = (): TakeSong | null => {
     const tr = trackRef.current;
-    const start = songStartMs(tr);
+    const start = songStartMs(tr, trackNudge(tr, performance.now()));
     return tr && start !== null ? { isrc: tr.isrc, title: tr.title, artist: tr.artist, startMs: start } : null;
   };
 
@@ -572,7 +583,9 @@ export function useMusicIntelligence(
     if (!take) return;
     takeRef.current = null;
     setLivePerformance(null);
-    const song = takeSong(take.song, runningSong());
+    const atStop = runningSong();
+    // If the same song was running at both start and stop, prefer atStop so a nudge (or re-anchor) made during the take is kept.
+    const song = take.song && atStop && take.song.isrc === atStop.isrc ? atStop : takeSong(take.song, atStop);
     if (take.gestures.length === 0) {
       setLastStop({ at: Date.now(), kept: false, gestures: 0, title: song?.title });
       return;
@@ -607,7 +620,8 @@ export function useMusicIntelligence(
     const perf = savedPerformances.find(p => p.id === id);
     if (!perf) return;
     const now = performance.now();
-    const last = replayPosition(perf, now, now, trackRef.current) - 0.001;
+    const tr = trackRef.current;
+    const last = replayPosition(perf, now, now, tr, trackNudge(tr, now)) - 0.001;
     perfReplayRef.current = { perf, startMs: now, last, fired: new Set(), end: Math.max(0, ...perf.gestures.map(g => g.t)) };
     setReplayingPerformance(perf);
   }, [savedPerformances]);
@@ -617,7 +631,9 @@ export function useMusicIntelligence(
     const tick = window.setInterval(() => {
       const r = perfReplayRef.current;
       if (!r) return;
-      const pos = replayPosition(r.perf, r.startMs, performance.now(), trackRef.current);
+      const now = performance.now();
+      const tr = trackRef.current;
+      const pos = replayPosition(r.perf, r.startMs, now, tr, trackNudge(tr, now));
       const batch = dueGestures(r.perf.gestures, r.last, pos, r.fired);
       r.last = Math.max(r.last, pos);
       if (batch.length > 0) {
@@ -634,6 +650,22 @@ export function useMusicIntelligence(
     dbDeletePerformance(id).then(refreshPerformances);
   }, [refreshPerformances, stopPerformanceReplay]);
 
+  const forgetSongMap = useCallback(async (song: SongRef): Promise<string[]> => {
+    const forgotten = await forgetSongMemory(song);
+    const cur = trackRef.current;
+    if (cur && (forgotten.includes(cur.isrc) || sameSong(song, songRefFromTrack(cur)))) {
+      songMapRef.current = null;
+      setSongMap(null);
+    }
+    setHeardMap((prev) => {
+      if (!prev) return prev;
+      if (forgotten.includes(prev.isrc)) return null;
+      if (prev.title && prev.artist && sameSong(song, { title: prev.title, artist: prev.artist, isrc: prev.isrc })) return null;
+      return prev;
+    });
+    return forgotten;
+  }, []);
+
   const performanceState = useMemo<PerformanceState>(() => ({
     live: livePerformance, saved: savedPerformances,
     replayingId: replayingPerformance?.id ?? null, lastStop,
@@ -649,5 +681,6 @@ export function useMusicIntelligence(
     recordGesture, startPerformance, stopPerformance, replayPerformance, stopPerformanceReplay, deletePerformance,
     manualTag, clearTrack, replayListen, stopReplay, refreshTracks,
     nudgePosition, nudgeToSection, resetNudge, positionNow,
+    forgetSongMap,
   };
 }

@@ -262,6 +262,7 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
 */
 export type CoverGlass = { x: number; y: number; vx: number; vy: number };
 import { DISH_METRES, DISH_GAP_METRES, thicknessViscosity } from './turntable';
+import { hypot } from './hypot';
 /** The cover's mass per area, kg/m²: 2 mm of glass at 2,500 kg/m³. */
 export const COVER_KG_M2 = 5;
 /*
@@ -359,7 +360,7 @@ export function stepCover(c: CoverGlass, tiltX: number, tiltY: number, drag: num
   c.vx = (c.vx + dt * (G * tiltX - w2 * c.x)) / (1 + dt * drag);
   c.vy = (c.vy + dt * (G * tiltY - w2 * c.y)) / (1 + dt * drag);
   c.x += c.vx * dt; c.y += c.vy * dt;
-  const r = Math.hypot(c.x, c.y);
+  const r = hypot(c.x, c.y);
   if (r > room) {
     // Against the rim: held there, and what was going outward stops.
     const nx = c.x / r, ny = c.y / r;

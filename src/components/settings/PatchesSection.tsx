@@ -11,7 +11,7 @@ import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_BARS, LFO_SHAPES, LFO_TRIGGERS, n
 import { Info } from '../Info';
 import { LIT } from '../ui';
 import { Slider, PinChips } from './controls';
-import { PATCH_SOURCES, featuresFor, sceneTargets, TARGET_GROUPS } from './patchLists';
+import { PATCH_SOURCES, featuresFor, patchesSectionEqual, sceneTargets, TARGET_GROUPS, usePatchCordCallbacks } from './patchLists';
 import { HandControls, MusicHandsFold } from './HandControls';
 import { isMusicCord } from '../../lib/musicCords';
 import type { SectionCtx } from './props';
@@ -51,13 +51,15 @@ const ENV_ON_NAMES: Record<typeof ENVELOPE_TRIGGERS[number], string> = {
   `props.ts`), destructuring only the names its markup reads. `npm run panel`
   reads this file with the panel (`scripts/settingsSource.mjs`).
 */
-export const PatchesSection = ({ c }: { c: SectionCtx }) => {
+export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, readEar, focusSection, lookAreas, areaColours, pins, keep, shown, goTo, listens,
     embed, CARD, GRID, TITLE,
   } = c;
   // The music's cords folded until opened (HandControls.tsx MusicHandsFold says why).
   const [handsOpen, setHandsOpen] = React.useState(false);
+  const toggleHands = React.useCallback(() => setHandsOpen(o => !o), []);
+  const { readEarStable, bandHandler, areaHandler, patchHandler } = usePatchCordCallbacks(settings.sceneMappings, onUpdate, readEar);
   const musicRoles = (settings.sceneMappings ?? []).filter(isMusicCord).map(m => m.role!);
   return (
     <>
@@ -107,7 +109,7 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              <MusicHandsFold roles={musicRoles} open={handsOpen} onToggle={() => setHandsOpen(o => !o)} />
+              <MusicHandsFold roles={musicRoles} open={handsOpen} onToggle={toggleHands} />
               {(settings.sceneMappings ?? []).map((m, i) => !handsOpen && isMusicCord(m) ? null : (
                 <div key={i} className="rounded-lg border border-white/10 bg-white/5 p-2">
                   <div className="flex items-center gap-1">
@@ -271,14 +273,9 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                           : m.mode === 'gate')
                           ? (m.threshold ?? 0.3)
                           : undefined}
-                        readEar={readEar}
+                        readEar={readEarStable}
                         testId={`patch-band-${i}`}
-                        onChange={(band, feature) => {
-                          const next = [...(settings.sceneMappings ?? [])];
-                          const { band: _oldBand, ...rest } = m;
-                          next[i] = band ? { ...rest, band, feature } : { ...rest, feature };
-                          onUpdate({ sceneMappings: next });
-                        }}
+                        onChange={bandHandler(i)}
                       />
                     </div>
                   )}
@@ -297,15 +294,7 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                         colours={areaColours}
                         value={m.area !== undefined && m.area < lookAreas.length ? m.area : undefined}
                         testId={`patch-area-${i}`}
-                        onChange={(area) => {
-                          const next = [...(settings.sceneMappings ?? [])];
-                          const { area: _drop, layer: _layer, ...rest } = m;
-                          next[i] = area === undefined
-                            // Off its area a hand works the whole plate (38v-1), so it stays a hand.
-                            ? { ...rest, layer: m.layer ?? 'all' }
-                            : { ...rest, area, setting: isAreaTarget(m.setting) ? m.setting : 'areaStir' };
-                          onUpdate({ sceneMappings: next });
-                        }}
+                        onChange={areaHandler(i)}
                       />
                     </div>
                   )}
@@ -411,7 +400,7 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
                       </div>
                     );
                   })()}
-                  <HandControls m={m} i={i} settings={settings} onUpdate={onUpdate} />
+                  <HandControls m={m} i={i} onPatch={patchHandler(i)} />
                 </div>
               ))}
             </div>
@@ -730,4 +719,4 @@ export const PatchesSection = ({ c }: { c: SectionCtx }) => {
       )}
     </>
   );
-};
+}, patchesSectionEqual);

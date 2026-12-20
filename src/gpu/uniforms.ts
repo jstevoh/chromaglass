@@ -86,6 +86,43 @@ export function wgslStruct(name: string, layout: Layout): string {
   return `struct ${name} {\n${lines.join('\n')}\n};`;
 }
 
+interface Slot {
+  readonly base: number;
+  readonly kind: 0 | 1 | 2;
+  readonly width: number;
+  readonly stride: number;
+  readonly want: number;
+  readonly count: number;
+}
+
+interface LayoutTables {
+  readonly slots: Map<string, Slot>;
+  readonly f32Bases: Map<string, number>;
+}
+
+const layoutTables = new WeakMap<Layout, LayoutTables>();
+
+function tablesOf(layout: Layout): LayoutTables {
+  let tables = layoutTables.get(layout);
+  if (tables) return tables;
+  const slots = new Map<string, Slot>();
+  const f32Bases = new Map<string, number>();
+  const fields = layout.fields;
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const width = WIDTH[f.type];
+    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
+    const want = f.count > 1 ? f.count * width : width;
+    const kind: 0 | 1 | 2 = f.type === 'i32' ? 1 : f.type === 'u32' ? 2 : 0;
+    const base = f.offset / 4;
+    slots.set(f.name, { base, kind, width, stride, want, count: f.count });
+    if (kind === 0 && stride === width) f32Bases.set(f.name, base);
+  }
+  tables = { slots, f32Bases };
+  layoutTables.set(layout, tables);
+  return tables;
+}
+
 /**
  * The buffer, and a setter that knows where everything goes.
  *
@@ -100,24 +137,64 @@ export class UniformPack {
   private readonly i32: Int32Array;
   /** The effects' frame counter and seed are unsigned: PCG hashing wants the wrap. */
   private readonly u32: Uint32Array;
-  /** Names set since the last `clearSeen`, for a harness that checks coverage. */
-  private readonly seen = new Set<string>();
+  private readonly slots: Map<string, Slot>;
+  private readonly f32Bases: Map<string, number>;
+  /** Flags set since the last `clearSeen`, indexed by word offset for zero-alloc tracking. */
+  private readonly seen: Uint8Array;
 
   constructor(readonly layout: Layout) {
     this.bytes = new ArrayBuffer(layout.size);
     this.f32 = new Float32Array(this.bytes);
     this.i32 = new Int32Array(this.bytes);
     this.u32 = new Uint32Array(this.bytes);
+    const t = tablesOf(layout);
+    this.slots = t.slots;
+    this.f32Bases = t.f32Bases;
+    this.seen = new Uint8Array(layout.size / 4);
   }
 
-  private fieldOf(name: string): Placed {
-    const f = this.layout.byName.get(name);
-    if (!f) throw new Error(`no such uniform: ${name}`);
-    return f;
+  private slotOf(name: string): Slot {
+    const s = this.slots.get(name);
+    if (!s) throw new Error(`no such uniform: ${name}`);
+    return s;
   }
 
-  private targetOf(f: Placed): Float32Array | Int32Array | Uint32Array {
-    return f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
+  private targetOf(kind: 0 | 1 | 2): Float32Array | Int32Array | Uint32Array {
+    return kind === 1 ? this.i32 : kind === 2 ? this.u32 : this.f32;
+  }
+
+  /** Word offset of a scalar/vec float field for `write1..write4` (throws if missing or non-f32). */
+  baseOf(name: string): number {
+    const b = this.f32Bases.get(name);
+    if (b === undefined) throw new Error(`no contiguous f32 uniform: ${name}`);
+    return b;
+  }
+
+  /** Zero-overhead scalar f32 write by pre-resolved word offset (V8 always-inline). */
+  write1(b: number, v0: number): void {
+    this.f32[b] = v0;
+    this.seen[b] = 1;
+  }
+
+  /** Zero-overhead vec2 f32 write by pre-resolved word offset. */
+  write2(b: number, v0: number, v1: number): void {
+    const t = this.f32;
+    t[b] = v0; t[b + 1] = v1;
+    this.seen[b] = 1;
+  }
+
+  /** Zero-overhead vec3 f32 write by pre-resolved word offset. */
+  write3(b: number, v0: number, v1: number, v2: number): void {
+    const t = this.f32;
+    t[b] = v0; t[b + 1] = v1; t[b + 2] = v2;
+    this.seen[b] = 1;
+  }
+
+  /** Zero-overhead vec4 f32 write by pre-resolved word offset. */
+  write4(b: number, v0: number, v1: number, v2: number, v3: number): void {
+    const t = this.f32;
+    t[b] = v0; t[b + 1] = v1; t[b + 2] = v2; t[b + 3] = v3;
+    this.seen[b] = 1;
   }
 
   set(name: string, v0: number): this;
@@ -126,51 +203,58 @@ export class UniformPack {
   set(name: string, v0: number, v1: number, v2: number, v3: number): this;
   set(name: string, ...values: number[]): this;
   set(name: string, v0?: number, v1?: number, v2?: number, v3?: number): this {
-    const f = this.fieldOf(name);
-    const width = WIDTH[f.type];
-    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
-    const want = f.count > 1 ? f.count * width : width;
-    // Read `arguments` directly beyond 4 scalars so V8 never allocates a rest array on hot scalar/vec calls.
-    const len = arguments.length - 1;
-    if (len > want) throw new Error(`${name} takes ${want} numbers, got ${len}`);
-    const target = this.targetOf(f);
-    const base = f.offset / 4;
-    if (stride === width) {
-      if (len >= 1) target[base] = v0!;
-      if (len >= 2) target[base + 1] = v1!;
-      if (len >= 3) target[base + 2] = v2!;
-      if (len >= 4) target[base + 3] = v3!;
-      for (let i = 4; i < len; i++) target[base + i] = arguments[i + 1] as number;
+    const s = this.slots.get(name);
+    if (!s) throw new Error(`no such uniform: ${name}`);
+    const len = v3 !== undefined ? 4 : v2 !== undefined ? 3 : v1 !== undefined ? 2 : v0 !== undefined ? 1 : 0;
+    if (len > s.want) throw new Error(`${name} takes ${s.want} numbers, got ${len}`);
+    if (s.stride !== s.width) return this.setSlowArgs(name, s, arguments);
+    const t = s.kind === 1 ? this.i32 : s.kind === 2 ? this.u32 : this.f32;
+    const b = s.base;
+    if (len >= 1) t[b] = v0!;
+    if (len >= 2) t[b + 1] = v1!;
+    if (len >= 3) t[b + 2] = v2!;
+    if (len >= 4) t[b + 3] = v3!;
+    this.seen[b] = 1;
+    return this;
+  }
+
+  private setSlowArgs(name: string, s: Slot, args: IArguments): this {
+    const len = args.length - 1;
+    if (len > s.want) throw new Error(`${name} takes ${s.want} numbers, got ${len}`);
+    const target = this.targetOf(s.kind);
+    const base = s.base;
+    if (s.stride === s.width) {
+      for (let i = 0; i < len; i++) target[base + i] = args[i + 1] as number;
     } else {
+      const width = s.width;
+      const stride = s.stride;
       for (let i = 0; i < len; i++) {
-        const val = i === 0 ? v0! : i === 1 ? v1! : i === 2 ? v2! : i === 3 ? v3! : (arguments[i + 1] as number);
         const el = Math.floor(i / width);
-        target[base + el * stride + (i % width)] = val;
+        target[base + el * stride + (i % width)] = args[i + 1] as number;
       }
     }
-    this.seen.add(name);
+    this.seen[base] = 1;
     return this;
   }
 
   /** The same, from an array (a packed list of vec4s, say). */
   setAll(name: string, values: ArrayLike<number>): this {
-    const f = this.fieldOf(name);
-    const width = WIDTH[f.type];
-    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
-    const want = f.count > 1 ? f.count * width : width;
+    const s = this.slotOf(name);
     const len = values.length;
-    if (len > want) throw new Error(`${name} takes ${want} numbers, got ${len}`);
-    const target = this.targetOf(f);
-    const base = f.offset / 4;
-    if (stride === width) {
+    if (len > s.want) throw new Error(`${name} takes ${s.want} numbers, got ${len}`);
+    const target = this.targetOf(s.kind);
+    const base = s.base;
+    if (s.stride === s.width) {
       for (let i = 0; i < len; i++) target[base + i] = values[i];
     } else {
+      const width = s.width;
+      const stride = s.stride;
       for (let i = 0; i < len; i++) {
         const el = Math.floor(i / width);
         target[base + el * stride + (i % width)] = values[i];
       }
     }
-    this.seen.add(name);
+    this.seen[base] = 1;
     return this;
   }
 
@@ -184,49 +268,46 @@ export class UniformPack {
   setAt(name: string, index: number, v0: number, v1: number, v2: number, v3: number): this;
   setAt(name: string, index: number, ...values: number[]): this;
   setAt(name: string, index: number, v0?: number, v1?: number, v2?: number, v3?: number): this {
-    const f = this.fieldOf(name);
-    if (index < 0 || index >= f.count) throw new Error(`${name} has ${f.count} elements, asked for ${index}`);
-    const width = WIDTH[f.type];
+    const s = this.slotOf(name);
+    if (index < 0 || index >= s.count) throw new Error(`${name} has ${s.count} elements, asked for ${index}`);
     const len = arguments.length - 2;
-    if (len > width) throw new Error(`${name} takes ${width} numbers an element, got ${len}`);
-    const stride = roundUp(SIZE[f.type], ALIGN[f.type]) / 4;
-    const target = this.targetOf(f);
-    const base = f.offset / 4 + index * stride;
+    if (len > s.width) throw new Error(`${name} takes ${s.width} numbers an element, got ${len}`);
+    const target = this.targetOf(s.kind);
+    const base = s.base + index * s.stride;
     if (len >= 1) target[base] = v0!;
     if (len >= 2) target[base + 1] = v1!;
     if (len >= 3) target[base + 2] = v2!;
     if (len >= 4) target[base + 3] = v3!;
-    this.seen.add(name);
+    this.seen[s.base] = 1;
     return this;
   }
 
   /** Read a scalar element of a uniform field without allocating an array. */
   scalar(name: string, index = 0): number {
-    const f = this.fieldOf(name);
-    if (index === 0) return this.targetOf(f)[f.offset / 4];
-    const width = WIDTH[f.type];
-    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
-    const el = Math.floor(index / width);
-    return this.targetOf(f)[f.offset / 4 + el * stride + (index % width)];
+    const s = this.slotOf(name);
+    const target = this.targetOf(s.kind);
+    if (index === 0) return target[s.base];
+    const el = Math.floor(index / s.width);
+    return target[s.base + el * s.stride + (index % s.width)];
   }
 
   get(name: string, out?: number[]): number[] {
-    const f = this.layout.byName.get(name);
-    if (!f) throw new Error(`no such uniform: ${name}`);
-    const width = WIDTH[f.type];
-    const stride = f.count > 1 ? roundUp(SIZE[f.type], ALIGN[f.type]) / 4 : width;
-    const target = f.type === 'i32' ? this.i32 : f.type === 'u32' ? this.u32 : this.f32;
-    const base = f.offset / 4;
+    const s = this.slotOf(name);
+    const target = this.targetOf(s.kind);
+    const base = s.base;
     const dst = out ?? [];
     dst.length = 0;
-    for (let el = 0; el < f.count; el++) for (let i = 0; i < width; i++) dst.push(target[base + el * stride + i]);
+    for (let el = 0; el < s.count; el++) for (let i = 0; i < s.width; i++) dst.push(target[base + el * s.stride + i]);
     return dst;
   }
 
   /** Which fields have never been set — a harness's way of finding a forgotten one. */
   unset(): string[] {
-    return this.layout.fields.map((f) => f.name).filter((n) => !this.seen.has(n));
+    const fields = this.layout.fields;
+    const out: string[] = [];
+    for (let i = 0; i < fields.length; i++) if (!this.seen[fields[i].offset / 4]) out.push(fields[i].name);
+    return out;
   }
 
-  clearSeen(): void { this.seen.clear(); }
+  clearSeen(): void { this.seen.fill(0); }
 }

@@ -411,6 +411,12 @@ export interface SongClock {
   kicks: number;
   /** Ahead schedule when the song was analysed from its file; null or omitted on a live listen. */
   ahead?: SongAheadSchedule | null;
+  /**
+   * Whether the song follower is sure of the place (`FollowedPlace`).
+   * Omitted or true when there is no follower (manual clock, pre-28g-1 map,
+   * score preview); false while a followed map is unsure.
+   */
+  sure?: boolean;
 }
 
 /** What has fired, so an action fires once (or once per section, or once per kick count). */
@@ -514,6 +520,15 @@ export function dueActions(show: SongShow, clock: SongClock, fired: FiredState):
         if (last === undefined && clock.duration !== null && clock.t >= clock.duration - w.sec) { fired.set(a.id, clock.t); due.push(a); }
         break;
       case 'section': {
+        /*
+          While the follower is unsure (`FollowedPlace`), `clock.t` is the guess
+          clock running on from the last sure place (PLAN 28g-7). Holding here
+          without writing `fired` keeps the action ready: if the follower is
+          sure again while that section is still the current one, it fires
+          once; if that section has passed by the time it is sure, the cue is
+          dropped rather than fired late in the wrong section.
+        */
+        if (clock.sure === false) break;
         if (w.beatsAhead && w.beatsAhead > 0 && clock.ahead?.grid?.length) {
           for (const m of aheadMoments(w, clock.ahead)) {
             if (clock.t >= m.at && clock.t < m.until && (last === undefined || m.sectionIndex > last)) {

@@ -201,7 +201,8 @@ public final class LiveHelper {
         child.standardInput = input
         child.standardOutput = output
         child.terminationHandler = { [weak self] ended in
-            self?.queue.async { self?.ended(generation: mine, status: ended.terminationStatus) }
+            let signalled = ended.terminationReason == .uncaughtSignal
+            self?.queue.async { self?.ended(generation: mine, status: ended.terminationStatus, signalled: signalled) }
         }
         do { try child.run() } catch { return "Node did not start for the stream (\(config.node.joined(separator: " "))): \(error.localizedDescription)" }
         process = child
@@ -247,18 +248,20 @@ public final class LiveHelper {
         }
     }
 
-    private func ended(generation mine: Int, status: Int32) {
+    private func ended(generation mine: Int, status: Int32, signalled: Bool) {
+        // Exit code or signal, in words (HostLog.ended): the app's log says which.
+        let how = HostLog.ended(status: status, signalled: signalled)
         guard mine == generation else { return }
         process = nil
         stdinPipe = nil
         let unanswered = waiting
         waiting.removeAll()
-        unanswered.values.forEach { $0(nil, "the stream's helper stopped (status \(status))") }
+        unanswered.values.forEach { $0(nil, "the stream's helper stopped: it \(how)") }
         // A stream that was on air has ended, and the page must not wait for a word that
         // will never come: what `LiveSession` says when every destination is lost.
         if onAir {
             onAir = false
-            onEvent?(["event": "failed", "detail": "the stream's helper stopped (status \(status))", "state": NSNull()])
+            onEvent?(["event": "failed", "detail": "the stream's helper stopped: it \(how)", "state": NSNull()])
         }
     }
 }

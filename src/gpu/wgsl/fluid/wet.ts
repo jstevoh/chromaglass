@@ -15,7 +15,9 @@
  *     the pressure solve never strips the gradient force, clean wet water
  *     spreads oil past 2× radius, an already oil-covered plate (Γ_o ≥ 1) sits
  *     under 1.1×, dry glass (`wet = 0`) does not spread, and total coverage × area
- *     is conserved.
+ *     is conserved. A fresh pour lays a surfactant film into the same field
+ *     (38w-3), and the flux's `A.a.z` is its per-step desorption (0 keeps all,
+ *     as for oil); total coverage × area is conserved only while it is 0.
  *   - `multiPhaseMu`, `multiPhaseStep`: 4-component conservative Flory–Huggins
  *     Cahn–Hilliard / Onsager solver (`rgba32float`), reading the six pairwise
  *     interaction parameters χ_ij so immiscible pairs (oil–water, χ = 4.5 > 2)
@@ -110,7 +112,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let y = vec2i(0, 1);
   let div = spreadFace(p, x, n) - spreadFace(p - x, x, n)
           + spreadFace(p, y, n) - spreadFace(p - y, y, n);
-  let out = max(here - div, vec4f(0.0));
+  // A.a.z: the pour film's per-step desorption (38w-3); 0 keeps everything (dye, RM-D's oil).
+  let keep = select(1.0, A.a.z, A.a.z > 0.0);
+  let out = max(here - div, vec4f(0.0)) * keep;
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 

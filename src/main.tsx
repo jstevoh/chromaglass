@@ -1,14 +1,22 @@
-import {StrictMode, Component, lazy, Suspense, useEffect, useState} from 'react';
+import {StrictMode, Component, lazy, Suspense, useEffect, useLayoutEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
 import { install as installCrashLog, record as crashRecord } from './lib/crashLog';
 import { isPhoneApp } from './lib/appLink';
 import { SHOW_PATH, isLandingAddress } from './lib/showPath';
 import { BASE, at, appPath } from './lib/basePath';
-import { macAppLicensed, handoffFromUrl } from './lib/macApp';
+import { macAppLicensed, handoffFromUrl, macDrawsPlate } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
 import { installIntro, introOut } from './lib/intro';
+import {
+  formatLoadingLine,
+  getNetworkConnection,
+  readBytesReceived,
+  staleWaitMs,
+} from './loadingProgress';
 import { installTitleTips } from './lib/titleTips';
+import { startHandoverWriter, takeHandoverKit, type HandoverBridge } from './lib/handoverKit';
+import { APP_VERSION } from './lib/appVersion';
 import {
   isSignedInCached,
   hasEmailSignInLink,
@@ -102,11 +110,23 @@ function landingFirst(mustSignIn: boolean): boolean {
  * (the page's preload script, vite.config.ts). The webpage asks for the app
  * once it has loaded, when the line is free, and Play asks for the GPU.
  */
+/*
+  The GPU asked for early, unless the Mac app draws this page's plate on Metal
+  (PLAN 13-native-6c, the wall). Under View → Plate Drawn by Metal the wall
+  plate's engine runs in the app's Dawn helper and never starts on the page,
+  so no stage here ever takes the early answer: the page held a WebGPU
+  adapter and device of its own, on the GPU the helper draws with, for a
+  plate it does not draw. `npm run metalpage` counted it: one adapter asked
+  with the app's door on the page, none after this. A plate the page does
+  still draw there (the Design desk's Preview) asks when it mounts, as every
+  request after the first does (`gpu/device.ts`).
+*/
+const askGpuEarly = () => { if (!macDrawsPlate()) requestGpuEarly(); };
 type PreloadWindow = Window & { __cgPreloadApp?: () => void };
 const preloadApp = () => (window as PreloadWindow).__cgPreloadApp?.();
 const meetsLanding = show && landingFirst(false);
 if (show && !meetsLanding) {
-  requestGpuEarly();
+  askGpuEarly();
   preloadApp();
 } else if (meetsLanding) {
   /*
@@ -141,7 +161,7 @@ if (show && !meetsLanding) {
   const reaching = (e: Event) => {
     if (!(e.target instanceof Element) || !e.target.closest('[data-cg-landing-play]')) return;
     preloadApp();
-    if (isSignedInCached() || hasValidLicenseSync()) requestGpuEarly();
+    if (isSignedInCached() || hasValidLicenseSync()) askGpuEarly();
   };
   document.addEventListener('pointerover', reaching, { passive: true });
   document.addEventListener('focusin', reaching);
@@ -304,14 +324,98 @@ class Boot extends Component<{ children: any }, { failed: any; recovering: boole
  * The black rectangle, with a way out of it.
  *
  * A chunk that rejects is caught above. A chunk that simply never arrives is
- * not an error and never will be, so after a few seconds this stops being a
- * blank screen and starts being a button.
+ * not an error and never will be, so after 8 s with no bytes arriving (or 24 s
+ * when `navigator.connection` reports a slow link) this stops being a blank
+ * screen and starts being a button. While resources keep finishing, the loading
+ * line shows the bytes received so far and resets the stall timer.
  */
 function Loading() {
+  const [bytes, setBytes] = useState(() => readBytesReceived());
   const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t); }, []);
-  // The intro sits over this rectangle, so the way out would be under it.
-  useEffect(() => { if (slow) introOut('slow'); }, [slow]);
+
+  useEffect(() => {
+    let lastBytes = readBytesReceived();
+    let lastProgressAt = performance.now();
+    setBytes(lastBytes);
+
+    let timer = 0;
+    let poll = 0;
+    let observer: PerformanceObserver | null = null;
+    const conn = getNetworkConnection();
+
+    const stopWatching = () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      observer?.disconnect();
+      try {
+        conn?.removeEventListener?.('change', schedule);
+      } catch { /* ignore */ }
+    };
+
+    const schedule = () => {
+      window.clearTimeout(timer);
+      const limit = staleWaitMs(conn);
+      const wait = Math.max(0, lastProgressAt + limit - performance.now());
+      timer = window.setTimeout(() => {
+        const current = readBytesReceived();
+        if (current > lastBytes) {
+          lastBytes = current;
+          lastProgressAt = performance.now();
+          setBytes(current);
+          schedule();
+          return;
+        }
+        if (performance.now() - lastProgressAt >= staleWaitMs(conn) - 20) {
+          stopWatching();
+          setSlow(true);
+        } else {
+          schedule();
+        }
+      }, wait);
+    };
+
+    const checkProgress = () => {
+      const current = readBytesReceived();
+      if (current > lastBytes) {
+        lastBytes = current;
+        lastProgressAt = performance.now();
+        setBytes(current);
+        schedule();
+      }
+    };
+
+    schedule();
+    poll = window.setInterval(checkProgress, 250);
+    if (typeof PerformanceObserver !== 'undefined') {
+      try {
+        observer = new PerformanceObserver(checkProgress);
+        observer.observe({ type: 'resource', buffered: false });
+      } catch {
+        observer = null;
+      }
+    }
+    try {
+      conn?.addEventListener?.('change', schedule);
+    } catch { /* connection change events unsupported */ }
+
+    return stopWatching;
+  }, []);
+
+  const line = formatLoadingLine(bytes);
+  // The intro sits over this rectangle, so keep its line updated until it is
+  // adopted into the plate, and dismiss it when the stale-copy button appears.
+  // A layout effect, not a plain one: a plain effect runs after the browser
+  // has painted, so for one frame the intro said one count and the line under
+  // it another (intro check 8b read "991 kB" over "2.9 MB" at 111 ms). Written
+  // before the paint, the two always say the same number.
+  useLayoutEffect(() => {
+    if (slow) {
+      introOut('slow');
+      return;
+    }
+    const sub = document.querySelector<HTMLElement>('#cg-intro:not(.cg-in-plate):not(.cg-out) .cg-sub');
+    if (sub) sub.textContent = line;
+  }, [slow, line]);
   /*
     The mark under it too (the owner, 2026-11-14: "add the logo to the
     loading screen"): once the intro has gone for a slow download this is
@@ -326,7 +430,7 @@ function Loading() {
         <img src={at('/intro-hub.svg')} alt="" className="absolute" style={{ left: '31.43%', top: '31.43%', width: '37.14%', height: '37.14%' }} />
       </div>
       <img src={at('/intro-name.svg')} alt="ChromaGlass" className="h-7 w-auto" />
-      {!slow && <p className="font-mono text-[12px] text-white/60">Loading</p>}
+      {!slow && <p className="font-mono text-[12px] whitespace-nowrap text-white/60" data-testid="app-loading-line">{line}</p>}
       {slow && (
         <>
           <p className="text-[13px] text-white/50">Still loading. A stale cached copy can do this.</p>
@@ -402,7 +506,7 @@ function SiteGate() {
     // The show is wanted now: its chunks if the webpage's load had not yet
     // asked for them, and the GPU, for a visitor who goes straight to it.
     preloadApp();
-    if (phase === 'app') requestGpuEarly();
+    if (phase === 'app') askGpuEarly();
     try {
       if (appPath() === '/') {
         window.history.pushState(window.history.state, '', `${at(SHOW_PATH)}${window.location.search}${window.location.hash}`);
@@ -501,7 +605,7 @@ function SiteGate() {
   return <Root />;
 }
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Boot>
       <Suspense fallback={<Loading />}>
@@ -510,3 +614,29 @@ createRoot(document.getElementById('root')!).render(
     </Boot>
   </StrictMode>,
 );
+
+/*
+  The hand-over from the Electron app to the native one (PLAN.md 54n-2c,
+  lib/handoverKit.ts). In the native app's first start after it, the page's
+  storage arrives as the show kit the Electron app left: it goes in before
+  anything is drawn, so no store is read from the empty storage first and
+  written back over it, and the page starts again on it. Everywhere else
+  (the site, the Electron app, every later start) the question is answered
+  with nothing and the page draws at once; three seconds at most, so an app
+  that never answers cannot keep the show from starting. Then, in the
+  Electron app, the kit is kept written while a hand-over release waits.
+*/
+const macBridge = show ? (window as Window & { __CHROMAGLASS_NATIVE__?: HandoverBridge }).__CHROMAGLASS_NATIVE__ : undefined;
+if (macBridge && typeof macBridge.handoverKit === 'function') {
+  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)));
+  let drawn = false;
+  const draw = () => { if (!drawn) { drawn = true; render(); } };
+  setTimeout(draw, 3000);
+  // A kit that goes in after the page was drawn anyway still starts the page again on it.
+  void taken.then((summary) => {
+    if (summary) { console.info(`[handover] the Electron app's show came across: ${summary}`); window.location.reload(); } else draw();
+  });
+} else {
+  render();
+}
+if (macBridge) startHandoverWriter(macBridge, { exportKit: () => import('./lib/showKit').then((m) => m.exportShowKit(APP_VERSION)).then((k) => k.text) });

@@ -27,6 +27,11 @@
 //    picks the wall from what it was told, a wall unplugged is one `screenschange`
 //    with each remaining screen the same object, changed in place, and nothing is
 //    installed on another origin or over an engine's own API.
+//  - FILLED. The one rule the laptop's chip and the wall's hint read (src/lib/windowFill.ts,
+//    13-native-2f), asked of made-up windows on a notched 1470×956 panel: macOS's full
+//    screen there stops below the camera (1470×923) and still counts, in the app only; a
+//    zoomed window, one dragged to the screen's size and a plain projector do not. Both
+//    readers must call it, so the hint can never again keep a height-only copy.
 //
 // THE APP'S PART (`windowsQuestion`, `judgeWindows`; a Mac, inside part 3's one launch).
 // The page's screens against what AppKit says; a projector window opened where the
@@ -36,9 +41,13 @@
 // web view treated the same way (scripts/desktop.mjs "not throttled", on this app); and
 // the rate the show's frames come at on a screen above 60 Hz, focused and in the
 // background, beside a bare web view's (13-native-120: WebKit holds a page near 60
-// unless told otherwise, FollowDisplay.swift).
+// unless told otherwise, FollowDisplay.swift). Then a cast opened the way the laptop
+// opens one (a `?cast=true` wall fed by the show): its frame count and picture while the
+// show is minimised beside before (13-native-2c, the wall carries on), and the wall
+// put in macOS's full screen through the app's own door, its hint reading it as filled
+// where before it was a framed window (13-native-2f).
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -57,11 +66,11 @@ const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1
 /** The page's coordinates of an AppKit rectangle, worked out here: down from the top of the main screen. */
 const pageOf = (r, mainHeight) => ({ left: r.x, top: mainHeight - (r.y + r.height), width: r.width, height: r.height });
 
-/** The page's own projector rule, from the source the site is built from. */
-async function pageRule(root, scratch) {
+/** A page module, from the source the site is built from: the projector rule (src/hooks/useProjector.ts), the fill rule (src/lib/windowFill.ts). */
+async function pageModule(root, scratch, ...path) {
   const { build } = await import('esbuild');
-  const outfile = join(scratch, 'useProjector.mjs');
-  await build({ entryPoints: [join(root, 'src', 'hooks', 'useProjector.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
+  const outfile = join(scratch, `${path.at(-1).replace(/\.ts$/, '')}.mjs`);
+  await build({ entryPoints: [join(root, 'src', ...path)], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
   return import(pathToFileURL(outfile).href);
 }
 
@@ -150,7 +159,7 @@ export async function windowsCore({ check, probeSays, root, scratch }) {
   const perm = await w.navigator.permissions.query({ name: 'window-management' }).then((p) => p.state);
   const old = await w.navigator.permissions.query({ name: 'window-placement' }).then((p) => p.state);
   const other = await w.navigator.permissions.query({ name: 'microphone' }).then((p) => p.state);
-  const { pickProjector } = await pageRule(root, scratch);
+  const { pickProjector } = await pageModule(root, scratch, 'hooks', 'useProjector.ts');
   const picked = d && !d.error ? pickProjector(d) : null;
   check('the page has getScreenDetails in this web engine: the app\'s screens, asked once, one object for every ask, the permission granted (that one only)',
     !page.threw && !!d && !d.error && again === d && d.screens.length === 2 && d.currentScreen?.id === 1 && page.posted.filter((m) => m.name === 'screens').length === 1
@@ -180,6 +189,41 @@ export async function windowsCore({ check, probeSays, root, scratch }) {
   check('nothing is installed on another origin or over an engine\'s own getScreenDetails, and the app\'s door cannot be replaced by the page',
     typeof elsewhere.window.getScreenDetails === 'undefined' && engine.window.getScreenDetails === ownApi && replaced === 'no',
     `another origin: ${typeof elsewhere.window.getScreenDetails}; an engine's own kept: ${engine.window.getScreenDetails === ownApi}; replaced: ${replaced}`);
+
+  // ── filled, as the laptop's chip and the wall's hint read it (13-native-2f) ──
+  // The one rule both read (src/lib/windowFill.ts), built as the site builds it, judged on
+  // windows made up here from the Air's own numbers (2026-11-29 and 12-05): a 1470×956 panel,
+  // the menu bar 37 high, macOS's full screen stopping 33 short below the camera, and a title
+  // bar 28 high. Each case is the answer a person at that window would give, worked out here.
+  const { fillsScreen } = await pageModule(root, scratch, 'lib', 'windowFill.ts');
+  const win = (app, inner, outer, extra = {}) => ({ fullscreen: false, app, innerWidth: inner[0], innerHeight: inner[1], outerWidth: outer[0], outerHeight: outer[1], screenWidth: 1470, screenHeight: 956, ...extra });
+  const fills = [
+    ['the notched laptop\'s full screen, in the app: no frame, the panel\'s width, short by the strip beside the camera', win(true, [1470, 923], [1470, 923]), true],
+    ['the same window in a browser, where the green button keeps the bar', win(false, [1470, 923], [1470, 923]), false],
+    ['a window zoomed to the screen: the menu bar above it and its own title bar', win(true, [1470, 891], [1470, 919]), false],
+    ['a window dragged to the screen\'s whole size: its title bar inside it', win(true, [1470, 928], [1470, 956]), false],
+    ['a borderless window over the whole screen (the app\'s fill on a wall)', win(true, [1470, 956], [1470, 956]), true],
+    ['a window without a frame but short of the screen\'s width (Xvfb, no window manager)', win(true, [1200, 923], [1200, 923]), false],
+    ['the page\'s own full screen, in a browser', win(false, [1470, 956], [1470, 956], { fullscreen: true }), true],
+    ['a plain projector window, the size it was opened at', win(true, [800, 422], [800, 450]), false],
+    ['a window framed at its sides only, the panel\'s width inside, short of its height', win(true, [1470, 923], [1490, 923]), false],
+  ];
+  const misread = fills.filter(([, m, want]) => fillsScreen(m) !== want);
+  // And both readers go through it: the wall's hint once kept a copy of its own, without the
+  // notch, under a comment saying it was the same rule (the bug 13-native-2f found).
+  // So each reader is read without its comments (a call left in a comment over a copy would
+  // match), must import the rule from src/lib/windowFill and call it, and must not declare a
+  // windowFills of its own beside the import.
+  const bare = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const readsRule = (code) => /import\s*\{[^}]*\bwindowFills\b[^}]*\}\s*from\s*'\.\.\/lib\/windowFill'/.test(code)
+    && /\bwindowFills\(\w+, isDesktopApp\(\)\)/.test(code)
+    && !/\b(?:const|let|var|function)\s+windowFills\b/.test(code);
+  const readers = [['hooks', 'useCastSession.ts'], ['components', 'CastDisplay.tsx']]
+    .filter((f) => !readsRule(bare(readFileSync(join(root, 'src', ...f), 'utf8')))).map((f) => f[1]);
+  check('filled, as the laptop\'s chip and the wall\'s hint both read it: a notched laptop\'s full screen counts, a framed window does not (windowFill.ts, 13-native-2f)',
+    misread.length === 0 && readers.length === 0,
+    [misread.length ? misread.map(([name, , want]) => `${name}: read ${!want}, wanted ${want}`).join('; ') : `${fills.length} cases`,
+      readers.length ? `not reading windowFills: ${readers.join(', ')}` : 'the chip and the hint both read windowFills'].join('; '));
 }
 
 // ── the app's part ────────────────────────────────────────────────────────────
@@ -265,6 +309,56 @@ export const windowsQuestion = `
           await app('check-hide', { how, on: false });
           await sleep(1000);
         }
+
+        // A minimised show with a cast open (13-native-2c, Gate A row 3): the real wall page,
+        // opened as the show opens one, must carry on while the show is minimised, its own
+        // frames asking the show for each of the plate's (CastDisplay's \`__chromaglassFrame\`
+        // ask). Every wait below runs on the wall's timers, not the show's: a minimised page's
+        // own may stall, and the wall's are the clock this line is about.
+        const wall = window.open(location.origin + location.pathname + '?cast=true&debug', 'cg-check-wall', 'popup,width=480,height=270');
+        const wallWait = (ms) => new Promise((done) => { try { wall.setTimeout(done, ms); } catch { setTimeout(done, ms); } });
+        const report = () => { try { return wall.chromaglassCast ? wall.chromaglassCast() : null; } catch (e) { return { threw: String(e) }; } };
+        // The wall's picture, 16×16, read here: the same origin, so nothing is tainted.
+        const tiny = document.createElement('canvas'); tiny.width = 16; tiny.height = 16;
+        const tctx = tiny.getContext('2d', { willReadFrequently: true });
+        const picture = () => { try { const c = wall.document.querySelector('#stage-canvas'); if (!c || !c.width) return null; tctx.drawImage(c, 0, 0, 16, 16); return Array.from(tctx.getImageData(0, 0, 16, 16).data); } catch { return null; } };
+        const moved = (a, b) => { if (!a || !b) return null; let d = 0; for (let i = 0; i < a.length; i++) if ((i & 3) !== 3) d += Math.abs(a[i] - b[i]); return d / (16 * 16 * 3); };
+        const lit = (a) => { if (!a) return null; let d = 0; for (let i = 0; i < a.length; i++) if ((i & 3) !== 3) d += a[i]; return d / (16 * 16 * 3); };
+        // The show's own frames, counted beside the wall's: the line must know the show really was
+        // minimised (its page hidden, or its frames stopped), or a minimise that did nothing would
+        // pass with the show drawing the wall on its own clock.
+        let showFrames = 0, counting = true;
+        const tick = () => { if (!counting) return; showFrames++; requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+        const span = async (ms) => { const r0 = report(), p0 = picture(), f0 = showFrames, t0 = performance.now(); await wallWait(ms); const r1 = report(), p1 = picture(); return { paints: (r1 && r0) ? r1.paints - r0.paints : null, moved: moved(p0, p1), lit: lit(p1), ms: performance.now() - t0, linked: r1 ? r1.linked : null, showFrames: showFrames - f0, vis: document.visibilityState }; };
+        w.wall = { opened: !!wall };
+        const wallUp = performance.now() + 8000;
+        while (performance.now() < wallUp && !((report() || {}).paints > 0)) await sleep(200);
+        w.wall.up = report();
+        w.wall.shell = (() => { try { return wall.__CHROMAGLASS_NATIVE__ ? wall.__CHROMAGLASS_NATIVE__.shell : null; } catch { return 'unreadable'; } })();
+        w.wall.seen = await span(2000);
+        await app('check-hide', { how: 'minimised', on: true });
+        await wallWait(1500);
+        w.wall.minimised = await span(3000);
+        counting = false;
+        await app('check-hide', { how: 'minimised', on: false });
+        await sleep(1000);
+
+        // "Make it full screen" on the wall itself (13-native-2f, Gate A row 21): with one screen the
+        // app puts the wall in macOS's full screen, which on a notched laptop stops below the camera.
+        // The wall's click hint must read that as filled. Its plain window's frame is read first: the
+        // rule tells a title bar by outer size against inner, so a plain window must show one here, or
+        // the filled reading below would prove nothing.
+        const sizes = () => { try { return { inner: [wall.innerWidth, wall.innerHeight], outer: [wall.outerWidth, wall.outerHeight], screen: [wall.screen.width, wall.screen.height] }; } catch { return null; } };
+        w.wall.plain = { sizes: sizes(), filled: (report() || {}).filled };
+        w.wall.fill = await native.fillProjector();
+        const fillBy = performance.now() + 5000;
+        for (;;) { await sleep(250); if ((report() || {}).filled === true || performance.now() > fillBy) break; }
+        await sleep(500);   // the full-screen move settles: read the frame it ends at, not one on the way
+        w.wall.full = { sizes: sizes(), filled: (report() || {}).filled, windows: await app('check-windows') };
+        await app('check-close-projectors');
+        await sleep(2500);
+        w.wall.after = await app('check-windows');
       } catch (e) { w.error = String(e && e.stack || e); }
     }
 `;
@@ -351,5 +445,62 @@ export function judgeWindows(answer, { check, note }) {
   else note(`not throttled, covered: a bare web view covered does not slow down on this display, so there is nothing to measure. ${covered}`);
   // Minimised, the engine stops any page however it is told (KeepDrawing.swift says why, and how the wall
   // carries on): measured and written down, beside the control, so the day that changes this says so.
-  note(`minimised (not a promise of this app; the projector's own frames carry the wall): the show ${say(w.show?.minimised)}; a bare web view ${say(w.control?.minimised)}`);
+  note(`minimised, the show's own frames (not a promise of this app; the projector's own frames carry the wall): the show ${say(w.show?.minimised)}; a bare web view ${say(w.control?.minimised)}`);
+
+  /*
+    What is promised instead (13-native-2c, Gate A row 3): with a cast open, a minimised show
+    leaves the wall going. The wall's own frames ask the show for each of the plate's, and the
+    show paints each into the wall (CastDisplay's `__chromaglassFrame` ask and `paint`), so the
+    wall's count of painted frames goes on rising and its picture goes on moving.
+
+    The bar is frames, not a rate held to the screen's: 10 a second over the 3 s the wall's
+    own clock times, and no fewer than a third of what the same wall painted beside a visible
+    show. A wall stalled with the show (the failure: the page stops, as a browser's does)
+    paints none, so the bar parts the two cases with room for a plate that steps slower when it
+    is only asked. The frame count says only that the wall's paint was called, not what it drew,
+    so the picture is a precondition, not a bonus: read in both spans, lit above black, and
+    moving in both (a live plate moves in 2 s; a wall painting black, or one whose picture
+    cannot be read, is a failure here, never a skipped condition). And the show must really
+    have been minimised: its page hidden or its own frames under 5 a second, since check-hide
+    answers true even where macOS refused the minimise, and a show still drawing would feed the
+    wall on its own clock and prove nothing about row 3.
+  */
+  const wl = w.wall ?? {};
+  const rate = (x) => (x && x.paints != null && x.ms > 0 ? (x.paints * 1000) / x.ms : null);
+  const seenRate = rate(wl.seen), minRate = rate(wl.minimised);
+  const showRate = wl.minimised && wl.minimised.ms > 0 ? (wl.minimised.showFrames * 1000) / wl.minimised.ms : null;
+  const showDown = wl.minimised?.vis === 'hidden' || (showRate != null && showRate < 5);
+  const pictured = (x) => x?.moved != null && x.moved > 0.5 && x.lit != null && x.lit > 2;
+  const wallSays = `the wall ${wl.opened ? `up (${JSON.stringify(wl.up && { paints: wl.up.paints, linked: wl.up.linked, stage: wl.up.stage })}, bridge ${wl.shell})` : 'not opened'}; `
+    + `beside a visible show ${seenRate == null ? 'no reading' : `${seenRate.toFixed(0)} paints/s, picture moved ${(wl.seen.moved ?? 0).toFixed(1)}`}; `
+    + `the show minimised ${minRate == null ? 'no reading' : `${minRate.toFixed(0)} paints/s over ${(wl.minimised.ms / 1000).toFixed(1)} s, picture moved ${wl.minimised.moved == null ? 'unread' : wl.minimised.moved.toFixed(1)} lit ${wl.minimised.lit == null ? 'unread' : wl.minimised.lit.toFixed(0)}, linked ${wl.minimised.linked}`}; `
+    + `the show itself ${wl.minimised?.vis ?? '?'}, ${showRate == null ? '?' : showRate.toFixed(0)} frames/s of its own (beside a visible show ${wl.seen && wl.seen.ms > 0 ? ((wl.seen.showFrames * 1000) / wl.seen.ms).toFixed(0) : '?'})`;
+  check('minimised with a cast open: the wall carries on, its frame count rising and its picture moving (13-native-2c)',
+    !!wl.opened && showDown && seenRate != null && seenRate >= 10 && minRate != null && minRate >= 10 && minRate >= seenRate / 3 && wl.minimised.linked === true
+    && pictured(wl.seen) && pictured(wl.minimised),
+    wallSays);
+
+  /*
+    "Make it full screen" on the wall (13-native-2f, Gate A row 21). With one screen the app puts
+    the wall in macOS's full screen, and on a notched laptop that window stops below the camera,
+    short of the panel. The wall's click hint (CastDisplay, through src/lib/windowFill.ts) must
+    read it as filled. Two readings make the line mean something: the plain window, before, must
+    show a title bar (outer taller than inner), since the rule tells a frame by exactly that; and
+    the filled window must be in macOS's full screen per the app, so the hint is judged on the
+    case the row is about, and the app's window must be the wall (its frame the wall's outer
+    size), not another projector opened after it. On a panel without a notch the old height-only
+    rule reads the same, so there the reading is a note, not a check: a green line always means
+    the notch's path was taken. The core's made-up notch case covers the rule on every machine.
+  */
+  const plain = wl.plain?.sizes, full = wl.full?.sizes;
+  const titleBar = !!plain && plain.outer[1] - plain.inner[1] > 1;
+  const proj = (wl.full?.windows?.projectors ?? []).at(-1);
+  const notched = !!full && full.inner[1] < full.screen[1] - 1;
+  const isWall = !!proj?.frame && !!full && Math.abs(proj.frame.width - full.outer[0]) <= 2 && Math.abs(proj.frame.height - full.outer[1]) <= 2;
+  const fillName = '"Make it full screen" on the wall: macOS\'s full screen below a notch, the wall\'s hint reads it as filled (13-native-2f)';
+  const fillOk = wl.fill === true && titleBar && wl.plain?.filled === false && proj?.fullScreen === true && isWall && wl.full?.filled === true;
+  const fillSays = `plain ${JSON.stringify(plain)} (title bar ${titleBar}), read filled ${wl.plain?.filled}; filled ${JSON.stringify(full)}, read filled ${wl.full?.filled}, `
+    + `${notched ? 'stopped below a notch' : 'no notch on this panel (a note: the height test alone reads this)'}; the app's window ${isWall ? 'is' : 'is not'} the wall: ${JSON.stringify(proj ?? null)}; after closing ${wl.after?.projectors?.length ?? '?'} projector(s)`;
+  if (notched) check(fillName, fillOk, fillSays);
+  else note(`${fillName}, read on a panel without a notch: ${fillOk ? 'held' : 'NOT held'}. ${fillSays}`);
 }
