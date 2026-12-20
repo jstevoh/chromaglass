@@ -21,7 +21,8 @@ package `chromaglass-mcp` (PLAN 44l), and the show admits it only with a Home or
   `~/.chromaglass/assistant-notes.md`).
 
 - `editTools.js`: `set_list_edit` and `sequence_edit` (Full; a sequence read and a file
-  written out from Suggest), the set list and the sequences built, PLAN 44k-16a:
+  written out from Suggest), the set list and the sequences built, PLAN 44k-16a (`fade`
+  and `capture` on a set item, PLAN 44k-16b):
   `EDIT_TOOLS` (spread into `TOOLS`), `EDIT_TOOL_NAMES`, `editCall` (numbers from 1 to
   the display's from 0, a stage's fields in the page's words, read back in
   `show_state`'s `set` and `sequencer`). A file by `path` is read or written here, on
