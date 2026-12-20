@@ -7434,6 +7434,22 @@
       ]
     },
     {
+      "name": "The recorder waits for the engine's own heartbeat",
+      "shard": "logic",
+      "run": "npm run untilrunning",
+      "why": [
+        "PLAN 50c-2f, scripts/untilrunning.mjs: runs the real untilRunning body",
+        "in node against stand-ins. On the worker path the page's copy of the",
+        "frame count steps twice a second, so nine rising polls 250 ms apart",
+        "never happen and a film waited its whole 45 s; read in the worker (its",
+        "counter rises every frame) it is steady in about 2 s. Lines: a side",
+        "passed in, a bare page whose address says engine=worker, a worker that",
+        "never comes (not ok, named, no throw), one that comes late or almost too late (waited for), the page path (steady through the page), the",
+        "routing, and the control that the coarse page copy is never steady. Node,",
+        "about fifteen seconds; the film's real start time is the Mac's."
+      ]
+    },
+    {
       "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
       "shard": "lab40",
       "run": "npm run stepcuts -- --owed=chsub,squeeze",

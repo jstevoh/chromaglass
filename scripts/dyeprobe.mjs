@@ -64,7 +64,8 @@ await page.route('**/__probe/silence.wav', (r) => r.fulfill({ status: 200, conte
 const eng = engineSide(page);
 await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}${workerQuery()}`, { waitUntil: 'load' });
 for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await eng.evaluate(() => window.chromaglassDebug?.().engine ?? null).catch(() => null); if (e && /gpu|webgpu/i.test(String(e))) break; }
-// untilRunning reads the engine's heartbeat (crash.beats, a method): the worker's, through `eng`.
+// untilRunning reads the engine's heartbeat where the engine is: the worker's own frame count, through `eng`,
+// not the page's copy of it, which the worker hands over twice a second and which never rises on two polls running (50c-2f).
 // A plate that never beat steadily is said, loudly: the readings below would carry no tally and no call
 // census, and a finding written from them would be the blind spot 5u's "no hand dye" was.
 { const run = await untilRunning(eng); if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }

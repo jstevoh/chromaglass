@@ -25,6 +25,7 @@
  *     download, no error. `AUTOPLAY` is that flag, for `launchChromium`.
  */
 import { untilFlowerFree } from './flowergate.mjs';
+import { engineSideOf } from './engineside.mjs';
 export const AUTOPLAY = '--autoplay-policy=no-user-gesture-required';
 
 /** Before `goto`: the synthesised band plays instead of asking for a microphone. */
@@ -56,9 +57,36 @@ export const withBand = page => page.addInitScript(() => { try { sessionStorage.
  * Counted by `crash.beats()`, the loop's own heartbeat, as `npm run crash`
  * does, not by the stage's frames, which a grab can draw by itself. It is
  * null without `?debug`, and null never counts as a beat.
+ *
+ * It counts where the engine is (PLAN 50c-2f). Under `?engine=worker` the
+ * page's crash log is one log for both threads (PLAN 50c-2c), but the worker
+ * hands the page its frame count only twice a second (`carryTo` in
+ * src/lib/crashLog.ts), so the page's `crash.beats()` steps every 500 ms.
+ * This loop polls every 250 ms and wants nine strictly rising samples in a
+ * row: on the page's copy every second sample repeats, nine in a row never
+ * rise, nothing is ever steady, and the call waits its whole `limit` (45 s)
+ * and goes on with `ok: false`, which a caller that only prints the number
+ * never notices (a film run started 45 s late on a plate that had been
+ * running for two). The worker's own counter rises every frame, so the loop
+ * reads there. The first argument is whatever `engineSideOf` takes: an engine
+ * side a harness asked for (`engineSide(page)`, as dyeprobe passes), or a
+ * bare page, which is read where its address says its engine is, so a harness
+ * that adds `engine=worker` to its own query needs nothing more. On the worker
+ * path the engine's worker is waited for first, inside `limit`, because it is
+ * made a little after the page's own load.
  */
-export async function untilRunning(page, { limit = 45000, settle = 11000 } = {}) {
-  return page.evaluate(async ({ limit, settle }) => {
+export async function untilRunning(target, { limit = 45000, settle = 11000 } = {}) {
+  const side = engineSideOf(target);
+  const t0 = Date.now();
+  if (side.worker && !(await side.ready(limit).then(() => true, () => false))) return { ok: false, waited: (Date.now() - t0) / 1000, gap: 0, why: 'no engine worker' };
+  // What is left of the limit and of the settle once the worker is found. Nine
+  // polls 250 ms apart need about 2.25 s, so a worker found at the last moment
+  // still gets 2.5 s (the call may run that much past `limit`, once) rather than
+  // a window nothing can be steady in; and the settle counts from the call's own
+  // start, so a late worker is not made to settle again from zero.
+  const spent = Date.now() - t0;
+  const left = Math.max(2500, limit - spent), settleLeft = Math.max(0, settle - spent);
+  const r = await side.evaluate(async ({ limit, settle }) => {
     const t0 = performance.now();
     const beats = () => window.chromaglassDebug?.()?.crash?.beats?.() ?? null;
     const seen = [];
@@ -73,7 +101,8 @@ export async function untilRunning(page, { limit = 45000, settle = 11000 } = {})
     }
     gap = Math.max(gap, (performance.now() - lastAt) / 1000 * (steady() ? 0 : 1));
     return { ok: done(), waited: (performance.now() - t0) / 1000, gap };
-  }, { limit, settle });
+  }, { limit: left, settle: settleLeft });
+  return { ...r, waited: (Date.now() - t0) / 1000 };
 }
 
 /** Run a command from the palette. Resolves once it has been chosen. */
