@@ -34,6 +34,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const BUILD = '1.3.2900 (2900)';
 const LATER = '1.3.2901 (2901)';
@@ -197,4 +198,110 @@ export function plateCore({ check, probeSays, scratch, root }) {
   const names = [name('version=1.3.2808', 'number=2808'), name('version=1.3.2808'), name('stamp=1766000000'), name('stamp=1766000060'), name('version=', 'number=9', 'stamp=1766000000'), name()];
   check('a packed app\'s build is its version and number; one run from the repository is its binary\'s date, so a rebuild is a new build',
     same(names, ['1.3.2808 (2808)', '1.3.2808', 'repository 1766000000', 'repository 1766000060', 'repository 1766000000', 'repository 0']), names.join(' | '));
+
+  try {
+    fallbackCore({ check, probeSays, root });
+  } catch (err) {
+    check('the plate fallback part ran to its end', false, String(err?.stack ?? err));
+  }
+}
+
+// What the app does when a Metal helper ends in the middle of a set (PLAN 13-native-6b-14e,
+// 6c-8, 6b-14b): the rule in mac/Sources/ChromaGlassShellCore/PlateFallback.swift, driven
+// through `cgshell-probe platefallback`, and the app's half (AppKit, a Mac's only) read from
+// its source. Before this, a wall helper that ended left the page holding the Metal plate's
+// doors and drawing nothing: a black plate to the end of the launch, at a show. The real
+// kill-the-helper reading is the Mac's (docs/plan/needs/13-native-6b-14e-mbp.md); what can be
+// held here is that each decision is the right one and that the app acts on it:
+//   - only a helper that ended on its own (status not 0) counts, and only a chosen wall
+//     (the default or the performer's tick) gives its plate back; a Preview's ending is told;
+//   - the page's plate scripts come out by source and every other script stays, in order;
+//   - an ended Preview helper is made again at the page's next `open` and at nothing else;
+//   - a move to a screen of another backing scale scales the page's ratio (its zoom kept)
+//     and asks the helper for surfaces of the new size, and none when they already fit;
+//   - the note reaches the page as text: no character in it can end the script or make markup.
+export function fallbackCore({ check, probeSays, root }) {
+  const says = (...args) => {
+    const r = probeSays('platefallback', ...args);
+    if (r.status !== 0) throw new Error(`cgshell-probe platefallback ${args.join(' ')}: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop());
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // ── what an ending asks for ──
+  const cases = [
+    ['wall', 1, 1, 'takeBack'], ['wall', 15, 1, 'takeBack'], ['wall', -9, 1, 'takeBack'],
+    ['wall', 0, 1, 'nothing'], ['wall', 1, 0, 'nothing'],
+    ['draft', 1, 1, 'previewDown'], ['draft', 6, 0, 'previewDown'], ['draft', 0, 1, 'nothing'],
+  ];
+  const wrongStep = cases.filter(([p, st, ch, want]) => says('step', p, String(st), String(ch)).step !== want);
+  check('a chosen wall whose helper ends on its own gives its plate to the page; one let go (status 0) or a measuring run does not; a Preview\'s ending is told',
+    wrongStep.length === 0, wrongStep.length ? `wrong: ${wrongStep.map((c) => c.join(' ')).join('; ')}` : `${cases.length} cases`);
+  const badArgs = probeSays('platefallback', 'step', 'projector', '1', '1').status;
+  check('an ending of a plate that is neither wall nor Preview is refused, not guessed', badArgs === 64, `status ${badArgs}`);
+
+  // ── the scripts that come out ──
+  const kept = says('keep', JSON.stringify(['door', 'engine', 'clear']), JSON.stringify(['bridge', 'midi', 'door', 'screens', 'engine', 'clear', 'check', 'engine'])).kept;
+  check('the page\'s plate scripts come out by source, every other stays in its order (a door added twice goes both times)',
+    same(kept, [0, 1, 3, 6]), JSON.stringify(kept));
+
+  // ── a Preview helper made again at the next open, and at nothing else ──
+  const lines = [
+    ['{"type":"open","width":640,"height":360,"dpr":2}', true], ['{ "type" : "open" }', true],
+    ['{"type":"opened"}', false], ['{"type":"close"}', false], ['{"type":"rect","rect":{}}', false],
+    ['{"open":true}', false], ['["open"]', false], ['open', false], ['', false], ['{"type":["open"]}', false],
+  ];
+  const misread = lines.filter(([line, want]) => says('open', line).open !== want);
+  check('an ended Preview helper is made again at the page\'s next open and at no other line',
+    misread.length === 0, misread.length ? `misread: ${misread.map(([l]) => l).join(' ')}` : `${lines.length} lines`);
+
+  // ── a screen of another backing scale ──
+  const ratios = [says('dpr', '2', '2', '1').dpr, says('dpr', '2.5', '2', '1').dpr, says('dpr', '1', '1', '2').dpr, says('dpr', '2', '0', '1').dpr, says('dpr', '2', '2', 'nan').dpr];
+  check('a move to a screen of another scale scales the page\'s ratio and keeps its zoom; a scale that is no number leaves it',
+    same(ratios, [1, 1.25, 2, 2, 2]), ratios.join(' '));
+  const at = (box) => JSON.stringify({ type: 'rect', rect: box });
+  const box = { left: 0, top: 0, width: 800, height: 450 };
+  const smaller = says('resize', at(box), '1', '1600', '900').resize;
+  const fits = says('resize', at(box), '2', '1600', '900').resize;
+  const odd = says('resize', at({ left: 12.5, top: 40, width: 100.25, height: 499.75 }), '2', '200', '999').resize;
+  check('after the move the helper is asked for surfaces at the new ratio, by its own rounding, and not asked when they fit (a canvas at the window\'s left edge too)',
+    same(smaller, [800, 450]) && fits === null && same(odd, [201, 1000]), `2x→1x ${JSON.stringify(smaller)}, already 2x ${JSON.stringify(fits)}, 100.25×499.75 at 2x ${JSON.stringify(odd)}`);
+
+  // ── the note, run as the page would ──
+  const shown = (script) => {
+    const made = [];
+    const node = () => ({ attrs: {}, style: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.gone = true; } });
+    const timers = [];
+    const document = { createElement: () => { const n = node(); made.push(n); return n; }, body: { appendChild: (n) => { n.shown = true; } }, documentElement: { appendChild: (n) => { n.shown = true; } } };
+    const value = runInNewContext(script, { document, setTimeout: (f, ms) => { timers.push(ms); f(); }, requestAnimationFrame: (f) => f() });
+    return { made, timers, value };
+  };
+  const hard = 'Quote " back \\ slash </script><b>x</b> \u2028line\u2029 ${x} `tick` \'s';
+  const wall = says('note', 'wall');
+  const hardScript = says('script', hard).script;
+  const ran = [shown(wall.script), shown(hardScript), shown(says('note', 'draft').script)];
+  const texts = ran.map((r) => r.made[0]?.textContent);
+  check('the note reaches the page as its own words, as text, whatever they hold, and goes by itself',
+    texts[0] === wall.text && texts[1] === hard && texts[2] === says('note', 'draft').text
+      && !/<\/script/i.test(hardScript) && !/[\u2028\u2029]/.test(hardScript)
+      && ran.every((r) => r.made.length === 1 && r.made[0].shown && r.made[0].attrs.role === 'status' && /pointer-events:\s*none/.test(r.made[0].style.cssText) && r.made[0].gone && r.value === undefined),
+    `texts ${JSON.stringify(texts)}, timers ${ran.map((r) => r.timers.join('/')).join(' ')}`);
+
+  // ── the app acts on it (AppKit: read from the source; the Mac's reading is the needs file) ──
+  const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
+  const app = tight('mac/Sources/ChromaGlassNative/AppDelegate.swift');
+  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const under = tight('mac/Sources/ChromaGlassNative/PlateUnderPage.swift');
+  const show = tight('mac/Sources/ChromaGlassNative/ShowWindow.swift');
+  const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
+    && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
+    && app.includes('show.takePlateBack(note:PlateFallback.note(.wall))');
+  const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()') && under.includes('web.reload()')
+    && under.includes('afterLoad={[weakself]inself?.note(note)}') && show.includes('afterLoad?();afterLoad=nil');
+  const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
+    && app.includes('show?.note(PlateFallback.note(.draft))');
+  const rescaled = plate.includes('made.onScale={[weakself]from,toinself?.rescaled(from:from,to:to)}') && plate.includes('pageDpr=PlateFallback.dpr(')
+    && /"resize":\[[^\]]*"dpr":pageDpr/.test(plate) && under.includes('onScale?(was,now)');
+  check('the app acts on each: a wall\'s end takes the plate back and reloads with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
+    wired && told && remade && rescaled, `take back wired ${wired}, told and reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
 }

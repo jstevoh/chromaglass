@@ -295,6 +295,10 @@ final class DawnPlate: NSObject {
     /// Who hears the helper's typed lines in page mode: the show's page (AppDelegate wires it
     /// to ShowWindow), each line as the helper wrote it.
     var toPage: ((String) -> Void)?
+    /// Told, on the main thread, when the helper's process has ended under the page, with its
+    /// status (AppDelegate: the wall's end gives the page its plate back, the Preview's is
+    /// noted and remade at the next open; PlateFallback.step decides which).
+    var onEnded: ((Int32) -> Void)?
     /// Page mode's own state: whether the page's `open` went to the helper, the lines that came
     /// before the helper said `ready`, and what crossed each way by type, for the results.
     private var opened = false
@@ -464,6 +468,7 @@ final class DawnPlate: NSObject {
         guard options.under, under == nil else { return }
         let made = PlateUnderPage(window: window, web: web, layer: layer)
         under = made
+        made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
         if let p = place { made.put(p) }
     }
 
@@ -473,7 +478,42 @@ final class DawnPlate: NSObject {
         guard options.under, options.draft, under == nil, let below = theirs.under else { return }
         let made = PlateUnderPage(over: below, layer: layer)
         under = made
+        made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
         if let p = place { made.put(p) }
+    }
+
+    /// The window moved to a screen of another backing scale (13-native-6b-14b). What was
+    /// wrong: the layer's drawable followed the new scale (PlateUnderPage.fit), but the
+    /// helper's engine kept the dpr the page gave at its open, and its surfaces kept their
+    /// pixels, until the canvas's box next changed; dragged from a 2x screen to a 1x
+    /// projector, the plate drew four times the pixels the wall could show, scaled down,
+    /// and back again it drew a quarter of them, scaled up and soft. The page's own
+    /// devicePixelRatio follows the screen as well, but it posts no box when only the
+    /// scale changed, so nothing on the page's side would ever say so. Here the page's dpr
+    /// is carried by the same ratio as the screen's (a zoomed page keeps its zoom), and an
+    /// open engine is resized to it exactly as a new box would be: new surfaces at the new
+    /// pixels, frames held until the helper's `resized`.
+    private func rescaled(from: Double, to: Double) {
+        pageDpr = PlateFallback.dpr(page: pageDpr, from: from, to: to)
+        guard engineOpen, !helperEnded, let p = place, let first = surfaces.first,
+              let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))) else { return }
+        guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        frames.sync { resizing = true }
+        send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+    }
+
+    /// This plate is let go for good (13-native-6b-14e, 13-native-6c-8): its helper has
+    /// ended, or the wall's has and the page is taking the plate back. No more asks for
+    /// frames, a take in progress closed so its file is whole, the helper told to quit if
+    /// it is somehow still there, the layer's views put away, and no more lines to the page.
+    func retire() {
+        stopAsking()
+        if recorder != nil { endTake { _ in } }
+        if !helperEnded { send(["quit": true]) }
+        under?.retire()
+        under = nil
+        toPage = nil
+        onEnded = nil
     }
 
     /// What a Preview plate of this wall is opened with, or nil when this wall is not under
@@ -486,6 +526,11 @@ final class DawnPlate: NSObject {
 
     /// The helper's process is gone; a plate that has ended draws nothing more.
     var ended: Bool { helperEnded }
+
+    /// Whether this plate is the performer's choice or the default (PlateByMetalChoice): only
+    /// such a wall's end is a refusal of the build, and only its end gives the page its plate
+    /// back (PlateFallback.step).
+    var chosen: Bool { options.chosen }
 
     func start() throws {
         // Above other windows for the measured seconds, as the web view's row is
@@ -1044,12 +1089,15 @@ final class DawnPlate: NSObject {
             // over the wall's plate comes off, so the box shows the wall's plate through the
             // page rather than black until the desk leaves Preview.
             if options.draft { under?.show(false) }
-            // The performer's choice or the default (13-native-6b-14e, in part): this build is
-            // refused, so its next launch plays the page's own plate rather than meet the same
-            // end, and the build after it tries again (PlateChoice). The page's plate cannot take
-            // over in this launch (its engine was given to the helper at its first open). A
-            // helper that ends with 0 was let go (its input closed as the app quits), not failed.
+            // The performer's choice or the default (13-native-6b-14e): this build is refused,
+            // so its next launch plays the page's own plate rather than meet the same end, and
+            // the build after it tries again (PlateChoice). This launch gets its plate back
+            // too: the page's engine was given to the helper at its first open, so AppDelegate
+            // (told below) reloads the page without the Metal plate's doors and the page opens
+            // its own engine, with a short note saying why (PlateFallback). A helper that ends
+            // with 0 was let go (its input closed as the app quits), not failed.
             if options.chosen, status != 0 { PlateByMetalChoice.refuse("its helper ended (\(status)) after \(drawn) frames") }
+            onEnded?(status)
             return
         }
         if begun, counts().drawn == 0 {

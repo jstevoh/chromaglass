@@ -1,0 +1,12 @@
+# 13-native-6b-14e, 6c-8, 6b-14b: kill the Metal helpers mid-set, read on the MacBook Pro
+Need: mac
+Mac: mbp
+Item: 13-native-6b-14e
+Run: `swift build` in mac/ and `npm run macshell` (its core lines need only Swift), then under maclock launch the debug app on a scratch data folder (`CHROMAGLASS_USER_DATA=<folder>`) with the Metal plate playing, open the Design desk's Preview, and `kill -9` the Preview's helper (the second `node` with the Dawn helper's script), wait ten seconds, leave and reopen the Preview; then `kill -9` the wall's helper; in a second launch drag the window between the built-in screen (2x) and an external one at 1x, and back, with the host log open
+Waits: the build compiles `PlateUnderPage.swift`, `DawnPlate.swift`, `AppDelegate.swift` and `ShowWindow.swift`; the Preview's kill puts up "The Preview's plate stopped…" and the wall keeps playing, and the reopened Preview draws on a new helper (two Dawn `node` processes again); the wall's kill brings the plate back on the page within a few seconds with "The Metal plate stopped…" on top, the host log says "the page takes the plate back: 3 of N scripts out", the hands, the Preview and the menus work on the page's own engine, and show.json gains `"refusedBy"` for that build; each drag leaves the helper's `resized` line with the dpr of the screen it landed on (1 then 2) and the plate sharp on both
+Added: 2026-12-20
+
+The cloud ran the rules (`cgshell-probe platefallback`, 8 lines in `npm run macshell -- --core`)
+and read the app's half from its source; it cannot compile AppKit or kill a helper under a live
+page. If the projector is open during the wall's kill, note whether its window follows the
+reload (13-native-6b-14k).
