@@ -462,6 +462,7 @@ after 12-tv-hls (below).
     dish's merged oils also go to mud once stirred fine enough; a palette of neighbours in the
     oil (presetPlate.ts says why) would keep a merged body a colour, the owner's call.
     - 2026-12-18, #1702: the oils going dark is untouched here; the before/after stills show it on both.
+    - 2026-12-18, #1772: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -571,6 +572,10 @@ after 12-tv-hls (below).
     the share of dark water a look starts with, before the loop is remade.
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
+
+- **12-tv-loops-5u-d** (S) `gapd splitJoin#1` reads -400 to -3,200 blue a step on every read, the
+  largest gap left; and the water's blue settles at 8-10k, under 5u's 13-26k. Find where the join
+  loses blue.
 
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the

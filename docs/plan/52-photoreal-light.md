@@ -194,6 +194,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `52-3a` exists on `main`. `scripts/macshell.mjs` (`macshell-windows.mjs`),
        `scripts/screenrange.mjs`, and `scripts/hdrscreen.mjs` have no `ScreenProbe.reported`
        bridge check or `WKWebView` `toneMapping: 'extended'` assertion.
+  - 2026-12-19, #1787: on the Dawn plate the fix is small: `DawnPlate.swift` reads only   `maximumPotentialExtendedDynamicRangeColorComponentValue`, once at open (6b-10), and   `screenRange.ts` still reports `null`. Send the live `maximumExtendedDynamicRangeColorComponentValue`   to the helper whenever the screen changes it, and tone-map to that. Fits L5b (P3) if it has   room this week, else first after launch.
+  - 2026-12-19, #1794: moved into tier N, before the launch if L5b has room.
 - **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or
@@ -354,11 +356,13 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        (`feed-COMMON.txt`). Because `CLAUDE.md` requires running the lab/harness locally before
        pushing any change the plate draws (`shards.pr` runs only `logic`/`sound`/`sound2`), no
        untested WGSL change was pushed.
+  - 2026-12-19, #1796: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
   - 2026-12-17, #1663: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
   - 2026-12-17, #1698: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
+  - 2026-12-17, #1772: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
 - **52-4d. The wall's light traced through the real surface.** The caustic trace's 2D
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
@@ -677,6 +681,11 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - 2026-12-17, #1698: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
   - 2026-12-18, #1704: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
   - 2026-12-18, #1705: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
+  - 2026-12-17, #1772: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
+    - 2026-12-17, #1772: Unchanged; tracked separately from `52-10`.
+  - 2026-12-17, #1772: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-18, #1772: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
+  - 2026-12-18, #1772: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
 
 - **52-10c** (S, open): sensornoise line 4's made sensors are worked in Node from the shader's
   constants, so they show the bar can tell the #1578 draft from today's held noise but line 5 has
@@ -755,6 +764,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        were already measured in `#1137`). Reading whether the carries are load-, bandwidth-, or
        latency-bound needs the owner to capture and inspect the trace in the Instruments GUI or
        Xcode Metal Debugger (`.gputrace`).
+  - 2026-12-19, #1787: macOS 27 adds `metalperftrace`, a command-line GPU trace that WWDC26 says   exports per-shader limiter counters, which `xctrace` would not (the block since 12-06). Dawn's   shaders also need labels or every one shows as `dawn_entry_point`. Before launch, in the MBP   readings: `docs/plan/needs/52-13a-5-metalperftrace-mbp.md`. Its table decides 53-59, 53-60 and   53-8 (stage B row 8: pass fusion and half precision).
+  - 2026-12-19, #1794: moved into tier N, before the launch, taken in the MBP readings batch.
 - **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
   oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
   fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
@@ -978,6 +989,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   place says whether the motion's sign and units (previous minus now, traced pixels) are
   right; until it passes, the `low`, `high` and `max` tiers are on trust and `still` is the
   one to show.
+  - 2026-12-19, #1787: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
 - **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
   52-13d): the rays draw only on the projector drawn by Metal. A rehearsal with no wall
   plugged in opens that window on the laptop's screen, which works; the show's own plate
@@ -1013,3 +1025,11 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   second filmed at 30; in the lab the dish's mean speed then holds at 0.0009 to 0.0011
   where it fell from 0.0006 to 0.0002 without. It films all three lamps and a grid of
   plate, bright, dark and gels. Shipped when reelreader reads its flow at a show's pace.
+
+- **52-13z** (M, open, after launch): light-side caustics on the Metal ray plate. 52-13c traces
+  paths from the camera, which finds a caustic only when a path happens to hit the lamp through
+  the liquid's curved surface, so focused light comes out noisy or missing. Trace photons from
+  the lamp through the same surface (Metal's ray intersector, the same acceleration structure),
+  splat where they land on the floor plate, and read that map in the camera pass: the real
+  optics of a lens-shaped meniscus focusing a lamp, not a painted glow. Judge against 52-13p's
+  moving-plate denoiser on the MBP.

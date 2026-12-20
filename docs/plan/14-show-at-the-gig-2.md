@@ -236,12 +236,6 @@ name; `npm run phone` for two fingers; a load with storage blocked in `npm run p
   mushy-mushy and soapy-mess, plate and closeup, "drew with display rgba16float flipped aux,
   0 of 102400 bytes differ"): two of the owner's house looks (34b-7) open under the lens pass,
   so they draw its whole flipped display, and the check wants their lean one.
-- **14v-15. Found: on a slow phone network the intro gives way to "Still loading" at 8 s.**
-  `main.tsx`'s `Loading` turns into the stale-copy message and takes the intro down after
-  eight seconds of download, which a phone on a weak signal can take for the app's 760 kB
-  gzipped. Read the download's share on a phone first (14v-13); then either a longer wait
-  on a slow connection (`navigator.connection`) or the loading line saying "Loading" with
-  the bytes so far.
 - **14v-16. Found: three moiré tests are true on every look.** `U.moireSheetA > 0.5`,
   `U.moireSheetB > 0.5` and `U.moireFlip > 0.5` test the sheets' names, which every look
   has, while the ink's amount (`moireAmount`, 0 on all but the moiré looks) is what turns

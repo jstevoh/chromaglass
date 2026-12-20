@@ -1003,6 +1003,3 @@ a cord, or still a shortcut, each for its own PR:
   0.6 for that, and timbre reaches four of five bottles where the block reached five.
   Cross a hand of the same `role` as one cord (its depth walking, its reading crossfaded
   as two readings into one act), and lay it back at 1.
-- **38x-6. The phone turns three of the hands' depths only** (S; Low). Kick Pour, Bass
-  Pulse and Bass Press (PhoneStage.tsx `HAND_SLIDERS`). A phone patch view, a list of a
-  look's cords with depth, Size and Volume, would give it the rest.

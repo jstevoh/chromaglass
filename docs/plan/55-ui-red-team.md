@@ -59,15 +59,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   or an old Safari makes an account and then meets "ChromaGlass needs WebGPU". **Fix:** the
   landing page's Play asks for an adapter first and shows the browser list before the sign-in;
   `npm run signin` gains the line.
-- **55-8** *(S, Antigravity; 18)* *The phone remote speaks the phone's words, and Randomise
-  stands apart.* The remote (`?remote`) has Draw · Controls · Songs and four tools, while the
-  phone layout has Looks · Sound · Motion · Mix · More and ten tools: one person holding a phone
-  meets two different instruments. On the remote's thumb row Randomise, Freeze and Blackout are
-  three equal buttons side by side (screenshot `remote-row.jpg`): the plate-wiping one is next
-  to the one a performer reaches for in a hurry. **Fix:** name the remote's tabs and tools as
-  the phone does, add the phone's six missing tools, and put Randomise in the Controls tab with
-  Blackout alone and widest on the thumb row. Pass mark: `npm run remotemix`, `npm run phone`
-  green. (Making the remote and the phone layout one surface is 55-35, left for later.)
 - **55-9** *(S, Claude; 16)* *Quitting asks while the show is out.* Closing the show window
   quits either app (`desktop/main.js:1089-1103`; `mac/…/ShowWindow.swift:313-321` exits), so
   ⌘W or ⌘Q ends a stream, a recording and the wall with no question. **Fix:** a confirm only
@@ -85,28 +76,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
   sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
 - **55-11b** (S, open): Update `scripts/qa.mjs:2012` to toggle `set-edit` before clicking `cue-remove-*`, remove the at-rest hover-reveal `MUSTS` entry at `scripts/readable.mjs:494-497` (since `55-11` moves `cue-remove-*` to edit mode and `55-38` folds `perform-saved-list` by default), and add assertions for `set-edit`, `data-fade-progress` ring fill on double-click, and `Back` restoring the previous cue.
-- **55-13** — **Shipped** 2026-12-18, #1736 (`docs/plan/log/2026-12/18-55-13-labels.md`). *(M, Antigravity; 13.5)* *No label is cut at 1440×900 or 1280×800.* After 49b,
-  at 1440×900 the bottle names still cut (Plankto, Alcoho, Silicon, Glyceri, Ferroflu, BZ
-  Activat), Recipe's knob names break mid-word (Bubble/s, Saturati/on, Iridesc/ence), values
-  are clipped at the foot (Lamp Warmth's 6500 K, Cell Size's 12%) and the Cues title reads
-  "Cu…"; at 1280×800 the Bottles panel drops its names altogether, leaving 18 bottle outlines
-  told apart only by a small tint (`bottles-1280.jpg`). **Fix:** names wrap at word breaks, two
-  lines allowed, before any cut; bottles keep a name at every width (a two-column list when
-  narrow). Pass mark: `npm run layout` and 55-13b green.
-  - **55-13b** *(S, Claude)* *A check that nothing is cut.* `npm run readable` gains a clipped
-    test (scrollWidth past clientWidth, or an ellipsis on a label) over the desk at 1440×900 and
-    1280×800 and the phone at 390×844, proved red on today's main.
-    - 2026-12-18, #1736: `scripts/readable.mjs` check line for clipped labels at 1440×900, 1280×800, and 390×844 is owed by Claude (`docs/plan/needs/55-13b-clipped-check.md`).
-  - 2026-12-18, #1736: Unrelated to this PR, `node scripts/readable.mjs` timed out waiting for `perform-desk` inside `reset()` at line 362 during `walkClosed` on `Perform`; `npm run quick` reached 217 checks (`DeskPanels.tsx` serves the app) and stopped at 40 min after 52 checks printed `✓` (`The GPU pass readout, in the app` printed `✗`).
+- **55-13c**: real cuts outside 55-13's targets, reported by the new line and not failed (settings label column, patch bay envelope rows, phone pads, phone DAW line): `docs/plan/needs/55-13c-clipped-elsewhere.md`.
 - **55-15b** (S, open): Pass `audioSource` label ("Mic", "Band", etc.) and live `earView` level from `DeskHeader.tsx` to `StatusDot` (`level`), and align `DeskHeader.tsx`'s `no-sound-chip` with the warn attention tone.
-- **55-16** *(S, Antigravity; 12)* *A desk dimmer for a dark room.* The desk runs at full
-  brightness: white primary buttons (Save, the Score's Open Sound), bright saturated look chips
-  and dye swatches. In a dark room they pull the eye's adaptation away from a dim wall the
-  performer is judging, and lighting desks have a screen dimmer for this. **Fix:** a Desk
-  brightness setting (100% to 25%, default 100%) that dims the chrome but never the plate,
-  reachable from the command palette and a MIDI learn; its own key on the phone. Pass mark:
-  `npm run panel`, `npm run desk` green and the setting-auditor agent's rules.
-
 ## The Mac apps (read in the code; verify on the Mac)
 
 - **55-17** *(M, Claude; 9)* *Pick the wall's screen, and confirm a new one.* Auto sends
@@ -148,6 +119,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   projector over the desk; the native app parks it in a corner (`Projectors.swift:228-243`).
   **Fix:** port the parking to `screen.on('display-removed')`; `npm run desktop` gains the line
   where its display stub allows.
+  - 2026-12-19, #1794: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall
@@ -158,21 +130,11 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 ## Smaller, all surfaces
 
 - **55-24b** (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
-- **55-25** *(S, Antigravity; 8)* *Blackout's badge does not sit on the tabs.* With
-  Blackout on, its "BLACKOUT · B" badge is drawn over the Perform · Sequence · Setup switch
-  (`blackout-overlap.jpg`). And Blackout writes the Dimmer to 0%, so the Rides panel reads
-  "Dimmer 0%" and the two can be confused. **Fix:** the badge in the plate's own frame; Blackout
-  its own state beside the Dimmer, the Dimmer ride showing its value greyed. Pass mark:
-  `npm run layout`, `npm run switches` green.
+- **55-25b** the Blackout checks read the app's side of the gain (the dimmer setting kept, the chip, the `capBlackout` multiply in `src/app/useWallLook.ts`), not the plate's: no check hook reads the dimmer the plate actually draws with during a blackout. A hook that reports the plate's effective dimmer, and a `layout` line that it reads 0 while the chip shows and the saved value after lights-up, would close it (owed, not this PR's territory).
 - **55-26a** (S, open): `npm run readable` on the MacBook Pro: after the two self-test lines, `reset()`
   (`scripts/readable.mjs:372`, from `walkClosed` at :261 and :377) times out at 60 s waiting for
   `getByTestId('perform-desk')` to be visible after the reload. Seen only with the screen locked;
   take it unlocked before treating it as a bug in readable's reload.
-- **55-27** *(S, Antigravity; 8)* *One look menu in the header, with New kept apart.* The
-  header has "Look ▾" and, beside it, the look's name with a different chevron "⌄"; the second
-  opens a two-item menu whose first item is "New — an empty plate" (`look-menus.jpg`). **Fix:**
-  one menu under the look's name (Looks grid, Save, Save as new), with New at the foot under a
-  rule. Pass mark: `npm run desk`, `npm run looksgrid` green.
 - **55-28** *(M, Claude; 4.5)* *The performer sees the assistant.* An assistant's changes
   arrive like a phone's, with no attribution (`app/useRemote.ts:734-737`), and only it can undo
   them (`server/assistant.js:409-440`). **Fix:** an "Assistant" pill while one is connected,

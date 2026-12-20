@@ -87,3 +87,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
     2. *Pinned `256²/60` (`--query "rung=4&steps=60" --seconds 20 --settle 5 --no-record`):* `classic` (`0/min`) `lagMs 14.05 − workMs 10.77 = +3.28 ms` (`stepFrames.p50 13.70 − passMean 11.32 = +2.38 ms`); `chemical-clock` (`2.4/min`) `13.15 − 10.63 = +2.52 ms` (`12.60 − 10.49 = +2.11 ms`); `lava-lamp` (`0/min`) `15.22 − 10.57 = +4.65 ms` (`15.30 − 10.98 = +4.32 ms`). Unlabelled passes are `0.12–0.45 ms/frame`; GPU lag above timed passes is `2.1–2.6 ms` (`chemical-clock`), `2.4–3.3 ms` (`classic`), `2.3–4.7 ms` (`lava-lamp`).
     3. *`LEAVE_OVER` (`11–13.2 ms`):* Air `12.2–12.8 ms` stepping frames reach `15.4–19.8 ms` p50 (`lava-lamp` `26.8/min` missed). In `scripts/rungs.mjs` (`179/179`): global `<= 1.05` (`11.55 ms`) fails two `47p-7c-2r` 120 Hz lines (`rungs-measured.mjs`); stepping-only passes `179/179` at `1.15`, `1.1`, `1.05`, and fails `53-5b-2`/`53-5b-3` at `1.0` on a `384² 30→60` rate climb.
     4. *Remaining:* 120 Hz MBP `framecost` reading and Claude Code `FRAME_RESERVE_MS` / stepping-frame `LEAVE_OVER` check + update.
+- **16a-stacks-e** — **Shipped** 2026-12-19, #1822 (`docs/plan/log/2026-12/19-stacked-hardload.md`). (S): a stacked look laid at once (remote, MCP, MIDI pad, sound cue) drew
+  its front alone; it now sends its back look too.
+- **16a-palette** — **Shipped** 2026-12-19, #1813 (`docs/plan/log/2026-12/19-stacked-looks.md`). (S): a palette lock coloured both plates; the back plate with a look of its
+  own now keeps that look's dyes, and the lock colours the front alone.
+- **16a-hold** — **Shipped** 2026-12-19, #1813 (`docs/plan/log/2026-12/19-stacked-looks.md`). (S): a one-plate look's Go reset Layers, Blend and Two Projectors under a held
+  back look; `keepStack` keeps them while the back look is held.
+- **16a-stacks** — **Shipped** 2026-12-19, #1813 (`docs/plan/log/2026-12/19-stacked-looks.md`). (S): two stacked presets, Ferro Paint over Quasicrystal Garden and Lava Lamp
+  over Moiré Star, whose Go sends the front and the back look in one fade.
+- **53-5b-5** — **Shipped** 2026-12-19, #1798 (`docs/plan/log/2026-12/19-53-5b-5-frame-reserve.md`). *(Claude Code; S)* set `FRAME_RESERVE_MS` from the two Macs' readings: the 120 Hz
+  Mac's lag minus the governor's work is 2.2 to 2.7 ms against the 2 ms the line reserves.
