@@ -32,3 +32,11 @@ Story in `docs/plan-shipped.md`. Left open from it:
   same second can be refused as busy. A store that refuses answers 503 `busy` with CORS
   (`npm run fingerprint-worker`, check 8). *Fix:* a Durable Object counter, or the paid
   plan's quota. *Measure:* the same harness with a store that allows one write a second.
+
+## 14r. The flash guard reads one number for the whole wall
+
+- **14r-8a** — **Shipped** 2026-12-17, #1675 (`docs/plan/log/2026-12/17-14r-8-showwarn.md`). (S, open): the projector window and Warn-button half of `14r-8` (`CastDisplay` layer, channel forward, desk and phone Warn buttons; `14r-8` in `docs/plan/14-show-at-the-gig.md` is italicised `*14r-8.*`, so the log names this split id).
+
+- **14r-8b** — **Shipped** 2026-12-17, #1682 (`docs/plan/log/2026-12/17-14r-8b-showwarning-check.md`). (S, open): `showwarning` check for the projector window and Warn with the switch off (`docs/plan/needs/14r-8-showwarning-check.md`), plus the Record take half of `14r-8` (`hooks/useRecorder.ts`) waiting until after the Dec 30 show.
+  - 2026-12-17, #1675: holds the `showwarning` check owed and the Record half of `14r-8` (`hooks/useRecorder.ts`) until after the Dec 30 show.
+  - 2026-12-17, #1682: check half done here; the Record take is what is left, and waits for after the   Dec 30 show (`docs/plan/needs/14r-8-showwarning-check.md`, now `Need: owner`).

@@ -122,7 +122,7 @@ export const MidiSection = ({ c }: { c: SectionCtx }) => {
                       <button
                         key={f.id}
                         onClick={() => midi.loadFactory(f.id as FactoryMapId)}
-                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[12px] font-bold uppercase tracking-wider text-white/70 transition-colors hover:bg-white/10"
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-white/70 transition-colors hover:bg-white/10"
                         data-testid={`settings-midi-factory-${f.id}`}
                       >
                         {f.name}
@@ -174,14 +174,14 @@ export const MidiSection = ({ c }: { c: SectionCtx }) => {
                     <div className="mt-2 flex gap-1.5">
                       <button
                         onClick={() => midi.finishAutoMap(midi.activeInputName)}
-                        className="flex-1 rounded-lg bg-white px-2.5 py-1.5 text-[12px] font-bold uppercase tracking-wider text-black"
+                        className="flex-1 rounded-lg bg-white px-2.5 py-1.5 text-[12px] font-medium text-black"
                         data-testid="settings-midi-auto-finish"
                       >
                         Map them
                       </button>
                       <button
                         onClick={() => midi.cancelAutoMap()}
-                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[12px] font-bold uppercase tracking-wider text-white/70"
+                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-white/70"
                         data-testid="settings-midi-auto-cancel"
                       >
                         Cancel

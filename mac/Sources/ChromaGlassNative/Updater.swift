@@ -107,7 +107,7 @@ final class Updater: NSObject {
                 try controller.updater.start()
                 self.controller = controller
             } catch {
-                NSLog("ChromaGlass: the updater did not start: %@", error.localizedDescription)
+                AppLog.say("update", "the updater did not start: \(error.localizedDescription)")
             }
         }
         #endif
@@ -200,10 +200,12 @@ extension Updater: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
         // "No update" also arrives here as an error, after updaterDidNotFindUpdate said it.
         let ns = error as NSError
         if ns.domain == SUSparkleErrorDomain && ns.code == Int(SUError.noUpdateError.rawValue) { return }
+        AppLog.shared.write("update", "the update stopped: \(error.localizedDescription)")
         DispatchQueue.main.async { self.rules.failed(error.localizedDescription) }
     }
 
     func updater(_ updater: SPUUpdater, failedToDownloadUpdate item: SUAppcastItem, error: Error) {
+        AppLog.shared.write("update", "\(Self.version(item)) did not download: \(error.localizedDescription)")
         DispatchQueue.main.async { self.rules.failed(error.localizedDescription) }
     }
 
@@ -215,6 +217,12 @@ extension Updater: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
             self.rules.ready(Self.version(item))
         }
         return true
+    }
+
+    /// The quit Sparkle makes to put a new version in place says so in the host log, so a
+    /// note sent after it does not read as the app stopping by itself (54n item 6, 13-exit).
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        AppLog.quitWhy = "the updater is relaunching it to install a new version"
     }
 
     // Gentle reminders: a look by itself that Sparkle would answer with its window is told to

@@ -19,6 +19,7 @@ import { FluidCore } from './core';
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
 export const MOMENTUM_GAP = 6 / 5;
 import { WARM_FIT } from '../wgsl/thinWarm';
+import { KRYLOV_FLOATS } from '../wgsl/thinKrylov';
 import { FineDye } from '../fineDye';
 import type { CloseupWindow } from '../closeupWindow';
 
@@ -218,8 +219,9 @@ export class FluidFields extends FluidCore {
   }
 
   /**
-   * carryPlan (wgsl/fluid/carry.ts): the step's substeps from carryCourant's
-   * largest face, one thread. It reads the gap and the mobility at that face
+   * The plan (carryCourant's second dispatch, wgsl/fluid/carry.ts; its own
+   * pipeline, carryPlan, until PLAN 53-12d-3b): the step's substeps from the
+   * Courant pass's largest face, one thread. A.a.x above zero picks it. It reads the gap and the mobility at that face
    * for the fastest the solver has carried (PLAN 47p-7c-2w-d-3), so its bind
    * group follows the squeeze's ping-pong, and A.b.w is the rest gap. And
    * the parts of that face (PLAN 47p-7c-2w-d-3b): the solve's faces, the
@@ -227,18 +229,18 @@ export class FluidFields extends FluidCore {
    * mix's ping-pong too (a 1×1 blank with no oil, read as none).
    */
   protected runCarryPlan(pass: GPUComputePassEncoder): void {
-    const pipe = this.thinPipe('carryPlan');
+    const pipe = this.thinPipe('carryCourant');
     if (!pipe) return;
     const args = this.arg('carry plan', [CARRY_COURANT, this.substepsNow, Math.ceil(this.N / 8), this.pairsNow, CARRY_CLAMP, this.capNow, this.substepPairs, REST_GAP]);
     const oil = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
     const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'carry plan'), args), this.squeeze.read), oil);
-    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil]);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, this.carryMost!, this.carryInd!, this.carrySub!, this.squeeze.read, this.hsMob!, this.hsFlow!, this.hsFlowStar!, this.carryFaces!, oil, this.blank('rgba')]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, at.group);
     pass.dispatchWorkgroups(1);
   }
 
-  /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryPlan and carryClamped by it. */
+  /** A thin-gap kernel's pipeline, prebuilt with the rest (THIN_GAP_KERNELS) under the same key, as hsRun asks it; `npm run carryheld` asks carryCourant (for its plan) and carryClamped by it. */
   private thinPipe(name: string): GPUComputePipeline | null {
     return this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
   }
@@ -751,6 +753,10 @@ export class FluidFields extends FluidCore {
       // The warm start's sums and fit, and the step before last's P (wgsl/thinWarm.ts, PLAN 38r-12).
       this.hsWarm = this.disposer.track(this.device.createBuffer({ label: 'thin warm start', size: (WARM_FIT + 4) * 4, usage: GPUBufferUsage.STORAGE }));
       this.hsP2 = buf('thin gap pressure before', this.N);
+      // The Krylov step's start and last direction, packed as hsP, and its sums (wgsl/thinKrylov.ts, PLAN 48t-9).
+      this.hsKrylovX = buf('thin solve start', this.N);
+      this.hsKrylovD = buf('thin solve direction', this.N);
+      this.hsKrylovK = this.disposer.track(this.device.createBuffer({ label: 'thin solve sums', size: KRYLOV_FLOATS * 4, usage: GPUBufferUsage.STORAGE }));
       this.hsGap = buf('thin gap before', this.N);
       this.hsPour = this.disposer.track(this.device.createBuffer({ label: 'thin pour', size: Math.max(16, this.N * this.N * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       /*

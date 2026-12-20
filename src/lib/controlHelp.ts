@@ -25,6 +25,8 @@ import { FADE_ROWS } from './mixFade.ts';
 export const CONTROL_HELP: Record<string, string> = {
   // Master and sound
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
+  stageMode: 'Darkens the desk and phone around the plate so the screen does not light your face.',
+  deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',
   automateRate: 'How fast Evolve wanders the look on its own. At zero it stays where you left it.',
   globalSpeed: 'How fast everything on the plate moves. It is a gentle curve, so most of the useful range is at the low end.',
@@ -32,6 +34,7 @@ export const CONTROL_HELP: Record<string, string> = {
   sensitivity: 'How loud the sound has to be before the plate notices it.',
   bassBoost: 'Gives the low end extra weight, so kicks and bass notes land harder.',
   beatPrediction: 'Fires kicks from the tempo clock a hair early rather than waiting to hear each one. Zero listens only.',
+  inputDelay: 'How long after a pad hit or controller gesture begins it lands: a steady lag the hands learn. 0 lands it on arrival.',
   beatLead: 'How far ahead of a heard beat a predicted kick fires, to make up for the sound\'s trip through the room and the mic.',
 
   // Look
@@ -161,6 +164,8 @@ export const CONTROL_HELP: Record<string, string> = {
   quarterWave: 'Quarter-wave plates. Full: bands with no dark lines. Down: dark pinwheel arms where the flow lines up with a sheet.',
   birefringence: 'How strongly the liquid\'s stretch turns the light. Low gives greys and straw; higher climbs the rainbow\'s orders to pinks and greens.',
   dishStress: 'The stress frozen into the moulded dish: rainbow rings round its middle, a pale bright rim, and a dark cross with Quarter Wave down.',
+  cellophaneLayers: 'Cellophane sheets laid on the dish: each adds 400 nm of retardation, climbing through the rainbow orders as you stack them.',
+  cellophaneAngle: 'The cellophane roll\'s slow axis in degrees: turn it to swing the colours or cancel part of the dish.',
   tank: 'Side-view dark-water tank in place of the dish: starts black until falling dye fills it over several seconds.',
   tankFeed: 'How fast the nozzle feeds dye into the tank. More feed, a thicker jet.',
   tankWeight: 'How much heavier the dye is than water. Heavier dye falls faster and thins to a finer thread.',

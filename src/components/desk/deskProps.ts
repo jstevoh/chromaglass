@@ -7,6 +7,7 @@ import type { TabEdit } from '../../hooks/useDeskLayout';
 import type { DeskDots } from './DeskHeader';
 import type { SongScoreProps } from '../SongScore';
 import type { EngineStatus } from '../../lib/platform';
+import type { StageStatus } from './stageMode';
 
 /**
  * A cue: one row of the set list.
@@ -84,7 +85,7 @@ export interface DeskProps {
   onOpenShortcuts?: () => void;
   onOpenAccount?: () => void;
   /** `song`: following a known song's map by ear, and how sure (lib/followedPlace.ts `followLine`; PLAN.md 28g-2). */
-  status: { audio: ReactNode; engine: EngineStatus | null; sequence: string | null; phone: number; rec: string | null; song?: string | null; flashRule?: 'flash' | 'red' | null };
+  status: { audio: ReactNode; engine: EngineStatus | null; sequence: string | null; phone: number; rec: string | null; song?: string | null; flashRule?: 'flash' | 'red' | null; midiActivity?: boolean; stage?: StageStatus };
   onBlackout: () => void;
   blackout: boolean;
 

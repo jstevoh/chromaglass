@@ -47,12 +47,16 @@ export const fadeBarsLabel = (v: number): string => {
 
 /** The settings a number reads better on than a percentage. */
 const UNITS: Record<string, (v: number) => string> = {
+  stageMode:  v => (v > 0.5 ? 'On' : 'Off'),
+  // Stored as 0.25..1 so the readout shows 25%..100% of screen brightness rather than travel from 25%.
+  deskBrightness: v => `${Math.round(v * 100)}%`,
   macroZoom:  v => `${v.toFixed(2)}×`,
   // How many times real: ×1 is the dye's measured index (38u-10).
   dyeIndexBoost: v => v < 1.5 ? '×1 real' : `×${Math.round(v)}`,
   grainScale: v => `${Math.round(v)}`,
   macroHold:  v => `${v.toFixed(1)}s`,
   beatLead:   v => `${Math.round(v)} ms`,
+  inputDelay: v => `${Math.round(v)} ms`,
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   moireAngle: v => `${signedZero(v, 1).toFixed(1)}°`,
@@ -121,6 +125,8 @@ const UNITS: Record<string, (v: number) => string> = {
   rheinbergOuter: v => `${Math.round(v)}°`,
   backDepth:  v => (v > 0.005 ? `${Math.round(backDz(v) * 1000)} mm below` : 'Level'),
   analyserAngle: v => `${Math.round(v)}°`,
+  cellophaneLayers: v => { const n = Math.round(v); return n <= 0 ? 'Off' : `${n} ${n === 1 ? 'layer' : 'layers'}`; },
+  cellophaneAngle: v => `${Math.round(v)}°`,
   tankFeed:   v => `${v.toFixed(1)} cm/s`,
   tankWeight: v => `${v.toFixed(2)}%`,
   tankHue:    v => `${Math.round(v)}°`,

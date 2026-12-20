@@ -609,3 +609,56 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **50t** — **Shipped** 2026-12-16 (`docs/plan/log/2026-12/16-50s-50t.md`). (S, Claude) *One needs queue, read first by every plan run (2026-12-16).*
   `docs/plan/needs/<id>-<slug>.md` (`Need: mac|check|owner`), `npm run needs`, and the daily
   Mac batch `npm run needs -- batch --mac <air|mbp> --out <dir>`.
+- **50c-2b. Found along the way: the report is the page's.** — **Shipped** 2026-12-17, #1647 (`docs/plan/log/2026-12/17-50c-2b-report-parts.md`). It writes `window`,
+  `markTest` makes a canvas from `document`, and it hands out live objects (`fluids`,
+  `governor`, `settings`) that checks then read and call. In a worker (50d) none of that
+  crosses a message as it is: the report needs a part that is asked for across the seam
+  and a part that stays on the page. Name it in 50d's message shape, beside 50c-1a.
+
+- **50d-3. The message shape for two hosts (2026-12-12; the owner OK'd it as drafted the same day).** — **Shipped** 2026-12-17, #1658 (`docs/plan/log/2026-12/17-50d-3-shape-settled.md`).
+  `src/engine/messages.ts`, no callers: every input that crosses today (settings as patches,
+  a MIDI fader's ride sent at once, the desk's tool and liquid, the pointer as stamped
+  samples, gestures, the handle's 29 acts and 9 questions, the ear's reading on its own
+  port, tempo, the room's and the film's readings, pictures by reference, a song render)
+  and what comes back (`shot` each frame, status, phase, the component's callbacks as
+  events, answers by id, faults). Plain JSON for every control message, so the web's worker
+  and the Mac app's helper take one codec (13-native-6b). `npm run enginewire`: every type
+  and variant through JSON unchanged, the lane about 370 KB a second at full rate (ear
+  165, room 135). Found on the way: the room's lattices as decimal JSON were 700 KB a
+  second, so they go as float32 bytes and its unread `motion` lattice stays behind.
+  - 2026-12-17, #1658: (docs/plan/50-agent-workflow.md): its entry still says "`src/engine/messages.ts`, no   callers"; fold to "carried by both hosts (50d-5e worker, 13-native-6b-1 Mac lane); enginewire   reads both for drift (12-17)".
+- **50d-5b-3** — **Shipped** 2026-12-17, #1659 (`docs/plan/log/2026-12/17-v1-scripts-bundle.md`). *(S, with 5e)*: `open` carries no counters, so a worker would count
+  Seed/Clear/Drain from 0 where the page counts from the props' first values; the
+  wall's and the draft's `clears` (`npm run draftwall`) compare the two. Add them to
+  `open` or compare counts since open.
+- **50e-4b** — **Shipped** 2026-12-17, #1668 (`docs/plan/log/2026-12/17-mbp-readings-gridmove-compile.md`). *(owed)*: the same three runs on the MacBook Pro (its Remote Control needs the owner's Allow; the Air's numbers decided 50e-5–7 without it).
+  - 2026-12-17, #1668: The need asked for medians of 3 runs × 4 rounds, but its `Run:` line is one command,   so the batch took one run of four rounds; the four rounds agree within 2% on every row.
+- **50e-6b** — **Shipped** 2026-12-17, #1646 (`docs/plan/log/2026-12/17-50e-6b-wider-mask.md`). *(remaining gates from 50e-6; needs mask > 32 bits across `src/gpu/` and `scripts/`)*: `displayLean.ts` `GATES` is already at 32/32 bits (`number` bitmask `1 << i` wraps at 32, shared with `scripts/leandisplay.mjs`, `scripts/wgsl-entry.ts`, and `scripts/lab-entry.ts`). Widen the mask past 32 bits (`bigint` or two words) across `src/gpu/` and `scripts/`, then gate `U.foamOptics > 0.001` (`foamOver`, 1.6 KB), `U.moireAmount > 0.001` (`moireSheet`, 2.6 KB), `U.polariser > 0.0` (`polar`, 2.1 KB, rewritten from `<= 0.0`), `U.particles > 0.001` (`foldRaw` in `plate/view.ts`), and `U.cameraOn > 1` (rewriting `<= 1` in `phaseChem.ts`/`layer1.ts` so `phaseChem.ts:374` stops pinning `surfaceHere`).
+  - 2026-12-17, #1646: Shipped in part: the mask is a number exact to 52 bits, and foamOptics, moireAmount and   polariser are gates (35 in all). The particles and cameraOn items of its list are 50e-6c and 50e-6d.
+  - 2026-12-17, #1650: The control stays honest only while it counts one hit: a rename or a second call site makes it throw.
+- **50h-9d** — **Shipped** 2026-12-17, #1686 (`docs/plan/log/2026-12/17-main-checks-finish.md`). (S, shipped): main's checks finish instead of being cancelled by the next merge,
+  and the watchdog stops on a run whose checks were replaced before any shard.
+
+- **50h-9e** — **Shipped** 2026-12-17, #1686 (`docs/plan/log/2026-12/17-main-checks-finish.md`). (S, shipped): the Mac shard's first look waits up to 15 minutes for a film under
+  maclock, instead of failing the shard.
+- **50c-2c** — **Shipped** 2026-12-19, #1753 (`docs/plan/log/2026-12/19-50c-2c-checks-on-worker.md`). (S, Claude, open) *The live objects' own calls across the seam.* `fluids[i].gpu.readField`,
+  `readAir()`, the governor's methods and `crash`'s cross only as copies with their methods
+  gone, so the checks that call them (`regrid`, `crash`, the readField harnesses) still need
+  `?engine=worker` off. Name each as a `read` under its object (e.g. `fluids.0.readField`) in
+  `reportParts.ts` and answer it as a `debugCall`, or move those checks to the worker's own
+  global as `engineworker` reads it.
+
+- **50d-5b-5** — **Shipped** 2026-12-19, #1747 (`docs/plan/log/2026-12/19-open-counts-50d-5b-5.md`). The plain `OpenMsg` (src/engine/messages.ts, used by the Dawn plate) still carries no
+  Seed/Clear/Drain counts, so an engine opened mid-show that way would replay every press since the
+  page loaded. The worker's open already carries them.
+  - 2026-12-19, #1747: no needs file, since nothing waits on the Mac or the native lane: the Swift host   edits the open's dictionary in place and keeps the counts.
+- **50e-6c** — **Shipped** 2026-12-19, #1750 (`docs/plan/log/2026-12/19-50e-6c-particles-gate.md`). (S, Claude, open) *Gate `U.particles > 0.001` (foldRaw).* The site in plate/view.ts is
+  `if (U.particles > 0.001 || fine)`: the closeup fine-dye window keeps foldRaw reachable, so
+  writing the test `false` removes no code until that branch is split. Found while shipping 50e-6b.
+  - 2026-12-19, #1750: The gate is corded by particles, so a cord that raises particles on a look that ships it   at 0 falls back to the whole display for that frame, as every other gated effect does.
+
+- **50e-6d** — **Shipped** 2026-12-18, #1738 (`docs/plan/log/2026-12/18-50e-6d-camera-gate.md`). (S, Claude, open) *Gate `U.cameraOn > 1` and rewrite the `<= 1` sites.* layer1.ts:158 and
+  phaseChem.ts:369 use the negative form; `falseByText` does not understand `!(false)`, so they need a
+  `> 1` test with an else (phaseChem.ts:374 stops pinning surfaceHere). The `> 1` sites (derive.ts:57,
+  bubblesDrops.ts:291 and 421) are stand-alone already.
+  - 2026-12-18, #1738: derive.ts's `U.cameraOn > 1` is in the derive pass, not the display, so it is not one of   the gate's places; the display's four are.

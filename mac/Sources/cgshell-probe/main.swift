@@ -13,7 +13,14 @@ import Foundation
 //       `ready {json}`, `down {json}`, `gaveup {json}`. Runs until stdin closes, then
 //       stops the server and prints `stopped`. Also `state {json}` whenever the
 //       helper's word on the licence, Link, OSC or this machine's addresses changes,
-//       and for a line `osc <port> <bind>` on stdin, `answer {json}`.
+//       and for a line `osc <port> <bind>` or `assistant <mode>` on stdin, `answer {json}`.
+//       With `--log <file>`, the host log is kept there the way the app keeps it: the
+//       helper's down and give-up reasons and its stderr lines (row 32 of Gate A).
+//   cgshell-probe hostlog --log <file> crash <signal>|term|fill <bytes>|lines|note <home>|write <kind> <text>
+//       The host log alone. `crash` installs the crash handler and raises the signal
+//       (the process dies of it); `term` installs the SIGTERM quit, prints `waiting` and
+//       exits 0 once the signal's line is written; `fill` writes lines past the cap;
+//       `lines` prints what a fresh log reads back from the file, as JSON.
 //   cgshell-probe bridge [--license <json>] [--require-signin]
 //       Print the bridge exactly as the app injects it.
 //   cgshell-probe emit <channel> [<json>] [--door <name>]
@@ -25,8 +32,12 @@ import Foundation
 //       The licence door's decision for that launch, as JSON: `requireSignIn`, the
 //       environment the helper would be started with, what was dropped, and whether
 //       the path is a packed app's.
-//   cgshell-probe menu <json state>     (ambient, pro, tier, osc, link)
+//   cgshell-probe menu <json state>     (ambient, pro, tier, osc, link, assistant, ndi, ndiLine)
 //       The Show menu for that state, as JSON.
+//   cgshell-probe ndiframe <file>       one bridge-made NDI body through NdiFrame.parse
+//   cgshell-probe ndi <stand-in libndi>
+//       NDI Out driven against scripts/ndistub/libndi_stub.c (NdiProbe.swift): the
+//       switch, sixty frames, refusals, receivers, off, and a licence dropped mid-send.
 //   cgshell-probe details <json>        (key, port, httpsPort, hosts, pro, osc)
 //       The words of Show Server Details.
 //   cgshell-probe oscmode <data dir> [NAME=value]...
@@ -48,6 +59,13 @@ import Foundation
 //       Where a window the page opens at that place goes: the display and the frame.
 //   cgshell-probe place <json displays> <on id|none> <show id|none>
 //       Where a projector window goes when the screens become these.
+//   cgshell-probe underpage <rect line> [scale] [container height]
+//       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
+//   cgshell-probe platechoice name [version=…] [number=…] [stamp=…]
+//   cgshell-probe platechoice <data dir> <build> [refuse|toggle|check|NAME=value]...
+//       View → Plate Drawn by Metal's rule (PlateChoice.swift): the name a build's failure
+//       is kept under; or the steps done in order as that build on that folder's show.json,
+//       then what is kept and what a launch (a check's, with `check`) plays.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -97,7 +115,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|bridge|emit|ours|door|fingers|menu|details|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -120,14 +138,16 @@ case "serve":
         environment: LicenceDoor.decide(packed: flag("--packed"), environment: ProcessInfo.processInfo.environment).environment
     )
     let show = ShowServer(config: config)
+    let log = option("--log").map { HostLog(file: URL(fileURLWithPath: $0)) }
+    show.onStderr = { line in log?.write("stderr", line) }
     show.onReady = { ready in
         out("ready " + json([
             "port": ready.port, "pid": Int(ready.pid), "key": show.key, "restarts": ready.restarts,
             "licenseTier": (ready.license["tier"] as? String) ?? "",
         ]))
     }
-    show.onDown = { why in out("down " + json(["why": why])) }
-    show.onGaveUp = { why in out("gaveup " + json(["why": why])) }
+    show.onDown = { why in log?.write("helper", why); out("down " + json(["why": why])) }
+    show.onGaveUp = { why in log?.write("helper", "gave up: " + why); out("gaveup " + json(["why": why])) }
     // What the Show menu is drawn from, and the one thing it asks of the helper.
     show.onState = { said in
         var plain = said
@@ -135,12 +155,18 @@ case "serve":
         out("state " + json(plain))
     }
     show.start()
-    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` is
-    // the menu's question, asked through the same class the app asks through.
+    // Held open by the script; EOF is its word to stop. A line `osc <port> <bind>` or
+    // `assistant <mode>` is one of the menu's questions, asked through the same class
+    // the app asks through.
     while let line = readLine(strippingNewline: true) {
         let words = line.split(separator: " ").map(String.init)
-        guard words.count == 3, words[0] == "osc", let port = Int(words[1]) else { continue }
-        show.ask(["do": "osc", "port": port, "bind": words[2]]) { answer in
+        let question: [String: Any]
+        if words.count == 3, words[0] == "osc", let port = Int(words[1]) {
+            question = ["do": "osc", "port": port, "bind": words[2]]
+        } else if words.count == 2, words[0] == "assistant" {
+            question = ["do": "assistant", "mode": words[1]]
+        } else { continue }
+        show.ask(question) { answer in
             var plain = answer
             plain.removeValue(forKey: "event")
             out("answer " + json(plain))
@@ -148,6 +174,46 @@ case "serve":
     }
     show.stop()
     out("stopped")
+case "hostlog":
+    guard let path = option("--log"), let what = args.first else { out("hostlog needs --log and a step"); exit(64) }
+    let log = HostLog(file: URL(fileURLWithPath: path))
+    switch what {
+    case "crash":
+        guard args.count == 2, let sig = Int32(args[1]) else { exit(64) }
+        log.catchCrashes()
+        log.write("start", "probe \(getpid())")
+        raise(sig)
+        // Only reached if the signal did not end the process, which is the failure the
+        // check looks for.
+        out("survived")
+    case "term":
+        log.catchCrashes()
+        log.quitOnTerm { exit(0) }
+        out("waiting")
+        dispatchMain()
+    case "fill":
+        guard args.count == 2, let bytes = Int(args[1]) else { exit(64) }
+        let line = String(repeating: "x", count: 400)
+        var written = 0
+        var n = 0
+        while written < bytes {
+            log.write("fill", "\(n) \(line)")
+            written += 440
+            n += 1
+        }
+        out(json(["lines": n]))
+    case "lines":
+        out(json(["lines": log.lines()]))
+    case "note":
+        // `note <home>`: the lines as the app's bridge hands them to a feedback note.
+        guard args.count == 2 else { exit(64) }
+        out(json(["lines": log.forNote(home: args[1])]))
+    case "write":
+        guard args.count == 3 else { exit(64) }
+        log.write(args[1], args[2])
+    default:
+        exit(64)
+    }
 case "bridge":
     var license: [String: Any] = [:]
     if let text = option("--license"), let data = text.data(using: .utf8),
@@ -191,7 +257,9 @@ case "menu", "details":
     let osc = (said["osc"] as? String).flatMap(ShowMenu.OscMode.init(rawValue:)) ?? .off
     let pro = (said["pro"] as? Bool) ?? false
     if mode == "menu" {
-        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false)
+        let state = ShowMenu.State(ambient: (said["ambient"] as? Bool) ?? false, pro: pro, tier: (said["tier"] as? String) ?? "free", oscMode: osc, link: (said["link"] as? Bool) ?? false,
+                                   assistant: (said["assistant"] as? String).flatMap(ShowMenu.AssistantMode.init(rawValue:)) ?? .off,
+                                   ndiOn: (said["ndi"] as? Bool) ?? false, ndiLine: (said["ndiLine"] as? String) ?? NdiText.idle)
         out(json(["items": ShowMenu.items(state).map(\.json), "learnMoreOpensAccount": ShowMenu.learnMoreOpensAccount(tier: state.tier)]))
     } else {
         out(ShowMenu.details(key: (said["key"] as? String) ?? "", port: ShowServer.int(said["port"]) ?? 3000, httpsPort: ShowServer.int(said["httpsPort"]),
@@ -206,6 +274,26 @@ case "oscmode":
     }
     let chosen = ShowStore(dataDir: URL(fileURLWithPath: dir)).oscMode(environment: env)
     out(json(["mode": chosen.rawValue, "bind": chosen.bind]))
+case "handover":
+    // The hand-over on a throwaway pair of folders (PLAN.md 54n-2c, Handover.swift):
+    // `handover carry <from> <to>`, `handover take <dir>`, `handover from KEY=VALUE…`.
+    guard let step = args.first else { exit(64) }
+    switch step {
+    case "carry" where args.count == 3:
+        let done = Handover.carry(from: URL(fileURLWithPath: args[1]), to: URL(fileURLWithPath: args[2]))
+        out(json(["ran": done.ran, "carried": done.carried, "kept": done.kept]))
+    case "take" where args.count == 2:
+        out(json(["kit": Handover.takeKit(dataDir: URL(fileURLWithPath: args[1])) ?? NSNull()]))
+    case "from":
+        var env: [String: String] = [:]
+        for pair in args.dropFirst() {
+            let cut = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            env[String(cut[0])] = cut.count > 1 ? String(cut[1]) : ""
+        }
+        out(json(["from": Handover.electronFolder(environment: env)?.path ?? NSNull()]))
+    default:
+        exit(64)
+    }
 case "midi":
     guard let way = args.first else { exit(64) }
     if way == "in" {
@@ -266,6 +354,55 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "platechoice":
+    // View → Plate Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g,
+    // PlateChoice.swift). A word with `=` in it is a pair (the environment's, or the parts of
+    // a build's name); any other is a step, done in the order given.
+    guard let dir = args.first else { exit(64) }
+    var pairs: [String: String] = [:]
+    var steps: [String] = []
+    for word in args.dropFirst(dir == "name" ? 1 : 2) {
+        let cut = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        if cut.count > 1 { pairs[String(cut[0])] = String(cut[1]) } else { steps.append(word) }
+    }
+    if dir == "name" {
+        let stamp = pairs["stamp"].flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0) }
+        out(json(["build": PlateChoice.build(version: pairs["version"], number: pairs["number"], stamp: stamp)]))
+        break
+    }
+    guard args.count > 1 else { exit(64) }
+    let choice = PlateChoice(store: ShowStore(dataDir: URL(fileURLWithPath: dir)), build: args[1])
+    var check = false
+    for step in steps {
+        switch step {
+        case "refuse": choice.refuse()
+        case "toggle": choice.toggle()
+        case "check": check = true
+        default: exit(64)
+        }
+    }
+    let kept = choice.kept()
+    let forced = PlateChoice.forced(environment: pairs)
+    var said: [String: Any] = ["default": PlateChoice.onByDefault, "next": choice.next, "plays": choice.plays(forced: forced, check: check)]
+    if let word = kept.word { said["word"] = word }
+    if let refusedBy = kept.refusedBy { said["refusedBy"] = refusedBy }
+    if let forced { said["forced"] = forced }
+    out(json(said))
+case "underpage":
+    // (Not "place": that word is the projector's, in the screens case above, and the first
+    // case of a switch wins, so a second "place" here was never reached.)
+    // Where the Metal layer goes under the page's canvas (PlatePlace.swift, 13-native-6b-14):
+    // args[0] is the `rect` line the page posts, args[1] the screen's scale, args[2] the
+    // container's height in points; prints the layer's frame in a flipped container
+    // (`frame`) and in an unflipped one (`unflipped`), and the surfaces' pixels, or "nil"
+    // for a line that is not a box.
+    let body = args.first.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+    guard let place = PlatePlace.parse(body) else { out("nil"); break }
+    let scale = args.count > 1 ? Double(args[1]) ?? 1 : 1
+    let tall = args.count > 2 ? Double(args[2]) ?? 0 : 0
+    let f = place.frame(inHeight: tall, flipped: true), u = place.frame(inHeight: tall, flipped: false)
+    let px = place.pixels(scale: scale)
+    out(json(["frame": [f.x, f.y, f.width, f.height], "unflipped": [u.x, u.y, u.width, u.height], "pixels": [px.width, px.height]]))
 case "save":
     guard args.count >= 2 else { exit(64) }
     out(SavedFiles.destination(suggested: args[1], in: URL(fileURLWithPath: args[0])).path)
@@ -378,6 +515,21 @@ case "updates":
             "timers": timers.sorted { $0.at < $1.at }.map { $0.at - clock }, "said": said,
         ]))
     }
+case "ndi":
+    // NDI Out against the stand-in libndi (NdiProbe.swift, PLAN.md 13.3-7).
+    guard let stub = args.first else { exit(64) }
+    out(json(ndiProbe(stub: stub)))
+case "ndiframe":
+    // One body as the bridge posts it to cgframe://frame/ndi, read by the core's own
+    // parser: the checks hand it the bytes bridge.js wrote, so the two sides of the
+    // header are asked of each other and not each of a copy of the layout.
+    guard let file = args.first, let body = FileManager.default.contents(atPath: file) else { exit(64) }
+    let (f, refusal) = NdiFrame.parse(body)
+    out(json([
+        "refusal": refusal ?? NSNull(), "bytes": body.count,
+        "frame": f.map { ["width": $0.width, "height": $0.height, "stride": $0.stride, "format": $0.format, "fps": $0.fps,
+                          "droppedBefore": $0.droppedBefore, "rateN": Int($0.rate.n), "rateD": Int($0.rate.d)] as [String: Any] } ?? NSNull(),
+    ]))
 default:
     out("unknown mode \(mode)")
     exit(64)

@@ -29,3 +29,43 @@ whole or a thread's), the walk runs on through its drop's wide cells, and the wi
 the films' pull: filmrate 3.80 → 7.44 (1.96, window's end 1.75), control 3.04; capwave all
 ok; substeps median 3, largest 13. Every film cell on the walk alone read 2.36 (end 2.44);
 a film's pull whole even where its oil reads as a thread 2.57.
+- **47p-7c-2t-b** — **Shipped** 2026-12-17, #1668 (`docs/plan/log/2026-12/17-mbp-readings-gridmove-compile.md`). (`V1`, 2026-12-08, from 2t) The new Mac's own move, 512²→768² at 120 Hz, with
+  `npm run gridmove -- --grids 512,768 --looks lava-lamp,chemical-clock` and `--query swap=0`
+  beside it: the bar (no gap over 2 refreshes at the move) on the machine that reported 724 ms.
+  The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
+  the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
+  build beside saves is only seen where a solver is hundreds of megabytes.
+  - *Read (2026-12-11, MacBook Pro, `main` `e104b5d`, under maclock, on battery):* **headed**
+    (`--headed`, 120 Hz, 7.2-7.6 ms refreshes) no move had a frame gap over the bar: lava-lamp
+    → 768² 1.36 refreshes, → 512² 1.40; chemical-clock → 768² 1.35, → 512² 1.43; built on
+    the frame: none in any move (24/25 ok). The one red is lava-lamp holding 768² once settled
+    (4.59 refreshes after the move, bar 2.5): the grid, not the move (47p-7c-2r's climb
+    rule). **Headless** (20/25) read 10-19 refresh gaps, but lava-lamp held neither grid even
+    before the move (8.03 and 52.2 refreshes) and the refresh read 16.6 ms on a 120 Hz screen:
+    headless Chromium's own pacing, as on the Air (47p-7c-2t-e). One headless stall stands
+    alone: chemical-clock → 512² 316.7 ms (19.08 refreshes) with 1.01 before and after; not
+    seen headed, one reading. So 47p-7c-2t-d's condition is not met: no swap-frame gap.
+    Owed: the `--query swap=0` control and `swap=beside` on this Mac, plugged in; and
+    lava-lamp at 768² once settled (47p-7c-2t-f).
+- **47p-7c-2t-f** — **Shipped** 2026-12-17, #1668 (`docs/plan/log/2026-12/17-mbp-readings-gridmove-compile.md`). (`V1`, 2026-12-11, found by 2t-b's read) Lava Lamp on the 120 Hz MacBook
+  Pro, headed, holds 512² (1.36 refreshes) but not 768² once settled after a move up (4.59
+  refreshes against `gridmove`'s 2.5 bar; one reading, on battery). Re-read plugged in; if it
+  holds, the governor should not have climbed (47p-7c-2r's leave-above-1.2x rule).
+- **47p-7c-2s** — **Shipped** 2026-12-19, #1751 (`docs/plan/log/2026-12/19-47p-7c-2s-open-on-held.md`). (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
+  governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
+  3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
+  measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
+  dropped when the app's build changes the solver, so the try is once per machine, not per show;
+  or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
+  **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
+  `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
+  outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
+  or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
+  was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
+  `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
+  `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
+  `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
+  `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
+  `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
+  costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
+  - 2026-12-19, #1751: The memo is per GPU and look, not per screen: a projector launch (a different   ladder) opens on its held rung only when that grid and scale are on its ladder, else at the   ladder's start as before. An out-of-memory re-ladder still goes through the cap loop. The Air   reading of a real second launch is owed: `docs/plan/needs/47p-7c-2s-launch-air.md`.

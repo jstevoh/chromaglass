@@ -17,6 +17,10 @@ import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
+import type { SongSection } from './musicTypes';
+import type { NudgeKind } from './songScore';
+import type { ActionWhat, ActionWhen, SongShow } from './songShows';
+import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
 import { isPhoneApp, relayFromUrl, relaySocketUrl } from './appLink';
 
 /** WebSocket path the relay listens on. */
@@ -51,6 +55,8 @@ export type RemoteAction =
   | 'rings-fire'
   /** The Logo Reveal (PLAN 37x-12): the loaded logo poured as ink, held, then let go on a kick. */
   | 'logo-reveal'
+  /** Put the photosensitivity warning across the top now (PLAN 14r-8, lib/showWarning.ts). */
+  | 'show-warning'
   /** Step through the display's preset list. */
   | 'preset-next'
   | 'preset-prev'
@@ -91,7 +97,39 @@ export type RemoteAction =
    * VJ across the room asking for the feed is the usual reason to press it.
    * Pro only; the display refuses below Pro, as its Show menu does.
    */
-  | 'ndi-on' | 'ndi-off';
+  | 'ndi-on' | 'ndi-off'
+  /**
+   * Toggle the projector's alignment test pattern on the wall (PLAN 8e-1), so
+   * someone standing at the wall can walk the corners with the grid up.
+   */
+  | 'wall-test';
+
+/**
+ * The slice of a `SongMap` the phone's Score draws (PLAN 28h-5): sections,
+ * duration, and resampled energy, without the heavy `chroma` array so the
+ * state sent over the show socket stays compact.
+ */
+export interface RemoteScoreMap {
+  isrc: string;
+  durationSec: number;
+  sections: SongSection[];
+  energyCurve: number[];
+}
+
+/**
+ * The song's score as the remote phone sees it (PLAN 28h-5): everything
+ * `SongScore` needs except `scorePosition`, which rides as its own top-level
+ * field so playhead ticks send a single number rather than re-sending the map.
+ */
+export interface RemoteScore {
+  songName: string | null;
+  phase: 'none' | 'unmapped' | 'hearing' | 'analyzing' | 'ready';
+  nudgeSec: number;
+  bpm: number;
+  durationSec: number | null;
+  map: RemoteScoreMap | null;
+  show: SongShow | null;
+}
 
 /** The sequencer as the phone sees it. */
 export interface RemoteSequencer {
@@ -255,6 +293,10 @@ export interface RemoteState {
   projector?: ProjectorNow;
   /** The desk (PLAN 44k-16, 44k-17, app/deskNow.ts): its tabs and their panels, the pins, the palette lock, the tool and plate in hand, Ambient TV and the MIDI activity overlay. */
   desk?: DeskNow;
+  /** The song's score for the phone's Songs screen (PLAN 28h-5). */
+  score?: RemoteScore;
+  /** Where the song's playhead sits, seconds; kept beside `score` so 2 Hz ticks delta as one number. */
+  scorePosition?: number;
 }
 
 /**
@@ -589,6 +631,7 @@ export type RemoteMessage =
   | { type: 'song-run'; id: string }
   | { type: 'song-stop' }
   | { type: 'song-follow'; on: boolean }
+  | { type: 'song-hear-again'; id: string }
   /**
    * The owner's assistant (PLAN 44b–44d; the relay's guard is
    * `server/assistant.js`, the program the assistant talks to
@@ -692,6 +735,16 @@ export type RemoteMessage =
   | { type: 'cue'; presetId: string | null }
   | { type: 'action'; action: RemoteAction }
   /**
+   * The remote phone's Score controls (PLAN 28h-5), controller → display:
+   * nudge the song's clock, pin a cue onto the current song's show, or remove
+   * a cue from it.
+   */
+  | { type: 'song-score'; do: 'nudge'; deltaSec: number }
+  | { type: 'song-score'; do: 'nudge-section'; kind: NudgeKind }
+  | { type: 'song-score'; do: 'nudge-reset' }
+  | { type: 'song-score'; do: 'pin'; when: ActionWhen; what: ActionWhat }
+  | { type: 'song-score'; do: 'remove'; actionId: string }
+  /**
    * The phone as a projectionist: a finger on its pad blows air or drops dye
    * at that point of the plate (normalised, y up), on the layer it holds;
    * its tilt rocks the plate. A pen adds `amount` (pressure) and, for a blow,
@@ -709,6 +762,10 @@ export type RemoteMessage =
    */
   | { type: 'blow'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'spray'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'splatter'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'pour'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
+  | { type: 'streak'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
   /** A hand pressing the top glass: the film thins under it and the dye spreads out in a ring. */
   | { type: 'press'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   /**
@@ -717,6 +774,8 @@ export type RemoteMessage =
    * without them there is no drag, because you mix by moving.
    */
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
+  /** A magnet held under the glass where the finger is, pulling ferrofluid toward it. */
+  | { type: 'magnet'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   /**
    * A finger on the dish (the Spin tool, PLAN §22): the dish turns under it
    * as it goes round the middle, and holds still while it holds still. Sent
@@ -737,6 +796,15 @@ export type RemoteMessage =
    * not its dye. An id the display does not know is ignored.
    */
   | { type: 'liquid'; id: string }
+  /**
+   * The remote's Pads grid (PLAN 30c-1): a pad held on the laptop's plate
+   * (`hit`, `press`, `lift`) or Track Select picking into the laptop's hand
+   * (`pick`), routed through `padDoor()` in `useRemote`.
+   */
+  | { type: 'pad-hold'; do: 'hit'; key: number; target: PadTarget; squeeze: number }
+  | { type: 'pad-hold'; do: 'press'; key: number; squeeze: number }
+  | { type: 'pad-hold'; do: 'lift'; key: number }
+  | { type: 'pad-hold'; do: 'pick'; target: HandTarget | { kind: 'dye'; paletteIndex: number } }
   /**
    * Remote → display: "I am on Draw; send me the wall, this wide" (PLAN
    * 8-draw-a, lib/padPicture.ts). A lease: renewed every second, lapsed
@@ -842,8 +910,13 @@ export async function relayInfo(): Promise<RelayInfo | null> {
 export type ParsedRemoteGesture =
   | { type: 'blow'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'spray'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'splatter'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'pour'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
+  | { type: 'streak'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
   | { type: 'press'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
+  | { type: 'magnet'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
   | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number };
@@ -871,7 +944,11 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     };
   }
 
-  if (type !== 'blow' && type !== 'drop' && type !== 'press' && type !== 'finger' && type !== 'spin' && type !== 'rings') {
+  if (
+    type !== 'blow' && type !== 'drop' && type !== 'spray' && type !== 'splatter'
+    && type !== 'pour' && type !== 'streak' && type !== 'press' && type !== 'finger'
+    && type !== 'magnet' && type !== 'spin' && type !== 'rings'
+  ) {
     return null;
   }
 
@@ -881,37 +958,99 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
   const layer = typeof msg.layer === 'number' && Number.isFinite(msg.layer) ? msg.layer : 0;
   const amount = typeof msg.amount === 'number' && Number.isFinite(msg.amount) ? msg.amount : undefined;
   const wall = msg.wall === true ? true : undefined;
+  const finiteOrUndef = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
   switch (type) {
     case 'blow': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'blow', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'blow', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
     }
-    case 'drop': {
+    case 'drop':
+    case 'spray':
+    case 'splatter': {
       if (msg.color !== undefined && (typeof msg.color !== 'string' || msg.color.length > 9)) {
         return null;
       }
       const color = typeof msg.color === 'string' ? msg.color : undefined;
-      return { type: 'drop', x: msg.x, y: msg.y, layer, amount, color, wall };
+      return { type, x: msg.x, y: msg.y, layer, amount, color, wall };
+    }
+    case 'pour':
+    case 'streak': {
+      if (msg.color !== undefined && (typeof msg.color !== 'string' || msg.color.length > 9)) {
+        return null;
+      }
+      const color = typeof msg.color === 'string' ? msg.color : undefined;
+      return { type, x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), color, wall };
     }
     case 'press': {
       return { type: 'press', x: msg.x, y: msg.y, layer, amount, wall };
     }
     case 'finger': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'finger', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'finger', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
+    }
+    case 'magnet': {
+      return { type: 'magnet', x: msg.x, y: msg.y, layer, amount, wall };
     }
     case 'spin': {
       const id = typeof msg.id === 'number' && Number.isInteger(msg.id) ? msg.id : undefined;
       return { type: 'spin', x: msg.x, y: msg.y, layer, amount, id, wall };
     }
     case 'rings': {
-      const dx = typeof msg.dx === 'number' && Number.isFinite(msg.dx) ? msg.dx : undefined;
-      const dy = typeof msg.dy === 'number' && Number.isFinite(msg.dy) ? msg.dy : undefined;
-      return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx, dy, wall };
+      return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };
     }
+  }
+}
+
+export type PadHoldMessage = Extract<RemoteMessage, { type: 'pad-hold' }>;
+
+/**
+ * Pure parser for incoming `pad-hold` messages from a remote controller
+ * (PLAN 30c-1). Validates keys, clamps squeeze to [0, 1], and checks pad
+ * and hand targets with `cleanPadTarget` so untrusted socket frames cannot
+ * reach past the grid's own targets.
+ */
+export function parsePadHold(raw: unknown): PadHoldMessage | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const msg = raw as Record<string, unknown>;
+  if (msg.type !== 'pad-hold') return null;
+
+  const validKey = (k: unknown): k is number => typeof k === 'number' && Number.isInteger(k) && k >= 0 && k <= 127;
+  const clamp01 = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
+
+  switch (msg.do) {
+    case 'hit': {
+      if (!validKey(msg.key) || typeof msg.target !== 'object' || msg.target === null) return null;
+      const squeeze = clamp01(msg.squeeze);
+      if (squeeze === null) return null;
+      const target = cleanPadTarget(msg.target as Record<string, unknown>);
+      if (!target || target.kind !== 'pad') return null;
+      return { type: 'pad-hold', do: 'hit', key: msg.key, target, squeeze };
+    }
+    case 'press': {
+      if (!validKey(msg.key)) return null;
+      const squeeze = clamp01(msg.squeeze);
+      if (squeeze === null) return null;
+      return { type: 'pad-hold', do: 'press', key: msg.key, squeeze };
+    }
+    case 'lift': {
+      if (!validKey(msg.key)) return null;
+      return { type: 'pad-hold', do: 'lift', key: msg.key };
+    }
+    case 'pick': {
+      if (typeof msg.target !== 'object' || msg.target === null) return null;
+      const t = msg.target as Record<string, unknown>;
+      if (t.kind === 'dye') {
+        if (typeof t.paletteIndex !== 'number' || !Number.isInteger(t.paletteIndex) || t.paletteIndex < 0 || t.paletteIndex >= 64) {
+          return null;
+        }
+        return { type: 'pad-hold', do: 'pick', target: { kind: 'dye', paletteIndex: t.paletteIndex } };
+      }
+      const target = cleanPadTarget(t);
+      if (!target || target.kind !== 'hand') return null;
+      return { type: 'pad-hold', do: 'pick', target };
+    }
+    default:
+      return null;
   }
 }
 

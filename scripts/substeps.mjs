@@ -40,7 +40,7 @@
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const argOf = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -233,6 +233,61 @@ check(`control: the old paths are each refused by that same reader (${Object.key
   !stillRead.length, stillRead.length ? `passed: ${stillRead.join('; ')} (an edit found nothing to change or the reader accepts it)` : 'every made copy fails');
 
 /*
+  The plan was its own kernel, carryPlan, until PLAN 53-12d-3b folded it
+  into carryCourant as carryPlanOnce: one pipeline, dispatched twice, its
+  args' A.a.x choosing which half runs. So what this file asked of
+  carryPlan's text it asks of that function's body, cut from carryCourant
+  by its braces. Before the fold carryPlan stood on no list above, so the
+  stray check held it to never defining the rebuild; carryCourant may (its
+  courant half builds the faces everyone reads), so the plan's half is held
+  here instead, more tightly: it reads the faces the courant half kept and
+  calls none of the rebuild's functions. A body that is not found reads as
+  '', which fails this and the clamp's count below, so a rename cannot pass.
+*/
+function fnBody(src, name) {
+  const at = src.indexOf(`fn ${name}(`);
+  const open = at < 0 ? -1 : src.indexOf('{', at);
+  for (let i = open, depth = 0; open >= 0 && i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(open + 1, i);
+  }
+  return '';
+}
+const planBody = fnBody(cc, 'carryPlanOnce');
+/*
+  Building none, transitively: every function the plan calls is WGSL's own
+  or courantShift (which reads only its argument), so a helper that called
+  the rebuild from inside the plan fails here by name. Before the fold the
+  stray check held the whole carryPlan kernel to this; a list of what the
+  plan may call is the same hold on the part of carryCourant that is the plan.
+*/
+const WGSL_OWN = new Set(['abs', 'atomicLoad', 'atomicStore', 'ceil', 'clamp', 'f32', 'i32', 'u32', 'max', 'min', 'select', 'textureDimensions', 'textureLoad',
+  'vec2i', 'vec2u', 'vec2f', 'vec3f', 'vec4f', 'floor', 'round', 'log2', 'exp2', 'sqrt', 'sign', 'bitcast', 'all', 'any', 'arrayLength']);
+const PLAN_MAY_CALL = ['courantShift'];
+// Comments are prose ("the most substeps (odd)"), not calls: strip them first.
+const calls = (body) => [...new Set([...body.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').matchAll(/\b([A-Za-z_]\w*)\s*(?:<[^>()]*>)?\(/g)].map((m) => m[1]))].filter((f) => !['if', 'for', 'while', 'switch', 'return', 'loop'].includes(f));
+const planCalls = calls(planBody).filter((f) => !WGSL_OWN.has(f));
+const helperCalls = PLAN_MAY_CALL.flatMap((f) => calls(fnBody(cc, f)).filter((g) => !WGSL_OWN.has(g)));
+/*
+  And the two dispatches choose their halves by what the solver writes, not
+  only by the shader's gate: the Courant pass's args lead with 0 (passes.ts
+  planCarry and fields.ts's own), the plan's with CARRY_COURANT, which must be
+  above zero. A Courant args with a nonzero lead would run the plan in every
+  workgroup and never build a face; a plan args led by zero would build faces
+  and plan nothing.
+*/
+const passesSrc = readFileSync('src/gpu/fluid/passes.ts', 'utf8'), fieldsSrc = readFileSync('src/gpu/fluid/fields.ts', 'utf8');
+const courantArgs = [...passesSrc.matchAll(/arg\('carry courant', \[([^,\]]+),/g), ...fieldsSrc.matchAll(/arg\('carry courant', \[([^,\]]+),/g)].map((m) => m[1].trim());
+const planArgs = [...fieldsSrc.matchAll(/arg\('carry plan', \[([^,\]]+),/g)].map((m) => m[1].trim());
+check('the carry plan runs inside carryCourant (carryPlanOnce) and reads the faces it kept, building none (PLAN 53-12d-3b)',
+  /faces\[[^\]]+\]\.x/.test(planBody) && !planCalls.some((f) => !PLAN_MAY_CALL.includes(f)) && !helperCalls.length
+    && /if \(A\.a\.x > 0\.0\) \{\s*if \(li == 0u\) \{ carryPlanOnce\(\); \}\s*return;\s*\}/.test(cc),
+  planBody ? `${planBody.length} chars of plan; it calls ${planCalls.join(', ') || 'only WGSL'}${helperCalls.length ? `; its helpers call ${helperCalls.join(', ')}` : ''}` : 'no fn carryPlanOnce in carryCourant');
+check('the solver leads the Courant pass\'s args with 0 and the plan\'s with CARRY_COURANT, above zero, so each dispatch runs its own half',
+  courantArgs.length === 2 && courantArgs.every((a) => a === '0') && planArgs.length === 1 && planArgs[0] === 'CARRY_COURANT' && CARRY_COURANT > 0,
+  `courant ${courantArgs.join(' | ') || 'none found'}, plan ${planArgs.join(' | ') || 'none found'}, CARRY_COURANT ${CARRY_COURANT}`);
+
+/*
   carryPlan counts a step as clamped past CARRY_CLAMP of a cell a substep
   (PLAN 53-2), which is only true while the carries' flux step clamps at that
   same number: its literal, in every kernel that carries in the plan.
@@ -242,7 +297,7 @@ const unclamped = PLANNED.filter((k) => {
   const at = typeof KERNELS[k] === 'string' ? [...KERNELS[k].matchAll(FACE_CLAMP)] : [];
   return !at.length || at.some((m) => Number(m[1]) !== CARRY_CLAMP || Number(m[2]) !== CARRY_CLAMP);
 });
-check(`every planned carry clamps a substep's face at CARRY_CLAMP (${CARRY_CLAMP}), the number carryPlan counts against`, !unclamped.length && /sub\[4\] \+= select\(0\.0, 1\.0, c > A\.b\.x \* A\.b\.y\);/.test(KERNELS.carryPlan ?? ''),
+check(`every planned carry clamps a substep's face at CARRY_CLAMP (${CARRY_CLAMP}), the number carryPlan counts against`, !unclamped.length && /sub\[4\] \+= select\(0\.0, 1\.0, c > A\.b\.x \* A\.b\.y\);/.test(planBody),
   unclamped.length ? `${unclamped.join(', ')} clamp at another number: move CARRY_CLAMP with it` : 'carryPlan counts c > CARRY_CLAMP x the cap');
 
 // 2. The lab's plate.
@@ -299,7 +354,7 @@ try {
     const heard = { ...s.carryHeard };
     const failed = names.filter((k) => lab.failed(k));
     return { ns, carries, courants, thin: s.thinGapLive, how: s.lastShareCarry, moved: moved / (N * N), failed, ran, heardRun, hard, hardMost, heard, seconds: lab.stepSeconds };
-  }, { N, STEPS, names: [...PLANNED, 'carryCourant', 'carryPlan', 'splitJoin'] });
+  }, { N, STEPS, names: [...PLANNED, 'carryCourant', 'splitJoin'] });
   const sorted = [...r.ns].sort((a, b) => a - b);
   const median = sorted[sorted.length >> 1], max = sorted[sorted.length - 1];
   const carries = Math.max(...r.carries);

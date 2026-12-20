@@ -373,6 +373,19 @@ const count = () => Number(DB.raw.prepare('SELECT COUNT(*) AS n FROM feedback').
     none.diagnostics === null && none.picture === null && !noneText.includes('keystone') && !noneText.includes('"msg"') && none.env.userAgent === 'UA'
       && both.diagnostics?.look?.settings?.keystone === 0.2 && both.diagnostics?.log?.length === 1 && both.picture?.dataUrl === JPEG,
     `off: ${noneText.length} bytes; on: log ${both.diagnostics?.log?.length}, picture ${!!both.picture}`);
+  // The native Mac app's own lines (39e restated, 54n item 6): they ride in the log's place,
+  // only with the logs tick, and through the same scrub, because a helper's stderr
+  // can hold the show's address with its key on it.
+  const host = ['2026-12-19T10:00:00Z start ChromaGlass Native 1.3 (2900) on macOS 15.2, pid 41',
+    '2026-12-19T10:05:00Z stderr GET ws://127.0.0.1:3000/relay?key=hostsecret99 refused',
+    '2026-12-19T10:05:01Z crash the app stopped on signal 11 (SIGSEGV)'];
+  const hostOff = consented({ ...report, hostLog: host }, { logs: false, picture: false });
+  const hostOn = consented({ ...report, hostLog: host }, { logs: true, picture: false });
+  const onLines = hostOn.diagnostics?.hostLog ?? [];
+  check('the Mac app\'s own lines ride only with the logs tick, scrubbed like the page\'s log',
+    !JSON.stringify(hostOff).includes('SIGSEGV') && onLines.length === 3 && onLines[2].endsWith('(SIGSEGV)')
+      && !JSON.stringify(hostOn).includes('hostsecret99') && onLines[1].includes('?key=[removed]'),
+    `off: ${hostOff.diagnostics === null ? 'none' : 'some'}; on: ${onLines.length} lines, "${(onLines[1] ?? '').slice(21)}"`);
 }
 
 // ── 9. The mail's text, by itself ──

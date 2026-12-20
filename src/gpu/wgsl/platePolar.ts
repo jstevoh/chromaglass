@@ -108,6 +108,60 @@ fn polarSeries(g1: f32, t1: f32, g2: f32, t2: f32, al: f32, q: f32) -> vec3f {
     + 0.5 * ((m[1][1] - m[2][2]) * sp[0] + (m[1][1] + m[2][2]) * sm[0] + (m[1][2] + m[2][1]) * sp[1] + (m[2][1] - m[1][2]) * sm[1]));
 }
 
+fn polarSeries3K(sp: vec3f, ap: vec3f, sc: vec3f, ac: vec3f, n1: vec3f, n2: vec3f, q: f32) -> mat3x3f {
+  return polarSeriesM(sp, ap, n1, n2) * (1.0 - q) + polarSeriesM(sc, ac, n1, n2) * q;
+}
+
+/*
+  Three retarders in series: dish (g1, t1), liquid (g2, t2) and cellophane
+  (g3, t3), PLAN 31p-3b. Same Poincaré rotation law as polarSeries, with R3^T
+  split onto the analyser so all 27 terms reduce to 13 lookups of polarCS.
+*/
+fn polarSeries3(g1: f32, t1: f32, g2: f32, t2: f32, g3: f32, t3: f32, al: f32, q: f32) -> vec3f {
+  let n1 = vec3f(cos(2.0 * t1), sin(2.0 * t1), 0.0);
+  let n2 = vec3f(cos(2.0 * t2), sin(2.0 * t2), 0.0);
+  let n3 = vec3f(cos(2.0 * t3), sin(2.0 * t3), 0.0);
+  let sp = vec3f(1.0, 0.0, 0.0);
+  let ap = vec3f(cos(2.0 * al), sin(2.0 * al), 0.0);
+  let sc = vec3f(0.0, 0.0, 1.0);
+  let ac = vec3f(0.0, -sin(2.0 * al), cos(2.0 * al));
+  let a0p = n3 * dot(ap, n3);
+  let a0c = n3 * dot(ac, n3);
+  let m0 = polarSeries3K(sp, a0p, sc, a0c, n1, n2, q);
+  let m1 = polarSeries3K(sp, ap - a0p, sc, ac - a0c, n1, n2, q);
+  let m2 = polarSeries3K(sp, cross(ap, n3), sc, cross(ac, n3), n1, n2, q);
+  let cs1 = polarCS(g1);
+  let cs2 = polarCS(g2);
+  let cs3 = polarCS(g3);
+  let sp12 = polarCS(g1 + g2);
+  let sm12 = polarCS(g1 - g2);
+  let sp13 = polarCS(g1 + g3);
+  let sm13 = polarCS(g1 - g3);
+  let sp23 = polarCS(g2 + g3);
+  let sm23 = polarCS(g2 - g3);
+  let sppp = polarCS(g1 + g2 + g3);
+  let sppm = polarCS(g1 + g2 - g3);
+  let spmp = polarCS(g1 - g2 + g3);
+  let spmm = polarCS(g1 - g2 - g3);
+  let cp1 = m1[1][1] - m1[2][2];
+  let cp2 = m2[1][1] - m2[2][2];
+  let s_p1 = m1[1][2] + m1[2][1];
+  let s_p2 = m2[1][2] + m2[2][1];
+  let cm1 = m1[1][1] + m1[2][2];
+  let cm2 = m2[1][1] + m2[2][2];
+  let s_m1 = m1[2][1] - m1[1][2];
+  let s_m2 = m2[2][1] - m2[1][2];
+  return 0.5 * (vec3f(1.0 + m0[0][0])
+    + m0[1][0] * cs1[0] + m0[2][0] * cs1[1]
+    + m0[0][1] * cs2[0] + m0[0][2] * cs2[1]
+    + m1[0][0] * cs3[0] + m2[0][0] * cs3[1]
+    + 0.5 * ((m0[1][1] - m0[2][2]) * sp12[0] + (m0[1][1] + m0[2][2]) * sm12[0] + (m0[1][2] + m0[2][1]) * sp12[1] + (m0[2][1] - m0[1][2]) * sm12[1])
+    + 0.5 * ((m1[1][0] - m2[2][0]) * sp13[0] + (m1[1][0] + m2[2][0]) * sm13[0] + (m2[1][0] + m1[2][0]) * sp13[1] + (m1[2][0] - m2[1][0]) * sm13[1])
+    + 0.5 * ((m1[0][1] - m2[0][2]) * sp23[0] + (m1[0][1] + m2[0][2]) * sm23[0] + (m2[0][1] + m1[0][2]) * sp23[1] + (m1[0][2] - m2[0][1]) * sm23[1])
+    + 0.25 * ((cp1 - s_p2) * sppp[0] + (cp1 + s_p2) * sppm[0] + (s_p1 + cp2) * sppp[1] + (s_p1 - cp2) * sppm[1]
+      + (cm1 - s_m2) * spmp[0] + (cm1 + s_m2) * spmm[0] + (s_m1 + cm2) * spmp[1] + (s_m1 - cm2) * spmm[1]));
+}
+
 /*
   The stage seen through the analyser. c is the picture so far, fuv the
   lead plate's uv at this pixel.
@@ -142,6 +196,11 @@ fn polarSeries(g1: f32, t1: f32, g2: f32, t2: f32, al: f32, q: f32) -> vec3f {
   With Dish Stress up (PLAN 31p-3) the dish's base and wall are a second
   retarder beneath the liquid, and the light is the two in series
   (polarSeries); at 0 the branch is not taken and the light is the liquid's alone.
+
+  With Cellophane up (PLAN 31p-3b) layers of fixed retardation CELLOPHANE_NM
+  sit on the plate at cellophaneAngle: in series after the dish and the
+  liquid (polarSeries3 when both dish and cellophane are in, polarSeries with
+  the liquid when only cellophane is in); at 0 layers the branch is not taken.
 */
 fn polar(c: vec3f, fuv: vec2f) -> vec3f {
   if (U.polariser <= 0.0) { return c; }
@@ -164,14 +223,26 @@ fn polar(c: vec3f, fuv: vec2f) -> vec3f {
   let g = U.birefringence * e * liquid;
   let al = U.analyserAngle;
   let q = clamp(U.quarterWave, 0.0, 1.0);
+  let g3 = max(U.cellophaneLayers, 0.0) * CELLOPHANE_NM;
   if (U.dishStress > 0.0) {
     let px = max(length(sx), length(sy)) / DISH_RIM_UV;
     let gd = dishRetardation(fuv, px);
     let dd = vec2f(cos(gd.y), sin(gd.y));
     let thd = atan2(-dot(dd, ey), dot(dd, ex));
-    let lin2 = max(polarSeries(gd.x * U.dishStress, thd, g, th, al, q), vec3f(0.0));
+    var raw2: vec3f;
+    if (g3 > 0.0) {
+      raw2 = polarSeries3(gd.x * U.dishStress, thd, g, th, g3, U.cellophaneAngle, al, q);
+    } else {
+      raw2 = polarSeries(gd.x * U.dishStress, thd, g, th, al, q);
+    }
+    let lin2 = max(raw2, vec3f(0.0));
     let enc2 = select(1.055 * pow(lin2, vec3f(1.0 / 2.4)) - 0.055, 12.92 * lin2, lin2 <= vec3f(0.0031308));
     return c * mix(vec3f(1.0), enc2, clamp(U.polariser, 0.0, 1.0));
+  }
+  if (g3 > 0.0) {
+    let lin3 = max(polarSeries(g, th, g3, U.cellophaneAngle, al, q), vec3f(0.0));
+    let enc3 = select(1.055 * pow(lin3, vec3f(1.0 / 2.4)) - 0.055, 12.92 * lin3, lin3 <= vec3f(0.0031308));
+    return c * mix(vec3f(1.0), enc3, clamp(U.polariser, 0.0, 1.0));
   }
   let A = cos(al) * cos(al);
   let B = mix(-sin(2.0 * th) * sin(2.0 * (th - al)), -cos(2.0 * al), q);

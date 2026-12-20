@@ -8,6 +8,9 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
 import { isDesktopApp } from '../lib/platform';
+import { windowFills } from '../lib/windowFill';
+import { castBuildTag } from '../lib/castBuild';
+import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
  * The cast receiver: the show on the second screen.
@@ -61,17 +64,19 @@ function goFullscreen() {
 }
 
 /*
-  Filled, as the wall sees it. The page's own full screen, or, in the Mac apps only,
-  a window that covers its whole screen: the native Mac app fills a projector's screen
-  with a borderless window above the menu bar, not with the page's full screen
-  (mac/Sources/ChromaGlassNative/Projectors.swift says why), and the Electron app falls
-  back to the window's own full screen when the page's is refused. Either has no title
-  bar to hide, so the hint asking for a click would be telling the wall to do what is
-  done. The same rule as the laptop's `readWindowFullscreen` (useCastSession). A
-  browser keeps the old rule: there a window the size of the screen still has its bar.
+  Filled, as the wall sees it: `windowFills` (src/lib/windowFill.ts), the very rule the
+  laptop's `readWindowFullscreen` (useCastSession) reads, so the laptop's chip and this
+  hint never disagree about one window. The page's own full screen, or, in the Mac apps
+  only, a window that covers its whole screen with no frame: the native Mac app fills a
+  projector's screen with a borderless window above the menu bar, not with the page's
+  full screen (mac/Sources/ChromaGlassNative/Projectors.swift says why), and on one
+  screen it uses macOS full screen, which on a notched laptop stops below the camera
+  (13-native-2f). Either has no title bar to hide, so the hint asking for a click would
+  be telling the wall to do what is done. Until 13-native-2f this was a copy that kept
+  only the height test, and so asked for a click over a notched full screen. A browser
+  keeps the old rule: there a window the size of the screen still has its bar.
 */
-const filled = () => !!document.fullscreenElement
-  || (isDesktopApp() && window.innerWidth >= window.screen.width - 1 && window.innerHeight >= window.screen.height - 1);
+const filled = () => windowFills(window, isDesktopApp());
 
 function useFullscreen() {
   const [isFullscreen, setIsFullscreen] = useState(filled);
@@ -118,6 +123,11 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
     const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CAST_CHANNEL) : null;
+    if (bc) {
+      bc.onmessage = (e: MessageEvent<CastMessage>) => {
+        if (e.data?.type === 'show-warning') applyShowWarning(e.data.elapsedMs);
+      };
+    }
     let lastW = 0, lastH = 0;
     const stats = statsRef.current;
     // Tell the show window how many pixels this screen has, so it renders
@@ -322,11 +332,14 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
           stage: { width: c?.width, height: c?.height },
           source: { width: (now ?? source).width, height: (now ?? source).height },
           dark: c?.style.opacity === '0',
+          // What the click hint goes by (`useFullscreen`): true hides it. macshell's
+          // windows part reads it after filling a wall on the notched laptop (13-native-2f).
+          filled: isFullscreen,
           ...statsRef.current,
         };
       };
     }
-  }, [gone, source]);
+  }, [gone, source, isFullscreen]);
 
   return (
     <div
@@ -335,6 +348,7 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
       data-testid="cast-display"
     >
       <canvas ref={canvasRef} className="w-full h-full" id="stage-canvas" />
+      <ShowWarningLayer />
       {gone && (
         <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
           <div className="bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
@@ -383,6 +397,8 @@ function CastReceiver() {
       const img = new window.Image();
       img.onload = () => visualizerRef.current?.loadMark?.(img, img.naturalWidth, img.naturalHeight);
       img.src = msg.dataUrl;
+    } else if (msg.type === 'show-warning') {
+      applyShowWarning(msg.elapsedMs);
     }
   }, []);
 
@@ -413,7 +429,7 @@ function CastReceiver() {
   });
 
   useEffect(() => {
-    const hello = JSON.stringify({ type: 'hello' } satisfies CastMessage);
+    const hello = JSON.stringify({ type: 'hello', build: castBuildTag() } satisfies CastMessage);
     const cleanups: (() => void)[] = [];
 
     // Presented by Chrome: connections arrive through the receiver object.
@@ -437,7 +453,7 @@ function CastReceiver() {
     if (typeof BroadcastChannel !== 'undefined') {
       const bc = new BroadcastChannel(CAST_CHANNEL);
       bc.onmessage = (e: MessageEvent<CastMessage>) => handle(e.data);
-      bc.postMessage({ type: 'hello' } satisfies CastMessage);
+      bc.postMessage({ type: 'hello', build: castBuildTag() } satisfies CastMessage);
       /*
         And say so on the way out.
 
@@ -507,9 +523,63 @@ function CastReceiver() {
         pressed B, gone before an audience can read anything off the wall.
       */}
       <BlackoutCaption on={(settings.dimmer ?? 1) <= 0.02} />
+      <ShowWarningLayer />
 
       <CastHint isFullscreen={isFullscreen} />
     </div>
+  );
+}
+
+function applyShowWarning(elapsedMs: number | null) {
+  if (elapsedMs === null) { clearShowWarning(); return; }
+  if (typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0) {
+    showShowWarning(performance.now() - elapsedMs);
+  }
+}
+
+/**
+ * The photosensitivity warning over the projector canvas (PLAN 14r-8,
+ * lib/showWarning.ts): drawn on its own 2D layer from the same source as the
+ * desk's caption layer (`songCaptionLayer.ts`), hidden and idle unless up.
+ */
+function ShowWarningLayer() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    let raf = 0;
+    const frame = () => {
+      raf = 0;
+      const warn = showWarningNow();
+      if (!warn) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        canvas.style.visibility = 'hidden';
+        return;
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      ctx.clearRect(0, 0, w, h);
+      canvas.style.visibility = 'visible';
+      drawShowWarning(ctx, w, h, warn.lines, warn.alpha);
+      raf = requestAnimationFrame(frame);
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    const off = onShowWarning(kick);
+    kick();
+    return () => { off(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      data-testid="wall-show-warning"
+      className="fixed inset-0 w-full h-full pointer-events-none z-40"
+      style={{ visibility: 'hidden' }}
+    />
   );
 }
 

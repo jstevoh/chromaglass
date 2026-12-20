@@ -10,6 +10,7 @@
 
 import { OPEN_RIM } from '../../../lib/turntable';
 import { HEAD, W } from './shared';
+import { MIX_PHASE_EPS, MIX_PHASE_FLOW, MIX_PHASE_MAX_CFL } from '../../fluid/phase';
 
 /*
   The open rim for the mix's own evolution (PLAN 18g-7): which side of it a
@@ -171,27 +172,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let delta = select(add * clamp(textureLoad(auxT, p, 0).r, 0.0, 1.0), clamp(textureLoad(auxT, p, 0), vec4f(0.0), add), A.a.x > 0.5);
   let o = textureLoad(oil, p, 0) * textureLoad(mulT, p, 0).r + delta;
   textureStore(dst, p, select(vec4f(0.0), max(o, vec4f(0.0)), finite4(o)));
-}`,
-
-  /*
-    Oil Bodies: the dye's diffusion, for the water's colour only (see the
-    host's 'dye disperse' stage). In: the whole dye and the oil's share, both
-    diffused, and the oil's share before. Out: the water's colour diffused
-    with the oil's put back as it was (A.a.w = 0), or the oil's share as it
-    was (A.a.w = 1).
-  */
-  bodyUnspread: `${HEAD}
-@group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var spread: texture_2d<f32>;
-@group(0) @binding(4) var kept: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let o = max(textureLoad(kept, p, 0), vec4f(0.0));
-  let w = max(textureLoad(dye, p, 0) - textureLoad(spread, p, 0), vec4f(0.0));
-  let out = select(w + o, o, A.a.w > 0.5);
-  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 
   /*
@@ -528,9 +508,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
   /*
     The mix's own packing relaxation (`A.b.z > 0.5`, face share `A.b.w` or 0.24
-    when left at 0) and evolution (`A.b.z <= 0.5`). Packing relaxation keeps
-    oil within 0..1 across neighbours (same pressure as phaseRelax). Evolution
-    runs Cahn–Hilliard, soap diffusion/decay, and acidity.
+    when left at 0) and soap/acid evolution when oil tension is off (`A.b.z <= 0.5`).
+    Packing relaxation keeps oil within 0..1 across neighbours (same pressure
+    as phaseRelax).
   */
   mixUpdate: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -582,30 +562,176 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
            + cMob(m.r, nW.r) * (nW.a - m.a)
            + cMob(m.r, nN.r) * (nN.a - m.a)
            + cMob(m.r, nS.r) * (nS.a - m.a);
-  // Not clamped to 0..1: Cahn–Hilliard overshoots a little either side of an
-  // interface and its own double well brings it back, where a clamp would
-  // make or destroy oil every step (measured: the oil swung ±30%). The band
-  // is only a guard against a runaway, and it was once -0.25..1.25, which
-  // was not wide enough: wax pressed against a sealed bottle's wall packs to
-  // c ≈ 1.8 before mixRelax shares it back into the body, and the guard cut
-  // every one of those cells to 1.25 each step, destroying the wax (PLAN
-  // 27f-9q: with the rim's leak closed, Lava Lamp at four times the tension
-  // still lost 0.8% of its oil in 120 seconds; at ±8 it keeps Σc to the cell
-  // over 180 seconds). An open dish's oil packs against its lip too, and its
-  // guard was kept at 1.25 until that was measured (PLAN 47p-7c-2w-d-3d,
-  // npm run oilkept): Classic's glass kicked every step drives the oil out
-  // over its open rim, and it packs in the trough's first ring just past it
-  // (r 0.5001, against the grid's edge) to c ≈ 4 for a few steps before the
-  // packing relaxation above shares it back along the ring. Cut at 1.25, the
-  // oil's volume (Σ c·h) fell 0.42% in one second and 1.04% in two, every
-  // drop on the steps the guard bit; with the sealed bottle's band it holds
-  // within 0.003%. So both take ±8. Why the carry packs a column past full
-  // there at all is PLAN 47p-7c-2w-d-3e.
   let g = vec2f(-8.0, 8.0);
-  let c = clamp(m.r + A.a.x * divJ, g.x, g.y);
+  let c = select(m.r, clamp(m.r + A.a.x * divJ, g.x, g.y), A.a.x > 0.0);
   let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
   let s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);
   let a = clamp(m.b + A.a.w * lap.b, -1.0, 1.0);
+  let outVal = vec4f(c, s, a, m.a);
+  textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
+}`,
+
+  /*
+    Conservative phase field for oil and water (Jain 2022, J. Comput. Phys. 469,
+    PLAN 53-16 rung 2), replacing the Cahn-Hilliard `mixMu` + `mixUpdate` jobs:
+    - Interface sharpening via psi = ln(c / (1 - c)) with face-interpolated
+      sech^2(psi_f / 2) and interface normal from grad(psi)/|grad(psi)|, keeping
+      every drop's mass and avoiding curvature-driven dissolution of small drops.
+    - Flow-coupled Gamma = Gamma_0 + c_Gamma |u_f| paced across substeps
+      (`max(paceSubs, sub[1])`) so sheared drops hold a crisp edge.
+    - Film Hold's chemical-potential push (`muFilm`) applied conservatively across
+      faces when `A.b.z > 0`.
+    - Soap diffusion/decay and acid diffusion run on `k === 0` (`A.b.y > 0.5`).
+    - Keeps the `±8` runaway guard (`let g = vec2f(-8.0, 8.0);`, which
+      `scripts/lavaround.mjs` inspects) so wax packed against a sealed bottle's
+      wall is never clipped before `mixRelax` shares it back.
+  */
+  mixPhase: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var vel: texture_2d<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var muFilm: texture_2d<f32>;
+@group(0) @binding(7) var<storage, read> sub: array<f32>;
+${RIM_SIDE}
+fn mm4(p: vec2i, n: f32) -> vec4f { return textureLoad(src, clampP(p, n), 0); }
+fn mmN(p: vec2i, e: vec2i, n: f32, m: vec4f) -> vec4f {
+  return select(mm4(p + e, n), m, rimSide(p, n) != rimSide(clampP(p + e, n), n));
+}
+var<workgroup> tC: array<f32, 144>;
+var<workgroup> tPsi: array<f32, 144>;
+var<workgroup> tRim: array<u32, 144>;
+var<workgroup> tVel: array<vec2f, 100>;
+var<workgroup> tH: array<f32, 100>;
+var<workgroup> tFilm: array<f32, 100>;
+var<workgroup> tAny: atomic<u32>;
+var<workgroup> tAnyFlag: u32;
+fn faceFlux(
+  p: vec2i, e: vec2i, ni: i32,
+  sc: i32, stepS: i32, tStepS: i32,
+  ic: i32, stepI: i32,
+  mEff: f32, hasSq: bool, hasFilm: bool,
+) -> f32 {
+  let q = p + e;
+  if (q.x < 0 || q.y < 0 || q.x >= ni || q.y >= ni) { return 0.0; }
+  let rp = tRim[sc];
+  let sqIdx = sc + stepS;
+  if (rp != tRim[sqIdx]) { return 0.0; }
+  let cp = tC[sc];
+  let cq = tC[sqIdx];
+  let pp = tPsi[sc];
+  let pq = tPsi[sqIdx];
+  let ppTp = select(pp, tPsi[sc + tStepS], tRim[sc + tStepS] == rp);
+  let ppTm = select(pp, tPsi[sc - tStepS], tRim[sc - tStepS] == rp);
+  let pqTp = select(pq, tPsi[sqIdx + tStepS], tRim[sqIdx + tStepS] == rp);
+  let pqTm = select(pq, tPsi[sqIdx - tStepS], tRim[sqIdx - tStepS] == rp);
+  let dn = pq - pp;
+  let dt = 0.25 * ((ppTp - ppTm) + (pqTp - pqTm));
+  let nDotE = dn / sqrt(dn * dn + dt * dt + 1e-8);
+  let psiF = 0.5 * (pp + pq);
+  let th = tanh(0.5 * psiF);
+  let sech2 = 1.0 - th * th;
+  let iq = ic + stepI;
+  let vf = 0.5 * (tVel[ic] + tVel[iq]);
+  let flowCells = length(vf) * S.disp * S.n;
+  let tau = min((A.a.x + ${MIX_PHASE_FLOW.toFixed(4)} * flowCells) / mEff, ${(MIX_PHASE_MAX_CFL / MIX_PHASE_EPS).toFixed(6)});
+  var f = tau * (${MIX_PHASE_EPS.toFixed(4)} * (cq - cp) - 0.25 * sech2 * nDotE);
+  if (hasFilm) {
+    let m = 0.5 * (clamp(cp, 0.0, 1.0) + clamp(cq, 0.0, 1.0));
+    // Film Hold's push is the film step shared over this step's substeps, and nothing
+    // else. It was written as tau * (film step / base tau), meant as the same share, but
+    // tau above also carries Jain's flow term (MIX_PHASE_FLOW * the face's speed in cells
+    // a step), which belongs to the sharpening alone: Jain scales the regularisation with
+    // |u| so the edge keeps its width against the carry's smearing, and the film's
+    // disjoining pressure has no such reason to grow with speed. With tau the push was
+    // (1 + speed / base tau) times main's: about 84 times at sixty's fastest film faces
+    // (4.27 cells a step against a base tau of 0.0512 on filmrate's 512 grid) and about
+    // 110 times at thirty's (11.15 against 0.102), so the faster a film face ran the
+    // harder the film was pushed there, more so at thirty. filmrate's fastest face read
+    // 2.61 times a sixty step at thirty with it (bar 2.4, main 2.27) and 2.29 without,
+    // 2026-12-19, cloud lab. joinpace and oilpace run with Film Hold off, so they cannot
+    // see this line either way.
+    f += (A.b.z / mEff) * (4.0 * m * (1.0 - m)) * (tFilm[iq] - tFilm[ic]);
+  }
+  if (hasSq) {
+    let hp = tH[ic];
+    f *= min(hp, tH[iq]) / hp;
+  }
+  return f;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) lidu: vec3u, @builtin(workgroup_id) wg: vec3u) {
+  let lid = vec2i(lidu.xy);
+  let tid = lidu.y * 8u + lidu.x;
+  let base = vec2i(wg.xy) * 8;
+  let n = S.n;
+  let ni = i32(n);
+  let hasSq = S.thinGap > 0.5 && textureDimensions(sq).x > 1u;
+  let hasFilm = A.b.z > 0.0 && textureDimensions(muFilm).x > 1u;
+  if (tid == 0u) { atomicStore(&tAny, 0u); }
+  workgroupBarrier();
+  var localAny = false;
+  for (var k = tid; k < 144u; k += 64u) {
+    let lx = i32(k % 12u) - 2;
+    let ly = i32(k / 12u) - 2;
+    let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(ni - 1));
+    let c = textureLoad(src, q, 0).r;
+    tC[k] = c;
+    let cc = clamp(c, 1e-6, 1.0 - 1e-6);
+    tPsi[k] = log(cc / (1.0 - cc));
+    tRim[k] = select(0u, 1u, rimSide(q, n));
+    if (c != 0.0) { localAny = true; }
+  }
+  if (localAny) { atomicStore(&tAny, 1u); }
+  workgroupBarrier();
+  if (tid == 0u) { tAnyFlag = atomicLoad(&tAny); }
+  let anyOil = workgroupUniformLoad(&tAnyFlag) != 0u;
+  if (!anyOil && A.b.y < 0.5) {
+    if (inGrid(id)) {
+      let p = vec2i(id.xy);
+      textureStore(dst, p, textureLoad(src, p, 0));
+    }
+    return;
+  }
+  if (anyOil) {
+    for (var k = tid; k < 100u; k += 64u) {
+      let lx = i32(k % 10u) - 1;
+      let ly = i32(k / 10u) - 1;
+      let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(ni - 1));
+      tVel[k] = textureLoad(vel, q, 0).xy;
+      tH[k] = 1.0;
+      if (hasSq) { tH[k] = max(textureLoad(sq, q, 0).r, 0.004); }
+      tFilm[k] = 0.0;
+      if (hasFilm) { tFilm[k] = textureLoad(muFilm, q, 0).r; }
+    }
+    workgroupBarrier();
+  }
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let m = mm4(p, n);
+  var c = m.r;
+  if (anyOil) {
+    let sc = (lid.y + 2) * 12 + (lid.x + 2);
+    let ic = (lid.y + 1) * 10 + (lid.x + 1);
+    let mEff = max(A.b.w, max(sub[1], 1.0));
+    let divJ = faceFlux(p, vec2i(1, 0), ni, sc, 1, 12, ic, 1, mEff, hasSq, hasFilm)
+             + faceFlux(p, vec2i(-1, 0), ni, sc, -1, 12, ic, -1, mEff, hasSq, hasFilm)
+             + faceFlux(p, vec2i(0, 1), ni, sc, 12, 1, ic, 10, mEff, hasSq, hasFilm)
+             + faceFlux(p, vec2i(0, -1), ni, sc, -12, 1, ic, -10, mEff, hasSq, hasFilm);
+    let g = vec2f(-8.0, 8.0);
+    c = clamp(m.r + divJ, g.x, g.y);
+  }
+  var s = m.g;
+  var a = m.b;
+  if (A.b.y > 0.5) {
+    let nE = mmN(p, vec2i(1, 0), n, m);
+    let nW = mmN(p, vec2i(-1, 0), n, m);
+    let nN = mmN(p, vec2i(0, 1), n, m);
+    let nS = mmN(p, vec2i(0, -1), n, m);
+    let lap = nE + nW + nN + nS - 4.0 * m;
+    let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;
+    s = select(clamp((m.g + A.a.y * lap.g) * A.b.x, 0.0, 64.0), 0.0, rim);
+    a = clamp(m.b + A.a.w * lap.b, -1.0, 1.0);
+  }
   let outVal = vec4f(c, s, a, m.a);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
 }`,

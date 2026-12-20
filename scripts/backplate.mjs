@@ -64,13 +64,14 @@ await build({
       export { PatchBay, PER_LAYER } from './src/lib/sceneMap.ts';
       export { targetLook, ease } from './src/lib/lookFade.ts';
       export { PRESETS } from './src/presets.ts';
+      export { STACKED_LOOKS } from './src/presetsStacked.ts';
       export { DEFAULT_SETTINGS } from './src/types.ts';
     `,
     resolveDir: root, loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, DEFAULT_SETTINGS } = await import(out);
+const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, STACKED_LOOKS, DEFAULT_SETTINGS } = await import(out);
 rmSync(out, { force: true });
 
 let failed = 0;
@@ -261,7 +262,8 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
 {
   const back = lv.slice(lv.indexOf('const h = backHandoffRef.current;'), lv.indexOf('if (p >= 1) backHandoffRef.current = null;'));
   check('the back plate\'s own handover thins, lays and pours plate 1 alone, in the back look\'s dyes',
-    /const fluid = fluidsRef\.current\[1\];/.test(back) && /fluid\.thinDye/.test(back) && /fluid\.seedPreset\(dyes\.id/.test(back)
+    /const fluid = fluidsRef\.current\[1\];/.test(back) && /fluid\.thinDye/.test(back) && /fluid\.seedPreset\(dyes\.id, noise2D, null\)/.test(back)
+    && /if \(!dyes\.contract && seeded\.length > 0\) dyes\.harmony = seeded;/.test(back)
     && /harmonyColor\(harmonyOf\(1\)\)/.test(back) && !/fluidsRef\.current\[0\]/.test(back));
 }
 {
@@ -291,8 +293,26 @@ check('and steps each plate with its own fold, and turns each dish at its own mo
   const missing = Object.entries(sites).filter(([, re]) => !re.test(lv)).map(([k]) => k);
   check('every pour that can land on the back plate takes that plate\'s colours, styles and liquids (Evolve, Seed, the music, a lyric\'s theme, a hand)',
     missing.length === 0, missing.length ? `still the front's: ${missing.join(', ')}` : `${Object.keys(sites).length} sites`);
-  check('and a pinned palette wins on the back plate as on the front',
-    /return own \? \(harmonyLockRef\.current \?\? own\.harmony\) : harmonyRef\.current;/.test(lv));
+  // A palette lock colours the front and a back that follows it; a back
+  // plate with a look of its own keeps that look's dyes (the owner, 2026-12-19:
+  // two stacked looks under a lock came out one palette). Was "a pinned
+  // palette wins on the back plate as on the front".
+  check('a back plate with its own look pours its own palette, lock or not',
+    /return own \? own\.harmony : harmonyRef\.current;/.test(lv) && !/harmonyOf[\s\S]{0,600}?harmonyLockRef\.current \?\? own/.test(lv));
+  check('and its areas take its own look\'s dyes, lock or not',
+    /if \(own\) return areaDye\(a, own\.contract \?\? own\.harmony, shift, k\);/.test(lv));
+  check('while the lock still colours the front plate\'s areas',
+    /return areaDye\(a, lock \?\? presetContractRef\.current \?\? harmonyRef\.current, lead \+ shift, k\);/.test(lv));
+  {
+    const lay = uncomment(src('src/engine/lay.ts'));
+    check('and a back laid again with its own look seeds from that look, not the lock',
+      /later\.seedPreset\(own\.id, noise2D, null\);\s*if \(!own\.contract && seeded\.length > 0\) own\.harmony = seeded;/.test(lay));
+  }
+  // A back look with no dyes of its own pours a palette rolled for it; under
+  // a lock harmonyRef holds the lock, so it rolls a fresh one rather than
+  // pouring the lock for good.
+  check('and a back look with no dyes of its own rolls its own palette under a lock',
+    /backDyesRef\.current = \{\s*id: presetId,\s*contract,\s*harmony: contract \?[^\n]*:\s*\(harmonyLockRef\.current \? pickHarmony\(\) : harmonyRef\.current\),/.test(lv));
 }
 {
   // A cut on the front (the preset strip, a MIDI preset step, a user look)
@@ -360,6 +380,47 @@ check('a controller reaches both (Go to Back Plate, Back Plate Follows Front)',
   check('the Mixer\'s Back Plate row names the look, on the desk, in Settings and on the phone',
     /\{backLook \? `On \$\{backLook\}` : 'Follows the front'\}/.test(mixer) && /backLook=\{p\.onGoBackPlate \? \(p\.backLook \?\? null\) : undefined\}/.test(desk)
     && /backLook=\{p\.mixer\.backLook\}/.test(phone) && sites >= 3, `${sites} places App hands it over`);
+}
+
+/*
+  A stacked look (PLAN 16a-stacks) is one name for two looks, one on each
+  plate. It reaches the plate two ways, and both must send its back: a Go
+  (sendLook's dissolve) and a look laid at once on clean glass (App's
+  applyPreset, which the remote's and the MCP's `preset`, a MIDI pad and a
+  sound cue all use). The second never did until 12-19: filmed on the Mac,
+  play_look_now of Lava Star drew the lava with no moiré behind it, and these
+  checks were all green, because none of them looked at that road.
+*/
+{
+  const ids = new Set(PRESETS.map(p => p.id));
+  const lost = STACKED_LOOKS.filter(s => !ids.has(s.id) || !ids.has(s.front) || !ids.has(s.back) || s.front === s.back);
+  check('every stacked look is in the look list, and its front and back are two looks that are',
+    STACKED_LOOKS.length >= 2 && lost.length === 0, `${STACKED_LOOKS.length} stacked, ${lost.map(s => s.id).join(', ') || 'none'} broken`);
+}
+check('a Go of a stacked look sends its back over the front\'s look, in the same dissolve',
+  /const backId = isUserPresetId\(next\.id\) \? undefined : stackBackOf\(next\.id\);/.test(app)
+  && /if \(back\) \{\s*stopWait\(backWait\);\s*visualizerRef\.current\?\.sendBack\(back\.id, targetLook\(target, back\.settings\), fade, back\.name, backExtras\(back\.id\)\);\s*setBackLook\(\{ id: back\.id, name: back\.name \}\);\s*stackBack\.current = back\.id;/.test(app));
+{
+  // The body of stackOnLay, from its head to the dependency list that ends it.
+  const body = app.match(/const stackOnLay = useCallback\(\(presetId: string, frontSettings: Partial<VisualizerSettings>\) => \{([\s\S]*?)\}, \[sendBack\]\);/)?.[1] ?? '';
+  check('a look laid at once sends a stacked look\'s back with no fade, over the look about to be laid, not the last one',
+    /const backId = isUserPresetId\(presetId\) \? undefined : stackBackOf\(presetId\);/.test(body)
+    // A back dissolve or deck Go still waiting is cancelled first, or it lands
+    // after the stack's back and overwrites it; and the Mixer's Back Plate row
+    // learns the back is there, as the Go's road above must.
+    && /if \(back\) \{\s*stopWait\(backWait\);\s*stopDeck\(\);\s*const front = targetLook\(settingsRef\.current, frontSettings\);\s*visualizerRef\.current\?\.sendBack\(back\.id, targetLook\(front, back\.settings\), 0, back\.name, backExtras\(back\.id\)\);\s*setBackLook\(\{ id: back\.id, name: back\.name \}\);\s*stackBack\.current = back\.id;/.test(body),
+    body ? '' : 'stackOnLay not found');
+  check('and any other look takes back only a back plate the last stack sent, never the operator\'s',
+    /\} else if \(stackBack\.current\) sendBack\(null, 0\);\s*$/.test(body));
+  // stackOnLay builds the back over targetLook(settingsRef.current, ...): that
+  // is only the front App lays if App's own setSettings lays the same thing,
+  // so both are held here; a change to one without the other goes red.
+  check('App lays both kinds of look through it, right after the front is laid, and lays the front stackOnLay assumed',
+    /setSettings\(prev => \{\s*const next = targetLook\(prev, presetSettings\);/.test(app)
+    && /setSettings\(prev => targetLook\(prev, p\.settings\)\);/.test(app)
+    && /visualizerRef\.current\?\.applyPreset\(presetId, undefined, lookPhase\(targetLook\(settingsRef\.current, presetSettings\)\)\);\s*stackOnLay\(presetId, presetSettings\);\s*\};/.test(app)
+    && /lookPhase\(targetLook\(settingsRef\.current, p\.settings\)\)\);\s*stackOnLay\(p\.id, p\.settings\);\s*\};/.test(app)
+    && /revertLook, stackOnLay,\s*\} = useLookFades\(/.test(app) && /backLookCleared, revertLook, stackOnLay,\s*\};\s*\}/.test(app));
 }
 
 console.log(`\n${total - failed}/${total} checks passed`);

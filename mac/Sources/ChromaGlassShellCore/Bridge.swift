@@ -68,11 +68,25 @@ public enum Bridge {
         try String(contentsOf: resource("screens", "js"), encoding: .utf8)
     }
 
+    /// The page's door to the Dawn helper's engine (Resources/engine.js, PLAN 13-native-6b-7):
+    /// `window.__cgMacEngine`, through which the page's worker plate posts its lines to
+    /// the helper and hears the helper's back on `__cgNativeEngine`. Injected only by a
+    /// DEBUG build started with `--dawn-plate … --from-page` (DawnPlate.swift), so a
+    /// shipped app's page never has it and keeps its own plate. Where the app's plate
+    /// lies under the page it leaves a word for this script first
+    /// (`PlateUnderPage.draftDoorScript`), and the script then makes a second door,
+    /// `window.__cgMacEngineDraft`, for the Design desk's Preview, whose lines go out
+    /// as `engineDraft` and come back on that channel (PLAN 13-native-6c-2).
+    public static func engineScript() throws -> String {
+        try String(contentsOf: resource("engine", "js"), encoding: .utf8)
+    }
+
     /// The JavaScript that makes the page hear `payload` on `channel` (the app's side
     /// of Electron's `webContents.send`). The pair goes in as one JSON array, so a
     /// payload is never spliced into source by hand.
     /// `door` is which of the injected files hears it: the bridge's `__cgNativeEmit`,
-    /// midi.js's `__cgNativeMidi` or screens.js's `__cgNativeScreens`.
+    /// midi.js's `__cgNativeMidi`, screens.js's `__cgNativeScreens` or engine.js's
+    /// `__cgNativeEngine`.
     public static func emit(channel: String, payload: Any? = nil, door: String = "__cgNativeEmit") -> String {
         let pair: [Any] = [channel, payload ?? NSNull()]
         guard JSONSerialization.isValidJSONObject(pair),

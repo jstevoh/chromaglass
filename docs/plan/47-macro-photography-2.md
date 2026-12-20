@@ -31,6 +31,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       macshell-live line with it) only if the submit takes read fewer hitches a minute on the
       looks and the twin at the same `GPU done`; otherwise record why and leave the timer.
       - *Audit note (`#1308`):* `47p-7c-2i`'s cloud/check part shipped in `#1304` (`979b541a`); if the Air reading adopts `captureStream(0)` + `requestFrame()` in `useRecorder.ts`, driving `track.requestFrame()` after `device.queue.submit(...)` (`src/gpu/stage.ts` / `src/components/LiquidVisualizer.tsx`) also needs a cross-domain hook (`src/lib/frameTaps.ts` ↔ `src/hooks/useRecorder.ts` or `src/app/useRecording.ts`) and paused/proxy/watermarked paths (`paintAgain` / `watermarkRaf`) kept pumping.
+      - 2026-12-18, #1719: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
@@ -273,23 +274,9 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       768²; but Lava quiet held 512² for 200 s, its 512² step reading 5.8-6.2 ms that run (3.6-4.3
       in others) so 768² priced 7.76-8.30 (1.73-1.85), over the 1.6 try cap. `EXPLORE_OVER` 1.6
       → 2: with tries only one rung above the opening one, the cap no longer guards Lava's 1024².
-    - **47p-7c-2s** (`V1`, 2026-12-08, found building 2r) Each grid's measured step lives as long as the
-      governor (a session): on every launch Chemical Clock on the new Mac tries 1024² once and spends
-      3.5-4 s there before it is measured over, missing refreshes while recording. Keep the
-      measurements per GPU and look (localStorage, beside the ladder's memory in `engine/governor.ts`),
-      dropped when the app's build changes the solver, so the try is once per machine, not per show;
-      or rehearse it before doors. Replay: a second session on the same costs never visits 1024².
-      **Built (this PR):** `QualityGovernor` (`src/lib/governor.ts`) exposes `StepMemo` (`stepAt`,
-      `leftAt`), `memo`, `loadMemo`, `setHandover` (pausing `MEMO_DRIFT` during a crossfade so an
-      outgoing look does not wipe the incoming look's memo), and `onMemo` (called only when `stepAt`
-      or `leftAt` changes, zero work on steady frames); `rungFree` also applies `RETAKE` when a grid
-      was previously left (`leftAt.has(grid)`). `src/engine/governor.ts` persists entries per
-      `(gpu, look)` in `localStorage` (`chromaglass-governor-steps`, listed in `LEFT_OUT` of
-      `src/lib/showKit.ts`), keyed by `SOLVER_BUILD` (`src/lib/appVersion.ts`, SHA-256 of
-      `src/gpu/**/*.ts` defined in `vite.config.ts`) so solver-changing builds drop old entries, and
-      `syncLook` swaps memos when `livePresetRef` changes. **Check owed:** add the two-session
-      `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
-      costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
+    - **47p-7c-2s-a** (S, Claude) `src/lib/governor.ts` is 88 KB, past the 40 KB warning: the memo (`StepMemo`, `memo`,
+      `loadMemo`, `carry`, `keepHeld`, `openOnHeld`) is the natural first split into a
+      `governorMemo.ts` beside it, as a pure move in its own PR.
     - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
       climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
       745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of
@@ -311,24 +298,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       the Air, which does not hold 512² (settled gaps 3 to 6 refreshes, the GPU process waiting on a
       full queue, `WaitForCommandsToBeScheduled`), and the check fails naming the grid rather than
       pass. Owed: 47p-7c-2t-b.
-    - **47p-7c-2t-b** (`V1`, 2026-12-08, from 2t) The new Mac's own move, 512²→768² at 120 Hz, with
-      `npm run gridmove -- --grids 512,768 --looks lava-lamp,chemical-clock` and `--query swap=0`
-      beside it: the bar (no gap over 2 refreshes at the move) on the machine that reported 724 ms.
-      The Air cannot hold 512². Also read `--query swap=beside` against the shipped way there: on
-      the Air, at 256²↔384², building beside and building in place both cost one refresh, so what the
-      build beside saves is only seen where a solver is hundreds of megabytes.
-      - *Read (2026-12-11, MacBook Pro, `main` `e104b5d`, under maclock, on battery):* **headed**
-        (`--headed`, 120 Hz, 7.2-7.6 ms refreshes) no move had a frame gap over the bar: lava-lamp
-        → 768² 1.36 refreshes, → 512² 1.40; chemical-clock → 768² 1.35, → 512² 1.43; built on
-        the frame: none in any move (24/25 ok). The one red is lava-lamp holding 768² once settled
-        (4.59 refreshes after the move, bar 2.5): the grid, not the move (47p-7c-2r's climb
-        rule). **Headless** (20/25) read 10-19 refresh gaps, but lava-lamp held neither grid even
-        before the move (8.03 and 52.2 refreshes) and the refresh read 16.6 ms on a 120 Hz screen:
-        headless Chromium's own pacing, as on the Air (47p-7c-2t-e). One headless stall stands
-        alone: chemical-clock → 512² 316.7 ms (19.08 refreshes) with 1.01 before and after; not
-        seen headed, one reading. So 47p-7c-2t-d's condition is not met: no swap-frame gap.
-        Owed: the `--query swap=0` control and `swap=beside` on this Mac, plugged in; and
-        lava-lamp at 768² once settled (47p-7c-2t-f).
     - **47p-7c-2t-d** (`V1`, 2026-12-09, split from 47p-7c-2t-c) Only if 47p-7c-2t-b on the
       120 Hz MacBook Pro still finds a gap at the swap frame: skipping `project()` on a Thin Gap
       carry (`takeOver`), which changes the carried flow and requires a Claude check asserting
@@ -388,10 +357,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
         stays headless, since the MacBook Pro runner reads 1.01 there. Open: the Air's hand run
         with `--headed` against the 2.5 bar; whether CI's Mac lane should be headed too waits on
         one green Mac run with it (a headed window on the runner is unproven).
-    - **47p-7c-2t-f** (`V1`, 2026-12-11, found by 2t-b's read) Lava Lamp on the 120 Hz MacBook
-      Pro, headed, holds 512² (1.36 refreshes) but not 768² once settled after a move up (4.59
-      refreshes against `gridmove`'s 2.5 bar; one reading, on battery). Re-read plugged in; if it
-      holds, the governor should not have climbed (47p-7c-2r's leave-above-1.2x rule).
     - **47p-7c-2v** (`V1`, 2026-12-08, found by 50h-5) The Record button's takes on a 120 Hz
       screen are uneven on their own. Chromium's canvas capture at `captureStream(60)` keeps a
       paint only if a sixtieth of a second has passed since the last it kept; at 120.5 Hz two

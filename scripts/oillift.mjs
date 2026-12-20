@@ -300,7 +300,9 @@ check('a lens rises uphill at Hele-Shaw\'s speed, Δρ g sinθ h²/12μ shared b
     Since PLAN 18a-13m the frame loop's rock is lib/handTilt.ts's tipPlate,
     called for every plate: the phone's tilt, faded, joins the Tilt knobs'
     and the swing there (rockX = swingX + x × 1.1, x the phone's plus the
-    knobs'), so the chain is read through it.
+    knobs'), so the chain is read through it. Since 18a-13e-2 the phone, the
+    knobs and the swing are all turned into the dish by its angle first
+    (hx, hy and swingX, swingY by c, s), so the pins read the turned lines.
 
     Since PLAN 53-13-2 (#1289) rockStep writes into a caller's object
     instead of making one each step, so its plateSin(holdX, swingX) is a
@@ -310,9 +312,9 @@ check('a lens rises uphill at Hele-Shaw\'s speed, Δρ g sinθ h²/12μ shared b
   */
   check('the phone\'s tilt lifts the oil too: the step lifts by its rockX, and the frame loop\'s rockX carries the phone\'s tilt',
     /ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockX : 0, rockOn \? ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockY : 0, \.\.\.closed\]/.test(fluid) && /tipPlate\(fluid, hand, swingX, swingY\)/.test(vis)
-      && /h\[PHONE_X\] = ext\.x \* k/.test(hand) && /let x = h\[PHONE_X\] \+/.test(hand) && /p\.rockX = swingX \+ x \* PHONE_ROCK/.test(hand) && /PHONE_ROCK = 1\.1\b/.test(hand)
+      && /h\[PHONE_X\] = ext\.x \* k/.test(hand) && /const hx = h\[PHONE_X\] \+/.test(hand) && /let x = hx \* c \+ hy \* s/.test(hand) && /const rx = swingX \* c \+ swingY \* s/.test(hand) && /p\.rockX = rx \+ x \* PHONE_ROCK/.test(hand) && /PHONE_ROCK = 1\.1\b/.test(hand)
       && /rockStep\(this\.tiltX, this\.tiltY, this\.rockX, this\.rockY, this\.rockGain, p\)/.test(solver) && /const rockX = plateSin\(holdX, swingX\)/.test(rock) && /if \(out\) \{\s*out\.rockX = rockX;/.test(rock) && /rockStep\(\s*holdX: number,\s*holdY: number,\s*swingX: number,/.test(rock),
-    'fluid.ts hands hsBody the tilt × rockGain × p.rockX, which turns the circulation of the oil and the colour together; LiquidVisualizer: tipPlate(fluid, hand, swingX, swingY), lib/handTilt.ts: rockX = swingX + (phone + knobs) × 1.1; sim/fluidSimulation.ts: the step rockStep(tiltX, …, rockX, …), lib/plateRock.ts: rockX = plateSin(tiltX, rockX)');
+    'fluid.ts hands hsBody the tilt × rockGain × p.rockX, which turns the circulation of the oil and the colour together; LiquidVisualizer: tipPlate(fluid, hand, swingX, swingY), lib/handTilt.ts: rockX = swing + (phone + knobs) × 1.1, both turned into the dish (18a-13e-2); sim/fluidSimulation.ts: the step rockStep(tiltX, …, rockX, …), lib/plateRock.ts: rockX = plateSin(tiltX, rockX)');
 }
 
 const failed = checks.filter((c) => !c.ok);

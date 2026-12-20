@@ -13,6 +13,20 @@
  *   npm run stages                  the local ladder's top rung (768²)
  *   npm run stages -- --grid 512    somewhere else on it
  *   npm run stages -- --seconds 30  longer, for a quieter median
+ *   npm run stages -- --looks classic,lava-lamp   those looks, one after another
+ *   npm run stages -- --looks all   every look in src/presets.ts (PLAN 46d)
+ *
+ * `--looks` is for 46d's question, which is not "where does a step go" but
+ * "on which look": a look that turns on the second layer, ferrofluid, the
+ * mix gap or a garden runs stages Classic never opens, and the hunt for the
+ * next millisecond has to start from the look that spends it. Each look gets
+ * its own load (a fresh `?stages` plate at the same pinned grid, so the
+ * governor is not choosing a different rung per look), its two tables, and a
+ * line in the summary at the end: the frame, a step whole, and the three
+ * stages that cost most. Thirty-three looks at twenty seconds and eight more
+ * whole is about twenty minutes on the Mac, so the run belongs under
+ * maclock. The default is still Classic alone, the plate every earlier
+ * number in docs/webgpu-plan.md was read on.
  *
  * **Compare two settings by alternating runs in pairs, not by running each
  * once.** The plate is chaotic and its state changes what a step costs: one
@@ -27,6 +41,8 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const PORT = port(4331);
 const argOf = (name, fallback) => {
@@ -37,6 +53,21 @@ const GRID = Number(argOf('grid', 768)) || 768;
 const SECONDS = Number(argOf('seconds', 20)) || 20;
 /** `--set turbScale=0;spin=0` — measure the same plate with a force switched off. */
 const SET = argOf('set', null);
+/** The looks' ids, read from src/presets.ts as startup.mjs and rig.mjs read them. */
+const PRESET_IDS = [...readFileSync('src/presets.ts', 'utf8').matchAll(/^ {4}id: '([^']+)'/gm)].map((m) => m[1]);
+const LOOKS_ARG = argOf('looks', 'classic');
+const LOOKS = LOOKS_ARG === 'all' ? PRESET_IDS : LOOKS_ARG.split(',').map((x) => x.trim()).filter(Boolean);
+{
+  // A misspelt id would load the default look under the wrong name and the
+  // summary would compare Classic with itself: refuse it before the browser.
+  const unknown = LOOKS.filter((id) => !PRESET_IDS.includes(id));
+  if (unknown.length || !LOOKS.length) {
+    console.error(`unknown look(s): ${unknown.join(', ') || '(none given)'}; the ids are ${PRESET_IDS.join(', ')}`);
+    process.exit(2);
+  }
+}
+/** `--json out.json` — every look's tables as numbers, for a write-up or a diff of two runs. */
+const JSON_OUT = argOf('json', null);
 
 {
   const held = await new Promise((resolve) => {
@@ -58,17 +89,23 @@ const browser = await launchChromium(chromium);
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => { try { sessionStorage['chromaglass-audio-source'] = 'simulated'; } catch { /* first run */ } });
 
-// `?stages` from the first frame, a pinned grid so the governor is not also
-// moving, and the classic look so the plate is the same plate every run.
-await page.goto(`http://localhost:${PORT}/?debug&stages&look=classic&tier=local&sim=${GRID}${argOf('steps', null) ? `&steps=${argOf('steps', '')}` : ''}`, { waitUntil: 'load' });
-await page.waitForFunction((g) => window.chromaglassDebug?.().status?.grid === g, GRID, { timeout: 60_000 });
-if (SET) {
-  const patch = Object.fromEntries(SET.split(';').map((kv) => {
-    const [k, v] = kv.split('=');
-    return [k, v === 'true' ? true : v === 'false' ? false : Number(v)];
-  }));
-  await page.evaluate((x) => window.chromaglassSettings(x), patch);
-  console.log(`  set ${JSON.stringify(patch)}`);
+const pad = (s, n) => String(s).padEnd(n);
+const padL = (s, n) => String(s).padStart(n);
+const summary = [];
+
+for (const LOOK of LOOKS) {
+  if (LOOKS.length > 1) console.log(`\n=== ${LOOK} (${LOOKS.indexOf(LOOK) + 1} of ${LOOKS.length}) ===`);
+  // `?stages` from the first frame, a pinned grid so the governor is not also
+  // moving, and the look named so the plate is the same plate every run.
+  await page.goto(`http://localhost:${PORT}/?debug&stages&look=${LOOK}&tier=local&sim=${GRID}${argOf('steps', null) ? `&steps=${argOf('steps', '')}` : ''}`, { waitUntil: 'load' });
+  await page.waitForFunction((g) => window.chromaglassDebug?.().status?.grid === g, GRID, { timeout: 60_000 });
+  if (SET) {
+    const patch = Object.fromEntries(SET.split(';').map((kv) => {
+      const [k, v] = kv.split('=');
+      return [k, v === 'true' ? true : v === 'false' ? false : Number(v)];
+    }));
+    await page.evaluate((x) => window.chromaglassSettings(x), patch);
+    console.log(`  set ${JSON.stringify(patch)}`);
 }
 console.log(`\n${await page.evaluate(() => window.chromaglassDebug().engine)}  ·  ${SECONDS}s\n`);
 
@@ -99,9 +136,6 @@ await page.evaluate(() => window.chromaglassDebug().webgpu.stageTimings(false));
 await page.waitForTimeout(8000);
 const whole = await read();
 
-const pad = (s, n) => String(s).padEnd(n);
-const padL = (s, n) => String(s).padStart(n);
-
 for (let i = 0; i < staged.solver.length; i++) {
   const rows = Object.entries(staged.solver[i] ?? {}).filter(([k]) => k !== 'solver step');
   if (!rows.length) continue;
@@ -123,6 +157,30 @@ console.log(`  dt ${whole.dt.toExponential(3)} — ${(whole.steps * whole.dt).to
   `  (speed ${whole.speed}, clock lean ${whole.lean.toFixed(3)}, phrase drive ${whole.drive.toFixed(3)})`);
 console.log(`  the solver   ${stepMs.toFixed(2)} ms a step, every layer`);
 console.log(`  the drawing  ${drawing.toFixed(2)} ms a frame`);
+
+// The summary's three costliest stages are read from the split pass, summed
+// over the layers: a look with a second layer pays each stage twice, and that
+// is the cost the hunt is after.
+const byStage = {};
+for (const layer of staged.solver) for (const [k, ms] of Object.entries(layer ?? {})) if (k !== 'solver step') byStage[k] = (byStage[k] ?? 0) + ms;
+const top = Object.entries(byStage).sort((a, b) => b[1] - a[1]).slice(0, 3);
+summary.push({ look: LOOK, frameMs: whole.frameMs, stepMs, drawingMs: drawing, steps: whole.steps, layers: whole.layers, top, staged: staged.solver, whole: whole.solver, stage: whole.stage });
+}
+
+if (LOOKS.length > 1) {
+  console.log(`\nevery look at ${GRID}², costliest step first\n`);
+  console.log(`  ${pad('look', 20)}${padL('frame', 8)}${padL('step', 8)}${padL('draw', 8)}${padL('steps/s', 9)}  layers  costliest stages (ms a step, split)`);
+  for (const r of [...summary].sort((a, b) => b.stepMs - a.stepMs)) {
+    console.log(`  ${pad(r.look, 20)}${padL(r.frameMs.toFixed(1), 8)}${padL(r.stepMs.toFixed(2), 8)}${padL(r.drawingMs.toFixed(2), 8)}${padL(r.steps.toFixed(1), 9)}  ${padL(r.layers, 6)}  ${r.top.map(([k, ms]) => `${k} ${ms.toFixed(2)}`).join(', ')}`);
+  }
+}
+if (JSON_OUT) {
+  // The Air's batch of 2026-12-18 ran in a fresh worktree, which has no git-ignored scratch/, and
+  // the write threw ENOENT after twenty minutes of readings, losing the JSON (the table had printed).
+  mkdirSync(dirname(JSON_OUT), { recursive: true });
+  writeFileSync(JSON_OUT, JSON.stringify({ grid: GRID, seconds: SECONDS, set: SET, looks: summary }, null, 1));
+  console.log(`\nwrote ${JSON_OUT}`);
+}
 
 await browser.close();
 stop();

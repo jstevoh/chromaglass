@@ -44,6 +44,7 @@ import type { DebugRefs } from '../debug';
 import type { EngineState } from '../state';
 import type { Box } from '../types';
 import type { StepRefs } from './stepRefs';
+import { hypot } from '../../lib/hypot';
 
 /**
  * What the room stage reads and writes of the component, each under its own
@@ -144,7 +145,7 @@ export function makeRoom(refs: RoomRefs) {
       const harmony = harmonyRef.current;
       for (const p of roomFresh.people) {
         if (p.age < HAND_SETTLE && !p.fresh) continue;
-        const speed = Math.hypot(p.vx, p.vy);
+        const speed = hypot(p.vx, p.vy);
         const size = Math.min(1, p.area * 8);
         const color = PALETTE[harmony[p.id % harmony.length]]?.hex; // a 43d picture dye: none
 

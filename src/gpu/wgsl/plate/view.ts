@@ -316,8 +316,14 @@ fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFlu
            + tex2(t, fuv + vec2f(r, 0.0)) + tex2(t, fuv - vec2f(r, 0.0))
            + tex2(t, fuv + vec2f(0.0, r)) + tex2(t, fuv - vec2f(0.0, r))) * 0.2;
     }
-    var folded: vec4f;
-    if (fine) { folded = fineRaw(raw, pt, fuv, r); } else { folded = foldRaw(raw, pt, fuv); }
+    // 50e-6c: the fold asks about the particles on its own line. Inside this
+    // branch "not fine" already meant "particles on", so in the whole display
+    // the else-if is the old else. It is written out so that the lean display
+    // (displayLean.ts), which writes the particles test false for a look that
+    // never sets them, can strip foldRaw: with the test only in the outer
+    // "particles || fine" the closeup's fine dye kept the whole fold reachable.
+    var folded = raw;
+    if (fine) { folded = fineRaw(raw, pt, fuv, r); } else if (U.particles > 0.001) { folded = foldRaw(raw, pt, fuv); }
     if (oilN == 0u) { return decodeFluidRaw(folded); }
     extra = max(folded * folded * DENSITY_SCALE - raw * raw * DENSITY_SCALE, vec4f(0.0));
   } else if (oilN == 0u) {

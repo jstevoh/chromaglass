@@ -29,6 +29,7 @@
  */
 
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_GAP_RANGE, DISH_METRES } from './turntable';
+import { hypot } from './hypot';
 import { IRIS_BLADES, SENSOR_METRES } from './glint';
 import { physicalLight } from './lightModel';
 import {
@@ -469,7 +470,7 @@ export function brownConradyMap(xu: number, yu: number, k1: number, k2 = 0): [nu
 
 /** Inverse Brown–Conrady radial distortion via Newton–Raphson `(x_d, y_d) -> (x_u, y_u)`. */
 export function brownConradyInvert(xd: number, yd: number, k1: number, k2 = 0): [number, number] {
-  const rd = Math.hypot(xd, yd);
+  const rd = hypot(xd, yd);
   if (rd < 1e-6 || (k1 === 0 && k2 === 0)) return [xd, yd];
   let ru = rd;
   for (let i = 0; i < 6; i++) {
@@ -503,7 +504,7 @@ export function brownConradyUv(
   const radU = [(u - 0.5) * aspect, v - 0.5];
   const xu = (radU[0] * sensorMmPerRad) / (f * sq);
   const yu = (radU[1] * sensorMmPerRad) / f;
-  const ru = Math.hypot(xu, yu);
+  const ru = hypot(xu, yu);
   let px = xu;
   let py = yu;
   if (spec.mapping === 'equidistant' && ru > 1e-6) {
@@ -558,10 +559,10 @@ export function relativeIllumination(
   const xd = (rad[0] * sensorMmPerRad) / (f * sq);
   const yd = (rad[1] * sensorMmPerRad) / f;
   const [xu, yu] = brownConradyInvert(xd, yd, spec.k1 * distortionScale, spec.k2 * distortionScale);
-  const rUndist = Math.hypot(xu, yu);
+  const rUndist = hypot(xu, yu);
   const theta = spec.mapping === 'equidistant' ? Math.min(rUndist, 1.56) : Math.atan(rUndist);
   const cosTerm = spec.cos4Power > 0 ? Math.pow(Math.max(0, Math.cos(theta)), spec.cos4Power) : 1;
-  const rEdge = (Math.hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
+  const rEdge = (hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
   const sPupil = spec.pupilVignette * vignetteScale * (rUndist / Math.max(1e-5, rEdge));
   return cosTerm * pupilOverlap(sPupil);
 }
@@ -772,10 +773,11 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
 
   if (spec.legacy) {
     /*
-      Under Light = Physical, Classic keeps `lensMode: 0` so its bloom (52-2c)
-      and grain (52-10) stay on their own paths until each item ships, while
-      thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ fall-off
-      (52-9e) read `CLASSIC_PHYSICAL_SPEC` (`50 mm f/4` on `36 mm`, `V = 58`,
+      Under Light = Physical, Classic keeps `lensMode: 0` so its grain (52-10)
+      stays on its own path until that item ships, while the glare pyramid
+      (52-2c), thin-lens DoF (52-9a), Abbe lateral colour (52-9d) and cos⁴θ
+      fall-off (52-9e) use the physical optics under Light Physical
+      (`CLASSIC_PHYSICAL_SPEC`: `50 mm f/4` on `36 mm`, `V = 58`,
       `dispersionScale = 0.35`, `cos4Power = 4`, `pupilVignette = 0`). Light
       Classic keeps the legacy uniforms bit for bit.
     */
@@ -831,7 +833,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
   const sensorMmPerRad = spec.sensorWidthMm / Math.max(aspect, 1);
   const f = Math.max(1, spec.focalLengthMm);
   const sq = Math.max(0.5, fin(spec.anamorphicSqueeze, 1));
-  const sensorEdgeTan = (Math.hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
+  const sensorEdgeTan = (hypot((0.5 * aspect) / sq, 0.5) * sensorMmPerRad) / f;
   const petzvalScale = dofActive && spec.petzvalRadiusMm > 0
     ? petzvalCocRadiusPx(1, fNumber, magnification, spec.petzvalRadiusMm, maxRes, spec.sensorWidthMm)
     : 0;
@@ -912,6 +914,7 @@ export interface PlateLensUniforms {
 export function lensToPlateUniforms(
   outFocusBox: Float32Array,
   input: PlateLensInput,
+  out?: PlateLensUniforms,
 ): PlateLensUniforms {
   const spec = resolveProjectorLensSpec(input.lens);
   focusBoxPx(outFocusBox, input.focusSettings, input.twoProjectors, input.longPx, input.zoom, input.rack);
@@ -938,6 +941,14 @@ export function lensToPlateUniforms(
     ? Math.max(1.4, Math.min(22, rawStop))
     : Math.max(0.7, Math.min(32, rawStop));
   const cameraOn = !input.cameraOn ? 0 : spec.legacy ? 1 : 2;
+  if (out) {
+    out.projFocus = outFocusBox;
+    out.pupilScale[0] = sx;
+    out.pupilScale[1] = sy;
+    out.lensStop = lensStop;
+    out.cameraOn = cameraOn;
+    return out;
+  }
   return { projFocus: outFocusBox, pupilScale: [sx, sy], lensStop, cameraOn };
 }
 
@@ -1127,15 +1138,12 @@ export function lensToProjectorUniforms(
   let prismTanG = 0;
   let prismTanB = 0;
   if (prismFacets > 0 && (spec.prismApexDeg ?? 0) > 0) {
-    const [dR, dG, dB] = prismRgbDeviations(
-      spec.prismApexDeg!,
-      spec.prismIndex ?? 1.5168,
-      spec.prismAbbeV ?? spec.abbeV,
-      dispScale,
-    );
-    prismTanR = Math.tan(dR);
-    prismTanG = Math.tan(dG);
-    prismTanB = Math.tan(dB);
+    const apex = spec.prismApexDeg!;
+    const nD = spec.prismIndex ?? 1.5168;
+    const v = spec.prismAbbeV ?? spec.abbeV;
+    prismTanR = Math.tan(prismDeviationRad(apex, cauchyIndexAt(FRAUNHOFER_C_NM, nD, v, dispScale)));
+    prismTanG = Math.tan(prismDeviationRad(apex, nD));
+    prismTanB = Math.tan(prismDeviationRad(apex, cauchyIndexAt(FRAUNHOFER_F_NM, nD, v, dispScale)));
   }
   const prismBlurPx = prismFacets > 0 ? Math.max(0, (spec.prismBlurNorm ?? 0) * h) : 0;
 
@@ -1158,7 +1166,7 @@ export function lensToProjectorUniforms(
   out.petzvalCoeffPx = petzvalCoeffPx;
   out.pupilVignette = spec.pupilVignette;
   out.cos4Power = spec.cos4Power;
-  out.sensorEdgeTan = (Math.hypot(0.5 * aspect, 0.5) * sensorMmPerRad) / f;
+  out.sensorEdgeTan = (hypot(0.5 * aspect, 0.5) * sensorMmPerRad) / f;
   out.vignette = vigScale;
   out.prismFacets = prismFacets;
   out.prismCenterWeight = Math.max(0, spec.prismCenterWeight ?? 0);

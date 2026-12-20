@@ -68,25 +68,35 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
       return field(x, y);
     };
   })();
-  /** The palette plate `layer` pours from. A palette the user pinned wins on every plate. */
+  /*
+    The palette plate `layer` pours from. A palette the user pinned colours the
+    front plate, and a back plate that follows it (whose harmony is the
+    front's). A back plate given a look of its own keeps that look's dyes, lock
+    or not: the owner stacked two looks on the two plates (2026-12-19) and
+    every pairing came out one palette, because the lock painted the back as
+    well, so the second look was only its motion. The two plates are two
+    stacked dishes; the dye in each is its own.
+  */
   const harmonyOf = (layer: number): number[] => {
     const own = layer >= 1 ? backDyesRef.current : null;
-    return own ? (harmonyLockRef.current ?? own.harmony) : harmonyRef.current;
+    return own ? own.harmony : harmonyRef.current;
   };
   const stylesOf = (layer: number): string[] => (layer >= 1 && backDyesRef.current ? backDyesRef.current.styles : injectStyleRef.current);
   const liquidsOf = (layer: number): string[] => (layer >= 1 && backDyesRef.current ? backDyesRef.current.liquids : plateLiquidsRef.current);
   /** A layer's areas of the dish: a back plate with a look of its own takes that look's. */
   const areasOf = (layer: number): PlateArea[] | null => (layer >= 1 && backDyesRef.current ? plateAreas(backDyesRef.current.id) : areasRef.current);
   /**
-   * An area's dye (areaDye): from a palette lock if there is one, else from the
-   * look's whole set, turned on by the journey's and the sequencer's steps.
+   * An area's dye (areaDye): on the front, from a palette lock if there is
+   * one, else from the look's whole set, turned on by the journey's and the
+   * sequencer's steps; on a back plate with a look of its own, from that
+   * look's set, lock or not (see `harmonyOf`).
    * Not from the working harmony, which a hue journey narrows by one dye, so
    * two of three areas would share a colour.
    */
   const areaDyeOf = (layer: number, a: PlateArea, shift = 0, k = 0): number => {
     const own = layer >= 1 ? backDyesRef.current : null;
     const lock = harmonyLockRef.current;
-    if (own) return areaDye(a, lock ?? own.contract ?? own.harmony, shift, k);
+    if (own) return areaDye(a, own.contract ?? own.harmony, shift, k);
     const lead = lock ? 0 : paletteWindowRef.current.lead + journeyRef.current.lead;
     return areaDye(a, lock ?? presetContractRef.current ?? harmonyRef.current, lead + shift, k);
   };

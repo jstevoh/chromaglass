@@ -184,6 +184,13 @@ export interface AudioMappings {
   density: AudioFeature;
   color: AudioFeature;
   rotation: AudioFeature;
+  /**
+   * Transient crossfade during a look fade (`blendLooks`): the departing
+   * and arriving rotation routes and eased blend weight `k` in (0, 1).
+   * Absent at both ends (`k <= 0` or `k >= 1`) and when both looks share
+   * the same `rotation` route.
+   */
+  rotationFade?: { from: AudioFeature; to: AudioFeature; k: number };
 }
 
 /**
@@ -442,6 +449,8 @@ export interface VisualizerSettings {
   beatPrediction: number;
   /** How far ahead of the heard onset a predicted kick fires, in ms — the microphone pipeline's latency plus any anticipation wanted. */
   beatLead: number;
+  /** Input Delay (PLAN 54i-2), in ms: every gesture is laid this long after the moment it began (MIDI's driver stamp, else its arrival), so a performer meets one steady lag instead of a jittery shorter one. 0 = laid on arrival, as before. */
+  inputDelay: number;
   globalSpeed: number;
   /**
    * Dye carried by particles (H1, docs/roadmap.md), 0–1.
@@ -987,6 +996,14 @@ export interface VisualizerSettings {
   filmY: number;              // the film's frame slid up, in plate heights (0 centred)
   filmRing: number;           // 1: the video is the spinning LED platform under the dish, turning with LED Rotation Speed (PLAN 14ag-9); 0 off
   dimmer: number;             // master brightness, the house dimmer: 1 full, 0 blackout
+  stageMode: number;          // 1: dark stage desk & phone that do not light the performer's face, 0: off
+  /**
+   * Screen dimmer for the desk and phone chrome in a dark room (PLAN 55-16):
+   * 1 (100%, default) down to 0.25 (25%). Dims buttons, look chips, dye
+   * swatches and panels so they do not pull eye adaptation from a dim wall,
+   * while never dimming the plate itself.
+   */
+  deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
   beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
   /*
@@ -1121,6 +1138,7 @@ export interface VisualizerSettings {
   paperB: string;
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
   lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
+  lensOwn: string;            // an own Lens Type (Pro, PLAN 31f-5): its `*.lenses.json` entry as compact JSON, drawn in place of the built-in lensType; '' = none (`lib/lensFile.ts`)
   lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
   lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
   lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
@@ -1162,6 +1180,8 @@ export interface VisualizerSettings {
   quarterWave: number;        // quarter-wave plates with the sheets, 0 (plane: dark pinwheel arms where the stretch lines up with a sheet) to 1 (circular: colour bands only)
   birefringence: number;      // how strongly the liquid's stretch retards the light, 0 to 1 (400 nm per unit of the solver's strain rate at 1)
   dishStress: number;         // the moulded dish's own frozen stress between the sheets, 0 (none) to 1 (1200 nm at half its radius, rings tightening toward the moulding gate; PLAN 31p-3)
+  cellophaneLayers: number;   // sheets of cellophane laid on the plate (0..6 whole layers, each 400 nm; PLAN 31p-3b)
+  cellophaneAngle: number;    // slow axis of the cellophane roll in degrees (0..180; 45 lights between crossed plane sheets)
   tank: number;               // a tank of water seen through its side instead of the dish: 0 off, else the dye's glow (PLAN 47n)
   tankFeed: number;           // the nozzle's speed, cm/s: how fast dye is fed in at the surface (47n)
   tankWeight: number;         // how much heavier the dye is than water, %: what gravity pulls it down with (47n)
@@ -1269,6 +1289,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   keepFull: false,
   beatPrediction: 0.7,
   beatLead: 80,
+  inputDelay: 0,
   /*
     Slower than it was, on purpose.
 
@@ -1484,6 +1505,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   paperB: '#f4c04a',
   camera: 0,
   lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
+  lensOwn: '',              // no own lens: the built-in Lens Type draws, as before 31f-5
   lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
   lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
   lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)
@@ -1525,6 +1547,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   quarterWave: 1,           // circular: the bands with no black lines through them (the owner dislikes thick black outlines)
   birefringence: 0.3,       // a Turbulence-0.35 stir in broad first- and second-order bands on the Mac (lib/polar.ts)
   dishStress: 0,            // the dish retards nothing: the sheets show the liquid alone, as before (the shader's branch; lib/polarDish.ts)
+  cellophaneLayers: 0,      // no cellophane on the plate: today's look holds to the byte (PLAN 31p-3b)
+  cellophaneAngle: 45,      // 45 degrees: bright first-order colour as soon as a sheet goes in, even with plane sheets crossed
   tank: 0,                  // the dish from above: every look but the tank's
   tankFeed: 1.5,
   tankWeight: 0.5,
@@ -1580,6 +1604,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   lampWarmth: 0,
   transmission: 1,            // the dye's real depth (Beer–Lambert): thin washes pale, thick pools deep; at 0.5 until the dyes stopped being perfect filters (lib/dye.ts)
   dimmer: 1,
+  // 100% by default so every existing desk keeps its look until turned down.
+  deskBrightness: 1,
   fingering: 0,
   // A few. The plate is oil on water and the reference for the whole look is a
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat
@@ -1655,4 +1681,5 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   scenePeople: true,
   sceneMirror: true,        // a camera on the desk faces the room
   simResolution: 'auto',    // GPU at 384-512² where float render targets exist, else the CPU solver
+  stageMode: 0,
 };

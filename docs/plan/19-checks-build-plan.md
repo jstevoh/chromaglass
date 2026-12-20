@@ -321,3 +321,18 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   `npm run checks` self-test line that a lone leaner gets a build.
   And a nit in the same file: `fmtSecs` rounds the seconds after flooring the minutes, so
   119.6 s prints "1 min 60 s" (seen on the renders, 2026-11-01).
+
+- **19ak-65a** (S, open): `npm run wall` 7b "and inside it the picture is still there" compares
+  the mean of one small square (0.43–0.57) of two different frames of a moving plate: the bare
+  plate, then the plate a few frames later with one surface on. The 0.3 ratio holds while the
+  middle of the plate is lit both times; at edde3b3 the middle went from 0.294 to 0.080 with no
+  code changed since its green, 8% under the bar. The mask lines beside it test the
+  dark side with room (0.000 against 0.01). If it reds again on the Air, the measure is the thing to fix: both grabs on
+  one held plate (the paused solver), or the bare region read again right after the masked one
+  and the smaller of the two taken. Either changes the check's input, so the owner's call.
+
+- **19ak-65d** (M, new): tools loop seam on the MacBook Pro and Lava Lamp's wax roundness on the
+  Air, both first red at fc62e5b; needs a Mac bisect over #1673, #1697, #1698 and #1699.
+
+- **19ak-65e** (idea): watch-only first reds at 6bc42b9 to date on the next run: the album 0.554
+  vs 0.6, grid move gap 3.01 vs 2.5, depth switching off.

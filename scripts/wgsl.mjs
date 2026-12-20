@@ -3,7 +3,7 @@
  * Every solver kernel and the plate's display shader, compiled.
  *
  *   npm run wgsl
- *   npm run wgsl -- --time   what the lean display's strip saves a compile (PLAN 50e-3)
+ *   npm run wgsl -- --time   what the lean display's strip saves a compile (PLAN 50e-3) and whether two pipelines compile at once (50e-7)
  *
  * A WGSL error is otherwise found by the first harness that builds the
  * pipeline, on a runner with a GPU that presents, ten minutes in. Compiling

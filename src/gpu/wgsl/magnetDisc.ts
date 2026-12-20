@@ -1,3 +1,4 @@
+import { hypot } from '../../lib/hypot.ts';
 /**
  * The magnet under the glass as what it is: a cylinder of magnetised metal.
  *
@@ -99,7 +100,7 @@ export function discGap(h: number): number {
 /** |B| on the magnet's axis, a gap g over its face, in units of its remanence. */
 export function discOnAxis(g: number, a: number): number {
   const t = MAGNET_THICKNESS * a;
-  return 0.5 * ((g + t) / Math.hypot(g + t, a) - g / Math.hypot(g, a));
+  return 0.5 * ((g + t) / hypot(g + t, a) - g / hypot(g, a));
 }
 
 function cel(kc: number, p: number, c: number, s: number): number {
@@ -133,14 +134,14 @@ export function discFieldVec(rho: number, h: number, a = MAGNET_RADIUS): [number
   const fbr = 3 * rho * z * c, fbz = (2 * z * z - rho * rho) * c;
   if (far >= 1) return [fbr, fbz];
   const zp = z + half, zm = z - half, s = rho + a, d = a - rho;
-  const np = Math.hypot(zp, s), nm = Math.hypot(zm, s), gam = d / s;
-  const kp = Math.hypot(zp, d) / np, km = Math.hypot(zm, d) / nm;
+  const np = hypot(zp, s), nm = hypot(zm, s), gam = d / s;
+  const kp = hypot(zp, d) / np, km = hypot(zm, d) / nm;
   const ebr = ((a / np) * cel(kp, 1, 1, -1) - (a / nm) * cel(km, 1, 1, -1)) / Math.PI;
   const ebz = (a / s) * ((zp / np) * cel(kp, gam * gam, 1, gam) - (zm / nm) * cel(km, gam * gam, 1, gam)) / Math.PI;
   if (far <= 0) return [ebr, ebz];
   const vbr = ebr + (fbr - ebr) * far, vbz = ebz + (fbz - ebz) * far;
-  const len = Math.hypot(ebr, ebz) * (1 - far) + Math.hypot(fbr, fbz) * far;
-  const vlen = Math.max(Math.hypot(vbr, vbz), 1e-12);
+  const len = hypot(ebr, ebz) * (1 - far) + hypot(fbr, fbz) * far;
+  const vlen = Math.max(hypot(vbr, vbz), 1e-12);
   return [(vbr * len) / vlen, (vbz * len) / vlen];
 }
 

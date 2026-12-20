@@ -595,6 +595,7 @@ What keeps it there is 19ap-1.
   **i** (not code) soapheap's 8-minute timeout on lab14: 12-10's 615c5f5 and 5cefa65 side by side
   in one lab take 1013 s and 1007 s; the same shard's bioluminescence went 10 to 15 min in the
   same runs, so that runner was slow.
+  - 2026-12-18, #1700: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":   PPM, the dye grid filter and #1673 only moved where the dye sits; the parting is the lamp's heat.
 - **19ak-52. The Measured guard refuses real summary lines** (found 2026-12-12 landing
   #1520 and #1522). `scripts/measured.mjs`'s `looksPrinted` takes the words before the first
   number as the lead and calls any span with "green" or "passed" in it a verdict unless that
@@ -764,6 +765,38 @@ What keeps it there is 19ap-1.
     at 6342749, 0ea5b0a and f05739c and on GitHub's Mac at 6bdb71b, green at c13a98e, 4c4e8bb,
     f726d78: the display's own frame changed by a median 10 against the control's 12, so a plate
     moving under the control reads as the touch. The control should hold the plate still.
+  - 2026-12-17, #1648: c (now 19ak-64c): the lead in the plan row (Metal's rounding at one cell of #1639's plate, or a real   split in the one pass) was half right: the two orders differ only by Metal's rounding, and the   dye grid filter grew that thirtyfold. The one pass and the three carry the same dye.
+  - 2026-12-17, #1654: offthread (19ak-27c) and engineworker (h) read red on every real-Mac run since 12-15 on both   Macs (Air 0.66 median ratio at edde3b3); the owner's call on the line stands, now in   `docs/plan/needs/19ak-64h-worker-lateness-bar.md`. Its "Known, not new" list held for this deploy; the brief's "new at edde3b3" came   from comparing one deploy against one, where these lines flip run to run and the shards swap   Macs. `culprit --line` with `--back 40` dates a line in one call and counts its earlier reds.
+  - 2026-12-17, #1656: lab33 red at edde3b3 is the smear timeout (53-4), not a new fault; owned by PR #1651.
+  - 2026-12-17, #1656: open e ("drawwall --app control flaky on Air") is explained: same cause as the landing line.
+  - 2026-12-17, #1667: d explained; the red is a real cost change, not a regression in the pair kernel.
+  - 2026-12-17, #1698: c (now 19ak-64c): the lead in the plan row (Metal's rounding at one cell of #1639's plate, or a real   split in the one pass) was half right: the two orders differ only by Metal's rounding, and the   dye grid filter grew that thirtyfold. The one pass and the three carry the same dye.
+  - 2026-12-17, #1698: offthread (19ak-27c) and engineworker (h) read red on every real-Mac run since 12-15 on both   Macs (Air 0.66 median ratio at edde3b3); the owner's call on the line stands, now in   `docs/plan/needs/19ak-64h-worker-lateness-bar.md`. Its "Known, not new" list held for this deploy; the brief's "new at edde3b3" came   from comparing one deploy against one, where these lines flip run to run and the shards swap   Macs. `culprit --line` with `--back 40` dates a line in one call and counts its earlier reds.
+  - 2026-12-17, #1698: lab33 red at edde3b3 is the smear timeout (53-4), not a new fault; owned by PR #1651.
+  - 2026-12-17, #1698: open e ("drawwall --app control flaky on Air") is explained: same cause as the landing line.
+  - 2026-12-17, #1698: d explained; the red is a real cost change, not a regression in the pair kernel.
+
+- **19ak-64c-2** (S, Claude, open) The filter's other two hard gates, the toe (`6.0 * (here - mn)
+  > mx - here`) and the room (`|e| > 1e-20`), still switch on one comparison. Neither grew the
+  nudge in the lab (the weight alone took it under the bar), but they are the next place a
+  device's rounding could tip a cell. Soften them only if a check reads a tie there.
+
+- **19ak-64e-2** drawwall --app's controls prove less on a calm look. The first control's peak bar is
+  3 × the drift read once before any drop: 3 on Milk Marble, while the landing drop's leftover still
+  moves cell 21 by 15–19, so leftover motion alone could clear it (the Mac's 134–135 shows the drop did
+  arrive). The second control has no peak bar at all, so a drop that never arrives passes (true before
+  this change too). A fresh drift before each control and a floor such as a quarter of the landing
+  peak would close both; that is a bar change, so it waits on the owner's word.
+
+- **19ak-64d-1** (S, open, needs the owner): the fused colour+species carry no longer saves time
+  since PPM (#1411). Either the bar follows the new cost (the pair's real saving is now the second
+  dispatch and the per-face scalars, a few percent), or the species goes back to riding its own
+  carry and the fused kernel is retired, or a pair kernel is written that shares the per-field
+  loads too (see Notes for the one tried). Not touched here: never the bar without the owner.
+  - 2026-12-17, #1667: tried and dropped: a workgroup tile (14×14 texels with a halo of 3, one load per texel per   field, barriers) for both fields. Bit-faithful (the exactness line 3.58e-7 both fields), but the   pair read 711 ms on SwiftShader against 288 (share 3.50): barriers and workgroup memory are slow   there, so the cloud cannot judge it; only a Metal run could. Not shipped.
+  - 2026-12-17, #1667: the cloud's software timing tracked the Air before (0.75 against 0.74–0.83) and after (0.86   against 1.00) only loosely: a candidate that wins in software still needs the Air's reading.
+  - 2026-12-17, #1698: tried and dropped: a workgroup tile (14×14 texels with a halo of 3, one load per texel per   field, barriers) for both fields. Bit-faithful (the exactness line 3.58e-7 both fields), but the   pair read 711 ms on SwiftShader against 288 (share 3.50): barriers and workgroup memory are slow   there, so the cloud cannot judge it; only a Metal run could. Not shipped.
+  - 2026-12-17, #1698: the cloud's software timing tracked the Air before (0.75 against 0.74–0.83) and after (0.86   against 1.00) only loosely: a candidate that wins in software still needs the Air's reading.
 - **19ak-63. Main's oil and Lava Pop reds from 47z-1d (#1632)** (plan run 12-15 10:17 PM, main
   acb119b). Green at 6728099, red from 69ced65: lab21 `oilpace` ("256²/60 lost -0.00% of the small
   drops' oil", 384²'s loss "0.594 of 256²'s") and lab10 `rimdye` line 2 (the control "1.0x").
@@ -783,7 +816,7 @@ What keeps it there is 19ap-1.
     step's own rim haze, line 4 is red (3.88 against 2.90 off, bar 3.73; 11.85 at 3%), so 18a-24 (c).
     Tried and dropped: a Lava Pop body laid across the rim (the dish lost 1% in both builds, 87
     with Oil Bodies off: a body at the rim drains whatever the faces do).
-  - **b. `oilpace` stays red (53-3d-1)**: its lab lines measure ripening, which insoluble oil does
+  - **b. `oilpace` stays red (53-3d-1)** (**Shipped 2026-12-17**, #1649: rebuilt on a soft edge, `docs/plan/log/2026-12/17-19ak-63-oilpace-lava.md`): its lab lines measure ripening, which insoluble oil does
     not do at any grid or rate, so lines 0 and 3 cannot pass and line 2 reads 0 against 0. The
     pace itself (mixCHPlan's seconds and cells) is still held to the bit by line 1 in node. The
     lab witness has to be rebuilt on something the degenerate step still does in its own time
@@ -806,6 +839,8 @@ What keeps it there is 19ap-1.
     cells in 3 s) but spreads at 256²/30 and 384²/60 (5.3 → 13.8 and 14.7 cells in half a
     second), with either mobility; with Oil Tension 0 nothing moves. Find which pass spreads it:
     a show's carries leave soft edges at every rung.
+  - 2026-12-17, #1649: b shipped (oilpace on a soft edge, 53-3d-1); d-1 `lavacycle` and d-2 `lavaround`   fixed. Open: **d-3** `oilride --plate=old` "the oil's colour stays in the oil" 98.6% → 98.0%   (bar 98.5%), #1632's mobility (98.6% with it reverted; the flux cap reverted 98.0%). Read twice   on Metal byte for byte (98.1%), so no noise. The colour stranded in open water fell (0.35% →   0.32%), so the colour stays with its oil; what moved is the oil's own share in cells over half   full, with insoluble oil's soft edges (53-3i-1). Owed: read the oil's own share over half at the   start and the end; if it is the oil's, the line reads colour per oil, not per cell. Not   loosened. **d-4** `bodies` line 2 (2.4e-3 → 1.5e-3 a cell, bar 1e-3) red at both commits,   older than #1632: 19ak-51 c's.
+  - 2026-12-17, #1698: b shipped (oilpace on a soft edge, 53-3d-1); d-1 `lavacycle` and d-2 `lavaround`   fixed. Open: **d-3** `oilride --plate=old` "the oil's colour stays in the oil" 98.6% → 98.0%   (bar 98.5%), #1632's mobility (98.6% with it reverted; the flux cap reverted 98.0%). Read twice   on Metal byte for byte (98.1%), so no noise. The colour stranded in open water fell (0.35% →   0.32%), so the colour stays with its oil; what moved is the oil's own share in cells over half   full, with insoluble oil's soft edges (53-3i-1). Owed: read the oil's own share over half at the   start and the end; if it is the oil's, the line reads colour per oil, not per cell. Not   loosened. **d-4** `bodies` line 2 (2.4e-3 → 1.5e-3 a cell, bar 1e-3) red at both commits,   older than #1632: 19ak-51 c's.
 - **19ak-61. Main's three reds at e329863** (plan run 12-14 10:17 PM; dispatch run 49468638050).
   None started that night; dated by every finished run back to 12-05 and bisected in the cloud.
   - **a. `litstage` "no body pixels to measure"**, red since Foam Light was added (11-28, #1086,

@@ -116,9 +116,12 @@ const WALL_SLOW = 0.2;
   hundred (lib/garden.ts GARDEN_LN_DRAG, PLAN 48t-8) 0.238, and 0.207 at
   seven hundred, with 4 itself at 0.177; 0.254 at four hundred, the drag
   that shipped. The owner chose, 2026-12-05, to hold it at 0.3 of the salt's
-  speed: still a wall, and still a tenth of the no-drag build's 2.98.
+  speed: still a wall, and still a tenth of the no-drag build's 2.98. With
+  the thin solve's Krylov step (PLAN 48t-9, gpu/fluid/thinSolve.ts) the drag
+  is back at a thousand and so is this bar, as 48t-9 said it would be: 0.192
+  there (2026-12-17, 4 itself 0.138), the no-drag build 2.57.
 */
-const WHOLE_SLOW = 0.3;
+const WHOLE_SLOW = 0.2;
 /** The ring's inner radius round the pour, its spread over its mean: four times a round ring's. */
 const LOBED = 0.12;
 
@@ -128,13 +131,21 @@ const LOBED = 0.12;
   part, so none of its lines reported. Five whole gardens grow in it (the
   look's, and the four control builds of 7, 7b and 8), each a fresh lab:
   `--part=grow` is the look's garden with the plain-water, no-garden and
-  governor's-move runs (lines 0 to 6, 9 and 10), `--part=fail` the four
-  control builds (7, 7b and 8, which read only their own runs against the
+  governor's-move runs (lines 0 to 6, 9 and 10), the four
+  control builds in two parts below (7, 7b and 8, which read only their own runs against the
   same bars), and `--part=pour` the slow pour, the tear and the pump (11 to
   13). No line reads another part's run, so the lines are the same lines on
   the same bars; a run with no `--part` runs every line, as before.
+
+  The four control builds are two parts since 2026-12-18 (PLAN 19ak-65c):
+  `--part=sums` the two reactions that break the sums (7 and 7b) and
+  `--part=drag` the two seals that test the walls' drag (8). The thin
+  solve's Krylov step (48t-9, #1678) made every garden two to three times
+  dearer on the software GPU, and the four builds together, 7 to 14 minutes
+  before it, ran past 22 on main's runners on every deploy after it. Each
+  pair reads only its own two runs, so the split moves no line and no bar.
 */
-const PARTS = ['grow', 'fail', 'pour'];
+const PARTS = ['grow', 'sums', 'drag', 'pour'];
 const partArg = process.argv.find((a) => a.startsWith('--part='));
 const only = partArg ? partArg.slice('--part='.length).split(',').filter(Boolean) : PARTS;
 const unknownPart = only.filter((p) => !PARTS.includes(p));
@@ -339,11 +350,17 @@ const swap = (name, at, to, file = /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]garden\.t
   },
 });
 let more, loose, thirsty, whole;
-if (asked('fail')) {
+if (asked('sums')) {
   {
     const { page, close } = await openLab({ plugins: [swap('more-precipitate', 'was.a - tear + r)', 'was.a - tear + 1.02 * r)')], tag: 'garden-more' });
     try { more = await gardenRun(page); } finally { await close(); }
   }
+  {
+    const { page, close } = await openLab({ plugins: [swap('more-silicate', 'was.b - r,', 'was.b - 2.0 * r,')], tag: 'garden-thirsty' });
+    try { thirsty = await gardenRun(page); } finally { await close(); }
+  }
+}
+if (asked('drag')) {
   {
     // The tear reads the push the drag would make (GARDEN_TEAR_PA, PLAN 48t-2): with no drag handed the solve, every wall reads a thousand times its real push and tears, and 8 would find no sealed columns to time. So the control holds the membrane whole as well, and asks only whether the drag is what holds the walls.
     const { page, close } = await openLab({ plugins: [swap('no-drag', 'vec4f(0.0, ${GARDEN_LN_DRAG.toFixed(4)},', 'vec4f(0.0, 0.0,'), swap('no-tear', 'pa, GARDEN_TEAR_PA, (', 'pa, 0, (', /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/)], tag: 'garden-loose' });
@@ -353,10 +370,6 @@ if (asked('fail')) {
     // 8's other half: the membrane held whole with the drag kept, so 4 against 8 differ by the drag alone.
     const { page, close } = await openLab({ plugins: [swap('no-tear', 'pa, GARDEN_TEAR_PA, (', 'pa, 0, (', /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/)], tag: 'garden-whole' });
     try { whole = await gardenRun(page); } finally { await close(); }
-  }
-  {
-    const { page, close } = await openLab({ plugins: [swap('more-silicate', 'was.b - r,', 'was.b - 2.0 * r,')], tag: 'garden-thirsty' });
-    try { thirsty = await gardenRun(page); } finally { await close(); }
   }
 }
 
@@ -424,8 +437,9 @@ const DISC = drawn(0.5, 0.5, (r) => r < 0.128);
 // The inner edge must sit at least RING_INNER of the way out to the outer edge, or the shape is a
 // disc with a lumpy rim rather than a ring of walls. The bar was 0.4; the owner chose 0.3 on
 // 2026-12-05, when the walls at four hundred times the drag (48t-8) grew a little thicker inward
-// and the garden read 0.37. The filled-disc control reads 0.17, so 0.3 still tells a ring from a disc.
-const RING_INNER = 0.3;
+// and the garden read 0.37. The filled-disc control reads 0.17. With the drag back at a thousand
+// (48t-9's Krylov solve) the bar is back at 0.4: the garden reads 0.45 (0.054 against 0.121).
+const RING_INNER = 0.4;
 const fingered = (x) => x.I.n >= 28 && x.I.cv > LOBED && x.I.m > RING_INNER * x.E.m;
 
 const grains = consts.grain.reduce((g, v) => ({ lo: Math.min(g.lo, v), hi: Math.max(g.hi, v), mean: g.mean + v / consts.grain.length }), { lo: Infinity, hi: 0, mean: 0 });
@@ -435,7 +449,7 @@ const others = app.PRESETS.filter((p) => p.id !== 'chemical-garden' && ((p.setti
 if (asked('grow')) {
   check('0. the constants are the argued ones, and the look and bottles carry them',
     G.SILICATE_MOLAR === 1.25 && G.METAL_MOLAR === 0.5 && G.GARDEN_RATE === 10 && G.GARDEN_SEAL === 0.05
-    && Math.abs(G.GARDEN_LN_DRAG - Math.log(400)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
+    && Math.abs(G.GARDEN_LN_DRAG - Math.log(1000)) < 1e-12 && G.GARDEN_DN === 0.04 && G.GARDEN_SCATTER === 1.0
     && G.GARDEN_GRAIN === 0.6 && grains.lo >= 0.4 && grains.hi <= 1.6 && Math.abs(grains.mean - 1) < 0.01 && grains.hi - grains.lo > 1.1
     && Math.abs(G.gardenStep(0.3, 1, 1 / 60) - 0.3 * (1 - Math.exp(-10 / 60))) < 1e-12
     && salt?.behaviour?.metal === 1 && glass?.behaviour?.silicate === 1
@@ -461,11 +475,13 @@ if (asked('grow')) {
   check('6. a plate with no garden makes no garden field and is handed the species itself',
     plain.typed && !plain.live && !plain.made && plain.same && plain.scatter > 0, `scatter in the species ${plain.scatter.toFixed(2)}`);
 }
-if (asked('fail')) {
+if (asked('sums')) {
   check('7. control: a reaction that makes 2% more precipitate than it takes fails 1',
     KM.grew > 0.1 && Number.isFinite(KM.metal) && !(KM.metal < SUM_TOL && Math.abs(KM.sil) < SUM_TOL), `metal ${KM.metal.toExponential(2)}, silicate ${KM.sil.toExponential(2)}, precipitate grew ${KM.grew.toFixed(2)}`);
   check('7b. control: a reaction that takes twice the silicate it should fails 1',
     KS.grew > 0.1 && Number.isFinite(KS.sil) && !(KS.metal < SUM_TOL && Math.abs(KS.sil) < SUM_TOL), `metal ${KS.metal.toExponential(2)}, silicate ${KS.sil.toExponential(2)}, precipitate grew ${KS.grew.toFixed(2)}`);
+}
+if (asked('drag')) {
   check(`8. control: a seal that hands the solve no drag fails 4, and the same build with the drag kept moves its walls at under ${WHOLE_SLOW} of the salt's speed`,
     loose.nSlow > 100 && loose.nFast > 100 && loose.fast > 0 && loose.slow / loose.fast >= WALL_SLOW
       && whole.nSlow > 100 && whole.nFast > 100 && whole.slow < WHOLE_SLOW * whole.fast,

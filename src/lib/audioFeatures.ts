@@ -48,10 +48,11 @@
 import { AutoRange } from './audioCalibration.ts';
 import { fft } from './fft.ts';
 import { ChromaEar } from './chroma.ts';
-import { timbreFromHz } from './harmony.ts';
 import { PulseEar } from './pulseEar.ts';
-import { finePitch, subBinPitch } from './pitchFine.ts';
+import { finePitchInto, subBinPitchInto } from './pitchFine.ts';
 import { AnalyserEmulator } from './analyserEmulator.ts';
+import { SortedWindow } from './slidingMedian.ts';
+import { binsFor as binsForRange, fillDbAndPeak, LN10_10, maxHarmonicSum, MedianSpectrum15, RangeBank, RegionBinLayout } from './audioFeaturesBins.ts';
 
 export { ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING, ANALYSER_RATE_HZ, AnalyserEmulator } from './analyserEmulator.ts';
 
@@ -415,39 +416,25 @@ const KICK = SOURCE_NAMES.indexOf('kick');
 const BASS = SOURCE_NAMES.indexOf('bass');
 const SNARE = SOURCE_NAMES.indexOf('snare');
 const HATS = SOURCE_NAMES.indexOf('hats');
+const NOTE = SOURCE_NAMES.indexOf('note');
+const TONAL_LOW = SOURCE_NAMES.indexOf('tonalLow');
+const TONAL_HIGH = SOURCE_NAMES.indexOf('tonalHigh');
 /** Region index of the low mids, which follow the named sources and bands. */
 const LOW_MID = SOURCE_NAMES.length;
 
-const toDb = (power: number): number => 10 * Math.log10(power + 1e-30);
+const BAND_START = SOUND_SOURCES.length;
 
-/**
- * The k-th smallest of a[0..n), found by partitioning, and the array left
- * partly ordered. A detector asks for the median of its last second of flux
- * every frame, seventeen of them: sorting a copy for it (and sorting the
- * deviations again for their median) made four arrays a detector a frame.
- * The element is the same one the sorted array holds at k, so a threshold
- * is the same number to the bit.
- */
-function select(a: Float64Array, n: number, k: number): number {
-  let lo = 0, hi = n - 1;
-  while (lo < hi) {
-    // Median of three keeps a sorted or flat history (a silent source's) from
-    // partitioning one element at a time.
-    const mid = (lo + hi) >> 1;
-    if (a[mid] < a[lo]) { const t = a[mid]; a[mid] = a[lo]; a[lo] = t; }
-    if (a[hi] < a[lo]) { const t = a[hi]; a[hi] = a[lo]; a[lo] = t; }
-    if (a[hi] < a[mid]) { const t = a[hi]; a[hi] = a[mid]; a[mid] = t; }
-    const pivot = a[mid];
-    let i = lo, j = hi;
-    while (i <= j) {
-      while (a[i] < pivot) i++;
-      while (a[j] > pivot) j--;
-      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
-    }
-    if (k <= j) hi = j; else if (k >= i) lo = i; else return a[k];
-  }
-  return a[k];
-}
+// Pre-generalize OnsetState and packOnsets V8 field types before JIT compilation so hits never invalidate `update` or `PulseEar`.
+const seedOnsetShape = (o: OnsetState): number => (o.hit ? o.strength + (o.at ?? 0) + o.last : 0);
+const seedIdle: OnsetState = { hit: false, strength: 0, at: null, last: 0 };
+const seedHit: OnsetState = { hit: true, strength: 0.5, at: 0.5, last: 0.5 };
+if (seedOnsetShape(seedIdle) < 0 || seedOnsetShape(seedHit) < 0) throw new Error();
+const seedPackedA = packOnsets(SOURCE_NAMES.map((_, i) => (i % 2 === 0 ? seedIdle : seedHit)));
+const seedPackedB = packOnsets(SOURCE_NAMES.map((_, i) => (i % 2 === 0 ? seedHit : seedIdle)));
+if (seedPackedA.kick.last < 0 || seedPackedB.level.last < 0) throw new Error();
+
+// Raw-double scratch slots for `OnsetDetector` so V8 never boxes loop/method doubles (`npm run eargc`).
+const DACC = new Float64Array(8);
 
 /** One source's threshold, refractory period and strength scale. Exported for `npm run eargc`. */
 export class OnsetDetector {
@@ -460,23 +447,35 @@ export class OnsetDetector {
   private historyAt = new Float64Array(128);
   private head = 0;
   private count = 0;
-  /** The median's working copy, and the deviations' (one scratch for both, selected in place). */
-  private scratch = new Float64Array(128);
+  /**
+   * The same second of flux kept in order, so the median and the MAD are
+   * reads (PLAN 54i-3c). They were a copy of the ring and two partial sorts
+   * of it a frame, and at the audio clock's 190 frames a second that was
+   * about 40% of a hop's cost; see `slidingMedian.ts`.
+   */
+  private window = new SortedWindow();
+  /** Raw-double state (0 threshold, 1 lastHit, 2 peak, 3 peakAt, 4 at, 5 last) so updates never box MutableHeapNumbers. */
+  private readonly detF64 = new Float64Array([0, -Infinity, 0, 0, NaN, 0]);
   /** The threshold the last frame was held to; read by `npm run eargc`, which compares it to the sort's, to the bit, every frame. */
-  threshold = 0;
-  private lastHit = -Infinity;
+  get threshold(): number { return this.detF64[0]; }
   private armed = true;
-  private peak = 0;
-  private peakAt = 0;
-  at: number | null = null;
-  last = 0;
+  get at(): number | null { return Number.isNaN(this.detF64[4]) ? null : this.detF64[4]; }
+  get last(): number { return this.detF64[5]; }
+  /** Cached immutable non-hit state (`npm run eargc`); replaced only on `fire`/`reset`. */
+  private idleState: OnsetState = { hit: false, strength: 0, at: null, last: 0 };
+
+  idle(): OnsetState { return this.idleState; }
 
   reset(): void {
-    this.head = 0; this.count = 0;
-    this.lastHit = -Infinity; this.armed = true;
-    this.peak = 0; this.peakAt = 0;
-    this.at = null;
-    this.last = 0;
+    this.head = 0; this.count = 0; this.window.clear();
+    this.detF64[0] = 0;
+    this.detF64[1] = -Infinity;
+    this.detF64[2] = 0;
+    this.detF64[3] = 0;
+    this.detF64[4] = NaN;
+    this.detF64[5] = 0;
+    this.armed = true;
+    this.idleState = { hit: false, strength: 0, at: null, last: 0 };
   }
 
   private grow(): void {
@@ -486,31 +485,49 @@ export class OnsetDetector {
       const at = (this.head + i) % cap;
       h[i] = this.history[at]; t[i] = this.historyAt[at];
     }
-    this.history = h; this.historyAt = t; this.scratch = new Float64Array(cap * 2);
+    this.history = h; this.historyAt = t;
     this.head = 0;
   }
 
   /** Is this frame a candidate hit? Also records its flux in the history. */
   candidate(time: number, odf: number, first: boolean, minimum: number): boolean {
-    const n = this.count;
-    const cap = this.history.length;
-    let threshold = minimum;
-    if (n > 0) {
-      const w = this.scratch;
-      for (let i = 0; i < n; i++) w[i] = this.history[(this.head + i) % cap];
-      const median = select(w, n, n >> 1);
-      for (let i = 0; i < n; i++) w[i] = Math.abs(this.history[(this.head + i) % cap] - median);
-      threshold += median + ODF_K * select(w, n, n >> 1);
+    DACC[0] = time;
+    DACC[1] = odf;
+    DACC[2] = minimum;
+    return this.candidateFrom(DACC, 0, DACC, 1, DACC, 2, first);
+  }
+
+  /** Same as `candidate`, reading `time`, `odf` and `minimum` from typed arrays to avoid boxing floats across calls. */
+  candidateFrom(
+    timeArr: Float64Array,
+    timeIdx: number,
+    odfArr: Float64Array,
+    odfIdx: number,
+    minArr: Float64Array,
+    minIdx: number,
+    first: boolean,
+  ): boolean {
+    const acc = DACC;
+    acc[0] = timeArr[timeIdx];
+    acc[1] = odfArr[odfIdx];
+    acc[3] = minArr[minIdx]; // threshold
+    if (this.count > 0) {
+      this.window.medianAndMadInto(acc, 4, 5);
+      acc[3] += acc[4] + ODF_K * acc[5];
     }
-    this.threshold = threshold;
-    if (this.count === cap) this.grow();
+    this.detF64[0] = acc[3];
+    if (this.count === this.history.length) this.grow();
     const size = this.history.length;
     const tail = (this.head + this.count) % size;
-    this.history[tail] = odf; this.historyAt[tail] = time;
+    this.history[tail] = acc[1]; this.historyAt[tail] = acc[0];
     this.count++;
-    while (time - this.historyAt[this.head] > ODF_WINDOW_S) { this.head = (this.head + 1) % size; this.count--; }
-    if (odf <= threshold) this.armed = true;
-    return !first && this.armed && odf > threshold && time - this.lastHit >= REFRACTORY_S;
+    this.window.insertFrom(acc, 1);
+    while (acc[0] - this.historyAt[this.head] > ODF_WINDOW_S) {
+      this.window.removeFrom(this.history, this.head);
+      this.head = (this.head + 1) % size; this.count--;
+    }
+    if (acc[1] <= acc[3]) this.armed = true;
+    return !first && this.armed && acc[1] > acc[3] && acc[0] - this.detF64[1] >= REFRACTORY_S;
   }
 
   /**
@@ -526,54 +543,41 @@ export class OnsetDetector {
 
   /** A hit: returns its strength, 0..1, against the recent hardest. */
   fire(time: number, odf: number): number {
-    this.armed = false;
-    this.lastHit = time;
-    this.at = time;
-    this.peak = Math.max(this.peak * Math.exp(-(time - this.peakAt) / STRENGTH_FALL_S), odf);
-    this.peakAt = time;
-    this.last = this.peak > 0 ? odf / this.peak : 1;
-    return this.last;
+    return this.fireVal(time, odf, true);
   }
-}
 
-/** Bins of one region; an empty range borrows the bin nearest its centre. */
-function binsFor([lo, hi]: Range, hzPerBin: number, top: number): number[] {
-  const out: number[] = [];
-  for (let k = 1; k <= top; k++) {
-    const f = k * hzPerBin;
-    if (f >= lo && f < hi) out.push(k);
+  /** Same as `fire`, reading `time` and `odf` from typed arrays and writing strength into `out[outIdx]`. */
+  fireTo(timeArr: Float64Array, timeIdx: number, odfArr: Float64Array, odfIdx: number, out: Float64Array, outIdx: number, keepIdle = true): void {
+    out[outIdx] = this.fireVal(timeArr[timeIdx], odfArr[odfIdx], keepIdle);
   }
-  // Fewer than MIN_BINS (the lowest band at 44.1 and 48 kHz holds one bin; at
-  // a small fftSize it can hold none): add the bins nearest the band's centre.
-  const centre = Math.sqrt(lo * hi) / hzPerBin;
-  while (out.length < Math.min(MIN_BINS, top)) {
-    let best = -1;
-    for (let k = 1; k <= top; k++) {
-      if (!out.includes(k) && (best < 0 || Math.abs(k - centre) < Math.abs(best - centre))) best = k;
-    }
-    out.push(best);
+
+  /** Same as `fire`, reading `time` and `odf` from typed arrays and returning the hit `OnsetState`. */
+  fireFrom(timeArr: Float64Array, timeIdx: number, odfArr: Float64Array, odfIdx: number): OnsetState {
+    const t = timeArr[timeIdx];
+    const last = this.fireVal(t, odfArr[odfIdx], true);
+    return { hit: true, strength: last, at: t, last };
   }
-  return out.sort((a, b) => a - b);
+
+  private fireVal(time: number, odf: number, keepIdle: boolean): number {
+    const df = this.detF64;
+    this.armed = false;
+    df[1] = time;
+    df[4] = time;
+    const dec = df[2] * Math.exp(-(time - df[3]) / STRENGTH_FALL_S);
+    const pk = odf > dec ? odf : dec;
+    df[2] = pk;
+    df[3] = time;
+    const last = pk > 0 ? odf / pk : 1;
+    df[5] = last;
+    if (keepIdle) this.idleState = { hit: false, strength: 0, at: time, last };
+    return last;
+  }
 }
 
 // Raw-double accumulators so V8 never boxes loop doubles into HeapNumbers (`npm run eargc`, see pulseEar.ts).
-const LN10_20 = Math.LN10 / 20;
-const FACC = new Float64Array(8);
-
-function spectralCentroid(db: Float64Array, top: number, hzPerBin: number, peak: number): number {
-  const acc = FACC;
-  acc[0] = 0;
-  acc[1] = 0;
-  acc[2] = peak - 50;
-  for (let k = 1; k <= top; k++) {
-    if (db[k] > acc[2]) {
-      acc[3] = Math.exp((db[k] - peak) * LN10_20);
-      acc[0] += k * hzPerBin * acc[3];
-      acc[1] += acc[3];
-    }
-  }
-  return acc[1] > 0 ? acc[0] / acc[1] : 0;
-}
+// Slots: 0 time, 1 peak, 2 scratch, 3 powFloor, 4 acc, 5 acc, 6 acc, 7 brightness, 8 dt, 9 floor, 10 maxHps, 11 lowUnderRef, 12 timbre, 13 hzPerBin, 14 silenceDb
+const FACC = new Float64Array(15);
+const HPS_OUT = new Float64Array(2);
 
 /** How an `AudioFeatures` is read (PLAN 54i-3). */
 export interface AudioFeaturesOptions {
@@ -608,45 +612,41 @@ export interface AudioFeaturesOptions {
  * consistently: `performance.now() / 1000` live, the song's own offline.
  */
 export class AudioFeatures {
-  private layoutKey = '';
-  private regions: number[][] = [];
+  private lastSampleRate = 0;
+  private lastFftSize = 0;
+  private lastCount = -1;
+  private binLayout: RegionBinLayout | null = null;
+  private medianSpec: MedianSpectrum15 | null = null;
   private top = 1;
-  private hzPerBin = 1;
   private db = new Float64Array(0);
-  /**
-   * The last `lag` frames' spectra, dB, unfloored: flux is taken against the
-   * oldest of them (see `AudioFeaturesOptions.lag`). One frame, the last,
-   * unless the ear runs on the audio clock.
-   */
-  private prevRing: Float64Array[] = [];
-  private prevPos = 0;
-  private prevCount = 0;
+  private specOut = new Float64Array(0);
+  /** Whether a previous frame has been stored in `binLayout.prevRing`. */
   private hasPrev = false;
   /** How many frames back flux looks, and how often the slow parts run (`AudioFeaturesOptions.lag`). */
   readonly lag: number;
   private calls = 0;
-  private maxHps = -Infinity;
+  // Raw-double scalars (0 ref, 1 prevPeak, 2 lastTime, 3 intervalS, 4 maxHps, 5 pitch, 6 pitchFine, 7 brightness, 8 timbre, 9 complexity, 10 pitchSettleS, 11 hzPerBin)
+  private readonly stateF64 = new Float64Array([ABS_FLOOR_DB, ABS_FLOOR_DB, NaN, 0, -Infinity, 0, 0, 0, 0, 0, 0, 1]);
   private chromaNow: number[] = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  private ref = ABS_FLOOR_DB;
-  private prevPeak = ABS_FLOOR_DB;
-  private lastTime: number | null = null;
-  /** The ear's reading interval, smoothed (seconds), for `pitchSettleS`. */
-  private intervalS = 0;
   private levelDb = new Float64Array(0);
   private odf = new Float64Array(0);
   /** New power per bin (linear) this frame, per region. */
   private fresh = new Float64Array(0);
   private readonly valsOut = new Float64Array(SOURCE_NAMES.length);
+  private readonly bandsBuf: number[] = new Array(BAND_COUNT).fill(0);
+  private readonly dbBuf: number[] = new Array(SOURCE_NAMES.length).fill(ABS_FLOOR_DB);
+  private readonly onsetOut: OnsetState[] = new Array(SOURCE_NAMES.length);
+  private idleOnsets: Record<SourceName, OnsetState>;
+  private lastHadHit = false;
+  private hzPerBinBoxed = 1;
+  private pitchSettleSBoxed = 0;
   /** Whether each range has had its first (seeding) value; its ceiling means nothing before. */
   private readonly heard = new Uint8Array(SOURCE_NAMES.length);
-  private ranges: AutoRange[] = [];
+  private readonly rangeBank = new RangeBank(SOURCE_NAMES.length, LEVEL_MIN_SPAN_DB, LEVEL_MAX_SPAN_DB);
   private readonly detectors = SOURCE_NAMES.map(() => new OnsetDetector());
 
-  private specRing: Float64Array[] = [];
-  private specRingPos = 0;
-  /** The fifteen-frame median of each bin and the column it is taken from; the frame reuses them. */
+  /** The fifteen-frame median of each bin (`MedianSpectrum15`); the frame reuses it. */
   private hDb = new Float64Array(0);
-  private readonly vals = new Float64Array(15);
 
   private readonly chromaEar = new ChromaEar();
   /** The beat where there is no kick drum to carry it (`pulseEar.ts`). */
@@ -655,79 +655,104 @@ export class AudioFeatures {
   constructor(options: AudioFeaturesOptions = {}) {
     this.lag = Math.max(1, Math.round(options.lag ?? 1));
     this.pulseEar = new PulseEar(new OnsetDetector(), this.lag);
+    for (let r = 0; r < SOURCE_NAMES.length; r++) this.onsetOut[r] = this.detectors[r].idle();
+    this.idleOnsets = packOnsets(this.onsetOut);
   }
-  pitch = 0;
+  get pitch(): number { return this.stateF64[5]; }
   pitchClass = 0;
-  pitchFine = 0;
-  brightness = 0;
-  timbre = 0;
-  complexity = 0;
+  get pitchFine(): number { return this.stateF64[6]; }
+  get brightness(): number { return this.stateF64[7]; }
+  get timbre(): number { return this.stateF64[8]; }
+  get complexity(): number { return this.stateF64[9]; }
 
   reset(): void {
     this.hasPrev = false;
-    this.prevPos = 0;
-    this.prevCount = 0;
+    this.binLayout?.resetPrev();
     this.calls = 0;
-    this.maxHps = -Infinity;
+    this.stateF64[0] = ABS_FLOOR_DB;
+    this.stateF64[1] = ABS_FLOOR_DB;
+    this.stateF64[2] = NaN;
+    this.stateF64[3] = 0;
+    this.stateF64[4] = -Infinity;
+    this.stateF64[5] = 0;
+    this.stateF64[6] = 0;
+    this.stateF64[7] = 0;
+    this.stateF64[8] = 0;
+    this.stateF64[9] = 0;
+    this.stateF64[10] = 0;
+    this.pitchSettleSBoxed = 0;
     this.chromaNow = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    this.ref = ABS_FLOOR_DB;
-    this.prevPeak = ABS_FLOOR_DB;
-    this.lastTime = null;
-    this.intervalS = 0;
     this.fresh.fill(0);
-    this.ranges.forEach(r => r.reset());
+    this.rangeBank.reset();
     this.heard.fill(0);
     this.detectors.forEach(d => d.reset());
-    this.specRing.forEach(r => r.fill(ABS_FLOOR_DB));
-    this.specRingPos = 0;
+    for (let r = 0; r < SOURCE_NAMES.length; r++) this.onsetOut[r] = this.detectors[r].idle();
+    this.idleOnsets = packOnsets(this.onsetOut);
+    this.lastHadHit = false;
+    this.medianSpec?.reset(this.hDb);
     this.chromaEar.reset();
     this.pulseEar.reset();
-    this.pitch = 0;
     this.pitchClass = 0;
-    this.pitchFine = 0;
-    this.brightness = 0;
-    this.timbre = 0;
-    this.complexity = 0;
   }
 
   private layout(sampleRate: number, fftSize: number, count: number): void {
-    const key = `${sampleRate}/${fftSize}/${count}`;
-    if (key === this.layoutKey) return;
-    this.layoutKey = key;
+    if (sampleRate === this.lastSampleRate && fftSize === this.lastFftSize && count === this.lastCount) return;
+    this.lastSampleRate = sampleRate;
+    this.lastFftSize = fftSize;
+    this.lastCount = count;
     const hz = sampleRate / fftSize;
-    this.hzPerBin = hz;
+    this.stateF64[11] = hz;
+    this.hzPerBinBoxed = hz;
     const top = count - 1;
     this.top = Math.max(1, Math.min(top, Math.floor(BAND_HIGH_HZ / hz)));
-    this.regions = [
-      ...SOUND_SOURCES.map(s => binsFor(SOURCE_RANGES[s], hz, top)),
-      ...BAND_SOURCES.map((_, i) => binsFor([BAND_EDGES_HZ[i], BAND_EDGES_HZ[i + 1]], hz, top)),
-      binsFor(LOW_MIDS, hz, top),
+    const regions = [
+      ...SOUND_SOURCES.map(s => { const [lo, hi] = SOURCE_RANGES[s]; return binsForRange(lo, hi, hz, top, MIN_BINS); }),
+      ...BAND_SOURCES.map((_, i) => binsForRange(BAND_EDGES_HZ[i], BAND_EDGES_HZ[i + 1], hz, top, MIN_BINS)),
+      binsForRange(LOW_MIDS[0], LOW_MIDS[1], hz, top, MIN_BINS),
     ];
-    const R = this.regions.length;
-    this.ranges = SOURCE_NAMES.map(() => new AutoRange({ minSpan: LEVEL_MIN_SPAN_DB }));
+    this.binLayout = new RegionBinLayout(
+      regions,
+      SOURCE_NAMES.length,
+      TONAL_LOW,
+      TONAL_HIGH,
+      NOTE,
+      LOW_MID,
+      ODF_MIN_DB,
+      ODF_NOISE_DB,
+      KICK,
+      SNARE,
+      HATS,
+      REF_FALL_DB_PER_S,
+      FLOOR_BELOW_REF_DB,
+      LOW_UNDER_REF_DB,
+      FRESH_RISE_DB,
+      this.lag,
+      count,
+    );
+    const R = regions.length;
+    this.rangeBank.reset();
     this.heard.fill(0);
     this.db = new Float64Array(count);
-    this.prevRing = Array.from({ length: this.lag }, () => new Float64Array(count));
-    this.prevPos = 0;
-    this.prevCount = 0;
+    this.specOut = new Float64Array(this.top + 1);
     this.levelDb = new Float64Array(R);
     this.odf = new Float64Array(R);
     this.fresh = new Float64Array(R);
-    this.specRing = Array.from({ length: 15 }, () => new Float64Array(count).fill(ABS_FLOOR_DB));
-    this.hDb = new Float64Array(this.top + 1);
+    this.binLayout.bindRange(
+      this.rangeBank,
+      this.heard,
+      this.valsOut,
+      this.bandsBuf,
+      this.dbBuf,
+      this.levelDb,
+      this.odf,
+      this.fresh,
+      LOW_MID,
+      BAND_START,
+    );
+    const hLen = Math.max(this.top, this.binLayout.maxBin) + 1;
+    this.hDb = new Float64Array(hLen).fill(ABS_FLOOR_DB);
+    this.medianSpec = new MedianSpectrum15(hLen, ABS_FLOOR_DB);
     this.hasPrev = false;
-  }
-
-  /**
-   * Is this frame's new energy the drum's own? Every other source says yes.
-   */
-  private owns(r: number): boolean {
-    const f = (i: number) => toDb(this.fresh[i]);
-    if (r === KICK) return f(KICK) - f(LOW_MID) >= KICK_TILT_DB && this.levelDb[KICK] >= this.ref - LOW_UNDER_REF_DB;
-    if (r === BASS) return this.levelDb[BASS] >= this.ref - LOW_UNDER_REF_DB;
-    if (r === SNARE) return f(HATS) - f(SNARE) < HAT_TILT_DB;
-    if (r === HATS) return f(HATS) - f(SNARE) >= HAT_TILT_DB;
-    return true;
   }
 
   /** Hits heard in the moment of the operator's own click and not taken as the music's (`handSounds.ts`), by source. */
@@ -742,211 +767,178 @@ export class AudioFeatures {
   update(frame: SpectrumFrame, time: number, hand = false): AudioReading {
     const n = frame.bins.length;
     this.layout(frame.sampleRate, frame.fftSize, n);
+    const acc = FACC;
+    const st = this.stateF64;
+    acc[0] = time;
+
     const db = this.db;
-    const minDb = frame.minDb ?? -100, maxDb = frame.maxDb ?? -30;
-    for (let k = 0; k < n; k++) {
-      FACC[5] = frame.bins[k];
-      // A byte of 0 means "at or under minDb", so it reads as minDb.
-      FACC[6] = frame.scale === 'db' ? FACC[5]
-        : frame.scale === 'byte' ? minDb + (FACC[5] / 255) * (maxDb - minDb)
-        : FACC[5] > 0 ? 20 * Math.log10(FACC[5]) : -Infinity;
-      db[k] = Number.isFinite(FACC[6]) ? (FACC[6] > ABS_FLOOR_DB ? FACC[6] : ABS_FLOOR_DB) : ABS_FLOOR_DB;
+    const specOut = this.specOut;
+    const top = this.top;
+    if (frame.scale === 'db') {
+      const bins = frame.bins;
+      acc[4] = ABS_FLOOR_DB;
+      for (let k = 0; k < n; k++) {
+        acc[5] = bins[k];
+        if (acc[5] > ABS_FLOOR_DB && acc[5] < Infinity) acc[6] = acc[5];
+        else acc[6] = ABS_FLOOR_DB;
+        db[k] = acc[6];
+        if (k <= top) {
+          specOut[k] = acc[6];
+          if (k >= 1 && acc[6] > acc[4]) acc[4] = acc[6];
+        }
+      }
+    } else {
+      acc[4] = this.fillScaledDb(frame, n, top, db, specOut);
     }
-    const dt = this.lastTime === null ? 0 : Math.max(0, time - this.lastTime);
-    this.lastTime = time;
-    // A stall or a restarted clock is not the ear's rate.
-    if (dt > 0 && dt < 0.25) this.intervalS = this.intervalS === 0 ? dt : this.intervalS + (dt - this.intervalS) * 0.1;
+    acc[1] = acc[4]; // peak
+    const silent = acc[1] < SILENCE_DB;
 
-    FACC[4] = ABS_FLOOR_DB;
-    for (let k = 1; k <= this.top; k++) if (db[k] > FACC[4]) FACC[4] = db[k];
-    const peak = FACC[4];
-    const silent = peak < SILENCE_DB;
+    this.updateSlow(frame.timeDomainData, silent);
 
-    this.brightness = silent ? 0 : spectralCentroid(db, this.top, this.hzPerBin, peak);
-    this.timbre = timbreFromHz(this.brightness);
-
-    /*
-      The slow parts (the fifteen-frame median spectrum, the pitch and the
-      harmony read from it, the waveform's complexity) on every `lag`th frame:
-      every frame as the ear always ran them, and on the audio clock's 5 ms
-      frames every third, so their fifteen frames are still a quarter second
-      and their per-frame smoothing still per 60th of a second.
-    */
-    const slow = this.calls++ % this.lag === 0;
-    const hDb = this.hDb;
-    if (slow) {
-      const ring = this.specRing[this.specRingPos];
-      ring.set(db);
-      this.specRingPos = (this.specRingPos + 1) % 15;
-
-      const vals = this.vals;
-      for (let k = 0; k <= this.top; k++) {
-        for (let i = 0; i < 15; i++) {
-          vals[i] = this.specRing[i][k];
-        }
-        // Insertion sort is much faster for 15 elements than V8's typed array sort overhead
-        for (let i = 1; i < 15; i++) {
-          FACC[5] = vals[i];
-          let j = i - 1;
-          while (j >= 0 && vals[j] > FACC[5]) {
-            vals[j + 1] = vals[j];
-            j--;
-          }
-          vals[j + 1] = FACC[5];
-        }
-        hDb[k] = vals[7];
-      }
-
-      if (frame.timeDomainData && frame.timeDomainData.length > 1) {
-        const td = frame.timeDomainData;
-        let zcr = 0;
-        for (let i = 1; i < td.length; i++) {
-          const prev = td[i - 1] - 128;
-          const curr = td[i] - 128;
-          if ((prev >= 0 && curr < 0) || (prev < 0 && curr >= 0)) zcr++;
-        }
-        const rawComplexity = zcr / (td.length - 1);
-        this.complexity = this.hasPrev ? this.complexity + (rawComplexity - this.complexity) * 0.15 : rawComplexity;
-      } else {
-        this.complexity = 0;
-      }
-
-      const minHpsBin = Math.max(1, Math.floor(55 / this.hzPerBin));
-      const maxHpsBin = Math.min(this.top, Math.ceil(1000 / this.hzPerBin));
-      FACC[4] = -Infinity;
-      let bestBin = -1;
-      for (let b = minHpsBin; b <= maxHpsBin; b++) {
-        FACC[5] = hDb[b];
-        if (2 * b <= this.top) FACC[5] += hDb[2 * b];
-        if (3 * b <= this.top) FACC[5] += hDb[3 * b];
-        if (4 * b <= this.top) FACC[5] += hDb[4 * b];
-        if (FACC[5] > FACC[4]) {
-          FACC[4] = FACC[5];
-          bestBin = b;
-        }
-      }
-      this.maxHps = FACC[4];
-      if (!silent && bestBin >= 1 && this.maxHps > -Infinity) {
-        this.pitch = subBinPitch(hDb, this.top, this.hzPerBin, SILENCE_DB);
-        // The melody's own pitch, between the bins and above a kick's body (lib/pitchFine.ts).
-        this.pitchFine = finePitch(hDb, this.top, this.hzPerBin, maxHpsBin);
-        this.pitchClass = this.pitch > 0 ? ((Math.round(this.pitch) % 12) + 12) % 12 : 0;
-      } else {
-        this.pitch = 0;
-        this.pitchClass = 0;
-        this.pitchFine = 0;
-      }
-    }
-    const maxHps = this.maxHps;
-
-    this.ref = Math.max(peak, this.ref - REF_FALL_DB_PER_S * dt);
-    const floor = this.ref - FLOOR_BELOW_REF_DB;
-
-    // Both frames are floored with *this* frame's floor. Keeping last frame's
-    // floored values instead made a floor on its way down read as every bin
-    // under it rising, and the first sound after silence rise from -140 dB,
-    // a flux ten times any real hit's that then set the scale for `strength`.
     const first = !this.hasPrev;
-    // The frame `lag` back, or the oldest kept while fewer have come: the last
-    // frame when the ear reads once a frame.
-    const was = this.prevRing[this.prevCount < this.lag ? 0 : this.prevPos];
-    // Out of digital silence only `level` may fire: see SILENCE_DB.
-    const waking = first || this.prevPeak < SILENCE_DB;
-    this.prevPeak = peak;
-    for (let r = 0; r < this.regions.length; r++) {
-      const bins = this.regions[r];
-      const name = r < SOURCE_NAMES.length ? SOURCE_NAMES[r] : null;
-      const isTonal = name === 'tonalLow' || name === 'tonalMid' || name === 'tonalHigh';
-      
-      FACC[0] = 0; FACC[1] = 0; FACC[2] = 0;
-      for (let bi = 0; bi < bins.length; bi++) {
-        const k = bins[bi];
-        const srcNow = isTonal ? hDb[k] : db[k];
-        const srcWas = was[k]; // odf is technically mismatched for tonal sources but it doesn't matter much as they don't fire hits well
-        FACC[5] = srcNow > floor ? srcNow : floor;
-        FACC[6] = srcWas > floor ? srcWas : floor;
-        FACC[7] = Math.pow(10, FACC[5] / 10);
-        FACC[0] += FACC[7];
-        if (!first && FACC[5] > FACC[6]) {
-          FACC[1] += FACC[5] - FACC[6];
-          if (FACC[5] - FACC[6] > FRESH_RISE_DB) FACC[2] += FACC[7] - Math.pow(10, FACC[6] / 10);
-        }
-      }
-      this.levelDb[r] = toDb(FACC[0] / bins.length);
-      if (name === 'note') {
-        this.levelDb[r] = maxHps / 4;
-      }
-      this.odf[r] = FACC[1] / bins.length;
-      this.fresh[r] = FACC[2] / bins.length;
-    }
-    this.prevRing[this.prevPos].set(db);
-    this.prevPos = (this.prevPos + 1) % this.lag;
-    if (this.prevCount < this.lag) this.prevCount++;
+    const waking = first || st[1] < SILENCE_DB;
+    const binLayout = this.binLayout!;
+    binLayout.stepRegions(db, this.hDb, this.medianSpec!.hPowRaw, st, acc, top, silent, first);
     this.hasPrev = true;
 
+    const onsets = this.stepOnsets(binLayout.minOdf, first, waking, hand);
+    const beat = this.pulseEar.updateFrom(db, top, acc, 13, 9, 0, onsets.kick, waking, hand);
+    if (st[10] !== this.pitchSettleSBoxed) this.pitchSettleSBoxed = st[10];
     const values = this.valsOut;
-    const onsets = {} as Record<SourceName, OnsetState>;
-    for (let r = 0; r < SOURCE_NAMES.length; r++) {
-      const range = this.ranges[r];
-      // Digital silence is not a floor. A file's lead-in, fed to the range,
-      // pinned every source's floor at -200 dB for the rest of the song (it
-      // only rises from levels near it), and the first 240 s of a shelf track
-      // then read 0.95 on every source, all the time.
-      if (!silent) {
-        range.update(this.heard[r] ? Math.max(this.levelDb[r], range.ceiling - LEVEL_MAX_SPAN_DB) : this.levelDb[r], dt);
-        if (range.floor < range.ceiling - LEVEL_MAX_SPAN_DB) range.floor = range.ceiling - LEVEL_MAX_SPAN_DB;
-        this.heard[r] = 1;
-      }
-      const value = range.normalize(this.levelDb[r]);
-      values[r] = value;
-
-      const det = this.detectors[r];
-      const odf = this.odf[r];
-      let hit = false, strength = 0;
-      if (det.candidate(time, odf, r === 0 ? first : waking, ODF_MIN_DB + ODF_NOISE_DB / Math.sqrt(this.regions[r].length)) && value >= PRESENCE && this.owns(r)) {
-        if (hand) { det.swallow(); this.swallowed[SOURCE_NAMES[r]]++; } else {
-          hit = true;
-          strength = det.fire(time, odf);
-        }
-      }
-      // A candidate the drum does not own leaves it armed: the next frame may
-      // be the same hit seen properly (a kick landing with a snare can read as
-      // the snare's body in its first sliver, and as a kick a frame later).
-      onsets[SOURCE_NAMES[r]] = { hit, strength, at: det.at, last: det.last };
-    }
-
-    // Seeded with a non-Smi float so V8 allocates PACKED_DOUBLE_ELEMENTS once with no holey transition.
-    let chroma = this.chromaNow;
-    if (slow) {
-      chroma = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      this.chromaEar.push(db, this.hzPerBin, time, chroma);
-      this.chromaNow = chroma;
-    }
-    const beat = this.pulseEar.update(db, this.hzPerBin, this.top, floor, time, onsets.kick, waking, hand);
-    const l = this.levelDb;
 
     return {
       time,
       level: values[0], kick: values[1], bass: values[2], snare: values[3], hats: values[4],
       note: values[5], tonalLow: values[6], tonalMid: values[7], tonalHigh: values[8],
-      bands: [values[9], values[10], values[11], values[12], values[13], values[14], values[15], values[16]],
+      bands: this.bandsBuf,
       onsets,
       beat,
-      db: [l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[9], l[10], l[11], l[12], l[13], l[14], l[15], l[16]],
-      pitch: this.pitch,
+      db: this.dbBuf.slice(),
+      pitch: st[5],
       pitchClass: this.pitchClass,
-      pitchFine: this.pitchFine,
-      pitchSettleS: 8 * this.intervalS * this.lag,
-      chroma,
-      brightness: this.brightness,
-      timbre: this.timbre,
-      complexity: this.complexity,
-      spectrum: db.slice(0, this.top + 1),
-      hzPerBin: this.hzPerBin,
-      floor,
+      pitchFine: st[6],
+      pitchSettleS: this.pitchSettleSBoxed,
+      chroma: this.chromaNow,
+      brightness: st[7],
+      timbre: st[8],
+      complexity: st[9],
+      spectrum: specOut,
+      hzPerBin: this.hzPerBinBoxed,
+      floor: acc[9],
       silent,
     };
   }
+
+  private fillScaledDb(frame: SpectrumFrame, n: number, top: number, db: Float64Array, specOut: Float64Array): number {
+    return fillDbAndPeak(frame.bins, frame.scale, frame.minDb ?? -100, frame.maxDb ?? -30, n, top, ABS_FLOOR_DB, db, specOut);
+  }
+
+  private updateSlow(
+    td: ArrayLike<number> | undefined,
+    silent: boolean,
+  ): void {
+    if (this.calls++ % this.lag !== 0) return;
+    const acc = FACC;
+    const st = this.stateF64;
+    const db = this.db;
+    const top = this.top;
+    const hDb = this.hDb;
+    this.medianSpec!.update(db, hDb);
+
+    if (td && td.length > 1) {
+      let zcr = 0, prevPos = td[0] >= 128;
+      for (let i = 1; i < td.length; i++) {
+        const currPos = td[i] >= 128;
+        if (currPos !== prevPos) { zcr++; prevPos = currPos; }
+      }
+      acc[2] = zcr / (td.length - 1);
+      if (this.hasPrev) st[9] = st[9] + (acc[2] - st[9]) * 0.15;
+      else st[9] = acc[2];
+    } else {
+      st[9] = 0;
+    }
+
+    this.stepSlowPitch(silent);
+    this.chromaEar.pushFrom(db, st, 11, acc, 0, this.chromaNow);
+  }
+
+  private stepSlowPitch(silent: boolean): void {
+    const acc = FACC;
+    const st = this.stateF64;
+    const top = this.top;
+    const hDb = this.hDb;
+    const minHpsBin = Math.max(1, Math.floor(55 / st[11]));
+    const maxHpsBin = Math.min(top, Math.ceil(1000 / st[11]));
+    maxHarmonicSum(hDb, top, minHpsBin, maxHpsBin, HPS_OUT);
+    st[4] = HPS_OUT[0];
+    const bestBin = HPS_OUT[1];
+    if (!silent && bestBin >= 1 && st[4] > -Infinity) {
+      acc[13] = st[11];
+      acc[14] = SILENCE_DB;
+      subBinPitchInto(hDb, top, acc, 13, 14, st, 5);
+      this.pitchClass = st[5] > 0 ? ((Math.round(st[5]) % 12) + 12) % 12 : 0;
+      finePitchInto(hDb, top, st, 11, maxHpsBin, st, 6);
+    } else {
+      st[5] = 0;
+      this.pitchClass = 0;
+      st[6] = 0;
+    }
+  }
+
+  private stepOnsets(minOdf: Float64Array, first: boolean, waking: boolean, hand: boolean): Record<SourceName, OnsetState> {
+    const acc = FACC;
+    const values = this.valsOut;
+    const levelDb = this.levelDb;
+    const odf = this.odf;
+    const fresh = this.fresh;
+    const onsetOut = this.onsetOut;
+    const detectors = this.detectors;
+    let anyHit = false;
+    for (let r = 0; r < SOURCE_NAMES.length; r++) {
+      const det = detectors[r];
+      if (det.candidateFrom(acc, 0, odf, r, minOdf, r, r === 0 ? first : waking)
+        && values[r] >= PRESENCE
+        && ownsSource(r, fresh, levelDb, acc, 11)) {
+        if (hand) {
+          det.swallow();
+          this.swallowed[SOURCE_NAMES[r]]++;
+          onsetOut[r] = det.idle();
+        } else {
+          onsetOut[r] = det.fireFrom(acc, 0, odf, r);
+          anyHit = true;
+        }
+      } else {
+        onsetOut[r] = det.idle();
+      }
+    }
+
+    if (anyHit) {
+      this.lastHadHit = true;
+      return packOnsets(onsetOut);
+    }
+    if (this.lastHadHit) {
+      this.lastHadHit = false;
+      this.idleOnsets = packOnsets(onsetOut);
+    }
+    return this.idleOnsets;
+  }
+}
+
+function ownsSource(r: number, fresh: Float64Array, levelDb: Float64Array, acc: Float64Array, lowIdx: number): boolean {
+  if (r === KICK) return 10 * Math.log10(fresh[KICK] + 1e-30) - 10 * Math.log10(fresh[LOW_MID] + 1e-30) >= KICK_TILT_DB && levelDb[KICK] >= acc[lowIdx];
+  if (r === BASS) return levelDb[BASS] >= acc[lowIdx];
+  if (r === SNARE) return 10 * Math.log10(fresh[HATS] + 1e-30) - 10 * Math.log10(fresh[SNARE] + 1e-30) < HAT_TILT_DB;
+  if (r === HATS) return 10 * Math.log10(fresh[HATS] + 1e-30) - 10 * Math.log10(fresh[SNARE] + 1e-30) >= HAT_TILT_DB;
+  return true;
+}
+
+function packOnsets(onsetOut: OnsetState[]): Record<SourceName, OnsetState> {
+  return {
+    level: onsetOut[0], kick: onsetOut[1], bass: onsetOut[2], snare: onsetOut[3], hats: onsetOut[4],
+    note: onsetOut[5], tonalLow: onsetOut[6], tonalMid: onsetOut[7], tonalHigh: onsetOut[8],
+    band1: onsetOut[9], band2: onsetOut[10], band3: onsetOut[11], band4: onsetOut[12],
+    band5: onsetOut[13], band6: onsetOut[14], band7: onsetOut[15], band8: onsetOut[16],
+  };
 }
 
 /**
@@ -996,17 +988,17 @@ export class BandRange {
       this.lastHi = hi;
       this.lastHzPerBin = hzPerBin;
       this.lastTop = top;
-      this.bins = binsFor(band, hzPerBin, top);
+      this.bins = binsForRange(lo, hi, hzPerBin, top, MIN_BINS);
     }
     const floor = reading.floor ?? (ABS_FLOOR_DB - FLOOR_BELOW_REF_DB);
+    const powFloor = Math.exp(floor * LN10_10);
     const bins = this.bins;
     let power = 0;
     for (let i = 0; i < bins.length; i++) {
       const s = spec[bins[i]];
-      const now = s > floor ? s : floor;
-      power += Math.pow(10, now / 10);
+      power += s > floor ? Math.exp(s * LN10_10) : powFloor;
     }
-    const levelDb = toDb(power / bins.length);
+    const levelDb = 10 * Math.log10(power / bins.length + 1e-30);
     const dt = this.lastTime === null ? 0 : Math.max(0, reading.time - this.lastTime);
     this.lastTime = reading.time;
     if (!reading.silent) {
@@ -1042,7 +1034,11 @@ export function analysePcm(pcm: Float32Array, sampleRate: number, fps: number): 
   for (let i = 0; i < frames; i++) {
     const end = Math.round((i * sampleRate) / fps);
     const { bins, timeDomainData } = analyser.frame(pcm, end, 1 / fps);
-    readings.push(features.update({ bins, timeDomainData, scale: 'db', sampleRate, fftSize: analyser.fftSize }, i / fps));
+    const reading = features.update({ bins, timeDomainData, scale: 'db', sampleRate, fftSize: analyser.fftSize }, i / fps);
+    reading.bands = reading.bands.slice();
+    reading.chroma = reading.chroma.slice();
+    if (reading.spectrum) reading.spectrum = reading.spectrum.slice();
+    readings.push(reading);
   }
   return readings;
 }

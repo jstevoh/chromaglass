@@ -3,6 +3,8 @@
  *
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
+ *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -32,14 +34,45 @@
  * than the control's difference and a bar, and still be a look; the lamp's
  * must be redder over blue, which is what a halogen does. The 16×16
  * thumbnails the helper sends back are compared in 0-255 levels.
+ *
+ * 6b-5: the helper steps the look as the app does (FluidSimulation's own
+ * step, which derives every step from the whole look), reads the desk and
+ * lays a look sent from it. The lane half adds that `command`'s applyPreset
+ * is queued and handed over once, refused before open, and that another act
+ * is counted. The Dawn half adds three runs: Speed raised five times (a
+ * setting the lab's eleven never read, so a frame it moves was stepped by the
+ * app's derivation), the show held from the desk (the clock stops where the
+ * patch came, the frame still drawn) and a look laid from the desk (galaxy:
+ * its dish replaces Classic's between frames). Turbulence is read over forty
+ * frames against a bare run of forty, the solver time six of the lab's
+ * frames were (see stirAfter).
+ *
+ * 6b-6: the helper no longer plays a look of its own. It mounts the app's
+ * engine (runEngine, the worker's entry) on a canvas facade over the
+ * surface it draws into (scripts/dawnplate-app.ts), so the frame loop runs
+ * as the page's does: the cords, the hands, the bubbles, the music, the
+ * dish's turning, the rings, evolve, the back layer, the phrase, the pace.
+ * What the lines read moves from the lane's own step to the engine's debug
+ * report (`lane.app`), which the helper's page address asks for: `debug`,
+ * `lockstep=1` (one step a frame, so two runs take the same steps) and
+ * `seed=5` (the show's dice, without which the dish's first angle is drawn
+ * fresh each run and two bare runs stood 38 levels apart). The held show is
+ * read on the solver's own clock, which now counts the step's dt rather
+ * than sixtieths; the look laid from the desk by the dyes the app's lay
+ * chose. One run is added that only the loop can pass: the dish set turning
+ * from the desk (Rotation Speed), a motor the frame loop turns and 6b-5's
+ * step never read.
  */
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
+import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
+import { P3_FROM_SRGB } from '../src/lib/screenRange';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -86,6 +119,19 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
   line(reply[0]?.type === 'clockReply' && reply[0].sent === 1040 && reply[0].engine === 1041.5, 'a clock ping is answered with the time echoed and the lane\'s own');
+  // A look laid from the desk (6b-5): queued for the host to lay between frames, handed over once.
+  const look = (presetId, op = 'applyPreset') => ({ type: 'command', at: 1050, source: 'desk', command: op === 'applyPreset' ? { op, presetId } : { op } });
+  const fresh = new EngineLane(origin);
+  fresh.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+  const lateLook = fresh.take(look('galaxy'), 1051);
+  line(lateLook[0]?.type === 'fault' && /look/.test(lateLook[0].message) && fresh.looksTaken === 0, `a look laid before open is a fault (${lateLook[0]?.type ?? 'nothing'}), not queued for a dish that is not there`);
+  const lags = lane.lags.length;
+  lane.take(look('galaxy'), 1052);
+  lane.take(look('handoff', 'handoff'), 1053);
+  const laid = lane.takeLooks(), again = lane.takeLooks();
+  line(laid.length === 1 && laid[0].presetId === 'galaxy' && again.length === 0 && lane.looksTaken === 1 && lane.lags.length === lags + 1,
+    `applyPreset is queued for the host and handed over once (${laid.map((l) => l.presetId).join() || 'none'}, then ${again.length}), its stamp's lag kept`);
+  line(lane.unserved['command:handoff'] === 1 && laid.every((l) => l.presetId !== undefined), 'another act (handoff) is counted under its op, not laid');
   line(gridOf({ simResolution: 256 }) === 256 && gridOf({ simResolution: 'auto' }) === 512, 'the grid is Simulation Resolution\'s when it names one, 512² on auto');
 }
 
@@ -102,14 +148,60 @@ if (!args.includes('--lane-only')) {
     if (r.status !== 0) throw new Error('npm could not install webgpu');
   }
   const N = 256, size = 256, before = 4, after = 6;
+  /*
+   * Turbulence's frames after the patch. The stir is a force: what it moves
+   * in a frame is its strength times the step's dt. 6b-1 stepped the lab's
+   * solver at the lab's dt (0.004 a step), and six frames were 0.024 of
+   * solver time; the app's own step on Classic (Speed 0.01215, squared under
+   * 0.05 by deriveStep) takes 0.00059 a step, so six frames are a seventh of
+   * that and moved the bare run's frame by 0.72 levels. Forty frames are the
+   * 0.024 the bar was set on, at the app's own pace (6b-5).
+   */
+  const stirAfter = 40;
+  /*
+   * The page address the helper's engine reads its flags from (see the
+   * header): the debug report, a step a frame, the show's dice fixed, and the
+   * solver's step rate pinned at sixty (`steps=60`, PLAN 13-native-6b-16/18).
+   *
+   * Without the pin, the step's seconds came from the governor's rate
+   * (src/engine/frame/loop.ts: `rendering?.stepRate ?? PINNED_STEP_RATE ??
+   * governorRef.current?.stepRate ?? 60`), and the governor drops that rate
+   * when frames are slow, which on Mesa's software Vulkan they always are. Two
+   * runs of the same page then stepped at different paces by luck of their
+   * timing: the Speed ×5 line read the bare run at 0.00118 once (the governor
+   * had halved to thirty steps a second) and at 0.00059 the next, against a
+   * speed run that had also moved, so the ratio read 10.29× and 41.15× against
+   * the 20.58× deriveStep gives; and the control, which must match the bare
+   * run's frame, read 2.01 levels apart once because its steps were longer
+   * than the bare run's. The Mac's own pace is sixty at its screen's rate, so
+   * a pin at sixty is the pace the bars were set on, not a slower one, and it
+   * makes two runs share one dt without loosening any bar.
+   */
+  const QUERY = '?lockstep=1&debug&seed=5&steps=60';
+  // What the app's engine holds at the read (scripts/dawnplate-app.ts, AppReport).
+  const app = (k) => runs[k].read?.lane?.app;
 
-  /** One helper, its engine lane opened on Classic, `before` frames, the messages, `after` frames, the last read back. */
-  function session(between) {
+  /*
+   * Frames a session may draw while it waits for the whole display, before
+   * it gives up and reads what it has (which then fails the line that
+   * waited). On software Vulkan the whole display took about 60 s behind the
+   * show, some 400 frames of this plate; three times that.
+   */
+  const wholeCap = 1200;
+  /**
+   * One helper, its engine lane opened on Classic, `before` frames, the
+   * messages, `after` frames, the last read back. With `whole`, the `after`
+   * frames count from the first frame the plate drew with its whole display
+   * once the messages are sent (see the lamp run below), not from the
+   * messages; the read says at which frame that was (`wholeAt`).
+   */
+  function session(between, more = after, { whole = false } = {}) {
     return new Promise((done) => {
-      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index }, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
       const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
       const got = [];
-      let buf = '', frame = 0;
+      let buf = '', frame = 0, wholeAt = null, lastDisplay = null;
+      const stray = [];
       const t0 = performance.now();
       const at = () => performance.now();
       child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
@@ -117,18 +209,38 @@ if (!args.includes('--lane-only')) {
         buf += d;
         let k;
         while ((k = buf.indexOf('\n')) >= 0) {
-          const m = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1);
+          const text = buf.slice(0, k); buf = buf.slice(k + 1);
+          /*
+           * The helper writes only JSON lines, but Dawn's software Vulkan
+           * (Mesa's llvmpipe) prints a shader it cannot take straight to the
+           * process's standard output, under the helper's JavaScript, where
+           * no console redirect reaches it ("error:", "SPIRV line 108: …").
+           * Those lines are the GPU's own words, not the protocol: passed on
+           * to standard error and counted, so a reader sees them and a line
+           * of this check is not lost to a parse error.
+           */
+          let m;
+          try { m = JSON.parse(text); } catch { stray.push(text); process.stderr.write(`helper stdout: ${text}\n`); continue; }
           got.push(m);
           if (m.type === 'ready' || m.drawn !== undefined) {
             if (frame === before) for (const msg of between(at)) send(msg);
-            if (frame < before + after) send({ draw: frame++ % 2 });
+            if (typeof m.display === 'string') lastDisplay = m.display;
+            if (whole && wholeAt === null && frame > before && typeof m.display === 'string' && !/ lean /.test(m.display)) wholeAt = frame;
+            const end = !whole ? before + more : wholeAt === null ? wholeCap : wholeAt + more;
+            if (frame < end) send({ draw: frame++ % 2 });
             else send({ read: (frame - 1) % 2 });
           } else if (m.read !== undefined || m.error || m.type === 'fault') {
+            /*
+             * The engine closed, and then the helper: since 6b-13 a `close`
+             * ends the engine and keeps the process for the page's next open
+             * (the two runs below), so the end of its input ends it.
+             */
             send({ type: 'close' });
+            child.stdin.end();
           }
         }
       });
-      child.on('exit', (code) => done({ code, got, read: got.find((m) => m.read !== undefined), ready: got.find((m) => m.type === 'ready'), faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) }));
+      child.on('exit', (code) => done({ code, got, stray, wholeAt, lastDisplay, frames: frame, secs: (performance.now() - t0) / 1000, read: got.find((m) => m.read !== undefined), ready: got.find((m) => m.type === 'ready'), faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) }));
       send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
       send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
     });
@@ -140,6 +252,298 @@ if (!args.includes('--lane-only')) {
   const warmth = (a) => (a ? a.thumb.reduce((s, v, i) => s + (i % 3 === 0 ? v : i % 3 === 2 ? -v : 0), 0) / (a.thumb.length / 3) : NaN);
   const isLook = (a) => a?.lit > 0.5 && a?.colours >= 8;
 
+  /**
+   * One helper that outlives an engine (13-native-6b-13, 6b-11): `before` +
+   * `after` frames on its first engine and a read, then the event, then frames
+   * until `again` of them were drawn after it, and a second read.
+   *  - `reopen`: a `close`, two frames asked with no engine (answered `kept`:
+   *    the surface not touched, the wall keeps its frame), then the page's
+   *    `hello` and `open` again, as a page that rebuilt its plate sends them.
+   *  - `lose`: `{"lose":true}`, the engine's device destroyed from outside as
+   *    a GPU reset takes one; the engine's loss handler mounts it on a fresh
+   *    device, and the helper must import the surfaces again on that one.
+   * A frame not drawn after the event (no device yet, or the new device's
+   * pipelines still building: some 18 s on software Vulkan) asks the next one
+   * 50 ms later, so the wait is in time, not in thousands of empty frames;
+   * `capSecs` ends the wait, and the bars then fail on what it has: ninety
+   * seconds, five times the build, so a stall still prints its line inside
+   * the check's six minutes rather than being killed by them.
+   *
+   * After a loss a frame counts as drawn only when it was drawn on a device
+   * after the first (`dev`, the engine's count of devices when the frame
+   * ran): the `lose` and the next `draw` come back to back, and a frame begun
+   * before the loss handler ran would otherwise count, drawn on the dead one.
+   */
+  function life(kind, again = 8, capSecs = 90) {
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
+      const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+      const opening = () => {
+        send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
+        send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+      };
+      const got = [], reads = [], idle = [];
+      const since = { drew: 0, kept: 0, undrawn: 0, stale: 0 };
+      let buf = '', frame = 0, phase = 'first', eventAt = 0, ended = false;
+      const t0 = performance.now();
+      const end = () => { if (!ended) { ended = true; child.stdin.end(); } };
+      const guard = setTimeout(() => child.kill(), (capSecs + 60) * 1000);
+      // The engine's frame loop logs "a frame threw" when a frame throws and carries on (13-native-6b-17). It logs the first
+      // throw of a run and then once every five seconds, so this counts logged episodes, not frames: nonzero means a frame
+      // threw, and zero means none did. On today's helper the canvas stand-in never answers null after its first configure
+      // (it hands back its own grab texture, #1769), so the old stage's createView-of-null is not reachable here; the stage's
+      // own case in `npm run devicecalls` proves that fix, and this count is the guard that nothing else throws in a loss.
+      let threw = 0;
+      child.stderr.on('data', (d) => { const s = String(d); threw += (s.match(/a frame threw/g) ?? []).length; if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      child.stdout.on('data', (d) => {
+        buf += d;
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const text = buf.slice(0, k); buf = buf.slice(k + 1);
+          let m;
+          try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+          got.push(m);
+          if (ended) continue;
+          if (phase === 'idle' && m.drawn !== undefined) {
+            idle.push(m);
+            if (idle.length === 2) { phase = 'after'; eventAt = performance.now(); opening(); }
+          } else if (m.type === 'ready' || m.drawn !== undefined) {
+            if (phase === 'after' && m.drawn !== undefined) since[m.kept ? 'kept' : !m.drew ? 'undrawn' : kind === 'lose' && !(m.dev > 1) ? 'stale' : 'drew']++;
+            const waited = (performance.now() - eventAt) / 1000;
+            if (phase === 'first' ? frame >= before + after : since.drew >= again || waited > capSecs) send({ read: (frame - 1) % 2 });
+            else setTimeout(() => send({ draw: frame++ % 2 }), phase === 'after' && !m.drew ? 50 : 0);
+          } else if (m.read !== undefined) {
+            reads.push(m);
+            if (reads.length > 1) end();
+            else if (kind === 'reopen') { phase = 'idle'; send({ type: 'close' }); send({ draw: frame++ % 2 }); send({ draw: frame++ % 2 }); }
+            else { phase = 'after'; eventAt = performance.now(); send({ lose: true }); send({ draw: frame++ % 2 }); }
+          } else if (m.error || (m.type === 'fault' && m.kind === 'crash')) end();
+        }
+      });
+      child.on('exit', (code) => {
+        clearTimeout(guard);
+        done({ code, got, reads, idle, threw, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      });
+      opening();
+    });
+  }
+  
+  /**
+   * The engine's own picture of the plate (13-native-6b-10) and the app's HDR
+   * surfaces (6b-9), on one helper each. `before` + `after` frames, a `grab`
+   * (the engine's `grabFrame`, as the crash report's frame and the snapshot
+   * take it), four more frames, a second grab, and a read of the last
+   * surface drawn, sent before the second grab where the surfaces are
+   * readable. A grab comes from a promise, outside the helper's frame, so it
+   * always draws into the facade's own texture and never into a surface
+   * (`grabs` counts those frames); the read then holds the wall's frame and
+   * the grab its own redraw of the same state, two textures, which is what
+   * makes their agreement a measure. A review once took a grab on readable
+   * surfaces to draw into the surface itself (the check comparing a frame
+   * with itself); the first run with a bar of 0 on `grabs` read 2, so the
+   * bar says what the facade does.
+   *  - `import`: 8-bit surfaces made as an imported IOSurface is, without
+   *    COPY_SRC (`CG_HELPER_SURFACES=import`), so this host with no Mac asks
+   *    what the Mac's does: a grab reads the plate anyway, through the
+   *    facade's own texture, and the wall's frames still go to the surfaces.
+   *    The read is refused, as it is for an IOSurface.
+   *  - `hdr`: the open names half-float surfaces, as the app does on a screen
+   *    with headroom; the engine must configure that format by itself, from
+   *    the media query the helper answers, and its frames, read back from a
+   *    surface, must be a look. Once readable (the wall's frame against the
+   *    grab's), and once as an import, the Mac's own path: half floats read
+   *    through the facade's half-float texture.
+   *  - `gamut` (13-native-6b-19): the import runs say `p3`, as the app does
+   *    when it tags its layer Display P3. On half floats the engine must then
+   *    configure `display-p3` (its finish writes P3 primaries); on 8-bit it
+   *    must stay `srgb` (the engine takes P3 only with HDR, and the app's
+   *    8-bit layer is sRGB). The readable half-float run says nothing and
+   *    must stay `srgb`, as an app older than the field.
+   */
+  /*
+   * Each grab names a file, as a page's still does (13-native-9): the P3 line
+   * then reads the PNG's own colour chunks, so a still from a P3 wall carries
+   * P3's tag and one from an sRGB wall carries none (6b-19).
+   */
+  const grabDir = mkdtempSync(join(tmpdir(), 'cg-grab-'));
+  process.on('exit', () => rmSync(grabDir, { recursive: true, force: true }));
+  const pngChunks = (file) => {
+    if (!existsSync(file)) return null;
+    const b = readFileSync(file), names = [];
+    for (let at = 8; at + 8 <= b.length; at += 12 + b.readUInt32BE(at)) names.push(b.toString('latin1', at + 4, at + 8));
+    const at = b.indexOf('cHRM');
+    return { names, redX: at > 0 ? b.readUInt32BE(at + 12) : 0 };
+  };
+  function grabRun(format, likeImport, gamut = undefined, capSecs = 150) {
+    let grabNo = 0;
+    const grabTo = () => join(grabDir, `${format}-${likeImport ? 'import' : 'own'}-${gamut ?? 'none'}-${grabNo++}.png`);
+    return new Promise((done) => {
+      const env = { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY };
+      if (likeImport) env.CG_HELPER_SURFACES = 'import'; else delete env.CG_HELPER_SURFACES;
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+      const got = [], grabs = [];
+      let buf = '', frame = 0, drewAfter = 0, ended = false, readSent = false;
+      const readFirst = !likeImport;
+      const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
+      const guard = setTimeout(() => child.kill(), capSecs * 1000);
+      child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      child.stdout.on('data', (d) => {
+        buf += d;
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const text = buf.slice(0, k); buf = buf.slice(k + 1);
+          let m;
+          try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+          got.push(m);
+          if (ended) continue;
+          if (m.type === 'ready' || m.drawn !== undefined) {
+            if (grabs.length && m.drew) drewAfter++;
+            const upTo = before + after + (grabs.length ? 4 : 0);
+            if (frame < upTo) send({ draw: frame++ % 2 });
+            else if (readFirst && grabs.length === 1 && !readSent) { readSent = true; send({ read: (frame - 1) % 2 }); }
+            else send({ grab: grabTo() });
+          } else if (m.grab !== undefined) {
+            grabs.push(m);
+            if (!m.grab || grabs.length === 2) { if (readFirst) end(); else send({ read: (frame - 1) % 2 }); }
+            else send({ draw: frame++ % 2 });
+          } else if (m.read !== undefined && readFirst && grabs.length === 1) send({ grab: grabTo() });
+          else if (m.read !== undefined || m.error || (m.type === 'fault' && m.kind === 'crash')) end();
+        }
+      });
+      child.on('exit', (code) => {
+        clearTimeout(guard);
+        done({ code, got, grabs, files: Array.from({ length: grabNo }, (_, n) => pngChunks(join(grabDir, `${format}-${likeImport ? 'import' : 'own'}-${gamut ?? 'none'}-${n}.png`))), drewAfter, frames: frame, ready: got.find((m) => m.type === 'ready'), read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.gpuError || (m.error && !/not the helper's own/.test(m.error))), refused: got.filter((m) => m.error && /not the helper's own/.test(m.error)) });
+      });
+      send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
+      send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [], format, ...(gamut ? { gamut } : {}) }, role: 'show', settings: { ...classic, simResolution: N }, desk });
+    });
+  }
+  {
+    /*
+     * 13-native-6b-14: the helper at the page canvas's box, any shape, at the
+     * Retina ratio, and resized with it on the same engine
+     * (scripts/enginehelper-size.mjs says why and what it runs). Bars: the
+     * first read is the open's box in pixels (480 × 300) and a look; the
+     * resize answered with the turned box's pixels (300 × 480) and an engine
+     * canvas of that shape at once (the engine's resizers run as it takes the
+     * line, so a canvas left at the old size shows here, not a frame later);
+     * `again` frames drawn after it with none refused; the second read is
+     * 300 × 480 and a look, from one open, one resize and one device (a new
+     * engine or a new device would be the picture starting over); the
+     * engine's own grab after it is the new shape; no fault, error or GPU
+     * error at all.
+     */
+    const ts = performance.now();
+    const sz = await sizeRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const a = sz.reads[0], b = sz.reads[1], lv = b?.lane?.lives, p0 = pixelsOf(SIZE_OPEN), p1 = pixelsOf(SIZE_TURN), cv = sz.resized?.canvas;
+    const ok = a?.width === p0.width && a?.height === p0.height && isLook(a)
+      && sz.resized?.width === p1.width && sz.resized?.height === p1.height && sameShape(cv?.width, cv?.height, p1) && cv?.width <= p1.width
+      && sz.drewAfter >= 8 && b?.width === p1.width && b?.height === p1.height && isLook(b)
+      && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
+      && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
+    line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+  const tg = performance.now();
+  const grabImport = await grabRun('bgra8unorm', true, 'p3');
+  const grabHdr = await grabRun('rgba16float', false);
+  const grabHdrImport = await grabRun('rgba16float', true, 'p3');
+  console.log(`grabs and HDR surfaces: three helpers in ${((performance.now() - tg) / 1000).toFixed(0)} s`);
+  {
+    /*
+     * 13-native-6b-10. Bars: both grabs answered with a picture that is a
+     * look (over half lit, eight colours or more), its non-black share and
+     * format printed; the facade drew exactly one frame a grab into its own
+     * texture (more would mean the wall's frames went there, and the window
+     * would freeze while the grab read on); the wall's surfaces kept drawing
+     * between the grabs (four frames, all drawn); the read of a surface
+     * without COPY_SRC refused by name; no fault or GPU error, which is
+     * where a copy from the import, before this, would have shown.
+     */
+    const [g1, g2] = grabImport.grabs.map((m) => m.grab);
+    const gl = (g) => (g ? `${g.width}×${g.height} ${g.format} ${g.space}, ${(100 * g.nonzero).toFixed(1)}% non-zero, ${(100 * g.lit).toFixed(1)}% lit, ${g.colours} colours, ${g.ms} ms` : 'none');
+    line(isLook(g1) && isLook(g2) && g1.format === 'bgra8unorm' && g2.grabs === 2 && grabImport.drewAfter === 4 && grabImport.refused.length === 1 && grabImport.faults.length === 0,
+      `a grab reads the plate from surfaces an import's way (no COPY_SRC): ${gl(g1)}; again after ${grabImport.drewAfter} wall frames (bar 4): ${gl(g2)}; frames drawn for grabs ${g2?.grabs ?? '?'} (bar 2); the read refused ${grabImport.refused.length} (bar 1); ${grabImport.faults.length} faults${grabImport.faults.length ? `: ${JSON.stringify(grabImport.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-9. Bars: the engine configured half floats from the open's
+     * `format` alone (the grab's format is the engine's canvas format; the
+     * helper refuses to draw when the two differ); the surface read back
+     * (half floats clamped at white) and the grab are looks; the grab is the
+     * wall's last frame on the surface, read before the grab drew, to
+     * GRAB_BAR levels in the mean of a 16×16 thumbnail (the grab redraws the
+     * plate's state without a step), and it drew into the facade's own
+     * texture, one frame a grab (`grabs` 2), so the surface it is compared
+     * with is the wall's draw and not the grab's; no fault or GPU error. Then the Mac's path, half-float surfaces without
+     * COPY_SRC: both grabs looks in rgba16float through the facade's texture
+     * (one frame a grab), four wall frames drawn between, the read refused.
+     */
+    const GRAB_BAR = 6;
+    const h2 = grabHdr.grabs[1]?.grab, hr = grabHdr.read;
+    const hd = diff(h2, hr);
+    line(grabHdr.ready && h2?.format === 'rgba16float' && h2?.surfaces === 'rgba16float' && h2?.grabs === 2 && isLook(h2) && isLook(hr) && hd < GRAB_BAR && grabHdr.faults.length === 0,
+      `half-float surfaces asked by the open: the engine drew ${h2?.format ?? 'nothing'} into ${h2?.surfaces ?? '?'}; grab ${gl(h2)}, drawn into its own texture (frames ${h2?.grabs ?? '?'}, bar 2); the wall's frame read ${(100 * (hr?.nonzero ?? 0)).toFixed(1)}% non-zero, ${(100 * (hr?.lit ?? 0)).toFixed(1)}% lit, ${hr?.colours ?? 0} colours; grab to surface ${hd.toFixed(2)} levels (bar < ${GRAB_BAR}); ${grabHdr.faults.length} faults${grabHdr.faults.length ? `: ${JSON.stringify(grabHdr.faults.slice(0, 2))}` : ''}`);
+    const [i1, i2] = grabHdrImport.grabs.map((m) => m.grab);
+    line(isLook(i1) && isLook(i2) && i1.format === 'rgba16float' && i2.surfaces === 'rgba16float' && i2.grabs === 2 && grabHdrImport.drewAfter === 4 && grabHdrImport.refused.length === 1 && grabHdrImport.faults.length === 0,
+      `half-float surfaces an import's way (the Mac's): ${gl(i1)}; again after ${grabHdrImport.drewAfter} wall frames (bar 4): ${gl(i2)}; frames drawn for grabs ${i2?.grabs ?? '?'} (bar 2); the read refused ${grabHdrImport.refused.length} (bar 1); ${grabHdrImport.faults.length} faults${grabHdrImport.faults.length ? `: ${JSON.stringify(grabHdrImport.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-19. The import runs said `gamut: 'p3'`. Bars: on 8-bit
+     * surfaces the engine stayed `srgb` (P3 only with HDR, and the app's 8-bit
+     * layer is sRGB) and drew sRGB numbers there too, not only the name: the
+     * 8-bit import grab lands on the sRGB half-float grab within P3_SAME levels
+     * (0.08 in the first run; a P3 conversion there moves it near 20); on half
+     * floats with no gamut (an app older than the field) it stayed `srgb`; on
+     * half floats with `p3` it configured `display-p3` for both grabs. And that
+     * its finish wrote P3 numbers, not only named them: the plate is the same
+     * step for step across runs (a no-gamut half-float import grab agreed with
+     * the readable one to 0.09 levels when this was written, so the import
+     * path alone moves nothing), so the sRGB grab carried through the engine's
+     * own matrix (P3_FROM_SRGB, decoded and encoded with the pure 2.2 power
+     * that p3Display's physLight/physDisplay use) must land on the P3 grab
+     * within P3_BAR levels and at most a third as far as the untouched sRGB
+     * grab, which must itself be P3_MOVE levels or more away (both grabs
+     * looks), so two black or identical grabs fail instead of passing at 0 ≤ 0.
+     * First run: the P3 grab 19.57 levels from the sRGB one, 5.09 from the
+     * prediction (0.26 of it), the rest being block means taken before the
+     * curve on a very saturated plate, with white clipped by the grab. Checked
+     * against simulated wrong engines on the same thumbnails: no conversion
+     * (a P3 tag on sRGB numbers) reads carried 14.90 and fails; the matrix
+     * transposed 18.16, inverted 27.81, applied to encoded values 12.02, all
+     * fail on P3_BAR; applied twice lands at 0.40 of raw, which the third
+     * catches (it passed the earlier half).
+     */
+    const P3_BAR = 8, P3_MOVE = 10, P3_SAME = 1;
+    const dec = (v) => (v / 255) ** 2.2;
+    const enc = (x) => 255 * x ** (1 / 2.2);
+    const toP3 = (g) => {
+      if (!g) return null;
+      const thumb = [];
+      for (let k = 0; k < g.thumb.length; k += 3) {
+        const l = [dec(g.thumb[k]), dec(g.thumb[k + 1]), dec(g.thumb[k + 2])];
+        for (const r of P3_FROM_SRGB) thumb.push(enc(Math.min(1, Math.max(0, r[0] * l[0] + r[1] * l[1] + r[2] * l[2]))));
+      }
+      return { thumb };
+    };
+    const raw = diff(h2, i2), carried = diff(toP3(h2), i2), same = diff(g2, h2);
+    line([g1, g2].every((g) => g?.space === 'srgb') && same < P3_SAME && h2?.space === 'srgb' && [i1, i2].every((g) => g?.space === 'display-p3')
+      && isLook(h2) && isLook(i2) && raw >= P3_MOVE && carried < P3_BAR && carried <= raw / 3,
+      `P3 wall: 8-bit surfaces said p3 and the engine configured ${g1?.space ?? '?'}/${g2?.space ?? '?'} (bar srgb), drawing ${same.toFixed(2)} levels from the sRGB half-float grab (bar < ${P3_SAME}); half floats with no gamut ${h2?.space ?? '?'} (bar srgb); half floats said p3 ${i1?.space ?? '?'}/${i2?.space ?? '?'} (bar display-p3); the P3 grab is ${raw.toFixed(2)} levels from the sRGB grab (bar ≥ ${P3_MOVE}) and ${carried.toFixed(2)} from it carried through P3_FROM_SRGB (bar < ${P3_BAR}, and at most a third of the first)`);
+    /*
+     * The still's tag (13-native-9 with 6b-19): every grab above wrote its
+     * PNG, as a page's still does. A P3 wall's still carries cHRM with P3's
+     * red (x 0.680) and gAMA, so a viewer reads its numbers as P3; an sRGB
+     * wall's carries neither (untagged is sRGB). Two of each, so one grab
+     * that skipped its file fails the count, and every file must hold its
+     * picture (IDAT), so a header with no pixels fails too.
+     */
+    const tagged = (r) => r.files.length === 2 && r.files.every((f) => f && f.names.includes('IDAT') && f.names.includes('gAMA') && f.redX === 68000);
+    const plain = (r) => r.files.length === 2 && r.files.every((f) => f && f.names.includes('IDAT') && !f.names.includes('cHRM') && !f.names.includes('gAMA'));
+    const tagsOf = (r) => r.files.map((f) => (f ? f.names.filter((n) => n !== 'IDAT').join('+') : 'none')).join(', ');
+    line(tagged(grabHdrImport) && plain(grabHdr) && plain(grabImport),
+      `P3 still: the P3 wall's PNGs carry ${tagsOf(grabHdrImport)} (bar gAMA and cHRM with P3's red); the sRGB walls' carry ${tagsOf(grabHdr)} and ${tagsOf(grabImport)} (bar no tag)`);
+  }
+  if (args.includes('--grab-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+
   const runs = {};
   const t = performance.now();
   runs.bare = await session(() => []);
@@ -148,37 +552,239 @@ if (!args.includes('--lane-only')) {
     { type: 'desk', at: at(), patch: { activeLayer: 1 } },
     { type: 'clock', port: 'page', sent: at() },
   ]);
-  runs.lamp = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { lampWarmth: 3.75 } }]);
-  runs.stir = await session((at) => [{ type: 'settings', at: at(), source: 'ride', patch: { turbulenceScale: 1 } }]);
+  /*
+   * Lamp Warmth is past the opening's lean display (displayLean.ts: the lean
+   * display Classic opens on has the lamp's test written false), and the app
+   * keeps that lean display drawing until the whole one, built behind the
+   * show, is in (plate.ts displayNameFor, 'behind'): in the app a lamp moved
+   * in the first seconds shows a few seconds late. 6b-6's helper runs that
+   * same opening, so the lamp run sends its patch and then draws until the
+   * plate draws with its whole display, and `after` frames past that (on
+   * software Vulkan about frame 16, ten seconds; on Metal sooner). Its bare
+   * twin draws as many frames with no patch: the seeded show steps one step
+   * a frame (`lockstep`), so the two differ only by the lamp and the
+   * display each drew with. The twin stays on the lean display, and must:
+   * the app draws lean for as long as every test it wrote false is false in
+   * that frame's uniforms (displayNeeds), and in a show with no lamp they
+   * are, however long the whole display has been built (measured: a twin
+   * waited on for the whole display never left the lean one in eight minutes).
+   * That is no unfairness: the lean display is the whole text with only
+   * those false tests written `false`, the same value, so it draws the same
+   * bytes by construction (src/gpu/displayLean.ts; `npm run leandisplay`
+   * checks the gates are found). So the line asks that the lamp run ended on
+   * the whole display and the twin on the lean one of the same format, and
+   * nothing else between them. Before any wait, the lamp's frame matched the
+   * bare run's to 0.00 levels, the lean display drawing it without the lamp.
+   */
+  runs.lamp = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { lampWarmth: 3.75 } }], after, { whole: true });
+  runs.lampBare = await session(() => [], runs.lamp.frames - before);
+  runs.still = await session(() => [], stirAfter);
+  runs.still2 = await session(() => [], stirAfter);
+  runs.stir = await session((at) => [{ type: 'settings', at: at(), source: 'ride', patch: { turbulenceScale: 1 } }], stirAfter);
+  // 6b-5: what only the app's own step reads (Speed, the show held) and a look laid from the desk.
+  runs.speed = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { globalSpeed: 5 * classic.globalSpeed } }]);
+  runs.hold = await session((at) => [{ type: 'desk', at: at(), patch: { isActive: false } }], stirAfter);
+  runs.look = await session((at) => [{ type: 'command', at: at(), source: 'desk', command: { op: 'applyPreset', presetId: 'galaxy' } }]);
+  runs.relay = await session((at) => [{ type: 'command', at: at(), source: 'desk', command: { op: 'applyPreset', presetId: 'classic' } }]);
+  // 6b-6: what only the app's frame loop reads, the dish's motor.
+  runs.turn = await session((at) => [{ type: 'settings', at: at(), source: 'desk', patch: { rotationSpeed: 0.3, spinDirection: 1 } }], stirAfter);
+  // Not in `runs`: those are one engine each, read for the plate's response; these are a helper's two engines, and a lost device's fault is expected.
+  const reopen = await life('reopen');
+  const lose = await life('lose');
   const r = runs.bare.ready;
-  console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; four runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
+  console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; ${Object.keys(runs).length} runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
 
-  const clean = Object.entries(runs).every(([, v]) => v.code === 0 && v.read && v.faults.length === 0);
-  line(clean, `four helpers opened by \`hello\` + \`open\`, drew and read back with no fault or GPU error${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((v) => v.faults).slice(0, 2)) || 'no read'}`}`);
+  /*
+   * A line Dawn printed to standard output in place of the protocol is the
+   * GPU refusing a shader (see session()): a pipeline that did not compile
+   * draws nothing of its own and the frame can still look like a look, so
+   * an error there fails this line as a fault would, with its first words.
+   */
+  const strayErrors = Object.values(runs).flatMap((v) => v.stray.filter((t) => /error/i.test(t)));
+  /*
+   * Except on Mesa's software Vulkan (llvmpipe), where one run in two or
+   * three prints "SPIRV line 98: Operand … cannot be a type" for a shader
+   * on a varying line, the same build, the same seed, and every line of the
+   * frame still passes: a fault of the software driver with a pipeline built
+   * behind the show, not of the lane, open as PLAN 13-native-6b-12 until it
+   * is found. There it is printed as a note above and here; on a real GPU
+   * (this check's CI run is on the Mac's Metal) it fails the line.
+   */
+  const software = /llvmpipe|swiftshader/i.test(runs.bare.ready?.adapter ?? '');
+  const clean = Object.entries(runs).every(([, v]) => v.code === 0 && v.read && v.faults.length === 0) && (software || strayErrors.length === 0);
+  line(clean, `${Object.keys(runs).length} helpers opened by \`hello\` + \`open\`, drew and read back with no fault, GPU error or shader error on standard output${software && strayErrors.length ? ` (software Vulkan printed ${strayErrors.length} shader error line(s), not failed here: 13-native-6b-12)` : ''}${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((v) => v.faults).slice(0, 2))} ${strayErrors.slice(0, 2).join(' | ')}`}`);
   line(r?.type === 'ready' && r.grid === N && runs.bare.read?.lit > 0.5 && runs.bare.read?.colours >= 8,
     `\`ready\` in the shape at the page's grid (${r?.grid ?? '?'}²), and the frame is a look: ${(100 * (runs.bare.read?.lit ?? 0)).toFixed(0)}% lit, ${runs.bare.read?.colours ?? 0} colours`);
   const dc = diff(runs.control.read, runs.bare.read), mc = most(runs.control.read, runs.bare.read);
-  const dl = diff(runs.lamp.read, runs.bare.read), ds = diff(runs.stir.read, runs.bare.read);
+  const dl = diff(runs.lamp.read, runs.lampBare.read), ds = diff(runs.stir.read, runs.still.read);
   const ctl = runs.control.read?.lane;
   const reply = runs.control.got.find((m) => m.type === 'clockReply');
   const same = runs.control.read?.hash === runs.bare.read?.hash;
   line(mc <= 0.5 && ctl?.desk?.activeLayer === 1 && ctl?.lags?.length === 2 && !!reply,
     `control (Lamp Warmth set to its own value, a desk patch, a clock ping): the frame matches the bare run's, no block more than ${mc.toFixed(2)} levels apart (bar ≤ 0.5; every pixel the same: ${same ? 'yes' : 'no'}), desk taken, clock answered`);
-  const wb = warmth(runs.bare.read), wl = warmth(runs.lamp.read);
-  line(isLook(runs.lamp.read) && dl > Math.max(4, 4 * dc) && wl - wb > 4,
-    `Lamp Warmth 0 → 3.75 between frames reaches the plate's shader: ${dl.toFixed(2)} levels from the bare run (bar > 4 and 4× the control), red over blue ${wb.toFixed(1)} → ${wl.toFixed(1)} (bar: up by 4), still a look (${runs.lamp.read?.colours ?? 0} colours)`);
+  /*
+   * What each run last drew with (see the lamp run above): the lamp run the
+   * whole display, the twin the same display with only a lean mask added,
+   * on the same frame.
+   */
+  const ld = runs.lamp.lastDisplay, lbd = runs.lampBare.lastDisplay;
+  const sameWhole = typeof ld === 'string' && !/ lean /.test(ld) && typeof lbd === 'string' && lbd.replace(/ lean \S+/, '') === ld && runs.lamp.frames === runs.lampBare.frames;
+  const wb = warmth(runs.lampBare.read), wl = warmth(runs.lamp.read), wa = runs.lamp.wholeAt;
+  line(isLook(runs.lamp.read) && wa !== null && sameWhole && dl > Math.max(4, 4 * dc) && wl - wb > 4,
+    `Lamp Warmth 0 → 3.75 between frames reaches the plate's shader once the whole display is in (frame ${wa ?? `none in ${wholeCap}`}, ${runs.lamp.secs.toFixed(0)} s; last drew \`${ld}\`, the bare twin \`${lbd}\`, both at frame ${runs.lamp.frames}${runs.lamp.frames === runs.lampBare.frames ? '' : ` and ${runs.lampBare.frames}`}): ${dl.toFixed(2)} levels from that bare run (bar > 4 and 4× the control), red over blue ${wb.toFixed(1)} → ${wl.toFixed(1)} (bar: up by 4), still a look (${runs.lamp.read?.colours ?? 0} colours)`);
   /* The plate's shader reads no Turbulence (src/gpu has no turbulenceScale): a frame it moves, it moved through the step. */
-  line(isLook(runs.stir.read) && ds > Math.max(1, 4 * dc) && runs.stir.read?.lane?.over?.turbScale > runs.bare.read?.lane?.over?.turbScale,
-    `Turbulence → 1 between frames reaches the liquid's step (stir ${runs.bare.read?.lane?.over?.turbScale?.toFixed(3)} → ${runs.stir.read?.lane?.over?.turbScale?.toFixed(3)}): ${ds.toFixed(2)} levels from the bare run after ${after} frames (bar > 1 and 4× the control), still a look`);
+  const stirOf = (k) => app(k)?.step?.turbScale;
+  /*
+   * Its control is a second bare run of the same length, not the six-frame
+   * control above: forty frames give the two runs' timing (the CPU copy the
+   * step reads back lands when the GPU hands it over) longer to drift apart,
+   * and a bar set by a shorter run's drift would not see that.
+   */
+  const ds2 = diff(runs.still2.read, runs.still.read);
+  line(isLook(runs.stir.read) && ds > Math.max(1, 4 * dc, 4 * ds2) && stirOf('stir') > stirOf('still'),
+    `Turbulence → 1 between frames reaches the app's step (stir ${stirOf('still')?.toFixed(3)} → ${stirOf('stir')?.toFixed(3)}): ${ds.toFixed(2)} levels from a bare run of the same ${stirAfter} frames (bar > 1 and 4× a second bare run's ${ds2.toFixed(2)}), still a look`);
+  /*
+   * The app's step (6b-5). Speed is read by FluidSimulation.deriveStep alone:
+   * stepOver, the lab's eleven settings, never reads it, so a frame it moves
+   * and a timestep it lengthens were stepped by the app's own derivation.
+   */
+  const dt = (k) => app(k)?.step?.dt;
+  const dv = diff(runs.speed.read, runs.bare.read);
+  /*
+   * And by how much: deriveStep scales Classic's 0.01215 by itself over 0.05,
+   * squared below 1 (0.243² = 0.059), and five times it by 1.215 unsquared, so
+   * the step lengthens 1.215/0.059 = 20.6 times (the ceiling, 0.05 at sixty,
+   * is far above both). A patch that reached the step some other way, or a
+   * speed read once and not twice, lands off that ratio.
+   */
+  const ratio = dt('speed') / dt('bare'), want = (5 * 0.243) / (0.243 * 0.243);
+  line(isLook(runs.speed.read) && dv > Math.max(1, 4 * dc) && Math.abs(ratio / want - 1) < 0.1,
+    `Speed ×5 between frames reaches the app's step (dt ${dt('bare')?.toFixed(5)} → ${dt('speed')?.toFixed(5)}, ${ratio.toFixed(2)}× against deriveStep's ${want.toFixed(2)}×, bar within 10%): ${dv.toFixed(2)} levels from the bare run (bar > 1 and 4× the control), still a look`);
+  /*
+   * The show held (the desk's isActive off): the step stage does not run, so
+   * the solver's clock stops where the patch came. 6b-5's lane counted
+   * sixtieths and the bar was exact; the app's clock is the sum of the
+   * steps' dt, which the look's pace ramps, so the bar is a race instead.
+   * The held run plays forty frames after the patch, the bare run six: a
+   * clock that ran on at any pace above a seventh of the bare one's would
+   * pass the bare run's six-frame reading, and one that stopped stays below
+   * it. It must have stepped before the patch (above zero), and the bare
+   * run of forty (`still`) shows how far a running clock gets.
+   *
+   * How far is read from the steps, not a fixed multiple. 6b-5 set the bar
+   * at four times the six-frame reading from software Vulkan, where the slow
+   * frames ramp the pace's dt (46 steps reached 0.0797 s against 12 steps'
+   * 0.0157 s, 5.1×). On Metal (13-native-6b-8) the frames are fast, the pace
+   * sits at its floor, and the clock goes with the steps: 40 steps reached
+   * 0.0394 s against 12 steps' 0.0118 s, 3.3×, the hold itself right (6
+   * steps, 0.0059 s) and the line red only on that multiple. So the forty-
+   * frame clock must reach at least 0.8 of the six-frame run's own time a
+   * step carried over the forty-frame run's steps (a running clock never
+   * slows below its early pace), over at least twice the six-frame run's
+   * steps: a clock that ran on through the hold would then stand far above
+   * the reading the held clock must stay under, on any machine's pace.
+   */
+  const th = app('hold')?.step?.time, tb = app('bare')?.step?.time, tf = app('still')?.step?.time;
+  /*
+   * The clock is the time the step was handed, not proof the solver did not
+   * run: a hold that froze the show's clock and let the solver step on would
+   * pass the clock alone. So the solver's own count of steps taken (the GPU
+   * plate's, WebGPUFluid.swirlCount.steps, bumped once per step whatever the
+   * look) must agree: the held run's count stays below the bare run's (six
+   * frames after the patch to its forty), and the forty-frame bare run's
+   * stands at least the thirty-four frames between them above it, one step a
+   * frame under lockstep.
+   */
+  const nh = app('hold')?.steps, nb = app('bare')?.steps, nf = app('still')?.steps;
+  const stoppedSteps = nh > 0 && nh < nb && nf - nh >= stirAfter - after;
+  const ranOn = nf >= 2 * nb && tf >= 0.8 * (tb / nb) * nf;
+  line(app('hold')?.active === false && th > 0 && th < tb && ranOn && stoppedSteps && isLook(runs.hold.read),
+    `the show held from the desk stops the step: ${stirAfter} frames on, its clock reads ${th?.toFixed(4)} s and the solver has taken ${nh} steps, below the bare run's ${tb?.toFixed(4)} s and ${nb} steps after ${after} (a bare run's reached ${tf?.toFixed(4)} s and ${nf} steps in ${stirAfter}, bar ≥ ${(0.8 * (tb / nb) * nf).toFixed(4)} s over ≥ ${2 * nb} steps), still drawn`);
+  /*
+   * Where it landed, not only that the frame moved: a look's dish laid again
+   * under new streams moves the frame too (Classic laid again by command, the
+   * `relay` run, is that control). The dyes the app's lay chose (its
+   * harmony) must be galaxy's own (its contract in src/presetPlate.ts,
+   * 7 17 18 21 20 8: an ice-blue arm and a gold one), Classic's relaid must
+   * be Classic's, and galaxy's frame must stand further from the relaid
+   * Classic than four times the control. Read for what it is: the harmony
+   * is written from the contract when the act arrives (src/engine/acts.ts)
+   * and the lay keeps it (src/engine/lay.ts writes the same contract's list
+   * back, or seedPreset's own when no palette window is set), so the dyes
+   * show the act reached the engine with the right look. That the dish was
+   * then laid is the frame: `dk` and `dr` move only if a new dish went down,
+   * and the relaid Classic is the control for "any new dish moves it".
+   */
+  const laid = (k) => (Array.isArray(app(k)?.harmony) ? app(k).harmony : []);
+  const GALAXY = [7, 17, 18, 21, 20, 8];
+  const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const dk = diff(runs.look.read, runs.bare.read), dr = diff(runs.look.read, runs.relay.read);
+  const isGalaxy = laid('look').length >= 2 && laid('look').every((x) => GALAXY.includes(x)) && GALAXY.slice(0, 2).every((x) => laid('look').includes(x));
+  line(app('look')?.look === 'galaxy' && runs.look.read?.lane?.looks === 1 && isLook(runs.look.read) && dk > Math.max(4, 4 * dc) && dr > Math.max(4, 4 * dc) && isGalaxy,
+    `a look laid from the desk (Classic → galaxy) lays its dish between frames: dyes ${laid('look').join(' ')} (galaxy's ${GALAXY.join(' ')}), ${dk.toFixed(2)} levels from the bare run and ${dr.toFixed(2)} from Classic laid again by command (bars > 4 and 4× the control), still a look (${runs.look.read?.colours ?? 0} colours)`);
+  line(app('relay')?.look === 'classic' && sameList(laid('relay'), laid('bare')) && laid('bare').length >= 2 && !laid('relay').every((x) => GALAXY.includes(x)),
+    `control: Classic laid again by command lays Classic's dyes (${laid('relay').join(' ')}, as open laid ${laid('bare').join(' ')}), not galaxy's`);
+  /*
+   * The dish's motor (6b-6). Rotation Speed turns the dish in the frame loop's
+   * house stage (src/engine/frame/house.ts, the plate's own motor), which
+   * eases the dish toward the speed asked; the solver's step reads it no
+   * more (22j took its stir out), and 6b-5's step never turned the dish, so
+   * a dish that moved was moved by the loop. Classic's own speed is zero, so a bare run's angle stays
+   * where the lay put it (the seed fixes that angle). Over forty frames the
+   * motor, ramping from rest, turned it 0.053 rad when measured; the bar is
+   * a fifth of that. The shot (the camera the plate draws with) must have
+   * turned with it, at least half as far, which says the plate drew the
+   * turned dish and not only the angle moved; and the frame must stand
+   * further from the bare run of forty than four times a second bare run's.
+   */
+  const ang = (k, of = (a) => a?.rotation?.current?.[0]) => of(app(k));
+  const shotTurn = (a) => a?.shot?.turns?.[0];
+  const turned = ang('turn') - ang('still'), shotTurned = ang('turn', shotTurn) - ang('still', shotTurn);
+  const dturn = diff(runs.turn.read, runs.still.read);
+  line(ang('still') === ang('bare') && turned > 0.01 && shotTurned > turned / 2 && dturn > Math.max(1, 4 * ds2) && isLook(runs.turn.read),
+    `the dish set turning from the desk (Rotation Speed 0.3) turns in the frame loop: ${turned.toFixed(4)} rad in ${stirAfter} frames (bar > 0.01; a bare run's stays at ${ang('bare')?.toFixed(4)}), the plate's shot ${shotTurned.toFixed(4)} (bar: half of it), ${dturn.toFixed(2)} levels from a bare run (bar > 1 and 4× ${ds2.toFixed(2)})`);
   /*
    * Both clocks count from their own process's start, which here differ by the
    * second or so the helper takes to start: a helper that ignored hello's
    * origin would read that gap, not a pipe's milliseconds. The origin's own
    * control is the lane half's, ten seconds off.
    */
-  const lags = [...(ctl?.lags ?? []), ...(runs.lamp.read?.lane?.lags ?? []), ...(runs.stir.read?.lane?.lags ?? [])];
-  line(lags.length === 4 && lags.every((x) => x >= 0 && x < 250),
+  const lagsOf = (k) => runs[k].read?.lane?.lags ?? [];
+  const lags = [...(ctl?.lags ?? []), ...['lamp', 'stir', 'speed', 'hold', 'look', 'relay', 'turn'].flatMap(lagsOf)];
+  line(lags.length === 9 && lags.every((x) => x >= 0 && x < 250),
     `each stamped patch's lag, page to helper over its pipe, read through hello's origin: ${lags.map((x) => x.toFixed(1)).join(', ')} ms (bar: 0 to 250 ms)`);
+
+  /*
+   * 13-native-6b-13: a second open after a close. The page rebuilds its plate
+   * (a reload, its own remount after a GPU loss) and opens again; until this
+   * the helper refused it and the window froze on the old engine. Bars: the
+   * frames asked with no engine come back `kept` (the wall keeps its frame,
+   * the app's count of frames on their way empties); the new engine draws
+   * `again` frames on the same surfaces and its frame is a look; it is a new
+   * engine: its own frame count (the debug report's, which must be there)
+   * covers only the frames asked since its open, and a couple of the open's
+   * warm, where the old engine carrying on would count its first run's ten
+   * on top; nothing reached the closed engine's host after its close (`late`:
+   * a message, a GPU error, an ask: an old engine still running); no fault,
+   * error or GPU error at all.
+   */
+  const r1 = reopen.reads[0], r2 = reopen.reads[1], rl = r2?.lane?.lives;
+  const newBar = reopen.after.drew + reopen.after.undrawn + reopen.after.kept + 4;
+  line(rl?.opens === 2 && rl?.closes === 1 && rl?.idleFrames === 2 && reopen.idle.length === 2 && reopen.idle.every((m) => m.kept === true)
+    && reopen.after.drew >= 8 && isLook(r1) && isLook(r2) && r2.lane.app.debug === true && r2.lane.app.frames <= newBar && rl && Object.keys(rl.late).length === 0 && r2.lane.app.devices === 1 && reopen.faults.length === 0,
+    `a second open after a close mounts a new engine on the same surfaces: ${reopen.after.drew} frames drawn after it (bar ≥ 8; ${reopen.after.undrawn} not drawn while it built, ${reopen.after.kept} kept) in ${reopen.secsAfter.toFixed(1)} s; the ${reopen.idle.length} asked with no engine came back ${reopen.idle.map((m) => (m.kept ? 'kept' : 'drawn')).join(', ')}; opens ${rl?.opens}, closes ${rl?.closes}; the new engine counted ${r2?.lane?.app?.frames ?? '?'} frames of the helper's ${reopen.frames} (bar ≤ ${newBar}), late to the closed one: ${rl ? JSON.stringify(rl.late) : '?'}; a look before and after (${r1?.colours ?? 0} and ${r2?.colours ?? 0} colours); ${reopen.faults.length} faults${reopen.faults.length ? `: ${JSON.stringify(reopen.faults.slice(0, 2))}` : ''}`);
+  /*
+   * 13-native-6b-11: a device lost mid-run. The engine's loss handler mounts
+   * on a fresh device (src/engine/start.ts); the surfaces belonged to the old
+   * one, so the helper imports them again on the new one. Bars: the engine
+   * configured a second device; the surfaces were imported again on it; it
+   * drew `again` frames after the loss and the last read (a texture made on
+   * the new device) is a look; the only faults are the loss itself.
+   */
+  const l2 = lose.reads[1], ll = l2?.lane?.lives;
+  const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
+  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0 && lose.threw === 0,
+    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}; ${lose.threw} frame-threw episodes logged (bar 0: nothing throws while the device is lost and the engine remounts; 13-native-6b-17)`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

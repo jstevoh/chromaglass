@@ -2,7 +2,8 @@
 /**
  * A press held in one place moves the liquid around it, not the whole plate.
  *
- *   npm run heldpress     (the solver, in the lab: any adapter that computes)
+ *   npm run heldpress                  (the solver, in the lab: any adapter that computes)
+ *   npm run heldpress -- --owed=rim    (as checks.json runs it until PLAN 38w-19e is built)
  *
  * What was reported: the mirror check's "and nowhere else" (`scripts/mirror.mjs`)
  * went red on four PRs that touched nothing near it. The plate it asks about is Classic, calm
@@ -110,7 +111,7 @@ const glass = (settings) => ({
   been built and still misses. An id it does not know is a FAIL, so a typo
   cannot quietly owe nothing.
 */
-const IDS = ['presstwist'];
+const IDS = ['presstwist', 'rim'];
 const owedFlag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(owedFlag ? owedFlag.slice('--owed='.length).split(',').filter(Boolean) : []);
 const unknownOwed = [...owed].filter((id) => !IDS.includes(id));
@@ -345,7 +346,8 @@ try {
     line('presstwist', 'a press squeezes the film and writes no turning: the circulation round its palm is under 1% of its flow, the hand\'s and the remote\'s alike, its squeeze reaches the solver, and the solver\'s own flow under the real squish and squeeze turns no more than that',
       nodeTwist.ok && twinOk, `${nodeTwist.detail}; ${twinSay}`, nodeTwist.mainState);
   }
-  const run = (press, trapped = false) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over }) => {
+  const run = (press, trapped = false, glassOf = over) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over }) => {
+    const thin = (over.thinGap ?? 0) > 0.5;
     await lab.create(256, 192);
     const L = 192;
     // The trapped bubbles: their air on the plate, held still, each with the
@@ -373,7 +375,7 @@ try {
     };
     const hold = async (steps) => {
       for (let k = 0; k < steps; k++) {
-        if (press) lab.squish(AT[0], AT[1], RADIUS, AMOUNT, 0, 'press', 0);
+        if (press) lab.squish(AT[0], AT[1], RADIUS, AMOUNT, 0, 'press', 0, thin);
         if (trapped) for (const [x, y, r] of BUBBLES) if (r >= 1.2) lab.squish(Math.round(x * L), Math.round(y * L), Math.max(1, r * 0.85 / 2), AMOUNT, 0, 'press', 0);
         lab.flush(over.dt);
         await lab.step(1, over, true);
@@ -382,6 +384,28 @@ try {
     await hold(20);
     const closing = far(await lab.field('vel'));
     await hold(SETTLE - 20);
+    /*
+      The squeeze film's own closing, read twice (PLAN 38w-19e): summed over
+      every cell still closing (dh/dt under -0.005 a second) once the hold
+      has settled, and again a watch later. A film squeezed by a held palm
+      thins by Stefan's law, dh/dt ∝ h³, so a cell that is still closing
+      slows as it closes; one that closes at a steady rate is a film being
+      driven, not drained. The second read is of the same cells as the
+      first (idx), whatever their rate by then: re-picking the cells under
+      -0.005 at each read would let one of two rim cells crossing that bar
+      halve the sum while the other went on closing as fast. top is the
+      thickest gap among them, so a film that reads near zero counts as
+      stopped only where it reached the floor.
+    */
+    const drain = (q, idx) => {
+      if (!q) return null;
+      const pick = idx ?? [];
+      if (!idx) for (let i = 0; i < q.n * q.n; i++) if (q.rate[i] < -0.005) pick.push(i);
+      let sum = 0, cells = 0, least = Infinity, top = 0;
+      for (const i of pick) { sum += q.rate[i]; if (q.rate[i] < -0.005) cells++; least = Math.min(least, q.gap[i]); top = Math.max(top, q.gap[i]); }
+      return { sum, cells, least: pick.length ? least : null, top, idx: pick };
+    };
+    const film0 = drain(await lab.squeeze());
     let speed = 0, outward = 0, fromPress = 0, peak = 0;
     const SAMPLES = 4;
     for (let s = 0; s < SAMPLES; s++) {
@@ -402,8 +426,8 @@ try {
     // setBubbles that stopped landing) would leave the stillness below green
     // with nothing on the plate to be still about.
     const air = trapped ? lab.solver().airDisplacing : 0;
-    return { closing, speed, outward, fromPress, peak, gap, rate, air };
-  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over });
+    return { closing, speed, outward, fromPress, peak, gap, rate, air, film0, film1: drain(sq, film0?.idx), plate1: drain(sq) };
+  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over: glassOf });
 
   const still = await run(false);
   const held = await run(true);
@@ -470,6 +494,104 @@ try {
   const outFlow = Math.max(Math.abs(bubbles.outward), Math.abs(bubbles.fromPress)) * bubbles.speed;
   check('and not flowing out from them or from the middle', outFlow < bubbles.closing.speed / 50,
     `${e(outFlow)} of it flows straight out (${bubbles.outward.toFixed(2)} of the far flow about the middle, ${bubbles.fromPress.toFixed(2)} about the bubbles), against ${e(bubbles.closing.speed)} as they arrived (under a fiftieth)`);
+
+  /*
+    On a dome (PLAN 38w-19). Clock glasses are curved, so the gap a press
+    sits in changes across the plate, and a held press there must come to
+    rest as it does flat. It did not: with Classic at Plate Shape 0.2 the
+    far plate sped up the longer the hand stayed (2.7e-4 to 5.3e-4 over the
+    hold, lab), and Classic went flat to keep this check green. The fault
+    was the squeeze film's push: Darcy's flow, −(h²/12ν)∇p, laid on the
+    liquid every step on a plate that has no wall friction to take it back.
+    On a dome h and p vary about different centres, so that push has a
+    curl the projection cannot remove, and it piled up while the press's rim
+    went on closing slowly (squeezeVelBuf, gap.ts). Run at 0.2,
+    the dome Classic had, and 0.6, Comet River's, at Classic's pressure,
+    against the same bars as flat. Flat at a pressure of 0.4 as well, the
+    one Classic was turned down from (0.51 of the flow left then pointed
+    out from the press). Not the Thin Gap at 0.6 yet: its film still drains
+    at the end of this hold (far speed 2.03e-3 to 1.46e-4 over six sixty
+    steps, falling, with 118 cells closing, lab), which is a squeeze film
+    being squeezed, not this fault; PLAN 38w-19d asks whether that drain
+    time is Reynolds' before a line holds it.
+  */
+  const plates = [
+    { name: 'on a 0.2 dome (Classic\'s, before it went flat)', glass: { ...over, plateCurve: 0.2 } },
+    { name: 'on a 0.6 dome (Comet River\'s)', glass: { ...over, plateCurve: 0.6 } },
+    { name: 'flat at a pressure of 0.4', glass: { ...over, platePressure: 0.4 } },
+  ];
+  const film = {};
+  const say = (f) => f ? `${f.sum.toFixed(3)} a second over ${f.cells} cells${f.cells ? ` (thinnest ${f.least.toFixed(4)})` : ''}` : 'no squeeze film';
+  for (const { name, glass: g } of plates) {
+    // Against this glass's own still plate, not the flat one: a dome that
+    // drifted with no hand on it would otherwise read as the press's motion.
+    const calm = await run(false, false, g);
+    const r = await run(true, false, g);
+    film[name] = r;
+    console.log(`  its squeeze film still closing: ${say(r.film0)} at ${SETTLE} held steps, ${say(r.film1)} at ${SETTLE + WATCH}`);
+    console.log(`  held press ${name}: far speed ${e(r.speed)} (peak ${e(r.peak)}), outward ${r.outward.toFixed(2)} (from the press ${r.fromPress.toFixed(2)}); while closing ${e(r.closing.speed)}; gap under it ${r.gap?.toFixed(4)}, its rate ${r.rate?.toFixed(3)} a second`);
+    check(`${name}, the press moves the far plate while it closes and is nearly still once steady`,
+      r.closing.speed > 4 * Math.max(calm.speed, 1e-7) && r.speed < r.closing.speed / 20 && r.peak < 3e-4,
+      `${e(r.speed)} (peak ${e(r.peak)}, under 3e-4 to pass), against ${e(r.closing.speed)} while the press closed (under a twentieth) and ${e(calm.speed)} on the same glass with no press`);
+    check(`${name}, the press is on the floor, its film has stopped closing and the far plate is not flowing in or out`,
+      r.gap !== null && r.gap < 0.006 && r.rate !== null && Math.abs(r.rate) < 0.1 && Math.abs(r.outward) < 0.5 && Math.abs(r.fromPress) < 0.5,
+      `dh/dt ${r.rate?.toFixed(3)} a second under the press (gap ${r.gap?.toFixed(4)}, under 0.006 to pass); ${r.outward.toFixed(2)} of the far flow radial about the middle, ${r.fromPress.toFixed(2)} about the press (under 0.5 to pass)`);
+  }
+
+  /*
+    The press's rim (PLAN 38w-19e). On the old plate's 0.6 dome two cells at
+    the edge of the palm went on closing at a steady rate long after the
+    press reached the floor (sum -0.093 a second after 360 held steps, lab,
+    review of #1459). A film squeezed out from under a palm thins by
+    Stefan's law: its closing rate goes as the cube of its thickness, so
+    under a steady push it slows (h ∝ t^-1/2 for a held force, dh/dt ∝
+    t^-3/2: from 240 held steps to 360 a still-closing film closes at 0.54
+    of its earlier rate), and a film the palm has pressed to the floor stops.
+    A cell closing as fast at 360 steps as at 240 is being driven by
+    something that is not the palm's squeeze.
+
+    Measured 2026-12-19 when this line was written: it is not the dome's.
+    The same two rim cells close at -0.098 a second at 240 held steps and
+    -0.093 at 360 (0.95 of it) on the 0.2 dome, the 0.6 dome and the flat
+    plate at a pressure of 0.4 alike, though their gaps differ (thinnest
+    0.0176 to 0.0234 at 240). A film draining would close at a rate set by
+    its own thickness; one rate on three plates is a rate the press writes.
+    So the line holds every plate, not the dome alone.
+
+    It reads, on each plate, the cells still closing at 240 held steps
+    (faster than 0.005 a second) and those same cells at 360: they close at
+    under 0.6 of their summed rate at 240, or have stopped (under 0.01 a
+    second) with every one of them on the floor (gap under 0.006, the bar
+    the lines above use), so a rim clamped short of the floor, or a rate
+    that stopped being written, does not pass as drained. Owed while any
+    plate's rim closes as fast at 360 as at 240 (over 0.8 of it); a build
+    that leaves a plate between the two bars fails as built and missing.
+    The PR that builds 38w-19e takes "rim" out of --owed in
+    scripts/checks.json and never edits a bar.
+
+    The control: the same read sees a film that drains as Stefan's law has
+    it. The Thin Gap's film under the same press on the 0.6 dome is still
+    draining at this hold's end (38w-19d), and by this line's own bar it
+    must read as slowing: it closed at -1.683 a second over 120 cells at 240
+    and those same cells at -0.857 at 360, 0.51 of it, against Stefan's
+    0.54. That also proves the rate channel is written and read, so the
+    owed line is the rim and not a read that calls every film steady.
+  */
+  const slows = (f0, f1) => !!f0 && !!f1 && f0.cells > 0 &&
+    (Math.abs(f1.sum) < 0.6 * Math.abs(f0.sum) || (Math.abs(f1.sum) < 0.01 && f1.top < 0.006));
+  const steadyOf = (r) => !!r.film0 && r.film0.cells > 0 && !!r.film1 && Math.abs(r.film1.sum) >= 0.01 && Math.abs(r.film1.sum) > 0.8 * Math.abs(r.film0.sum);
+  const ratio = (f0, f1) => f0 && f1 && f0.sum ? (f1.sum / f0.sum).toFixed(2) : 'n/a';
+  const thin = await run(true, false, { ...over, plateCurve: 0.6, thinGap: 1, gapThickness: 0.45 });
+  console.log(`  held press on the Thin Gap's 0.6 dome: its squeeze film still closing ${say(thin.film0)} at ${SETTLE} held steps, the same cells ${say(thin.film1)} at ${SETTLE + WATCH}`);
+  check('control: the read sees a film draining as a film drains (the Thin Gap\'s under the same press on the 0.6 dome, still closing at 240 held steps, the same cells close at under 0.6 of that rate at 360; Stefan\'s law says 0.54)',
+    !!thin.film0 && thin.film0.cells > 0 && slows(thin.film0, thin.film1),
+    `${say(thin.film0)} then the same cells ${say(thin.film1)} (${ratio(thin.film0, thin.film1)} of it)`);
+  const rims = plates.map(({ name }) => [name, film[name]]);
+  const steadyRim = rims.some(([, r]) => steadyOf(r));
+  line('rim', 'on every plate (the 0.2 dome, the 0.6 dome, flat), the press\'s squeeze film slows as it thins (Stefan): the cells still closing at 240 held steps close at under 0.6 of their summed rate at 360, or have stopped on the floor',
+    rims.every(([, r]) => slows(r.film0, r.film1)),
+    rims.map(([name, r]) => `${name}: ${say(r.film0)} at ${SETTLE}, the same cells ${say(r.film1)} at ${SETTLE + WATCH} (${ratio(r.film0, r.film1)} of it)`).join('; '),
+    steadyRim);
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

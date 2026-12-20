@@ -366,9 +366,12 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     }
   }
   auxN = -normal0.xy * fluid0.a;
-  if (U.cameraOn <= 1) {
-    auxH = fluid0.a;
-  } else {
+  // The physical lens's height in mm first, the classic lens and no camera in
+  // the else (50e-6d). Written as "at most 1" the lean display could not fold
+  // the test, so every look kept this branch, and its surfaceHere call held the
+  // surface's sampling in shaders that never draw a camera; written as "above
+  // 1" it folds to false there and the strip keeps only the else.
+  if (U.cameraOn > 1) {
     let gapMm0 = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
     var hMm0 = view.oil * gapMm0;
     if (surfOn()) {
@@ -379,6 +382,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     }
     hMm0 += max(view.phase - 1.0, 0.0) * ${(FILM_H0 * DISH_METRES * SPIKE_PITCH / (2 * Math.PI) * 1000).toPrecision(7)};
     auxH = clamp(hMm0 / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0);
+  } else {
+    auxH = fluid0.a;
   }
 
   // Thin Film 1i, soap film 32d, shaken dish 48f, glow 48c: plateThinFilm.ts.

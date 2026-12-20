@@ -67,9 +67,9 @@
  *    the poured liquids' ln viscosity, which is what the thin solve's
  *    drag and its mobility already read (hsPrep): so the pressure carries
  *    the flow round what grew, as it carries it round a pool of glycerine.
- *    Four hundred times the drag, not the solve's whole headroom (its ln
- *    is clamped at 9): GARDEN_LN_DRAG says why not a thousand, and nothing
- *    a wall lets through at a four-hundredth is seen.
+ *    A thousand times the drag, not the solve's whole headroom (its ln
+ *    is clamped at 9): GARDEN_LN_DRAG says why it was four hundred for a
+ *    while, and what took it back.
  *  - the index. The membrane is a silica gel, about n 1.40 against water's
  *    1.333 where it fills the gap; a column it seals has its index raised
  *    by GARDEN_DN, on the species' index channel, so its walls bend the
@@ -197,9 +197,10 @@ export const GARDEN_DOME_CELLS = 2;
 export const GARDEN_TEAR_PA = 100;
 
 /*
-  ln of a sealed column's drag over the liquid's: four hundred times.
+  ln of a sealed column's drag over the liquid's: a thousand times.
 
-  It was a thousand, and a thousand broke the plate (PLAN 48t-8). Filmed on
+  It was a thousand, then four hundred, and is a thousand again. A thousand
+  first broke the plate (PLAN 48t-8). Filmed on
   the Mac, Chemical Garden's pump left running went flat grey at 80 s with
   nothing torn and to a white negative with grid lattices at 159 s with the
   tear on, with no NaN and no lost device. In the lab (128², the look's own
@@ -239,8 +240,19 @@ export const GARDEN_TEAR_PA = 100;
   way. Both lines sit within a few hundredths of their bars at every drag
   tried, so the solve's own fix (48t-9) is what takes this back to a
   thousand.
+
+  That fix (PLAN 48t-9, gpu/fluid/thinSolve.ts and gpu/wgsl/thinKrylov.ts):
+  each V-cycle is now a direction of a flexible conjugate gradient, so the
+  pressure levels of the pockets a garden's walls close off, which a
+  V-cycle barely moves, are taken out a few at a time, and a live garden's
+  plate takes GARDEN_CYCLES more cycles for them. At a thousand,
+  `npm run gardenpump` reads 1.006 (plain V-cycles at the same count 2.37),
+  and the walls hold tighter than they ever did at four hundred: `npm run
+  garden` 4 reads 0.138 of the salt's speed (0.236 at four hundred on
+  main), 8's walls kept from tearing 0.192 against its old bar 0.2, and 5's
+  ring 0.45 against its old 0.4 (2026-12-17, cloud lab).
 */
-export const GARDEN_LN_DRAG = Math.log(400);
+export const GARDEN_LN_DRAG = Math.log(1000);
 
 /** The rise of a sealed column's index over the liquid's: a silica gel's n 1.40 or so against water's 1.333, over part of the gap. */
 export const GARDEN_DN = 0.04;

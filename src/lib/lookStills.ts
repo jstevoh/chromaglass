@@ -1,5 +1,6 @@
 import { PRESETS, type Preset } from '../presets';
 import type { VisualizerSettings } from '../types';
+import { at } from './basePath';
 
 /**
  * The shipped looks and their plate stills (PLAN 34b-1).
@@ -50,7 +51,7 @@ export function lookGroupOf(p: Pick<Preset, 'pack' | 'settings'>): LookGroup {
  */
 export function lookStill(id: string | null | undefined): string | null {
   if (!id || !SHIPPED_IDS.has(id)) return null;
-  return `/looks/${id}.webp`;
+  return at(`/looks/${id}.webp`);
 }
 
 /** Every shipped look in `PRESETS`, with its group and its still path. */
@@ -61,7 +62,7 @@ export function shippedLooks(): ShippedLookItem[] {
     description: p.description,
     pack: p.pack,
     group: lookGroupOf(p),
-    still: `/looks/${p.id}.webp`,
+    still: at(`/looks/${p.id}.webp`),
     settings: p.settings,
   }));
 }

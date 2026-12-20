@@ -143,6 +143,15 @@ say({
 // when the laptop joins the venue's Wi-Fi.
 const asksSignIn = Boolean(process.env.CHROMAGLASS_REQUIRE_SIGNIN);
 const lan = () => Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address);
+// `assistant` is the switch's own word (the file in the data folder, or
+// CHROMAGLASS_ASSISTANT over it), which is what the Electron menu ticks; whether the
+// tier lets it act is the server's business, and the menu greys itself below Home.
+// A switch the server cannot read is null, never 'off': the menu then keeps the tick
+// it had rather than claiming Off, and a check cannot mistake a broken read for a
+// refused write.
+const assistantNow = () => {
+  try { return server.assistantSwitchState?.()?.mode ?? null; } catch { return null; }
+};
 const stateNow = () => {
   let lt = null;
   try { lt = server.linkTier?.() ?? null; } catch { /* the server's own trouble */ }
@@ -153,6 +162,7 @@ const stateNow = () => {
     tier: known ? String(lt.tier) : license.valid ? String(license.tier) : 'free',
     link: Boolean(server.linkOn?.()),
     osc: String(server.oscState?.() ?? 'off'),
+    assistant: assistantNow(),
     hosts: lan(),
   };
 };
@@ -170,8 +180,11 @@ tell();
 
 // Questions: `{ id, do: 'osc', port, bind }` opens, moves or closes the OSC socket
 // (the server's own `setOsc`, which answers with the socket's state: "udp …" when it
-// is listening, or why not). Nothing else is askable; an unknown word is answered so,
-// never run.
+// is listening, or why not). `{ id, do: 'assistant', mode }` sets the assistant switch
+// through the server's own `setAssistantSwitch` (PLAN.md 44l-1c), which refuses any
+// mode but off below Home and everything while CHROMAGLASS_ASSISTANT is set; the
+// answer carries its `ok` and `why` and the switch as it now stands. Nothing else is
+// askable; an unknown word is answered so, never run.
 answer = async (said) => {
   const id = said.id ?? null;
   try {
@@ -180,6 +193,14 @@ answer = async (said) => {
       const bind = said.bind === '0.0.0.0' ? '0.0.0.0' : '127.0.0.1';
       const state = await server.setOsc?.(port, bind);
       say({ event: 'answer', id, osc: String(state ?? 'off') });
+      tell();
+    } else if (said.do === 'assistant') {
+      const done = server.setAssistantSwitch?.(String(said.mode ?? '')) ?? { ok: false, why: 'This show server has no assistant switch' };
+      // `tier` is the server's own (null until its first read of the licence), so a
+      // refusal can be told apart: Free refused, or no tier read yet.
+      let tier = null;
+      try { tier = server.linkTier?.()?.tier ?? null; } catch { /* the server's own trouble */ }
+      say({ event: 'answer', id, ok: Boolean(done.ok), why: done.ok ? null : String(done.why ?? 'refused'), assistant: assistantNow(), tier });
       tell();
     } else {
       say({ event: 'answer', id, error: `unknown: ${String(said.do)}` });

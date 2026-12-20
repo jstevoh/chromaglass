@@ -8,6 +8,7 @@
  *   and App / the desks never touch GPU code.
  */
 import { pinchHand, playHand, type PlayHand, type PlayTool } from '../lib/playGesture';
+import { hypot } from '../lib/hypot.ts';
 
 export interface PinchSpan {
   d: number;
@@ -30,7 +31,7 @@ export interface ZoomPinch {
 export function pinchSpan(e: TouchEvent): PinchSpan {
   const a = e.targetTouches[0], b = e.targetTouches[1];
   return {
-    d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    d: hypot(a.clientX - b.clientX, a.clientY - b.clientY),
     mx: (a.clientX + b.clientX) / 2,
     my: (a.clientY + b.clientY) / 2,
   };
@@ -46,7 +47,7 @@ export function applyZoomPinch(
   onAim: ((x: number, y: number) => void) | undefined,
 ): void {
   onZoom?.(Math.max(1, Math.min(16, (pinch.zoom0 * span.d) / pinch.d0)));
-  if (!pinch.panned && Math.hypot(span.mx - pinch.mx0, span.my - pinch.my0) < 8) return;
+  if (!pinch.panned && hypot(span.mx - pinch.mx0, span.my - pinch.my0) < 8) return;
   pinch.panned = true;
   const scale = Math.max(rect.width, rect.height) * 1.5 * Math.max(0.0001, macroZoom);
   const sx = span.mx - pinch.mx0, sy = -(span.my - pinch.my0);
@@ -104,8 +105,8 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
     let span = 1;
     if (down.size >= 2) {
       const [a, b] = down.values();
-      if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
-      span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
+      if (d0 === 0) d0 = Math.max(10, hypot(a.x - b.x, a.y - b.y));
+      span = hypot(a.x - b.x, a.y - b.y) / d0;
     }
     const playPicked: PlayTool = picked === 'dropper' || picked === 'press' ? picked : 'blow';
     const fingers = [...down.values()].map(f => ({ travel: f.travel, ms: now - f.t0 }));
@@ -143,7 +144,7 @@ export function attachCoverPinch(opts: CoverPinchOpts): { detach: () => void; ac
       if (!f) continue;
       f.x = t.clientX;
       f.y = t.clientY;
-      f.travel = Math.max(f.travel, Math.hypot(t.clientX - f.x0, t.clientY - f.y0));
+      f.travel = Math.max(f.travel, hypot(t.clientX - f.x0, t.clientY - f.y0));
       any = true;
     }
     if (any) updateTouch();

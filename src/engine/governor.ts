@@ -41,8 +41,23 @@ const MAX_MEMO_ENTRIES = 64;
 interface StoredMemoEntry {
   stepAt: Record<number, number>;
   leftAt: Record<number, number>;
+  /** The rung the plate last held (`StepMemo.held`): the one the next launch opens on. Absent in entries written before it. */
+  held?: { grid: number; dpr: number };
   at: number;
 }
+
+/*
+  How long after a launch a look arriving still opens on its held rung
+  (PLAN 47p-7c-2s). The renderer can come up before the saved look is
+  applied, so the first `govern` may read the memo of a look that is
+  about to be replaced; the look that arrives a moment later is the one
+  the launch is for. Ten seconds is about the earliest a governor could
+  have climbed by itself (`UP_AFTER_S` of fast frames after its settling),
+  and `openOnHeld` declines anyway once it has moved. After that a look
+  change only swaps the memory: the plate is mid-show, and a new grid is
+  a rebuild the climb will make, or not, on what it measures.
+*/
+const LOOK_AT_LAUNCH_S = 10;
 
 interface StoredStepMemos {
   build: string;
@@ -71,14 +86,17 @@ function readMemoStore(): StoredStepMemos {
 
 function readStepMemo(gpu: string, look: string): StepMemo | null {
   const entry = readMemoStore().entries[memoKey(gpu, look)];
-  return entry ? { stepAt: entry.stepAt, leftAt: entry.leftAt } : null;
+  if (!entry) return null;
+  return entry.held ? { stepAt: entry.stepAt, leftAt: entry.leftAt, held: entry.held } : { stepAt: entry.stepAt, leftAt: entry.leftAt };
 }
 
 function saveStepMemo(gpu: string, look: string, memo: StepMemo): void {
   if (typeof localStorage === 'undefined') return;
   try {
     const store = readMemoStore();
-    store.entries[memoKey(gpu, look)] = { stepAt: memo.stepAt, leftAt: memo.leftAt, at: Date.now() };
+    const entry: StoredMemoEntry = { stepAt: memo.stepAt, leftAt: memo.leftAt, at: Date.now() };
+    if (memo.held) entry.held = memo.held;
+    store.entries[memoKey(gpu, look)] = entry;
     const keys = Object.keys(store.entries);
     if (keys.length > MAX_MEMO_ENTRIES) {
       keys.sort((a, b) => (store.entries[a]?.at ?? 0) - (store.entries[b]?.at ?? 0));
@@ -139,6 +157,7 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
   let ladderKey = '';
   let currentGpu = '';
   let currentLook = livePresetRef?.current || 'classic';
+  let launchedAt = -Infinity;
   const govern = (r: PlateRenderer, fresh: boolean) => {
     currentGpu = r.info.renderer || r.info.gpuClass;
     currentLook = livePresetRef?.current || 'classic';
@@ -154,6 +173,9 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     if (PINNED_RUNG === null && (fresh || !was)) {
       g.loadMemo(readStepMemo(currentGpu, currentLook));
       g.onMemo = (memo) => saveStepMemo(currentGpu, currentLook, memo);
+      // Open on the rung this GPU and look last held, not the ladder's start and a ten-second climb (PLAN 47p-7c-2s).
+      g.openOnHeld();
+      launchedAt = performance.now() * 0.001;
     }
     // Below whatever ran out of memory before.
     while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
@@ -167,6 +189,7 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     if (look === currentLook) return;
     currentLook = look;
     g.loadMemo(currentGpu ? readStepMemo(currentGpu, look) : null);
+    if (performance.now() * 0.001 - launchedAt < LOOK_AT_LAUNCH_S) g.openOnHeld();
   };
 
   return { govern, syncLook };

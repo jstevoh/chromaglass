@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useMemo, type RefObject, type Dispatch,
 import { askLogoReveal } from '../lib/logoReveal';
 import { type SongAction, type SongLook, type SongShow, titleRows, showFor, type ActionWhen, type ActionWhat, newId, pourGesture } from '../lib/songShows';
 import { setSongCueSink } from './songCue';
-import { publishSongs, setSongsDoor, showBrief } from './songShowNow';
+import { publishScore, publishScorePosition, publishSongs, setSongsDoor, showBrief, bumpSongMemory } from './songShowNow';
 import { showSongTitle } from './songTitle';
 import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
@@ -11,6 +11,7 @@ import { PRESETS } from '../presets';
 import type { SongScoreProps } from '../components/SongScore';
 import { songLabel, type SongRef } from '../lib/songRef';
 import { songDuration } from '../lib/songScore';
+import type { RemoteScore, RemoteScoreMap } from '../lib/remoteProtocol';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { MidiAction } from '../lib/midi';
 import type { VisualizerSettings } from '../types';
@@ -166,7 +167,7 @@ export function useSongScore({
   const removeScoreCue = useCallback((actionId: string) => {
     setSongShows(songShowsRef.current.map(s => (s.actions.some(a => a.id === actionId) ? { ...s, actions: s.actions.filter(a => a.id !== actionId) } : s)));
   }, [setSongShows]);
-  const { nudgePosition, nudgeToSection, resetNudge } = musicIntel;
+  const { nudgePosition, nudgeToSection, resetNudge, forgetSongMap } = musicIntel;
 
   /*
     The owner's assistant reads the song shows and drives them through the
@@ -195,15 +196,18 @@ export function useSongScore({
       shows: () => songShowsRef.current,
       current: () => currentIdRef.current,
       remove: removeScoreCue,
+      pin: pinScoreCue,
       start: (id) => songRuntimeRef.current.start(id),
       stop: () => songRuntimeRef.current.stop(),
       running: () => songRuntimeRef.current.status.showId !== null,
       nudge: (kind) => noSong() ?? (mapRef.current ? (nudgeToSection(kind), null) : 'the song has no map yet, so its sections are not known: nudge by seconds'),
       nudgeBy: (sec) => noSong() ?? (nudgePosition(sec), null),
       resetNudge: () => noSong() ?? (resetNudge(), null),
+      hearAgain: forgetSongMap,
     });
     return () => setSongsDoor(null);
-  }, [songShowsRef, removeScoreCue, nudgeToSection, nudgePosition, resetNudge]);
+  }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge, forgetSongMap]);
+  useEffect(() => { bumpSongMemory(); }, [musicIntel.state.songMap]);
   const scoreProps = useMemo<SongScoreProps>(() => ({
     songName: currentSong ? songLabel(currentSong) : null,
     map: musicIntel.state.songMap,
@@ -225,6 +229,34 @@ export function useSongScore({
     onRemoveCue: removeScoreCue,
   }), [currentSong, musicIntel.state.songMap, musicIntel.state.track, musicIntel.state.analyzing, musicIntel.state.recording,
     musicIntel.state.positionSec, musicIntel.state.nudgeSec, tempoLabel.bpm, currentShow, nudgePosition, nudgeToSection, resetNudge, pinScoreCue, removeScoreCue]);
+
+  // Compact score snapshot for the remote phone (PLAN 28h-5): keep only what `scoreOf` reads (no `chroma`),
+  // and publish `positionSec` separately so 2 Hz playhead ticks delta as a single number.
+  const remoteMap = useMemo<RemoteScoreMap | null>(() => {
+    const m = musicIntel.state.songMap;
+    if (!m) return null;
+    const n = 160;
+    const src = m.energyCurve;
+    const energyCurve = src.length <= n ? src : Array.from({ length: n }, (_, i) => {
+      const a = Math.floor((i / n) * src.length);
+      const b = Math.max(a + 1, Math.floor(((i + 1) / n) * src.length));
+      let sum = 0;
+      for (let j = a; j < b; j++) sum += src[j] ?? 0;
+      return Math.round((sum / (b - a)) * 1000) / 1000;
+    });
+    return { isrc: m.isrc, durationSec: m.durationSec, sections: m.sections, energyCurve };
+  }, [musicIntel.state.songMap]);
+  const remoteScore = useMemo<RemoteScore>(() => ({
+    songName: scoreProps.songName,
+    phase: scoreProps.phase,
+    nudgeSec: scoreProps.nudgeSec,
+    bpm: scoreProps.bpm,
+    durationSec: scoreProps.durationSec,
+    map: remoteMap,
+    show: scoreProps.show,
+  }), [scoreProps.songName, scoreProps.phase, scoreProps.nudgeSec, scoreProps.bpm, scoreProps.durationSec, remoteMap, scoreProps.show]);
+  useEffect(() => { publishScore(remoteScore); }, [remoteScore]);
+  useEffect(() => { publishScorePosition(scoreProps.positionSec); }, [scoreProps.positionSec]);
 
   return {
     songRuntime, songRuntimeRef, scoreProps,

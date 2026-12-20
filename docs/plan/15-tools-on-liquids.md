@@ -292,11 +292,6 @@ and 11 are owed. Briefs 11 (15e-2) and 12 (15e-5) in the shared briefs.
   against counting the oil twice. *Measure:* `oillift`'s rim line for a heavy drop held
   against the downhill rim by a steady 6° tilt (keeps 98.5% over six readings), and
   `liquidfall` unchanged.
-- **15e-9. Two lab checks at once share one bundle.** `scripts/lab.mjs` writes the plain
-  lab's page to one file in `node_modules/.cache` for every run, so two lab checks started
-  together (`npm run quick` runs them side by side) can load a bundle the other is writing.
-  Name the file per run (the process id), or build once before the runs start.
-
 ## 15h. The Comb: marbling's rake, as a tool (proposed 2026-09-28)
 
 Marbling is one of this plan's three reference columns (5.6 % of pixels on a hard edge

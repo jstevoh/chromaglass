@@ -85,6 +85,8 @@ export interface DeskSpec {
 /** Where each of the MIDI forty is shown in the panel. */
 const SECTION_OF: Record<string, string> = {
   dimmer: 'master',
+  stageMode: 'master',
+  deskBrightness: 'master',
   audioImpact: 'audio-input',
   automateRate: 'automation',
   globalSpeed: 'master',
@@ -170,6 +172,7 @@ const SECTION_OF: Record<string, string> = {
   moireAngle: 'moire',
   moireSpin: 'moire',
   beatLead: 'audio-input',
+  inputDelay: 'audio-input',
   filmDrive: 'film',
   // The video's framing (PLAN 14ag), learnable in midi.ts, drawn in Video.
   filmZoom: 'film', filmX: 'film', filmY: 'film', filmRing: 'film',
@@ -216,6 +219,8 @@ const SECTION_OF: Record<string, string> = {
   quarterWave: 'lamp',
   birefringence: 'lamp',
   dishStress: 'lamp',
+  cellophaneLayers: 'lamp',
+  cellophaneAngle: 'lamp',
   tank: 'camera',
   tankFeed: 'camera',
   tankWeight: 'camera',

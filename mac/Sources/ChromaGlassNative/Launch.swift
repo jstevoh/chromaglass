@@ -48,7 +48,7 @@ struct Launch {
             environment: ProcessInfo.processInfo.environment,
             buildCheckKey: Bundle.main.object(forInfoDictionaryKey: "ChromaGlassCheckKey") as? String
         )
-        if !door.dropped.isEmpty { NSLog("ChromaGlass: a packed app does not read %@ from its environment.", door.dropped.joined(separator: ", ")) }
+        if !door.dropped.isEmpty { AppLog.say("launch", "a packed app does not read \(door.dropped.joined(separator: ", ")) from its environment.") }
         var env = door.environment
 
         var repo: URL?
@@ -75,6 +75,9 @@ struct Launch {
         }
         let data = env["CHROMAGLASS_USER_DATA"].map { URL(fileURLWithPath: $0) }
             ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ChromaGlass Native")
+        // The hand-over from the Electron copy (PLAN.md 54n-2c): its show key, licence,
+        // TVs and show kit, copied once before anything here reads them (Handover.swift).
+        Handover.carry(from: Handover.electronFolder(environment: env), to: data)
         // Who may send this Mac OSC, as it was left in the Show menu (show.json), told
         // to the server as it starts. Set in the environment already, it stands and is
         // not written down (desktop/main.js `oscSettings`).

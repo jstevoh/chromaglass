@@ -17,10 +17,17 @@ import { chooseScreenRange, halfPixels, probeScreen, SDR_SCREEN, sdrHeld, type S
  * solver's readback before the paint, the flash guard's probe after it,
  * each told once the submit has gone (a readback ring maps its slot then;
  * mapped before the submit that copies into it, the submit fails).
+ *
+ * `after` is given the frame's target and the stage's own view of it, the
+ * one the painter drew through (53-13-3c). A rider that reads the picture in
+ * a shader binds that view rather than making a second one of the same
+ * texture: the probe, and NDI Out when it shrinks the picture to the
+ * receiver's size (padGrab.ts). NDI Out at the canvas's own size copies the
+ * texture and binds nothing.
  */
 export interface FrameRider {
   before?(encoder: GPUCommandEncoder): void;
-  after?(encoder: GPUCommandEncoder, target: GPUTexture): void;
+  after?(encoder: GPUCommandEncoder, target: GPUTexture, view: GPUTextureView): void;
   submitted?(): void;
 }
 
@@ -32,6 +39,8 @@ export class WebGPUStage {
   readonly profiler: GpuProfiler;
   /** Frames drawn since the start. */
   frames = 0;
+  /** Frames asked for while the canvas had no texture to give, and so not drawn (13-native-6b-17). */
+  skipped = 0;
   /**
    * What puts the picture in a frame. The renderer sets it once; `frame` and
    * `grabFrame` both use it, so what a harness photographs is what the wall
@@ -182,27 +191,55 @@ export class WebGPUStage {
    * The painter is given the encoder and the frame's target and puts the
    * picture there; with none set the frame is a clear, which is what the black
    * plate was before the compositor arrived.
+   *
+   * Null when the canvas has no texture to give (13-native-6b-17). A browser
+   * canvas always has one, but the Mac helper's canvas is a facade over the
+   * wall's imported surfaces (scripts/dawnplate-app.ts), and while the
+   * device those surfaces were imported on is lost, and the engine has not
+   * yet mounted its replacement, it has none: the dead engine's frame loop
+   * draws once more in that gap, and `target.createView()` on null threw
+   * "Cannot read properties of null (reading 'createView')" into the loop,
+   * which logged "a frame threw" and carried on. A frame with nowhere to draw
+   * is now a frame skipped here, counted in `skipped`, rather than an
+   * exception: nothing was drawn, `painted` says so, and the callers that
+   * already tolerate a missing frame (engine/frame/draw.ts) take it as one.
    */
-  frame(paint = this.paint): GPUTexture {
+  frame(paint = this.paint): GPUTexture | null {
     const device = this.gpu.device;
-    const target = this.context.getCurrentTexture();
+    const target = this.context.getCurrentTexture() as GPUTexture | null;
+    if (!target) {
+      this.painted = false;
+      this.skipped++;
+      return null;
+    }
+    /*
+      One view of the canvas a frame, made here and handed to everything
+      that draws into it or reads it (53-13-3c). The painter drew through one
+      and the flash guard's probe, riding after it, made a second of the same
+      texture with the same (default) descriptor to read the picture back:
+      two `createView` calls a frame for one view's worth of meaning. The
+      canvas hands out a new texture every frame (`getCurrentTexture`), so
+      this one view is the floor: nothing can keep last frame's.
+      `npm run devicecalls` drives this method and counts the views.
+    */
+    const view = target.createView();
     const encoder = device.createCommandEncoder({ label: 'frame' });
     const riders = this.riders;
     for (let i = 0; i < riders.length; i++) riders[i].before?.(encoder);
     if (paint) {
       // `=== true` rather than a truthiness test: a painter that forgets to
       // say is a painter that has not said, and guessing is what this is for.
-      this.painted = paint(encoder, target.createView()) === true;
+      this.painted = paint(encoder, view) === true;
     } else {
       this.painted = false;
       const pass = encoder.beginRenderPass({
         label: 'plate',
-        colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+        colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
         timestampWrites: this.profiler.pass('plate'),
       });
       pass.end();
     }
-    for (let i = 0; i < riders.length; i++) riders[i].after?.(encoder, target);
+    for (let i = 0; i < riders.length; i++) riders[i].after?.(encoder, target, view);
     this.profiler.resolveInto(encoder);
     device.queue.submit([encoder.finish()]);
     for (let i = 0; i < riders.length; i++) riders[i].submitted?.();
@@ -219,6 +256,7 @@ export class WebGPUStage {
   async grabFrame(): Promise<{ width: number; height: number; pixels: Uint8Array; painted: boolean }> {
     const device = this.gpu.device;
     const tex = this.frame();
+    if (!tex) throw new Error('the canvas has no texture to grab');
     const painted = this.painted;
     const { width, height } = tex;
     // A half-float canvas (an HDR screen, 52-3) is eight bytes a pixel, read back as 8-bit levels clamped at white.

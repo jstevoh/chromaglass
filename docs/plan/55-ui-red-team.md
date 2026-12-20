@@ -43,28 +43,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Show safety and what the performer sees (ranked)
 
-- **55-3** *(S, Antigravity; 27)* *The phone's Looks sheet opens on its looks.* It opens on
-  Random look and Save, then Lamp Ground, two Moiré sheet pickers, Moiré Sheets, Turn, Spin,
-  Two Projectors, the projectors' Focus, Dye Index Boost and Heat, and only then the 48 looks
-  (read from the sheet's markup, 2026-12-05). Picking a look, the sheet's whole purpose, is a
-  scroll past nine controls. **Fix:** the looks first, as large named chips; Random and Save
-  beside them; the rest folded under "Look controls". Pass mark: `npm run phone` green, and the
-  first look chip inside the first screen of the sheet at 390×844.
-- **55-4** *(S, Antigravity; 27)* *The desk's first visit says how to play and how to turn
-  sound on.* The phone teaches "tap drops, drag streaks" for its first three visits
-  (`PhonePlay.tsx:64`); the desk teaches nothing, and opens on 205 visible controls in 12 panels
-  (counted at 1440×900). Sound is off at open by the owner's rule, and the only cue is a 6 px
-  grey dot whose words are a hover tip (`DeskHeader.tsx:199-205`), so a touch screen never shows
-  them. **Fix:** a one-time, three-line hint over the plate on the desk's first visit (drag on
-  the plate to pour, pick a look, Space sends it), gone at the first stroke; and while the
-  source is Silent a visible "No sound · pick a source" chip in the header that opens Sound.
-  Pass mark: `npm run intro`, `npm run layout` and `npm run readable` green.
-- **55-5** *(S, Antigravity; 18)* *A docked panel lands where it can be seen.* Docking the
-  Live Show from the panel browser at 1440×900 put it at x 2955, y 646: two screens to the
-  right of the window and below its foot, with only the status bar's "13 panels" to say it
-  arrived. **Fix:** a newly docked panel scrolls into view and flashes its title once; if the
-  deck is full, it docks as the first panel of the visible row. Pass mark: `npm run desklayout`
-  and `npm run panel` green, with a line reading the new panel's box inside the viewport.
+- **55-3b** (S, open): Update `scripts/phone.mjs:799,825` to open `phone-look-controls-toggle` before reading `phone-ben-day` and `phone-projector-focus`, and add a 390×844 pass-mark line checking that the first look chip sits inside the first screen of `phone-sheet-looks`.
+- **55-4a** (S, open): add a permanent check line for `55-4` asserting the desk's three-line `desk-plate-hint` on first visit (gone at first canvas stroke and on reload) and the visible `No sound · pick a source` header chip opening Sound (`docs/plan/needs/55-4a-deskintro-check.md`).
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -104,23 +84,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   only. The phone's Preview, where it has one, gets the same button. Pass mark: `npm run desk`
   finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
   sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
-- **55-11** *(M, Antigravity; 13.5)* *Cue chips say their names and are hard to fire by
-  slip.* The Cues panel draws the set as 48 unlabelled 40 px circles; the name is a hover tip
-  (`DeskPanels.tsx:255-300`), so a touch laptop or an iPad never shows it, and dark looks are
-  told apart by a few dark pixels. A double-click sends the look at once, and a hover-revealed
-  "remove from the set" × sits on each chip's corner, inside the same hand movement as a click.
-  **Fix:** the name under each chip at 12 px (or a list view the panel remembers); the × only
-  in the set's edit mode; double-click to send kept, but with the chip's ring filling over the
-  fade so a mis-send is seen and Back undoes it. Pass mark: `npm run desk`, `npm run readable`,
-  `npm run switches` green.
-- **55-12** *(M, Antigravity; 13.5)* *Changing a setting leaves the plate in view.* The
-  phone's sheets cover about two thirds of the plate with no half-height stop (screenshots
-  `phone-looks.jpg`, `phone-sound.jpg`), and the desk's Settings is a modal that dims and blurs
-  the plate (`settings-modal.jpg`). A performer adjusting Sound Drive or a chemistry dial cannot
-  see what it does. **Fix:** phone sheets get a half-height stop and open there for sliders;
-  the desk's Settings becomes a drawer at the side with no dim and no blur over the plate.
-  Pass mark: `npm run phone`, `npm run layout`, `npm run readable` green.
-- **55-13** *(M, Antigravity; 13.5)* *No label is cut at 1440×900 or 1280×800.* After 49b,
+- **55-11b** (S, open): Update `scripts/qa.mjs:2012` to toggle `set-edit` before clicking `cue-remove-*`, remove the at-rest hover-reveal `MUSTS` entry at `scripts/readable.mjs:494-497` (since `55-11` moves `cue-remove-*` to edit mode and `55-38` folds `perform-saved-list` by default), and add assertions for `set-edit`, `data-fade-progress` ring fill on double-click, and `Back` restoring the previous cue.
+- **55-13** — **Shipped** 2026-12-18, #1736 (`docs/plan/log/2026-12/18-55-13-labels.md`). *(M, Antigravity; 13.5)* *No label is cut at 1440×900 or 1280×800.* After 49b,
   at 1440×900 the bottle names still cut (Plankto, Alcoho, Silicon, Glyceri, Ferroflu, BZ
   Activat), Recipe's knob names break mid-word (Bubble/s, Saturati/on, Iridesc/ence), values
   are clipped at the foot (Lamp Warmth's 6500 K, Cell Size's 12%) and the Cues title reads
@@ -131,22 +96,9 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - **55-13b** *(S, Claude)* *A check that nothing is cut.* `npm run readable` gains a clipped
     test (scrollWidth past clientWidth, or an ellipsis on a label) over the desk at 1440×900 and
     1280×800 and the phone at 390×844, proved red on today's main.
-- **55-14** *(S, Antigravity; 12)* *One name for one thing, the rest of it.* The desk's sound
-  sources are Silent, Microphone, Another tab, DAW, Your file, The plate and A band in a box,
-  in capitals (`SoundPanel.tsx:40-55`); the phone's are Silent, Microphone, A band in a box,
-  The shelf, Your file and a "Light show" tile that starts the automatic show
-  (`PhoneStage.tsx:1137-1210`). "Light show" also names a look group and a picture style. The
-  phone's Sound sheet has an "Open Sound" button inside Sound (the Score's empty text, reused).
-  **Fix:** the same sources with the same names and icons on both, in sentence case; the auto
-  show named "Auto show" and moved to Motion; the Score's empty text on the phone says what to
-  press there. Pass mark: `npm run phone`, `npm run guidenames`, `npm run panel` green.
-- **55-15** *(S, Antigravity; 12)* *Status that reads at a glance in the dark.* Sound,
-  Video, Wall and MIDI are 6 px dots (`ui/index.tsx` StatusDot, h-1.5) over 11 px words, lit by
-  colour alone. A spot that small falls below the size where hue is reliably told in a glance
-  (small-field tritanopia), and the same dots are buttons that open modals or, in Preview, send
-  the wall. **Fix:** pills that carry their state in words and shape ("Mic" with a level bar,
-  "Wall on", the MIDI board's name, "No sound" in the attention tone), at least 12 px and 24 px
-  tall. Pass mark: `npm run layout`, `npm run readable` green.
+    - 2026-12-18, #1736: `scripts/readable.mjs` check line for clipped labels at 1440×900, 1280×800, and 390×844 is owed by Claude (`docs/plan/needs/55-13b-clipped-check.md`).
+  - 2026-12-18, #1736: Unrelated to this PR, `node scripts/readable.mjs` timed out waiting for `perform-desk` inside `reset()` at line 362 during `walkClosed` on `Perform`; `npm run quick` reached 217 checks (`DeskPanels.tsx` serves the app) and stopped at 40 min after 52 checks printed `✓` (`The GPU pass readout, in the app` printed `✗`).
+- **55-15b** (S, open): Pass `audioSource` label ("Mic", "Band", etc.) and live `earView` level from `DeskHeader.tsx` to `StatusDot` (`level`), and align `DeskHeader.tsx`'s `no-sound-chip` with the warn attention tone.
 - **55-16** *(S, Antigravity; 12)* *A desk dimmer for a dark room.* The desk runs at full
   brightness: white primary buttons (Save, the Score's Open Sound), bright saturated look chips
   and dye swatches. In a dark room they pull the eye's adaptation away from a dim wall the
@@ -205,22 +157,17 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Smaller, all surfaces
 
-- **55-24** *(S, Antigravity; 8)* *The phone's clean-screen hint fits and says the right
-  thing.* "Esc — or hold a finger down — brings the controls back" (`App.tsx:2329`) is 11 px
-  capitals at 60% with no wrap, cut off at both ends on a 390 px phone (`phone-hint.jpg`),
-  names a key a phone has not got, and asks for a held finger, which on the plate is also a
-  stroke. **Fix:** on touch, "Two-finger tap brings the controls back" (or the hold, if it is
-  kept, on the screen's edge only), wrapped, at 12 px and 80%. Pass mark: `npm run phone` green.
+- **55-24b** (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
 - **55-25** *(S, Antigravity; 8)* *Blackout's badge does not sit on the tabs.* With
   Blackout on, its "BLACKOUT · B" badge is drawn over the Perform · Sequence · Setup switch
   (`blackout-overlap.jpg`). And Blackout writes the Dimmer to 0%, so the Rides panel reads
   "Dimmer 0%" and the two can be confused. **Fix:** the badge in the plate's own frame; Blackout
   its own state beside the Dimmer, the Dimmer ride showing its value greyed. Pass mark:
   `npm run layout`, `npm run switches` green.
-- **55-26** *(S, Antigravity; 8)* *Settings' Ri / Re chips say what they are.* Each setting
-  in the Settings sheet has two 22 px chips, "Ri" and "Re" (pin to Rides, pin to Recipe;
-  `settings/controls.tsx:66`), explained only by a hover tip. **Fix:** a pin icon with a small
-  menu (Rides, Recipe) or the full words. Pass mark: `npm run panel`, `npm run readable` green.
+- **55-26a** (S, open): `npm run readable` on the MacBook Pro: after the two self-test lines, `reset()`
+  (`scripts/readable.mjs:372`, from `walkClosed` at :261 and :377) times out at 60 s waiting for
+  `getByTestId('perform-desk')` to be visible after the reload. Seen only with the screen locked;
+  take it unlocked before treating it as a bug in readable's reload.
 - **55-27** *(S, Antigravity; 8)* *One look menu in the header, with New kept apart.* The
   header has "Look ▾" and, beside it, the look's name with a different chevron "⌄"; the second
   opens a two-item menu whose first item is "New — an empty plate" (`look-menus.jpg`). **Fix:**
@@ -243,10 +190,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   and a refusal gives silence with no message (`desktop/main.js:330-353`). **Fix:** "analysed on
   this Mac; a recording or a stream carries it only when you start one", the same words in both
   apps, and "System audio was refused" on the desk. `npm run desktop` reads the strings.
-- **55-31** *(S, Antigravity; 2)* *The Sequence tab has no empty hole.* Two thirds of its
-  bottom row is a dashed "+ Panel here" (`sequence.jpg`). **Fix:** the Score and Sequences
-  panels fill it by default; the placeholder appears only once a panel has been taken off the tab. Pass mark:
-  `npm run desklayout` green.
 - **55-32** *(S, Claude; 1)* *A Help menu in both Mac apps.* Neither app has one, so the
   shortcut sheet (?) and the guide have no menu route; the native Show Server Details opens a
   new panel on every press (`ShowHost.swift:184-203`). **Fix:** Help → Keyboard Shortcuts and
@@ -266,36 +209,7 @@ What a performer's hand needs from a desk is places that do not change: the same
 the same spot on every tab, the show's actions in one group, and what is used during the show
 nearest the plate. The desk mostly keeps Cues as its one anchor and lets everything else drift.
 
-- **55-36** *(S, Antigravity; 27)* *The plate and its bar stay put when the tab changes.* At
-  1440×833 the plate's left edge sits at 288, 288 and 358 px on Perform, Sequence and Setup, and
-  its right edge at 1111, 1020 and 1111; Save jumps from x 1080 to 989 and Record from 664 to 572.
-  Each side column takes the width of its widest panel (`Desk.tsx:68-69`; Songs asks 420,
-  `deskLayout.ts:135`; Sound in 340, `deskLayout.ts:158`), so each tab draws a different frame
-  and the hand that learnt where Live and Save are misses after a tab change. **Fix:** one left
-  and one right width for a window size, the same on every tab (the widest a default tab
-  needs, capped as now at 28%), panels fitting the column. Pass mark: the plate's box and the
-  Save button's box read the same to the pixel on all three tabs at 1440×900 and 1280×800.
-- **55-37** *(S, Antigravity; 27)* *The controller readout never sits on a panel.* It is fixed
-  at the bottom left above everything (`MidiActivity.tsx:100`, `fixed bottom-10 left-4 z-20`),
-  so on Perform its "Controller · Nothing yet…" line sat over Dyes'
-  Palette row and its "Palette from a picture or video…" button, text over text that neither
-  reads; on Setup it sits under a Controller panel of the same name. **Fix:** the last message
-  goes in the footer beside the sound readout, the list in the MIDI panel, and nothing shows
-  until something has come in. Pass mark: no other element under its box on any default tab at
-  1440×900 and 1280×800.
-- **55-38** *(S, Antigravity; 27)* *The Cues panel gives the running order the height.* On Perform at
-  1440×833 the cue list shows 2 of its 44 rows: "Your saved looks" opens by default
-  (`DeskPanels.tsx:171`, `useState(true)`, up to 22vh) and takes the rest of the column above
-  Fade and Go. The set is what a performer reads in the dark; the library is for building.
-  **Fix:** saved looks folded by default where Cues sits in a side column, the choice
-  remembered. Pass mark: at least six cue rows in view at 1440×833 with saved looks present.
-- **55-39** *(S, Antigravity; 27)* *The deck's order follows the show, and names what is off
-  screen.* Perform's deck runs Dyes, Tools, Recipe, Macro, Fluid Physics, Squish, Camera, Video,
-  Patches (`deskTabs.ts:68`). Four fit at 1440, so Patches, the music's hands and a show-time
-  panel, is last and hidden, behind a 28 px arrow, while two building panels of knobs hold the
-  middle. **Fix:** Tools, Dyes and Patches first, the building knobs after; and a row of the
-  deck panels' names along its top edge (the folded strip already names all nine) so any panel
-  is one click away. Pass mark: every deck panel's name in view at 1280×800.
+- **55-38b** (S, open): Update `scripts/saves.mjs:207-230` to open `perform-saved-toggle` before reading `perform-saved-*` on Sequence (where Cues sits in `left`), and add a `1440×833` check line verifying saved looks defaults folded in a side column, remembers the toggle choice, and keeps at least six cues in view with saved looks present.
 - **55-40** *(M, Antigravity; 13.5)* *The show's actions in one group; Save apart and quieter.*
   Blackout is a plain button in the far top-right corner, Record at the left of the plate bar,
   Live | Preview in its middle, and Save, the desk's one white primary button
@@ -307,31 +221,16 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   saves; + Panel and the pencil together as the desk's edit group. Goes with 55-2's on-air light
   and with 55-10. Pass mark: `npm run desk` green and the three show actions
   inside one 400 px span at 1280×800. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1710` asserting `header?.includes('blackout-button')` until Claude updates the check; baseline span measured at 528.6 × 86.5 px at 1280×800.)*
-- **55-41** *(S, Antigravity; 12)* *A panel's header shows its grip and fold until asked for
-  more.* Every panel header carries six targets of about 20 px: grip, the … menu, open in a
-  window, float, fold and close (`ui/index.tsx:925-980`). Perform's twelve panels make about 70
-  of its ~200 visible controls window chrome (55-4 counted 205). **Fix:** grip and fold always;
-  the menu, window, float and close on hover and in the pencil's edit mode. Pass mark: the
-  first-visit count at 1440×900 falls by at least 40.
 - **55-42** *(S, Antigravity; 8)* *Scrolling the deck and folding it are not neighbours.* At
   the deck's right edge "Scroll deck right" and "Fold the deck" are two 28 px columns side by
   side (`Desk.tsx:663-672`); aiming at the arrow on the Mac folded the whole deck away.
   **Fix:** folding goes to a grab bar on the edge between plate and deck (drag to size it,
   click to fold), and the arrow keeps the deck's full height to itself.
-- **55-43** *(S, Antigravity; 8)* *Deck panels fill their row.* On Setup the Live Show panel is
-  held to 340 px with its destination and rate rows cut off below, beside an empty 340 px
-  "+ Panel here"; Sequence's lone Score leaves two thirds of its row empty (55-31). **Fix:** the
-  last panel in a deck row grows into spare width up to twice its own deck width, and
-  "+ Panel here" shows only in the pencil's edit mode. Covers 55-31.
 - **55-44** *(M, Antigravity; 2)* *A panel keeps its home spot across tabs.* In a tab of the
   owner's own, Bottles sat bottom right in the deck while Perform keeps it top right, and Rides
   came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts
   from Perform's places, and the edit mode shows a panel's place on Perform as a ghost it snaps
   to.
-- **55-45** *(S, Antigravity; 1)* *One case for labels.* The MIDI panel's factory map buttons
-  (APC40 MKII, LAUNCHPAD…) and the "Output" and "Controller" headings are set in spaced capitals
-  where every other label is in sentence case. **Fix:** sentence case, the maker's own spelling
-  for model names.
 - **55-46** *(M, Claude; 13-native-touch)* *Controls a fingertip can hit on the touch-screen
   Mac.* The owner's 14-inch MacBook Pro takes touch on its screen (13-native-touch), and the
   desks were sized for a mouse pointer: a fingertip's contact is about 7 to 10 mm across, and

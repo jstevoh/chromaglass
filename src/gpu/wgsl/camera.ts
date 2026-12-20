@@ -21,8 +21,47 @@
 
 import { CAMERA_STRUCT } from './cameraFields';
 import { LIGHT_WGSL } from './plateLight';
-import { PHYSICAL_WGSL } from './physicalLight';
+import { PHYSICAL_EXPOSURE, PHYSICAL_WGSL } from './physicalLight';
 import { AUX_HEIGHT_MAX_MM } from '../../lib/lens';
+
+const fLit = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+
+/**
+ * Physical camera sensor parameters (PLAN 52-10): photon counting (Poisson
+ * shot noise, scaled by exposure) and Gaussian read noise in linear light
+ * before any tone curve or display gamma.
+ *
+ * At the default `U.grain = 0.6` and `PHYSICAL_EXPOSURE = 1`, one lamp unit
+ * corresponds to 6000 photoelectrons (`SENSOR_BASE_ELECTRONS / 0.6`, a
+ * 48,000-electron full well at `TONE_WHITE = 8` lamps), with 1.5 e- of
+ * Gaussian read noise.
+ *
+ * The sensor hands on light with its mean kept: whatever a pixel received is
+ * what the camera passes on, on average, at every level. 52-10's first build
+ * (#1683) held black with a 3 e- black pedestal and an sRGB-style toe in
+ * light, `pow(12.92 (raw - bp), 2.2)` below about 0.01 of the lamp. A toe
+ * like that is not the identity: it took 62% of the light at 0.005 of the
+ * lamp and all of it under the pedestal, so every dim tail the lens draws
+ * lost its light (19ak-65b, 2026-12-18, measured on SwiftShader): the glare
+ * veil's share past 0.05 of the frame went from 40.5% to 28.3% of the moved
+ * light (glarelight, lab16) and a defocused highlight kept 7.13 of its
+ * 8.05 (irisbokeh, lab38, bar 5%). No pointwise function of the noisy count
+ * can both crush black and keep the mean at every level (the Poisson family
+ * is complete: only the identity is unbiased for all of them), so the noise
+ * is held instead: it is drawn in full where the pixel's light is more than
+ * `SENSOR_FLOOR_SIGMAS` of its own noise (from about 11 electrons, 0.0018
+ * of the lamp, up: every level the photon transfer line in `sensornoise`
+ * reads), and under that its size is scaled down to that many sigmas of the
+ * light, around the light, so it is still zero-mean and a true black is
+ * drawn black (the thin lens's black between its dots stays under 3 of
+ * 255). That uses the light the pixel received, which a real sensor does
+ * not know: it stands in for a camera's black clip and shadow noise
+ * reduction, which hide the read floor in black. The plan item to replace
+ * it with a real black-level pipeline is 19ak-65c.
+ */
+const SENSOR_BASE_ELECTRONS = 3600;
+const SENSOR_READ_NOISE_E = 1.5;
+const SENSOR_FLOOR_SIGMAS = 3.0;
 
 /**
  * ISO 9358 / measured-lens Glare Spread Function (GSF) parameters (PLAN 38q-1b):
@@ -88,6 +127,90 @@ fn lensUndistortNorm(p: vec2f) -> vec2f {
     ru = max(0.0, ru - g / gp);
   }
   return p * (ru / rd);
+}
+
+fn camHash(v: u32) -> u32 {
+  var h = v * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  return (h >> 22u) ^ h;
+}
+
+fn sensorNextU32(rng: ptr<function, u32>) -> u32 {
+  *rng = *rng * 747796405u + 2891336453u;
+  let s = *rng;
+  let word = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+// Non-zero uniform in (0, 1) so log() never sees 0.
+fn sensorRand(rng: ptr<function, u32>) -> f32 {
+  return (f32(sensorNextU32(rng) >> 8u) + 0.5) * 5.9604644775390625e-8;
+}
+
+fn sensorGauss(rng: ptr<function, u32>) -> f32 {
+  let u1 = sensorRand(rng);
+  let u2 = sensorRand(rng);
+  return sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2);
+}
+
+// Exact Poisson photon count for mean mu: Knuth inter-arrival product for
+// mu < 10, Hormann PTRS transformed rejection for 10 <= mu <= 1e5 (with
+// log(mu/k) factored to avoid f32 cancellation), and CLT above 1e5.
+fn sensorPoisson(mu: f32, rng: ptr<function, u32>) -> f32 {
+  if (mu <= 0.0) { return 0.0; }
+  if (mu < 10.0) {
+    let lim = exp(-mu);
+    var k = 0.0;
+    var p = 1.0;
+    for (var i = 0; i < 64; i++) {
+      p *= sensorRand(rng);
+      if (p <= lim) { break; }
+      k += 1.0;
+    }
+    return k;
+  }
+  if (mu > 1e5) {
+    return max(0.0, round(mu + sqrt(mu) * sensorGauss(rng)));
+  }
+  let b = 0.931 + 2.53 * sqrt(mu);
+  let a = -0.059 + 0.02483 * b;
+  let invalpha = 1.1239 + 1.1328 / (b - 3.4);
+  let vr = 0.9277 - 3.6224 / (b - 2.0);
+  for (var it = 0; it < 32; it++) {
+    let u = sensorRand(rng) - 0.5;
+    let v = sensorRand(rng);
+    let us = max(0.5 - abs(u), 1e-6);
+    let k = floor((2.0 * a / us + b) * u + mu + 0.43);
+    if (k < 0.0) { continue; }
+    if (us >= 0.07 && v <= vr) { return k; }
+    if (us < 0.013 && v > us) { continue; }
+    let lhs = log(v * invalpha / (a / (us * us) + b));
+    var rhs = -mu;
+    if (k >= 0.5) {
+      rhs = k * log(mu / k) + (k - mu) - 0.5 * log(k) - 0.9189385332046727 - 1.0 / (12.0 * k) + 1.0 / (360.0 * k * k * k);
+    }
+    if (lhs <= rhs) { return k; }
+  }
+  return round(mu);
+}
+
+/*
+  One photosite: an exact Poisson count of the light's photoelectrons and a
+  signed Gaussian read noise, in light. Where the light is under
+  SENSOR_FLOOR_SIGMAS of its own noise (shot and read together), the noise
+  about it is scaled to that many sigmas, so the mean stays the light and a
+  black pixel stays black; the floor at zero then cuts under 0.2% of draws,
+  in the far tail (see SENSOR_FLOOR_SIGMAS above for why the noise is held
+  this way and not crushed by a toe).
+*/
+fn sensorChannel(signal: f32, px: vec2u, ch: u32, tBits: u32, electronsPerLamp: f32) -> f32 {
+  var rng = camHash(px.x ^ camHash(px.y ^ camHash(ch ^ camHash(tBits))));
+  let mu = signal * electronsPerLamp;
+  let photons = sensorPoisson(mu, &rng);
+  let readE = ${fLit(SENSOR_READ_NOISE_E)} * sensorGauss(&rng);
+  let sigmaE = sqrt(mu + ${fLit(SENSOR_READ_NOISE_E * SENSOR_READ_NOISE_E)});
+  let held = clamp(mu / (${fLit(SENSOR_FLOOR_SIGMAS)} * sigmaE), 0.0, 1.0);
+  return max(signal + (photons - mu + readE) * held / electronsPerLamp, 0.0);
 }
 
 fn hash(p: vec2f) -> f32 {
@@ -371,15 +494,16 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
   }
 
   // ── Bloom ───────────────────────────────────────────────────────
-  // On Classic, light past 0.55 in display values (0.268 of linear light)
-  // adds to the scene so existing looks stay bit-for-bit. On physical lens
-  // types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the lens's own
-  // ISO 9358 veiling-glare spread function on linear light with no threshold:
-  // a separable-Gaussian mip pyramid decoded to linear light via lightIn
-  // before downsampling and weighted by the Student-t scale-mixture of the
-  // power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
+  // Under Light Classic on Classic (lensMode < 0.5 && !physicalOn()), light
+  // past 0.55 in display values (0.268 of linear light) adds to the scene so
+  // existing looks stay bit-for-bit. Under Light Physical (PLAN 52-2c) or on
+  // physical lens types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the
+  // lens's own ISO 9358 veiling-glare spread function on linear light with no
+  // threshold: a separable-Gaussian mip pyramid decoded to linear light via
+  // lightIn before downsampling and weighted by the Student-t scale-mixture of
+  // the power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
-    if (U.lensMode < 0.5) {
+    if (U.lensMode < 0.5 && !physicalOn()) {
       var glow = vec3f(0.0);
       for (var i = 0; i < 8; i++) {
         let ang = f32(i) * 0.7853981634;
@@ -405,20 +529,30 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
 
   // ── The sensor ──────────────────────────────────────────────────
   /*
-    On Physical the camera hands on light, uncut (PLAN 52-2). The roll-off is
-    not taken here: the finish has the one curve, on light, and a second one
-    on the way would be two shoulders. So a highlight many times the lamp
-    reaches the bloom above at its real size (it was 1 at most, read off an
-    8-bit scene, so the brightest glint spread as much as a pale one) and
-    leaves here still that bright. The vignette is the same fall-off said in
-    light (the display value's dip to the 2.2), and the grain is laid where
-    it always was, on the encoded value, since its size was set by eye there.
+    On Physical the camera counts photons and adds electronic read noise in
+    linear light, before the film stock or finish tone curve (PLAN 52-10).
+    Mean photoelectrons scale with incident irradiance, exposure and the
+    inverse sensor grain gain; each RGB photosite draws an exact Poisson
+    photon count plus signed Gaussian read noise, held under a few sigmas of
+    the light where the light is dim so the mean is kept and black stays
+    black (sensorChannel), and hands on light uncut. Classic stays untouched
+    below for bit-exact parity.
   */
   if (physicalOn()) {
-    var shown = physDisplay(col * pow(vig, 2.2));
-    let lumaP = dot(shown, vec3f(0.299, 0.587, 0.114));
-    shown += (hash(uv * U.resolution + fract(U.time * 47.3)) - 0.5) * 0.04 * U.grain * (0.15 + 0.85 * smoothstep(0.02, 0.5, lumaP));
-    return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), physLight(shown), U.amount), 1.0);
+    let lin = max(col * pow(max(vig, 0.0), 2.2), vec3f(0.0));
+    var sensed = lin;
+    if (U.grain > 0.001) {
+      let exposure = ${fLit(PHYSICAL_EXPOSURE)};
+      let electronsPerLamp = (${fLit(SENSOR_BASE_ELECTRONS)} / max(U.grain, 0.05)) * exposure;
+      let px = vec2u(max(floor(uv * U.resolution), vec2f(0.0)));
+      let tBits = select(bitcast<u32>(U.time), 0u, U.time == 0.0);
+      sensed = vec3f(
+        sensorChannel(lin.r, px, 0u, tBits, electronsPerLamp),
+        sensorChannel(lin.g, px, 1u, tBits, electronsPerLamp),
+        sensorChannel(lin.b, px, 2u, tBits, electronsPerLamp),
+      );
+    }
+    return vec4f(mix(max(tex2(scene, uv).rgb, vec3f(0.0)), sensed, U.amount), 1.0);
   }
   let mapped = aces(col * 1.12);
   col = mix(clamp(col, vec3f(0.0), vec3f(1.0)), mapped, U.filmic);

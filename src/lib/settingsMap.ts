@@ -70,7 +70,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   // First, so the sheet opens on it: what a show is run with, whatever the look.
   { id: 'master', name: 'Master', category: 'play',
-    terms: 'master house lights dimmer blackout black out flash limit strobe photosensitive epilepsy safety speed pace tempo of the plate' },
+    terms: 'master house lights dimmer desk brightness screen dark room chrome blackout black out flash limit strobe photosensitive epilepsy safety speed pace tempo of the plate' },
   /*
     The mixer (lib/mixer.ts, docs/rig-plan.md R7): every picture on the wall
     in one stack, in an order, each with its level and grade. Live, beside
@@ -156,7 +156,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     with the lamp they colour.
   */
   { id: 'lamp', name: 'Lamp & Light', category: 'look',
-    terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep' },
+    terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep polariser polarisers analyser quarter wave birefringence dish stress cellophane' },
   /*
     The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
     seen through the liquid. Its own section, not a Mixer row: the sheets lie

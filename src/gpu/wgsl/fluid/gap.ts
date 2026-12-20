@@ -347,7 +347,44 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   pr[parity * n * half + i] = select(0.0, pNew, finite1(pNew));
 }`,
 
-  /** `squeezeVel`, reading the pressure from the buffer the sweeps wrote. */
+  /*
+    The squeeze film's push on the liquid, from the pressure the sweeps wrote.
+    Only the old plate (Thin Gap off) gets here: the Thin Gap returns before
+    the sweeps and carries the film in its own solve.
+
+    It was Darcy's law, u = -(h^2 / 12 nu) grad p, added to the velocity every
+    step. Darcy is not a push but the speed a film settles at once the walls'
+    friction (12 nu / h^2) has eaten the push: an answer for a liquid that
+    feels the walls. The old plate's liquid does not feel them, so the flow
+    was laid on again each step and nothing took it back. On a flat plate
+    that did no lasting harm, because a gradient is all the projection
+    removes, and h^2 grad p under a round press is one (h and p both vary
+    with the radius alone). On a dome it is not: the gap varies with the
+    plate's radius and the pressure with the press's, so h^2 grad p has a
+    curl, grad(h^2) x grad p, and that swirl survived every projection and
+    piled up. A held press on a 0.2 dome never came to rest: its far-plate
+    speed went 2.7e-4, 2.6e-4, 3.6e-4, 4.6e-4, 5.3e-4 over the hold, where
+    the flat plate fell to 4.5e-5 (npm run heldpress, 38w-19). What fed it
+    was the two cells at the press's rim that keep closing slowly while the
+    hand holds; any steady squeeze would have done the same.
+
+    A liquid with no friction against the walls takes a pressure as Newton
+    says, as a push along -grad p, the same everywhere for the same gradient.
+    So the weight is now one number for the whole plate, the Darcy weight at
+    the plate's rest gap (the cover), which keeps the push the size it was
+    on the flat plate it was tuned on. A pure gradient the projection meets
+    exactly: what the squeeze lastingly does to the liquid is the mass it
+    lays in the projection's source (pressure.ts), which is where Hele-Shaw
+    says it belongs. With the same hold, the 0.2 dome's far speed falls
+    3.1e-4, 1.7e-4, 9.6e-5, 5.6e-5, 3.8e-5 and a 0.6 dome's 6.9e-4 ... 3.7e-5,
+    like flat.
+
+    Not done: solving the film as the real Reynolds equation, div(h^3 grad p)
+    = 12 nu dh/dt, which a first try did. It cut the 0.2 dome's rise threefold
+    and left the 0.6 dome rising: the pressure was never the fault, its
+    curl-carrying push was. Darcy's h^2 belongs where the walls' friction is
+    modelled, which is the Thin Gap's own solve.
+  */
   squeezeVelBuf: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var sq: texture_2d<f32>;
@@ -362,8 +399,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let e = vec2f(1.0 / S.l, 0.0);
   let gx = (packedBilerp(uv + e, S.n) - packedBilerp(uv - e, S.n)) * 0.5;
   let gy = (packedBilerp(uv + e.yx, S.n) - packedBilerp(uv - e.yx, S.n)) * 0.5;
-  let h = textureLoad(sq, p, 0).r;
-  let coeff = -(h * h) / (12.0 * S.visc);
+  let coeff = -(S.cover * S.cover) / (12.0 * S.visc);
   textureStore(dst, p, safeVel(vec4f(v.xy + coeff * vec2f(gx, gy), v.z, v.w)));
 }`,
 

@@ -13,8 +13,11 @@ import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { MixSource } from '../lib/mixer';
 import { setGoDoor } from './setNow';
 import { keepWall, wallHasTwo } from '../lib/projectorBank';
+import { keepStack } from '../lib/stackedLook';
+import { stackBackOf } from '../presetsStacked';
 import { focusDraws } from '../lib/projectorFocus';
 import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
+import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
 
 /**
  * Taking a look to the stage over a fade, without a clear: Go on the armed
@@ -47,6 +50,7 @@ interface LookFadesDeps {
   cued: ArmedLook | null;
   fadeSeconds: number;
   userPresetsRef: RefObject<UserPreset[]>;
+  backLook: { id: string; name: string; leaving?: boolean | undefined; } | null;
   setBackLook: Dispatch<SetStateAction<{ id: string; name: string; leaving?: boolean | undefined; } | null>>;
   setRowFading: Dispatch<SetStateAction<Partial<Record<MixSource, FadeWay>>>>;
   blackoutRef: RefObject<boolean>;
@@ -57,8 +61,21 @@ export function useLookFades({
   lookFadeRef, lookTakesLevels, flushRide, evolveLetsGo, ride, settingsRef, setSettings, setFading,
   rowFades, laterWrites, setLiveItemId, setRideKeys, setCued, sequencerRef, previousLook,
   pinnedPresetId, adoptPreset, visualizerRef, lookPhase, cued, fadeSeconds, userPresetsRef,
-  setBackLook, setRowFading, blackoutRef, setListRef,
+  backLook, setBackLook, setRowFading, blackoutRef, setListRef,
 }: LookFadesDeps) {
+  /*
+    The back plate and a stacked look (presetsStacked.ts). `backHeld` is read
+    inside a Go's dissolve, which runs after a rack's delay, so it is a ref,
+    not the render's `backLook`. `stackBack` is the back look a stacked Go
+    sent, and only that one: the next Go of a one-plate look lets it go back
+    to following the front, as the stack came in with the look, while a back
+    look the operator sent by hand stays until they move it. `sendBackRef` is
+    `sendBack`, declared below `sendLook`.
+  */
+  const backHeld = useRef(false);
+  backHeld.current = !!backLook && !backLook.leaving;
+  const stackBack = useRef<string | null>(null);
+  const sendBackRef = useRef<(next: ArmedLook | null, seconds: number) => void>(() => {});
   /**
    * Send a look to the stage, over `seconds`. With no fade this is still not
    * a clear: `adoptPreset` takes the new dyes without wiping the plate.
@@ -102,6 +119,30 @@ export function useLookFades({
   */
   const frontWait = useRef<ShowIntervalHandle | null>(null);
   const backWait = useRef<ShowIntervalHandle | null>(null);
+  const fadeRingTargetRef = useRef<{ itemId: string | null; lookId: string | null } | null>(null);
+  const liveItemRef = useRef<string | null>(null);
+  const prevItemRef = useRef<string | null>(null);
+  const startFadeRing = (itemId: string | null, lookId: string | null, seconds: number) => {
+    if (seconds > 0) {
+      fadeRingTargetRef.current = { itemId, lookId };
+      setLookFadeRing(itemId, lookId, 0);
+    } else {
+      fadeRingTargetRef.current = null;
+      clearLookFadeRing();
+    }
+  };
+  const markLiveItem = (itemId: string | null) => {
+    prevItemRef.current = liveItemRef.current;
+    liveItemRef.current = itemId;
+    setLiveItemId(itemId);
+  };
+  const revertLiveItem = (lookId: string | null, seconds: number) => {
+    const prevItem = prevItemRef.current;
+    prevItemRef.current = null;
+    liveItemRef.current = prevItem;
+    setLiveItemId(prevItem);
+    startFadeRing(prevItem, lookId, seconds);
+  };
   const stopWait = (w: RefObject<ShowIntervalHandle | null>) => { if (w.current) { clearShowInterval(w.current); w.current = null; } };
   /*
     Run a look change of `seconds`: at once, or, with Focus Dissolve up and a
@@ -143,7 +184,13 @@ export function useLookFades({
     // The handoff never runs shorter than a second, so a fade under a second would dip and come
     // back before the swap and then swap the ring at full strength: it keeps its straight line.
     const step = lookFadeStep(back, swapsRing && seconds >= 1);
-    if (seconds <= 0) { setSettings(prev => step(from, to, 1, prev, hold)); setFading(0); return; }
+    if (seconds <= 0) {
+      fadeRingTargetRef.current = null;
+      clearLookFadeRing();
+      setSettings(prev => step(from, to, 1, prev, hold));
+      setFading(0);
+      return;
+    }
     const started = showNow();
     const ms = seconds * 1000;
     lookFadeRef.current = showInterval(() => {
@@ -155,10 +202,13 @@ export function useLookFades({
       if (t >= 1) {
         if (lookFadeRef.current) clearShowInterval(lookFadeRef.current);
         lookFadeRef.current = null;
+        fadeRingTargetRef.current = null;
+        clearLookFadeRing();
         setSettings(prev => step(from, to, 1, prev, taken));
         setFading(0);
         return;
       }
+      if (fadeRingTargetRef.current) updateLookFadeRing(t);
       setSettings(prev => step(from, to, t, prev, taken));
       setFading(t);
     }, 33, 'look-fade');
@@ -225,14 +275,16 @@ export function useLookFades({
   useEffect(() => () => stopDeck(), []);
 
   const sendLook = useCallback((next: ArmedLook, seconds: number) => {
-    setLiveItemId(next.item ?? null);
+    markLiveItem(next.item ?? null);
     // A set item's own strip goes up with it.
     if (next.rides && next.rides.length) setRideKeys(next.rides);
     if (next.sequence) {
+      startFadeRing(null, null, 0);
       setCued(null);
       sequencerRef.current?.startAt(next.sequence, 0);
       return;
     }
+    startFadeRing(next.item ?? null, next.id, seconds);
     setCued(null);
     stopDeck();
     if ((settingsRef.current.projDeck ?? 0) > 0.5 && seconds > 0 && twoOnWall(settingsRef.current)) { deckGo(next, seconds); return; }
@@ -243,11 +295,27 @@ export function useLookFades({
     // evaporate for minutes under the new ones. A cut still gets a second.
     // Inside a focus dissolve's rack, from the plate as it is when the change goes in.
     // All but a two-projector wall, which stays as the operator built it (lib/projectorBank's keepWall, PLAN 51c-7).
+    // A stacked look sends its back look in the same fade; any other Go lets a
+    // stack's back look go, and keeps a hand-sent one's dish (lib/stackedLook).
+    const backId = isUserPresetId(next.id) ? undefined : stackBackOf(next.id);
+    const back = backId ? findPreset(backId) : undefined;
     dissolve(frontWait, seconds, false, next.settings, (fade) => {
       adoptPreset(next.id);
-      const target = keepWall(targetLook(settingsRef.current, next.settings), settingsRef.current);
+      const now = settingsRef.current;
+      const target = keepWall(keepStack(targetLook(now, next.settings), now, !back && !stackBack.current && backHeld.current), now);
       visualizerRef.current?.handoff(Math.max(1, fade), lookPhase(target));
       fadeSettingsTo(target, fade, false, [], true);
+      if (back) {
+        // Straight to the visualizer, not through `sendBack`: this Go's rack
+        // has already run, and a second one for the back would blur twice.
+        stopWait(backWait);
+        visualizerRef.current?.sendBack(back.id, targetLook(target, back.settings), fade, back.name, backExtras(back.id));
+        setBackLook({ id: back.id, name: back.name });
+        stackBack.current = back.id;
+      } else if (stackBack.current) {
+        stackBack.current = null;
+        sendBackRef.current(null, fade);
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinnedPresetId, adoptPreset, fadeSettingsTo]);
@@ -318,6 +386,8 @@ export function useLookFades({
   */
   const backLeavingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendBack = useCallback((next: ArmedLook | null, seconds: number) => {
+    // A hand on the back plate makes it the operator's, no longer the stack's.
+    stackBack.current = null;
     if (backLeavingTimer.current) { clearTimeout(backLeavingTimer.current); backLeavingTimer.current = null; }
     stopWait(backWait);
     stopDeck();
@@ -333,6 +403,34 @@ export function useLookFades({
     setBackLook({ id: next.id, name: next.name });
     setCued(null);
   }, []);
+  sendBackRef.current = sendBack;
+
+  /*
+    The stack for a look laid at once on clean glass: App's applyPreset, which
+    the remote's and the MCP's `preset`, a MIDI pad and a sound cue all reach.
+    sendLook above stacks a stacked look's back plate inside its dissolve, but
+    that hard load never went through sendLook, so it laid the front and left
+    the back as it was. Filmed on the Mac (12-19): play_look_now of Lava Star
+    drew the lava alone, the moiré never came, until a hand sent it to the
+    back plate. So the same two things happen here, with no fade: a stacked
+    look sends its back with its own look over the front's; any other look
+    takes back a back plate the last stack put there (stackBack), and leaves
+    one the operator sent, as the Go does. The front's settings are passed in
+    because settingsRef still holds the last look's until App's setSettings
+    renders; the back's handover waits for the second plate to exist.
+  */
+  const stackOnLay = useCallback((presetId: string, frontSettings: Partial<VisualizerSettings>) => {
+    const backId = isUserPresetId(presetId) ? undefined : stackBackOf(presetId);
+    const back = backId ? findPreset(backId) : undefined;
+    if (back) {
+      stopWait(backWait);
+      stopDeck();
+      const front = targetLook(settingsRef.current, frontSettings);
+      visualizerRef.current?.sendBack(back.id, targetLook(front, back.settings), 0, back.name, backExtras(back.id));
+      setBackLook({ id: back.id, name: back.name });
+      stackBack.current = back.id;
+    } else if (stackBack.current) sendBack(null, 0);
+  }, [sendBack]);
 
   const goBackPlate = useCallback((seconds?: number) => {
     if (cued && !cued.sequence) sendBack(cued, seconds ?? cued.fade ?? fadeSeconds);
@@ -350,6 +448,7 @@ export function useLookFades({
   const backFollowsFront = useCallback(() => sendBack(null, fadeSeconds), [fadeSeconds, sendBack]);
   /** The visualizer let go of the back look on its own (a render began or ended). */
   const backLookCleared = useCallback(() => {
+    stackBack.current = null;
     if (backLeavingTimer.current) { clearTimeout(backLeavingTimer.current); backLeavingTimer.current = null; }
     stopWait(backWait);
     setBackLook(null);
@@ -364,6 +463,7 @@ export function useLookFades({
     // A Back puts the crossfade back too (the room, lib/lookFade's backStep): a deck Go's glide stops.
     stopDeck();
     evolveLetsGo();
+    revertLiveItem(prev.id, fadeSeconds);
     if (prev.id) adoptPreset(prev.id);
     visualizerRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(prev.settings));
     // A take still walking stops where it is: the Back puts every row's level
@@ -407,10 +507,10 @@ export function useLookFades({
     return () => setGoDoor(null);
   }, [lookOfItem, sendLook, goLookNow, goBackPlate, backLookNow, backFollowsFront, cued, fadeSeconds]);
 
-  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); }, []);
+  useEffect(() => () => { if (lookFadeRef.current) clearShowInterval(lookFadeRef.current); stopWait(frontWait); stopWait(backWait); clearLookFadeRing(); }, []);
 
   return {
     fadeSettingsTo, sendLook, goLook, cueLook, lookOfItem, cueItem, cueAny, playSetItem,
-    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook,
+    goLookNowRef, goLookNow, goBackPlate, backLookNow, backFollowsFront, backLookCleared, revertLook, stackOnLay,
   };
 }

@@ -7,6 +7,7 @@
  *   npm run dawnplate -- --webview            the same frames in the Mac app's web view (the app opened with no engine of its own)
  *   npm run dawnplate -- --app --web --webview --grid 512 --size 1024 --seconds 20 --out <dir>
  *   npm run dawnplate -- --app --in-flight 1  the app asking for one frame at a time, as before 13-native-6a-2 (the control)
+ *   npm run dawnplate -- --app --clock view   the app asking from a view display link, unstamped, as before 13-native-7 (the control)
  *
  * One file of frames (scripts/dawnplate-entry.ts) runs on every host, so the
  * rows differ only in where the WGSL runs and how the frame reaches the
@@ -29,8 +30,9 @@ import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildPlateBundle, stagePlateHelper } from './dawnplate-pack.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cache = join(root, 'node_modules', '.cache', 'dawnplate');
@@ -43,13 +45,15 @@ const DAWN_NPM = '0.6.2';
 const grid = Number(opt('grid', 512)), size = Number(opt('size', 1024)), seconds = Number(opt('seconds', 20)), steps = Number(opt('steps', 1));
 /** Frames the app asks of its helper at once (PLAN 13-native-6a-2): 2 by default, 1 the first version's. */
 const inFlight = Number(opt('in-flight', 2));
+// Whose clock the app asks for frames on (PLAN 13-native-7): the wall's display link, each ask stamped with its refresh, or `view`, the old control.
+const clockOf = opt('clock', 'wall') === 'view' ? 'view' : 'wall';
 const out = opt('out', mkdtempSync(join(tmpdir(), 'dawnplate-')));
 mkdirSync(out, { recursive: true });
 let failed = 0;
 const line = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed++; };
 
 async function bundles() {
-  await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: join(cache, 'plate.mjs'), logLevel: 'warning', absWorkingDir: root });
+  await buildPlateBundle(join(cache, 'plate.mjs'));
   await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'iife', platform: 'browser', outfile: join(cache, 'plate-page.js'), logLevel: 'warning', absWorkingDir: root,
     // The crash log's optional address read from Vite's import.meta.env: empty here, as no crash is sent from this page.
     logOverride: { 'empty-import-meta': 'silent' } });
@@ -66,9 +70,9 @@ function npmDawn() {
   return index;
 }
 
-function runHost(env, extra) {
+function runHost(env, extra, { host = join(root, 'scripts/dawnplate-host.mjs'), bundle = join(cache, 'plate.mjs'), cwd } = {}) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs'), ...extra], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [host, bundle, ...extra], { env: { ...process.env, ...env }, cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
@@ -92,6 +96,27 @@ if (!flag('app') && !flag('web') && !flag('webview')) {
   line(Array.isArray(drawn.errors) && drawn.errors.length === 0, `no GPU error building or running the engine's pipelines (${drawn.errors?.length ?? '?'}${drawn.errors?.length ? `: ${drawn.errors[0]}` : ''})`);
   line(drawn.lit > 0.5 && drawn.colours >= 8, `frames drawn one at a time and then two in flight, and the last is a look: ${(100 * (drawn.lit ?? 0)).toFixed(0)}% lit, ${drawn.colours} colours (bar: half lit, 8 colours; picture ${join(out, 'dawn.png')})`);
   line(blank.code === 0 && !(blank.lit > 0.5 && blank.colours >= 8), `control, a frame never drawn, fails that line: ${(100 * (blank.lit ?? 0)).toFixed(0)}% lit, ${blank.colours} colours`);
+  /*
+   * The helper as the signed Mac app packs it (PLAN 13-native-6b-14d):
+   * scripts/dawnplate-pack.mjs stages the host, its film module and the
+   * bundle into one folder, and macpack copies that folder into
+   * Contents/Resources/dawnplate/ beside dawn.node. Staged here into a
+   * temporary folder outside the repository and run from there, with the
+   * working directory there too, so an import or a file read that reached
+   * back into the repository (a script the host forgot to pack, a path
+   * from the repository's root) fails this line in the cloud, before a
+   * signed app on a Mac is the first to find it. The same bars as the
+   * repository's run above; macpack --check runs the same folder again on
+   * the packed Node and the packed dawn.node on a Mac.
+   */
+  const staged = await stagePlateHelper(mkdtempSync(join(tmpdir(), 'dawnplate-packed-')));
+  // A temporary folder inside the repository (TMPDIR pointed at scratch/) would let
+  // Node's package lookup walk up to the repository's node_modules, and an import the
+  // pack forgot would pass here; and CG_DAWN_NODE from the shell would swap the pinned
+  // Dawn for another build. Neither is the run this line describes.
+  if (resolve(staged).startsWith(resolve(root) + sep)) throw new Error(`the staged helper must be outside the repository (TMPDIR is inside it: ${staged})`);
+  const packed = await runHost({ ...env, CG_DAWN_NODE: '' }, ['--offscreen', '--N', String(N), '--size', String(px), '--frames', '8'], { host: join(staged, 'dawnplate-host.mjs'), bundle: join(staged, 'plate.mjs'), cwd: staged });
+  line(packed.code === 0 && !packed.error && packed.errors?.length === 0 && packed.lit > 0.5 && packed.colours >= 8, `the helper as the Mac app packs it (its own folder, no repository: ${staged}) draws a look too: ${(100 * (packed.lit ?? 0)).toFixed(0)}% lit, ${packed.colours} colours${packed.error ? `; ${packed.error}` : ''}${packed.errors?.length ? `; ${packed.errors[0]}` : ''}`);
   rows.offscreen = drawn;
 }
 
@@ -113,12 +138,28 @@ if (flag('app')) {
   const binDir = spawnSync('swift', ['build', '--package-path', pkg, '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
   const file = join(out, 'app.json');
   const env = { ...process.env, CHROMAGLASS_REPO: root, CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: join(cache, 'plate.mjs'), CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-')) };
-  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--in-flight', String(inFlight), '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
+  const r = spawnSync(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', file, '--seconds', String(seconds), '--grid', String(grid), '--size', String(size), '--steps', String(steps), '--in-flight', String(inFlight), '--clock', clockOf, '--png', join(out, 'app.png')], { env, stdio: 'inherit', timeout: (seconds + 180) * 1000 });
   const app = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { error: `no results (exit ${r.status})` };
   rows.app = app;
   line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer, ${app.inFlight ?? '?'} in flight: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s on a ${(app.refreshHz ?? 0).toFixed(0)} Hz screen, ${(app.missedPerMinute ?? 0).toFixed(0)} missed refreshes a minute${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
   console.log(`  the helper's CPU a frame ${(app.encodeMs ?? 0).toFixed(2)} ms, the GPU's ${(app.gpuFrameMs ?? 0).toFixed(2)} ms (a refresh is ${app.refreshHz ? (1000 / app.refreshHz).toFixed(2) : '?'})`);
   console.log(`the last frame the wall presented, read from its IOSurface: ${join(out, 'app.png')}`);
+  /*
+   * The frame clock (13-native-7). With the wall's clock each frame's time is
+   * its refresh's, so the gaps between the times the helper handed its engine
+   * (`ts` in each `drawn`) are whole refreshes of the link's own target times
+   * (within 0.5 ms), and none is under half of one. This grades the helper's
+   * clock end to end, on the real pipe and the real link; it is not yet the
+   * engine's own reading of those times (its draw gate's refresh and counts,
+   * 13-native-7b). Frames a refresh is printed, never a bar: the app asks at
+   * most once a refresh, so it cannot pass one by construction (a skeptic's
+   * finding). The view clock is the control and must fail the grid bar: its
+   * times are each ask's arrival, off the grid by the pipe's jitter.
+   */
+  const fc = app.frameClock ?? {};
+  const fcText = `${fc.clock ?? '?'} clock, ${(fc.displayHz ?? 0).toFixed(1)} Hz: ${(100 * (fc.onGrid ?? 0)).toFixed(1)}% of ${fc.frameGaps ?? 0} frame gaps whole refreshes, ${fc.short ?? '?'} under half of one, ${(fc.framesPerRefresh ?? 0).toFixed(3)} frames a refresh; paint-to-light ${((app.askedToDrawnMs ?? 0) + (app.wall?.latencyMsMean ?? 0)).toFixed(1)} ms`;
+  if (clockOf === 'wall') line((fc.frameGaps ?? 0) > 0 && fc.onGrid >= 0.95 && fc.short === 0, `the frames are timed by the display link: ${fcText} (bar: 95% whole, none short)`);
+  else line((fc.frameGaps ?? 0) > 0 && (fc.onGrid < 0.9 || fc.short > 0), `control, frames asked by the view's link and timed on arrival, off the grid: ${fcText} (bar: under 90% whole, or some short)`);
   line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
 }
 

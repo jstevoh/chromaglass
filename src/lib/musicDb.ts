@@ -2,6 +2,8 @@
 // Everything is keyed by ISRC (or pseudo-ISRC for manually tagged tracks),
 // so repeat listens need no server round-trip.
 
+import { pseudoIsrc } from './evolution';
+import { sameSong, type SongRef } from './songRef';
 import { SavedPerformance, SongMap, TrackEvolutionState, TrackFingerprint } from './musicTypes';
 
 const DB_NAME = 'chromaglass-music';
@@ -97,4 +99,76 @@ export async function deletePerformance(id: string): Promise<void> {
 export async function getAllSongMaps(): Promise<SongMap[]> {
   try { return await txRequest<SongMap[]>(SONG_MAPS, 'readonly', s => s.getAll()); }
   catch (e) { console.warn('musicDb.getAllSongMaps failed', e); return []; }
+}
+
+export async function deleteSongMap(isrc: string): Promise<void> {
+  try { await txRequest(SONG_MAPS, 'readwrite', s => s.delete(isrc)); }
+  catch (e) { console.warn('musicDb.deleteSongMap failed', e); }
+}
+
+export async function deleteFingerprint(isrc: string): Promise<void> {
+  try { await txRequest(FINGERPRINTS, 'readwrite', s => s.delete(isrc)); }
+  catch (e) { console.warn('musicDb.deleteFingerprint failed', e); }
+}
+
+/**
+ * Find every stored ISRC (real or `LOCAL-…` pseudo-ISRC) that refers to `song`
+ * across any records read from IndexedDB. Matching both `isrc` and normalised
+ * title + artist lets "Hear it again" clear a pre-28h-9 map and its
+ * fingerprint even when the song show was added by hand with no `isrc`.
+ */
+export function matchingSongIsrcs(
+  song: SongRef,
+  records: readonly { isrc: string; title?: string; artist?: string }[],
+): string[] {
+  const isrcs = new Set<string>();
+  if (song.isrc) isrcs.add(song.isrc);
+  if (song.title.trim() && song.artist.trim()) isrcs.add(pseudoIsrc(song.artist, song.title));
+  for (const r of records) {
+    if (!r.isrc || !r.title || !r.artist) continue;
+    if (
+      sameSong(song, { title: r.title, artist: r.artist, isrc: r.isrc }) ||
+      (r.isrc.startsWith('LOCAL-') && sameSong({ title: song.title, artist: song.artist }, { title: r.title, artist: r.artist }))
+    ) {
+      isrcs.add(r.isrc);
+    }
+  }
+  return [...isrcs];
+}
+
+/** Whether IndexedDB currently holds a stored map or fingerprint for `song`. */
+export async function hasSongMemory(song: SongRef): Promise<boolean> {
+  const [maps, fps, tracks] = await Promise.all([getAllSongMaps(), getAllFingerprints(), getAllTrackStates()]);
+  const isrcs = new Set(matchingSongIsrcs(song, [...maps, ...fps, ...tracks]));
+  return maps.some(m => isrcs.has(m.isrc)) || fps.some(f => isrcs.has(f.isrc));
+}
+
+/**
+ * Forget `song`'s stored map and fingerprint so the next play records and maps
+ * it afresh (PLAN 28h-11). Returns every matched ISRC cleared; other songs'
+ * maps and fingerprints are untouched.
+ */
+export async function forgetSongMemory(song: SongRef): Promise<string[]> {
+  const [maps, fps, tracks] = await Promise.all([getAllSongMaps(), getAllFingerprints(), getAllTrackStates()]);
+  const isrcs = matchingSongIsrcs(song, [...maps, ...fps, ...tracks]);
+  if (isrcs.length === 0) return [];
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([SONG_MAPS, FINGERPRINTS], 'readwrite');
+      const mapStore = tx.objectStore(SONG_MAPS);
+      const fpStore = tx.objectStore(FINGERPRINTS);
+      for (const isrc of isrcs) {
+        mapStore.delete(isrc);
+        fpStore.delete(isrc);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    return isrcs;
+  } catch (e) {
+    console.warn('musicDb.forgetSongMemory failed', e);
+    return [];
+  }
 }

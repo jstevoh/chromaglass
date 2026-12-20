@@ -8,6 +8,7 @@ import { startDawTap, type DawAudioTap } from '../lib/dawBridge';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { type AudioSource, AUDIO_SOURCE_KEY, AUDIO_INPUT_KEY, MAC_SYSTEM_AUDIO_KEY } from './shared';
 import { publishSound, setSoundDoor } from './soundNow';
+import { watchSystemHeard } from './systemHeardNow';
 import { setMusicDoor } from './musicNow';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 
@@ -77,6 +78,8 @@ export function useSoundSource({
 }: SoundSourceDeps) {
   /** The Mac app's system-audio loopback tap (PLAN.md 23.8): the one source this hook starts and stops itself. */
   const systemTapRef = useRef<SystemTap | null>(null);
+  /** Stops the watch on what the Mac app's tap has heard (app/systemHeardNow.ts). */
+  const systemHeardRef = useRef<(() => void) | null>(null);
   /** The DAW bridge's PCM tap (PLAN.md 13.7a, docs/dawbridge.md). */
   const dawTapRef = useRef<DawAudioTap | null>(null);
   /*
@@ -117,6 +120,7 @@ export function useSoundSource({
     }
     if (simulatedRef.current) { simulatedRef.current.stop(); simulatedRef.current = null; }
     if (systemTapRef.current) { systemTapRef.current.stop(); systemTapRef.current = null; }
+    if (systemHeardRef.current) { systemHeardRef.current(); systemHeardRef.current = null; }
     if (dawTapRef.current) { dawTapRef.current.stop(); dawTapRef.current = null; }
     setEarContext(null);
     // The drone owns an AudioContext and four running oscillators; leaving it
@@ -187,9 +191,13 @@ export function useSoundSource({
     try {
       let stream: MediaStream;
       if (source === 'system') {
-        const nativeTap = (window as unknown as {
-          __CHROMAGLASS_NATIVE__?: { onSystemAudioPcm?: (fn: (samples: ArrayLike<number>, sampleRate: number) => void) => () => void };
-        }).__CHROMAGLASS_NATIVE__?.onSystemAudioPcm;
+        const native = (window as unknown as {
+          __CHROMAGLASS_NATIVE__?: {
+            onSystemAudioPcm?: (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number) => void) => () => void;
+            systemAudioStats?: () => Promise<unknown>;
+          };
+        }).__CHROMAGLASS_NATIVE__;
+        const nativeTap = native?.onSystemAudioPcm;
         if (nativeTap) {
           // Mac app (PLAN.md 23.8): ScreenCaptureKit's loopback through
           // setDisplayMediaRequestHandler (no tab picker) and the main
@@ -200,6 +208,14 @@ export function useSoundSource({
             new URLSearchParams(window.location.search).has('debug'),
           );
           systemTapRef.current = tap;
+          // macOS never says it refused the system's sound: a refused tap runs
+          // and delivers silence. The app's own count of what the tap has heard
+          // is the only way to tell, so it is watched while this source is
+          // chosen and the Sound panel says so (app/systemHeardNow.ts, PLAN.md
+          // 13-native-3a). An app from before the member has nothing to watch.
+          if (typeof native?.systemAudioStats === 'function') {
+            systemHeardRef.current = watchSystemHeard(() => native.systemAudioStats!());
+          }
           stream = tap.stream;
           // The ear analyses in the tap's own context: one output stream, not
           // two (the reason is in lib/systemTap.ts). Set before the stream, so
@@ -324,11 +340,34 @@ export function useSoundSource({
     return () => setSoundDoor(null);
   }, [keepAudioInput]);
 
-  /** What the show hears of the music element. */
+  /**
+   * What the show hears of the music element.
+   *
+   * Chromium gives the element's own stream, a new one each time it is
+   * asked. WebKit has no `captureStream` on a media element, so in the native
+   * Mac app and on an iPhone the element goes through an AudioContext to a
+   * stream destination, and to the speakers as well. The context and the
+   * element's source are made once and kept: an element may be handed to
+   * `createMediaElementSource` only once in its life.
+   *
+   * The destination is not kept past its track's life (PLAN 14s, row 14 of
+   * the Gate A list, measured 2026-12-19 by `npm run secondsong`). Whoever
+   * changes what the show hears stops the tracks of the stream it was hearing
+   * (`startMusic`, `toggleMusic`, `handleSourceChange`), which is right for a
+   * microphone and was fatal here: a stopped track is ended for good, and the
+   * one kept destination's stream was handed out again for every song. The
+   * first file was heard at energy 0.85, the second and every one after at
+   * 0.0000 while the room heard them play. So a destination whose track has
+   * ended is let go and the source is given a new one, which is what
+   * Chromium's road does by itself.
+   *
+   * And the context is asked to run: one made outside a tap (the file's
+   * `canplay`, not the click that chose it) may start suspended in WebKit,
+   * where the element, once routed through it, would be silent to the show
+   * and the speakers alike. Asking a running context to resume does nothing.
+   */
   const musicStream = useCallback((el: HTMLAudioElement): MediaStream | null => {
     let stream: MediaStream | null = null;
-    // Chrome: the element's own stream. Elsewhere: route it through an
-    // AudioContext to a stream destination, and to the speakers as well.
     const cap = (el as HTMLMediaElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream });
     try { stream = cap.captureStream?.() ?? cap.mozCaptureStream?.() ?? null; } catch { stream = null; }
     if (!stream) {
@@ -341,7 +380,14 @@ export function useSoundSource({
           src.connect(ctx.destination);
           musicCtxRef.current = { ctx, src, dest };
         }
-        stream = musicCtxRef.current.dest.stream;
+        const held = musicCtxRef.current;
+        if (!held.dest.stream.getAudioTracks().some(t => t.readyState === 'live')) {
+          try { held.src.disconnect(held.dest); } catch { /* never connected, or already let go */ }
+          held.dest = held.ctx.createMediaStreamDestination();
+          held.src.connect(held.dest);
+        }
+        if (held.ctx.state !== 'running') void held.ctx.resume().catch(() => { /* needs a tap; the play button is one */ });
+        stream = held.dest.stream;
       } catch { stream = null; }
     }
     return stream;
