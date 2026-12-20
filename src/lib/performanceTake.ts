@@ -18,10 +18,21 @@ import type { GestureEvent, SavedPerformance, TrackIdentity } from './musicTypes
  * same moments in the song. With no song at all they keep their own clock.
  */
 
-/** Where a song began, on performance.now(): identification time less the offset it matched at. */
-export function songStartMs(track: Pick<TrackIdentity, 'identifiedAtMs' | 'offsetSec'> | null | undefined): number | null {
+/**
+ * Where a song began, on performance.now(): identification time less the
+ * offset it matched at and any nudge the performer gave the song's place
+ * (`SongPosition.nudge`, PLAN 28h-7). A +1.5 s nudge means the song is 1.5 s
+ * further along than the clock alone thought, so its 0:00 sits 1.5 s earlier
+ * on `performance.now()` (`identifiedAtMs - (offsetSec + 1.5) * 1000`), and
+ * gestures recorded with it shift 1.5 s later into the song.
+ */
+export function songStartMs(
+  track: Pick<TrackIdentity, 'identifiedAtMs' | 'offsetSec'> | null | undefined,
+  nudgeSec = 0,
+): number | null {
   if (!track || track.identifiedAtMs == null) return null;
-  return track.identifiedAtMs - (track.offsetSec ?? 0) * 1000;
+  const nudge = Number.isFinite(nudgeSec) ? nudgeSec : 0;
+  return track.identifiedAtMs - ((track.offsetSec ?? 0) + nudge) * 1000;
 }
 
 export interface TakeSong {
@@ -62,18 +73,20 @@ export function finishTake(
 /**
  * Where a replay is, in the performance's own time.
  *
- * A song performance follows the song when it is the one playing, so it
- * stays in step with it; otherwise (a song performance replayed without its
- * song, or one with no song) it runs from its first gesture on the clock.
+ * A song performance follows the song when it is the one playing, including
+ * any nudge on the playing song's clock (`nudgeSec`), so it stays in step
+ * with it; otherwise (a song performance replayed without its song, or one
+ * with no song) it runs from its first gesture on the clock.
  */
 export function replayPosition(
   perf: Pick<SavedPerformance, 'clock' | 'isrc' | 'gestures'>,
   replayStartMs: number,
   nowMs: number,
   playing: Pick<TrackIdentity, 'isrc' | 'identifiedAtMs' | 'offsetSec'> | null,
+  nudgeSec = 0,
 ): number {
   if (perf.clock === 'song' && playing && playing.isrc === perf.isrc) {
-    const start = songStartMs(playing);
+    const start = songStartMs(playing, nudgeSec);
     if (start !== null) return (nowMs - start) / 1000;
   }
   const first = perf.gestures.length ? Math.min(...perf.gestures.map((g) => g.t)) : 0;
