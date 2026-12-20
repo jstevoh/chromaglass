@@ -57,6 +57,21 @@ name: Mac app
 # `native-feed` release that every installed Native copy reads (Sparkle). Ticking only
 # that box builds only the native app.
 
+# The release train (PLAN.md 13-train): twice a week a release is published held, then
+# made live. Ticking `hold_feed` with either release box publishes the release as a
+# draft and leaves both update feeds alone: GitHub's "latest" stays the last Electron
+# release (so no installed Electron app and no Download for Mac link moves), and
+# `native-feed` keeps the last appcast (so no installed Native copy moves). The draft's
+# files are there for the owner's Mac to download, open and update from before anyone
+# else can. A second run started with `promote` set to that version, and nothing else,
+# makes both live: the Electron release published and marked latest, the Native release
+# published and its appcast and .dmg copied into `native-feed`. Promoting a version that
+# is already live points the feeds back at it, which is how a bad build is stopped from
+# reaching more Macs (copies that already took it do not go back; the fix is a new
+# version). Why held and then live, not live and then checked: an update the installed
+# apps have already fetched cannot be called back, so the check that it opens, draws
+# and updates has to come before the feed names it.
+
 on:
   workflow_dispatch:
     inputs:
@@ -68,6 +83,14 @@ on:
         description: 'Publish ChromaGlass Native (the Swift app) as a release its installed copies update to'
         type: boolean
         default: false
+      hold_feed:
+        description: 'With a release box: publish as drafts and leave the update feeds alone (the release train; make it live later with promote)'
+        type: boolean
+        default: false
+      promote:
+        description: 'Only this: make a held release live (or point the feeds back at a live one), by its version, e.g. 1.3.2750'
+        type: string
+        default: ''
   pull_request:
     paths:
       - 'desktop/**'
@@ -79,7 +102,7 @@ on:
       - 'index.html'
       - 'vite.config.ts'
       - 'scripts/desktop.mjs'
-      - 'scripts/macpack.mjs'
+      - 'scripts/macpack*.mjs'
       - 'scripts/desktop-audio.mjs'
       - 'scripts/desktop-ndi.mjs'
       - 'scripts/desktop-metal.mjs'
@@ -103,8 +126,8 @@ concurrency:
 jobs:
   build:
     name: Mac app (packed, checked, built)
-    # Every run but one started by hand to publish only the native app.
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.release || !inputs.native_release }}
+    # Every run but one started by hand to publish only the native app, or to promote.
+    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.promote == '' && (inputs.release || !inputs.native_release)) }}
     runs-on: macos-15
     # 75, not 40: the first signed builds (2026-10-27) spent most of their time
     # waiting on Apple's notary service, not building. The pull request's run took
@@ -333,6 +356,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
           GATEKEEPER: ${{ needs.build.outputs.gatekeeper }}
+          HOLD: ${{ inputs.hold_feed && 'yes' || '' }}
         run: |
           tag="desktop-v$VERSION"
           ls -l release
@@ -349,13 +373,17 @@ jobs:
           if [ "$GATEKEEPER" != accepted ]; then
             printf '\n%s\n' "**The first time you open it**, macOS says it cannot check ChromaGlass for malicious software, because this build is not yet notarised by Apple. Click **Done**, then open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** beside ChromaGlass. After that it opens like any app." >> notes.md
           fi
-          gh release create "$tag" --target "$GITHUB_SHA" --title "ChromaGlass $VERSION for Mac" --notes-file notes.md --latest \
+          # Held: a draft, which is not "latest" and which no installed app or link can see.
+          if [ -n "$HOLD" ]; then live=--draft; else live=--latest; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ChromaGlass $VERSION for Mac" --notes-file notes.md $live \
             release/ChromaGlass-mac-arm64.dmg release/*.zip release/*.blockmap release/latest-mac.yml
-          echo "Released $tag: https://github.com/$GH_REPO/releases/tag/$tag"
+          if [ -n "$HOLD" ]; then echo "Held $tag as a draft; make it live with promote=$VERSION"; else echo "Released $tag: https://github.com/$GH_REPO/releases/tag/$tag"; fi
 
   # The native app (mac/, PLAN.md 13-native-4): see the top of this file.
   native:
     name: Native Mac app (packed, checked)
+    # Not on a run that only promotes a held release: that run builds nothing.
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.promote == '' }}
     # Where it is built. A pull request's run: GitHub's macOS 26 runner (a self-hosted
     # runner never takes a pull request's job: the repository is public, and a fork's
     # workflow is the fork's; checks.yml says the same). Main's runs by hand, which sign
@@ -465,6 +493,35 @@ jobs:
           fi
           echo "name=$id" >> "$GITHUB_OUTPUT"
           echo "MAC_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+      # The plate drawn by Metal (View, Plate Drawn by Metal; PLAN 13-native-6b-14d) needs the Dawn
+      # helper's dawn.node packed beside the app's Node. It is built here, on the owner's Mac on
+      # main's runs by hand only (macos-26 runs have no cmake or go and would spend twenty minutes
+      # on Dawn): a second run rebuilds only what changed, so this is minutes after the first.
+      # Never fatal: without it macpack.mjs packs the app without the helper and says so with a
+      # warning, and the switch stays out of the menu. Only a status line is printed, and a failed
+      # build's last lines with the home folder written as "~": this log is public.
+      - name: Build dawn.node for the plate drawn by Metal
+        if: ${{ steps.identity.outputs.name != '' }}
+        run: |
+          if ! command -v cmake >/dev/null || ! command -v go >/dev/null; then
+            echo "::warning::The plate drawn by Metal is not packed: this Mac has no cmake or go (brew install cmake go)"; exit 0
+          fi
+          log="$RUNNER_TEMP/dawn-build.log"
+          if bash mac/dawn/build.sh > "$log" 2>&1; then
+            echo "CG_DAWN_NODE=$(tail -1 "$log")" >> "$GITHUB_ENV"
+            echo "dawn.node built"
+          else
+            echo "::warning::The plate drawn by Metal is not packed: mac/dawn/build.sh failed"
+            tail -20 "$log" | sed "s|$HOME|~|g"
+          fi
+      # NDI's library for the native app's NDI Out (PLAN 13.3-7b), fetched as the Electron job
+      # above fetches it and for its reasons (the SDK never sits in this public repository).
+      # macpack.mjs packs it into Contents/Resources/ndi and signs it with the app; if NDI's
+      # download is down the app packs without it, and CHROMAGLASS_NDI_FETCH=failed lets
+      # --check's NDI line skip and say why instead of passing a download with no NDI Out.
+      - name: NDI's library, from NDI (native)
+        run: |
+          node desktop/fetch-ndi.mjs || { echo "::warning::NDI's SDK could not be fetched; the native app has no NDI Out"; echo "CHROMAGLASS_NDI_FETCH=failed" >> "$GITHUB_ENV"; }
       - name: Pack the native app
         env:
           IDENTITY: ${{ steps.identity.outputs.name }}
@@ -482,6 +539,10 @@ jobs:
           fi
       # On the owner's Mac the app opens under the Mac lock, as every check that draws there does.
       - name: Check the packed app
+        env:
+          # The one-time key's private half: --check signs a key the packed app must accept with
+          # it (the licence door's positive control, scripts/macpack-door.mjs, PLAN 13-native-4d-2).
+          DESKTOP_CHECK_PRIVATE_KEY_FILE: ${{ runner.temp }}/check-key.json
         run: |
           check=(node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}")
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ -f "$HOME/cg-scratch/bin/maclock.mjs" ]; then
@@ -545,6 +606,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.native.outputs.version }}
           GATEKEEPER: ${{ needs.native.outputs.gatekeeper }}
+          HOLD: ${{ inputs.hold_feed && 'yes' || '' }}
         run: |
           tag="native-v$VERSION"
           ls -l release
@@ -557,11 +619,57 @@ jobs:
           printf '%s\n\n%s\n' \
             "ChromaGlass Native $VERSION for the Mac (Apple silicon, macOS 26 or newer), built from ${GITHUB_SHA::7}." \
             "Download **ChromaGlass-Native-mac-arm64.dmg**, open it and drag ChromaGlass Native into Applications. It sits beside the ChromaGlass app and finds its own new versions." > notes.md
-          gh release create "$tag" --target "$GITHUB_SHA" --title "ChromaGlass Native $VERSION" --notes-file notes.md --latest=false \
-            release/ChromaGlass-Native-mac-arm64.dmg "release/ChromaGlass-Native-$VERSION.zip"
+          # The appcast goes on the versioned release too, so a held release can be made live
+          # later (promote copies it into the feed) and the feed can be pointed back at it.
+          if [ -n "$HOLD" ]; then draft=--draft; else draft=; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ChromaGlass Native $VERSION" --notes-file notes.md --latest=false $draft \
+            release/ChromaGlass-Native-mac-arm64.dmg "release/ChromaGlass-Native-$VERSION.zip" release/appcast.xml
+          if [ -n "$HOLD" ]; then echo "Held $tag as a draft; the feed is unchanged; make it live with promote=$VERSION"; exit 0; fi
           if ! gh release view native-feed >/dev/null 2>&1; then
             gh release create native-feed --target "$GITHUB_SHA" --prerelease --latest=false --title "ChromaGlass Native: update feed" \
               --notes "The feed installed copies of ChromaGlass Native read (Sparkle's appcast), and the newest Native download under a name that never changes. Each Native release replaces both."
           fi
           gh release upload native-feed release/appcast.xml release/ChromaGlass-Native-mac-arm64.dmg --clobber
           echo "Released $tag: https://github.com/$GH_REPO/releases/tag/$tag"
+
+  # The release train's second half (see the top of this file): make a held release live,
+  # or point the feeds back at a live one. No build and no secrets: it moves releases that
+  # main's own runs already published, checked and signed.
+  promote:
+    name: Mac apps (make a held release live)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the drafts and point the feeds at them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.promote }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::promote takes a version like 1.3.2750, not '$VERSION'"; exit 1; }
+          moved=0
+          d="desktop-v$VERSION"
+          if gh release view "$d" >/dev/null 2>&1; then
+            gh release edit "$d" --draft=false --latest
+            echo "Live: $d is published and GitHub's latest, so installed ChromaGlass apps update to it"
+            moved=1
+          else
+            echo "No $d: the Electron feed is unchanged"
+          fi
+          n="native-v$VERSION"
+          if gh release view "$n" >/dev/null 2>&1; then
+            mkdir -p feed
+            gh release download "$n" -p appcast.xml -p ChromaGlass-Native-mac-arm64.dmg -D feed || { echo "::error::$n has no appcast.xml (released before the train held releases): the Native feed cannot be pointed at it"; exit 1; }
+            grep -q "<sparkle:version>$VERSION</sparkle:version>" feed/appcast.xml || { echo "::error::$n's appcast.xml is not for $VERSION"; cat feed/appcast.xml; exit 1; }
+            # Published first, then the feed: the feed never names a file nobody can download.
+            gh release edit "$n" --draft=false --latest=false
+            gh release upload native-feed feed/appcast.xml feed/ChromaGlass-Native-mac-arm64.dmg --clobber
+            echo "Live: $n is published and native-feed names it, so installed ChromaGlass Native copies update to it"
+            moved=1
+          else
+            echo "No $n: the Native feed is unchanged"
+          fi
+          [ "$moved" = 1 ] || { echo "::error::no release for $VERSION, held or live"; exit 1; }

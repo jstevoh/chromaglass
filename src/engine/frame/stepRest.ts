@@ -48,13 +48,14 @@ import {
 } from '../../lib/restingDish';
 import { GRID_SCALE, GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
-import { dropBottle } from '../../sim/dropSplash';
+import { dropBottle, feedDrops } from '../../sim/dropSplash';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import { KEEP_FULL_DROP, stepKeepFull } from '../../sim/keepFull';
 import { areaSink, bottleDye, pourLiquid } from '../../sim/tools';
 import { LIQUIDS_BY_ID } from '../../presetPlate';
 import type { AreaSink } from '../../lib/areaCords';
 import type { VisualizerSettings } from '../../types';
+import { hypot } from '../../lib/hypot';
 
 /** Where on the plate a move lands, in grid cells: written in place (no per-step objects). */
 interface At { x: number; y: number }
@@ -110,7 +111,7 @@ export function makeStepRest(refs: StepRefs) {
     const R = Math.ceil(r * n) + 1;
     for (let j = Math.max(1, Math.floor(y - R)); j <= Math.min(n - 2, Math.ceil(y + R)); j++) {
       for (let i = Math.max(1, Math.floor(x - R)); i <= Math.min(n - 2, Math.ceil(x + R)); i++) {
-        const oil = Math.max(0, Math.min(1, (r - Math.hypot((i + 0.5) / n - u, (j + 0.5) / n - v)) * n + 0.5));
+        const oil = Math.max(0, Math.min(1, (r - hypot((i + 0.5) / n - u, (j + 0.5) / n - v)) * n + 0.5));
         if (oil > 0) af.addOilDensity(i, j, LAVA_DYE * oil, rgb.r, rgb.g, rgb.b);
       }
     }
@@ -200,8 +201,10 @@ export function makeStepRest(refs: StepRefs) {
       // Each drop a little off the last, as a hand's dropper wanders.
       const x = Math.round(feed.x + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
       const y = Math.round(feed.y + (DICE.rest.float() - 0.5) * 4 * GRID_SCALE);
+      feedDrops(true);
       dropBottle(af, x, y, KEEP_FULL_DROP * FEED_DROP_SHARE * bottleDye(liq), c.r, c.g, c.b, musicDyeIn(area),
         liq?.behaviour, Math.max(2, (liq?.injectRadius ?? 3) * GRID_SCALE), FEED_DROP_SHARE);
+      feedDrops(false);
     }
     if (n.begun === 'reagent') {
       const areas = areasOf(0)?.filter(reagentArea) ?? [];

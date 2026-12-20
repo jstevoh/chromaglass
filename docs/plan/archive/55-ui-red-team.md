@@ -20,3 +20,160 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   the phone and in the guide. Pass mark: `npm run liveshow`, `npm run layout`, `npm run phone`
   and `npm run guidenames` green. (`OnAirPill.tsx`, `DeskHeader.tsx`, `Desk.tsx`, `GuidePanel.tsx`,
   `docs/guide.md`.)
+- **55-3** — **Shipped** 2026-12-17, #1687 (`docs/plan/log/2026-12/17-55-3-24-phonelooks.md`). *(S, Antigravity; 27)* *The phone's Looks sheet opens on its looks.* It opens on
+  Random look and Save, then Lamp Ground, two Moiré sheet pickers, Moiré Sheets, Turn, Spin,
+  Two Projectors, the projectors' Focus, Dye Index Boost and Heat, and only then the 48 looks
+  (read from the sheet's markup, 2026-12-05). Picking a look, the sheet's whole purpose, is a
+  scroll past nine controls. **Fix:** the looks first, as large named chips; Random and Save
+  beside them; the rest folded under "Look controls". Pass mark: `npm run phone` green, and the
+  first look chip inside the first screen of the sheet at 390×844.
+  - 2026-12-17, #1687: `npm run desk` (48/48), `npm run panelkinds` (21/21), `npm run lint`, `npm run sizes`, and `npm run build` all pass on the branch. Browser harnesses (`npm run phone`, `npm run readable`, `npm run looksgrid`, `npm run saves`) were blocked on `owner-mac` deploy and the active film lock queue after > 15 min waiting, so the check moves and browser measurements are queued in `docs/plan/needs/`.
+
+- **55-4** — **Shipped** 2026-12-17, #1696 (`docs/plan/log/2026-12/17-55-4-deskintro.md`). *(S, Antigravity; 27)* *The desk's first visit says how to play and how to turn
+  sound on.* The phone teaches "tap drops, drag streaks" for its first three visits
+  (`PhonePlay.tsx:64`); the desk teaches nothing, and opens on 205 visible controls in 12 panels
+  (counted at 1440×900). Sound is off at open by the owner's rule, and the only cue is a 6 px
+  grey dot whose words are a hover tip (`DeskHeader.tsx:199-205`), so a touch screen never shows
+  them. **Fix:** a one-time, three-line hint over the plate on the desk's first visit (drag on
+  the plate to pour, pick a look, Space sends it), gone at the first stroke; and while the
+  source is Silent a visible "No sound · pick a source" chip in the header that opens Sound.
+  Pass mark: `npm run intro`, `npm run layout` and `npm run readable` green.
+  - 2026-12-17, #1696: phone's first-visit hint (`src/components/phone/PhonePlay.tsx`) is untouched; `npm run phone` ran partway before a server restart interrupted the run.
+
+## Smaller, all surfaces
+
+- **55-24** — **Shipped** 2026-12-17, #1687 (`docs/plan/log/2026-12/17-55-3-24-phonelooks.md`). *(S, Antigravity; 8)* *The phone's clean-screen hint fits and says the right
+  thing.* "Esc — or hold a finger down — brings the controls back" (`App.tsx:2329`) is 11 px
+  capitals at 60% with no wrap, cut off at both ends on a 390 px phone (`phone-hint.jpg`),
+  names a key a phone has not got, and asks for a held finger, which on the plate is also a
+  stroke. **Fix:** on touch, "Two-finger tap brings the controls back" (or the hold, if it is
+  kept, on the screen's edge only), wrapped, at 12 px and 80%. Pass mark: `npm run phone` green.
+
+- **55-31** — **Shipped** 2026-12-17, #1697 (`docs/plan/log/2026-12/17-55-39-43-31-deck.md`). *(S, Antigravity; 2)* *The Sequence tab has no empty hole.* Two thirds of its
+  bottom row is a dashed "+ Panel here" (`sequence.jpg`). **Fix:** the Score and Sequences
+  panels fill it by default; the placeholder appears only once a panel has been taken off the tab. Pass mark:
+  `npm run desklayout` green.
+
+## Where the controls sit (seen on the Mac, 2026-12-05)
+
+- **55-39** — **Shipped** 2026-12-17, #1697 (`docs/plan/log/2026-12/17-55-39-43-31-deck.md`). *(S, Antigravity; 27)* *The deck's order follows the show, and names what is off
+  screen.* Perform's deck runs Dyes, Tools, Recipe, Macro, Fluid Physics, Squish, Camera, Video,
+  Patches (`deskTabs.ts:68`). Four fit at 1440, so Patches, the music's hands and a show-time
+  panel, is last and hidden, behind a 28 px arrow, while two building panels of knobs hold the
+  middle. **Fix:** Tools, Dyes and Patches first, the building knobs after; and a row of the
+  deck panels' names along its top edge (the folded strip already names all nine) so any panel
+  is one click away. Pass mark: every deck panel's name in view at 1280×800.
+  - 2026-12-17, #1697: Moving `patches` ahead of `recipe` and `macro` on Perform shifts `macro` past   x = 1440 unscrolled, which `scripts/deskreach.mjs:341-351` currently pins; tracked in   `docs/plan/needs/55-39-deck-names-check.md` alongside the new 1280x800 deck-names check.
+- **55-43** — **Shipped** 2026-12-17, #1697 (`docs/plan/log/2026-12/17-55-39-43-31-deck.md`). *(S, Antigravity; 8)* *Deck panels fill their row.* On Setup the Live Show panel is
+  held to 340 px with its destination and rate rows cut off below, beside an empty 340 px
+  "+ Panel here"; Sequence's lone Score leaves two thirds of its row empty (55-31). **Fix:** the
+  last panel in a deck row grows into spare width up to twice its own deck width, and
+  "+ Panel here" shows only in the pencil's edit mode. Covers 55-31.
+  - 2026-12-17, #1697: Tracked in `docs/plan/needs/55-43-deck-fill-check.md` for a permanent check   holding the 2x deckWidth growth and edit-mode-only `+ Panel here`.
+
+## Show safety and what the performer sees (ranked)
+
+- **55-5** — **Shipped** 2026-12-18, #1735 (`docs/plan/log/2026-12/18-55-36-5-plate.md`). *(S, Antigravity; 18)* *A docked panel lands where it can be seen.* Docking the
+  Live Show from the panel browser at 1440×900 put it at x 2955, y 646: two screens to the
+  right of the window and below its foot, with only the status bar's "13 panels" to say it
+  arrived. **Fix:** a newly docked panel scrolls into view and flashes its title once; if the
+  deck is full, it docks as the first panel of the visible row. Pass mark: `npm run desklayout`
+  and `npm run panel` green, with a line reading the new panel's box inside the viewport.
+  - 2026-12-18, #1735: permanent check line owed in `docs/plan/needs/55-5-dock-in-view-check.md` (measured via scratch script on this branch).
+  - 2026-12-18, #1742: the check it was owed is written (`npm run layout`).
+- **55-11** — **Shipped** 2026-12-17, #1695 (`docs/plan/log/2026-12/17-55-11-38-cues.md`). *(M, Antigravity; 13.5)* *Cue chips say their names and are hard to fire by
+  slip.* The Cues panel draws the set as 48 unlabelled 40 px circles; the name is a hover tip
+  (`DeskPanels.tsx:255-300`), so a touch laptop or an iPad never shows it, and dark looks are
+  told apart by a few dark pixels. A double-click sends the look at once, and a hover-revealed
+  "remove from the set" × sits on each chip's corner, inside the same hand movement as a click.
+  **Fix:** the name under each chip at 12 px (or a list view the panel remembers); the × only
+  in the set's edit mode; double-click to send kept, but with the chip's ring filling over the
+  fade so a mis-send is seen and Back undoes it. Pass mark: `npm run desk`, `npm run readable`,
+  `npm run switches` green.
+  - 2026-12-17, #1695: `PhoneStage` already uses 12 px `labelled` `LookChip`s and the `phone-revert` Back tile, and now shares `fadeLookId` ring progress too.
+  - 2026-12-18, #1737: the check it was owed is now written (readable, layout, qa); fade-ring line still open.
+
+- **55-12** — **Shipped** 2026-12-18, #1733 (`docs/plan/log/2026-12/18-55-12-sheets.md`). *(M, Antigravity; 13.5)* *Changing a setting leaves the plate in view.* The
+  phone's sheets cover about two thirds of the plate with no half-height stop (screenshots
+  `phone-looks.jpg`, `phone-sound.jpg`), and the desk's Settings is a modal that dims and blurs
+  the plate (`settings-modal.jpg`). A performer adjusting Sound Drive or a chemistry dial cannot
+  see what it does. **Fix:** phone sheets get a half-height stop and open there for sliders;
+  the desk's Settings becomes a drawer at the side with no dim and no blur over the plate.
+  Pass mark: `npm run phone`, `npm run layout`, `npm run readable` green.
+  - 2026-12-18, #1733: `docs/plan/needs/55-12-sheets-check.md` tracks the owed check lines for the phone sheet half-height stop / handle toggle (`scripts/phone.mjs`) and the desk Settings drawer's clear, unblurred plate (`scripts/layout.mjs`). `npm run readable` failed on `main` (`7c3aa19e`) before any edits with `locator.waitFor: Timeout 60000ms exceeded` waiting for `perform-desk` inside `reset()` at `scripts/readable.mjs:362:58`.
+  - 2026-12-19, #1752: the check it was owed is written (phone, layout); `docs/plan/needs/55-12-sheets-check.md` removed.
+- **55-14** — **Shipped** 2026-12-18, #1725 (`docs/plan/log/2026-12/18-55-14-soundnames.md`). *(S, Antigravity; 12)* *One name for one thing, the rest of it.* The desk's sound
+  sources are Silent, Microphone, Another tab, DAW, Your file, The plate and A band in a box,
+  in capitals (`SoundPanel.tsx:40-55`); the phone's are Silent, Microphone, A band in a box,
+  The shelf, Your file and a "Light show" tile that starts the automatic show
+  (`PhoneStage.tsx:1137-1210`). "Light show" also names a look group and a picture style. The
+  phone's Sound sheet has an "Open Sound" button inside Sound (the Score's empty text, reused).
+  **Fix:** the same sources with the same names and icons on both, in sentence case; the auto
+  show named "Auto show" and moved to Motion; the Score's empty text on the phone says what to
+  press there. Pass mark: `npm run phone`, `npm run guidenames`, `npm run panel` green.
+  - 2026-12-18, #1725: `npm run phone` (`414/414 passed`, 1 GPU-only Press lift check skipped without `PHONE_GPU=1`), `npm run guidenames` (`all passed`), `npm run panel` (`275/275 checks passed`), `npm run states` (`131 buttons drawn by a state found (floor 100), 131 say it`), `npm run readmes` (`0 exports its README does not match`), `npm run lint` (`exit 0`), and `npm run sizes` (`ok 2093 text files...`) all pass on the branch. `npm run quick -- --measure` was canceled at the time limit before `readable`/`layout`/`switches` ran locally.
+- **55-15** — **Shipped** 2026-12-18, #1729 (`docs/plan/log/2026-12/18-55-15-41-uikit.md`). *(S, Antigravity; 12)* *Status that reads at a glance in the dark.* Sound,
+  Video, Wall and MIDI are 6 px dots (`ui/index.tsx` StatusDot, h-1.5) over 11 px words, lit by
+  colour alone. A spot that small falls below the size where hue is reliably told in a glance
+  (small-field tritanopia), and the same dots are buttons that open modals or, in Preview, send
+  the wall. **Fix:** pills that carry their state in words and shape ("Mic" with a level bar,
+  "Wall on", the MIDI board's name, "No sound" in the attention tone), at least 12 px and 24 px
+  tall. Pass mark: `npm run layout`, `npm run readable` green.
+  - 2026-12-18, #1729: `npm run layout` (`86/86 layout checks passed` on `origin/main` `5027c205`) and `npm run readable` could not complete on the branch because `owner-mac` deploys held `maclock` past 15 minutes (`50266826680` and the following deploy); queued in `docs/plan/needs/55-15-status-pills-check.md` alongside the new check line for `StatusDot` pill height, font size, and state shape.
+  - 2026-12-18, #1729: (landed by Claude, 2026-12-18): new layout lines, cloud green. At 1440×900 the header's pills read 24 px with 12 px words, no 6 px dot, and dashed while off (dot-video, dot-wall, dot-midi); the no-sound chip is left out of that line until 55-15b moves `DeskHeader.tsx` onto `StatusDot`. In the 1280 folded Status list, No sound reads a 24 px pill with 12 px words in the warn tone with its glyph and a solid outline.
+
+## Smaller, all surfaces
+
+- **55-26** — **Shipped** 2026-12-18, #1729 (`docs/plan/log/2026-12/18-55-26-pinchips.md`). *(S, Antigravity; 8)* *Settings' Ri / Re chips say what they are.* Each setting
+  in the Settings sheet has two 22 px chips, "Ri" and "Re" (pin to Rides, pin to Recipe;
+  `settings/controls.tsx:66`), explained only by a hover tip. **Fix:** a pin icon with a small
+  menu (Rides, Recipe) or the full words. Pass mark: `npm run panel`, `npm run readable` green.
+  - 2026-12-18, #1729: `scripts/qa.mjs:1409-1439` (`pin-perform-buoyancy` clicked without opening `pin-menu-buoyancy`, and reading `aria-pressed`) and `scripts/switches.mjs:112,119` (`minControls.desk: 150`, `minFlipped.desk: 150` which relied on the ~180 inline `Ri`/`Re` `aria-pressed` chips) now need moving by Claude; recorded in `docs/plan/needs/55-26-pinchips-checks.md`.
+  - 2026-12-18, #1729: (landed by Claude, 2026-12-18): the checks moved here. `scripts/qa.mjs`'s pin walk opens `pin-menu-buoyancy`, clicks `pin-perform-buoyancy`, reads `aria-checked` and the button's "Rides" label, and closes with Escape; "comes off again" opens the menu first (Mac only, `node --check` here). `scripts/switches.mjs`'s `minFlipped.desk` 150 → 50: main read 763 desk controls and flipped 499 before, this branch reads 333 and flips 68 (the chips were most of both); `npm run switches` 264/264 on the branch at 50. `minControls.desk` stays 150 (333). Left for a Mac: `npm run readable` and the qa pin lines (`docs/plan/needs/55-26-pinchips-checks.md`).
+  - 2026-12-18, #1729: the switches walk no longer reaches the pin menu's two items, so their on against off contrast is not measured; qa.mjs only checks they work.
+  - 2026-12-18, #1729: qa.mjs sat at its size ceiling (123,640 bytes); the pin walk went in at 124,856 and `npm run sizes` failed. The walk moved to qaDesk.mjs (`pinToRides`, `unpinRides`) with the rides read the step made three times (`ridesShown`): qa.mjs now 123,301.
+
+## Where the controls sit (seen on the Mac, 2026-12-05)
+
+- **55-36** — **Shipped** 2026-12-18, #1735 (`docs/plan/log/2026-12/18-55-36-5-plate.md`). *(S, Antigravity; 27)* *The plate and its bar stay put when the tab changes.* At
+  1440×833 the plate's left edge sits at 288, 288 and 358 px on Perform, Sequence and Setup, and
+  its right edge at 1111, 1020 and 1111; Save jumps from x 1080 to 989 and Record from 664 to 572.
+  Each side column takes the width of its widest panel (`Desk.tsx:68-69`; Songs asks 420,
+  `deskLayout.ts:135`; Sound in 340, `deskLayout.ts:158`), so each tab draws a different frame
+  and the hand that learnt where Live and Save are misses after a tab change. **Fix:** one left
+  and one right width for a window size, the same on every tab (the widest a default tab
+  needs, capped as now at 28%), panels fitting the column. Pass mark: the plate's box and the
+  Save button's box read the same to the pixel on all three tabs at 1440×900 and 1280×800.
+  - 2026-12-18, #1735: permanent check line owed in `docs/plan/needs/55-36-plate-box-check.md` (measured via scratch script on this branch).
+  - 2026-12-18, #1742: the check it was owed is written (`npm run layout`).
+- **55-37** — **Shipped** 2026-12-17, #1711 (`docs/plan/log/2026-12/17-55-37-45-midi.md`). *(S, Antigravity; 27)* *The controller readout never sits on a panel.* It is fixed
+  at the bottom left above everything (`MidiActivity.tsx:100`, `fixed bottom-10 left-4 z-20`),
+  so on Perform its "Controller · Nothing yet…" line sat over Dyes'
+  Palette row and its "Palette from a picture or video…" button, text over text that neither
+  reads; on Setup it sits under a Controller panel of the same name. **Fix:** the last message
+  goes in the footer beside the sound readout, the list in the MIDI panel, and nothing shows
+  until something has come in. Pass mark: no other element under its box on any default tab at
+  1440×900 and 1280×800.
+  - 2026-12-17, #1711: `src/components/desk/deskProps.ts` adds optional `midiActivity?: boolean` on `DeskProps['status']`, `src/components/desk/README.md` notes the `MidiActivity` sibling import, and `scripts/qa.mjs:1876-1895` still asserts the removed floating `midi-activity` overlay (move tracked in `docs/plan/needs/55-37-midi-readout-check.md`).
+  - 2026-12-18, #1737: the check it was owed is now written (layout and qa).
+- **55-38** — **Shipped** 2026-12-17, #1695 (`docs/plan/log/2026-12/17-55-11-38-cues.md`). *(S, Antigravity; 27)* *The Cues panel gives the running order the height.* On Perform at
+  1440×833 the cue list shows 2 of its 44 rows: "Your saved looks" opens by default
+  (`DeskPanels.tsx:171`, `useState(true)`, up to 22vh) and takes the rest of the column above
+  Fade and Go. The set is what a performer reads in the dark; the library is for building.
+  **Fix:** saved looks folded by default where Cues sits in a side column, the choice
+  remembered. Pass mark: at least six cue rows in view at 1440×833 with saved looks present.
+  - 2026-12-17, #1695: `npm run readable`, `npm run switches`, `npm run phone`, and the live `1440×833` browser measurement (`scratch/measure-cues.mjs`) were held behind `owner-mac` deploy `50195763674` past 15 minutes and are queued for CI / Mac follow-up.
+  - 2026-12-18, #1737: the check it was owed is now written (saves, layout).
+
+- **55-41** — **Shipped** 2026-12-18, #1729 (`docs/plan/log/2026-12/18-55-15-41-uikit.md`). *(S, Antigravity; 12)* *A panel's header shows its grip and fold until asked for
+  more.* Every panel header carries six targets of about 20 px: grip, the … menu, open in a
+  window, float, fold and close (`ui/index.tsx:925-980`). Perform's twelve panels make about 70
+  of its ~200 visible controls window chrome (55-4 counted 205). **Fix:** grip and fold always;
+  the menu, window, float and close on hover and in the pencil's edit mode. Pass mark: the
+  first-visit count at 1440×900 falls by at least 40.
+  - 2026-12-18, #1729: Removing 4 buttons across 12 panels removes 48 visible controls at rest, which moves `scripts/layout.mjs:331,348,1233,1299,1303` (`panel-mixer-close`, `panel-*-popout`, `panel-*-dock` clicked without hovering the panel or opening `tabs-edit` first); tracked in `docs/plan/needs/55-41-panel-chrome-check.md` along with the `1440x900` first-visit control count check line.
+  - 2026-12-18, #1729: (landed by Claude, 2026-12-18): every header click in `scripts/layout.mjs` (close, pop-out, dock and the fold too) now hovers the panel's header first. The fold had to move as well: the header buttons revealing on hover shift the fold left, so a click aimed at its old place from outside landed on close. The count, measured: 9 docked panels on Perform at 1440×900 hide 4 buttons each (menu, pop-out, float, close), 36 in all, not the 48 or "at least 40" guessed above; 0 at rest, 4 on the panel under the pointer, 36 while the tabs are being edited. The line checks four per panel.
+- **55-45** — **Shipped** 2026-12-17, #1711 (`docs/plan/log/2026-12/17-55-37-45-midi.md`). *(S, Antigravity; 1)* *One case for labels.* The MIDI panel's factory map buttons
+  (APC40 MKII, LAUNCHPAD…) and the "Output" and "Controller" headings are set in spaced capitals
+  where every other label is in sentence case. **Fix:** sentence case, the maker's own spelling
+  for model names.

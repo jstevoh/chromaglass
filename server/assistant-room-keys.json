@@ -10,6 +10,7 @@
  "bassBoost",
  "beatLead",
  "beatPrediction",
+ "deskBrightness",
  "dimmer",
  "filmBlend",
  "filmBright",
@@ -40,6 +41,7 @@
  "inkTitleSize",
  "inkTitleSweep",
  "inkTitleY",
+ "inputDelay",
  "keepFull",
  "ledBlend",
  "ledBright",
@@ -86,5 +88,6 @@
  "sensitivity",
  "showWarning",
  "simResolution",
- "songFollow"
+ "songFollow",
+ "stageMode"
 ]

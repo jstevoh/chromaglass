@@ -129,23 +129,13 @@ is in the project's files).
   the look a hand (Plate Rock, the kick's press) and stopped the motor, but nothing measures
   the rest-and-swell rhythm in the app. Check: on the Mac, the flow's speed over a minute of
   the band has a median under a third of its peaks, peaks 12–20 s apart (`moving` style).
-- **38w-3. A fresh pour's radial streaks** (M; Low–Medium). After a pour the references show
-  dye streaming out from the drop in rays, the Marangoni spread of a new drop on the water.
-  Classic's automation pours, but a drop lands as a disc. Model the spreading drop's surface
-  tension gradient (18c's drop impact is where it lands); measure the angular structure round
-  a fresh drop in the lab. **Tried 2026-12-09 (#1380, branch `antigravity/feed-38w-3-pour-streaks`,
-  CHANGES 12-10):** a pour film carrying the surface-tension step (`pourFilmSplat`, `pourFilmRelax`,
-  `pourMarangoniForce`, `pourFilmCarry` in `src/gpu/wgsl/fluid/wet.ts`). Its own lab numbers: the
-  ring's angular power in modes 6–30 rose 4.8x, from 3.5e-8 to 1.7e-7, the mean dye change
-  0.0009 → 0.0012: no film shows a streak anyone sees. Held for cost and physics: after the first
-  dyed pour the film stays live until the plate is cleared (it decays in 0.85 s, the passes run on)
-  and costs 3 × (12 relax + velocity + 2 carries) = 45 full-grid passes a step, about 2,700 a
-  second at sixty steps; its strengths are tuned factors (0.045 of the gap as the Marangoni depth
-  and again on kM, β 110, 0.25, 0.16, 0.08) rather than the phenomenon's; and the dye is carried a
-  second time each step outside the solver's advection. Next try: the stress as a surface force
-  in the thin-gap solve itself (Hele-Shaw with a Marangoni boundary term, no second carry), the
-  film let go when its gradient falls under a floor, a 30 s film at 512² where the rays are
-  visible, and the owed check of the angular power with a no-pour control.
+- **38w-3b** (new): the radial fingers. A coverage front over a flat surface spreads round, because the flux is a diffusion in Γ that smooths every angular mode. The fingering grows from the film's thickness (Troian, Herbolzheimer & Safran, PRL 65, 333, 1990) and from vortex pairs in the bulk's shear layer outside a soluble surfactant's clear zone (Roché et al., PRL 112, 208302, 2014). Needs a film-thickness field coupled to the coverage (the solver's `pourFilmThickness`, which `pourstreaks` line 2 waits for), then line 2 must pass.
+
+- **38w-3c** (new): the three film constants (12 monolayers a full take, 3 s desorption, floor 0.02) are set by order of magnitude, not measured; a real milk pour on a dish filmed against `npm run pourstreaks`' reach would set them.
+
+- **38w-3d** (new): the plate's carrier is assumed to be water (σ 72.8) wherever the film spreads; a pour onto oil or onto an earlier film reads the same S0.
+
+- **38w-3e** (new): the surface flux carries the background dye outward with no return flow below it; the bulk return current is not modelled.
 - **38w-4. The old Classic's plate as a look of its own** (S; Low; parked, waits on the owner's call). The neon pools on black
   that Classic was (11 blobs, screen blend, gooey) are the opposite of a real dish but were a
   look some may want. Offer it as "Neon Pools" if the owner asks; until then it is gone.
@@ -165,35 +155,25 @@ is in the project's files).
     1. *Missing Claude Code brief & target check:* `38w-18` is explicitly gated on a check finding the Cahn–Hilliard band's mixing showing through somewhere `38w-15` (`crispInterface` / `decodeFluidBodies`) cannot reach, and `docs/handoff.md` requires a Claude Code brief and red check on `main` for open-ended physics/solver work. On `5cefa651`: `npm run classicdish` passes `13/13` (rims median `1 px` antialiased, water 2–8 px outside rim `97.4%` / `98.3%`, oil holds `92.9%` / `92.8%` of laid colour), `npm run oilpace` passes `6/6`, `npm run bodies` reads `16/17` (`amber in open water 0.24%`, `teal inside a body 0.02%`, failing only `1.3e-3` vs `1e-3` max oil diff), `npm run oilride` (`--plate=thin`) fails `1/9` (`98.7%` vs `99.0%`, `in open water 0.36%`, already audited as `52-13a-7` from `mix.r` band broadening under `38w-38`'s 60× hand), and `src/gpu/wgsl/fluid/reactions.ts` (`grayScott`, `rxnStep`, `liesStep`) does not read `mix.r`.
     2. *Upstream ladder prerequisite (`53-16` / `53-6`):* `docs/plan/53-speed-then-visuals-2.md` (`53-16`, "Drops that survive: the oil-edge ladder") carries `38w-18` into Rungs 2–3 (conservative phase field Jain 2022 / THINC / VOF), and `53-6` explicitly gates comparing oil-edge rungs on first stabilising `filmHold` at `512²` / `30 Hz` (`53-16a`, still open).
     3. *Check conflicts & solver coupling:* replacing Cahn–Hilliard (`mixMu`, `mixUpdate`, `mixCHPlan`, `mixAdvectSub`) breaks or invalidates Claude-owned checks (`oilpace` pinning `4 × 0.012` at `384²/60` and Ostwald ripening ratios, `bodies` relying on bulk mobility to relax 1-ULP `vel` transients, `lavaround`'s `lip open >= 2%` and roundness diff, `lavacycle`'s `FALL_BY = 40`, and `mixUpdate`'s coupling of `mix.g` soap, `mix.b` acid, `mixFilm`, `capCurve`/`capFace`, and sealed-bottle packed wax `±8`) and needs a Claude Code / owner ladder choice and real-GPU look review.
-- **38w-19. A held Press on a domed gap never comes to rest** (M; Medium). 38w-1 gave Classic a
-  plateCurve of 0.2 and main's deploy found `npm run heldpress` red: with the Press held on the
-  thin gap, the far plate's speed stayed at 4.5e-4 against the check's 3e-4, and the bubbles'
-  at 7.4e-5, not a twentieth of the closing. The same glass flat (plateCurve 0) reads 4.3e-5
-  and 1.2e-5; platePressure 0.25 with the dome still fails, so it is the dome. The rest gap is
-  `cover - GAP_REST·plateCurve·(r²-0.5)·2` (gap.ts), and a held press clamps it at rest under
-  Stefan's law, so the gap's slope along the radius stays and drives a flow the Press never
-  stops: a lubrication pressure gradient with nothing to balance it. Clock glasses are curved,
-  so the dome is the real geometry; a held press on one should squeeze the film to its
-  equilibrium and stop. Classic is flat until this is fixed (the fix after #917), and Comet
-  River (0.6), and the looks at 0.45 and 0.2, carry it. Find which term keeps the far plate
-  moving (the squeeze's source against the gap's own gradient) and run heldpress on a 0.6
-  dome as its check. Flat, the press's weight shows the same leak: at 38w-1's platePressure
-  of 0.4 the far plate is still (4.3e-5) but 0.51 of what is left points out from the press,
-  against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
-  should push nothing; Classic is back at 0.25 until both are found, and the fix runs
-  heldpress at 0.4 flat as well.
-  *Found 2026-12-11 (review of #1459, CHANGES):* on Classic's glass at a 0.6 dome and
-  platePressure 0.25 (main + 38w-19a, SwiftShader) the far plate reads 8.41e-4, and in the held
-  window the squeeze source `12μ ḣ/h³` is non-zero on exactly two cells of the 256² squeeze grid,
-  both on the press's rim (gaps 0.018 and 0.020, half the rest), each closing at a constant
-  −0.047 a second after 240 held steps, while the film under the press sits on the floor at rate
-  0. A film under Stefan's law slows as it thins, so those two cells are the fault. Opening the
-  squeeze solve's wall (p = 0 at the edge instead of Neumann) changed nothing (8.38e-4).
-  #1459's fix, mobility weighted by `h/rest·cover`, was turned down: it makes every domed look's
-  film flow as if flat, though `−(h²/12μ)∇p` with the real gap, and the vorticity
-  `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
-  and keeps `h²`. #1459 closed 2026-12-12 with no push after CHANGES (rule (c));
-  its branch `antigravity/feed-38w-19-held-press-domed` holds the turned-down mobility fix.
+- **38w-19c** (S, open): the old plate's squeeze sweeps (`SQUEEZE_SWEEPS` red-black passes and the
+  push, fluid.ts's squeeze stage) now change the liquid only until the first projection, since
+  their push is a gradient that projection removes. Drop them on the old plate to save the
+  dispatches, after measuring that heldpress and presslift do not move.
+
+- **38w-19d** (S, open): on the Thin Gap, a press held on a 0.6 dome is still draining its film
+  when heldpress's hold ends: far speed 2.03e-3, 8.30e-4, 4.74e-4, 2.91e-4, 1.98e-4, 1.46e-4 per
+  sixty steps (falling, about 0.7 each), 118 cells still closing, and the far flow radial (0.97
+  of it about the middle), so heldpress's "stopped closing" line would fail there (lab,
+  pressure 0.4). With no press the same plate is still. Work out the drain time Reynolds'
+  equation gives for that gap and dome, check the Thin Gap matches it, then add the 0.6 Thin Gap
+  line to heldpress with a hold long enough for that drain.
+
+- **38w-19e** (S, open): the two cells on the press's rim that the review of #1459 found still
+  close at a steady rate on the old plate's 0.6 dome (sum −0.093 a second after 360 held steps,
+  lab), where a film under Stefan's law slows as it thins. Since 38w-19 their squeeze no longer
+  moves the far plate (3.7e-5), so this is a wrong film, not a moving plate: find why those two
+  cells do not slow (the press's clamp against the dome's rest gap at the rim, gap.ts) and make
+  them.
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
@@ -292,3 +272,4 @@ is in the project's files).
     3. *Metal Air `benchSpecies` timing (`split dye` + `species alone` vs `3-field split`):* at `256²` (`3` substeps), `0.464 + 0.300 = 0.764 ms` vs `0.735 ms` (`species adds 0.271 ms` = `0.90×` alone, `-3.9%`); at `512²` (`5` substeps), `2.459 + 1.587 = 4.047 ms` vs `4.242 ms` (`1.12×` alone, **`+4.8%` slower**); at `768²` (`33` substeps), `33.124 + 23.344 = 56.469 ms` vs `61.926 ms` (`species adds 28.802 ms` = `1.23×` alone, **`+9.7%` slower**; `69.498 ms` / `+27.9%` before immediate `textureStore`).
     4. *Air-carry bug found on `origin/main` while testing:* when Oil Bodies is on and a bubble sits on a poured species (`airCarry`), `carryShares` falls back to `stepSpecies(pass, true)` (`src/gpu/fluid/passes.ts:634`), which runs `bodyAdvectSub` **without `thinAt`** (`argsAt`), leaving `0.408 / 1.35` (`30.1%`) of `species` under the bubble vs `bodyAdvectPairSubAir`/`bodyAdvectSplitPairSubAir`.
     5. *Awaiting MBP measurement & owner/Claude decision:* on M4 Air at `512²`/`768²`, 3-field split loses speed rather than saving it; check on MBP (where `19ak-51e` has `thick` green) whether to close `38w-34` as superseded by `52-13a-1` + `53-11` and instead pass `thinAt` in `stepSpecies` for Oil Bodies + air.
+  - 2026-12-19, #1749: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.

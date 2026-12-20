@@ -461,6 +461,7 @@ after 12-tv-hls (below).
     the stirring and the carry's own spreading at Courant 14 to 38 (minmod, bodyAdvect). A real
     dish's merged oils also go to mud once stirred fine enough; a palette of neighbours in the
     oil (presetPlate.ts says why) would keep a merged body a colour, the owner's call.
+    - 2026-12-18, #1702: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -475,19 +476,6 @@ after 12-tv-hls (below).
     water's dye in water and an oil's in oil (`ownDye` in sim/dropSplash.ts, `npm run owndye`);
     the Mac's tally after: 2849 units, all the water's purple. But the brown is not the hands':
     an 8-minute render with Evolve off browns as much, with 30 units laid. That is 5u.
-  - **12-tv-loops-5u: a film render makes blue-absorbing dye in Clock Glass's water.** Found
-    with `npm run dyeprobe` on the MacBook Pro (768, seed 1102, silent): in render mode the
-    water's third channel (the absorbance of blue, which turns purple to maroon and brown)
-    climbs from about 13k to 120k–143k in 8 min, Evolve on or off, from about minute 3, while
-    the plate's total in the other two channels holds or falls: dye made, not moved, since the
-    oil lost only 5k of its own. The live plate on the same build, four minutes: no climb
-    (14k to 10k). Off in a render, one at a time: Rotation, Bubbles, Plate Pressure change
-    nothing (ends within 0.1%); the music settings off (scene and audio mappings, Audio
-    Impact) bring it on at under a minute. A render re-lays the look on a new solver at its
-    start and syncs from the GPU every second step, where live syncs every step. Next: hook
-    the render's own solver (the probe's census counts only the first), and look for a clamp
-    that makes dye from a negative in the least-filled channel (bodyPartition's `max(out, 0)`,
-    the carries' floors).
   - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
     pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
   - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:
@@ -583,6 +571,7 @@ after 12-tv-hls (below).
     the share of dark water a look starts with, before the loop is remade.
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
+
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the
 receiver is one web app, not a port; the plate stays off the TV (their browsers have no

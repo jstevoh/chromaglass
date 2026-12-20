@@ -130,8 +130,14 @@ export class WebGPUPadGrab {
    * Encode the frame read onto `encoder` (for example inside `WebGPUStage`'s
    * `FrameRider.after`, saving a second `queue.submit` per frame). Returns a
    * starter thunk to call right after `queue.submit`, or null if no slot/pipeline.
+   *
+   * `view`, when given, is a view of `frame` the caller already made: the
+   * stage makes one of the canvas each frame and hands it to its riders, and
+   * NDI Out, shrinking the canvas to the receiver's size, binds that one
+   * instead of making a second view of the same texture every frame (PLAN
+   * 53-13-3c, `npm run devicecalls`). Left out, the shrink makes its own.
    */
-  encode(encoder: GPUCommandEncoder, frame: GPUTexture, w: number, h: number, allowBgrx = false, reuse = false): (() => Promise<{ pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null>) | null {
+  encode(encoder: GPUCommandEncoder, frame: GPUTexture, w: number, h: number, allowBgrx = false, reuse = false, view: GPUTextureView | null = null): (() => Promise<{ pixels: Uint8ClampedArray; format: 'RGBX' | 'BGRX' } | null>) | null {
     if (this.disposed) return null;
     const direct = directFormat(frame, w, h);
     if (direct && (direct === 'RGBX' || allowBgrx)) {
@@ -163,7 +169,7 @@ export class WebGPUPadGrab {
       colorAttachments: [{ view: slot.tex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindGroup(this.device, pipeline, [frame.createView(), this.sampler]));
+    pass.setBindGroup(0, bindGroup(this.device, pipeline, [view ?? frame.createView(), this.sampler]));
     pass.draw(3);
     pass.end();
     encoder.copyTextureToBuffer({ texture: slot.tex }, { buffer: slot.buf, bytesPerRow: slot.row }, [w, h]);

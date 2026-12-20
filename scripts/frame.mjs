@@ -14,6 +14,7 @@
  */
 
 import { presentsInXvfb } from './chromium.mjs';
+import { ENGINE_GONE, engineOf, onWorker } from './engineside.mjs';
 
 /**
  * There is one engine (docs/webgpu-plan.md, P7), so a harness no longer
@@ -77,7 +78,76 @@ export const isGpuEngine = (label) => /^(GPU|WebGPU)\b/.test(label ?? '');
  * If you cannot read the plate, fail — never return a value that a check
  * will read as consent.
  */
-export const installFrameReader = (page) => page.addInitScript(() => {
+export const installFrameReader = async (page) => {
+  // A browser context has no worker to watch (its pages do), so on the worker
+  // path the reader is installed per page, never on a context (drawwall's).
+  if (onWorker() && typeof page.workers !== 'function') throw new Error('installFrameReader: on --worker it takes a page, not a browser context');
+  if (onWorker()) await exposeEngineGrab(page);
+  return page.addInitScript(readerScript);
+};
+
+/*
+  The photograph from where the engine is (PLAN 50c-2d).
+
+  Under `?engine=worker` the stage that can photograph its own frame is in the
+  worker, and the page's `chromaglassDebug()` is the worker's last report as
+  plain values, with no `grabFrame` in it. Before this, `__cgShot` on that path
+  found no grab and said "nothing to read", so `npm run bubbles` could not run
+  with the engine in its worker at all and had to be kept on the page path.
+
+  So on the worker path the page is given `__cgEngineGrab`, a function the
+  harness answers by asking the worker's own `chromaglassDebug().grabFrame()`
+  through its engine side (scripts/engineside.mjs) and handing the pixels back
+  as base64: eight megabytes of a full HD frame travel as one string rather
+  than as eight million numbers in JSON. The reader below then treats it
+  exactly as it treats the page's own grab, declines and all. The page path is
+  not touched: nothing is exposed there, and the reader finds the page's grab
+  first as it always did.
+*/
+const exposed = new WeakSet();
+async function exposeEngineGrab(page) {
+  if (exposed.has(page)) return;
+  exposed.add(page);
+  const eng = engineOf(page);
+  await page.exposeFunction('__cgEngineGrab', () => eng.evaluate(async () => {
+    const grab = globalThis.chromaglassDebug?.()?.grabFrame;
+    if (!grab) return { none: true };
+    const g = await grab();
+    if (!g) return null;
+    if (g.painted === false) return { painted: false };
+    const px = g.pixels;
+    let bin = '';
+    for (let i = 0; i < px.length; i += 0x2000) bin += String.fromCharCode.apply(null, px.subarray(i, i + 0x2000));
+    return { width: g.width, height: g.height, painted: g.painted, b64: btoa(bin) };
+  }).catch((e) => ({ threw: String(e?.message ?? e).slice(0, 200) })));
+}
+
+function readerScript() {
+  /**
+   * The grab the reader uses: the page's own stage on the page path, or on the
+   * worker path the worker's, through `__cgEngineGrab` (above). Each answers
+   * `{ width, height, pixels, painted }`, null, or `painted: false`.
+   */
+  const engineGrab = () => {
+    if (typeof window.__cgEngineGrab !== 'function') return null;
+    return async () => {
+      const r = await window.__cgEngineGrab();
+      if (r?.none) { window.__cgEngineGrabNone = true; return null; }
+      if (!r) return null;
+      if (r.threw) throw new Error(r.threw);
+      if (r.painted === false) return { painted: false };
+      const bin = atob(r.b64);
+      const pixels = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) pixels[i] = bin.charCodeAt(i);
+      return { width: r.width, height: r.height, painted: r.painted, pixels };
+    };
+  };
+  const grabOf = (dbg) => {
+    if (dbg?.grabFrame) return { grab: dbg.grabFrame, via: 'grabFrame' };
+    const g = engineGrab();
+    return g ? { grab: g, via: 'grabFrame (worker)' } : { grab: null, via: 'drawImage' };
+  };
+
   /**
    * What the last read did, for a check that got an answer it did not like.
    * A black frame and a frame that could not be read at all look identical
@@ -93,8 +163,8 @@ export const installFrameReader = (page) => page.addInitScript(() => {
     out.width = w; out.height = h;
     const ctx = out.getContext('2d', { willReadFrequently: true });
     const dbg = window.chromaglassDebug?.();
-    const grab = dbg?.grabFrame;
-    const note = { via: grab ? 'grabFrame' : 'drawImage', engine: dbg?.engine ?? null };
+    const { grab, via } = grabOf(dbg);
+    const note = { via, engine: dbg?.engine ?? null };
     if (grab) {
       let g = null;
       // A decline is waited out rather than measured; see `__cgShot` below
@@ -106,7 +176,7 @@ export const installFrameReader = (page) => page.addInitScript(() => {
         note.declined = (note.declined ?? 0) + 1;
         await new Promise((done) => requestAnimationFrame(done));
       }
-      if (!g) { window.__cgFrameLast = { ...note, got: 'nothing' }; return null; }
+      if (!g) { window.__cgFrameLast = { ...note, got: window.__cgEngineGrabNone ? 'no grabFrame in the engine\'s worker' : 'nothing' }; return null; }
       if (g.painted === false) {
         window.__cgFrameLast = { ...note, got: 'the stage declined to paint every frame asked for' };
         return null;
@@ -159,8 +229,8 @@ export const installFrameReader = (page) => page.addInitScript(() => {
     const canvas = document.querySelector('#liquid-canvas') ?? document.querySelector('canvas');
     if (!canvas) { window.__cgFrameLast = { via: 'no canvas' }; return null; }
     const dbg = window.chromaglassDebug?.();
-    const grab = dbg?.grabFrame;
-    const note = { via: grab ? 'grabFrame' : 'drawImage', engine: dbg?.engine ?? null, slot };
+    const { grab, via } = grabOf(dbg);
+    const note = { via, engine: dbg?.engine ?? null, slot };
     let image;
     if (grab) {
       let g = null;
@@ -190,7 +260,7 @@ export const installFrameReader = (page) => page.addInitScript(() => {
         note.declined = (note.declined ?? 0) + 1;
         await new Promise((done) => requestAnimationFrame(done));
       }
-      if (!g) { window.__cgFrameLast = { ...note, got: 'nothing' }; return null; }
+      if (!g) { window.__cgFrameLast = { ...note, got: window.__cgEngineGrabNone ? 'no grabFrame in the engine\'s worker' : 'nothing' }; return null; }
       if (g.painted === false) {
         window.__cgFrameLast = { ...note, got: 'the stage declined to paint every frame asked for' };
         return null;
@@ -211,7 +281,7 @@ export const installFrameReader = (page) => page.addInitScript(() => {
     (window.__shots ??= {})[slot] = image;
     return { w: image.width, h: image.height };
   };
-});
+}
 
 /** What the last read did — the reader's own account, for a failing check. */
 export const lastFrameRead = (page) => page.evaluate(() => window.__cgFrameLast);
@@ -270,12 +340,19 @@ export const waitForShow = (page, timeout = 60_000) => page.evaluate(async (ms) 
 /** What `settlePlate` asks of software, as a share of the Mac's steps in the same wall time. */
 export const STEP_SHARE = Number(process.env.PW_STEP_SHARE) > 0 ? Math.min(1, Number(process.env.PW_STEP_SHARE)) : 0.05;
 
-/** The lead plate's solver steps so far, or null with no solver (yet, or any more). */
-export const stepsNow = (page) => page.evaluate(() => {
+/**
+ * The lead plate's solver steps so far, or null with no solver (yet, or any more).
+ * Counted where the engine is (`engineOf`, PLAN 50c-2d): on the worker path the
+ * page's report is the worker's last one, a step count some reports old.
+ */
+export const stepsNow = (page) => engineOf(page).evaluate(() => {
   const f = window.chromaglassDebug?.().fluids?.[0];
   const n = f?.stepCount ?? f?.stepIndex;
   return typeof n === 'number' ? n : null;
-}).catch(() => null);
+// Only a page or worker that went away reads as "no solver any more": a read that
+// threw in the engine, or a side that never saw its worker, is the harness's to
+// report, not this count's to turn into a quiet null.
+}).then((n) => n ?? null, (e) => { if (ENGINE_GONE.test(String(e?.message ?? e))) return null; throw e; });
 
 /**
  * `page.waitForTimeout(ms)`, and in software also until the plate has taken

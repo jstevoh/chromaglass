@@ -29,6 +29,7 @@
  * at their mean velocity and the solver takes the ratio.
  */
 import { DISH_GAP_METRES, DISH_METRES } from './turntable';
+import { hypot } from './hypot';
 
 /*
   How hard a hand holds the liquid it touches (hsPrep, wgsl/thinGap.ts): the
@@ -74,7 +75,7 @@ export function layFinger(out: Float32Array, L: number, x: number, y: number, r:
     for (let i = -reach; i <= reach; i++) {
       const nx = cx + i, ny = cy + j;
       if (nx <= 0 || nx >= L - 1 || ny <= 0 || ny >= L - 1) continue;
-      const chi = Math.max(0, Math.min(1, (r - Math.hypot(nx - x, ny - y)) / edge));
+      const chi = Math.max(0, Math.min(1, (r - hypot(nx - x, ny - y)) / edge));
       if (chi <= 0) continue;
       const k = (nx + ny * L) * 4;
       out[k] += chi * mx;

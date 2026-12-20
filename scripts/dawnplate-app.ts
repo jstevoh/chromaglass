@@ -1,0 +1,547 @@
+/*
+ * The app's own engine in the Mac app's plate helper (PLAN 13-native-6b-6):
+ * the frame loop the page and the web worker run (`src/engine/frame/loop.ts`,
+ * through `runEngine`, the worker's host), run here in Node on Dawn and drawn
+ * into the IOSurface the app hands the helper for each frame.
+ *
+ * Why the worker's host and not a third one. Since 50d the engine runs off
+ * the page in a web worker: `runEngine` (src/engine/workerHost.ts) takes the
+ * page's open (its canvas, settings, desk and the page's own globals) and
+ * answers the page's messages, and everything a frame does, the cords, the
+ * magnet and the hands, the bubbles, the music, the dish's turning, the
+ * rings, evolve, the back layer, the phrase and the pace, lives behind it. A
+ * worker is a global scope with no DOM, as Node is; what the worker gets from
+ * the page that Node lacks is small and named in `installPageGlobals`
+ * (src/engine/workerGlobals.ts): the page's query and storage, its window
+ * size and media queries, and a `requestAnimationFrame`. So the helper hands
+ * the engine exactly a worker's world, and the engine runs unchanged. Until
+ * 6b-6 the helper's engine lane stepped the app's FluidSimulation itself
+ * (6b-5's openLook, removed in 13-native-6b-8) and drew with the lab's plate: the look's
+ * step, and none of the loop's other stages.
+ *
+ * What stands in for the page's.
+ *  - The canvas. The engine draws through `canvas.getContext('webgpu')`
+ *    (src/gpu/stage.ts): configure once with its device and format, then
+ *    `getCurrentTexture()` each frame. Here that context is a facade whose
+ *    current texture is whatever the helper says it is for the frame: the
+ *    app's IOSurface, imported on the engine's own device. No copy, as 6a.
+ *  - The frame clock. A page's rAF fires on the screen's refresh; here the
+ *    app's `{"draw":i}` is the refresh, so `requestAnimationFrame` only
+ *    queues, and `frame()` runs the queue with the frame's time. The engine
+ *    keeps its own clock from those times (the step, the governor, the pace),
+ *    exactly as it does from a page's rAF times, which is the point: what the
+ *    app's seconds are, the engine's seconds are. `?lockstep=1` in the
+ *    helper's query (CG_HELPER_QUERY) makes each frame one step whatever its
+ *    time, for a check that must not depend on how fast the host is.
+ *  - The worker's own `close` and the page's `DOMRect`, which Node has not.
+ *
+ * An engine that ends and one that starts again (PLAN 13-native-6b-13 and
+ * 6b-11). The page's worker is not mounted once for good: a reload or the
+ * page's own GPU-loss remount sends `close` and then a new `open`, and a
+ * device the GPU took away is replaced by the engine itself (src/engine/
+ * start.ts's loss handler asks for a fresh device and configures the same
+ * canvas with it). So `close()` ends this engine as the worker's `close`
+ * does (its loops, its stage, its ear) and lets the helper open another on
+ * the same surfaces; and `device` is always the device the engine last
+ * configured its canvas with, counted in `devices`, so the helper can see a
+ * new one come and import its surfaces again on it.
+ *
+ * The frame is synchronous (nothing in src/engine/frame awaits), so the
+ * engine has encoded and submitted the frame into the surface by the time
+ * `frame()` returns, and the helper can end its access to the surface there,
+ * as 6a's lane does after its own submit.
+ *
+ * What the engine posts back (`FromWorker`, src/engine/workerLane.ts) is the
+ * page's, and only some of it is the app's: the engine's own messages
+ * (status, phase, event, answer, fault, clock replies) go out as lines; a
+ * device that failed or was lost goes out as a fault, the app's word for it;
+ * the shot (the camera, a post every frame) is kept for the report rather
+ * than sent sixty times a second; and what only a page can do (keep storage,
+ * aim its pointer, size its element, take the 100 ms reads of the page's
+ * controls) is counted and dropped.
+ */
+import { lastDisplayName } from '../src/gpu/plate';
+import { installPageGlobals } from '../src/engine/workerGlobals';
+import { runEngine } from '../src/engine/workerHost';
+import type { SurfaceOpener } from '../src/engine/workerPictures';
+import { carryTo, grabPlateFrame } from '../src/lib/crashLog';
+import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
+import type { OpenMsg, ShotMsg } from '../src/engine/messages';
+
+type Mutable = Record<string, unknown>;
+
+/*
+ * The frame queue, one a process: the engine's frame loop and the worker
+ * host's shot loop both ask through the global `requestAnimationFrame`
+ * (src/engine/frame/run.ts's default scheduler looks it up at each ask, so it
+ * needs no hook of its own), and `installPageGlobals` wraps what is there
+ * when it runs, so this goes in first.
+ */
+const queue = new Map<number, FrameRequestCallback>();
+let nextAsk = 0;
+let installed: ReturnType<typeof installPageGlobals> | null = null;
+/*
+ * The page's media queries as the engine reads them: `installPageGlobals`
+ * answers `matchMedia(q)` from this object at each ask, so each `openApp`
+ * sets what its surfaces are before its engine mounts (13-native-6b-9).
+ */
+const media: Record<string, boolean> = {};
+/*
+ * Each open says the page's size again (13-native-6b-14): the plate's canvas
+ * box in points and the screen's scale, which the engine's sizeCanvas reads
+ * as `innerWidth`, `innerHeight` and `devicePixelRatio`. The globals install
+ * once per process (a second `open` mounts another engine on them), and a
+ * worker's globals move only at a `resize`, so the size is set here at every
+ * open rather than only at the first.
+ */
+function installFrames(width: number, height: number, dpr: number) {
+  if (installed) { installed.resized(width, height, dpr); return installed; }
+  const g = globalThis as unknown as Mutable;
+  g.requestAnimationFrame = (cb: FrameRequestCallback) => { queue.set(++nextAsk, cb); return nextAsk; };
+  g.cancelAnimationFrame = (id: number) => { queue.delete(id); };
+  // A worker's `close()` ends the worker; here the helper's process outlives its engine (a second `open` mounts another), so it does nothing.
+  g.close ??= () => {};
+  // The canvas's box (`getBoundingClientRect`), which the pointer reads to place a touch.
+  g.DOMRect ??= class {
+    x: number; y: number; width: number; height: number;
+    constructor(x = 0, y = 0, width = 0, height = 0) { this.x = x; this.y = y; this.width = width; this.height = height; }
+    get left() { return this.x; } get top() { return this.y; } get right() { return this.x + this.width; } get bottom() { return this.y + this.height; }
+  };
+  /*
+   * The page's globals as a worker gets them. The query is the helper's own
+   * (CG_HELPER_QUERY, set on `location` before the bundle loaded, since
+   * src/sim/stepping.ts reads its switches as it loads); the clock's origin
+   * is this process's, so the engine's `performance.now()` is the helper's;
+   * no storage kept, and every media query false but the one `openApp` sets
+   * from the surfaces the app made: `(dynamic-range: high)` when they are
+   * half floats (13-native-6b-9), and `(color-gamut: p3)` when they are and
+   * the app tagged its layer Display P3 (13-native-6b-19). A fine pointer.
+   */
+  installed = installPageGlobals({
+    href: String((g.location as URL | undefined)?.href ?? 'http://localhost/'),
+    origin: performance.timeOrigin,
+    innerWidth: width, innerHeight: height, devicePixelRatio: dpr,
+    storage: {}, media, visibility: 'visible',
+  }, () => {});
+  return installed;
+}
+
+/** What the engine holds, for a check: read from the engine's own debug report when the query has `debug`. */
+export interface AppReport {
+  debug: boolean;
+  frames: number;
+  look: string | null;
+  active: boolean | null;
+  frameAt: number | null;
+  /** The last solver step's time step, turbulence and carry, and the show's clock it stepped at (seconds). */
+  step: { dt: number; turbScale: number; advection: number; time: number } | null;
+  stepsPerSec: number | null;
+  /**
+   * The lead plate's count of solver steps taken since it opened
+   * (WebGPUFluid.swirlCount.steps, read through the debug report's
+   * `webgpu.swirl()`): the step's clock is only the time it was handed, so
+   * a check that a hold stops the solver reads this as well.
+   */
+  steps: number | null;
+  rotation: unknown;
+  turntable: unknown;
+  /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
+  harmony: unknown;
+  phrase: unknown;
+  shot: { frame: number; turns: number[]; zoom: number; cx: number; cy: number } | null;
+  shots: number;
+  dropped: Record<string, number>;
+  asks: number;
+  /** Devices the engine has configured its canvas with: 1, and one more for each it lost and replaced (6b-11). */
+  devices: number;
+  /**
+   * What the hands and the ear handed the engine (13-native-6b-4, 6b-15,
+   * `npm run enginehop`): the pointer where the tool acts (grid cells, and
+   * whether it is down), the sound level the next frame reads, and how many
+   * live frames read a reading the frame before had not.
+   */
+  pointer: { x: number; y: number; down: boolean } | null;
+  heard: { volume: number; energy: number } | null;
+  hearing: { frames: number; fresh: number } | null;
+  /** Kicks the frame loop has counted from the readings it was handed (`heardKicks`): a new kick time is one. */
+  kicks: number | null;
+}
+
+export interface AppHost {
+  /** The device the engine drew its last frames with: a new one after a lost device (13-native-6b-11). */
+  readonly device: GPUDevice;
+  /** How many devices the engine has configured its canvas with (1 until a loss). */
+  readonly devices: number;
+  /**
+   * What reached this host after its `close()`: a message the engine posted,
+   * a GPU error on its device, an ask sent to it. Each is dropped, and each
+   * says the old engine is still running beside the next one (13-native-6b-13).
+   */
+  readonly late: Record<string, number>;
+  format: GPUTextureFormat;
+  /**
+   * The colour space the engine configured its canvas in (`display-p3` or
+   * `srgb`, from its last `configure`): which primaries its numbers are in,
+   * so a check can say the engine wrote what the wall's layer reads (6b-19).
+   */
+  readonly colorSpace: string;
+  /** The engine's message, as the worker takes it. */
+  send(m: ToWorker): void;
+  /** One frame into `texture` at `ts` (ms on this process's clock): whether the engine drew into it, and what threw. */
+  /**
+   * One frame of the app's loop into `texture`. `display` names the display
+   * pipeline the plate drew it with (`lastDisplayName`, src/gpu/plate.ts):
+   * a name with ` lean ` in it is a lean display, the opening's, which draws
+   * only the effects the opening look reaches. The app builds the whole
+   * display behind the show and keeps the lean one drawing until it is in,
+   * so a setting past the opening (Lamp Warmth) reaches the frame only once
+   * this name loses its ` lean ` (about a minute on software Vulkan, a few
+   * seconds on Metal). A check that moves such a setting waits for that.
+   */
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string };
+  /**
+   * The picture as the engine's `grabFrame` reads it (the crash report's
+   * frame, the snapshot), drawn into the helper's own readable texture since
+   * the app's surfaces cannot be copied from (13-native-6b-10): RGBA rows
+   * from the top, 8-bit (a half-float frame clamped at white), or null when
+   * the engine has no stage to grab.
+   */
+  grab(): Promise<{ width: number; height: number; pixels: Uint8Array; painted: boolean } | null>;
+  /** How many frames the engine drew into the grab texture rather than a surface. */
+  readonly grabs: number;
+  report(): AppReport;
+  /** The engine's camera as it last posted it (`shot`), which the finger lane maps Swift's fingers with (13-native-6b-4), or null before its first. */
+  shot(): ShotMsg | null;
+  /**
+   * The page's plate box changed (13-native-6b-14): `width`×`height` points at
+   * `dpr`, the same rule the open used. The engine hears it as the worker hears
+   * a window's `resize` and the box's `rect`, so it sizes its canvas again on
+   * its next frame with no new device, no new solver and no new look: what a
+   * window drag or a desk toggle does to the page's own plate. Returns the
+   * canvas's backing size once the engine has heard it.
+   */
+  resize(width: number, height: number, dpr: number): { width: number; height: number };
+  /**
+   * End the engine as the worker's `close` does (13-native-6b-13): its loops,
+   * its stage and device, its ear. Its rAF asks are dropped from the queue,
+   * and whatever it posts after is not said: the next engine's lines are the
+   * app's now.
+   */
+  close(): void;
+}
+
+/**
+ * Mount the app's engine on a canvas facade and wait for its device. `say`
+ * takes the lines the app should read (the engine's own messages, and a
+ * fault for a failed or lost device). Resolves once the engine has drawn
+ * two frames into a texture of its own, so its pipelines are built before
+ * the app's first frame is counted (as 6a's warm frame); rejects if the
+ * device never comes, or comes in a format the app's surfaces are not.
+ * `surface` opens the IOSurfaces the Mac app decodes a film into
+ * (13-native-6b-3): the helper's importer, handed down to the engine.
+ */
+export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 240_000, surface?: SurfaceOpener): Promise<AppHost> {
+  /*
+   * The plate as the app shows it (13-native-6b-14): `width`×`height` are the
+   * page canvas's box in points and `dpr` the screen's scale, and the app's
+   * surfaces are that box in pixels (`surfacePixels`, dawnplate-host.mjs, and
+   * PlatePlace in mac/Sources/ChromaGlassShellCore, which round the same
+   * way). Until 6b-14 the plate was a square of `width` pixels at a dpr of 1,
+   * in a window of its own; an app older than the field sends no dpr, and
+   * gets that square still when it sends a square.
+   */
+  const dpr = Number(m.dpr) > 0 ? Number(m.dpr) : 1;
+  const points = { width: Number(m.width), height: Number(m.height ?? m.width) };
+  const pixels = { width: Math.max(1, Math.round(points.width * dpr)), height: Math.max(1, Math.round(points.height * dpr)) };
+  const globals = installFrames(points.width, points.height, dpr);
+  /*
+   * Whether the engine's canvas fits the surface it draws into. The engine
+   * sizes its canvas from the page's box and its own dpr, which is the
+   * quality governor's rung (src/frame/grid.ts) and may sit below the screen's
+   * scale, so the canvas can be smaller than the surface: the plate's last
+   * pass draws the whole attachment it is handed (no viewport is set in
+   * src/gpu), so a smaller canvas is the same picture scaled up, as the
+   * page's own canvas is on a lowered rung. Larger is never right (the frame
+   * would be cut), and a different shape is the picture stretched, the touch
+   * landing off its point: the shape may differ only by the one pixel either
+   * side loses to rounding.
+   */
+  let sized = pixels;
+  const misfit = (w: number, h: number): string | null => {
+    if (w > sized.width || h > sized.height) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
+    if (Math.abs(w / h - sized.width / sized.height) > 2 / Math.min(h, sized.height)) return `the engine sized its canvas ${w}×${h}, not the surface's shape ${sized.width}×${sized.height}`;
+    return null;
+  };
+  const fits = (w: number, h: number) => { const e = misfit(w, h); if (e) throw new Error(e); };
+
+  let device: GPUDevice | null = null;
+  let config: GPUCanvasConfiguration | null = null;
+  let current: GPUTexture | null = null;
+  let draws = 0, devices = 0, grabs = 0;
+  /*
+   * The format the app's surfaces are in: half floats when the app said its
+   * screen has headroom (DawnPlate.swift, the XDR panel), 8-bit BGRA
+   * otherwise and from an app older than the field (13-native-6b-9). The
+   * engine picks its canvas format from `(dynamic-range: high)` (stage.ts,
+   * screenRange.ts), so that is what the helper answers, and the engine
+   * configures the format the surfaces are without being told it.
+   */
+  const want: GPUTextureFormat = m.target.kind === 'surfaces' && m.target.format === 'rgba16float' ? 'rgba16float' : 'bgra8unorm';
+  media['(dynamic-range: high)'] = want === 'rgba16float';
+  /*
+   * The wall's primaries (13-native-6b-19). The engine's finish converts its
+   * sRGB-primaried light to Display P3 when the screen is P3 and HDR
+   * (`P3_FROM_SRGB`, src/gpu/wgsl/physicalLight.ts; `chooseScreenRange`,
+   * src/lib/screenRange.ts) and configures its canvas `display-p3`. That is
+   * right only if the layer reads the numbers as P3: before 6b-19 the app's
+   * layer was extended sRGB and the helper said no P3, so the XDR showed sRGB
+   * primaries, correct but clipped to the smaller triangle. Now the app tags
+   * its extended layer Display P3 when the screen can show it and says
+   * `gamut: 'p3'`, and only then is the engine told. Never on an 8-bit wall:
+   * the engine's own rule (screenRange.ts) takes P3 only with HDR, and the
+   * 8-bit layer stays sRGB.
+   */
+  media['(color-gamut: p3)'] = want === 'rgba16float' && m.target.kind === 'surfaces' && m.target.gamut === 'p3';
+  let closed = false;
+  const late: Record<string, number> = {};
+  const lateOne = (k: string) => { late[k] = (late[k] ?? 0) + 1; };
+  /*
+   * Each device the engine configures, the first and every one after a loss
+   * (6b-11): its validation errors are the app's faults (from the first
+   * frame of the warm on), and a format the app's surfaces are not is one
+   * too (the open below refuses it outright; a later device says it, since
+   * the app's frames go on).
+   */
+  let faults: ((e: Event) => void) | null = null;
+  const configured = (c: GPUCanvasConfiguration) => {
+    if (c.device === device) return;
+    device = c.device;
+    devices++;
+    if (faults) device.addEventListener('uncapturederror', faults);
+    if (devices > 1 && c.format !== want) say({ type: 'fault', kind: 'gpuError', message: `the engine's new device configured ${c.format}; the app's surfaces are ${want}` });
+  };
+  /*
+   * The grab texture (13-native-6b-10). The engine reads its picture back by
+   * drawing a frame and copying the canvas's texture out (`grabFrame`,
+   * src/gpu/stage.ts), for the crash report's frame, the snapshot and a
+   * harness's photograph. A browser canvas is configured with COPY_SRC, so
+   * that works there; here the canvas's texture is the surface the app
+   * handed this frame, an IOSurface imported with only RENDER_ATTACHMENT and
+   * TEXTURE_BINDING (mac/dawn/DawnIOSurface.cpp), which a copy may not read:
+   * the copy is a validation error, a fault on the app's wall, and the grab
+   * maps a buffer that was never written. Outside a frame it was worse: the
+   * facade had no texture at all and handed the engine null.
+   *
+   * So the facade hands a frame it was not asked to draw into a surface a
+   * texture of its own, the canvas's size and format, readable. A grab is
+   * always such a frame: it comes from a promise (a check, the report, the
+   * app's `grab` line), never from inside the helper's frame. And the second
+   * texture a frame asks for, when its surface cannot be read, is one too:
+   * a browser canvas gives the same texture twice in a task, so the second
+   * ask is a read of the frame just drawn, and drawing it again into the
+   * readable texture is what `grabFrame` would have read. The wall's surface
+   * is never drawn twice and never copied from. Not adding COPY_SRC to the
+   * import instead: whether an IOSurface's shared memory takes that usage on
+   * the Mac's Dawn is untested, and a copy is a frame's work on a texture
+   * the size of the plate only when something asks for a picture.
+   */
+  let grabTex: GPUTexture | null = null;
+  let grabOn: GPUDevice | null = null;
+  let drewInto = false;
+  const readable = (t: GPUTexture) => ((t as GPUTexture & { usage?: number }).usage ?? 0) & GPUTextureUsage.COPY_SRC;
+  const grabTexture = (): GPUTexture | null => {
+    const c = config as GPUCanvasConfiguration | null;
+    if (!c) return null;
+    const w = Number(canvas.width), h = Number(canvas.height);
+    if (!grabTex || grabTex.format !== c.format || grabTex.width !== w || grabTex.height !== h || grabOn !== c.device) {
+      try { grabTex?.destroy(); } catch { /* its device is gone */ }
+      grabTex = c.device.createTexture({
+        label: 'helper grab', size: [w, h], format: c.format,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      grabOn = c.device;
+    }
+    return grabTex;
+  };
+  const ctx = {
+    configure(c: GPUCanvasConfiguration) { config = c; configured(c); },
+    unconfigure() {},
+    getCurrentTexture() {
+      if (current && (!drewInto || readable(current))) { draws++; drewInto = true; return current; }
+      grabs++;
+      return grabTexture();
+    },
+    getConfiguration() { return config; },
+  };
+  const canvas = new EventTarget() as unknown as Mutable;
+  Object.assign(canvas, { width: pixels.width, height: pixels.height, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
+
+  let lastShot: ShotMsg | null = null;
+  let shots = 0;
+  const dropped: Record<string, number> = {};
+  let failure: string | null = null;
+  const post = (o: FromWorker) => {
+    if (closed) { lateOne(o.type); return; }
+    switch (o.type) {
+      case 'shot': lastShot = o; shots++; return;
+      case 'failure':
+        if (o.failure) { failure = `${o.failure.failure}: ${o.failure.detail}`; say({ type: 'fault', kind: 'gpuError', message: failure.slice(0, 300) }); }
+        return;
+      case 'lost':
+        if (o.lost) say({ type: 'fault', kind: 'deviceLost', message: 'the engine lost its device' });
+        return;
+      case 'store': case 'aim': case 'drawn': case 'reads':
+        dropped[o.type] = (dropped[o.type] ?? 0) + 1;
+        return;
+      default: say(o);
+    }
+  };
+
+  const open: WorkerOpen = {
+    ...m,
+    target: { kind: 'canvas', canvas: canvas as unknown as OffscreenCanvas },
+    // The page's counts, so an open mid-show replays no press (50d-5b-5); a line from a page older than the field has none, and starts from zero as it always did.
+    counts: m.counts ?? { seeds: 0, clears: 0, drains: 0 },
+    globals: null as unknown as WorkerOpen['globals'],
+    rect: { left: 0, top: 0, width: points.width, height: points.height },
+    frame: null,
+    calls: { aim: false, pinch: false },
+  };
+  // The film's surfaces, opened by the helper (13-native-6b-3, `engine/workerPictures.ts`).
+  const engine = runEngine(open, post, globals, surface);
+
+  // The queue's callbacks, run with the frame's time; each one alone, so one that throws is reported and the rest still run.
+  const pending: FrameRequestCallback[] = [];
+  const flush = (ts: number) => {
+    drewInto = false;
+    pending.length = 0;
+    for (const cb of queue.values()) pending.push(cb);
+    queue.clear();
+    let threw: string | null = null;
+    for (const cb of pending) {
+      try { cb(ts); } catch (e) { threw ??= String((e as Error)?.stack ?? e).slice(0, 600); }
+    }
+    return threw;
+  };
+
+  const until = performance.now() + waitMs;
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  while (!device && !failure && performance.now() < until) await pause(50);
+  if (failure) throw new Error(`the engine found no GPU: ${failure}`);
+  if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
+  const dev = device as GPUDevice;
+  const cfg = config as unknown as GPUCanvasConfiguration;
+  /*
+   * The app's surfaces are 8-bit BGRA on an SDR screen and half floats on an
+   * HDR one (DawnPlate.swift, 13-native-6b-9). The engine asks for the
+   * preferred canvas format, which is BGRA on a Mac and on Linux's Dawn, and
+   * for half floats when `(dynamic-range: high)` holds and its extended
+   * configuration reads back extended, which the facade's does. A query that
+   * holds the screen SDR by hand (`?screen=sdr`) still disagrees with half
+   * float surfaces, and that is said here rather than drawn wrong.
+   */
+  if (cfg.format !== want) throw new Error(`the engine configured ${cfg.format}; the app's surfaces are ${want}`);
+  faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
+  dev.addEventListener('uncapturederror', faults);
+
+  const warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
+  current = warm;
+  // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
+  const start = draws;
+  while (draws - start < 2 && performance.now() < until) {
+    const threw = flush(performance.now());
+    if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
+    await dev.queue.onSubmittedWorkDone();
+    await pause(5);
+  }
+  if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
+  fits(Number(canvas.width), Number(canvas.height));
+  current = null;
+  warm.destroy();
+
+  let asks = 0;
+  return {
+    get device() { return device as GPUDevice; },
+    get devices() { return devices; },
+    get late() { return late; },
+    get grabs() { return grabs; },
+    // 'unconfigured' before the engine configured the canvas, so a check reading `srgb` knows the engine chose it (a configure without `colorSpace` is sRGB by WebGPU's default).
+    get colorSpace() { return config ? String((config as GPUCanvasConfiguration).colorSpace ?? 'srgb') : 'unconfigured'; },
+    format: cfg.format,
+    async grab() {
+      if (closed) return null;
+      // The report's own grab (`crashLog.provideReport`, src/engine/start.ts): the live stage's `grabFrame`, with no `debug` asked of the query.
+      return (await grabPlateFrame()) ?? null;
+    },
+    send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
+    resize(width, height, scale) {
+      if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
+      const s = Number(scale) > 0 ? Number(scale) : 1;
+      engine({ type: 'resize', width, height, dpr: s });
+      engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
+      sized = { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+      // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
+      const e = misfit(Number(canvas.width), Number(canvas.height));
+      if (e) say({ type: 'fault', kind: 'gpuError', message: e });
+      return { width: Number(canvas.width), height: Number(canvas.height) };
+    },
+    close() {
+      if (closed) return;
+      engine({ type: 'close' });
+      closed = true;
+      // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
+      queue.clear();
+      // The crash log is one per process, not one per engine: workerHost points
+      // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
+      // half-second count keeps running after the engine closes. In a browser
+      // worker that never shows, since a closed engine ends its worker; here the
+      // process goes on, and the first reopen run found the count still
+      // arriving at the closed host half a second later (`late` {"crashLog":1}).
+      // Point it at nothing until the next engine's workerHost points it at its
+      // own post, so the closed host hears nothing, which `late` then proves.
+      carryTo(() => {});
+      try { grabTex?.destroy(); } catch { /* its device is gone */ }
+      grabTex = null;
+    },
+    frame(texture, ts) {
+      current = texture;
+      const before = draws, t0 = performance.now();
+      const threw = flush(ts);
+      const encodeMs = performance.now() - t0;
+      current = null;
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName() };
+    },
+    shot: () => lastShot,
+    report() {
+      const dbg = (globalThis as unknown as { chromaglassDebug?: () => Record<string, unknown> }).chromaglassDebug?.();
+      const call = (k: string) => (typeof dbg?.[k] === 'function' ? (dbg[k] as () => unknown)() : dbg?.[k]);
+      const fluids = dbg?.fluids as Array<{ lastStep?: { dt: number; turbScale: number; advection: number; time: number } }> | undefined;
+      const p = fluids?.[0]?.lastStep;
+      const solver = call('solver') as { stepsPerSec?: number } | undefined;
+      const shot = lastShot as ShotMsg | null;
+      return {
+        debug: !!dbg,
+        frames: (dbg?.frames as number | undefined) ?? 0,
+        look: (dbg?.plate as string | undefined) ?? null,
+        active: (call('active') as boolean | undefined) ?? null,
+        frameAt: (dbg?.frameAt as number | undefined) ?? null,
+        step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection, time: p.time } : null,
+        stepsPerSec: solver?.stepsPerSec ?? null,
+        steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
+        rotation: dbg?.rotation ?? null,
+        turntable: dbg?.turntable ?? null,
+        harmony: dbg?.harmony ?? null,
+        phrase: call('phrase') ?? null,
+        shot: shot ? { frame: shot.frame, turns: [...shot.turns], zoom: shot.zoom, cx: shot.cx, cy: shot.cy } : null,
+        shots,
+        dropped: { ...dropped },
+        asks,
+        devices,
+        pointer: (() => { const p = call('pointer') as { x: number; y: number; down: boolean } | undefined; return p ? { x: p.x, y: p.y, down: p.down } : null; })(),
+        heard: (dbg?.heard as AppReport['heard'] | undefined) ?? null,
+        kicks: (call('heardKicks') as number | undefined) ?? null,
+        hearing: (() => { const h = dbg?.hearing as { frames: number; fresh: number } | undefined; return h ? { frames: h.frames, fresh: h.fresh } : null; })(),
+      };
+    },
+  };
+}

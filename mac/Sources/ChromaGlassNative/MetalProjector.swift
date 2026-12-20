@@ -168,7 +168,9 @@ final class MetalProjector: NSObject {
     /// 16th pixel. Nil on the first ask: the wall's snapshot is the frame drawn after
     /// it was asked for (CGMetalWall.h), so a check asks, waits a refresh, asks again.
     func look() -> [String: Any]? {
-        guard let shot = wall.snapshot(), let data = shot["data"] as? Data,
+        // The projector's wall is 8-bit; a half-float snapshot (an extended layer, 6b-21) is
+        // not bytes to read this way, so it is refused rather than misread.
+        guard let shot = wall.snapshot(), (shot["format"] as? String ?? "bgra8") == "bgra8", let data = shot["data"] as? Data,
               let w = (shot["width"] as? NSNumber)?.intValue, let h = (shot["height"] as? NSNumber)?.intValue, w > 0, h > 0 else { return nil }
         var brightest = 0, lit = 0, seen = 0
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in

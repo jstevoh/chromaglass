@@ -26,9 +26,10 @@
  * called, in the browser, once a film.
  */
 import { inkBox, inkCanvas } from './inkTitle';
+import { at } from './basePath';
 
 /** The wordmark the page's intro shows, served from `public/`. */
-export const LOGO_MELT_SRC = '/intro-name.svg';
+export const LOGO_MELT_SRC = at('/intro-name.svg');
 /** Its width over its height, from the file's viewBox (885.8 × 195): an SVG with only a viewBox has no natural size to read. */
 export const LOGO_MELT_ASPECT = 885.8 / 195;
 /**

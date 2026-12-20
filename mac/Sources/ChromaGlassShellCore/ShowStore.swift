@@ -5,10 +5,10 @@ import Foundation
 ///
 /// The file is the Electron app's, name and shape (desktop/main.js `readShowFile`,
 /// `writeShowFile`), on purpose. The day the native app takes over the Electron app's
-/// identity it opens the Electron app's folder, and a phone linked at soundcheck must
-/// still be linked: the same key, read from the same place, with no migration to
-/// forget. So a write here merges into what is there and never drops a field it does
-/// not know.
+/// identity it copies the Electron app's file across at first launch (Handover.swift),
+/// and a phone linked at soundcheck must still be linked: the same key, in the same
+/// shape, with nothing to translate. So a write here merges into what is there and
+/// never drops a field it does not know.
 public struct ShowStore {
     public let file: URL
 

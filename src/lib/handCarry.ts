@@ -1,4 +1,5 @@
 import { pressDye, pressOil, type DyeOut, type OilPress } from './pressRing';
+import { hypot } from './hypot';
 
 /**
  * What a hand's Finger or Blow carries of the ferrofluid (PLAN.md §9n), as
@@ -30,7 +31,7 @@ export type HandCarry = {
  * before gridScale) and `strength` what fingerDrag was given.
  */
 export function fingerCarry(x: number, y: number, radius: number, strength: number, dx: number, dy: number, L: number): HandCarry | null {
-  const len = Math.hypot(dx, dy);
+  const len = hypot(dx, dy);
   if (!(len > 1e-4)) return null;
   const r = Math.round(radius * L / 128);
   return { x: x / L, y: y / L, r: r / L, ux: dx / len, uy: dy / len,
@@ -49,7 +50,7 @@ export function fingerCarry(x: number, y: number, radius: number, strength: numb
  * a tongue too faint to read as pushed. `dx`, `dy` of zero is held still.
  */
 export function blowCarry(x: number, y: number, radius: number, strength: number, dx: number, dy: number, L: number): HandCarry {
-  const len = Math.hypot(dx, dy);
+  const len = hypot(dx, dy);
   const r = Math.round(radius * L / 128);
   const outward = !(len > 1e-4);
   return { x: x / L, y: y / L, r: r / L, ux: outward ? 0 : dx / len, uy: outward ? 0 : dy / len,

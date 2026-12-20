@@ -459,7 +459,7 @@ console.log('\n A Back after a Go');
     lookKeys.length >= 5 && notBack.length === 0, `${lookKeys.length - notBack.length} of ${lookKeys.length} back${notBack.length ? `; not: ${notBack.slice(0, 5).join(', ')}` : ''}`);
   // The setup is what the machine is, named here in full so that a key moved
   // in or out of it is a decision someone reads, not a line nobody sees.
-  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'markScale', 'markX', 'markY', 'onNewSong', 'pacing',
+  const SETUP = ['autoCalibrate', 'beatLead', 'beatPrediction', 'inputDelay', 'markScale', 'markX', 'markY', 'onNewSong', 'pacing',
     'sceneDeadzone', 'sceneMirror', 'sceneSmooth', 'scenePeople', 'simResolution', 'songFollow', ...MIX_FADE_KEYS].sort();
   const onTheWall = [...FADE_LEVEL_KEYS, ...MIX_KEYS.filter(k => !MIX_FADE_KEYS.includes(k)), 'dimmer', 'filmMix', 'filmKey', 'markMix', 'sensitivity', 'bassBoost'];
   const setup = ['simResolution', 'beatLead'];
@@ -593,7 +593,26 @@ check('a Back fades to the look a Go and Lucky left, through the Back\'s step, h
 const writers = {
   'a hand, the remote, a stage or a song through handOnLevels': /laterWrites\.mark\(list, showNow\(\)\)/.test(around('const handOnLevels =', 300)),
   'a MIDI fader': /laterWrites\.mark\(\[String\(key\)\], showNow\(\)\)/.test(ride),
-  'the blackout and its fade, every tick': /dimmer: from \+ \(to - from\) \* e \}\)\);\s*laterWrites\.mark\(\['dimmer'\], showNow\(\)\)/.test(around('const fadeDimmer =')),
+  // Since 55-25 the blackout writes no setting at all: it fades a gain of
+  // its own (useBlackout's blackoutGain, 1 to 0 over 1.1 s on the show
+  // clock) that the plate's settings are multiplied by on their way out, so
+  // a Back cannot light it again because there is nothing in the settings
+  // for a Back to write over. What has to hold is that it stays that way
+  // (the fade's interval sets only the gain, never the settings) and that
+  // the gain reaches both ways out: effectiveSettings for the desk, the
+  // wall's room and the cast, and the rides laid on top of them. The hook
+  // must be found before its silence counts (an empty slice writes nothing),
+  // and nowhere else in App may write a zero dimmer: the old write sat in the
+  // Action's 'blackout-toggle' case, which now only calls the hook.
+  'the blackout, a gain outside the settings that every way out multiplies by':
+    /fadeRef\.current = showInterval\(\(\) => \{[^}]*blackoutGainRef\.current = next;\s*setBlackoutGain\(next\);/.test(around('const fadeBlackout =', 1100))
+    && app.includes('export function useBlackout')
+    && !/setSettings|dimmer:/.test(around('export function useBlackout', 2600))
+    && /case 'blackout-toggle': toggleBlackout\(\); break;/.test(app)
+    && !/dimmer: 0[,\s}]/.test(app)
+    && /if \(blackoutGain < 1\) s = \{ \.\.\.s, dimmer: \(s\.dimmer \?\? 1\) \* blackoutGain \};/.test(around('const effectiveSettings = useMemo', 400))
+    && /const g = blackoutGainRef\.current;[\s\S]*return \{ \.\.\.laid, dimmer: \(laid\.dimmer \?\? 1\) \* g \};/.test(around('const capBlackout =', 300))
+    && (around('const ridePlate = useMemo', 1400).match(/capBlackout\(base, ride\.lay\(/g) ?? []).length === 2,
   'the Mixer\'s order pad': /laterWrites\.mark\(\['mixOrder'\], showNow\(\)\)/.test(around('const raiseMix =', 300)),
   'the Mixer\'s blend pad': /laterWrites\.mark\(\[String\(key\)\], showNow\(\)\)/.test(around('const stepBlend =', 300)),
   'a song\'s glide, every tick': /showInterval\(\(\) => \{[^}]*setSettings\(p => [^\n]*\n\s*laterWrites\.mark\(\[String\(key\)/.test(glideSrcFull()),

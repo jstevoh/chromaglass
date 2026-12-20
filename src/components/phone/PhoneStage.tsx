@@ -1,52 +1,57 @@
 import { PhonePads } from './PhonePads';
 import { PhoneDawBridge } from './PhoneDawBridge';
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
 import { phoneStageEqual } from '../desk/deskEqual';
 import { linkLine, tempoSourceName, type TempoLabel, type TempoReading } from '../../lib/tempo';
 import type { MixTakes } from '../../lib/mixFade';
 import {
   Magnet,
-  Play, Pause, Microscope, EyeOff, X, Music, Palette, Hourglass, MoreHorizontal, ChevronDown,
-  Mic, FileAudio, Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
+  Play, Pause, Microscope, EyeOff, Music, Palette, Hourglass, MoreHorizontal, ChevronDown,
+  Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
-  Laptop, Save, Video, User, LogIn, Slash, Cable, FlaskConical, Sliders, Camera, Download, ArrowLeft,
-  Crosshair, LayoutGrid, Share2,
+  Laptop, Save, Video, User, LogIn, Cable, FlaskConical, Sliders, Camera, Download,
+  Crosshair, LayoutGrid, Share2, Moon,
 } from 'lucide-react';
+import { soundSourcesFor } from '../SoundPanel';
+import { isDesktopApp } from '../../lib/platform';
+import { canUseHomeFeature } from '../../lib/tierGates';
 import { Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
-import { useEscape } from '../../hooks/useEscape';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
-import { musicHandOf, withMusicHand } from '../../lib/musicCords';
-import type { MusicRole } from '../../types';
 
-/** The music's hands the phone's Sound sheet turns (PLAN 38v-1), each shown where the look has it. */
-const HAND_SLIDERS: readonly [MusicRole, string][] = [['bloom', 'Kick Pour'], ['pulse', 'Bass Pulse'], ['press', 'Bass Press']];
+/** Phone test ids kept per source so existing harnesses keep targeting them. */
+const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
+  none: 'phone-sound-none',
+  microphone: 'phone-sound-mic',
+  system: 'phone-sound-system',
+  daw: 'phone-sound-daw',
+  file: 'phone-sound-file',
+  drone: 'phone-sound-drone',
+  simulated: 'phone-sound-band',
+};
+
+import { PhonePatches } from './PhonePatches';
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { PhoneSoundEar } from './PhoneSoundEar';
+import { SystemSoundNote } from '../SystemSoundNote';
+import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
-import { PIN_RANGE } from '../../lib/deskPins';
-import { readSetting } from '../../lib/readout';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
-
-const rangeOf = (k: keyof VisualizerSettings) => { const r = PIN_RANGE.get(k); return { min: r?.min ?? 0, max: r?.max ?? 1 }; };
-function pinSlider(k: keyof VisualizerSettings, val: number) {
-  const { min, max } = rangeOf(k);
-  return { min, max, display: readSetting(k, val, min, max), midiKey: `setting:${k}` };
-}
 import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
-import { PhoneMoire } from './PhoneMoire';
-import { PhoneLens } from './PhoneLens';
 import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
+import { PhoneLookControls } from './PhoneLookControls';
+import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { isPackLocked } from '../../lib/tierGates';
@@ -58,6 +63,8 @@ import { VideoShelf, type VideoShelfProps } from '../VideoShelf';
 import { SongScore, type SongScoreProps } from '../SongScore';
 import { goRemote, isPhoneApp } from '../../lib/appLink';
 import { canShareClip, shareClip } from '../../lib/shareClip';
+import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { buildStageStatus, type StageStatus } from '../desk/stageMode';
 import type { ClipShape } from '../../lib/clipFrame';
 import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
@@ -393,66 +400,8 @@ export interface PhoneStageProps {
   midiProps?: Omit<MidiPanelProps, 'onClose' | 'embed'>;
   /** Which flash-guard rule is currently holding the wall back ('flash' or 'red'), or null while it is not (14r: status line only, no control on the phone). */
   flashRule?: 'flash' | 'red' | null;
+  stageStatus?: StageStatus;
 }
-
-/** A sheet from the bottom: over the lower part of the plate, gone with a tap above it. */
-function PhoneSheet({ title, onClose, onBack, children, testId }: { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; testId: string }) {
-  // As the desk's Sheet: listened for once, or the key can be dropped (useEscape).
-  useEscape(onClose);
-  return (
-    // pointer-events-auto: the stage around it is click-through so the plate
-    // under it takes fingers, and a sheet inherited that and took none.
-    <div className="pointer-events-auto fixed inset-0 z-[55] flex flex-col justify-end" data-testid={testId}>
-      <button className="min-h-0 flex-1 bg-black/30" aria-label="Close" onClick={onClose} data-testid="phone-sheet-scrim" />
-      <div
-        className="mx-auto flex max-h-[72dvh] w-full max-w-[560px] flex-col rounded-t-xl border border-b-0 border-border-strong bg-surface/95 backdrop-blur-xl landscape:max-h-[88dvh]"
-        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center justify-between px-4 pt-2">
-          <div className="flex min-w-0 items-center gap-1">
-            {onBack && (
-              <button onClick={onBack} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted active:bg-active" aria-label="Back to More" data-testid="phone-sheet-back">
-                <ArrowLeft size={18} />
-              </button>
-            )}
-            <span className="truncate text-[15px] font-medium text-text">{title}</span>
-          </div>
-          <button onClick={onClose} className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted active:bg-active" aria-label={`Close ${title}`}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.12em] text-dim first:mt-1">{children}</div>;
-}
-
-/** A square button for a sheet's grid: icon over a word, 64 tall. */
-const Tile = memo(function Tile({ icon: Icon, label, on = false, onPress, testId, tone, glyph }: {
-  icon: ComponentType<{ size?: number }>; label: string; on?: boolean; onPress: () => void; testId?: string; tone?: 'live';
-  /** A picture in place of the icon (Record's tape reels). */
-  glyph?: ReactNode;
-}) {
-  return (
-    <button
-      onClick={onPress}
-      aria-pressed={on}
-      data-testid={testId}
-      className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-lg border text-[13px] transition-colors active:scale-[0.97] ${
-        tone === 'live' && on ? LIVE
-          : on ? LIT
-          : 'border-border bg-elevated text-text-2 active:bg-active'
-      }`}
-    >
-      {glyph ?? <Icon size={20} />}
-      <span className="tabular-nums">{label}</span>
-    </button>
-  );
-});
 
 export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
@@ -468,19 +417,13 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   const liveRule = useSyncExternalStore(subscribeFlashGuardRule, getFlashGuardRule, getFlashGuardRule);
   const heldRule = p.flashRule !== undefined ? p.flashRule : liveRule;
   const [amountOpen, setAmountOpen] = useState(false);
-  // Whether the Looks sheet opened on a printed plate: its Ben-Day slider
-  // stays for as long as the sheet is up, so taking it to 0 does not take
-  // the slider away from under the thumb.
-  const [printing, setPrinting] = useState(false);
-  /** As `printing`, for the reaction's three: read when the sheet opens, so a slider taken to 0 stays to be turned back. */
-  const [reacting, setReacting] = useState(false);
   const [shelfOpen, setShelfOpen] = useState(false);
   const close = () => setSheet(null);
   /** Where a look picked in the looks sheet goes: the whole plate, or the back plate alone. */
   const [lookTo, setLookTo] = useState<'all' | 'back'>('all');
   /** The Looks sheet's name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
-  const open = (s: SheetName) => { setAmountOpen(false); setSaveName(null); if (s === 'looks') { setPrinting(p.benDay > 0.001); setReacting(p.reaction.on); } setSheet(cur => (cur === s ? null : s)); };
+  const open = (s: SheetName) => { setAmountOpen(false); setSaveName(null); setSheet(cur => (cur === s ? null : s)); };
   const livePhoneRef = useRef({ open, onTool: p.onTool });
   livePhoneRef.current = { open, onTool: p.onTool };
   const openSheet = useCallback((s: SheetName) => livePhoneRef.current.open(s), []);
@@ -519,9 +462,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
 
   const accountShows = useAccountShows();
   const groups = [...new Set(p.looks.map(l => l.group))];
+  const deskBrightness = Math.max(0.25, Math.min(1, p.mixer.settings.deskBrightness ?? 1));
+  const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between" data-testid="phone-stage">
+    <div
+      className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between"
+      style={chromeFilter ? { filter: chromeFilter } : undefined}
+      data-testid="phone-stage"
+    >
       {/* ── Along the top: the look, and the three things a thumb reaches for mid-show ── */}
       {/*
         The row itself lets touches through to the plate; only its two
@@ -721,13 +670,30 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         audioOn={p.audioSource !== 'none'}
         deaf={p.deaf}
         recordingOn={p.recording.on}
+        stageStatus={p.stageStatus ?? buildStageStatus({
+          liveName: p.lookName ?? null,
+          blackout: false,
+          armedName: null,
+          audioSource: p.audioSource,
+          earDeaf: p.deaf,
+          musicTrackTitle: p.nowPlaying?.name ?? null,
+          musicPlaying: p.musicPlaying,
+          bpm: p.spin.bpm,
+          projectorMode: 'off',
+          projectorLabel: null,
+          wallPreviewHeld: false,
+          filmCameraLost: false,
+          missingCues: 0,
+          engineStatus: null,
+          flashRule: heldRule ?? null,
+        })}
         onToolTap={onToolTap}
         onOpen={openSheet}
       />
 
       {/* ── The sheets ── */}
       {sheet === 'dye' && (
-        <PhoneSheet title="Dye" onClose={close} testId="phone-sheet-dye">
+        <PhoneSheet title="Dye" onClose={close} testId="phone-sheet-dye" initialStop="half">
           <PanelGuard name="The Dye sheet" inline onClose={close}>
           {([
             ['Dye', p.liquids.filter(l => !l.behaviour)],
@@ -912,7 +878,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'looks' && (
-        <PhoneSheet title="Looks" onClose={close} testId="phone-sheet-looks">
+        <PhoneSheet title="Looks" onClose={close} testId="phone-sheet-looks" initialStop="half">
           <PanelGuard name="The Looks sheet" inline onClose={close}>
           <div className={`grid gap-1.5 ${[p.onRevert, p.onSaveLook].filter(Boolean).length === 2 ? 'grid-cols-3' : [p.onRevert, p.onSaveLook].some(Boolean) ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Shuffle} label="Random look" onPress={() => { p.onRandomLook(); close(); }} testId="phone-random-look" />
@@ -938,55 +904,19 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               />
             </div>
           )}
-          <div className="mt-3">
-            <Slider label="Lamp Ground" value={p.lampGround} {...pinSlider('lampGround', p.lampGround)} step={0.05} onChange={p.onLampGround}
-              touch testId="phone-lamp-ground" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">Black, or the lamp shining up through the dye: clear liquid white, deep dye dark.</p>
-          </div>
-          <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
-          <div className="mt-3">
-            <Slider label="Two Projectors" value={p.twoProjectors} {...pinSlider('twoProjectors', p.twoProjectors)} step={1} onChange={p.onTwoProjectors}
-              touch testId="phone-two-projectors" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">Each plate has its own lamp on the screen, so its clear parts wash the other's colour.</p>
-          </div>
-          <div className="mt-3">
-            <Slider label="Projector Focus" value={p.projectorFocus} {...pinSlider('projectorFocus', p.projectorFocus)} step={0.05} onChange={p.onProjectorFocus}
-              touch testId="phone-projector-focus" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
-          </div>
-          <PhoneLens settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
-          <div className="mt-3">
-            <Slider label="Dye Index Boost" value={p.mixer.settings.dyeIndexBoost ?? 1} {...pinSlider('dyeIndexBoost', p.mixer.settings.dyeIndexBoost ?? 1)} step={1} onChange={(v) => p.mixer.onSetting({ dyeIndexBoost: v })}
-              touch testId="phone-dye-index-boost" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">How much the dye bends light: ×1 is real dye, too faint to see. Turn it up for the bright and dark lines at a dye&apos;s edge.</p>
-          </div>
-          <div className="mt-3">
-            <Slider label="Heat" value={p.mixer.settings.heat ?? 0} {...pinSlider('heat', p.mixer.settings.heat ?? 0)} step={0.05} onChange={(v) => p.mixer.onSetting({ heat: v })}
-              touch testId="phone-heat" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">The projector lamp&apos;s heat in the dish: hold a finger on the glass to block the fan&apos;s air and boil the spot.</p>
-          </div>
-          {(printing || p.benDay > 0.001) && (
-            <div className="mt-3">
-              <Slider label="Ben-Day Dots" value={p.benDay} {...pinSlider('benDay', p.benDay)} step={0.05} onChange={p.onBenDay}
-                touch testId="phone-ben-day" />
-              <p className="-mt-3 text-[12px] leading-snug text-dim">The plate printed as a comic: flat inks, black lines, the pale washes in dots.</p>
-            </div>
-          )}
-          {(reacting || p.reaction.on) && (
-            <div className="mt-3" data-testid="phone-reaction">
-              <Slider label="Pattern" value={p.reaction.pattern} {...pinSlider('chemistryPattern', p.reaction.pattern)} step={0.05} onChange={(v) => p.onReaction({ chemistryPattern: v })}
-                touch testId="phone-reaction-pattern" />
-              <Slider label="Pattern Width" value={p.reaction.width} {...pinSlider('chemistryWidth', p.reaction.width)} step={0.01} onChange={(v) => p.onReaction({ chemistryWidth: v })}
-                touch testId="phone-reaction-width" />
-              <Slider label="Turing Print" value={p.reaction.print} {...pinSlider('turingPrint', p.reaction.print)} step={0.05} onChange={(v) => p.onReaction({ turingPrint: v })}
-                touch testId="phone-turing-print" />
-              <Slider label="Print Ink" value={p.reaction.ink} {...pinSlider('turingInk', p.reaction.ink)} step={0.01} onChange={(v) => p.onReaction({ turingInk: v })}
-                touch testId="phone-turing-ink" />
-              <Slider label="Print Drift" value={p.reaction.drift} {...pinSlider('turingDrift', p.reaction.drift)} step={0.05} onChange={(v) => p.onReaction({ turingDrift: v })}
-                touch testId="phone-turing-drift" />
-              <p className="-mt-3 text-[12px] leading-snug text-dim">The reaction growing on the plate: its pattern, the stripe's width, and starch in the dish, which prints it black on the lamp, or another indicator's colour.</p>
-            </div>
-          )}
+          <PhoneLookControls
+            lampGround={p.lampGround}
+            onLampGround={p.onLampGround}
+            twoProjectors={p.twoProjectors}
+            onTwoProjectors={p.onTwoProjectors}
+            projectorFocus={p.projectorFocus}
+            onProjectorFocus={p.onProjectorFocus}
+            benDay={p.benDay}
+            onBenDay={p.onBenDay}
+            reaction={p.reaction}
+            onReaction={p.onReaction}
+            mixer={p.mixer}
+          />
           {/* The second projector's look routing (§16a) is temporarily hidden per user request */}
           {groups.map(g => (
             <div key={g}>
@@ -1027,6 +957,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                       lookId={l.id}
                       name={l.name}
                       swatch={l.swatch}
+                      fadeLookId={l.id}
                       size={64}
                       labelled
                       state={on ? 'live' : 'idle'}
@@ -1084,19 +1015,50 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'sound' && (
-        <PhoneSheet title="Sound" onClose={close} testId="phone-sheet-sound">
+        <PhoneSheet title="Sound" onClose={close} testId="phone-sheet-sound" initialStop="half">
           <PanelGuard name="The Sound sheet" inline onClose={close}>
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="text-[13px] leading-snug text-muted">What the plate listens to. It moves with whatever is playing.</p>
             <VuMeter read={p.readLevel} listening={p.audioSource !== 'none'} deaf={p.audioSource !== 'none' && p.deaf} width={72} />
           </div>
           <div className="grid grid-cols-3 gap-1.5">
-            <Tile icon={Slash} label="Silent" on={p.audioSource === 'none'} onPress={() => p.onAudioSource('none')} testId="phone-sound-none" />
-            <Tile icon={Mic} label="Microphone" on={p.audioSource === 'microphone'} onPress={() => p.onAudioSource(p.audioSource === 'microphone' ? 'none' : 'microphone')} testId="phone-sound-mic" />
-            <Tile icon={Music} label="A band in a box" on={p.audioSource === 'simulated'} onPress={() => p.onAudioSource(p.audioSource === 'simulated' ? 'none' : 'simulated')} testId="phone-sound-band" />
-            <Tile icon={Waves} label="The shelf" on={shelfOpen || !!(p.nowPlaying?.src)} onPress={() => setShelfOpen(v => !v)} testId="phone-sound-shelf" />
-            <Tile icon={FileAudio} label="Your file" on={p.audioSource === 'file' && !p.nowPlaying?.src} onPress={() => { p.onMusicFile(); }} testId="phone-sound-file" />
+            {soundSourcesFor(isDesktopApp()).map(s => {
+              const on = s.id === 'file' ? p.audioSource === 'file' && !p.nowPlaying?.src : p.audioSource === s.id;
+              const locked = s.id === 'daw' && !canUseHomeFeature();
+              return (
+                <Tile
+                  key={s.id}
+                  icon={s.icon}
+                  label={s.label}
+                  on={on}
+                  disabled={locked && !on}
+                  title={locked ? 'Part of Home' : undefined}
+                  note={locked ? 'Home' : undefined}
+                  onPress={() => {
+                    if (s.id === 'file') { p.onMusicFile(); return; }
+                    if (s.id === 'none') { p.onAudioSource('none'); return; }
+                    p.onAudioSource(p.audioSource === s.id ? 'none' : s.id);
+                  }}
+                  testId={PHONE_SOUND_TEST_ID[s.id]}
+                />
+              );
+            })}
           </div>
+          <button
+            type="button"
+            onClick={() => setShelfOpen(v => !v)}
+            aria-expanded={shelfOpen}
+            data-testid="phone-sound-shelf"
+            className={`mt-2 flex min-h-[48px] w-full items-center justify-between rounded-lg border px-3 text-left text-[13px] transition-colors ${
+              shelfOpen ? LIT : 'border-border bg-elevated text-text-2 active:bg-active'
+            }`}
+          >
+            <span>The shelf</span>
+            <span className={`flex items-center gap-1.5 text-[12px] ${shelfOpen ? 'text-on-lit' : 'text-muted'}`}>
+              {p.tracks.length} tracks
+              <ChevronDown size={16} className={`transition-transform ${shelfOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
           {p.nowPlaying && (
             <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-elevated p-2" data-testid="phone-now-playing">
               <button onClick={p.onToggleMusic} aria-label={p.musicPlaying ? 'Pause the music' : 'Play the music'} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
@@ -1132,6 +1094,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               Not hearing anything: the sound has stopped arriving. Tap the plate to wake it, or pick the source again.
             </p>
           )}
+          <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}
@@ -1152,7 +1115,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               <p className="-mt-3 text-[12px] leading-snug text-dim" data-testid="phone-song-follow-says">
                 {p.show.running
                   ? 'The show holds still through a build and throws its big move on the drop.'
-                  : 'Moves a light show with the song: start one from Play.'}
+                  : 'Moves the auto show with the song: start one from Motion.'}
               </p>
             </div>
           )}
@@ -1165,18 +1128,10 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               </p>
             </div>
           )}
-          <div className="mt-3">
-            <Tile icon={Lightbulb} label={p.show.running ? 'Stop the show' : p.show.paused ? 'Resume' : 'Light show'} on={p.show.running} onPress={p.show.onToggle} testId="phone-show" />
-            {(p.show.running || p.show.paused) && (
-              <p className="mt-2 text-[13px] leading-snug text-muted" data-testid="phone-show-says">
-                {p.show.paused ? `${p.show.name ?? 'The show'} is paused.` : `Playing ${p.show.name ?? 'a show'}${p.show.scenes ? ': a scene every twenty-odd seconds, the light going down between them.' : '.'}`}
-              </p>
-            )}
-          </div>
           {p.score && (
             <>
               <SectionLabel>The song</SectionLabel>
-              <SongScore {...p.score} touch onOpenSound={() => open('sound')} />
+              <SongScore {...p.score} touch />
             </>
           )}
           <SectionLabel>Tap the tempo</SectionLabel>
@@ -1217,6 +1172,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Sound Drive" value={p.soundDrive} {...pinSlider('audioImpact', p.soundDrive)} step={0.01} onChange={p.onSoundDrive}
               touch testId="phone-sound-drive" />
           </div>
+          <PhoneSoundEar autoCalibrate={p.mixer.settings.autoCalibrate !== false} />
           {/*
             Music Stir: the depth of the look's cord from the sound's mids
             onto Turbulence, which is how the music stirs the liquid since
@@ -1261,21 +1217,11 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
           {/*
-            The music's hands (PLAN 38v-1): the kick's pour, the bass's pulse
-            and the press are cords on every look now (lib/musicCords.ts),
-            each with its own depth, and the desk sets them in Patches. The
-            phone has no patch bay, so these three are those cords' depths
-            (`musicHandOf`, `withMusicHand`), 0.5 being what the old block
-            did at Sound Drive's 1x and 1 twice that; Sound Drive above is
-            still the master over all of them.
+            Every patch cord on the look (PLAN 38x-6): Depth, plus Size and
+            Volume for hands, replacing the three-role HAND_SLIDERS shortcut
+            so the phone turns every cord the desk's patch bay shows.
           */}
-          {p.mixer && HAND_SLIDERS.filter(([role]) => p.mixer!.settings.sceneMappings?.some(m => m.role === role)).map(([role, label]) => (
-            <div className="mt-3" key={role}>
-              <Slider label={label} value={musicHandOf(p.mixer!.settings.sceneMappings, role)} min={0} max={1} step={0.01}
-                onChange={(v) => p.mixer!.onSetting({ sceneMappings: withMusicHand(p.mixer!.settings.sceneMappings, role, v) })}
-                display={`${Math.round(musicHandOf(p.mixer!.settings.sceneMappings, role) * 200)}%`} touch testId={`phone-music-${role}`} />
-            </div>
-          ))}
+          {p.mixer && <PhonePatches settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
           {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
@@ -1307,7 +1253,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'play' && (
-        <PhoneSheet title="Motion" onClose={close} testId="phone-sheet-play">
+        <PhoneSheet title="Motion" onClose={close} testId="phone-sheet-play" initialStop="half">
           <PanelGuard name="The Motion sheet" inline onClose={close}>
           <div className={`grid gap-1.5 ${p.tilt.supported ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <Tile icon={Hourglass} label="Evolve" on={p.evolving} onPress={() => p.onEvolve(!p.evolving)} testId="phone-evolve" />
@@ -1432,7 +1378,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           </div>
           <SectionLabel>Show &amp; Stage</SectionLabel>
           <div className={`grid gap-1.5 ${p.onAmbientMode ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            <Tile icon={Lightbulb} label={p.show.running ? 'Stop the show' : p.show.paused ? 'Resume' : 'Light show'} on={p.show.running} onPress={p.show.onToggle} testId="phone-show" />
+            <Tile icon={Lightbulb} label={p.show.running ? 'Stop the show' : p.show.paused ? 'Resume' : 'Auto show'} on={p.show.running} onPress={p.show.onToggle} testId="phone-show" />
             {p.onAmbientMode && (
               <Tile icon={Monitor} label={p.ambientMode ? 'Ambient on' : 'Ambient TV'} on={!!p.ambientMode} onPress={() => p.onAmbientMode?.(!p.ambientMode)} testId="phone-ambient" />
             )}
@@ -1447,7 +1393,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'mix' && (
-        <PhoneSheet title="Mixer" onClose={close} testId="phone-sheet-mix">
+        <PhoneSheet title="Mixer" onClose={close} testId="phone-sheet-mix" initialStop="half">
           <PanelGuard name="The Mixer sheet" inline onClose={close}>
           <MixerPanel
             settings={p.mixer.settings}
@@ -1465,7 +1411,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       )}
 
       {sheet === 'tabs' && p.deskTabs && (
-        <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs">
+        <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs" initialStop="half">
           <PanelGuard name="The Tabs sheet" inline onClose={close}>
             <PhoneTabsBody t={p.deskTabs} openSheet={open} />
           </PanelGuard>
@@ -1530,12 +1476,13 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                   </button>
                 )}
               </div>
+              <PhoneRecordExtras recordingOn={p.recording.on} />
             </div>
           </PanelGuard>
         </PhoneSheet>
       )}
       {sheet === 'wall' && p.deskTabs && (
-        <PhoneSheet title="Wall & Mapping" onClose={close} onBack={() => open('more')} testId="phone-sheet-wall">
+        <PhoneSheet title="Wall & Mapping" onClose={close} onBack={() => open('more')} testId="phone-sheet-wall" initialStop="half">
           <PanelGuard name="The Wall & Mapping sheet" inline onClose={close}>
             {p.onAmbientMode && (
               <div className="mb-4">
@@ -1570,21 +1517,21 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         </PhoneSheet>
       )}
       {sheet === 'patches' && p.deskTabs && (
-        <PhoneSheet title="Patches" onClose={close} onBack={() => open('more')} testId="phone-sheet-patches">
+        <PhoneSheet title="Patches" onClose={close} onBack={() => open('more')} testId="phone-sheet-patches" initialStop="half">
           <PanelGuard name="The Patches sheet" inline onClose={close}>
             {p.deskTabs.render('patches')}
           </PanelGuard>
         </PhoneSheet>
       )}
       {sheet === 'liquids' && p.deskTabs && (
-        <PhoneSheet title="Liquid Designer" onClose={close} onBack={() => open('more')} testId="phone-sheet-liquids">
+        <PhoneSheet title="Liquid Designer" onClose={close} onBack={() => open('more')} testId="phone-sheet-liquids" initialStop="half">
           <PanelGuard name="The Liquid Designer sheet" inline onClose={close}>
             {p.deskTabs.render('liquids')}
           </PanelGuard>
         </PhoneSheet>
       )}
       {sheet === 'camera' && p.deskTabs && (
-        <PhoneSheet title="Motion camera" onClose={close} onBack={() => open('more')} testId="phone-sheet-camera">
+        <PhoneSheet title="Motion camera" onClose={close} onBack={() => open('more')} testId="phone-sheet-camera" initialStop="half">
           <PanelGuard name="The Motion camera sheet" inline onClose={close}>
             {p.deskTabs.render('room')}
           </PanelGuard>
@@ -1630,6 +1577,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Screen &amp; Help</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             {p.onPlayScreen && <Tile icon={Waves} label="Play" onPress={() => { close(); p.onPlayScreen?.(); }} testId="phone-play-screen" />}
+            {p.mixer && (
+              <Tile
+                icon={Moon}
+                label={(p.mixer.settings.stageMode ?? 0) > 0.5 ? 'Stage on' : 'Stage mode'}
+                on={(p.mixer.settings.stageMode ?? 0) > 0.5}
+                onPress={() => p.mixer?.onSetting({ stageMode: (p.mixer.settings.stageMode ?? 0) > 0.5 ? 0 : 1 })}
+                testId="phone-stage-mode"
+              />
+            )}
             <Tile icon={Monitor} label="Full layout" onPress={() => { close(); p.onFullLayout(); }} testId="phone-full-layout" />
             {p.deskTabs && <Tile icon={LayoutGrid} label="Tabs" onPress={() => open('tabs')} testId="phone-tabs" />}
             <Tile icon={BookOpen} label="Guide" onPress={() => { close(); p.onGuide(); }} testId="phone-guide" />
@@ -1704,7 +1660,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
 }) {
   const { signedOut } = p;
   return (
-    <div className="pointer-events-none flex items-start justify-between gap-2 px-3" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+    <div className="pointer-events-none flex items-start justify-between gap-2 px-3 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
       <button
         onClick={p.onOpenLooks}
         className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
@@ -1750,7 +1706,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
         </button>
         <button
           onClick={p.onHide}
-          aria-label="Clean screen: hide everything. Hold a finger still on the plate to bring it back."
+          aria-label="Clean screen: hide everything. Two-finger tap to bring it back."
           data-testid="phone-hide"
           className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
         >
@@ -1781,16 +1737,19 @@ const PhoneDock = memo(function PhoneDock(p: {
   audioOn: boolean;
   deaf: boolean;
   recordingOn: boolean;
+  stageStatus: StageStatus;
   onToolTap: (id: PhoneTool, on: boolean) => void;
   onOpen: (s: SheetName) => void;
 }) {
   const { sheet } = p;
   return (
     <div
-      className="pointer-events-auto flex flex-col gap-1.5 landscape:gap-1 border-t border-border bg-black/55 px-2 pt-1.5 backdrop-blur-xl wide-land:flex-row wide-land:items-center"
-      style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
+      className="pointer-events-auto flex flex-col gap-1 border-t border-border bg-black/55 px-2 pt-1 landscape:gap-0.5 landscape:pt-0.5 backdrop-blur-xl"
+      style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}
       data-testid="phone-dock"
     >
+      <PhoneStatusStrip status={p.stageStatus} />
+      <div className="flex flex-col gap-1.5 landscape:gap-1 wide-land:flex-row wide-land:items-center">
       <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
         <div className="contents" role="radiogroup" aria-label="Tools">
         {TOOLS.map(({ id, label }) => {
@@ -1844,6 +1803,7 @@ const PhoneDock = memo(function PhoneDock(p: {
             {name === 'more' && p.recordingOn && <span className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-live" />}
           </button>
         ))}
+      </div>
       </div>
     </div>
   );

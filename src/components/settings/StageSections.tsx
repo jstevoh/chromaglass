@@ -11,6 +11,7 @@ import { TierLockBanner } from '../TierLock';
 import { Slider, PinChips } from './controls';
 import { GpuPassReadout } from './GpuPassReadout';
 import { askLogoReveal, LOGO_REVEAL_BEATS } from '../../lib/logoReveal';
+import { showShowWarning } from '../../lib/showWarning';
 import type { SectionCtx } from './props';
 
 /*
@@ -242,6 +243,16 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           {/* The photosensitivity warning at a show's start (PLAN 14r-7, lib/showWarning.ts): on the same two edges as the logo. */}
           <Toggle label="Show warning" on={settings.showWarning !== false} onChange={(v) => onUpdate({ showWarning: v })} testId="show-warning-switch"
             title="When the Live Show goes on air or a recording starts, a photosensitivity warning goes up across the top of the picture for nine seconds, on the screen and in the stream" />
+          {/* Putting the warning up on demand (PLAN 14r-8): works whatever Show warning says. */}
+          <button
+            type="button"
+            onClick={() => showShowWarning()}
+            data-testid="show-warning-now"
+            title="Put the photosensitivity warning across the top of the picture for nine seconds now, on the screen, the projector and the stream"
+            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] font-medium text-text-2 hover:bg-white/10"
+          >
+            Warn
+          </button>
         </div>
       </section>
       )}

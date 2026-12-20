@@ -90,27 +90,53 @@ let lastRange: { first: number; last: number } | null = null;
  * and B flat in every frame of the song, and every frame correlated 0.99
  * with every other.
  */
+// Raw-double scratch slots so V8 never boxes loop doubles into HeapNumbers (`npm run eargc`).
+const CACC = new Float64Array(16);
+
 export function chromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: number[] | Float64Array): void {
   const { first, last } = chromaRange(hzPerBin, db.length);
+  CACC[13] = hzPerBin;
+  CACC[0] = -Infinity;
+  for (let k = first; k <= last; k++) if (db[k] > CACC[0]) CACC[0] = db[k];
   for (let i = 0; i < 12; i++) out[i] = 0;
-  let peak = -Infinity;
-  for (let k = first; k <= last; k++) if (db[k] > peak) peak = db[k];
-  if (!(peak >= CHROMA_SILENCE_DB)) return;
-  const floor = peak - CHROMA_RANGE_DB;
-  let total = 0;
+  chromaFromDbFromPeak(db, first, last, CACC, 13, out);
+}
+
+function chromaFromDbFromPeak(
+  db: ArrayLike<number>,
+  first: number,
+  last: number,
+  hzArr: Float64Array,
+  hzIdx: number,
+  out: number[] | Float64Array,
+): void {
+  const acc = CACC;
+  if (!(acc[0] >= CHROMA_SILENCE_DB)) return;
+  const hz = hzArr[hzIdx];
+  const floor = acc[0] - CHROMA_RANGE_DB;
+  acc[2] = 0; // total
   for (let k = first; k <= last; k++) {
     const a = db[k - 1], b = db[k], c = db[k + 1];
     if (!(b >= a && b >= c)) continue;
     const v = b - floor;
     if (v <= 0) continue;
     const den = a - 2 * b + c;
-    const d = den < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;
-    const m = 69 + 12 * Math.log2(((k + d) * hzPerBin) / 440);
-    const lo = Math.floor(m), fr = m - lo;
-    out[((lo % 12) + 12) % 12] += v * (1 - fr);
-    out[(((lo + 1) % 12) + 12) % 12] += v * fr;
-    total += v;
+    if (den < 0) {
+      acc[8] = (0.5 * (a - c)) / den;
+      if (acc[8] < -0.5) acc[8] = -0.5;
+      else if (acc[8] > 0.5) acc[8] = 0.5;
+    } else {
+      acc[8] = 0;
+    }
+    const m = 69 + 12 * Math.log2(((k + acc[8]) * hz) / 440);
+    const lo = Math.floor(m);
+    const fr = m - lo;
+    const pc = ((lo % 12) + 12) % 12;
+    out[pc] += v * (1 - fr);
+    out[(pc + 1) % 12] += v * fr;
+    acc[2] += v;
   }
+  const total = acc[2];
   if (total > 0) for (let i = 0; i < 12; i++) out[i] /= total;
 }
 
@@ -129,56 +155,194 @@ export function chromaFromDb(db: ArrayLike<number>, hzPerBin: number, out: numbe
  * The live ear (`audioFeatures.ts`) and the map (`songFollow.ts`
  * `mapChroma`) each hold one, fed every frame, so both sides of the match
  * are made by the same arithmetic.
+ *
+ * How the medians are kept (54i-3f). Until 12-19 every push sorted each
+ * bin's live values afresh, by insertion into a sorted run: about m²/4 moves
+ * a bin, and in the AudioWorklet the ear hops every 256 samples, so the
+ * quarter-second window is always full (32 slots, the ring's size) and the
+ * ~130 bins from C2 to B6 cost about 34,000 moves a hop. A profile of
+ * `npm run onsettime` put this push at 11.6% of the ear's CPU, the largest
+ * single piece after the FFT and the frame itself. Between two pushes only
+ * the overwritten slot and the ones that aged out leave, and one slot
+ * comes in, so each bin now keeps its sorted column from push to push: a
+ * leaving value is found by bisection and closed over, the new one is
+ * opened into place, about m/2 moves each. The median is a function of the
+ * multiset alone, so it is the same number as before, and the profile is
+ * the same bit for bit: `npm run eargc`'s chroma lines push the same frames
+ * into this class and into the old sort and compare every output with
+ * Object.is. (One thing the multiset does not fix: −0 and +0 compare equal,
+ * so where both sit in a column the old sort's order of arrival and the
+ * new one's can differ, and a median of exactly 0 dB can come out with the
+ * other sign. The profile cannot see it, since every use of a median there
+ * is a comparison, a difference or `k + offset`, which drop a zero's sign;
+ * the check holds a stream of nothing but ±0 and -1 dB to the profile.)
+ *
+ * Which slots are live is still asked of every slot's time on every push,
+ * by the same test as before, never assumed from the order the ring was
+ * written in: a clock that steps back (a `songFollow` map restarted, a
+ * worklet's clock re-based) then gives the same window as the old code
+ * did. A NaN can't be found by bisection and has no place in a sorted
+ * column (the old sort left it wherever it arrived), so while a slot with
+ * a NaN in it is live the columns are rebuilt each push by the old
+ * insertion sort, in the old order, and the incremental path resumes once
+ * it has left.
  */
 export class ChromaEar {
   private ring: Float64Array[] = [];
-  private times: number[] = [];
+  private times = new Float64Array(0);
   private pos = 0;
   private lastHzPerBin = 0;
   private lastCount = -1;
+  private first = 0;
+  private last = 0;
   private med = new Float64Array(0);
-  private readonly col = new Float64Array(32);
-  private readonly live = new Int32Array(32);
+  /** Bin k's sorted live values at `(k - first + 1) * 32`, `m` of them. */
+  private cols = new Float64Array(0);
+  private m = 0;
+  /** Whether `cols` holds, sorted, exactly the slots marked in `inCol`. */
+  private sorted = true;
+  private readonly inCol = new Uint8Array(32);
+  private readonly hasNaN = new Uint8Array(32);
+  private readonly keep = new Uint8Array(32);
+  private readonly gone = new Int32Array(32);
+  /**
+   * How many pushes took the old full sort instead of moving one value out
+   * and one in (a NaN live, a slot back after the clock stepped back). The
+   * profile is the same either way, so only this count shows the cheap path
+   * still runs: `npm run eargc` holds it at zero on a steady clock and above
+   * zero where a rebuild is owed.
+   */
+  rebuilds = 0;
 
-  reset(): void { this.ring = []; this.times = []; this.pos = 0; this.lastHzPerBin = 0; this.lastCount = -1; }
+  reset(): void { this.ring = []; this.times = new Float64Array(0); this.pos = 0; this.lastHzPerBin = 0; this.lastCount = -1; }
+
+  private initRing(hzPerBin: number, n: number): void {
+    this.lastHzPerBin = hzPerBin;
+    this.lastCount = n;
+    const { first, last } = chromaRange(hzPerBin, n);
+    this.first = first;
+    this.last = last;
+    this.ring = Array.from({ length: 32 }, () => new Float64Array(n));
+    this.times = new Float64Array(32).fill(-Infinity);
+    this.pos = 0;
+    this.med = new Float64Array(n).fill(-Infinity);
+    this.cols = new Float64Array((last - first + 3) * 32);
+    this.m = 0;
+    this.sorted = true;
+    this.inCol.fill(0);
+    this.hasNaN.fill(0);
+  }
 
   /** One frame of bins in dBFS, at `time` seconds; writes the profile into `out`. */
   push(db: ArrayLike<number>, hzPerBin: number, time: number, out: number[] | Float64Array): void {
+    CACC[13] = hzPerBin;
+    CACC[15] = time;
+    this.pushFrom(db, CACC, 13, CACC, 15, out);
+  }
+
+  /** Same as `push`, reading `hzPerBin` and `time` from typed array slots so callers never box doubles across an un-inlined call. */
+  pushFrom(db: ArrayLike<number>, hzArr: Float64Array, hzIdx: number, timeArr: Float64Array, timeIdx: number, out: number[] | Float64Array): void {
     const n = db.length;
+    const acc = CACC;
+    acc[13] = hzArr[hzIdx];
+    acc[14] = timeArr[timeIdx];
     // Enough slots for a quarter second at 120 fps; frames older than the
     // window are skipped by their time, so 30 fps takes the median of 8.
-    if (hzPerBin !== this.lastHzPerBin || n !== this.lastCount) {
-      this.lastHzPerBin = hzPerBin;
-      this.lastCount = n;
-      this.ring = Array.from({ length: 32 }, () => new Float64Array(n));
-      this.times = new Array(32).fill(-Infinity);
-      this.pos = 0;
-      this.med = new Float64Array(n).fill(-Infinity);
+    if (acc[13] !== this.lastHzPerBin || n !== this.lastCount) this.initRing(acc[13], n);
+    const first = this.first;
+    const last = this.last;
+    const pos = this.pos;
+    const ring = this.ring;
+    const times = this.times;
+    const inCol = this.inCol;
+    const keep = this.keep;
+    const hasNaN = this.hasNaN;
+    // Which slots are in the window at the new time: the old test, slot by
+    // slot. The slot about to be overwritten leaves whatever its time; it
+    // comes back below as the new frame, which is live unless the time is
+    // NaN (the old test, `t >= t`, says the same).
+    let g = 0;
+    let nan = 0;
+    let back = 0;
+    for (let j = 0; j < 32; j++) {
+      acc[12] = times[j];
+      keep[j] = j !== pos && acc[14] >= acc[12] && acc[14] - acc[12] < CHROMA_MEDIAN_SEC - 1e-9 ? 1 : 0;
+      if (inCol[j] && !keep[j]) this.gone[g++] = j;
+      if (keep[j] && hasNaN[j]) nan = 1;
+      // A slot back in the window after a clock stepped back is not in
+      // the columns: rebuild, as for a NaN.
+      if (keep[j] && !inCol[j]) back = 1;
     }
-    const { first, last } = chromaRange(hzPerBin, n);
-    const slot = this.ring[this.pos];
-    for (let k = first - 1; k <= last + 1; k++) slot[k] = db[k];
-    this.times[this.pos] = time;
-    this.pos = (this.pos + 1) % this.ring.length;
-    // Which slots are in the window, once a frame; then each bin's median by
-    // insertion into a sorted run (at most 32 values; a comparator sort per
-    // bin added 49 µs to the ear's frame, measured in node over 1800
-    // frames; this adds 5, on 237).
-    const live = this.live;
-    let m = 0;
-    for (let j = 0; j < this.ring.length; j++) if (time >= this.times[j] && time - this.times[j] < CHROMA_MEDIAN_SEC - 1e-9) live[m++] = j;
-    const col = this.col;
-    for (let k = first - 1; k <= last + 1; k++) {
-      for (let a = 0; a < m; a++) {
-        const v = this.ring[live[a]][k];
-        let b = a;
-        while (b > 0 && col[b - 1] > v) { col[b] = col[b - 1]; b--; }
-        col[b] = v;
+    keep[pos] = acc[14] >= acc[14] ? 1 : 0;
+    const cols = this.cols;
+    let m = this.m;
+    // Close the leaving values out of each column while the overwritten
+    // slot still holds its old frame.
+    if (this.sorted && g > 0) {
+      for (let a = 0; a < g; a++) {
+        const old = ring[this.gone[a]];
+        for (let k = first - 1, o = 0; k <= last + 1; k++, o += 32) {
+          acc[12] = old[k];
+          let lo = o;
+          let hi = o + m;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (cols[mid] < acc[12]) lo = mid + 1; else hi = mid; }
+          for (let i = lo, e = o + m - 1; i < e; i++) cols[i] = cols[i + 1];
+        }
+        m--;
       }
-      const h = m >> 1;
-      this.med[k] = m % 2 ? col[h] : 0.5 * (col[h - 1] + col[h]);
     }
-    chromaFromDb(this.med, hzPerBin, out);
+    const slot = ring[pos];
+    let slotNaN = 0;
+    for (let k = first - 1; k <= last + 1; k++) { slot[k] = db[k]; if (slot[k] !== slot[k]) slotNaN = 1; }
+    hasNaN[pos] = slotNaN;
+    times[pos] = acc[14];
+    this.pos = (pos + 1) % ring.length;
+    if (keep[pos] && slotNaN) nan = 1;
+    if (this.sorted && !nan && !back) {
+      // Open the new value into each column.
+      if (keep[pos]) {
+        for (let k = first - 1, o = 0; k <= last + 1; k++, o += 32) {
+          acc[12] = slot[k];
+          let b = o + m;
+          while (b > o && cols[b - 1] > acc[12]) { cols[b] = cols[b - 1]; b--; }
+          cols[b] = acc[12];
+        }
+        m++;
+      }
+    } else {
+      // A NaN is live or was last push, or a slot came back: the old insertion sort over every
+      // live slot in slot order, exactly as the ear did before 54i-3f.
+      this.rebuilds++;
+      m = 0;
+      for (let j = 0; j < 32; j++) {
+        if (!keep[j]) continue;
+        const v = ring[j];
+        for (let k = first - 1, o = 0; k <= last + 1; k++, o += 32) {
+          acc[12] = v[k];
+          let b = o + m;
+          while (b > o && cols[b - 1] > acc[12]) { cols[b] = cols[b - 1]; b--; }
+          cols[b] = acc[12];
+        }
+        m++;
+      }
+    }
+    this.sorted = !nan;
+    this.m = m;
+    for (let j = 0; j < 32; j++) inCol[j] = keep[j];
+    const med = this.med;
+    const h = m >> 1;
+    acc[0] = -Infinity;
+    for (let k = first - 1, o = 0; k <= last + 1; k++, o += 32) {
+      // An empty window (only a NaN time gets here) is NaN, as the old
+      // `0.5 * (col[-1] + col[0])` was.
+      if (m === 0) acc[12] = NaN;
+      else if (m % 2) acc[12] = cols[o + h];
+      else acc[12] = 0.5 * (cols[o + h - 1] + cols[o + h]);
+      med[k] = acc[12];
+      if (k >= first && k <= last && acc[12] > acc[0]) acc[0] = acc[12];
+    }
+    for (let i = 0; i < 12; i++) out[i] = 0;
+    chromaFromDbFromPeak(med, first, last, hzArr, hzIdx, out);
   }
 }
 

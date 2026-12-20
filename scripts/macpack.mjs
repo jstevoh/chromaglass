@@ -6,6 +6,8 @@
 //
 //   node scripts/macpack.mjs [--version 1.3.2400] [--out mac/release]
 //                            [--identity "Developer ID Application: …"] [--notarize]
+//                            [--dawn-node <path to mac/dawn/build.sh's dawn.node>]
+//                            [--ndi-dir <desktop/vendor/ndi, desktop/fetch-ndi.mjs's folder>]
 //   node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" [--version …]
 //
 // Why a script and not an Xcode project: the app is a Swift package (mac/Package.swift),
@@ -49,6 +51,25 @@
 //       the stream's RTMP client beside the server where LiveHost.swift looks, the one
 //       package the server imports, and a package.json saying these are ES modules.
 //       Frozen inside the app: a deploy of the website cannot change a show.
+//   Contents/Resources/dawnplate/      the plate drawn by Metal (View → Plate Drawn by Metal,
+//       PLAN 13-native-6b-14d): the Dawn helper (scripts/dawnplate-host.mjs and its film
+//       module), the engine bundled for Node (plate.mjs, every import inlined), staged by
+//       scripts/dawnplate-pack.mjs exactly as `npm run dawnplate` stages and draws it in the
+//       cloud, and dawn.node with the IOSurface import (mac/dawn/build.sh), from
+//       `--dawn-node`, CG_DAWN_NODE, or build.sh's own output folder. Packed only when that
+//       dawn.node is there, exports importIOSurface, carries the arm64 slice and asks for
+//       no newer macOS than the app's own 26.0 (a dawn.node built for the SDK's macOS would
+//       not load on an older 26 and the switch would fail on the performer's Mac); otherwise
+//       the app packs without it, says so, and the menu item is not offered. Signed by the
+//       app's own identity before Node: Node runs with library validation (the hardened
+//       runtime, node.entitlements grants no exception), so it loads only a dawn.node of its
+//       own team. `--check` loads it on the packed Node and draws with it.
+//   Contents/Resources/ndi/            NDI's own library for NDI Out (PLAN 13.3-7b), from
+//       `--ndi-dir`, CHROMAGLASS_NDI_DIR or desktop/fetch-ndi.mjs's folder, never from the
+//       repository (the SDK's licence lets it ship inside an app, not sit in a public
+//       repository). Signed by the app's identity beside dawn.node, for the same library
+//       validation; `--check` loads it on the packed Node. Without it the app packs, says
+//       so, and NDI Out stays off (scripts/macpack-ndi.mjs).
 //   Contents/Resources/*.bundle        SwiftPM's resource bundles (bridge.js, serve.mjs,
 //       the ray tracer's shaders), where Bridge.resources and RayRenderer look first.
 //
@@ -65,14 +86,22 @@
 // read it (Gate A row 4). Without the key the build still packs; its feed key is still
 // in the app (the public half, mac/packaging/sparkle-public-key.txt), and the release
 // job refuses to publish a build with no appcast.
+//
+// The licence door (PLAN 13-native-4d-2): `--check` opens the packed app with a forged
+// Pro key, the key it was signed against and a loader hook in its environment, asks the
+// server it started, then runs its binary copied out of the bundle with the network off,
+// and holds that neither unlocks anything (scripts/macpack-door.mjs says how and why).
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PLATE_HELPER_FILES, stagePlateHelper } from './dawnplate-pack.mjs';
+import { forgery, opened, tryDoor, tryLoose } from './macpack-door.mjs';
+import { checkNdi, ndiSource, packNdi } from './macpack-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -191,6 +220,66 @@ function notarize(file) {
   }
 }
 
+// ── The plate drawn by Metal (PLAN 13-native-6b-14d) ──
+
+/** The oldest macOS the app runs on (Info.plist's LSMinimumSystemVersion, the appcast's minimumSystemVersion). */
+export const MIN_MACOS = '26.0';
+const newerThan = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).split('.').map(Number));
+  for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d > 0; }
+  return false;
+};
+/** The arm64 slice's minimum macOS, from its LC_BUILD_VERSION (every one, should a file carry more). */
+export function minosOf(file) {
+  return [...out('otool', ['-arch', 'arm64', '-l', file]).matchAll(/^\s*minos\s+(\S+)/gm)].map((m) => m[1]);
+}
+/** A line that names no folder on the Mac that packs: this repository's logs are public. */
+const quiet = (text, file) => String(text ?? '').split(file).join('dawn.node').split(homedir()).join('~');
+
+/**
+ * Which dawn.node to pack: `--dawn-node`, CG_DAWN_NODE, or what mac/dawn/build.sh
+ * leaves in its own folder ($CG_DAWN_DIR, ~/cg-scratch/dawn by default; its version is
+ * the one scripts/dawnplate.mjs pins). None is no helper, not a failed pack.
+ */
+function dawnNodeToPack() {
+  const given = opt('--dawn-node') ?? process.env.CG_DAWN_NODE;
+  if (given) return resolve(given);
+  const built = join(process.env.CG_DAWN_DIR ?? join(homedir(), 'cg-scratch', 'dawn'), 'node-webgpu-0.6.2', 'dist', 'darwin-universal', 'dawn.node');
+  return existsSync(built) ? built : null;
+}
+
+/**
+ * Stage the helper into Contents/Resources/dawnplate and put dawn.node beside it, or
+ * say why not and pack without it. Every reason not to is a warning, never a failed
+ * release: the helper is behind a switch that is off by default, and a build without
+ * it is today's app. What is packed, `--check` holds strictly.
+ */
+async function packPlateHelper(res) {
+  const skip = (why) => { console.log(`::warning::The plate drawn by Metal is not packed: ${why}. The app packs without it and does not offer View → Plate Drawn by Metal.`); return null; };
+  const file = dawnNodeToPack();
+  if (!file) return skip('no dawn.node with the IOSurface import (give --dawn-node, or run mac/dawn/build.sh)');
+  if (!existsSync(file)) return skip('the dawn.node named does not exist');
+  // The import the app's helper calls on every surface (dawnplate-host.mjs refuses a
+  // dawn.node without it): the npm package's own dawn.node draws offscreen but not to the app.
+  const load = spawnSync(process.execPath, ['-e', `process.exit(typeof require(${JSON.stringify(file)}).importIOSurface === 'function' ? 0 : 3)`], { encoding: 'utf8', timeout: 60_000 });
+  if (load.status !== 0) return skip(load.status === 3 ? 'that dawn.node has no importIOSurface (build it with mac/dawn/build.sh)' : `that dawn.node does not load (${quiet(load.stderr, file).trim().split('\n').pop()})`);
+  const archs = out('lipo', ['-archs', file]).trim().split(/\s+/);
+  if (!archs.includes('arm64')) return skip(`that dawn.node has no arm64 slice (${archs.join(', ')})`);
+  const minos = minosOf(file);
+  if (!minos.length || minos.some((m) => newerThan(m, MIN_MACOS))) return skip(`that dawn.node asks for macOS ${minos.join(', ') || '(none read)'}, newer than the app's ${MIN_MACOS}: rebuild it with mac/dawn/build.sh, which sets MACOSX_DEPLOYMENT_TARGET`);
+  const dir = join(res, 'dawnplate');
+  try {
+    await stagePlateHelper(dir);
+    // The app runs on Apple silicon only: one slice, as the app's own binary has.
+    if (archs.length > 1) run('lipo', [file, '-thin', 'arm64', '-output', join(dir, 'dawn.node')]);
+    else cpSync(file, join(dir, 'dawn.node'));
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true });
+    return skip(`staging it failed (${quiet(err?.message, file)})`);
+  }
+  return { dir, minos: minos[0] };
+}
+
 async function pack() {
   if (process.platform !== 'darwin') throw new Error('the native app is packed on a Mac');
   const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
@@ -254,11 +343,17 @@ async function pack() {
   for (const f of ['liveSession.js', 'live.js', 'rtmp.js']) cpSync(join(root, 'desktop', f), join(res, 'desktop', f));
   cpSync(join(root, 'node_modules', 'ws'), join(res, 'node_modules', 'ws'), { recursive: true });
   writeFileSync(join(res, 'package.json'), `${JSON.stringify({ name: 'chromaglass-native-resources', private: true, type: 'module' }, null, 2)}\n`);
+  const helper = await packPlateHelper(res);
+  const ndi = packNdi(res, ndiSource(opt, root));
 
-  // Inside-out: Sparkle's helpers, then the framework, then Node, then the app.
+  // Inside-out: Sparkle's helpers, then the framework, then dawn.node and libndi (before
+  // the Node and the app that load them, which is no matter to codesign but is the order
+  // of trust), then Node, then the app.
   sign(join(fw, 'Versions', 'B', 'Autoupdate'), identity);
   sign(join(fw, 'Versions', 'B', 'Updater.app'), identity);
   sign(fw, identity);
+  if (helper) sign(join(helper.dir, 'dawn.node'), identity);
+  if (ndi) sign(join(ndi.dir, 'libndi.dylib'), identity);
   sign(join(res, 'node'), identity, join(mac, 'packaging', 'node.entitlements'));
   sign(app, identity, join(mac, 'packaging', 'app.entitlements'));
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=1', app]);
@@ -298,10 +393,12 @@ async function pack() {
 
   const summary = {
     version, identity: identity ? 'Developer ID' : 'ad hoc', notarized: has('--notarize'), appcast: !!appcast,
-    sizes: { app: du(app), node: statSync(join(res, 'node')).size, site: du(join(res, 'dist')), sparkle: du(fw), dmg: statSync(dmg).size, zip: statSync(zip).size },
+    plateHelper: helper ? { minos: helper.minos } : false,
+    ndi: ndi ? { version: ndi.version } : false,
+    sizes: { app: du(app), node: statSync(join(res, 'node')).size, site: du(join(res, 'dist')), sparkle: du(fw), ...(helper ? { plateHelper: du(helper.dir) } : {}), ...(ndi ? { ndi: du(ndi.dir) } : {}), dmg: statSync(dmg).size, zip: statSync(zip).size },
   };
   writeFileSync(join(outDir, 'pack.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
+  console.log(`Packed ${APP_NAME} ${version} (${summary.identity}${summary.notarized ? ', notarized' : ''}${appcast ? ', appcast signed' : ', no appcast'}): app ${mb(summary.sizes.app)} (Node ${mb(summary.sizes.node)}, site ${mb(summary.sizes.site)}, Sparkle ${mb(summary.sizes.sparkle)}, ${helper ? `plate by Metal ${mb(summary.sizes.plateHelper)}` : 'no plate by Metal'}, ${ndi ? `NDI Out ${mb(summary.sizes.ndi)}` : 'no NDI Out'}), .dmg ${mb(summary.sizes.dmg)}, .zip ${mb(summary.sizes.zip)}`);
 }
 
 /** The feed: one item, the newest version. Sparkle compares sparkle:version, and both versions are the release's. */
@@ -359,10 +456,85 @@ async function checkPacked(app) {
   const runtime = /runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? '');
   const signedByTeam = !!team && team !== 'not';
   check('a Developer ID app runs with the hardened runtime (an ad hoc one has no team and goes without)', signedByTeam ? runtime : !runtime, `${signedByTeam ? `team ${team}` : 'ad hoc'}; ${/flags=[^\n]*/.exec(flags)?.[0]}`);
+  // The packed-app lines `npm run desktop` holds the Electron app to (PLAN 13-native-4d,
+  // Gate A row 6), here on the native app, read off the bundle rather than through a
+  // driven window: version, icon, no debugger, entitlements. Network off is the open below.
+  //
+  // version: the page inside is built calling itself the app's version (13-version, the
+  // Electron release whose About box said 1.3.<run> while its page said 1.3.0). Read from
+  // the meta tag vite.config.ts writes into the packed dist/index.html, against the
+  // bundle's own CFBundleShortVersionString.
+  const pageVersion = /<meta name="chromaglass-version" content="([^"]*)"/.exec(readFileSync(join(res, 'dist', 'index.html'), 'utf8'))?.[1] ?? null;
+  check('version: the page inside the app is built as the app\'s version', !!pageVersion && pageVersion === plist('CFBundleShortVersionString'), `the app is ${plist('CFBundleShortVersionString')}, its page ${pageVersion ?? 'says no version'}`);
+  // icon: the bundle names AppIcon and carries, byte for byte, the .icns `npm run brand` drew
+  // (desktop/resources/icon.icns, the one the Electron app ships), so the Dock never shows
+  // the generic app icon and the two apps never wear different ones.
+  const drawn = readFileSync(join(root, 'desktop', 'resources', 'icon.icns'));
+  const shipped = existsSync(join(res, 'AppIcon.icns')) ? readFileSync(join(res, 'AppIcon.icns')) : null;
+  check('icon: the app names AppIcon and carries the Mac icon npm run brand drew', plist('CFBundleIconFile') === 'AppIcon' && !!shipped && shipped.equals(drawn), `${plist('CFBundleIconFile')}; ${shipped ? `${shipped.length} bytes in the app, ${drawn.length} drawn` : 'no AppIcon.icns'}`);
+  // no debugger: a debug build makes its web view inspectable (ShowWindow.swift, under
+  // #if DEBUG), which lets Safari's Develop menu attach to the show's page and run anything
+  // in it, licence state included. The release build must not even hold the call: its
+  // selector is absent from the binary. And the signature grants no get-task-allow, the
+  // entitlement that lets a debugger attach to the app itself.
+  // codesign must have answered with a plist: an empty answer (codesign missing, the app
+  // unsigned) holds no get-task-allow either, and would pass this line on nothing read.
+  const appEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', app], { encoding: 'utf8' }).stdout ?? '';
+  check('no debugger: the release build never makes its page inspectable, and grants no debugger the app', appEnt.includes('<plist') && !binary.includes(Buffer.from('setInspectable:')) && !/get-task-allow/.test(appEnt), binary.includes(Buffer.from('setInspectable:')) ? 'setInspectable: is in the binary' : (appEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', ') ?? 'no entitlements'));
+  // entitlements: the app's are exactly the two its usage sentences ask for (the microphone
+  // and a camera, mac/packaging/app.entitlements), none that lets a loader variable, an
+  // unsigned library or unsigned executable memory in, which would undo the hardened runtime.
+  const granted = [...new Set(appEnt.match(/com\.apple\.security\.[a-z.-]+/g) ?? [])].sort();
+  const declared = [...new Set(readFileSync(join(root, 'mac', 'packaging', 'app.entitlements'), 'utf8').match(/com\.apple\.security\.[a-z.-]+/g) ?? [])].sort();
+  check('entitlements: the app is signed with the microphone and a camera alone, nothing that opens the hardened runtime', granted.length > 0 && granted.join() === declared.join() && !granted.some((g) => /get-task-allow|disable-library-validation|allow-dyld-environment-variables|allow-unsigned-executable-memory/.test(g)), granted.join(', ') || 'none read');
   const nodeEnt = spawnSync('codesign', ['-d', '--entitlements', '-', '--xml', join(res, 'node')], { encoding: 'utf8' }).stdout;
   check('Node inside has the hardened runtime\'s JIT and nothing that lets a loader variable or an unsigned library in', /allow-jit/.test(nodeEnt) && !/disable-library-validation|allow-dyld-environment-variables/.test(nodeEnt), nodeEnt.match(/com\.apple\.security\.[a-z.-]+/g)?.join(', '));
   const nodeRun = spawnSync(join(res, 'node'), ['-e', 'let s=0;for(let i=0;i<5e6;i++)s+=i;console.log(process.versions.node, s)'], { encoding: 'utf8', timeout: 30_000 });
   check(`Node inside runs JavaScript under its signature (${NODE.version})`, nodeRun.status === 0 && nodeRun.stdout.startsWith(NODE.version), (nodeRun.stdout || nodeRun.stderr).trim());
+
+  // The plate drawn by Metal (PLAN 13-native-6b-14d), when this build packed it.
+  const helper = join(res, 'dawnplate');
+  // A pack with no dawn.node to hand ships without the item and says so in a note.
+  // One that was given a dawn.node (`--dawn-node`, or CG_DAWN_NODE, which the release
+  // run's build step sets only when mac/dawn/build.sh succeeded) and still carries no
+  // helper skipped it for a reason the pack only warned about (no IOSurface import,
+  // built for a newer macOS, a staging error): that is red here, or a release would go
+  // out green without the feature that was built for it.
+  const asked = opt('--dawn-node') ?? process.env.CG_DAWN_NODE;
+  if (!existsSync(helper)) {
+    if (asked) check('the plate drawn by Metal is packed: this build was given a dawn.node', false, 'the pack skipped it; its warning says why');
+    else console.log('      the plate drawn by Metal is not packed (no dawn.node with the IOSurface import was given): the app does not offer it');
+  } else {
+    const dawnNode = join(helper, 'dawn.node');
+    const absent = [...PLATE_HELPER_FILES, 'dawn.node'].filter((f) => !existsSync(join(helper, f)));
+    check('the plate drawn by Metal is packed whole: the helper, the modules it imports, the engine and dawn.node', absent.length === 0, absent.length ? `missing: ${absent.join(', ')}` : '');
+    if (absent.length === 0) {
+      // Node runs with library validation when the app is a team's (node.entitlements grants
+      // no exception), so a dawn.node of any other signer would not load in the release.
+      const said = spawnSync('codesign', ['-dv', dawnNode], { encoding: 'utf8' }).stderr;
+      const its = /TeamIdentifier=(\S+)/.exec(said)?.[1];
+      check('dawn.node is signed as the app is: by its team, or both ad hoc', signedByTeam ? its === team : /Signature=adhoc/.test(said), signedByTeam ? (its === team ? `team ${team}` : `team ${its ?? 'none'}`) : (/Signature=adhoc/.test(said) ? 'ad hoc' : said.trim().split('\n').pop()));
+      const archs = out('lipo', ['-archs', dawnNode]).trim();
+      const minos = minosOf(dawnNode);
+      check(`dawn.node is arm64 alone and loads on the app's oldest macOS (${MIN_MACOS})`, archs === 'arm64' && minos.length > 0 && !minos.some((m) => newerThan(m, MIN_MACOS)), `${archs}; minos ${minos.join(', ') || 'none read'}`);
+      // Run from the app's own Node, in the helper's folder, with nothing from this shell
+      // that could point it elsewhere (no NODE_ or DYLD_ variable, none of the CG_ ones
+      // DawnPlate.swift and dawnplate.mjs read): what the app's child would meet.
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(NODE_|DYLD_|CG_)/.test(k)));
+      const load = spawnSync(join(res, 'node'), ['-e', `process.exit(typeof require(${JSON.stringify(dawnNode)}).importIOSurface === 'function' ? 0 : 3)`], { cwd: helper, env, encoding: 'utf8', timeout: 60_000 });
+      check('the packed Node loads the packed dawn.node under its signature, and it has the IOSurface import', load.status === 0, load.status === 3 ? 'loaded, but no importIOSurface' : quiet(load.stderr, dawnNode).trim().split('\n').pop());
+      // The cloud's line (`npm run dawnplate`, its staged run) on this Mac's GPU with the
+      // packed files: Classic laid, stepped and drawn with no surface, read back, and the
+      // same bars (half the frame lit, eight colours, no GPU error).
+      const draw = spawnSync(join(res, 'node'), [join(helper, 'dawnplate-host.mjs'), join(helper, 'plate.mjs'), '--offscreen', '--N', '256', '--size', '256', '--frames', '8'], { cwd: helper, env: { ...env, CG_DAWN_NODE: dawnNode }, encoding: 'utf8', timeout: 180_000 });
+      let got = {};
+      try { got = JSON.parse(draw.stdout.trim().split('\n').pop() ?? ''); } catch { got = { error: quiet(`${draw.stdout}${draw.stderr}`.slice(-300), dawnNode) }; }
+      check('the packed helper draws a look on this Mac\'s GPU from the packed files alone', draw.status === 0 && !got.error && Array.isArray(got.errors) && got.errors.length === 0 && got.lit > 0.5 && got.colours >= 8,
+        got.error ?? `${got.adapter ?? '?'}; ${(100 * (got.lit ?? 0)).toFixed(0)}% lit, ${got.colours} colours (bar: half, 8)${got.errors?.length ? `; ${got.errors[0]}` : ''}`);
+    }
+  }
+
+  checkNdi({ res, check, signedByTeam, team });
 
   // The app itself, opened as a performer opens it: the show server comes up inside it,
   // from the Node, server and site inside it, and the page it serves is the built site.
@@ -370,42 +542,89 @@ async function checkPacked(app) {
     console.log('      not opened (--no-open)');
   } else {
     const data = mkdtempSync(join(tmpdir(), 'macpack-open-'));
-    const child = spawn(join(contents, 'MacOS', 'ChromaGlassNative'), [], { env: { ...process.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1' }, stdio: 'ignore' });
-    const wantHtml = readFileSync(join(res, 'dist', 'index.html'), 'utf8');
-    // Which port this app's own server took, read from the server itself (its Node is
-    // the app's child: `pgrep -P`, then `lsof` on that pid), not by trying 3000 and up.
-    // The app starts at its product port and walks up when one is taken, so a scan would
-    // also find a second runner's packed app on the same Mac serving the same build
-    // (scripts/ports.mjs says why two runs on one Mac must never meet on a port).
-    const listening = (pid) => {
-      const kids = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
-      for (const kid of kids) {
-        const out = spawnSync('lsof', ['-a', '-p', kid, '-iTCP', '-sTCP:LISTEN', '-nP', '-Fn'], { encoding: 'utf8' }).stdout;
-        const ports = [...out.matchAll(/^n.*:(\d+)$/gm)].map((x) => Number(x[1]));
-        if (ports.length) return { pid: kid, ports };
+    const logs = mkdtempSync(join(tmpdir(), 'macpack-log-'));
+    // network off (13-native-4d): the app is opened under a sandbox profile that refuses
+    // every connection leaving the machine and allows only this Mac's own addresses, which
+    // its child, the show server's Node, inherits. A gig has no network, so the app must
+    // come up and serve its frozen site without one. The profile is first proved to bite:
+    // the packed Node under it cannot reach the website, so a pass below is not a profile
+    // that let everything through. (WebKit's own processes are launched by the system, not
+    // as the app's children, so the page's requests are not under the profile; what the
+    // page asks of the outside is `desktop`'s "network off" line, and on the native app the
+    // owner's Mac reading in docs/plan/needs/.)
+    const offline = '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(allow network-outbound (remote ip "localhost:*"))';
+    // The same fetch is first made without the profile and must reach the website: a
+    // runner with no network, a dead site or a broken packed Node would otherwise read as
+    // "refused" below, and the line would pass with the profile doing nothing.
+    const probe = "fetch('https://chromaglass.art/', { signal: AbortSignal.timeout(8000) }).then((r) => { console.log('reached ' + r.status); process.exit(0); }, (e) => { console.log('refused ' + (e.cause?.code ?? e.name)); process.exit(3); })";
+    const said = (r) => (r.stdout || r.stderr || `ended ${r.status ?? r.signal}`).trim();
+    const unboxed = spawnSync(join(res, 'node'), ['-e', probe], { encoding: 'utf8', timeout: 20_000 });
+    const outside = spawnSync('sandbox-exec', ['-p', offline, join(res, 'node'), '-e', probe], { encoding: 'utf8', timeout: 20_000 });
+    check('network off: the packed Node reaches the website, and under the profile the app opens in it cannot', unboxed.status === 0 && /^reached/.test(unboxed.stdout) && outside.status === 3 && /^refused/.test(outside.stdout), `without: ${said(unboxed)}; under it: ${said(outside)}`);
+    // Opened with a forger's environment (13-native-4d-2, macpack-door.mjs says what and why).
+    // Whatever throws on the way, the app is not left running and no folder of the check's
+    // (its user data, its log, the forgery's keys and mark) is left behind in the temp folder.
+    const doorDir = mkdtempSync(join(tmpdir(), 'macpack-door-'));
+    let child = null;
+    let gone = false;
+    try {
+      const forged = await forgery({ res, dir: doorDir, check });
+      child = spawn('sandbox-exec', ['-p', offline, join(contents, 'MacOS', 'ChromaGlassNative')], { env: { ...opened(), ...forged.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1', CHROMAGLASS_LOG_DIR: logs }, stdio: 'ignore' });
+      // Listened for from the spawn on, so an app that dies during the 60 s wait below is
+      // seen as ended (with its code), not missed and then reported as never quitting.
+      const ended = new Promise((done) => child.once('exit', (code, sig) => { gone = true; done(sig ?? code); }));
+      const wantHtml = readFileSync(join(res, 'dist', 'index.html'), 'utf8');
+      // Which port this app's own server took, read from the server itself (its Node is
+      // the app's child: `pgrep -P`, then `lsof` on that pid), not by trying 3000 and up.
+      // The app starts at its product port and walks up when one is taken, so a scan would
+      // also find a second runner's packed app on the same Mac serving the same build
+      // (scripts/ports.mjs says why two runs on one Mac must never meet on a port).
+      const listening = (pid) => {
+        const kids = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+        for (const kid of kids) {
+          const out = spawnSync('lsof', ['-a', '-p', kid, '-iTCP', '-sTCP:LISTEN', '-nP', '-Fn'], { encoding: 'utf8' }).stdout;
+          const ports = [...out.matchAll(/^n.*:(\d+)$/gm)].map((x) => Number(x[1]));
+          if (ports.length) return { pid: kid, ports };
+        }
+        return null;
+      };
+      let served = null;
+      let seen = 'its server never listened';
+      for (let i = 0; i < 60 && !served; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const own = listening(child.pid);
+        if (!own) continue;
+        seen = `its server (pid ${own.pid}) listens on ${own.ports.join(', ')}, none served dist/index.html`;
+        for (const at of own.ports) {
+          try {
+            const r = await fetch(`http://127.0.0.1:${at}/`, { signal: AbortSignal.timeout(500) });
+            const body = await r.text();
+            if (r.ok && body === wantHtml) { served = at; break; }
+          } catch { /* not this one, or not yet */ }
+        }
       }
-      return null;
-    };
-    let served = null;
-    let seen = 'its server never listened';
-    for (let i = 0; i < 60 && !served; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const own = listening(child.pid);
-      if (!own) continue;
-      seen = `its server (pid ${own.pid}) listens on ${own.ports.join(', ')}, none served dist/index.html`;
-      for (const at of own.ports) {
-        try {
-          const r = await fetch(`http://127.0.0.1:${at}/`, { signal: AbortSignal.timeout(500) });
-          const body = await r.text();
-          if (r.ok && body === wantHtml) { served = at; break; }
-        } catch { /* not this one, or not yet */ }
-      }
+      check('opened with the network off, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
+      if (served) await tryDoor({ port: served, logs, forged, plist, check });
+      else check('licence door: asked of the opened app', false, 'its server never served, so the door was not tried');
+      // Its own log (Gate A row 32, 39e and 13-exit restated): sent SIGTERM, as launchd or a
+      // shutdown sends it, the app writes why and quits as Quit does, exit 0, rather than
+      // dying on the signal with nothing said. sandbox-exec execs the app, so the pid is its.
+      child.kill('SIGTERM');
+      const how = await Promise.race([ended, new Promise((r) => setTimeout(() => r('still running'), 10_000))]);
+      if (how === 'still running') child.kill('SIGKILL');
+      const hostLog = existsSync(join(logs, 'host.log')) ? readFileSync(join(logs, 'host.log'), 'utf8').trim().split('\n') : [];
+      // The last start, quit or crash line must be the SIGTERM quit: a helper's stderr can
+      // land after it while the show server stops, so the file's last line is not the test.
+      const lifeLines = hostLog.filter((l) => /^\S+ (start|quit|crash) /.test(l));
+      const told = lifeLines.map((l) => l.replace(/^\S+ /, '').slice(0, 70));
+      check('its own log: the app writes its start, with its version, and why it quit when sent SIGTERM, then quits as Quit does', how === 0
+        && hostLog.some((l) => new RegExp(` start ChromaGlass Native ${(plist('CFBundleShortVersionString') ?? '').replace(/\./g, '\\.')} \\(`).test(l))
+        && /^\S+ quit the app was sent SIGTERM/.test(lifeLines.at(-1) ?? ''), `ended ${how}; ${told.join(' | ') || `no host.log (${hostLog.length} lines)`}`);
+      await tryLoose({ contents, forged, offline, listening, check });
+    } finally {
+      if (child && !gone) child.kill('SIGKILL');
+      for (const dir of [data, logs, doorDir]) rmSync(dir, { recursive: true, force: true });
     }
-    check('opened, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
-    child.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 3000));
-    if (child.exitCode === null) child.kill('SIGKILL');
-    rmSync(data, { recursive: true, force: true });
   }
 
   const passed = results.filter(Boolean).length;

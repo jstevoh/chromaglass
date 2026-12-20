@@ -112,7 +112,11 @@ export function readWebm(b) {
   const tracks = tracksEl.children.map((t) => {
     const num = one(t.children, 0xd7, 'TrackEntry');
     const codec = one(t.children, 0x86, 'TrackEntry');
-    return { number: readUint(b, num.body, num.end - num.body), codec: String.fromCharCode(...b.subarray(codec.body, codec.end)), samples: [] };
+    // A video track's picture size (Video's PixelWidth and PixelHeight), so a check can ask that the
+    // film is the size it was asked for (`npm run render-app`, the portrait render of PLAN.md 34f-3).
+    const video = t.children.find((e) => e.id === 0xe0);
+    const px = (id) => { const e = video?.children.find((c) => c.id === id); return e ? readUint(b, e.body, e.end - e.body) : undefined; };
+    return { number: readUint(b, num.body, num.end - num.body), codec: String.fromCharCode(...b.subarray(codec.body, codec.end)), samples: [], width: px(0xb0), height: px(0xba) };
   });
 
   const clusters = seg.filter((e) => e.id === 0x1f43b675);
@@ -298,7 +302,10 @@ export function readMp4(b) {
     }
     if (s !== sizes.length) fail(stbl.at, `the chunk table holds ${s} samples, stsz ${sizes.length}`);
     if (dts !== mediaDuration) fail(mdhd.at, `mdhd says ${mediaDuration} ticks, the samples add to ${dts}`);
-    return { id, handler, codec: entry.type, scale, samples, mediaDurationMs: (mediaDuration * 1000) / scale, entry, edit, presentationMs: (trackDuration * 1000) / movieScale, trackDuration };
+    // A video track's picture size: a VisualSampleEntry (ISO 14496-12 12.1.3) carries it as two
+    // 16-bit numbers after 24 bytes of SampleEntry and reserved fields.
+    const picture = handler === 'vide' ? { width: dv.getUint16(entry.body + 24), height: dv.getUint16(entry.body + 26) } : {};
+    return { id, handler, codec: entry.type, scale, samples, mediaDurationMs: (mediaDuration * 1000) / scale, entry, edit, presentationMs: (trackDuration * 1000) / movieScale, trackDuration, ...picture };
   });
   if (nextTrack !== tracks.length + 1) fail(mvhd.at, `next_track_ID ${nextTrack} with ${tracks.length} tracks`);
   // The movie lasts as long as its longest track plays (8.2.2).

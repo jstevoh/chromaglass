@@ -17,6 +17,16 @@
  * same plate shader, laid by the app's own seedPreset, so what this proves,
  * that WGSL written for the page compiles and draws on Dawn outside it and
  * reaches the screen without a copy, holds for the engine when it moves.
+ *
+ * Since 13-native-6b-6 the engine lane no longer plays a look from here: it
+ * mounts the app's own engine, frame loop and all (openApp, in
+ * dawnplate-app.ts), so the cords, the hands, the bubbles, the music, the
+ * dish's turning, the rings, evolve, the back layer, the phrase and the pace
+ * run as they do in the page. What stays here is 6a's frame lane (Classic on
+ * the lab, which the Mac app's DawnPlate.swift drives). 6b-5's openLook, the
+ * app's FluidSimulation stepped on the lab's solver with nothing else of the
+ * frame loop, went in 13-native-6b-8, once the owner's MacBook Pro had read
+ * 6b-6's engine on Metal (the plan's log for 6b-8 has the numbers).
  */
 import './lab-entry';
 import { FluidSimulation } from '../src/sim/fluidSimulation';
@@ -26,12 +36,18 @@ import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { stepOver } from './dawnplate-engine';
 // The engine's messages the helper serves (PLAN 13-native-6b-1), for scripts/dawnplate-host.mjs.
 export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnplate-engine';
+// The app's engine on a canvas facade (PLAN 13-native-6b-6), for the engine lane.
+export { openApp } from './dawnplate-app';
+// The worker's own words the page's plate sends besides the engine shape's (PLAN 13-native-6b-7).
+export { MAC_WORKER_WORDS, MAC_HELPER_WORDS } from '../src/engine/macWire';
+// The Mac app's fingers straight to the helper, and the hops' timing (PLAN 13-native-6b-4, 6b-2).
+export { makeFingerLane, hopStats } from '../src/engine/fingerLane';
 
 /* The lab's API as lab-entry puts it on the global (window.lab in a page). */
 type LabApi = {
   create(N: number, L: number): Promise<unknown>;
   look(id: string): { settings: VisualizerSettings };
-  solver(): { addMix(x: number, y: number, r: number, o: { oil: number }): void; device: GPUDevice };
+  solver(): { addMix(x: number, y: number, r: number, o: { oil: number }): void; device: GPUDevice; prepareThinGap(): Promise<void> };
   addDye(d: number[]): void;
   addOilDye(d: number[]): void;
   flush(): void;

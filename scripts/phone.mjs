@@ -52,9 +52,12 @@ import { playHandLines, playChordLines } from './phoneChords.mjs';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
+import { lookControlsLines } from './phoneLookControls.mjs';
+import { cleanScreenLines } from './phoneClean.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
 import { heldDropsRead } from './phoneDrops.mjs';
+import { sheetLines } from './phoneSheets.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -370,25 +373,8 @@ try {
       !(await visible(page, 'phone-amount')) && (await visible(page, 'phone-dock')) && (await pressed('magnet')));
     await tap(page, 'phone-tool-dropper');
 
-    // The sheets: each opens, fits, and closes from above it.
-    for (const s of ['dye', 'looks', 'sound', 'play', 'mix', 'more']) {
-      await tap(page, `phone-open-${s}`);
-      const open = await visible(page, `phone-sheet-${s}`);
-      if (!open) { check(`${label}: the ${s} sheet opens`, false); continue; }
-      await shot(page, `${label.replace(/ /g, '-')}-sheet-${s}`);
-      const inner = await page.evaluate((s) => {
-        const sheet = document.querySelector(`[data-testid="phone-sheet-${s}"]`);
-        const panel = sheet?.lastElementChild?.getBoundingClientRect();
-        return panel ? { top: panel.top, bottom: panel.bottom, height: panel.height } : null;
-      }, s);
-      const coveredIn = await coveredControls(page, { skipInside: '[data-testid="needs-webgpu"], [data-testid="phone-stage"] > :not([data-testid^="phone-sheet"])' });
-      check(`${label}: the ${s} sheet opens on screen, over no more than 90% of it, with nothing covered`,
-        inner && inner.top >= 0 && inner.bottom <= h + 0.5 && inner.height <= 0.9 * h && coveredIn.length === 0,
-        inner ? `${Math.round(inner.height)} of ${h} px${coveredIn.length ? `; ${coveredIn.slice(0, 3).join('; ')}` : ''}` : 'no panel');
-      await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
-      await page.waitForTimeout(250);
-      check(`${label}: and a tap above it closes it, back to the dock`, !(await visible(page, `phone-sheet-${s}`)) && (await visible(page, 'phone-dock')));
-    }
+    // The sheets: each opens at its stop, fits, and closes (phoneSheets.mjs).
+    await sheetLines(page, ctx, label, h, { tap, visible, shot, check, coveredControls });
 
     if (label === 'portrait') {
       /*
@@ -783,65 +769,9 @@ try {
       check('a look picked in the Looks sheet is the look named at the top, during its fade and after it',
         !!target && fadingName === target.name && named === target.name, `picked "${target?.name}", top says "${fadingName}" fading and "${named}" after`);
 
-      /*
-        Ben-Day Dots (wgsl/plate.ts benDay), the Roy look's own control, on
-        the Looks sheet: not there on a look that does not print, there once
-        Roy is picked, at Roy's own value, and it moves the setting from 0 to
-        100 % and back without taking itself away at 0.
-      */
-      await tap(page, 'phone-open-looks');
-      // Read with the sheet open, or a closed sheet would read as "hidden".
-      const looksOpen = await visible(page, 'phone-look-roy');
-      const printBefore = await visible(page, 'phone-ben-day');
-      await tap(page, 'phone-look-roy');
-      await page.waitForTimeout(3500);
-      await tap(page, 'phone-open-looks');
-      const printShown = await visible(page, 'phone-ben-day');
-      const printAt = printShown ? (await page.getByTestId('phone-ben-day').innerText()).match(/(\d+)%/)?.[1] : null;
-      let printTop = null, printBottom = null;
-      if (printShown) {
-        await page.getByTestId('phone-ben-day').locator('input').focus();
-        await page.keyboard.press('Home');
-        await page.waitForTimeout(200);
-        printBottom = (await visible(page, 'phone-ben-day')) ? (await page.getByTestId('phone-ben-day').innerText()).match(/(\d+)%/)?.[1] : 'gone';
-        await page.keyboard.press('End');
-        await page.waitForTimeout(200);
-        printTop = (await page.getByTestId('phone-ben-day').innerText()).match(/(\d+)%/)?.[1];
-      }
-      check('Ben-Day Dots is on the Looks sheet for Roy and not before it, at Roy\'s value, and goes to 0 % and 100 % without leaving',
-        looksOpen && printBefore === false && printShown && printAt === '100' && printBottom === '0' && printTop === '100',
-        `before Roy ${!looksOpen ? 'the Looks sheet did not open' : printBefore ? 'shown' : 'hidden'}; on Roy ${printShown ? `at ${printAt} %, then ${printBottom} % and ${printTop} %` : 'missing'}`);
-      await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
-
-      /*
-        Projector Focus (PLAN 18e), the projector's focus ring, on the Looks
-        sheet beside the lamp's controls: there on every look, at 50 % (no
-        look saves one, so each is in focus, as it was before the setting),
-        and it reaches 0 % and 100 %. Put back to 50 % after, by the
-        keyboard's own steps (ten of 5 %), so the checks below draw the
-        plate in focus as they did before this check was here.
-      */
-      await tap(page, 'phone-open-looks');
-      const focusShown = await visible(page, 'phone-projector-focus');
-      const focusRead = async () => (await page.getByTestId('phone-projector-focus').innerText()).match(/(\d+)%/)?.[1] ?? null;
-      const focusAt = focusShown ? await focusRead() : null;
-      let focusBottom = null, focusTop = null, focusBack = null;
-      if (focusShown) {
-        await page.getByTestId('phone-projector-focus').locator('input').focus();
-        await page.keyboard.press('Home');
-        await page.waitForTimeout(200);
-        focusBottom = await focusRead();
-        await page.keyboard.press('End');
-        await page.waitForTimeout(200);
-        focusTop = await focusRead();
-        for (let k = 0; k < 10; k++) await page.keyboard.press('ArrowLeft');
-        await page.waitForTimeout(200);
-        focusBack = await focusRead();
-      }
-      check('Projector Focus is on the Looks sheet at 50 %, goes to 0 % and 100 %, and back to 50 %',
-        focusShown && focusAt === '50' && focusBottom === '0' && focusTop === '100' && focusBack === '50',
-        focusShown ? `at ${focusAt} %, then ${focusBottom} %, ${focusTop} % and back to ${focusBack} %` : 'missing from the Looks sheet');
-      await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
+      // The Looks sheet's first chip (55-3), Ben-Day Dots and Projector Focus
+      // behind its Look controls fold: scripts/phoneLookControls.mjs.
+      await lookControlsLines(page, tap, visible, check);
 
       /*
         A projector's source (PLAN.md §16b), from the phone: More, Settings,
@@ -1056,28 +986,9 @@ try {
         `sent "${backTarget?.name}"; sheet said "${backSaid}", then "${backOn}", then "${backAfter}"; Mixer row "${mixSays.trim()}"; top "${frontBefore}" → "${frontAfter}"; switch on Whole plate after the pick: ${switchAfterPick}, after Follow: ${switchBack}`);
       */
 
-      // Clean screen, and a still finger to bring it back.
-      // Painting is a moving finger, so a drag over a second leaves the
-      // screen clean; only the still one is asked for the controls. Without
-      // the drag, any touch at all bringing them back would pass.
-      await tap(page, 'phone-hide');
-      const gone = !(await visible(page, 'phone-stage')) || !(await visible(page, 'phone-dock'));
-      const cdp = await ctx.newCDPSession(page);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2 - 50, y: h / 2 }] });
-      for (let i = 1; i <= 10; i++) {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: w / 2 - 50 + 10 * i, y: h / 2 }] });
-        await page.waitForTimeout(100);
-      }
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: w / 2 + 50, y: h / 2 }] });
-      await page.waitForTimeout(400);
-      const stillGone = !(await visible(page, 'phone-dock'));
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y: h / 2 }] });
-      await page.waitForTimeout(1000);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: w / 2, y: h / 2 }] });
-      await page.waitForTimeout(400);
-      check('Clean screen hides the controls, a painting finger leaves them hidden, and a still finger brings them back',
-        gone && stillGone && (await visible(page, 'phone-dock')),
-        !gone ? 'nothing was hidden' : !stillGone ? 'a drag brought them back' : '');
+      // Clean screen, its hint, and the two-finger tap back (55-24):
+      // scripts/phoneClean.mjs.
+      await cleanScreenLines(page, ctx, w, h, tap, visible, check);
 
       /*
         The desk's tabs on the phone (PLAN 8-tabs): More › Tabs has the same

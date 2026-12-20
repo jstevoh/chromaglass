@@ -59,8 +59,15 @@ export interface CastState {
 }
 
 export type CastMessage =
-  /** Receiver → sender, on load: send me everything. */
-  | { type: 'hello' }
+  /**
+   * Receiver → sender, on load: send me everything.
+   *
+   * `build` is the receiver's `castBuildTag()`, so a projector window left
+   * from another build can be named (PLAN 14k). Optional because a window
+   * from before the field existed does not send it, and the sender reads that
+   * as "an older build" too.
+   */
+  | { type: 'hello'; build?: string }
   /**
    * The receiver is going away — its window was closed or navigated.
    *
@@ -88,4 +95,11 @@ export type CastMessage =
    * loaded and again whenever a receiver says hello, which is the only time it
    * is large; after that the mark costs nothing per frame.
    */
-  | { type: 'mark'; dataUrl: string | null };
+  | { type: 'mark'; dataUrl: string | null }
+  /**
+   * The photosensitivity warning (PLAN 14r-8, lib/showWarning.ts): milliseconds
+   * since it went up, or null when cleared. Sent on the same channel when a
+   * show opens or the performer presses Warn, so the projector window draws
+   * the same card over its canvas without sharing a document.
+   */
+  | { type: 'show-warning'; elapsedMs: number | null };

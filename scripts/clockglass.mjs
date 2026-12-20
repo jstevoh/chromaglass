@@ -95,12 +95,13 @@ try {
       // Radius S × (0.3 − 0.09 ring) in 128-grid units, scaled by 1.5 (GRID_SCALE): over the plate.
       for (let ring = 0; ring < 3; ring++) blob(0.5, 0.5, (0.3 - ring * 0.09) * 1.5, 2.4, dyes[ring]);
     } else {
-      const bodies = lab.clockGlassBodies(11, dyes.length);
+      // The bodies and the water's ink pours, drawn in the app's order (lab.clockGlassLay).
+      const { bodies, ink } = lab.clockGlassLay(11, dyes.length);
       const sv = lab.solver();
       for (const b of bodies) sv.addMix(b.x, b.y, b.r, { oil: 1 });
       // Each cell as seedPreset's 'clock-glass' lays it (lab.clockGlassCell is the app's own).
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const cell = lab.clockGlassCell((i + 0.5) / N, (j + 0.5) / N, N, bodies), k = (i + j * N) * 4;
+        const cell = lab.clockGlassCell((i + 0.5) / N, (j + 0.5) / N, N, bodies, ink), k = (i + j * N) * 4;
         const put = (amt, a) => { for (let ch = 0; ch < 3; ch++) d[k + ch] += amt * a[ch]; d[k + 3] += amt; };
         if (cell.water > 0) put(cell.water, ab(dyes[0]));
         if (cell.dye > 0) { put(cell.dye, ab(dyes[bodies[cell.body].dye])); laidInOil += cell.dye; }

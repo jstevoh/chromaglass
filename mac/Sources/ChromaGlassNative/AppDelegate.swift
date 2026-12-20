@@ -16,6 +16,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
     private var dawnPlate: AnyObject?
+    /// The Design desk's Preview on a second Dawn helper (PLAN 13-native-6c-2), made at the
+    /// Preview's first line and kept for the launch; nil until then, and in every launch whose
+    /// wall is not under the page.
+    private var draftPlate: AnyObject?
+    /// The Preview's helper could not be made or started: said once, not tried at every line.
+    private var draftRefused = false
+    /// View → Plate Drawn by Metal's item (PlateUnderPage.swift, 13-native-6): a debug build
+    /// from the repository, or a signed app that carries the helper (13-native-6b-14d).
+    private var plateChoice: PlateByMetalChoice?
 
     /// The system's web engine draws WebGPU from macOS 26 (mac/README.md: measured on
     /// 27.2, where it also has half-float shaders, GPU timers and an HDR canvas).
@@ -23,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let firstMacOS = 26
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The host log first (AppLog.swift, PLAN 54n item 6: 39e and 13-exit for the Mac app), so a
+        // crash anywhere after this line, even before the show opens, leaves its line. SIGTERM
+        // goes through AppKit's own terminate, so the helper is stopped and the quit is logged.
+        AppLog.start(quit: { NSApp.terminate(nil) })
         Menus.install()
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= AppDelegate.firstMacOS else {
             fail("ChromaGlass needs macOS \(AppDelegate.firstMacOS) or newer.", "This Mac's web engine cannot draw the plate. The ChromaGlass download for older Macs still works here.")
@@ -36,17 +49,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         self.launch = launch
+        // Which plate this launch plays (View → Plate Drawn by Metal, on by default since
+        // 13-native-6g), read from this launch's own data folder before the helper is asked for.
+        PlateByMetalChoice.begin(dataDir: launch.dataDir)
         // The plate drawn by Dawn outside the page (DawnPlate.swift, PLAN 13-native-6a): a
-        // debug build's measuring run, in place of the show.
+        // debug build's measuring run, in place of the show. With `--from-page` (13-native-6b-7)
+        // the show opens too, and its page's plate is what the helper plays (serverReady wires them).
+        //
+        // View → Plate Drawn by Metal opens it too (`asked.chosen`), in a signed app with the
+        // helper it carries (13-native-6b-14d). A choice (or the default, since 13-native-6g)
+        // that cannot open is no reason to stop the show: this build is refused
+        // (PlateByMetalChoice.refuse) and the page plays its own plate, which it decides only
+        // when the window below is made, so refusing here is still in time. A measuring run
+        // still stops with a dialog.
         if #available(macOS 14.0, *), let asked = DawnPlate.options(packed: launch.packed) {
             let repository = launch.config.serverRoot.deletingLastPathComponent()
-            guard let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) else {
-                fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac.")
-                return
+            if let plate = DawnPlate(options: asked, node: launch.config.node, repository: repository, finished: { [weak self] code in self?.finish(code) }) {
+                // A take or a still the page asks for goes where the show saves its own (13-native-9).
+                plate.savedFolder = SavedFiles.folder(checking: launch.checkFile != nil, dataDir: launch.dataDir)
+                do {
+                    try plate.start()
+                    dawnPlate = plate
+                } catch {
+                    guard asked.chosen else { fail("The Dawn plate's helper did not start.", "\(error)"); return }
+                    PlateByMetalChoice.refuse("its helper did not start: \(error)")
+                }
+            } else {
+                guard asked.chosen else { fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac."); return }
+                PlateByMetalChoice.refuse("no Metal wall or no IOSurface on this Mac")
             }
-            dawnPlate = plate
-            do { try plate.start() } catch { fail("The Dawn plate's helper did not start.", "\(error)") }
-            return
+            if !asked.page { return }
         }
         // The Show menu, and the controller and system sound the page asks for
         // (ShowHost). In the bar before the server is up: its items are there, grey
@@ -69,14 +101,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onReady = { [weak self] ready in DispatchQueue.main.async { self?.serverReady(ready) } }
         // Not shown to anyone: the helper is already being started again, and a
         // dialog over the plate is the thing this app exists to be rid of.
-        server.onDown = { why in NSLog("ChromaGlass: %@. Starting it again.", why) }
+        server.onDown = { why in AppLog.say("helper", "\(why). Starting it again.") }
+        // The helper's own stderr (a Node stack, a port in use) into the host log, line by
+        // line, with the show key taken out (ShowServer.swift). Not NSLog: a busy helper would
+        // fill the system log, and the host log is the one a feedback note carries.
+        server.onStderr = { line in AppLog.shared.write("stderr", line) }
         server.onState = { [weak host] said in DispatchQueue.main.async { host?.serverSaid(said) } }
         host.server = server
         server.onGaveUp = { [weak self] why in
+            AppLog.shared.write("helper", "gave up: \(why)")
             DispatchQueue.main.async { self?.fail("ChromaGlass could not start its show server.", why) }
         }
         self.server = server
         server.start()
+    }
+
+    /// The Preview's plate, made at its first line (PLAN 13-native-6c-2): the wall's options
+    /// turned to a draft's (DawnPlate.Options.forDraft), the same helper program in a second
+    /// process, its layer over the wall's in the show's window, its lines to the page on the
+    /// Preview's own channel. One for the launch: the helper keeps its process between one
+    /// Preview and the next (the page's `close` ends only the engine), as the wall's does
+    /// between rebuilds. A helper that cannot be made or started is said once in the log and
+    /// the Preview's box, which the page has cleared, then shows the part of the wall's plate
+    /// that lies under it; the wall is not touched. One that ended is given no more lines and
+    /// is not made again in this launch (13-native-6c-8): a line written to a helper that is
+    /// gone is a write on a closed pipe, and the Preview must never cost the show its wall.
+    @available(macOS 14.0, *)
+    private func draft(of wall: DawnPlate, show: ShowWindow) -> DawnPlate? {
+        if let made = draftPlate as? DawnPlate { return made.ended ? nil : made }
+        guard !draftRefused, let launch, let options = wall.draftOptions else { return nil }
+        let repository = launch.config.serverRoot.deletingLastPathComponent()
+        guard let plate = DawnPlate(options: options, node: launch.config.node, repository: repository, finished: { _ in }) else {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn plate could not be made; the Preview shows the wall's plate")
+            return nil
+        }
+        plate.toPage = { [weak show] line in show?.engineDraftSays(line) }
+        plate.attachUnder(over: wall)
+        do {
+            try plate.start()
+        } catch {
+            draftRefused = true
+            NSLog("ChromaGlass: the Preview's Dawn helper did not start: \(error)")
+            return nil
+        }
+        draftPlate = plate
+        return plate
     }
 
     private func serverReady(_ ready: ShowServer.Ready) {
@@ -92,6 +162,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let show = try ShowWindow(port: ready.port, license: ready.license, launch: launch, host: host) { [weak self] code in self?.finish(code) }
             self.show = show
             host.show = show
+            // The item where the choice can be played: a debug build from the repository, or a
+            // signed app that carries the helper (13-native-6b-14d). A release packed without it
+            // has no item, so its performer is never offered a switch that can only fail. (A
+            // release build is packed wherever it runs: Launch.swift.)
+            if !launch.packed || PackedPlateHelper.folder != nil {
+                let choice = PlateByMetalChoice()
+                choice.install()
+                plateChoice = choice
+            }
+            // The page's plate on the Dawn helper (DawnPlate.swift, PLAN 13-native-6b-7): its
+            // lines to the helper, the helper's lines to it. Only a debug `--from-page` launch.
+            if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate {
+                show.engine = { [weak plate] line in plate?.fromPage(line) }
+                plate.toPage = { [weak show] line in show?.engineSays(line) }
+                // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
+                // into the show's window, behind its web view.
+                plate.attachUnder(window: show.window, web: show.web)
+                // The Design desk's Preview (13-native-6c-2): the page's second plate, which
+                // until this item mounted the page's own WebGPU engine in an opaque box over
+                // the wall's layer. Its lines come through a door of their own (engine.js) to
+                // a second helper, made when the first of them arrives, so a show that never
+                // opens the Design desk with a wall up never pays for a second process. Only
+                // under the page: the measuring runs draw one plate in a window of their own.
+                if plate.draftOptions != nil {
+                    show.engineDraft = { [weak self, weak plate, weak show] line in
+                        guard let self, let plate, let show else { return }
+                        self.draft(of: plate, show: show)?.fromPage(line)
+                    }
+                    show.draftUp = { [weak self] in
+                        guard let draft = self?.draftPlate as? DawnPlate else { return false }
+                        return draft.playing && !draft.ended
+                    }
+                }
+            }
             if let updater {
                 show.updater = updater
                 updater.busy = { [weak show] in show?.busyWhy }
@@ -105,6 +209,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Leave, with the helper stopped first so its port is free for the next launch.
     func finish(_ code: Int32) {
+        // A failure or a check's launch leaves by exit(), which AppKit does not announce, so
+        // its line is written here; a performer's quit is written by applicationShouldTerminate.
+        if code != 0 || launch?.checkFile != nil { AppLog.shared.write("quit", "the app left with code \(code)") }
         server?.stop()
         server = nil
         // A performer's quit goes through AppKit's own, so whatever waits on it hears it:
@@ -119,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func fail(_ title: String, _ detail: String) {
+        AppLog.say("fail", "\(title) \(detail)")
         // A check has nobody to read a dialog; say it where the check reads.
         if launch?.checkFile != nil || CommandLine.arguments.contains("--check-eval") {
             FileHandle.standardOutput.write("RESULT {\"error\":\"\(title) \(detail.replacingOccurrences(of: "\"", with: "'"))\"}\n".data(using: .utf8)!)
@@ -132,10 +240,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         finish(1)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // AppKit asks this as the last window closes, just before it terminates the app, so
+        // the reason the quit line gives is set here (AppLog.quitting reads it).
+        if AppLog.quitWhy == nil { AppLog.quitWhy = "the show's window was closed" }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppLog.quitting()
+        return .terminateNow
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         server?.stop()
+    }
+
+    /// The standard About panel with NDI's lines in its credits (PLAN.md 13.3-7): the NDI
+    /// SDK's licence asks for its trademark line and a link to ndi.video wherever the app
+    /// names NDI, and the Electron app's About panel carries the same two (desktop/main.js
+    /// `credits`). The link is a real link, as a panel of plain text would leave it dead.
+    @objc func showAbout(_ sender: Any?) {
+        let credits = NSMutableAttributedString(string: NdiText.credits, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        let at = (NdiText.credits as NSString).range(of: NdiText.link)
+        if at.location != NSNotFound, let url = URL(string: NdiText.link) { credits.addAttribute(.link, value: url, range: at) }
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: centred, range: NSRange(location: 0, length: credits.length))
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 
@@ -168,7 +304,7 @@ enum Menus {
             return made
         }
         menu("ChromaGlass", [
-            item("About ChromaGlass", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item("About ChromaGlass", #selector(AppDelegate.showAbout(_:))),
             .separator(),
             item("Hide ChromaGlass", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

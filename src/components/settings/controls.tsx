@@ -1,5 +1,6 @@
-import React from 'react';
-import { Info } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Check, Info, Pin } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { VisualizerSettings } from '../../types';
 import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { PIN_RANGE, type DeskSurface } from '../../lib/deskPins';
@@ -8,21 +9,21 @@ import { PaceTrack } from '../ui/Pace';
 import { readSetting } from '../../lib/readout';
 import { helpFor } from '../../lib/controlHelp';
 import { useControlTip } from '../ui/ControlTip';
+import { usePortalBody } from '../portalBody';
 
 /*
   The two controls every section draws (PLAN 19ai-9, moved from SettingsPanel.tsx
-  verbatim): the pin chips that put a control on a desk, and the slider that
-  carries them. Here rather than in a section's file because all ten use them.
+  verbatim): the pin button that puts a control on a desk, and the slider that
+  carries it. Here rather than in a section's file because all ten use them.
 */
 
 /**
  * Pinning a control onto a desk.
  *
- * Every slider in this panel offers two chips: put me on Perform, put me on
- * Design. It is two buttons rather than a menu because in a dark room a menu
- * is two clicks and a guess, and it is on the control itself rather than in a
- * list somewhere because the moment you want a fader out where you can reach
- * it is the moment you are looking at it.
+ * Every slider in this panel offers a 24 px pin button that opens a menu to
+ * put the control on Rides or Recipe (PLAN 55-26: replaces the cryptic "Ri" /
+ * "Re" chips). It stays on the control itself because the moment you want a
+ * fader out where you can reach it is the moment you are looking at it.
  *
  * Passed through a context rather than a prop, because it has to reach
  * eighty-six call sites and threading it would have meant eighty-six edits
@@ -37,34 +38,117 @@ export const PinContext = React.createContext<PinApi | null>(null);
 
 export const PinChips = React.memo(function PinChips({ settingKey }: { settingKey: keyof VisualizerSettings }) {
   const api = React.useContext(PinContext);
+  const body = usePortalBody();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !btnRef.current) return;
+    const r = btnRef.current.getBoundingClientRect();
+    const view = body.ownerDocument.defaultView ?? window;
+    const above = r.bottom + 96 > view.innerHeight && r.top > 96;
+    setPos({
+      right: Math.max(8, view.innerWidth - r.right),
+      ...(above ? { bottom: view.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    });
+  }, [open, body]);
+
+  useEffect(() => {
+    if (!open) return;
+    const doc = body.ownerDocument;
+    const view = doc.defaultView ?? window;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
+    doc.addEventListener('pointerdown', onDown, true);
+    view.addEventListener('keydown', onKey, true);
+    view.addEventListener('scroll', onScroll, true);
+    view.addEventListener('resize', onResize);
+    return () => {
+      doc.removeEventListener('pointerdown', onDown, true);
+      view.removeEventListener('keydown', onKey, true);
+      view.removeEventListener('scroll', onScroll, true);
+      view.removeEventListener('resize', onResize);
+    };
+  }, [open, body]);
+
   if (!api) return null;
   // Only what a desk can actually draw. A chip on a control the strip would
   // drop on the next reload is a button that lies.
   if (!PIN_RANGE.has(String(settingKey))) return null;
-  const chip = (desk: DeskSurface, letter: string, name: string) => {
-    const on = (desk === 'perform' ? api.perform : api.design).includes(settingKey);
+  const onPerform = api.perform.includes(settingKey);
+  const onDesign = api.design.includes(settingKey);
+  const pinned = onPerform || onDesign;
+  const where = onPerform && onDesign ? 'Rides and Recipe' : onPerform ? 'Rides' : onDesign ? 'Recipe' : '';
+  const tip = pinned ? `Pinned to ${where}. Click to change.` : 'Pin to Rides or Recipe';
+  const item = (desk: DeskSurface, name: string) => {
+    const on = desk === 'perform' ? onPerform : onDesign;
     return (
       <button
         key={desk}
-        onClick={() => api.onPin(desk, settingKey, !on)}
-        aria-pressed={on}
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={on}
+        onClick={() => { api.onPin(desk, settingKey, !on); setOpen(false); }}
         title={on ? `On ${name}. Click to take it off.` : `Put this on ${name}`}
-        aria-label={`${on ? 'Remove from' : 'Add to'} ${name}`}
         data-testid={`pin-${desk}-${String(settingKey)}`}
-        className={`h-[22px] min-w-[26px] shrink-0 rounded-[4px] border px-1 text-[12px] font-bold leading-none transition-colors ${
-          on
-            ? LIT
-            : 'border-white/15 text-dim hover:border-white/40 hover:text-text'
+        className={`flex min-h-[28px] w-full items-center justify-between gap-3 rounded-sm px-2.5 py-1 text-left text-[13px] transition-colors ${
+          on ? LIT : 'text-text-2 hover:bg-hover hover:text-text'
         }`}
       >
-        {letter}
+        <span>{name}</span>
+        {on && <Check size={13} aria-hidden="true" />}
       </button>
     );
   };
   return (
-    <span className="hidden items-center gap-1 sm:flex pointer-coarse:hidden" data-testid={`pins-${String(settingKey)}`}>
-      {chip('perform', 'Ri', 'Rides')}
-      {chip('design', 'Re', 'Recipe')}
+    <span className="hidden items-center sm:flex pointer-coarse:hidden" data-testid={`pins-${String(settingKey)}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={pinned ? `Pinned to ${where}` : 'Pin to Rides or Recipe'}
+        title={tip}
+        data-testid={`pin-menu-${String(settingKey)}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+          pinned
+            ? LIT
+            : 'border-white/15 text-dim hover:border-white/40 hover:text-text'
+        }`}
+      >
+        <Pin size={12} aria-hidden="true" />
+      </button>
+      {open && pos && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Pin to desk"
+          data-testid={`pin-menu-list-${String(settingKey)}`}
+          style={{ position: 'fixed', right: pos.right, top: pos.top, bottom: pos.bottom }}
+          className="z-[80] flex min-w-[124px] flex-col gap-0.5 rounded-md border border-border-strong bg-elevated p-1 shadow-lg"
+        >
+          {item('perform', 'Rides')}
+          {item('design', 'Recipe')}
+        </div>,
+        body,
+      )}
     </span>
   );
 });
@@ -91,15 +175,16 @@ export const PinChips = React.memo(function PinChips({ settingKey }: { settingKe
  * meant. The curve comes from `LEARNABLE_SETTINGS` so the phone, a MIDI
  * fader and its LED ring all bend the same way; see `curveOf` in `midi.ts`.
  */
-export const Slider = React.memo(({ label, value, min, max, step, onChange, icon: Icon, disabled, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; settingKey?: keyof VisualizerSettings }) => {
+export const Slider = React.memo(({ label, value, min, max, step, onChange, icon: Icon, disabled, muted, settingKey }: { label: string; value: number | undefined; min: number; max: number; step: number; onChange: (v: number) => void; icon?: React.ComponentType<{ size?: number }>; disabled?: string | false; muted?: string | false; settingKey?: keyof VisualizerSettings }) => {
   const safeValue = value ?? 0;
   const curve = settingKey ? curveOf(settingKey) : 1;
   // What the control does, as the desk's hover card says it (PLAN.md 8j); a
   // tap on the name opens it where there is no hover.
   const line = helpFor(settingKey);
-  const tip = useControlTip({ name: label, help: line, value: disabled ? undefined : readSetting(String(settingKey ?? ''), safeValue, min, max), disabled: !!disabled });
+  const greyed = !!(disabled || muted);
+  const tip = useControlTip({ name: label, help: line, value: disabled ? undefined : readSetting(String(settingKey ?? ''), safeValue, min, max), disabled: !!disabled, hint: muted || undefined });
   return (
-    <div ref={el => { tip.anchor.current = el; }} {...tip.bind} className={`mb-3 flex min-w-0 flex-col gap-1 ${disabled ? 'opacity-65' : ''}`} title={disabled || undefined} data-disabled={disabled ? 'true' : undefined} data-slider="">
+    <div ref={el => { tip.anchor.current = el; }} {...tip.bind} className={`mb-3 flex min-w-0 flex-col gap-1 ${greyed ? 'opacity-65' : ''}`} title={muted || disabled || undefined} data-disabled={disabled ? 'true' : undefined} data-muted={muted ? 'true' : undefined} data-slider="">
       {tip.card}
       <div className="flex items-center justify-between gap-2">
         {/*
@@ -110,7 +195,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
           controls. Section headings keep their uppercase eyebrow, which the
           rail's category headers share — that is a level, not a label.
         */}
-        <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-text-2">
+        <div className={`flex min-w-0 items-center gap-2 text-[13px] font-medium ${greyed ? 'text-dim' : 'text-text-2'}`}>
           {Icon && <Icon size={14} />}
           {line ? (
             <button
@@ -133,7 +218,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
             with the next column's P/D chips; the reason sits on its own
             line below (H6-02).
           */}
-          <span className="min-w-[44px] rounded-md bg-white/[0.06] px-1.5 py-0.5 text-center font-mono text-[12px] font-medium tabular-nums text-text">
+          <span className={`min-w-[44px] rounded-md bg-white/[0.06] px-1.5 py-0.5 text-center font-mono text-[12px] font-medium tabular-nums ${greyed ? 'text-dim' : 'text-text'}`}>
             {disabled ? 'Off' : readSetting(String(settingKey ?? ''), safeValue, min, max)}
           </span>
         </div>
@@ -156,7 +241,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
             // Three figures, not the setting's step: see handValueAt.
             onChange(handValueAt(raw, min, max, curve));
           }}
-          className="set-range"
+          className={`set-range ${muted ? 'is-muted' : ''}`}
           style={{ '--fill': `${Math.round(100 * (curve === 1 ? (safeValue - min) / Math.max(1e-9, max - min) : travelOf(safeValue, min, max, curve)))}%` } as React.CSSProperties}
         />
       </PaceTrack>

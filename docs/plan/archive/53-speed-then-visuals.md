@@ -47,3 +47,43 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **53-2e** Shipped 2026-12-15: `npm run onepress` (lab, open part). The gap's push alone is the
   squeeze film to 0.2%; the dish handed the kick too, 1.28-1.47× on the down stroke, 65-91% off
   over press and release (owed to 1b). Step 1's lab answer: pushed twice. 1b: AG brief 2760.
+
+## Stage C. Every machine at the grid it can hold, without jitter (beside stage B)
+
+- **53-12d-2 (open, next piece of `53-12d`):** — **Shipped** 2026-12-17, #1653 (`docs/plan/log/2026-12/17-50e-7a-pair-compile.md`). Display/plate pass split (`50e`, open in PR `#1206` on `src/gpu/wgsl/plate.ts`) and per-look compilation of `plate/display` variants.
+- **53-13-3** — **Shipped** 2026-12-17, #1666 (`docs/plan/log/2026-12/17-device-calls-53-13-3.md`). *(from `46n`; S each)*: Remaining per-frame GPU device calls (`WebGPUFrameProbe` separate `submit()` and per-frame `createView()` / `bindGroup()` in `src/gpu/probe.ts`, `WebGPUPostChain` writing `this.ubo` up to 3× before one submit in `src/gpu/post.ts`, `readbackAsync` `sim` rewrite, `packDye` + `packVel` kernel merge).
+  - 2026-12-18, #1691: its follow-ups 3b and 3c are closed by this entry; `FrameRider.after` now takes   `(encoder, target, view)` and `WebGPUPadGrab.encode` an optional last `view` (src/gpu/README.md).   NDI Out at the canvas's own size copies the texture and binds nothing, as before.
+
+- **53-13-3b** — **Shipped** 2026-12-18, #1691 (`docs/plan/log/2026-12/18-device-calls-53-13-3bc.md`). (S, open): the rest of the 53-13-3 row, outside this territory: `readbackAsync`
+  rewrites `sim` each call, and `packDye` + `packVel` could be one kernel.
+
+- **53-13-3c** — **Shipped** 2026-12-18, #1691 (`docs/plan/log/2026-12/18-device-calls-53-13-3bc.md`). (S, open): the probe makes its own view of the canvas each frame; the stage already
+  makes one for the painter. Hand it over through `FrameRider.after` (src/gpu/stage.ts) to save
+  the second view a frame.
+
+- **53-3k** — **Shipped** 2026-12-17, #1660 (`docs/plan/log/2026-12/17-53-3k-joinpace.md`). (S, open): two discs 4 cells apart (Classic's liquid, thin gap, Film Hold 0) join by
+  the carry in 0.93 s at 256²/60 and 1.11 s at 256²/30 (read every step; the step alone never
+  joins them), 19% slower at thirty steps a second. Find which pass is paced by steps (the
+  carries' substeps, the tension's force a step) and hold it to seconds.
+  - 2026-12-17, #1689: `npm run joinpace`'s PACE_MOST 1.3 → 1.05, as the item said, and line 3 now bands   30 against 120 as well (1.045). The margin at thirty is about 1.7% on SwiftShader, so Metal   may read near the bar.
+  - 2026-12-17, #1660: shipped as the cause found and a guard; the pace in seconds is 53-3k-1. The item's   numbers (0.93 s and 1.11 s) were read before e0f338e's merges; the same plate now joins at   0.767 s and 0.933 s, the gap the same fifth.
+
+- **53-3k-1** — **Shipped** 2026-12-17, #1689 (`docs/plan/log/2026-12/17-53-3k-1-sixtys-spread.md`). (M to L, open): hold the tension's pace to seconds. Either the tension implicit in
+  the thin gap's pressure solve (p − σΔt ∂s(M ∂n p) = σκ on the edge, the Bänsch/Hysing coupling,
+  so no spread is needed for stability), or the capillary chain and the flow it drives stepped at
+  sixty's Δt whatever the frame rate (as costly as running at 60, which is what the governor's 30
+  saves). Done when `joinpace`'s PACE_MOST comes down to 1.05 and still passes, at no more than
+  one flow solve a frame.
+  - 2026-12-17, #1689: 120 steps a second now joins at sixty's pace too (0.756 s against 0.641 before),   so no rate joins faster than the look the presets were tuned on. Metal's read of joinpace and   filmrate at thirty waits in docs/plan/needs/53-3k-1-joinpace-mac.md.
+
+- **53-22a** — **Shipped** 2026-12-17, #1685 (`docs/plan/log/2026-12/17-53-22a-geardrop-spec.md`). (S, open, owner): choose the physical model and reference equation for 53-22's gear drop (`docs/plan/needs/53-22a-geardrop-spec.md`): either Yu & Christov (2021 Eqs. 1, 11, 12; 2023 Eqs. 3, 11) crossed radial + azimuthal fields with no rotating `w`, or a rotating in-plane field + normal/radial destabilizing field with Shliomis torque and its own named paper/equation and `Field spin` setting.
+  - 2026-12-17, #1670: Yu & Christov (2021, 2023) assume instantaneous `M = chi H` and spin the `k_m`-toothed interface via the asymmetric normal-traction cross term `-2 chi sqrt(N_Ba N_Br) (e_theta . n)(e_r . n)` (2021 Eq. 14), not via magnetization lag. Their APS DFD 2023 abstract on magnetic torque (*"Magnetic torque-induced wave propagation on a ferrofluid thin film"*) models a 1D open-surface thin film rather than a confined Hele-Shaw droplet gear.
+
+## Stage A. Fix the flow, and see where we are (days; set by the Air's queue)
+
+- **53-5b-4** — **Shipped** 2026-12-18, #1709 (`docs/plan/log/2026-12/18-mbp-readings-metal-helper.md`). *(from 53-5b-3; Claude Code; S, mac: air + mbp)*: read the per-refresh cost the average's line reserves (`FRAME_RESERVE_MS`, 2 ms) instead of fitting it through two machines. It stands for the browser's compositing, the window server's and the passes the timestamps miss, which differ by GPU; 90, 144, 165 and 240 Hz were never measured (the line gives 144 Hz 3.4 ms of 6.9 and 240 Hz 1.25 of 4.2, a little under the 54 % before). A reading: `framecost`'s GPU lag minus the timed work per frame, at 60 and 120 Hz on both Macs. Also: a grid tried by `EXPLORE_UNDER` whose stepping frame lands between 11 and 13.2 ms (`LEAVE_OVER`) is kept by the price and left to the missed-refresh rule (47p-7c-2f); the Air's Clock missed at 13.0 p50, so whether `LEAVE_OVER` should be nearer 1 for a stepping frame (it was set for the 120 Hz Mac's noisy averages) wants an Air run.
+  - *Air reading on `origin/main` (`305d3d58`, Apple M4, Metal, 59.9 Hz, `1440×900` 1x, AC, 2026-12-11; no code/check changed — awaits 120 Hz MBP reading & Claude Code brief/check):*
+    1. *Unpinned `framecost` (`classic,chemical-clock,lava-lamp --seconds 20 --settle 60 --no-record`):* `classic` (`256²/30`, `0/min` missed) `lagMs 20.30 − workMs 5.97 = +14.32 ms` (`stepFrames 19.80/22.90`, `drawFrames 6.70/11.50`, `gpuPasses 6.42` mean / `6.13` last [`stage 0.14 + solver 12.22`], unlabelled `0.45 ms/frame`); `chemical-clock` (`384²/30`, `0/min` missed) `lagMs 15.22 − workMs 8.18 = +7.05 ms` (`stepFrames 15.40/17.00` [`116/741` > 16.7], `drawFrames 6.70/10.30`, `gpuPasses 7.74` mean / `8.14` last [`stage 4.17 + solver 8.67 = 12.84`, diffs `+2.56`/`+2.53 ms`], unlabelled `0.34 ms/frame`); `lava-lamp` (`256²/30`, `26.8/min` missed) `lagMs 16.00 − workMs 7.95 = +8.05 ms` (`stepFrames 16.10/18.70` [`214/738` > 16.7], `drawFrames 5.80/8.90`, `gpuPasses 7.98` mean / `7.92` last [`stage 3.55 + solver 8.66 = 12.21`, diffs `+3.89`/`+2.25 ms`], unlabelled `0.33 ms/frame`). At `30/s`, `GpuLag` keeps one probe in flight, so `15–20 ms` stepping frames skip drawing-only frames and inflate `lagMs − workMs`.
+    2. *Pinned `256²/60` (`--query "rung=4&steps=60" --seconds 20 --settle 5 --no-record`):* `classic` (`0/min`) `lagMs 14.05 − workMs 10.77 = +3.28 ms` (`stepFrames.p50 13.70 − passMean 11.32 = +2.38 ms`); `chemical-clock` (`2.4/min`) `13.15 − 10.63 = +2.52 ms` (`12.60 − 10.49 = +2.11 ms`); `lava-lamp` (`0/min`) `15.22 − 10.57 = +4.65 ms` (`15.30 − 10.98 = +4.32 ms`). Unlabelled passes are `0.12–0.45 ms/frame`; GPU lag above timed passes is `2.1–2.6 ms` (`chemical-clock`), `2.4–3.3 ms` (`classic`), `2.3–4.7 ms` (`lava-lamp`).
+    3. *`LEAVE_OVER` (`11–13.2 ms`):* Air `12.2–12.8 ms` stepping frames reach `15.4–19.8 ms` p50 (`lava-lamp` `26.8/min` missed). In `scripts/rungs.mjs` (`179/179`): global `<= 1.05` (`11.55 ms`) fails two `47p-7c-2r` 120 Hz lines (`rungs-measured.mjs`); stepping-only passes `179/179` at `1.15`, `1.1`, `1.05`, and fails `53-5b-2`/`53-5b-3` at `1.0` on a `384² 30→60` rate climb.
+    4. *Remaining:* 120 Hz MBP `framecost` reading and Claude Code `FRAME_RESERVE_MS` / stepping-frame `LEAVE_OVER` check + update.

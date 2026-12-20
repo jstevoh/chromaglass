@@ -313,6 +313,7 @@ phone. In this order, one PR each:
     passed. 0.75 then 0.5 of the asked size reads like the governor's resolution steps under
     load: find whether the show's render scale is being taken as the wall's size, and whether
     the wall should ask for its own pixels whatever the governor does (as NDI's 13.3-8 did).
+    - 2026-12-18, #1719: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
   - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
     `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
     page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
@@ -498,26 +499,71 @@ built beside Gate A and never in its way.
     3.75 moved the frame 36.0 levels, Turbulence 0 to 1 (stir 0 to 4) 4.7 levels after six
     frames; lags 0.7 to 1.5 ms over the pipe. The app's Swift side still opens the helper
     with 6a's `open`: the web view's messages reaching it is 13-native-6b-2.
-  - **13-native-6b-5** *(M, with 13-native-6b)*: the helper's step takes the look as the
-    app does. 6b-1's lane steps the lab's solver with the eleven liquid settings `classicdish`
-    steps a look with (`stepOver`); the app derives its step in `FluidSimulation.deriveStep`,
-    which reads more (the music's cords, the slosh, the magnet, the back layer). And the desk
-    the helper keeps (the layer in hand, whether the show runs) is read by nothing until the
-    engine's frame loop (`src/engine/frame/loop.ts`) runs in the helper in place of the lab:
-    then a setting the step reads only there, and the desk, reach the Metal plate too. Also
-    the look's own dish: `open` lays Classic's whatever the settings, until `command`'s
-    `applyPreset` is served.
+    - 2026-12-17, #1672: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
+    - 2026-12-17, #1698: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
   - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
     to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
     lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
     fixed delay must sit above that hop's worst.
+    - 2026-12-17, #1688: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
+    - 2026-12-17, #1698: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
   - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
     decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
     with AVFoundation into IOSurfaces and sends their ids (`PictureRef.surface`), the road
     6a built for the plate going the other way.
+    - 2026-12-17, #1688: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
+    - 2026-12-17, #1698: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
   - **13-native-6b-4** *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
     (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
     the page only for the desks, instead of through the page and back.
+  - 2026-12-17, #1672: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+  - 2026-12-17, #1698: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+
+- **13-native-6b-9** (S, open): the helper's surfaces are 8-bit; the app's HDR plate format
+  (rgba16float on the XDR) is not yet asked of the helper.
+
+- **13-native-6b-10** (S, open): an IOSurface imported by the helper has no COPY_SRC, so the
+  engine's `grabFrame` (the record button, the snapshot) cannot read it; read through a copy.
+
+- **13-native-6b-11** (S, open): a lost device remounts the engine on a fresh device, but the
+  imported surfaces belong to the old one; the helper must import them again.
+
+- **13-native-6b-12** (S, open): Mesa's llvmpipe once printed a SPIR-V error ("Operand cannot be a type", OpFunction) on
+  standard output from one of the app's pipelines in a full run; it did not repeat. The check
+  now passes such lines to standard error instead of failing to parse them; find which
+  pipeline's SPIR-V it was (Metal and Chrome take it).
+  - 2026-12-18, #1694: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
+
+- **13-native-6b-13** (S, open, with 13-native-6b): the page plate opens again when it is
+  rebuilt (a reload, a GPU-loss retry that remounts); the helper takes one `open` a run, so
+  the app refuses a second with a `fault` the page logs. Let the helper close its engine and
+  open a new one on the same surfaces.
+
+- **13-native-6b-14** (S, open): in page mode the Dawn window is its own square window beside
+  the page's (blank) canvas; the page's pointer samples are the page canvas's box, not the
+  helper's square. Put the helper's surfaces where the page's canvas is (the IOSurface under
+  the web view, 13-native-6c's wall) so the hands land where they are drawn.
+
+- **13-native-6b-15** (S, open): the ear crosses as `ear` messages at sixty a second, not the
+  worklet's port (a port cannot cross); measure what the hop costs against the worker's port
+  (with 13-native-6b-2's hop timing).
+
+- **13-native-6b-6a** *(Claude Code; S, mac: mbp)* `enginehelper`'s control line is red on Metal:
+  Lamp Warmth set to its own value, a desk patch and a clock ping leave one block 1.21 levels from
+  the bare run (bar 0.5); every other line, and the whole run on software Vulkan, is green. Find
+  whether the control run is a frame apart from the bare one on a real GPU's pacing or truly drawn
+  differently, and fix the cause, not the bar. Blocks 13-native-6b-8.
+
+- **13-native-6b-7a** *(Claude Code; S, mac: mbp)* the Dawn wall in the built app presented 77 of
+  2237 frames (11.2 Hz, about 46 ms latency) with the screen locked; read its presentation rate
+  again with the screen awake and unlocked (need filed).
+  - 2026-12-19, #1757: skipped again for the lock. The run script left on that Mac from 2026-12-18   does not build the app; `swift build` in `mac/` comes first (added to the need file).
+
+- **13-native-6b-16** (S, open): `npm run enginehelper` on Mesa's software Vulkan fails one line
+  in about half the runs, on main as on this branch: Speed ×5 once read 41.15× (the bare run's
+  dt halved, 0.00118 → 0.00059), the control once 1.86 levels (bar 0.5), and 6b-12's stray
+  SPIR-V line once failed the no-fault line. Find what in the pace's real dt makes two bare runs
+  differ there and pin it, or read those lines against a twin run.
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
 - **13-native-6g** *(the owner's, 2027-01-13)*: the Metal plate plays the launch show only if
   Gate B, a three-hour soak (54r-1a) and a set the owner plays on it all pass by then.
@@ -773,4 +819,29 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   away, none of which has been tried) it holds its newest frame for ever and reports
   nothing wrong. Count a stall in `stateAndReset:` (frames replaced with no refresh
   between them) and decide with 13.8d what the app does about one.
+
+- **13-train-2** *(S)* A script for the smoke run on a held release: download the drafts, run the
+  packed Electron app (`npm run soak -- --packaged`), and an update round trip from the draft's
+  `latest-mac.yml` through `CHROMAGLASS_UPDATE_FEED` on a local server, printing ok/FAIL per line.
+
+- **13-train-3** *(S)* The native app's half of that round trip waits on 13-native-4e (an update
+  round trip proven on a real Mac): there is no tested way yet to point an installed native app at a
+  draft appcast (`SUFeedURL` is read from Info.plist; a `defaults` override is untried).
+
+- **13-train-4** *(S)* Releases from before this change carry no `appcast.xml`, so `promote` cannot
+  roll the native feed back to one of them; the first held release is the earliest native rollback
+  point.
+
+- **13-train-6** (M) A Latest channel for the Mac apps too: the Electron updater's feed and the
+  native app's Sparkle appcast each offer only one build today. A setting that opts a Mac into the
+  newest build would mirror the web, once the native update round trip (13-train-3) is proven.
+
+- **13-train-7** (S) Both channels share one origin's storage (saved looks, settings, sign-in).
+  Good for trying Latest with your own looks, but a setting Latest writes in a newer shape reaches
+  Stable too. Settings already load through defaults for unknown keys; a check that Stable loads
+  what Latest saved would make that a rule.
+
+- **13-train-8** (S) Each release uploads the public media twice (/ and /latest/, about 80 MB of
+  music, press and landing). Hosting stores files by hash, so the second copy should cost no
+  upload time; if deploys slow, serve /latest/'s copies of those folders from the root instead.
 

@@ -12,8 +12,9 @@ import type { OutputConfig } from '../lib/outputConfig';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { SongChange } from '../hooks/useSongChange';
 import { useEarView } from '../hooks/useEarView';
-import { publishRoom } from './earNow';
+import { publishRoom, setLiveAudioReader } from './earNow';
 import { publishMedia, setMediaDoor } from './mediaNow';
+import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
 
 /**
  * Keeping a receiver in step: the cast window, the mirror and the network
@@ -180,13 +181,29 @@ export function useCastFeed({
     // second while a track is identified and every frame of a fade: a data
     // URL of up to several megabytes, sixty times a second, down the channel
     // and the relay, each one decoded and re-uploaded at the other end.
-    if (withMark) send({ type: 'mark', dataUrl: markUrlRef.current });
+    const elapsedMs = withMark ? showWarningElapsed() : null;
+    if (withMark) {
+      send({ type: 'mark', dataUrl: markUrlRef.current });
+      if (elapsedMs !== null) send({ type: 'show-warning', elapsedMs });
+    }
     if (mirrorCountRef.current > 0) {
       relaySendRef.current?.({ type: 'cast', message: { type: 'state', state } });
-      if (withMark) relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: markRelayUrlRef.current } });
+      if (withMark) {
+        relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: markRelayUrlRef.current } });
+        if (elapsedMs !== null) relaySendRef.current?.({ type: 'cast', message: { type: 'show-warning', elapsedMs } });
+      }
     }
   }, []);
   useEffect(() => () => { if (castTrailRef.current) clearTimeout(castTrailRef.current); }, []);
+
+  // Forward the photosensitivity warning to every cast window and mirror on
+  // the same channel the rest of the wall's messages travel on (PLAN 14r-8).
+  useEffect(() => onShowWarning(() => {
+    if (!castingRef.current && mirrorCountRef.current === 0) return;
+    const message: CastMessage = { type: 'show-warning', elapsedMs: showWarningElapsed() };
+    if (castingRef.current) castSendRef.current(message);
+    if (mirrorCountRef.current > 0) relaySendRef.current?.({ type: 'cast', message });
+  }), []);
 
   const loadMark = useCallback((file: File) => {
     const effectiveFile = isFreeTierGated()
@@ -397,6 +414,10 @@ export function useCastFeed({
   const earViewRef = useRef(ear.view);
   earViewRef.current = ear.view;
   useEffect(() => { publishRoom(earViewRef.current.get()?.calibration ?? null); }, [roomHeard, roomCalibrating]);
+  useEffect(() => {
+    setLiveAudioReader(hear);
+    return () => { setLiveAudioReader(null); };
+  }, [hear]);
 
   return {
     castState, relaySendRef, markLoaded, loadMark, clearMark,

@@ -33,6 +33,12 @@ import Foundation
 final class SystemSound {
     /// Called on the main thread with payloads for the `system-audio-pcm` channel.
     var onPackets: (([[String: Any]]) -> Void)?
+    /// Called on the tap's own serial queue with every callback's samples as they came
+    /// (samples, channels, frames, interleaved, sample rate, host time of the first frame),
+    /// for a reader that needs them whole and timed rather than packed for the page: the
+    /// surface recorder (13-native-9) muxes them into its take. Set it before `start()`.
+    /// The buffer is only valid during the call.
+    var onSamples: ((UnsafeBufferPointer<Float>, Int, Int, Bool, Double, UInt64) -> Void)?
 
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -120,7 +126,7 @@ final class SystemSound {
         ]
         status = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device)
         guard status == noErr else { return fail("the device around the tap was not made", status) }
-        status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, _, _, _ in self?.heard(input) }
+        status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, inputTime, _, _ in self?.heard(input, at: inputTime.pointee) }
         guard status == noErr, proc != nil else { return fail("the tap could not be read", status) }
         status = AudioDeviceStart(device, proc)
         guard status == noErr else { return fail("the tap did not start", status) }
@@ -139,7 +145,7 @@ final class SystemSound {
     }
 
     private func fail(_ what: String, _ status: OSStatus) -> Bool {
-        NSLog("ChromaGlass: the system's sound is not heard: %@ (%d).", what, status)
+        AppLog.say("sound", "the system's sound is not heard: \(what) (\(status)).")
         stop()
         queue.sync { problem = what }
         return false
@@ -161,7 +167,10 @@ final class SystemSound {
     }
 
     /// One callback: whatever the device played since the last, a few milliseconds of it.
-    private func heard(_ input: UnsafePointer<AudioBufferList>) {
+    private func heard(_ input: UnsafePointer<AudioBufferList>, at time: AudioTimeStamp) {
+        // The input's own host time when the device gave one, so a recorder lines the sound
+        // up with the frames by the clock that stamped them, not by when this block ran.
+        let host = time.mFlags.contains(.hostTimeValid) ? time.mHostTime : mach_absolute_time()
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         guard let first = buffers.first, let data = first.mData else { return }
         let interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
@@ -171,6 +180,7 @@ final class SystemSound {
             count = Int(first.mDataByteSize) / (4 * max(1, channels))
             packer.add(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels), channels: channels, frames: count, interleaved: true)
             note(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels))
+            onSamples?(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels), channels, count, true, format.mSampleRate, host)
         } else {
             // A buffer a channel: laid end to end, which is the packer's other layout.
             channels = buffers.count
@@ -183,6 +193,7 @@ final class SystemSound {
             scratch.withUnsafeBufferPointer {
                 packer.add($0, channels: channels, frames: count, interleaved: false)
                 note($0)
+                onSamples?($0, channels, count, false, format.mSampleRate, host)
             }
         }
         callbacks += 1

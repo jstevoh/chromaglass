@@ -92,6 +92,30 @@ const WORK_BUDGET_MS = 11;
  * Mac's 120.5. It is a fit to two machines, each measured, and not a reading
  * of that cost itself (PLAN 53-5b-4).
  *
+ * The reading came after (53-5b-4, 12-18, `npm run framecost` at 120.5 Hz,
+ * six looks and screens): the GPU's lag behind submit less the governor's own
+ * work figure was 2.2 to 2.7 ms in every case, and no refresh was missed in
+ * any of them with this 2 ms. That difference is not the cost a refresh pays
+ * but an upper bound on it: the lag also holds the time a frame waits behind
+ * the one before it, which the work figure leaves out. So the reading puts
+ * the cost at or under 2.2 to 2.7 ms, and the fit's 2 sits just under that,
+ * where a cost that is all of the gap minus a little queueing would be.
+ * 53-5b-5 asked whether to raise it to the reading, and the 120 Hz replays
+ * say no. `npm run rungs` holds 202 of 202 only from 2.0 to 2.05 ms (swept
+ * 12-19 in steps of 0.05): at 1.95 or less the line at 120.5 Hz rises past
+ * mid's 4.5 ms and mid takes 120 steps a 120 Hz frame cannot carry (46e-4);
+ * at 2.1 Lava Lamp's quiet 512², read dear, no longer climbs to the 768² it
+ * held on the owner's Mac with no misses (47p-7c-2r), at 2.15 Classic at 90
+ * and 165 Hz ends lower than at 60 (46e-3), and at 2.45 and up the stored
+ * second launch loses 768² too (47p-7c-2s). Those are outcomes measured on
+ * the Mac at this 2 ms, so a reserve of 2.2 to 2.7 would trade frames the
+ * Mac was seen to hold for a margin no reading showed it needed. Nor does
+ * the reading ask for a reserve per refresh rate: at 60 Hz the reserve
+ * cancels (the line is 11 whatever it is) and 120.5 Hz is the only other
+ * screen read, so one number is all two machines can say. What would move
+ * it is a 120 Hz run at the edge rung that misses where this line lets it
+ * in, on the Mac's Metal path once the show draws there (53-5b-5a).
+ *
  * What that leaves where. On a 60 Hz screen at sixty both readings are the
  * frame, and the line is 53-5b's 11 exactly; at thirty there the stepping
  * frame is the larger, which is the fix (the Clock's 384², 13 to 16 ms
@@ -385,6 +409,25 @@ const RETRY_DOUBLINGS = 4;
  * (the check-skeptic's model of the first version; `npm run rungs`).
  */
 const FORGIVE_AFTER_S = 600;
+/**
+ * How long the plate must hold one rung, with no move of any kind, before
+ * that rung is kept as the one this GPU and look settle on (`held` in
+ * `StepMemo`, PLAN 47p-7c-2s), the rung the next launch opens on.
+ *
+ * Why a hold and not the last rung measured: the memo outlives the session,
+ * and the session can end anywhere. Chemical Clock on the Air tries 1024²
+ * for under five seconds before it gives it back (`npm run rungs`, the
+ * 47p-7c-2r lines), and retries it every 90 s and more; a launch that
+ * opened on whatever rung the app was closed on would open on 1024² about
+ * one close in twenty, and spend the first seconds of a show on a grid the
+ * GPU cannot hold. Thirty seconds is six of those tries long and four
+ * `UP_AFTER_S` windows: a climb that is going to be undone is undone well
+ * inside it, and a show that has held its rung that long has found it.
+ * Shorter than `FORGIVE_AFTER_S`'s ten minutes on purpose: that clock
+ * forgives failures, which is a stronger claim than naming a rung to open on,
+ * and a launch that is closed after five minutes should still teach the next.
+ */
+const HELD_AFTER_S = 30;
 
 /**
  * How many solver steps a second to ask for (H2b, docs/roadmap.md).
@@ -477,6 +520,12 @@ export interface StepMemo {
   stepAt: Record<number, number>;
   /** Grid size → work/budget ratio when a climb to it was undone (`over` or `LAG_BEHIND`). */
   leftAt: Record<number, number>;
+  /**
+   * The rung the plate last held for `HELD_AFTER_S` with no move: what the
+   * next launch on this GPU and look opens on (`openOnHeld`). Absent until a
+   * rung has been held that long; dropped with the steps when they drift.
+   */
+  held?: { grid: number; dpr: number };
 }
 
 export class QualityGovernor {
@@ -524,6 +573,10 @@ export class QualityGovernor {
   private driftSince: number | null = null;
   /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
   private readonly leftAt = new Map<number, number>();
+  /** The rung held `HELD_AFTER_S` with no move, kept for the next launch (`StepMemo.held`, PLAN 47p-7c-2s). */
+  private held: { grid: number; dpr: number } | null = null;
+  /** This governor opened on a held rung (`openOnHeld`) and has not moved since: the opening is still the memo's, not a verdict of its own. */
+  private openedOnHeld = false;
   /** True while a look crossfade is handing over, so partial transition steps do not clear the incoming look's memo. */
   private handover = false;
   /** Called only when `stepAt` or `leftAt` changes, so `engine/governor.ts` can persist it without per-frame work. */
@@ -560,6 +613,8 @@ export class QualityGovernor {
   private ambientOwn = false;
   /** What `ambient` last answered, so a change in either switch is seen once, when it happens. */
   private ambientSeen: boolean | null = null;
+  /** Ambient mode just turned off; give sixty steps a fresh settling window on the next `sample(..., now)`. */
+  private ambientResetPending = false;
   /** Set each frame by the renderer: whether a heavy post pass is on. */
   heavyPost = false;
   /** What the carries said (PLAN 53-2, lib/carryWatch.ts): heard each frame (`hearCarry`), read by the moves below. */
@@ -664,11 +719,14 @@ export class QualityGovernor {
     for (const [k, c] of from.failCounts.steps) next.failCounts.steps.set(k, c);
     next.heavyPost = from.heavyPost;
     next.ambientOwn = from.ambientOwn;
+    next.ambientSeen = from.ambientSeen;
+    next.ambientResetPending = from.ambientResetPending;
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
     // What each grid's step cost is the plate's too (PLAN 47p-7c-2r): a wall coming does not make a grid cheaper.
     for (const [grid, ms] of from.stepAt) next.stepAt.set(grid, ms);
     for (const [grid, ratio] of from.leftAt) next.leftAt.set(grid, ratio);
+    next.held = from.held;
     next.handover = from.handover;
     next.onMemo = from.onMemo;
     return next;
@@ -706,10 +764,16 @@ export class QualityGovernor {
     if (on !== this.ambientSeen) {
       this.ambientSeen = on;
       if (on) {
+        this.ambientResetPending = false;
         if (this.index < this.start) this.index = this.start;
       } else {
         this.steps = SIXTY;
         this.stepsFailed.clear();
+        // Clear slowness/miss timers and EMAs built up during ambient mode so the
+        // first frame back at sixty does not step straight down to thirty before
+        // the exit gets a clean settling window (Mac ambient TV check).
+        this.resetWindow(null);
+        this.ambientResetPending = true;
       }
     }
     return on;
@@ -884,7 +948,14 @@ export class QualityGovernor {
     this.lagNext = 0;
     this.carries.hear(this.carryNext, now);
     this.carryNext = null;
-    if (!this.ambient) return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
+    if (!this.ambient) {
+      if (this.ambientResetPending) {
+        this.ambientResetPending = false;
+        this.lastMoveAt = now;
+        this.settleUntil = now + SETTLE_S;
+      }
+      return this.judge(frameS, workMs, now, held, gpuMs, stepMs, steps, late);
+    }
     // Ambient: judged as if already at the floor step rate, so it neither
     // gives up a step rate nor climbs one, and the step rate it had is put
     // back untouched. The ladder may not end above the opening rung.
@@ -951,6 +1022,7 @@ export class QualityGovernor {
     const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
     this.remember(now);
+    if (now - this.lastMoveAt >= HELD_AFTER_S) this.keepHeld();
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
 
     /*
@@ -1447,7 +1519,7 @@ export class QualityGovernor {
     const leftAt: Record<number, number> = {};
     for (const [g, ms] of this.stepAt) if (Number.isFinite(ms) && ms > 0) stepAt[g] = ms;
     for (const [g, ratio] of this.leftAt) if (Number.isFinite(ratio) && ratio > 0) leftAt[g] = ratio;
-    return { stepAt, leftAt };
+    return this.held ? { stepAt, leftAt, held: { ...this.held } } : { stepAt, leftAt };
   }
 
   /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
@@ -1457,6 +1529,7 @@ export class QualityGovernor {
     this.drawAt.clear();
     this.pixelsLeftAt.clear();
     this.driftSince = null;
+    this.held = null;
     if (!memo) return;
     for (const [k, v] of Object.entries(memo.stepAt ?? {})) {
       const g = Number(k);
@@ -1466,6 +1539,71 @@ export class QualityGovernor {
       const g = Number(k);
       if (Number.isFinite(g) && g > 0 && typeof v === 'number' && Number.isFinite(v) && v > 0) this.leftAt.set(g, v);
     }
+    const h = memo.held;
+    if (h && typeof h.grid === 'number' && typeof h.dpr === 'number' && h.grid > 0 && h.dpr > 0 && Number.isFinite(h.grid) && Number.isFinite(h.dpr)) {
+      this.held = { grid: h.grid, dpr: h.dpr };
+    }
+  }
+
+  /**
+   * Open on the rung this GPU and look last held (`StepMemo.held`, PLAN
+   * 47p-7c-2s), in place of the ladder's opening rung, when it is above it.
+   * True when it moved.
+   *
+   * What was wrong: the steps of every grid were kept across launches, but a
+   * launch still opened on the ladder's start (512² on a laptop) and found
+   * its way up as the first launch had, eight seconds of fast frames
+   * (`UP_AFTER_S`) and a settling for each rung, so Chemical Clock on the Air
+   * spent its first ten seconds on 512² every time and the memory only made
+   * the climb's price right. A climb is how a governor learns what it does
+   * not know; at launch, on a GPU and look it has watched for half a minute
+   * or more on this solver build, it knows.
+   *
+   * Why the held rung and not the measured steps priced against the budget:
+   * a price needs the drawing's cost, the step rate and the screen's
+   * refresh, none of which a launch has measured yet (`drawAt` is this
+   * look's only and not kept), and a price wrong by a tenth opens on a grid
+   * one rung off. The held rung is the verdict all of those reached together
+   * on this machine. A wrong one is no worse than a climb gone wrong: the
+   * rung is above the opening one, so `LEAVE_OVER` and the slow and lag
+   * verdicts take it back within `DOWN_AFTER_S` of the settling, and the
+   * leaving is counted in `leftAt` as any undone climb is.
+   *
+   * What it leaves alone: `start` stays the ladder's, so renders
+   * (`openingRung`), ambient mode (which never sits above the opening rung)
+   * and "stepped down" keep their meaning; a pinned or ambient governor
+   * (ambient never sits above the opening rung), one that has already moved, a rung that could not be built (`failRung`), and a held
+   * rung below or at the opening one (a slower plate steps down by itself,
+   * and opening low costs a show its first seconds at the most) are not
+   * opened on. An exact rung, grid and pixels: the same grid at other pixels
+   * is another rung, priced by `drawAt`, which a launch has not measured.
+   */
+  openOnHeld(): boolean {
+    if (this.pinned || this.ambient) return false;
+    // A look that replaces the launch's first one within the window (the
+    // engine's `LOOK_AT_LAUNCH_S`) re-opens. When the first look's held rung
+    // was opened on and nothing has moved since, that opening was its memo's,
+    // not this plate's verdict: undo it, so a look never held opens at the
+    // ladder's start rather than on the last look's grid (a review found a
+    // held 768² carried to a look this GPU had never played).
+    const undo = this.openedOnHeld && this.index !== this.start;
+    if (this.index !== this.start && !undo) return false;
+    const was = this.index;
+    this.index = this.start;
+    this.openedOnHeld = false;
+    if (this.held) {
+      const { grid, dpr } = this.held;
+      for (let i = this.start - 1; i >= 0; i--) {
+        const r = this.rungs[i];
+        if (r.grid !== grid || r.dpr !== dpr) continue;
+        if (this.failed.get(i) === Number.POSITIVE_INFINITY) break;
+        this.index = i;
+        this.openedOnHeld = true;
+        break;
+      }
+    }
+    this.costRung = this.rung;
+    return this.index !== was;
   }
 
   /** Pause `MEMO_DRIFT` while a look crossfade is blending two looks so the outgoing look does not wipe the incoming look's memo. */
@@ -1476,6 +1614,16 @@ export class QualityGovernor {
 
   private emitMemo(): void {
     this.onMemo?.(this.memo());
+  }
+
+  /** Keep the rung the plate has held `HELD_AFTER_S` (`StepMemo.held`), told only when it changes. */
+  private keepHeld(): void {
+    // Ambient holds the opening rung by rule, not because the GPU found it: no verdict on the next launch.
+    if (this.handover || this.pinned || this.ambient) return;
+    const r = this.rung;
+    if (this.held && this.held.grid === r.grid && this.held.dpr === r.dpr) return;
+    this.held = { grid: r.grid, dpr: r.dpr };
+    this.emitMemo();
   }
 
   /**
@@ -1502,6 +1650,7 @@ export class QualityGovernor {
     this.leftAt.clear();
     this.drawAt.clear();
     this.pixelsLeftAt.clear();
+    this.held = null;
     this.stepAt.set(grid, this.emaStep);
     this.drawAt.set(rungKey(this.costRung), this.emaDraw);
     this.driftSince = null;
@@ -1535,27 +1684,33 @@ export class QualityGovernor {
     }
   }
 
+  private resetWindow(now: number | null): void {
+    this.overSince = null;
+    this.slowSince = null;
+    this.droppingSince = null;
+    this.fastSince = null;
+    this.missShare = 0;
+    this.refreshMissShare = 0;
+    // The averages carry the prior rate/rung's numbers; restart them at "fine" so
+    // an exit or downward move isn't judged again on stale slowness.
+    this.emaFrame = 16.7;
+    this.emaWork = Math.min(this.emaWork, WORK_BUDGET_MS);
+    // Any queued lag drains through the settling period so old readings do not seed it.
+    this.emaLag = 0;
+    if (now !== null) {
+      this.lastMoveAt = now;
+      this.settleUntil = now + SETTLE_S;
+    }
+  }
+
   private moved(now: number, why: GovernorMove['why'], predictedMs: number | null = null): boolean {
     // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
     if (now >= this.settleUntil) this.remember(now, true);
     this.driftSince = null;
-    this.lastMoveAt = now;
-    this.overSince = null;
+    this.openedOnHeld = false;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });
     if (this.moveLog.length > MOVE_LOG) this.moveLog.splice(0, this.moveLog.length - MOVE_LOG);
-    this.settleUntil = now + SETTLE_S;
-    this.slowSince = null;
-    this.droppingSince = null;
-    this.missShare = 0;
-    this.refreshMissShare = 0;
-    this.fastSince = null;
-    // The averages carry the old rung's numbers; restart them at "fine" so a
-    // downward move isn't judged again on stale slowness.
-    this.emaFrame = 16.7;
-    this.emaWork = Math.min(this.emaWork, WORK_BUDGET_MS);
-    // The old rung's queue drains through the settling period: the lag starts again from none and is
-    // averaged up at a tenth a frame, so the old rung's last reading does not seed the new rung's.
-    this.emaLag = 0;
+    this.resetWindow(now);
     return true;
   }
 }

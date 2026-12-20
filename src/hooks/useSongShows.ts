@@ -56,6 +56,8 @@ interface Args {
   /** The song's position read at the call (useMusicIntelligence's `positionNow`); `positionSec` when absent. */
   positionNow?: () => number;
   songMap: SongMap | null;
+  /** Whether the song follower is sure of the place (`musicIntel.state.follow`); omitted or true when there is no follower. */
+  sure?: boolean;
   isActive: boolean;
   /** Kicks since the plate started. */
   kicks: () => number;
@@ -165,6 +167,7 @@ export function useSongShows(a: Args): SongShowRuntime {
         t, duration,
         ...sectionsAt(run.manual ? undefined : x.songMap?.sections, t),
         kicks: Math.max(0, x.kicks() - run.kicksAtStart),
+        ...(run.manual || x.sure === undefined ? {} : { sure: x.sure }),
       };
       for (const action of dueActions(current, clock, run.fired)) {
         x.perform(action, current);

@@ -21,14 +21,14 @@
  *
  * A number can be halfway. A blend mode cannot: there is no state between
  * `screen` and `multiply`, and nothing this module can do will invent one.
- * Booleans, strings and the audio-mapping table therefore switch at a single
- * point rather than travelling, and the point is the middle of the fade —
+ * Booleans and strings therefore switch at a single point rather than
+ * travelling, and the point is the middle of the fade —
  * where every number is already half-way to somewhere else, so the switch has
  * the least settled picture to disturb. Switching at the start pops before
  * anything has moved; switching at the end pops once the eye has settled.
  */
 
-import { DEFAULT_SETTINGS, type SceneMapping, type VisualizerSettings } from '../types';
+import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type VisualizerSettings } from '../types';
 import { PIN_RANGE } from './deskPins';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
@@ -45,8 +45,10 @@ import { keepWall } from './projectorBank';
  * it, which is the thing this file exists to stop.
  */
 export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
-  'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'onNewSong',
-  'dimmer',
+  'sensitivity', 'bassBoost', 'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
+  'dimmer', 'stageMode',
+  // Desk brightness belongs to the performer's room/rig, never overwritten by a look.
+  'deskBrightness',
   // The set's shape, not a look's: a pad laying a new look mid-set must not
   // flatten the scenes the sequence is playing.
   'pacing', 'songFollow',
@@ -178,7 +180,7 @@ export function lookStep(
 
 /**
  * The room's settings a Back leaves where they are: how this machine is set up
- * (the grid it can hold, the microphone's latency and prediction, whether a new
+ * (the grid it can hold, the microphone's latency and prediction, the hands' input delay, whether a new
  * song changes the look, how the room camera's picture is read, the set's
  * pacing), as against what is on the wall (the dimmer, the film, the logo, the
  * Mixer, the microphone's gain). A Back that put the grid back would rebuild
@@ -187,7 +189,7 @@ export function lookStep(
  * leaves all of the room alone and a Back only these.
  */
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
-  'autoCalibrate', 'beatPrediction', 'beatLead', 'onNewSong',
+  'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'pacing', 'songFollow',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
   'simResolution',
@@ -433,6 +435,8 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
       out[key] = k >= 1 ? b : mixHex(a, b, k);
     } else if (key === 'sceneMappings' && Array.isArray(a) && Array.isArray(b)) {
       out[key] = k <= 0 ? a : k >= 1 ? b : crossfadePatches(a as SceneMapping[], b as SceneMapping[], k);
+    } else if (key === 'audioMappings' && a && b && typeof a === 'object' && typeof b === 'object') {
+      out[key] = k <= 0 ? a : k >= 1 ? b : crossfadeAudioMappings(a as AudioMappings, b as AudioMappings, k, past);
     } else {
       out[key] = past ? b : a;
     }
@@ -478,11 +482,21 @@ const WHOLE_STEPS: ReadonlySet<string> = new Set(['kaleidoscope', 'stockType', '
  * skipped by the reader (`sceneMap.ts`), so the end of the fade is the new
  * list exactly (the `k >= 1` case hands back `to`'s own array, not a copy).
  *
- * The audio patches (`audioMappings`) are a sound reading riding a setting
- * and still switch at the middle: their own shape (a feature name per row, a
- * fixed number of rows) does not cross over, and they are listed as an open
- * item in PLAN.md rather than faked here.
+ * The other three routes of `audioMappings` (`velocity`, `density`, `color`)
+ * became `sceneMappings` cords (`lib/musicCords.ts`, PLAN 38v-1), so
+ * `crossfadePatches` already walks their depths. The remaining slot,
+ * `rotation` (`src/engine/frame/house.ts`), crossfades its departing and
+ * arriving feature weights via `crossfadeAudioMappings` below (`rotationFade`).
  */
+function crossfadeAudioMappings(a: AudioMappings, b: AudioMappings, k: number, past: boolean): AudioMappings {
+  const base = past ? b : a;
+  const clean = base.rotationFade
+    ? { velocity: base.velocity, density: base.density, color: base.color, rotation: base.rotation }
+    : base;
+  if (a.rotation === b.rotation) return clean;
+  return { ...clean, rotationFade: { from: a.rotation, to: b.rotation, k } };
+}
+
 function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): SceneMapping[] {
   // The area (PLAN 25h) and any dragged band / gate mode (PLAN 30a): two cords on different bands or modes are two aims.
   const id = (m: SceneMapping) =>

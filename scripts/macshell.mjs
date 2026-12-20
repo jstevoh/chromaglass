@@ -61,6 +61,10 @@ import { judgeWindows, windowsCore, windowsQuestion } from './macshell-windows.m
 import { liveCore, liveInTheApp } from './macshell-live.mjs';
 import { updatesCore } from './macshell-updates.mjs';
 import { rigInTheApp } from './macshell-rig.mjs';
+import { gateCore, gateInTheApp } from './macshell-gate.mjs';
+import { handoverCore } from './macshell-handover.mjs';
+import { plateCore } from './macshell-plate.mjs';
+import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -80,8 +84,12 @@ const QUERY = '?debug&look=classic';
 */
 const METAL_QUERY = (() => { const at = process.argv.indexOf('--metal-query'); return at > 0 ? String(process.argv[at + 1] ?? '') : ''; })();
 
-/** Members of Electron's bridge the native app does not have yet, and the step of PLAN.md 13-native that brings each. */
-const OWED = { ndi: '13.3-7 (NDI Out in the native app)' };
+/**
+  Members of Electron's bridge the native app does not have yet, and the step of PLAN.md
+  13-native that brings each. Empty since 13.3-7 brought `ndi` (scripts/macshell-ndi.mjs
+  asks it); a member Electron gains goes here, with its step, until the native app has it.
+*/
+const OWED = {};
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -256,11 +264,24 @@ if (electronApi && nativeApi) {
     nativeApi.openInBrowser('http://localhost:3000/show?macSignIn=1'),
     nativeApi.bringToFront(),
     nativeApi.fillProjector(),
+    // What the tap of the system's sound has heard (PLAN.md 13-native-3a): a question with no argument, answered by the app.
+    nativeApi.systemAudioStats(),
+    // The show kit the last Electron release left at hand-over (PLAN.md 54n-2c, Handover.swift):
+    // asked once at the page's start, answered with the kit's text or null.
+    nativeApi.handoverKit(),
+    // The host log's last lines for a feedback note (PLAN.md 54n item 6, 39e restated): asked only
+    // with the sender's logs tick (feedback.ts), answered with the lines or null.
+    nativeApi.hostLog(),
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'handover-kit:null', 'host-log:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to handover-kit', 'answer to host-log']), got.join(' '));
+  // Writing the kit is Electron's alone: the native app is the one that reads it. Its member is
+  // there so the bridges match, and must answer "not written" without ever reaching the app.
+  const quiet = page.posted.length;
+  const wrote = await nativeApi.saveHandoverKit('{"format":"chromaglass-show"}');
+  check('the native app never writes a hand-over kit, and says so', wrote === false && page.posted.length === quiet, `answered ${JSON.stringify(wrote)}, ${page.posted.length - quiet} posted`);
 
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
@@ -268,7 +289,9 @@ if (electronApi && nativeApi) {
     ['onAmbientChange', 'ambient', true, '[true]'],
     ['onLinkMenu', 'link', false, '[false]'],
     ['onOpenAccount', 'open-account', undefined, '[]'],
-    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000]'],
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000,1]'],
+    // Two channels to a frame, as the app's own tap sends since 13-native-3b: the count reaches the page.
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000, channels: 2 }, '[[0.25,-0.5],48000,2]'],
   ];
   for (const [member, channel, payload, wantArgs] of channels) {
     const heard = [];
@@ -277,7 +300,7 @@ if (electronApi && nativeApi) {
     const once = heard.slice();
     off();
     speak(channel, payload);
-    check(`${member} hears the app on "${channel}", and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
+    check(`${member} hears the app on "${channel}"${payload && payload.channels ? ` (${payload.channels} channels to a frame)` : ''}, and stops when removed`, once.length === 1 && once[0] === wantArgs && heard.length === 1, `heard ${JSON.stringify(heard)}, wanted one ${wantArgs}`);
   }
   // The updater (PLAN 13-native-4): the profile sheet's three calls reach the app as one
   // message with its op, and what the app's updater says reaches onChange on "update".
@@ -337,6 +360,39 @@ if (electronApi && nativeApi) {
   check('a page that is not the app\'s own gets no bridge', !stranger.threw && stranger.window.__CHROMAGLASS_NATIVE__ === undefined && stranger.posted.length === 0);
 }
 
+/*
+ * 13-native-6b-14: under the page, the app reads the canvas's box from the same `rect`
+ * line the page posts its worker (src/engine/macWire.ts lets it cross) and puts its Metal
+ * layer there, its drawable and the helper's surfaces at the box times the scale. The
+ * pixels must be the helper's own rounding (surfacePixels in scripts/dawnplate-host.mjs,
+ * here as `helperPixels`): a surface a pixel off the engine's canvas is a frame the helper
+ * refuses (`misfit`). 100.25 × 2 is the half pixel where a floor or a banker's rounding
+ * would part from Math.round.
+ */
+{
+  const helperPixels = (w, h, s) => [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+  const box = { left: 12.5, top: 40, width: 100.25, height: 499.75 };
+  const read = probeSays('underpage', JSON.stringify({ type: 'rect', rect: box }), '2', '800');
+  let parsed = null; try { parsed = JSON.parse(read.stdout); } catch { /* reported below */ }
+  check('place: the canvas\'s box is the Metal layer\'s frame, in the page\'s points from the same top-left',
+    JSON.stringify(parsed?.frame) === JSON.stringify([box.left, box.top, box.width, box.height]), read.stdout.trim());
+  // The same box in AppKit's bottom-left container 800 points tall: its y is the height less
+  // the top and the box (800 - 40 - 499.75 = 260.25), never the page's top. A frame that
+  // ignored the flip would put the plate's top where its bottom should be, and this is the
+  // line that sees it (the flipped one above cannot: there the two coordinates agree).
+  check('place: in an unflipped container the layer\'s y is the height less the top and the box (260.25 of 800)',
+    JSON.stringify(parsed?.unflipped) === JSON.stringify([box.left, 800 - box.top - box.height, box.width, box.height]) && parsed?.unflipped?.[1] === 260.25, JSON.stringify(parsed?.unflipped));
+  check('place: the surfaces are the box at the scale, rounded as the helper rounds (201 × 1000 at 2, not 200)',
+    JSON.stringify(parsed?.pixels) === JSON.stringify(helperPixels(box.width, box.height, 2)) && parsed?.pixels?.[0] === 201, JSON.stringify(parsed?.pixels));
+  const refused = [
+    { type: 'rect', rect: { ...box, width: 0 } }, { type: 'rect', rect: { ...box, height: -5 } },
+    { type: 'rect', rect: { ...box, left: '12' } }, { type: 'rect', rect: { ...box, top: true } },
+    { type: 'frame', rect: box }, { type: 'rect' }, [1, 2],
+  ].map((b) => probeSays('underpage', JSON.stringify(b), '2').stdout.trim());
+  check('place: a box with no area, a side that is not a number, or a line that is not a rect is refused',
+    refused.every((r) => r === 'nil'), refused.join(' '));
+}
+
 // Whose page is it: the one question behind every message, permission and address opened.
 {
   const cases = [
@@ -360,14 +416,15 @@ writeFileSync(join(standIn, 'index.html'), '<!doctype html><title>stand-in</titl
 const probes = new Set();
 
 /** Start `cgshell-probe serve` and collect what it says, line by line. */
-function serve({ data, port, node, packed = false, extra = {} }) {
+function serve({ data, port, node, packed = false, extra = {}, log = null }) {
   const args = ['serve', '--server', join(root, 'server'), '--dist', standIn, '--data', data, '--port', String(port)];
   if (node) args.push('--node', node);
+  if (log) args.push('--log', log);
   if (packed) args.push('--packed');
   const env = { ...process.env, CHROMAGLASS_BONJOUR: '0' };
   delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_USER_DATA;
   // The licence door's own names never leak in from whoever runs the check.
-  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND']) delete env[name];
+  for (const name of ['CHROMAGLASS_REQUIRE_SIGNIN', 'CHROMAGLASS_ENFORCE_TIERS', 'CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'OSC_PORT', 'OSC_BIND', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[name];
   Object.assign(env, extra);
   const child = spawn(PROBE, args, { env, stdio: ['pipe', 'pipe', 'inherit'] });
   probes.add(child);
@@ -395,7 +452,10 @@ try {
   const base = await freeBase();
   const dataA = join(scratch, 'a');
 
-  const a = serve({ data: dataA, port: base });
+  // With the host log kept as the app keeps it (Gate A row 32): the kill below must be
+  // written there by name, which is the line a note about a lost show would carry.
+  const logA = join(scratch, 'a-host.log');
+  const a = serve({ data: dataA, port: base, log: logA });
   const first = await a.next('ready', 0, 30_000);
   const said = first ? await info(first.port) : null;
   let kept = null;
@@ -421,6 +481,10 @@ try {
     check('killed outright, the helper waits for its own port and is back on it with the same key',
       !!taken && !!second && second.port === first.port && second.pid !== first.pid && second.restarts === 1 && !alive(first.pid) && back?.key === said?.key,
       !taken ? 'the script could not take the port after the kill' : second ? `port ${second.port} again ${Date.now() - killedAt} ms after the kill, a second of that with the port held from it; helper pid ${second.pid}` : `no second ready: ${JSON.stringify(a.events.slice(seen))}`);
+    // The app's own word, not the script's: the line names the signal that ended the
+    // helper, which a bare exit status (what the log said before, "status 9") did not.
+    const killedLine = (existsSync(logA) ? readFileSync(logA, 'utf8') : '').split('\n').find((l) => / helper .*killed by signal 9 \(SIGKILL\)/.test(l));
+    check('the host log says the helper was killed, and by which signal', !!killedLine, killedLine ?? (existsSync(logA) ? readFileSync(logA, 'utf8').slice(-300) : 'no log file'));
 
     // The app quits: the helper goes, and the port is the next launch's to take.
     const helper = second?.pid ?? first.pid;
@@ -470,6 +534,68 @@ try {
     await new Promise((r) => squatter.close(r));
   }
 
+  // A helper that fails at its start: what it wrote to stderr is the only account of
+  // why, and it must reach the log, with the show key taken out (the key is the room's
+  // door, and a log is a file a person attaches to a note). The stand-in is a shell
+  // script in Node's place that prints the key it was handed and leaves with code 3.
+  {
+    const fake = join(scratch, 'failing-node.sh');
+    writeFileSync(fake, '#!/bin/sh\necho "starting with key $SHOW_KEY" >&2\necho "Error: the stand-in fails on purpose" >&2\nexit 3\n', { mode: 0o755 });
+    const logF = join(scratch, 'f-host.log');
+    const f = serve({ data: join(scratch, 'f'), port: base + 15, node: fake, log: logF });
+    await f.next('gaveup', 0, 30_000);
+    // The helper's stderr is read on its own queue, apart from its exit, so the last try's
+    // lines can reach the file just after "gave up": wait for all five (or five seconds)
+    // before stopping the probe, rather than judge a file half written.
+    const errorLines = () => (existsSync(logF) ? readFileSync(logF, 'utf8') : '').split('\n').filter((l) => / stderr Error: the stand-in fails on purpose$/.test(l)).length;
+    await until(() => errorLines() >= 5, 5000);
+    await stopProbe(f);
+    const text = existsSync(logF) ? readFileSync(logF, 'utf8') : '';
+    let key = '';
+    try { key = JSON.parse(readFileSync(join(scratch, 'f', 'show.json'), 'utf8')).key; } catch { /* judged below */ }
+    const said = text.split('\n').filter((l) => / stderr Error: the stand-in fails on purpose$/.test(l)).length;
+    check('a helper\'s stderr reaches the host log line by line, with the show key taken out',
+      said === 5 && /^\d{8}$/.test(key) && !text.includes(key) && / stderr starting with key \[show key\]$/m.test(text),
+      `${said} of 5 tries' error lines; key ${/^\d{8}$/.test(key) ? (text.includes(key) ? 'IN THE LOG' : 'kept out') : 'not found'}`);
+    const why = text.split('\n').filter((l) => / helper the show server did not start: it exited with code 3$/.test(l)).length;
+    check('the host log says the helper exited with code 3 on each try, and that it gave up', why === 5 && / helper gave up: /.test(text), `${why} of 5`);
+  }
+
+  // The host log on its own: a crash is written by the signal handler and the app still
+  // dies of it; a SIGTERM is written and quits like Quit; the file rolls at its cap; a
+  // new run reads the last lines back (what a feedback note carries, 39e).
+  {
+    const logH = join(scratch, 'h-host.log');
+    const crashed = spawnSync(PROBE, ['hostlog', '--log', logH, 'crash', '5'], { encoding: 'utf8', timeout: 10_000 });
+    const crashText = existsSync(logH) ? readFileSync(logH, 'utf8') : '';
+    check('a crash is written to the host log by name, and the app still dies of it (so macOS writes its own report)',
+      crashed.signal === 'SIGTRAP' && !/survived/.test(crashed.stdout) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ crash the app stopped on signal 5 \(SIGTRAP\)$/m.test(crashText),
+      `ended by ${crashed.signal ?? `code ${crashed.status}`}; ${crashText.trim().split('\n').at(-1) ?? 'no line'}`);
+    const term = spawn(PROBE, ['hostlog', '--log', logH, 'term'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    probes.add(term);
+    let termOut = '';
+    term.stdout.on('data', (d) => { termOut += d; });
+    const termExit = new Promise((done) => term.once('exit', (code, sig) => { probes.delete(term); done(sig ?? code); }));
+    await until(() => termOut.includes('waiting'), 5000);
+    term.kill('SIGTERM');
+    const termEnd = await Promise.race([termExit, sleep(5000).then(() => 'still running')]);
+    const termLine = readFileSync(logH, 'utf8').trim().split('\n').at(-1) ?? '';
+    check('sent SIGTERM, the app writes why and quits as Quit does (exit 0, not killed)', termEnd === 0 && / quit the app was sent SIGTERM/.test(termLine), `ended ${termEnd}; ${termLine}`);
+    const back = JSON.parse(probeSays('hostlog', '--log', logH, 'lines').stdout || '{}').lines ?? [];
+    check('a new run reads the last run\'s lines back from the file', back.length === 3 && / start probe /.test(back[0]) && / crash /.test(back[1]) && / quit /.test(back[2]), JSON.stringify(back.map((l) => l.replace(/^\S+ /, '').slice(0, 36))));
+    // What rides in a feedback note: the same lines, with the home folder written as ~
+    // (a helper's stack names the login, which the note's scrub cannot know by shape).
+    probeSays('hostlog', '--log', logH, 'write', 'stderr', 'at file:///Users/someone/app/x.js:3');
+    const noted = JSON.parse(probeSays('hostlog', '--log', logH, 'note', '/Users/someone').stdout || '{}').lines ?? [];
+    const last = noted.at(-1) ?? '';
+    check('the lines a feedback note carries write the home folder as ~, never the login', noted.length === 4 && / stderr at file:\/\/~\/app\/x\.js:3$/.test(last) && !noted.some((l) => l.includes('/Users/someone')), last.replace(/^\S+ /, ''));
+    const logG = join(scratch, 'g-host.log');
+    probeSays('hostlog', '--log', logG, 'fill', '1200000');
+    const size = existsSync(logG) ? statSync(logG).size : -1;
+    const rolled = existsSync(`${logG}.1`) ? statSync(`${logG}.1`).size : -1;
+    check('the host log rolls once past a megabyte, keeping the run before as .1', rolled > 1_000_000 && rolled < 1_001_000 && size > 0 && size < 300_000, `host.log ${size} bytes, host.log.1 ${rolled}`);
+  }
+
   // No Node at all: tried a few times, then said once, and never a claim of ready.
   {
     const e = serve({ data: join(scratch, 'e'), port: base + 10, node: join(scratch, 'no-such-node') });
@@ -494,6 +620,13 @@ try {
   for (const child of probes) child.kill('SIGKILL');
 }
 
+// ── 2b'. NDI® Out: the sender, its grey line, the page's road (scripts/macshell-ndi.mjs, PLAN 13.3-7) ──
+try {
+  await ndiCore({ check, probeSays, root, scratch });
+} catch (err) {
+  check('the NDI Out part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2c. the screens, the projector window, saved files (scripts/macshell-windows.mjs) ──
 try {
   await windowsCore({ check, probeSays, root, scratch });
@@ -508,11 +641,32 @@ try {
   check('the updater part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2g. the hand-over from the Electron app, on throwaway folders (scripts/macshell-handover.mjs, PLAN 54n-2c) ──
+try {
+  handoverCore({ check, probeSays, scratch });
+} catch (err) {
+  check('the hand-over part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h. which plate a launch plays: Metal by default, a refusal per build, each data folder its own (scripts/macshell-plate.mjs, PLAN 13-native-6g) ──
+try {
+  plateCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──
 try {
   await liveCore({ check, note, PROBE, root, bridgeSource: nativePage().source, isMac });
 } catch (err) {
   check('the live stream part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2f. the Gate A lines' own readings, on known answers (scripts/macshell-gate.mjs) ──
+try {
+  await gateCore({ check, root, scratch });
+} catch (err) {
+  check('the gate part ran to its end', false, String(err?.stack ?? err));
 }
 
 /*
@@ -698,7 +852,10 @@ async function litInTheApp() {
     const file = join(data, 'question.js');
     writeFileSync(file, text);
     const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0' };
-    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
+    // The assistant's variables too: a pinned CHROMAGLASS_ASSISTANT makes the server refuse every pick while it
+    // answers the pinned mode (so a Suggest pick would tick with nothing written), and a CHROMAGLASS_ASSISTANT_FILE
+    // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
+    delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
     Object.assign(env, extra);
     let output = '';
@@ -727,7 +884,8 @@ async function litInTheApp() {
   const quiet = playTone(scratch);
   let metal = null;
   try {
-    guarded = await ask(question, { offline: true }).finally(quiet);
+    // 180 s, not the default 150: the windows part's cast (13-native-2c, 2f) adds about 20 s of waits.
+    guarded = await ask(question, { offline: true, timeoutMs: 180_000 }).finally(quiet);
     knocksGuarded = knocks;
     open = await ask(control, { offline: false });
     // Offline as a show is: the frames' door must be inside the guard too.
@@ -736,6 +894,8 @@ async function litInTheApp() {
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
     // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
+    await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
     release();
     outside.close();

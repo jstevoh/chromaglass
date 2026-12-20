@@ -1,9 +1,11 @@
-import { Play, Square } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Play, RotateCcw, Square } from 'lucide-react';
 import { SwitchPill, Tag } from './ui';
 import type { RemoteMessage, RemoteState } from '../lib/remoteProtocol';
 import type { RemoteStatus } from '../hooks/useRemoteLink';
 import { AppModeBar } from './LaptopLink';
 import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
+import { SongScore } from './SongScore';
 
 /**
  * The remote's Songs screen (PLAN 12-ctl-1): the laptop's set list and its
@@ -40,6 +42,15 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
 }) {
   const set = state?.setList;
   const songs = state?.songs;
+  const [forgotId, setForgotId] = useState<string | null>(null);
+  const forgotTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (forgotTimerRef.current !== null) window.clearTimeout(forgotTimerRef.current); }, []);
+  const onHearAgain = (id: string) => {
+    send({ type: 'song-hear-again', id });
+    setForgotId(id);
+    if (forgotTimerRef.current !== null) window.clearTimeout(forgotTimerRef.current);
+    forgotTimerRef.current = window.setTimeout(() => setForgotId(null), 2500);
+  };
   const row = 'flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-colors active:scale-[0.99] disabled:opacity-65';
   return (
     <div
@@ -69,6 +80,27 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
       </header>
 
       <main className="px-4 pt-4 md:grid md:grid-cols-2 md:gap-8 md:px-8">
+        {state?.score && (
+          <section className="mb-8 md:col-span-2" data-testid="remote-score">
+            <h2 className="mb-2 text-[12px] font-bold uppercase tracking-[0.2em] text-muted">The song</h2>
+            <SongScore
+              songName={state.score.songName}
+              map={state.score.map}
+              phase={state.score.phase}
+              positionSec={state.scorePosition ?? 0}
+              nudgeSec={state.score.nudgeSec}
+              bpm={state.score.bpm}
+              durationSec={state.score.durationSec}
+              show={state.score.show}
+              onNudge={(deltaSec) => send({ type: 'song-score', do: 'nudge', deltaSec })}
+              onNudgeToSection={(kind) => send({ type: 'song-score', do: 'nudge-section', kind })}
+              onResetNudge={() => send({ type: 'song-score', do: 'nudge-reset' })}
+              onPin={(when, what) => send({ type: 'song-score', do: 'pin', when, what })}
+              onRemoveCue={(actionId) => send({ type: 'song-score', do: 'remove', actionId })}
+              touch
+            />
+          </section>
+        )}
         <section className="mb-8" data-testid="remote-set">
           <h2 className="mb-1 text-[12px] font-bold uppercase tracking-[0.2em] text-muted">Set list{set?.name ? ` · ${set.name}` : ''}</h2>
           <p className="mb-3 text-[12px] text-dim">Tap to arm for the next Go.</p>
@@ -125,28 +157,41 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
                   key={show.id}
                   data-testid={`remote-song-${show.id}`}
                   data-running={running ? 'true' : 'false'}
-                  className={`${row} ${running ? 'border-live-border bg-live-bg' : 'border-white/10 bg-white/5'}`}
+                  className={`${row} flex-wrap ${running ? 'border-live-border bg-live-bg' : 'border-white/10 bg-white/5'}`}
                 >
-                  <span className="flex-1 text-[15px] font-medium text-text">{show.title}</span>
-                  {running ? (
+                  <span className="min-w-[8rem] flex-1 text-[15px] font-medium text-text">{show.title}</span>
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
-                      onClick={() => send({ type: 'song-stop' })}
+                      type="button"
+                      onClick={() => onHearAgain(show.id)}
                       disabled={!connected}
-                      data-testid="remote-song-stop"
-                      className="flex h-11 items-center gap-1.5 rounded-full border border-live px-4 text-[13px] font-semibold text-live disabled:opacity-65"
+                      data-testid={`remote-hear-again-${show.id}`}
+                      aria-label={`Hear ${show.title} again`}
+                      title="Forget this song's stored map and fingerprint so the next play maps it afresh"
+                      className="flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[13px] font-medium text-text-2 hover:text-text disabled:opacity-65"
                     >
-                      <Square size={13} fill="currentColor" /> Stop
+                      <RotateCcw size={13} /> {forgotId === show.id ? 'Forgot map' : 'Hear it again'}
                     </button>
-                  ) : (
-                    <button
-                      onClick={() => send({ type: 'song-run', id: show.id })}
-                      disabled={!connected}
-                      data-testid={`remote-song-run-${show.id}`}
-                      className="flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-text disabled:opacity-65"
-                    >
-                      <Play size={13} fill="currentColor" /> Run
-                    </button>
-                  )}
+                    {running ? (
+                      <button
+                        onClick={() => send({ type: 'song-stop' })}
+                        disabled={!connected}
+                        data-testid="remote-song-stop"
+                        className="flex h-11 items-center gap-1.5 rounded-full border border-live px-4 text-[13px] font-semibold text-live disabled:opacity-65"
+                      >
+                        <Square size={13} fill="currentColor" /> Stop
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => send({ type: 'song-run', id: show.id })}
+                        disabled={!connected}
+                        data-testid={`remote-song-run-${show.id}`}
+                        className="flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-text disabled:opacity-65"
+                      >
+                        <Play size={13} fill="currentColor" /> Run
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

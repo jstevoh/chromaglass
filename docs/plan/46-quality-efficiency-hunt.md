@@ -73,9 +73,6 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   10 s). A look that fails is a cause to find and fix in its own PR. The look guard here is
   the rung: a fix may not leave any look on a lower grid or pixel share than main settles it
   on (stutter's governor log, quoted for both).
-- **46d · The hunt's report** (Antigravity, no code): every look through `npm run stages` on
-  the owner's Mac, and the slowest compiles of `openingtime`, written up as new items here,
-  each with its measured share of a frame or of the opening. Claude writes their checks.
 - **46e-2 · Found:** the replay holds the loop for whole refreshes per frame, with a stamp
   scatter nobody has measured: at ±0.1 ms main's governor all but passes. A browser keeps a
   frame or two in flight and a ProMotion panel changes its own rate. Record the rAF stamps
@@ -193,14 +190,9 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   float at any size, not only below 6.1e-5. With the store handed an exact half the two agree on
   any adapter; `npm run halfstore` line 1 on the Air's Metal (and a before/after of a slow flow
   coming to rest there) is owed.
-- **46e-7e-8b · Found (46e-7e-8): the Air's and MacBook Pro's rung under a slide.** The lab's
-  numbers are SwiftShader's; a read on the MBP at 768² or 1024² with Glass Smear 3 and Frame
-  Sway's rock (`npm run toprung`, the governor's log) of whether the rung now holds is owed.
-
-- **46e-7e-2 · Found (46e-7e): the Air's own read of full Speed at thirty.** The lab says the
-  carries stay under the cap at 128² and cap from 256² on a rocked Classic plate; the Air at 384² thirty with Speed 0.3 on
-  Classic and Lava Pop (`npm run carrycap`'s governor log, `framecost`) is owed: whether the
-  doubled Courant there costs the grid a rung (53-2's guard) and how often.
+- **46e-7e-8c** *(Claude Code; XS)* `toprung` writes one `toprung.json` whatever `--display` says,
+  so a second run overwrites the first; and on the MacBook Pro both `toprung` and `framecost` warn
+  the headed window opened at 1512×826 on a 1512×993 screen, not full screen.
 - **46e-7f · Found (46e-7b, 2026-12-09): a hand's push on the old plate.** Off a thin gap a
   velocity lasts the step it is laid in, so a hand's push there is a speed, not momentum: sized
   by the step's share it flows 1.79 of sixty's at thirty and 0.60 at 120 (the lab, 46e-7b's
@@ -269,7 +261,7 @@ again ten times a second for three meters and a percentage.
   forces a render every 120 ms while open with nothing lit~~ (shipped, 50g: replaced by a `[lit]` expiry timeout). Seven to fifteen renders of the
   shell a second while a film or the room camera is on. Check: a film phase and a
   fake-camera phase in `renders`, the App still.
-- **46j · The frame's own garbage** (S each, M in all; the profile's top allocators with the
+- **46j · The frame's own garbage** — **Shipped** 2026-12-17, #1669 (`docs/plan/log/2026-12/17-46j-frame-garbage.md`). (S each, M in all; the profile's top allocators with the
   band, bytes a frame): the frame function itself 186 KB (not yet placed: find it first, with
   the profiler's allocation stacks at a finer sampling interval), `BubbleField.step` 44 KB
   (a `[vx, vy]` tuple a sample, eight a bubble), `squishDisc` under the bass's hand 38 KB,
@@ -285,6 +277,31 @@ again ten times a second for three meters and a percentage.
     2. ~~`squishDisc` under the bass hand (`src/lib/squish.ts`, `FluidSimulation.pressBass`)~~: `spokesAt` reuses `NO_SPOKES` when `fingering <= 0` and writes into `discSpokes` inside `squishDisc`, and `BassPress` keeps scalar fields (`hasAt`, `atX`, `atY`, `atR`, `atThin`) instead of allocating `{ x, y, r, thin }` (`180 → 32 B/call`).
     3. ~~The tempo `estimate` (`src/lib/barGrid.ts`, `src/lib/beatClock.ts`)~~: `BarGrid` uses a growable typed-array ring for frames, pre-allocated typed buffers for `estimate`, `medianSelect` in-place partitioning (no `slice().sort()`), bounds-checked `bins` access in the phase comb, and in-place `state` updates (`67503 → 621 B/frame`, `1012540 → 9310 B/estimate`); `BeatClock` uses a 32-slot `Float64Array` onset ring, an in-place insertion-sorted `ivs` buffer, and a reused `tick` object (`52 → 12 B/call` idle, `119 → 70 B/call` with onsets).
   - ~~*Fourth call site (`fillPlateUniforms`, `src/gpu/uniforms.ts`, `src/gpu/plateUniforms.ts`):*~~ **shipped** (`53-13`): `UniformPack.setAll` writes directly from `ArrayLike<number>` without `Array.from`/spread, `UniformPack.set`/`setAt` take up to 4 scalars without allocating a rest array (`arguments` fallback beyond 4), and `fillPlateUniforms` reuses module-level `magsScratch`/`mixGradeScratch`/`BLEND_MODE_MAP`/`LED_MODE_MAP` and memoises `mixPositions`/`mixGrade`/`sideLampColour`/`sideLampPlace`/`ringGel` (`42,184.8 → 1,971.5 B/call`, `0 gc`, `48 presets: 0 diffs` vs `origin/main` `0cbac9bf`; `samelook` 0.00%, `framegroups` 9/9, `plate` 52/52). **Open:** check owed — add a `fillPlateUniforms` line to `npm run eargc`. Remaining `46j` sites tracked under `53-13-1` and `53-13-2` (`docs/plan/53-speed-then-visuals.md`).
+
+- **46j-2c** (S, open): Swap `src/lib/vortexFilaments.ts` (`ringLength`, `relay`, `ringRadius`) to `hypot` / `hypot3` once `56-1b-2` (curved-segment kernel) removes the thin-core `a = R/22.5` instability in `npm run vortexrings` `(b)`.
+
+- **46j-2d** (S, open): the 100 `Math.hypot` calls left under `src/` (the table in
+  `scripts/linthypot.mjs`); swap those that run per frame or per pointer move (`useCleanScreen`,
+  `usePadHits`, `PhonePlay`, `engine/frame/*`, `gesture`), and lower the table as they go.
+
+- **46j-3** (S, open): `fillPlateUniforms` still makes 2.0 KB a frame, by a sampling profile: 767 B in its own
+  body, 280 B in `UniformPack.set`, 146 B in `clamp01`, 120 B in `lensToPlateUniforms`. A
+  function that long runs its callees un-inlined (as the bubbles' step did), so the next cut is
+  likely splitting it into a few functions V8 can optimize whole.
+
+- **46j-4b** (S, open): `stepBubbleMotions` (src/lib/bubbleStep.ts) has more `hypot` calls than
+  TurboFan's inlining budget takes, so one is left a call and boxes its result: the busy field
+  run alone reads 40 B a bubble a step on some trajectories and 1.0 on others (0.3 inside
+  eargc). Fold the lengths the step takes twice into one, or split the step so each part fits.
+  - 2026-12-18, #1730: until it is fixed, the busy line's reading leans on how V8 inlines the step as much   as on #1713's drainage table (40 B run alone, 0.3 B in eargc's order, both on today's code);   eargc's order is fixed, so the line is steady where it runs, but a control that puts the old   `Map`/`Set` drainage into today's `bubbleStep.ts` in the same run would say which part the bar   holds. Owed with 46j-4b.
+
+- **46j-5** (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
+  biggest per-frame allocator eargc reads now.
+
+- **46j-6** (S, open): eargc measures the plate's uniforms at rest only. A fuller view (audio on, macro 0.6, zoom
+  4, twelve bubbles, two layers with the close-up window, camera and post chain on) read 2.55 KB
+  a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
+  once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -381,6 +398,13 @@ again ten times a second for three meters and a percentage.
   folding moves it (take out one kept gate at a time), then either keep that expression's
   order in both shaders or let the check allow one 8-bit step where a gate was folded, with
   a control that a real dropped effect (hundreds of bytes) still fails.
+  - 2026-12-17, #1657: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1698: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+
+- **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
+  display equal to the whole one, but the full table has three others off: milk-marble (plate, 3
+  of 35 effects kept) 1 of 102400 bytes, red-cabbage (plate, 5 of 35) 1 byte, roy (closeup, 2 of
+  35) 3 bytes. Same question as 46u: which gate's folding moves Metal's sum.
 
 - **46v-2 · The step's stage arrows** (S, after a move): `step` in `fluid.ts` makes about
   forty `stage('…', (pass) => …)` arrows a step, 2.4 to 3.1 KB of `step`'s own bytes in

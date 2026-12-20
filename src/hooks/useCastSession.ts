@@ -1,8 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
+import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
+import { windowFills } from '../lib/windowFill';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
+import { showWarningElapsed } from '../lib/showWarning';
 
 /**
  * The sender side of casting.
@@ -32,6 +35,14 @@ export function useCastSender(
    * to wall, or the wall taken back after a reload) asks again.
    */
   const [fillDismissed, setFillDismissed] = useState(false);
+  /**
+   * What the projector window says it is, when that is not this page's build
+   * (`castBuildNote`), else null. Set by the receiver's hello, so it is there
+   * as soon as the window is, and gone with the window.
+   */
+  const [receiverBuild, setReceiverBuild] = useState<string | null>(null);
+  const [buildDismissed, setBuildDismissed] = useState(false);
+  const receiverBuildRef = useRef<string | null>(null);
   const windowRef = useRef<Window | null>(null);
   const connectionRef = useRef<PresentationConnectionLike | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -58,50 +69,30 @@ export function useCastSender(
     setIsCasting(false);
     setWindowFullscreen(null);
     setFillDismissed(false);
+    receiverBuildRef.current = null;
+    setReceiverBuild(null);
+    setBuildDismissed(false);
+  }, []);
+
+  /** A receiver's hello: compare its build with ours, then send it everything. */
+  const onHello = useCallback((build: string | undefined) => {
+    const note = castBuildNote(castBuildTag(), build);
+    // A new note asks again even if the last one was dismissed: a window
+    // reloaded onto yet another build is news.
+    if (receiverBuildRef.current !== note) setBuildDismissed(false);
+    receiverBuildRef.current = note;
+    setReceiverBuild(note);
+    readyRef.current();
   }, []);
 
   /*
-    Whether the projector window shows no frame. The page's own full screen
-    is the one way in a browser: the OS's (the green button) keeps Chrome's
-    title bar over the wall (CastHint says so on the wall itself).
-
-    The Mac app is different, and that difference left the chip stuck there
-    (the owner, 2026-10-29: "I can't get rid of this popup"). Its projector is
-    a plain Electron window, and the OS's full screen on a plain window hides
-    the title bar entirely. A window put there by the green button, or by
-    main.js when the page's own full screen was refused, filled its screen
-    with nothing over it, and the chip went on asking, because only
-    `fullscreenElement` was read. So in the app a window whose page covers its
-    whole screen counts as filling it, whatever put it there. A window
-    merely zoomed to the screen still has its title bar and the menu bar
-    above it, so its page is shorter than the screen and still counts as
-    framed.
-
-    A screen with a camera notch (every MacBook Air and Pro since 2021) is
-    the exception the height test missed, and the Air's run of `npm run
-    desktop` (2026-12-05) found it: the chip stayed up 2 s after the window's
-    own full screen. macOS keeps a full-screen window below the notch and
-    paints the strip beside it black, so the page there is short of the
-    screen by the menu bar's height, with no title bar over it at all. The
-    title bar is the thing being asked about, so the app asks for it
-    directly: a window whose outer size is its page's has no frame, and one
-    with no frame that spans its screen's width fills it. A framed window
-    (zoomed, or dragged to the screen's size) has its title bar between the
-    two, so it still reads as framed; under Xvfb, where no window manager
-    draws a frame, a window short of its screen's width still does too.
+    Whether the projector window shows no frame: `windowFills` (src/lib/windowFill.ts),
+    the one rule the wall's own hint reads too. Its comment says why the Mac apps
+    count a window that covers its screen, and why a notched laptop's full screen,
+    short of the panel by the strip beside the camera, still counts as filled.
   */
   const readWindowFullscreen = useCallback((w: Window): boolean | null => {
-    try {
-      if (w.document.fullscreenElement) return true;
-      if (isDesktopApp() && w.innerWidth >= w.screen.width - 1) {
-        if (w.innerHeight >= w.screen.height - 1) return true;
-        const frameless = w.outerWidth - w.innerWidth <= 1 && w.outerHeight - w.innerHeight <= 1;
-        // Not held to the menu bar's height (availHeight): with the menu bar
-        // set to hide, that is the whole screen, and the notch's strip is not.
-        if (frameless) return true;
-      }
-      return false;
-    } catch { return null; }   // not ours to read
+    try { return windowFills(w, isDesktopApp()); } catch { return null; }   // not ours to read
   }, []);
 
   /**
@@ -135,14 +126,18 @@ export function useCastSender(
     if (channelRef.current || typeof BroadcastChannel === 'undefined') return;
     const bc = new BroadcastChannel(CAST_CHANNEL);
     bc.onmessage = (e: MessageEvent<CastMessage>) => {
-      if (e.data?.type === 'hello') readyRef.current();
-      if (e.data?.type === 'stage') stageRef.current?.({ width: e.data.width, height: e.data.height });
+      if (e.data?.type === 'hello') onHello(e.data.build);
+      if (e.data?.type === 'stage') {
+        stageRef.current?.({ width: e.data.width, height: e.data.height });
+        const elapsedMs = showWarningElapsed();
+        if (elapsedMs !== null) bc.postMessage({ type: 'show-warning', elapsedMs } satisfies CastMessage);
+      }
       // The receiver closing, at the moment it happens rather than whenever
       // the poll next comes round.
       if (e.data?.type === 'goodbye') cleanup();
     };
     channelRef.current = bc;
-  }, [cleanup]);
+  }, [cleanup, onHello]);
 
   /**
    * Take a projector window as this show's: the one just opened, or one a
@@ -325,7 +320,7 @@ export function useCastSender(
         connection.onmessage = (e: MessageEvent<string>) => {
           try {
             const msg = JSON.parse(e.data) as CastMessage;
-            if (msg.type === 'hello') readyRef.current();
+            if (msg.type === 'hello') onHello(msg.build);
           } catch { /* not ours */ }
         };
         connection.onconnect = () => readyRef.current();
@@ -341,7 +336,7 @@ export function useCastSender(
 
     // No device chosen: a window on this machine, driven over a BroadcastChannel.
     await openWindow(castUrl);
-  }, [cleanup, openWindow]);
+  }, [cleanup, openWindow, onHello]);
 
   const stopCast = useCallback(() => {
     try { connectionRef.current?.terminate(); } catch { /* already gone */ }
@@ -376,8 +371,14 @@ export function useCastSender(
   }), [cleanup, openWindow]);
 
   const dismissFill = useCallback(() => setFillDismissed(true), []);
+  const dismissBuild = useCallback(() => setBuildDismissed(true), []);
 
-  return { isCasting, startCast, stopCast, send, windowFullscreen, fillWindow, fillDismissed, dismissFill };
+  return {
+    isCasting, startCast, stopCast, send, windowFullscreen, fillWindow, fillDismissed, dismissFill,
+    /** The projector window's build when it is not this page's, null when it is (or when it is dismissed). */
+    receiverBuild: buildDismissed ? null : receiverBuild,
+    dismissBuild,
+  };
 }
 
 /** The receiver page's address, beside this show's. */

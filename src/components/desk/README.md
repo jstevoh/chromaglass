@@ -7,29 +7,32 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `Desk.tsx` (44 KB, grep it): `Desk`, the layout, its slots and panels.
 - `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in. `Cue.lookId` is the look an item's chip pictures (PLAN 34b-6); the Cues panel draws the set and the saved looks as `LookChip`s (`../ui/LookChip.tsx`), shared with the phone.
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
-- `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots.
+- `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots (and the "No sound · pick a source" chip while Silent, PLAN 55-4).
+- `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
 - `TabStrip.tsx`: `TabStrip`, the tabs and their editor.
 
 ## Contracts
 
 - `App.tsx` owns settings and show state, with the hooks in `src/app/`, and hands them down through `DeskProps`; the desk changes them only through those callbacks.
-- One panel, one kind of control (PLAN 8d-3): `RidesBody` draws sliders, `ControlGrid` (the Recipe and every section's knobs panel) draws knobs, whatever a control is learned to. `DeskProps.kindFor` is gone with that rule; `controlKindOf` in `lib/midi.ts` still names a board's faders but nothing draws by it. `ControlGrid` sets four knobs to a row, six in a panel 292 px wide inside (the Macro panel, PLAN 35c-6b).
+- One panel, one kind of control (PLAN 8d-3): `RidesBody` draws sliders, `ControlGrid` (the Recipe and every section's knobs panel) draws knobs, whatever a control is learned to. `DeskProps.kindFor` is gone with that rule; `controlKindOf` in `lib/midi.ts` still names a board's faders but nothing draws by it. `ControlGrid` sets three knobs to a row when narrow, four in a 352 px panel, and six in a panel 370 px wide inside (the Macro panel, PLAN 35c-6b, 55-13).
 - Layout and tabs come from `lib/deskLayout`, `lib/deskTabs` via `hooks/useDeskLayout`.
-- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`). Never `src/gpu` or `LiquidVisualizer`.
+- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `MidiActivity`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`). Never `src/gpu` or `LiquidVisualizer`.
 - `phone/PhoneStage.tsx` reuses `TabStrip`. `App.tsx` and the hooks in `src/app/` import the desk's types (`Cue`, `SetAction`, `Command`).
 
 ## Files
 
 - `AddToSetSheet.tsx`: add a look to a set list.
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
-- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1).
+- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
-- `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`).
+- `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
 - `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused; clicking it opens the Live Show panel.
 - `PickList.tsx`: what rides on a strip.
 - `RecordControls.tsx`: the one Record button.
 - `SaveLookSheet.tsx`: save a look, tied to a song.
 - `tools.ts`: `DESK_TOOLS`, tools and their letters.
+- `stageMode.ts`: `StageStatus`, `StageSlotLive`, `StageSlotArmed`, `StageSlotEar`, `StageSlotWall`, `StageSlotLost`, `StageStatusInput`, `isStageMode`, `applyStageModeAttr`, `buildStageStatus`, `countMissingCues`, `stageStatusEqual` — Stage mode (`stageMode` setting) DOM theme attribute helper and the five-slot status model (PLAN 54i-11).
+- `StageStatusStrip.tsx`: `StageStatusStrip`, `StageStatusStripProps` — fixed single-row status strip (`stage-status-strip`) across every desk tab for live, armed, ear, wall and lost, with Stage mode switch.
 - `LaptopRemote.tsx`: `LaptopRemoteButton`, the status bar's Laptop remote in the iPhone/iPad app only (`desk-laptop-remote`, PLAN 12 step 4a), the same `goRemote()` as the phone's More tile.
 - `LiveFor.tsx`: `LiveFor`, the plate bar's "live for m:ss" clock on its own one-second tick (`DeskProps.liveSince`; PLAN 46f: it was a string from `App()`, which rendered once a second for it).
 - `Desk.tsx`, `deskProps.ts`, `DeskPanels.tsx`, `DeskHeader.tsx`, `TabStrip.tsx`: above. `DeskProps.status.audio` is a node, not a string: the level in it is `EarPercent`, which renders itself. `DeskProps` includes `onBack`/`canBack` (Cues panel Back button), `onPanelClosed` (panel close Undo toast, PLAN 49a), and optional `note` / `description` on `Cue` and `savedLooks` so Cues and Your saved looks show saved-look notes (PLAN 49d); `SaveLookSheet` warns on duplicate names (`existingLooks`, `onReplaceExisting`).

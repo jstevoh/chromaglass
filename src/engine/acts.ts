@@ -43,6 +43,7 @@ import type { EngineInbox } from './mount';
 import { recolourHandoff } from './paletteRecolour';
 import type { PlateHelpers } from './plate';
 import type { EngineState } from './state';
+import { hypot } from '../lib/hypot';
 
 /** What the acts take from the page that holds the plate (this file's header says why each). */
 export interface ActsPage {
@@ -65,7 +66,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
-  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, performGestureBanked } = plate;
+  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt } = plate;
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
@@ -114,10 +115,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
             const k = i + j * GRID_SIZE;
             const u = vx[k], v = vy[k];
             if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
-            speed += Math.hypot(u, v);
+            speed += hypot(u, v);
             // Turn about the middle: r × v, normalised by r.
             const rx = i - GRID_SIZE / 2, ry = j - GRID_SIZE / 2;
-            curl += (rx * v - ry * u) / Math.max(1, Math.hypot(rx, ry));
+            curl += (rx * v - ry * u) / Math.max(1, hypot(rx, ry));
             m++;
           }
         }
@@ -286,8 +287,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         contract,
         // The front's sequencer windows and hue journey are the front's; the
         // back plate takes its look's dyes whole, as a look laid fresh does.
-        // A look with no dyes of its own takes what its seed lays (below).
-        harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : harmonyRef.current,
+        // A look with no dyes of its own takes what its seed lays (below);
+        // until then the front's working palette, unless that is a palette
+        // lock, which colours only the front and a back that follows it
+        // (see `harmonyOf`): then a palette of its own.
+        harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : (harmonyLockRef.current ? pickHarmony() : harmonyRef.current),
         styles: PRESET_INJECT_STYLES[presetId] || ['drop'],
         liquids: PRESET_LIQUIDS[presetId] ?? [],
       };
@@ -415,7 +419,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         }
       }
     },
-    applyGesture: (g) => performGestureBanked(g),
+    applyGesture: (g, at) => applyGestureAt(g, at),
     wallToPlate: (u, v, layer, turned = true, reach) => wallPointRef.current?.(u, v, layer ?? activeLayerRef.current, turned, reach) ?? { x: u, y: v },
     takeSnapshot: () => buildPlateSnapshot(fluidsRef.current, bubblesRef.current, beadsRef.current, {
       livePreset: livePresetRef.current, laidPreset: laidPresetRef.current, harmony: harmonyRef.current,

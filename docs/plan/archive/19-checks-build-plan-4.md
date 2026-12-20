@@ -124,3 +124,11 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   1,441), and when all three tries stayed cold the line went red. Each path is warmed eight
   passes right before its own window now: 15 runs of 15 green (branches 600 to 668 B). A
   stand-in clock made once (no shape change of `performance`) did not help (5 of 8 red).
+- **19ak-64c** — **Shipped** 2026-12-17, #1648 (`docs/plan/log/2026-12/17-19ak-64c-gridfilter-tie.md`). (S, Claude, shipped here) 19ak-64's c as its own row: splitcarry's old plate on the
+  MacBook Pro, the dye grid filter's alternation test made a weight so the two carry orders' last
+  bits no longer tip its clamp.
+  - 2026-12-17, #1668: The MacBook Pro's reading of `npm run splitcarry` after #1648's fix: 22/22 ok.   "old: the whole dye the same both ways" 2.15e-6 on a largest cell of 7.09, 3.03e-7 of it (bar   1e-6; 5.8e-5 at `f05739c`); old oil's share 6.73e-8; thin: whole dye 3.69e-7, oil share 3.70e-7,   one pass 0.258 against 0.404 ms (0.64, bar 0.95); air: whole dye 4.64e-7, oil share 3.10e-7. No   GPU errors. The fix holds on Metal, so 19ak-64c-2 (the filter's other two gates) is not needed   for this check.
+
+- **19ak-64e** — **Shipped** 2026-12-17, #1656 (`docs/plan/log/2026-12/17-lab33-drawwall-reds.md`). drawwall --app drew its water drop on Classic, which since #1619 lands in the water's own
+  colour; it passed or failed on the Air's idle drift. Shipped: it draws on Milk Marble, bar unchanged.
+  The MacBook Pro's shard has not run it yet; the next deploy's tools shard on either Mac reads it.

@@ -48,6 +48,10 @@ export interface DesktopUpdateState {
   auto?: boolean;
   /** An 'available' version installs in place (Install downloads it) rather than from the .dmg in the browser. */
   inPlace?: boolean;
+  /** The release found is the hand-over to the native app (PLAN 54n-2c): the page keeps its show kit written for it (lib/handoverKit.ts). */
+  handover?: boolean;
+  /** Why a release was found and not offered: it needs a newer macOS than this Mac has (PLAN 54n-1). Missing from an older app. */
+  held?: string | null;
   version: string | null;
   url: string | null;
   percent: number;
@@ -216,4 +220,22 @@ export const MAC_APP_TIERS: ReadonlyArray<'home' | 'pro'> = ['home', 'pro'];
 export function macAppLicensed(): boolean {
   const lic = getActiveLicenseInfo();
   return lic.valid && (MAC_APP_TIERS as readonly string[]).includes(lic.tier);
+}
+
+/**
+ * Is this page's plate drawn by the Mac app, on Metal, under the page (PLAN
+ * 13-native-6c)?
+ *
+ * The app that plays the page's plate on its Dawn helper leaves a door on
+ * the window before any of the page's script runs (`engine.js`, a user script
+ * at document start; `components/plateMac.ts` is the plate's side of it and
+ * owns its type). With the door there, the wall plate's engine never starts
+ * on the page (`engineInWorker`), so what the page would get ready for an
+ * engine of its own is work for nothing. The start (`main.tsx`) asks this
+ * before it asks for a GPU device, and it is asked here, with no import of
+ * the plate's module, because the start's chunk is the one every visitor
+ * waits for and the door's wire table is the show's.
+ */
+export function macDrawsPlate(): boolean {
+  return typeof window !== 'undefined' && !!window.__cgMacEngine;
 }

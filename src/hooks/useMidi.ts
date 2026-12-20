@@ -19,6 +19,8 @@ import { livePresetId } from '../presets';
 import { dawSlotNames, dawSlotSettings, dawSlotSource } from '../lib/dawBridge';
 import { amountOfKnob, knobOfAmount, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
 import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../lib/padLayouts';
+import { trustStamp } from '../lib/inputStamp';
+import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
 
 /**
  * The MIDI controller on the desk.
@@ -78,7 +80,7 @@ export interface MidiFeedback {
   presetColor: (presetId: string) => { r: number; g: number; b: number } | null;
   /** Palette colour (0..1 RGB) by index, for the dye pads. */
   paletteColor: (index: number) => { r: number; g: number; b: number } | null;
-  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean };
+  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean; wallTest?: boolean };
   /** A pad's colour (0..1 RGB) as it would lay now, with the hand's picks; null for one that lays none (PLAN 30c). */
   padColor?: (t: PadTarget) => { r: number; g: number; b: number } | null;
   /** Whether a Track Select button's tool or liquid is the one in hand. */
@@ -98,6 +100,9 @@ const HANDS_OFF_MS = 400;
 
 const ENABLED_KEY = 'chromaglass-midi-enabled';
 const PORTS_KEY = 'chromaglass-midi-ports';
+const storePorts = (p: SavedPorts) => { try { localStorage.setItem(PORTS_KEY, JSON.stringify(p)); } catch { /* private */ } };
+/** A host's ports as the pickers list them; a port with no name is listed under its id. */
+const listPorts = (ports: { values(): Iterable<{ id: string; name?: string | null }> }) => [...ports.values()].map(p => ({ id: p.id, name: p.name ?? p.id }));
 
 type MidiAccessLike = {
   inputs: Map<string, { id: string; name?: string | null; onmidimessage: ((e: { data: Uint8Array; timeStamp?: number }) => void) | null }>;
@@ -139,8 +144,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   const [open, setOpen] = useState(false);
   const [inputs, setInputs] = useState<MidiDevice[]>([]);
   const [outputs, setOutputs] = useState<MidiDevice[]>([]);
-  const [ports, setPorts] = useState<{ input: string; output: string }>(() => {
-    try { return { input: 'all', output: 'auto', ...JSON.parse(localStorage.getItem(PORTS_KEY) ?? '{}') }; } catch { return { input: 'all', output: 'auto' }; }
+  const [ports, setPorts] = useState<SavedPorts>(() => {
+    try { return readSavedPorts(localStorage.getItem(PORTS_KEY)); } catch { return DEFAULT_PORTS; }
   });
   const [map, setMapState] = useState<MidiMap>(() => loadMidiMap() ?? { format: MIDI_FORMAT, version: 1, name: 'My controller', bindings: [] });
   useCloudSyncReload({ [MIDI_MAP_KEY]: () => setMapState(prev => loadMidiMap() ?? prev) });
@@ -414,8 +419,16 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   const refreshPorts = useCallback(() => {
     const a = accessRef.current;
     if (!a) { setInputs([]); setOutputs([]); return; }
-    setInputs([...a.inputs.values()].map(p => ({ id: p.id, name: p.name ?? p.id })));
-    setOutputs([...a.outputs.values()].map(p => ({ id: p.id, name: p.name ?? p.id })));
+    const ins = listPorts(a.inputs), outs = listPorts(a.outputs);
+    setInputs(ins);
+    setOutputs(outs);
+    // The saved choice against this host's ports (lib/midiPorts.ts, PLAN 13-native-3d): the
+    // name is written beside an id that is here, and an id from another app (Chromium's hash
+    // in a store the native app was handed, CoreMIDI's in a kit from another Mac) is found by
+    // that name, once. The ref is set here, not left to the render, because every caller
+    // wires the inputs in the same breath and `wireInputs` reads the ref.
+    const settled = settlePorts(portsRef.current, ins, outs);
+    if (settled !== portsRef.current) { portsRef.current = settled; setPorts(settled); storePorts(settled); }
   }, []);
 
   const wireInputs = useCallback(() => {
@@ -442,9 +455,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
                 lines). A stamp that is missing, zero, in the future or more than
                 a second old is not trusted and the delivery time stands.
               */
-              const now = performance.now();
-              const stamp = typeof m.timeStamp === 'number' ? m.timeStamp : 0;
-              const at = stamp > 0 && stamp <= now && now - stamp < 1000 ? stamp : now;
+              const at = trustStamp(m.timeStamp, performance.now());
               clockSeenAt.current = at;
               clockRef.current?.(rt, at);
               return;
@@ -462,8 +473,12 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
               timecodeRef.current?.({ full: m.data }, performance.now());
               return;
             }
+            // Every channel message carries the driver's stamp too (PLAN 54i-2):
+            // a pad struck while the page was busy then lands Input Delay after
+            // it was struck, not Input Delay after the page got round to it.
+            // Same trust rule as the clock's above (lib/inputStamp.ts).
             const ev = parseMidi(m.data);
-            if (ev) handleRef.current(ev);
+            if (ev) { ev.at = trustStamp(m.timeStamp, performance.now()); handleRef.current(ev); }
           }
         : null;
     }
@@ -526,7 +541,14 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   const enable = useCallback(() => { setError(null); setEnabled(true); try { localStorage.setItem(ENABLED_KEY, '1'); } catch { /* private */ } }, []);
   const disable = useCallback(() => { setEnabled(false); setLearning(null); try { localStorage.setItem(ENABLED_KEY, '0'); } catch { /* private */ } }, []);
   const choosePorts = useCallback((next: Partial<{ input: string; output: string }>) => {
-    setPorts(prev => { const p = { ...prev, ...next }; try { localStorage.setItem(PORTS_KEY, JSON.stringify(p)); } catch { /* private */ } return p; });
+    // A choice by hand drops the old name of the side it changes, then takes the new port's
+    // name from the list, so the choice is one another app can find (lib/midiPorts.ts).
+    const a = accessRef.current;
+    const chosen = withChosenPorts(portsRef.current, next);
+    const p = a ? settlePorts(chosen, listPorts(a.inputs), listPorts(a.outputs)) : chosen;
+    portsRef.current = p;
+    setPorts(p);
+    storePorts(p);
   }, []);
 
   // ── LED feedback ───────────────────────────────────────────────
@@ -900,6 +922,7 @@ function toggleState(a: MidiAction, t: MidiFeedback['toggles']): boolean | null 
     case 'blackout-toggle': return t.blackout;
     case 'record-toggle': return t.record;
     case 'performance-toggle': return !!t.performance;
+    case 'wall-test': return !!t.wallTest;
     default: return null;
   }
 }

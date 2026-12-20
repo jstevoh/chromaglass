@@ -116,6 +116,25 @@ try {
   });
   const near = (a, b) => Math.abs(a - b) < 1e-9;
 
+  /*
+    Two clears in Live before anything else (PLAN.md 50d-5b-3), so every
+    count this check compares below starts away from zero: the wall's engine,
+    a receiver and the copy Preview opens all count from where the desk's
+    count stands when they open. A count that started from 0 where the
+    page's starts from its props reads the same as a carried one only while
+    both are 0, which is all this check ever compared before. This line holds
+    the two that were open at load (they opened at 0, so it is the presses
+    reaching them); the one that opens mid-show, at two, is the copy's line
+    after the wall goes up, read from `chromaglassDraftDebug`. The worker's
+    half (`open` carrying the counts) is `npm run enginestate`'s line.
+  */
+  const clearsAtLoad = await page.evaluate(() => ({ wall: window.chromaglassDebug().clears, sent: window.chromaglassCastState().castState.clearTrigger }));
+  for (let i = 0; i < 2; i++) { await page.evaluate(() => window.chromaglassAction('clear')); await page.waitForTimeout(250); }
+  const clearsLive = await page.evaluate(() => ({ wall: window.chromaglassDebug().clears, sent: window.chromaglassCastState().castState.clearTrigger }));
+  check('two clears in Live reach the wall\'s engine and a receiver, each counted from where the desk\'s count stood',
+    clearsLive.wall === clearsAtLoad.wall + 2 && clearsLive.sent === clearsAtLoad.sent + 2 && clearsLive.wall === clearsLive.sent,
+    `the wall's engine ${clearsAtLoad.wall} → ${clearsLive.wall}, a receiver ${clearsAtLoad.sent} → ${clearsLive.sent}`);
+
   // Build ships in Preview (desklayout's check); say so here too, rather than measure Live by accident.
   await page.click('[data-testid="plate-mode-segmented-preview"]');
   await page.waitForTimeout(300);
@@ -139,6 +158,16 @@ try {
     && Math.abs(s.draft.w - s.box.w) < 3 && Math.abs(s.draft.h - s.box.h) < 3;
   check('with the wall up, the desk\'s preview shows a copy', !!covers && !s.draft.hidden && s.canvases === 2,
     s.draft ? `copy at ${s.draft.x.toFixed(0)},${s.draft.y.toFixed(0)} ${s.draft.w.toFixed(0)}x${s.draft.h.toFixed(0)}, preview ${s.box.x.toFixed(0)},${s.box.y.toFixed(0)} ${s.box.w.toFixed(0)}x${s.box.h.toFixed(0)}` : 'no copy');
+  /*
+    The copy's engine opened just now, with the desk's count at two: it must
+    open there and not at none, or the first Clear in Preview would read as
+    two more (or none) against what the desk shows. Zeroing the counts the
+    page opens its inbox with (`components/plateInbox.ts`) turns this red.
+  */
+  const copyOpened = await page.evaluate(() => window.chromaglassDraftDebug?.() ?? null);
+  check('the copy\'s engine opens at the desk\'s Clear count, not at none',
+    !!copyOpened && clearsLive.sent > 0 && copyOpened.clears === clearsLive.sent,
+    copyOpened ? `the copy's engine ${copyOpened.clears}, the desk's ${clearsLive.sent}` : 'no copy engine to read');
   check('and the wall\'s engine is hidden from the desk, still mounted', !!s.main && s.main.hidden, s.main ? `hidden ${s.main.hidden}` : 'gone');
 
   /*

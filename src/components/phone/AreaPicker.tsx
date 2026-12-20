@@ -1,3 +1,4 @@
+import React from 'react';
 import type { PlateArea } from '../../lib/plateAreas';
 import { LIT } from '../ui';
 
@@ -17,7 +18,7 @@ import { LIT } from '../ui';
  * takes a ring of glass round it into its target), and Whole plate is a 40 px
  * pill, the touch rule's size.
  */
-export function AreaPicker({ areas, colours, value, onChange, testId }: {
+export const AreaPicker = React.memo(function AreaPicker({ areas, colours, value, onChange, testId }: {
   areas: readonly PlateArea[];
   /** Each area's family, as hex colours, first first. */
   colours: readonly (readonly string[])[];
@@ -75,4 +76,4 @@ export function AreaPicker({ areas, colours, value, onChange, testId }: {
       </div>
     </div>
   );
-}
+});

@@ -300,3 +300,54 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   but read a cell off an edge's middle badly, where threads and films take their pull: `npm run
   pinch` grew threads 33–39% under the law and broke them into 3–5 beads, not 21–28, and Film
   Hold moved a lone drop (0.023, bar 0.01).
+- **38w-3. A fresh pour's radial streaks** — **Shipped** 2026-12-19, #1749 (`docs/plan/log/2026-12/19-pour-marangoni-film.md`). (M; Low–Medium). After a pour the references show
+  dye streaming out from the drop in rays, the Marangoni spread of a new drop on the water.
+  Classic's automation pours, but a drop lands as a disc. Model the spreading drop's surface
+  tension gradient (18c's drop impact is where it lands); measure the angular structure round
+  a fresh drop in the lab. **Tried 2026-12-09 (#1380, branch `antigravity/feed-38w-3-pour-streaks`,
+  CHANGES 12-10):** a pour film carrying the surface-tension step (`pourFilmSplat`, `pourFilmRelax`,
+  `pourMarangoniForce`, `pourFilmCarry` in `src/gpu/wgsl/fluid/wet.ts`). Its own lab numbers: the
+  ring's angular power in modes 6–30 rose 4.8x, from 3.5e-8 to 1.7e-7, the mean dye change
+  0.0009 → 0.0012: no film shows a streak anyone sees. Held for cost and physics: after the first
+  dyed pour the film stays live until the plate is cleared (it decays in 0.85 s, the passes run on)
+  and costs 3 × (12 relax + velocity + 2 carries) = 45 full-grid passes a step, about 2,700 a
+  second at sixty steps; its strengths are tuned factors (0.045 of the gap as the Marangoni depth
+  and again on kM, β 110, 0.25, 0.16, 0.08) rather than the phenomenon's; and the dye is carried a
+  second time each step outside the solver's advection. Next try: the stress as a surface force
+  in the thin-gap solve itself (Hele-Shaw with a Marangoni boundary term, no second carry), the
+  film let go when its gradient falls under a floor, a 30 s film at 512² where the rays are
+  visible, and the owed check of the angular power with a no-pour control.
+  - 2026-12-19, #1749: drop impacts (18c) already seed real angular structure through the crown's satellites, each one a pour with `what`, so a dropped milk drop lays several films at random angles; a held stream lays one.
+  - 2026-12-19, #1749: failed, kept out: a seeded angular ripple on the splat's radius (0.15 at modes 9, 13, 19, 27) measured 0.035 on line 2 (bar 0.1): the source is about 4.5 cells wide, so the ripple is sub-cell, and the film's spreading smooths it. It imitated the look without the physics, so it was taken out rather than tuned.
+  - 2026-12-19, #1749: `scripts/checks.json` is held by #1651; the registration of `pourstreaks` waits in docs/plan/needs/38w-3-pourstreaks-register.md. Antigravity's 12-09 attempt (#1380, `antigravity/feed-38w-3-pour-streaks`) was read first.
+
+- **38w-19. A held Press on a domed gap never comes to rest** — **Shipped** 2026-12-19, #1754 (`docs/plan/log/2026-12/19-held-press-dome.md`). (M; Medium). 38w-1 gave Classic a
+  plateCurve of 0.2 and main's deploy found `npm run heldpress` red: with the Press held on the
+  thin gap, the far plate's speed stayed at 4.5e-4 against the check's 3e-4, and the bubbles'
+  at 7.4e-5, not a twentieth of the closing. The same glass flat (plateCurve 0) reads 4.3e-5
+  and 1.2e-5; platePressure 0.25 with the dome still fails, so it is the dome. The rest gap is
+  `cover - GAP_REST·plateCurve·(r²-0.5)·2` (gap.ts), and a held press clamps it at rest under
+  Stefan's law, so the gap's slope along the radius stays and drives a flow the Press never
+  stops: a lubrication pressure gradient with nothing to balance it. Clock glasses are curved,
+  so the dome is the real geometry; a held press on one should squeeze the film to its
+  equilibrium and stop. Classic is flat until this is fixed (the fix after #917), and Comet
+  River (0.6), and the looks at 0.45 and 0.2, carry it. Find which term keeps the far plate
+  moving (the squeeze's source against the gap's own gradient) and run heldpress on a 0.6
+  dome as its check. Flat, the press's weight shows the same leak: at 38w-1's platePressure
+  of 0.4 the far plate is still (4.3e-5) but 0.51 of what is left points out from the press,
+  against the check's half (0.44 at 0.25). A held press on the floor has no squeeze, so it
+  should push nothing; Classic is back at 0.25 until both are found, and the fix runs
+  heldpress at 0.4 flat as well.
+  *Found 2026-12-11 (review of #1459, CHANGES):* on Classic's glass at a 0.6 dome and
+  platePressure 0.25 (main + 38w-19a, SwiftShader) the far plate reads 8.41e-4, and in the held
+  window the squeeze source `12μ ḣ/h³` is non-zero on exactly two cells of the 256² squeeze grid,
+  both on the press's rim (gaps 0.018 and 0.020, half the rest), each closing at a constant
+  −0.047 a second after 240 held steps, while the film under the press sits on the floor at rate
+  0. A film under Stefan's law slows as it thins, so those two cells are the fault. Opening the
+  squeeze solve's wall (p = 0 at the edge instead of Neumann) changed nothing (8.38e-4).
+  #1459's fix, mobility weighted by `h/rest·cover`, was turned down: it makes every domed look's
+  film flow as if flat, though `−(h²/12μ)∇p` with the real gap, and the vorticity
+  `∇(h²)×∇p` it has on a dome, is the real Hele-Shaw flow. The fix stops those two cells closing
+  and keeps `h²`. #1459 closed 2026-12-12 with no push after CHANGES (rule (c));
+  its branch `antigravity/feed-38w-19-held-press-domed` holds the turned-down mobility fix.
+  - 2026-12-19, #1754: the 2026-12-11 review asked for a fix that "keeps h²" because `∇(h²)×∇p` is the   real Hele-Shaw vorticity. It is, in a film whose flow is set by friction against the walls,   which the Thin Gap models and the old plate does not; there the h² flow, added every step,   is what piled up. The plan's text said "the thin gap" for the plate heldpress runs; it is the   old plate.

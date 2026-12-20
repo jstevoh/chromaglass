@@ -59,14 +59,14 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
 
       {/* ── Now Playing ──────────────────────────────────────────── */}
       <section className="mb-8">
-        <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4 flex items-center gap-2">
-          <Disc3 size={12} /> Now Playing
+        <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4 flex items-center gap-2">
+          <Disc3 size={13} /> Now Playing
         </h3>
         {track ? (
           <div className="bg-white/5 border border-white/10 rounded-xl p-4">
             <div className="text-sm font-bold">{track.title}</div>
-            <div className="text-xs opacity-60 mt-0.5">{track.artist}{track.album ? ` — ${track.album}` : ''}</div>
-            <div className="flex items-center gap-2 mt-2 text-[9px] uppercase tracking-wider opacity-50">
+            <div className="text-xs text-white/70 mt-0.5">{track.artist}{track.album ? ` — ${track.album}` : ''}</div>
+            <div className="flex flex-wrap items-center gap-2 mt-2 text-[12px] uppercase tracking-wider text-white/75">
               <span data-testid="track-position">{fmtTime(positionSec)}</span>
               {section && (
                 <span data-testid="track-section" className="px-1.5 py-0.5 rounded font-bold" style={{ backgroundColor: `${SECTION_COLORS[section.label] ?? '#888'}40`, color: SECTION_COLORS[section.label] ?? '#ccc' }}>
@@ -113,35 +113,35 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
               harmony to follow): its playhead is the clock, as it always was.
             */}
             {state.follow && (
-              <div className={`mt-2 text-[10px] leading-snug ${state.follow.sure ? 'text-emerald-300/80' : 'text-amber-300/80'}`} data-testid="track-follow" role="status">
+              <div className={`mt-2 text-[12px] leading-snug ${state.follow.sure ? 'text-emerald-300/90' : 'text-amber-300/90'}`} data-testid="track-follow" role="status">
                 {followLine(state.follow)}
               </div>
             )}
 
             {lyrics && (
-              <div className="mt-2 text-[9px] uppercase tracking-wider opacity-40">
+              <div className="mt-2 text-[12px] uppercase tracking-wider text-white/65">
                 {lyrics.synced ? 'synced lyrics' : 'lyrics (aligned)'} · {lyrics.triggers.length} word triggers
               </div>
             )}
           </div>
         ) : (
-          <div className="text-xs opacity-50 leading-relaxed">
+          <div className="text-xs text-white/70 leading-relaxed">
             {/* Automatic song identification was retired on 2026-11-27 (archive/song-id/): a song is named by hand. */}
             No song named yet. Tag the song playing below: its map, lyrics and look follow from the tag.
           </div>
         )}
 
         {/* Status row */}
-        <div className="flex gap-2 mt-3 text-[9px] uppercase tracking-wider">
-          {state.recording && <span className="flex items-center gap-1 text-blue-300"><Mic2 size={10} /> learning this song</span>}
-          {state.analyzing && <span className="flex items-center gap-1 text-yellow-300"><FileAudio size={10} /> analyzing structure…</span>}
+        <div className="flex gap-2 mt-3 text-[12px] uppercase tracking-wider">
+          {state.recording && <span className="flex items-center gap-1 text-blue-300"><Mic2 size={12} /> learning this song</span>}
+          {state.analyzing && <span className="flex items-center gap-1 text-yellow-300"><FileAudio size={12} /> analyzing structure…</span>}
         </div>
       </section>
 
       {/* ── Manual tag ───────────────────────────────────────────── */}
       <section className="mb-8">
-        <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4 flex items-center gap-2">
-          <Music size={12} /> Tag Track
+        <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4 flex items-center gap-2">
+          <Music size={13} /> Tag Track
         </h3>
         <div className="flex flex-col gap-2">
           <input
@@ -157,7 +157,7 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
           <button
             onClick={() => { onManualTag(tagArtist, tagTitle); setTagArtist(''); setTagTitle(''); }}
             disabled={!tagArtist.trim() || !tagTitle.trim()}
-            className="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 text-[13px] font-medium transition-all"
+            className="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-60 text-[13px] font-medium transition-all"
           >
             Identify as this track
           </button>
@@ -167,14 +167,14 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
       {/* ── Evolution ────────────────────────────────────────────── */}
       {trackState && (
         <section className="mb-8">
-          <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4 flex items-center gap-2">
-            <Hourglass size={12} /> Evolution
+          <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4 flex items-center gap-2">
+            <Hourglass size={13} /> Evolution
           </h3>
-          <div className="text-xs opacity-70 mb-2">
+          <div className="text-xs text-white/75 mb-2">
             Listened <span className="font-bold text-white">{trackState.listenCount}</span> time{trackState.listenCount === 1 ? '' : 's'}
           </div>
           <div className="mb-2">
-            <div className="flex justify-between text-[9px] uppercase tracking-wider opacity-50 mb-1">
+            <div className="flex justify-between text-[12px] uppercase tracking-wider text-white/70 mb-1">
               <span>Complexity</span><span>{Math.round(trackState.currentParams.complexity * 100)}%</span>
             </div>
             <div className="h-1 bg-white/10 rounded-full overflow-hidden">
@@ -183,7 +183,7 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
           </div>
           <div className="flex flex-wrap gap-1 mt-2">
             {trackState.currentParams.unlockedLayers.map(theme => (
-              <span key={theme} className="text-[8px] px-1.5 py-0.5 rounded bg-white/10 uppercase tracking-wider opacity-70">{theme}</span>
+              <span key={theme} className="text-[12px] px-1.5 py-0.5 rounded bg-white/10 uppercase tracking-wider text-white/75">{theme}</span>
             ))}
           </div>
         </section>
@@ -198,8 +198,8 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
         home; this is the way to it from the track.
       */}
       <section className="mb-8" data-testid="performances">
-        <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4 flex items-center gap-2">
-          <Circle size={12} /> Takes
+        <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4 flex items-center gap-2">
+          <Circle size={13} /> Takes
         </h3>
         <button
           onClick={onOpenRecord}
@@ -208,7 +208,7 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
         >
           {performance.live ? `Take running · ${performanceClock ?? '0:00'} — open Record` : `Takes: ${performance.saved.length} kept — open Record`}
         </button>
-        <p className="text-[9px] opacity-40 mb-3 leading-relaxed">
+        <p className="text-[12px] text-white/65 mb-3 leading-relaxed">
           Start, replay and delete takes in the Record panel. A take keeps what you painted with the song that is playing, and replays at the same moments in it. T on the desks.
         </p>
       </section>
@@ -216,8 +216,8 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
       {/* ── History / Replay ─────────────────────────────────────── */}
       {trackState && trackState.listens.length > 0 && (
         <section className="mb-8">
-          <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4 flex items-center gap-2">
-            <History size={12} /> Listen History
+          <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4 flex items-center gap-2">
+            <History size={13} /> Listen History
           </h3>
           {state.replayListenNumber != null && (
             <button
@@ -240,21 +240,21 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
                 }`}
               >
                 <div>
-                  <div className="text-[10px] font-bold flex items-center gap-1.5">
+                  <div className="text-[12px] font-bold flex items-center gap-1.5">
                     Listen #{listen.listenNumber}
                     {listen.gestures && listen.gestures.length > 0 && (
-                      <span className="px-1 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[8px] font-bold" title={`${listen.gestures.length} recorded gestures replay with this listen`}>
+                      <span className="px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200 text-[12px] font-bold" title={`${listen.gestures.length} recorded gestures replay with this listen`}>
                         🎨 {listen.gestures.length}
                       </span>
                     )}
                   </div>
-                  <div className="text-[9px] opacity-50">{new Date(listen.date).toLocaleString()}</div>
+                  <div className="text-[12px] text-white/70">{new Date(listen.date).toLocaleString()}</div>
                 </div>
-                <Play size={10} className="opacity-50" />
+                <Play size={12} className="text-white/70" />
               </button>
             ))}
           </div>
-          <p className="text-[9px] opacity-40 mt-2 leading-relaxed">
+          <p className="text-[12px] text-white/65 mt-2 leading-relaxed">
             Replay renders the live audio with that listen's frozen visual parameters — and re-paints any saved 🎨 performance at the same moments in the song.
           </p>
         </section>
@@ -262,15 +262,15 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
 
       {/* ── Music settings ───────────────────────────────────────── */}
       <section className="mb-8">
-        <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4">Music Intelligence</h3>
+        <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4">Music Intelligence</h3>
         <Toggle label="Enabled" on={musicSettings.enabled} onChange={v => onUpdateMusicSettings({ enabled: v })} testId="track-enabled" />
         <Toggle label="Lyric Triggers" on={musicSettings.lyricTriggers} onChange={v => onUpdateMusicSettings({ lyricTriggers: v })} testId="track-lyric-triggers" />
         <Toggle label="Sentiment Arc" on={musicSettings.sentimentArc} onChange={v => onUpdateMusicSettings({ sentimentArc: v })} testId="track-sentiment-arc" />
         <Toggle label="Lyrics Overlay" on={musicSettings.lyricsOverlay} onChange={v => onUpdateMusicSettings({ lyricsOverlay: v })} testId="track-lyrics-overlay" />
         <div className="flex flex-col gap-2 mt-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-widest opacity-70">Evolution Speed</span>
-            <span className="text-[10px] font-mono opacity-50">{musicSettings.evolutionSpeed.toFixed(2)}</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-white/80">Evolution Speed</span>
+            <span className="text-[12px] font-mono text-white/70">{musicSettings.evolutionSpeed.toFixed(2)}</span>
           </div>
           <input
             type="range" min={0} max={1} step={0.05}
@@ -284,12 +284,12 @@ export const TrackPanel: React.FC<TrackPanelProps> = ({
       {/* ── Library ──────────────────────────────────────────────── */}
       {state.allTracks.length > 0 && (
         <section className="mb-8">
-          <h3 className="text-[10px] uppercase tracking-[0.3em] opacity-30 mb-4">Library</h3>
+          <h3 className="text-[12px] uppercase tracking-[0.2em] text-white/65 mb-4">Library</h3>
           <div className="flex flex-col gap-1">
             {state.allTracks.slice(0, 12).map(t => (
-              <div key={t.isrc} className="flex items-center justify-between text-[10px] px-2 py-1.5 rounded bg-white/5">
-                <span className="truncate opacity-80">{t.title ?? t.isrc}{t.artist ? <span className="opacity-50"> — {t.artist}</span> : null}</span>
-                <span className="opacity-40 shrink-0 ml-2">{t.listenCount}×</span>
+              <div key={t.isrc} className="flex items-center justify-between text-[12px] px-2 py-1.5 rounded bg-white/5">
+                <span className="truncate text-white/85">{t.title ?? t.isrc}{t.artist ? <span className="text-white/65"> — {t.artist}</span> : null}</span>
+                <span className="text-white/65 shrink-0 ml-2">{t.listenCount}×</span>
               </div>
             ))}
           </div>

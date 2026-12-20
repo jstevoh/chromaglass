@@ -1,0 +1,491 @@
+/**
+ * The page does no plate work while the Mac app's Metal plate is on (PLAN
+ * 13-native-6c, "the wall"): `npm run metalpage`.
+ *
+ * What was reported. With View → Plate Drawn by Metal on, the Mac app's Dawn
+ * helper runs the engine and draws the plate into a layer under a see-through
+ * web view (13-native-6b-14), and the page's own engine never mounts
+ * (`engineInWorker`, plateWorker.ts). That was taken to mean the page did
+ * nothing for a plate any more. Read on the built app with the app's door
+ * stood in for, it still did three things, every one of them thrown away:
+ *
+ *   - `main.tsx` asked the browser for a WebGPU adapter and device as the
+ *     page's script started (`requestGpuEarly`), a head start for an engine
+ *     that under the door is never made, so the device sat there unused, on
+ *     the same GPU the helper draws with;
+ *   - every animation frame with a film or a poured video playing it made an
+ *     ImageBitmap of the frame (`plateWorkerPictures.ts`, a GPU upload and a
+ *     readback's worth of work) and handed it to a thread whose first act is
+ *     to drop it, since a bitmap cannot cross to the helper as a JSON line;
+ *     a still poured as dye and the mark did the same once each;
+ *   - it set the projector's frame ask (`window.__chromaglassFrame`) and
+ *     posted a `draw` for each one, to a helper that paces its own frames.
+ *
+ * What this measures, in a browser, on the built app, with no GPU needed
+ * (headless, so it runs in a cloud session and on Linux CI): the page is
+ * loaded twice with the same things counted from before its first script
+ * runs, by an init script:
+ *
+ *   - `navigator.gpu.requestAdapter` calls. `navigator.gpu` is stood in for
+ *     (headless Chromium on Linux has none), and the stand-in answers "no
+ *     adapter", which is a real answer the app handles; what is asserted is
+ *     whether the page *asks*, which does not depend on the answer;
+ *   - `createImageBitmap` calls, counted and passed through to the real one;
+ *   - what the page posts to a worker thread, by message type (a picture by
+ *     its use, a pour by whether it carries a frame), so the control is seen
+ *     to post each thing the door phase must not;
+ *   - with the door: the lines the page posts through it, by message type.
+ *
+ * The door phase gives the page `window.__cgMacEngine`, shaped as the app's
+ * `engine.js` makes it (a `post` that takes a line, a `listen`). The control
+ * phase has no door and `?engine=worker`: the same half of the page
+ * (`plateWorker.ts` and its pictures) on a thread that does take bitmaps, so
+ * the same film and pour that must make no bitmap under the door are seen to
+ * make them there, by the same counter, in the same run. Without that a
+ * line reading "0 bitmaps" would pass on a film that never played or a
+ * counter that never counted.
+ *
+ * In both phases a film (the fixture loop, through the wall's own
+ * `loadFilmUrl`), a poured video (a canvas's stream), a still and the mark
+ * are given to the wall, and the film and the pour are checked to be
+ * really playing before anything is counted. Then, since nothing in a
+ * headless page calls the projector's frame ask and a `draw` is posted from
+ * nowhere else, the check calls the ask itself where the page offers one:
+ * in the control that is seen to post a `draw` to the thread, so the door
+ * phase's "no draw" is a zero the same call would have broken.
+ *
+ * Lines (ok/FAIL, exit 1 on a FAIL):
+ *   1. control: without the door this page asks for a GPU adapter as it
+ *      starts (so line 4's zero is the door's doing, and the counter counts);
+ *   2. control: the film and the pour are playing and the page posts the
+ *      film's frames, the pour's frames, the still and the mark, each counted
+ *      by its own kind, to a thread that takes them (a bar on bitmaps alone
+ *      would pass on the still and the mark with no film playing);
+ *   3. control: the page offers the projector's frame ask, and asked, it
+ *      posts a `draw` to its thread for each ask;
+ *   4. door: the plate went to the door: `open`, `hello`, `rect` and
+ *      `settings` crossed, and the film's kind crossed when it was loaded
+ *      (the helper plays the file itself, 13-native-6b-3);
+ *   5. door: the page asked for no GPU adapter;
+ *   6. door: with the film and the pour playing (checked) and a still and
+ *      the mark given, the page made no bitmap at all, and said once each
+ *      that it went without the four (the lines are printed from inside the
+ *      branches that would have made the bitmap, so a pump that never
+ *      reached a ready film cannot pass as one that made nothing of it);
+ *   7. door: no `picture`, `pour` frame or `draw` was posted, to the door or
+ *      short of it (the thread's own count of what it kept is read from the
+ *      console lines it prints once per kind);
+ *   8. door: the projector's frame ask is not set;
+ *   9. preview control: with the wall's door alone, the Preview's plate is
+ *      the page's own engine, and mounting it asks for a GPU adapter the
+ *      page had not asked for before (the ask 13-native-6c-2 removes, seen
+ *      made by the same counter);
+ *  10. preview door: the Preview's plate went to its own door, as the draft
+ *      (`open` with the draft's role, `hello`, `rect` and `settings`);
+ *  11. preview door: the box it posted is where the Preview's canvas lies in
+ *      the desk, with size (the app places the second layer by it);
+ *  12. preview door: the wall's plate stayed at its own door, opened once as
+ *      the show and never closed (the audience's plate plays on);
+ *  13. preview door: the page asked for no GPU adapter, through two Previews;
+ *  14. preview door: leaving Preview closes its engine at its door, and the
+ *      next Preview opens there again;
+ *  15. no page error in any phase.
+ *
+ * The Preview (13-native-6c-2). The Design desk's Preview with a wall up
+ * mounts a second plate, the draft, in a box on the desk (PLAN 8b). Under
+ * the wall's door that second plate was still the page's own engine: the one
+ * place the page asked for a GPU there, drawing an opaque plate over the
+ * Metal layer. The app now gives the page a second door,
+ * `window.__cgMacEngineDraft`, and the draft goes to it (a helper plate of
+ * its own in the app, in a layer of its own under the page). Two more
+ * phases read that, each in a page of its own: the wall's door alone (what
+ * the app gave before this item, and what it still gives when its plate is
+ * not under the page), where the draft is seen to mount as the page's
+ * engine and ask for an adapter; then both doors, where the same clicks
+ * (Preview, a projector window, back to Live, Preview again) make no ask
+ * and the draft's lines cross its own door. The stand-in for the second
+ * door is frozen and counts what crosses, as the wall's does.
+ *
+ * What this does not claim: that the plate's canvas takes no WebGPU context
+ * on the page. An earlier draft had that line and it could not fail: in the
+ * control the engine's context is taken on a canvas handed to the worker,
+ * where a hook on the page's `getContext` sees nothing, and the stand-in
+ * adapter answers "none" besides, so the same zero was read with and
+ * without the door. What is read of the engine's mount is line 4: the
+ * plate's one `open` crossing the door, which only the half of the page that
+ * hands the engine away (`plateWorker.ts`) posts.
+ *
+ * What this cannot say: that the Mac app's own window shows one plate. That
+ * is the Mac's (the debug app launched with `--dawn-plate <out.json>
+ * --from-page --under-page`, or View → Plate Drawn by Metal), and the page's
+ * WebKit is not this Chromium; the reading on the MacBook Pro is filed in
+ * docs/plan/needs/13-native-6c-mbp.md. Nor that the Preview's second layer
+ * lies in the desk's box, comes up again at a second Preview and takes the
+ * fingers there: the app's half of 13-native-6c-2 is Swift this check only
+ * reads the page's side of (`npm run enginewire` reads its seams), and its
+ * reading is filed in docs/plan/needs/13-native-6c-2-mbp.md.
+ */
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { launchChromium, port, untilServing } from './chromium.mjs';
+
+const PORT = port(4399);
+const QUERY = 'debug&gpu=mid&tier=local&look=classic&sim=128';
+/** How long the film and the pour play before the counts are read. */
+const PLAY_MS = 3000;
+/** How many times the check calls the projector's frame ask, where the page offers one. */
+const ASKS = 3;
+/**
+ * The fewest film frames, and the fewest pour frames, the control must post in PLAY_MS. Measured
+ * here: 24 of the film (the fixture loop's own eight frames a second) and 114 of the pour. Six is
+ * a quarter of the slower one, room for a slow runner, and well above the one or two a video that
+ * stalled after its first frame would leave.
+ */
+const FRAMES_MIN = 6;
+
+const results = [];
+const line = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
+const until = async (fn, ms, every = 500) => {
+  const by = Date.now() + ms;
+  for (;;) {
+    const v = await fn().catch(() => null);
+    if (v || Date.now() > by) return v;
+    await new Promise((r) => setTimeout(r, every));
+  }
+};
+
+/*
+  Before the page's first script: the counters, and with `door` the app's
+  door. Everything is kept on `window.__mp`. The door's lines are counted by
+  type and not kept (the ride's settings cross every frame); the film's kinds
+  are kept, since line 4 reads which kind crossed. What goes to a worker is
+  counted the same way from `Worker.prototype.postMessage`, which is how
+  `plateWorker.ts` reaches its engine's thread without the door.
+*/
+const INIT = (door) => {
+  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], unread: 0, listening: 0, draft: null };
+  window.__mp = mp;
+  const gpu = {
+    requestAdapter: () => { mp.adapter++; return Promise.resolve(null); },
+    getPreferredCanvasFormat: () => 'bgra8unorm',
+    wgslLanguageFeatures: new Set(),
+  };
+  Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => gpu });
+  const make = window.createImageBitmap.bind(window);
+  window.createImageBitmap = (...a) => {
+    mp.bitmaps++;
+    if (mp.bitmapStacks.length < 3) mp.bitmapStacks.push(String(new Error().stack).split('\n').slice(2, 5).join(' < '));
+    return make(...a);
+  };
+  const toWorker = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function postMessage(m, ...rest) {
+    if (m && typeof m.type === 'string') {
+      const key = m.type === 'picture' ? `picture:${m.use}` : m.type === 'pour' ? (m.frame ? 'pour:frame' : 'pour:none') : m.type;
+      mp.worker[key] = (mp.worker[key] ?? 0) + 1;
+    }
+    return toWorker.call(this, m, ...rest);
+  };
+  if (!door) return;
+  window.__cgMacEngine = Object.freeze({
+    post: (text) => {
+      try {
+        const m = JSON.parse(text);
+        mp.types[m.type] = (mp.types[m.type] ?? 0) + 1;
+        if (m.type === 'film') mp.films.push(m.kind);
+        if (m.type === 'open') mp.roles.push(m.role);
+      } catch { mp.unread++; }
+      return true;
+    },
+    listen: (fn) => { if (fn) mp.listening++; },
+  });
+  /*
+    The Preview's door (13-native-6c-2), only when asked for by name: the app
+    makes it only when its plate lies under the page, so `door: true` alone is
+    the app without it, which is the Preview phase's control. Its lines are
+    counted apart from the wall's, with each open's role and the last box.
+  */
+  if (door !== 'both') return;
+  const dr = { types: {}, roles: [], rect: null, unread: 0, listening: 0 };
+  mp.draft = dr;
+  window.__cgMacEngineDraft = Object.freeze({
+    post: (text) => {
+      try {
+        const m = JSON.parse(text);
+        dr.types[m.type] = (dr.types[m.type] ?? 0) + 1;
+        if (m.type === 'open') dr.roles.push(m.role);
+        if (m.type === 'rect') dr.rect = m.rect;
+      } catch { dr.unread++; }
+      return true;
+    },
+    listen: (fn) => { if (fn) dr.listening++; },
+  });
+};
+
+/** A video of its own on the page, a canvas's stream (a bar crossing a colour that turns), handed to the wall's pour. */
+const POUR = () => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  let t = 0;
+  window.__pourTick = setInterval(() => {
+    t++;
+    g.fillStyle = `hsl(${(t * 10) % 360} 80% 55%)`; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#fff'; g.fillRect((t * 4) % 64, 20, 12, 24);
+  }, 33);
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true;
+  v.srcObject = c.captureStream(30);
+  window.__pourVideo = v;
+  window.chromaglassWall?.()?.pourVideo(v);
+  return !!window.chromaglassWall?.();
+};
+/** The film: the fixture loop's bytes as a blob, played by the wall's own film. */
+const FILM = async (b64) => {
+  const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
+  await window.chromaglassWall?.()?.loadFilmUrl(url);
+};
+/** A still poured as dye, 48×24. */
+const IMAGE = () => {
+  const d = new ImageData(48, 24);
+  for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (i * 37) % 256;
+  window.chromaglassWall?.()?.injectImage(d);
+};
+/** The mark: a 128×32 ramp, as `markTest` draws it. */
+const MARK = () => {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 32;
+  const g = c.getContext('2d');
+  const ramp = g.createLinearGradient(0, 0, 128, 0);
+  ramp.addColorStop(0, '#fff'); ramp.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = ramp; g.fillRect(0, 0, 128, 32);
+  window.chromaglassWall?.()?.loadMark(c, 128, 32);
+};
+/** Whether the film's element and the poured video are really playing: ready, sized, and (read twice) moving on. */
+const PLAYING = () => {
+  const f = window.chromaglassWall?.()?.filmVideoEl?.() ?? null;
+  const p = window.__pourVideo ?? null;
+  const of = (v) => (v ? { ready: v.readyState, w: v.videoWidth, paused: v.paused, t: v.currentTime } : null);
+  return { film: of(f), pour: of(p) };
+};
+const FIXTURE = readFileSync(new URL('./fixtures/video/loop-16x9.webm', import.meta.url)).toString('base64');
+
+async function phase(browser, door) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  const said = [];
+  page.on('pageerror', (e) => errors.push(`${door ? 'door' : 'control'}: ${String(e).slice(0, 200)}`));
+  page.on('console', (m) => { if (/\[engine (mac|worker)\]/.test(m.text())) said.push(m.text().slice(0, 200)); });
+  await page.addInitScript(INIT, door);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}${door ? '' : '&engine=worker'}`, { waitUntil: 'load' });
+  const mp = () => page.evaluate(() => {
+    const m = window.__mp;
+    return { ...m, frameAsk: typeof window.__chromaglassFrame };
+  });
+  // The wall is up when its hook answers; the plate's half of the page is then open on its thread.
+  const wall = await until(() => page.evaluate(() => !!window.chromaglassWall?.()), 60_000);
+  const out = { door, errors, said, wall: !!wall };
+  if (!wall) { out.end = await mp(); await page.close(); return out; }
+  out.boot = await mp();
+
+  await page.evaluate(FILM, FIXTURE);
+  out.poured = await page.evaluate(POUR);
+  // Playing: both ready and sized, the pour not paused, and the film's clock moved between two reads.
+  const a = await until(async () => {
+    const p = await page.evaluate(PLAYING);
+    return p.film && p.pour && p.film.ready >= 2 && p.film.w > 0 && p.pour.ready >= 2 && p.pour.w > 0 && !p.pour.paused ? p : null;
+  }, 30_000);
+  const before = await mp();
+  await page.evaluate(IMAGE);
+  await page.evaluate(MARK);
+  await page.waitForTimeout(PLAY_MS);
+  const b = await page.evaluate(PLAYING);
+  out.playing = { a, b, moved: !!a && !!b.film && b.film.t !== a.film.t && !!b.pour && b.pour.t !== a.pour.t };
+  out.bitmapsWhilePlaying = (await mp()).bitmaps - before.bitmaps;
+  // The frame ask, called as the projector would call it, where the page offers one. A `draw` is
+  // posted from nowhere else, so without these calls "no draw" would hold on any code at all.
+  out.asked = await page.evaluate((n) => {
+    const ask = window.__chromaglassFrame;
+    if (typeof ask !== 'function') return 0;
+    for (let i = 0; i < n; i++) ask(performance.now());
+    return n;
+  }, ASKS);
+  await page.waitForTimeout(300);
+  out.end = await mp();
+  // The counter itself: one bitmap the check makes on the page moves it by one.
+  out.counted = await page.evaluate(async () => {
+    const n = window.__mp.bitmaps;
+    (await createImageBitmap(new ImageData(2, 2))).close();
+    return window.__mp.bitmaps - n;
+  });
+  await page.close();
+  return out;
+}
+
+/*
+  The Design desk's Preview with a wall up (13-native-6c-2). While a wall is up
+  and the desk is in Preview, the page hides the wall's plate from the desk and
+  mounts a second one, the draft (`key="draft"`, canvas `liquid-canvas-draft`),
+  in the desk's preview box. Until this item that second plate was the page's
+  own engine whatever drew the wall's: an opaque canvas over the Metal layer
+  and the one place the page still asked for a GPU. With the Preview's door it
+  goes to a second helper the same way the wall's goes to the first.
+
+  `door` is 'both' (the app with its plate under the page) or true (the wall's
+  door alone: the app as a debug `--from-page` run leaves it, and this phase's
+  control). The wall is raised as the desk raises it (Preview, then
+  Control+Enter, a projector window: `npm run draftwall` is that path's own
+  check), the counts are read once the draft's frame is up, then the desk goes
+  back to Live, and to Preview once more, since the app keeps one helper for
+  every Preview of a launch and each must open on it again.
+*/
+async function preview(browser, door) {
+  const name = door === 'both' ? 'preview door' : 'preview control';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
+  await page.addInitScript(INIT, door);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}`, { waitUntil: 'load' });
+  const read = () => page.evaluate(() => {
+    const m = window.__mp;
+    const box = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height, hidden: getComputedStyle(el).visibility === 'hidden' };
+    };
+    return {
+      adapter: m.adapter, types: { ...m.types }, roles: [...m.roles], unread: m.unread,
+      draft: m.draft && { types: { ...m.draft.types }, roles: [...m.draft.roles], rect: m.draft.rect, unread: m.draft.unread, listening: m.draft.listening },
+      frame: box('[data-testid="plate-frame-draft"]'), canvas: box('canvas#liquid-canvas-draft'), main: box('[data-testid="plate-frame"]'),
+    };
+  });
+  const out = { door, errors };
+  out.wall = !!(await until(() => page.evaluate(() => !!window.chromaglassWall?.()), 60_000));
+  const draftUp = () => page.waitForFunction(() => !!document.querySelector('canvas#liquid-canvas-draft'), null, { timeout: 15_000 }).then(() => true, () => false);
+  const draftGone = () => page.waitForFunction(() => !document.querySelector('canvas#liquid-canvas-draft'), null, { timeout: 15_000 }).then(() => true, () => false);
+  try {
+    if (!out.wall) return out;
+    await page.click('[data-testid="plate-mode-segmented-preview"]');
+    await page.waitForTimeout(300);
+    out.before = await read();
+    const [wall] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 30_000 }),
+      page.keyboard.press('Control+Enter'),
+    ]);
+    await wall.waitForLoadState('load');
+    await wall.waitForSelector('[data-testid="cast-display"]', { timeout: 30_000 }).catch(() => {});
+    out.up = await draftUp();
+    await page.waitForTimeout(1500);
+    out.drafting = await read();
+    await page.click('[data-testid="plate-mode-segmented-live"]');
+    out.gone = await draftGone();
+    await page.waitForTimeout(500);
+    out.live = await read();
+    await page.click('[data-testid="plate-mode-segmented-preview"]');
+    out.again = await draftUp();
+    await page.waitForTimeout(1000);
+    out.second = await read();
+  } catch (e) {
+    out.threw = String(e).slice(0, 200);
+  } finally {
+    await context.close();
+  }
+  return out;
+}
+
+const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
+const stopServer = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
+try {
+  await untilServing(PORT, { child: server });
+  // No gesture starts a video in a check.
+  const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const c = await phase(browser, false);
+    const d = await phase(browser, true);
+    const play = (o) => (o.playing?.a
+      ? `film ready ${o.playing.b.film?.ready} ${o.playing.b.film?.w} px at ${o.playing.a.film.t.toFixed(2)} then ${o.playing.b.film?.t.toFixed(2)} s; pour ready ${o.playing.b.pour?.ready} at ${o.playing.a.pour.t.toFixed(2)} then ${o.playing.b.pour?.t.toFixed(2)} s`
+      : `not playing (wall ${o.wall})`);
+    const kept = (o, type) => o.said.some((s) => s.includes(`[engine mac] ${type} stays on the page`));
+    // What the page says, once each, that it went without. A zero of bitmaps passes as well on a
+    // pump that never reached a ready film as on one that reached it and made none; these lines
+    // are printed from inside the branches that would have made the bitmap, so all four said is
+    // the film's frame, the pour's frame, the still and the mark each arriving and being refused.
+    const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still', 'the mark'];
+    const unsaid = WITHOUT.filter((w) => !d.said.some((s) => s.includes(`[engine mac] ${w} not made on the page`)));
+
+    line('control: without the door this page asks for a GPU adapter as it starts',
+      c.end.adapter >= 1, `${c.end.adapter} asks`);
+    const w = c.end.worker ?? {};
+    const n = (k) => w[k] ?? 0;
+    line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
+      !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
+        && c.bitmapsWhilePlaying >= 2 * FRAMES_MIN && c.counted === 1,
+      `posted: film frames ${n('picture:film')}, pour frames ${n('pour:frame')}, still ${n('picture:image')}, mark ${n('picture:mark')}; ${c.bitmapsWhilePlaying ?? 'no'} bitmaps in ${PLAY_MS / 1000} s; ${play(c)}; the counter moved ${c.counted} for one made here`);
+    line('control: the page offers the projector\'s frame ask, and asked, it posts a draw each time',
+      c.end.frameAsk === 'function' && c.asked === ASKS && n('draw') === ASKS,
+      `frame ask ${c.end.frameAsk}; asked ${c.asked ?? 0} times, ${n('draw')} draws posted to the thread`);
+
+    const t = d.end.types ?? {};
+    line('door: the plate went to the door (open, hello, rect and settings crossed, and the film\'s kind)',
+      d.wall && d.end.listening >= 1 && t.open === 1 && t.hello >= 1 && t.rect >= 1 && t.settings >= 1 && d.end.films.includes('file') && d.end.unread === 0,
+      `open ${t.open ?? 0}, hello ${t.hello ?? 0}, rect ${t.rect ?? 0}, settings ${t.settings ?? 0}, film kinds [${(d.end.films ?? []).join(', ')}]`);
+    line('door: the page asked for no GPU adapter', d.end.adapter === 0, `${d.end.adapter} asks`);
+    line('door: with the film and the pour playing and a still and the mark given, the page made no bitmap',
+      !!d.playing?.moved && d.end.bitmaps === 0 && d.counted === 1 && unsaid.length === 0,
+      `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without all four'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
+    const stray = ['picture', 'pour', 'draw'].filter((k) => t[k] || kept(d, k));
+    line('door: no picture, pour frame or draw was posted, to the door or short of it',
+      d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
+    line('door: the projector\'s frame ask is not set',
+      d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
+
+    // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
+    const pc = await preview(browser, true);
+    const pd = await preview(browser, 'both');
+    const count = (o, k) => o?.types?.[k] ?? 0;
+    const why = (o) => (o.threw ? `threw: ${o.threw}` : !o.wall ? 'the wall never came up' : !o.up ? 'the Preview\'s plate never mounted' : '');
+    /*
+      The control's bar is the ask this item removes, seen being made: the
+      Preview's plate mounts, and at that the page asks for a GPU adapter
+      it had not asked for before (the wall's door stops the early ask and
+      the wall's own engine, so the count stands at none until the draft
+      mounts). The wall's plate is still at its door, one open, so what asked
+      is the Preview's.
+    */
+    const cAsked = (pc.drafting?.adapter ?? 0) - (pc.before?.adapter ?? 0);
+    line('preview control: with the wall\'s door alone, the Preview\'s plate is the page\'s own engine, and asks for a GPU adapter',
+      !!pc.up && pc.before?.adapter === 0 && cAsked >= 1 && pc.drafting.draft === null && count(pc.drafting, 'open') === 1 && !!pc.drafting.main?.hidden,
+      why(pc) || `${pc.before?.adapter} asks before the Preview's plate, ${pc.drafting?.adapter} with it up; the wall's door took ${count(pc.drafting, 'open')} open; the wall's plate ${pc.drafting?.main?.hidden ? 'hidden from the desk' : 'not hidden'}`);
+    const g = pd.drafting?.draft;
+    const near = (a, b) => !!a && !!b && ['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+    line('preview door: the Preview\'s plate went to its own door, as the draft (open, hello, rect and settings crossed there)',
+      !!pd.up && !!g && g.listening >= 1 && count(g, 'open') === 1 && g.roles.join() === 'draft' && count(g, 'hello') >= 1 && count(g, 'rect') >= 1 && count(g, 'settings') >= 1 && g.unread === 0,
+      why(pd) || (g ? `open ${count(g, 'open')} as [${g.roles.join(', ')}], hello ${count(g, 'hello')}, rect ${count(g, 'rect')}, settings ${count(g, 'settings')}` : 'no Preview door'));
+    line('preview door: the box it posted is where the Preview\'s canvas lies, in the desk\'s preview, with size',
+      !!g && near(g.rect, pd.drafting.canvas) && pd.drafting.canvas.width > 100 && pd.drafting.canvas.height > 50 && !pd.drafting.canvas.hidden,
+      g?.rect && pd.drafting.canvas ? `posted ${g.rect.left.toFixed(0)},${g.rect.top.toFixed(0)} ${g.rect.width.toFixed(0)}x${g.rect.height.toFixed(0)}; the canvas ${pd.drafting.canvas.left.toFixed(0)},${pd.drafting.canvas.top.toFixed(0)} ${pd.drafting.canvas.width.toFixed(0)}x${pd.drafting.canvas.height.toFixed(0)}` : 'no box to read');
+    line('preview door: the wall\'s plate stayed at its own door, opened once as the show, and never closed',
+      !!pd.up && count(pd.second, 'open') === 1 && pd.second.roles.join() === 'show' && count(pd.second, 'close') === 0 && pd.second.unread === 0,
+      why(pd) || `open ${count(pd.second, 'open')} as [${(pd.second?.roles ?? []).join(', ')}], close ${count(pd.second, 'close')}`);
+    line('preview door: the page asked for no GPU adapter, through two Previews',
+      !!pd.up && !!pd.again && pd.second?.adapter === 0, why(pd) || `${pd.second?.adapter} asks`);
+    const l = pd.live?.draft;
+    const s2 = pd.second?.draft;
+    line('preview door: leaving Preview closes its engine at its door, and the next Preview opens there again',
+      !!pd.gone && !!l && count(l, 'close') === 1 && count(l, 'open') === 1 && !!pd.again && !!s2 && count(s2, 'open') === 2 && s2.roles.join() === 'draft,draft' && count(s2, 'close') === 1,
+      why(pd) || `back in Live: open ${count(l, 'open')}, close ${count(l, 'close')}; in Preview again: open ${count(s2, 'open')}, close ${count(s2, 'close')}`);
+    const errors = [...c.errors, ...d.errors, ...pc.errors, ...pd.errors];
+    line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
+    if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd }, null, 1));
+  } finally {
+    await browser.close();
+  }
+} finally {
+  stopServer();
+}
+const failed = results.filter((ok) => !ok).length;
+console.log(failed ? `${failed} of ${results.length} FAILED` : `all ${results.length} ok`);
+process.exit(failed ? 1 : 0);

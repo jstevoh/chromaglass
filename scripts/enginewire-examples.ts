@@ -81,6 +81,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' },
     dyeRoom: { what: 'dyeRoom' }, describePlate: { what: 'describePlate' }, plateReading: { what: 'plateReading', voices: 4 },
     digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' }, debugCall: { what: 'debugCall', key: 'throwFrames', args: [10] },
+    reportGpu: { what: 'reportGpu' }, reportGrab: { what: 'reportGrab', maxWidth: 960 },
   };
   const answers: ByKey<AnswerValue, 'what'> = {
     kicks: { what: 'kicks', kicks: 214 },
@@ -93,6 +94,8 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     digest: { what: 'digest', digest: { frame: 123456, grid: 512, look: 'classic', flipped: false, back: null } },
     debug: { what: 'debug', value: { rung: 3, ladder: [256, 384, 512, 768] } },
     debugCall: { what: 'debugCall', value: { mean: 0.42, max: 1.7 } },
+    reportGpu: { what: 'reportGpu', gpu: { label: 'Apple GPU', gpuClass: 'apple', fallback: false, format: 'rgba16float', limits: { maxTextureDimension2D: 16384 }, lost: false } },
+    reportGrab: { what: 'reportGrab', frame: { picture: { kind: 'pixels', width: 2, height: 1, rgba: 'AAAA/wAAAP8=' }, painted: true } },
     rack: { what: 'rack', plan: { delayMs: 250, seconds: 4 } },
     pinBack: { what: 'pinBack', pinned: true },
     renderBegun: { what: 'renderBegun', grid: 512, lookId: 'classic', stepRate: 60 },
@@ -116,7 +119,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
   /** The examples a map stands for: the one the table counts first, the rest after it. */
   const IN: ByType<EngineIn> = {
     hello: { type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: 1765520433123.456 },
-    open: { type: 'open', width: 3024, height: 1964, dpr: 2, target: { kind: 'surfaces', ids: [11, 12, 13] }, role: 'show', settings: DEFAULT_SETTINGS, desk },
+    open: { type: 'open', width: 3024, height: 1964, dpr: 2, target: { kind: 'surfaces', ids: [11, 12, 13] }, role: 'show', settings: DEFAULT_SETTINGS, desk, counts: { seeds: 3, clears: 1, drains: 0 } },
     resize: { type: 'resize', width: 3840, height: 2160, dpr: 1 },
     settings: { type: 'settings', at, source: 'ride', patch: { dishSpread: 0.734 } },
     desk: { type: 'desk', at, patch: { activeTool: 'blow', toolAmount: 0.8, selectedLiquid: liquid } },
@@ -158,7 +161,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     { type: 'scene', at, which: 'film', reading: null },
     { type: 'tempo', at, reading: { period: 500, beatAt: null, source: 'manual', seq: 1 } },
     { type: 'desk', at, patch: { output: null, soundBindings: [] } },
-    { type: 'open', width: 800, height: 600, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'draft', settings: DEFAULT_SETTINGS, desk },
+    { type: 'open', width: 800, height: 600, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'draft', settings: DEFAULT_SETTINGS, desk, counts: { seeds: 0, clears: 0, drains: 0 } },
     { type: 'fault', kind: 'crash', message: 'frame threw' },
     { type: 'hello', port: 'app', version: ENGINE_WIRE_VERSION, origin: 1765520433000 },
   ];

@@ -289,6 +289,10 @@ export class FluidCore {
   /** The warm start's sums and fit, and the step before last's P (wgsl/thinWarm.ts, PLAN 38r-12). */
   protected hsWarm: GPUBuffer | null = null;
   protected hsP2: GPUBuffer | null = null;
+  /** The Krylov step's start, last direction and sums (wgsl/thinKrylov.ts, PLAN 48t-9). */
+  protected hsKrylovX: GPUBuffer | null = null;
+  protected hsKrylovD: GPUBuffer | null = null;
+  protected hsKrylovK: GPUBuffer | null = null;
   /** Whether the thin gap's pipelines are built (prepareThinGap), and the build under way. */
   protected hsReady = false;
   protected hsBuilding: Promise<void> | null = null;

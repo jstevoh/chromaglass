@@ -1,7 +1,8 @@
 /**
  * Whether the ear's onset detectors decide as they did, and stop making
  * garbage every frame (PLAN.md 14ab-7), with the other per-frame callers 46j
- * cleared (the bubbles, the bass press, the bar grid and the beat clock) and
+ * cleared (the bubbles, the bass press, the bar grid, the beat clock and the
+ * plate's uniforms) and
  * the music's step, every solver step (PLAN 50c-7c-4 and 50c-7c-5).
  *
  *   npm run eargc
@@ -12,9 +13,12 @@
  * has to rise above median + 3 MADs. It did so by copying the history,
  * sorting it, mapping it to deviations and sorting those, and by `shift()`ing
  * its arrays as the second moved on: four arrays a source a frame, 68 a frame
- * for the ear, at every refresh the page draws. It is now two rings and a
- * partial sort (`select`) that finds the one element a sort would have put at
- * the middle.
+ * for the ear, at every refresh the page draws. It became two rings and a
+ * partial sort (`select`) that found the one element a sort would have put at
+ * the middle, and then (PLAN 54i-3c, when the ear's hop made a second 190
+ * frames) a ring and the same second kept in order (`slidingMedian.ts`), from
+ * which the median is a read and the MAD a binary search over two sorted runs.
+ * The bars below did not move: the definition is still `Sorted`.
  *
  * The feature has two halves, and neither names the new code:
  *
@@ -39,11 +43,15 @@
 import { AudioFeatures, AnalyserEmulator, OnsetDetector } from '../src/lib/audioFeatures.ts';
 import { build } from 'esbuild';
 import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BassPress, squishDisc } from '../src/lib/squish.ts';
 import { BarGrid } from '../src/lib/barGrid.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
+import * as chroma from '../src/lib/chroma.ts';
+import { chromaAgainstSort } from './eargcchroma.mjs';
+import { busyBubbles, busyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -121,7 +129,7 @@ function disagreements(make, ref, frames, { resetAt = -1 } = {}) {
 for (const hz of [60, 144, 400]) {
   const f = stream(hz, 12, hz);
   const r = disagreements(() => new OnsetDetector(), new Sorted(), f);
-  check(`the ring and the partial sort decide as the sort did, ${hz} refreshes a second`, r.diff === 0 && r.hits > 20, `${r.diff} disagreements over ${f.length} frames, ${r.hits} hits`);
+  check(`the ring and its kept order decide as the sort did, ${hz} refreshes a second`, r.diff === 0 && r.hits > 20, `${r.diff} disagreements over ${f.length} frames, ${r.hits} hits`);
 }
 {
   // 60 -> 144 -> 400 -> 60: the rings fill while the head is somewhere in the middle, then double.
@@ -227,6 +235,26 @@ if (!gc) {
   check('a whole reading costs only its own object', u.during === 0 && u.kb < 8, `${u.kb.toFixed(2)} KB an update, ${u.during} collections in the window`);
 
   /*
+    PLAN 54i-3f: the reading's chroma keeps each bin's quarter-second column
+    sorted between pushes instead of sorting it afresh (11.6% of the ear's
+    CPU in `npm run onsettime`'s profile to 2.5%). A median does not depend on
+    the order its values came in, so every profile must be the old sort's bit
+    for bit, on every way a window can move (`scripts/eargcchroma.mjs`). The
+    same outputs would also come from an ear that sorted afresh on every push,
+    so each stream counts its full sorts: none on a steady clock, some where a
+    NaN or a clock stepping back owes one. The control, a lower-middle median,
+    must disagree.
+  */
+  const cr = chromaAgainstSort(chroma);
+  const crDiff = cr.rows.reduce((t, r) => t + r.diff, 0), crFrames = cr.rows.reduce((t, r) => t + r.frames, 0);
+  const steady = ['worklet hop', '30 fps', 'jitter', 'ties', 'gap'], owed = ['clock back', 'NaN bins', 'NaN time'];
+  const crRow = (name) => cr.rows.find((r) => r.name === name);
+  check('54i-3f: the ear\'s chroma, kept in sorted columns, is the old sort\'s on every stream, all twelve outputs bit for bit, each stream sounding; the columns, not a full sort, serve a steady clock; a lower-middle median is told apart',
+    crDiff === 0 && cr.rows.every((r) => r.frames > 100 && r.sounding > r.frames / 2) && cr.control > 100
+      && steady.every((n) => crRow(n).rebuilds === 0) && owed.every((n) => crRow(n).rebuilds > 0),
+    `${crDiff} of ${crFrames} pushes differ over ${cr.rows.map((r) => `${r.name} ${r.diff}/${r.frames} (${r.rebuilds} sorted afresh)`).join(', ')}; the control ${cr.control}`);
+
+  /*
     PLAN 46j: three more of the show's per-frame callers stopped making garbage
     (#1045): the bubbles' step, the bass's press on the glass, and the bar and
     beat clocks the ear feeds. Each is measured the same way as the ear above,
@@ -248,21 +276,18 @@ if (!gc) {
     // may be shared between checkouts, and two runs at once would import each
     // other's bubbles.
     const out = join(tmpdir(), `eargc-bubbles-${process.pid}.mjs`);
-    await build({ entryPoints: [fileURLToPath(new URL('../src/lib/bubbles.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
-    const { BubbleField } = await import(pathToFileURL(out).href);
+    // The busy line below seeds its field with `makeRng`, so the bundle exports
+    // that beside the field (one bundle, one copy of the rng module).
+    await build({ stdin: { contents: "export { BubbleField } from './src/lib/bubbles'; export { makeRng } from './src/lib/rng';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+    const { BubbleField, makeRng } = await import(pathToFileURL(out).href);
+    rmSync(out, { force: true });
     const N = 192;
     // The plate's own sampler, as speciesPoll's samplePlateVelocity: the field
     // read into the caller's pair (main's step took a returned pair, so that
     // too), a slow swirl about the middle that keeps the bubbles on the plate.
     const vx = new Float32Array(N * N), vy = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { vx[x + y * N] = -(y - N / 2) * 0.002; vy[x + y * N] = (x - N / 2) * 0.002; }
-    const pair = [0, 0];
-    const sample = (bx, by, out) => {
-      const idx = Math.max(0, Math.min(N - 1, Math.round(bx))) + Math.max(0, Math.min(N - 1, Math.round(by))) * N;
-      const o = out ?? pair;
-      o[0] = vx[idx]; o[1] = vy[idx];
-      return o;
-    };
+    const sample = plateSampler(N, vx, vy);
     /*
       Garbage is measured on optimized code: in V8's interpreter every
       intermediate double is a boxed number on the heap, so a cold function
@@ -273,11 +298,23 @@ if (!gc) {
       apart that none merges, is measured over a hundred steps.
 
       Measured 2026-11-29 warm: 46j's step 16.6 KB a step for twelve bubbles
-      (1.38 KB a bubble), main's before it 23.9 KB (2.0 KB). Most of what is
-      left is the rest of the step (the bubbles' shapes and the liquid's
-      reads), not 46j's two call sites; the bar sits between the two so the
-      old sampler put back fails it, and a later 46j that clears the rest can
-      lower it.
+      (1.38 KB a bubble), main's before it 23.9 KB (2.0 KB). Most of what was
+      left was the rest of the step, and on 2026-12-17 a sampling heap profile
+      placed it: ten `Math.hypot` calls a bubble, which V8 runs as a builtin
+      that gathers its arguments into a heap array every call (80 B a call,
+      optimized or not; `src/lib/hypot.ts`), and the strain's four taps, whose
+      four call sites spent V8's inlining budget so three of them boxed every
+      double they passed. With both gone this line reads 54 B a bubble a step,
+      against 1622 just before (main 080c2fc) and 2.0 KB before 46j.
+
+      46j-4 (#1713) then moved the drainage table and the sampled pair off the
+      heap, and this line fell again: 3 B a bubble a step, against
+      54 to 202 on the code just before it (6f07a97^, two runs). The bar was 400 B until
+      2026-12-18 and is now 25 B, which sits between the two: the needs note
+      asked for 50, but the code before #1713 reads 50 to 54 B here, so a bar
+      of 50 would pass it on a good run. Most of #1713's gain is in parts this
+      field never reaches (nothing touches), and the busy line after this one
+      holds those.
     */
     const seed = (fl) => { for (let i = 0; i < 12; i++) fl.spawn(50 + (i % 4) * 30, 50 + Math.floor(i / 4) * 40, 4, 1, 0); };
     const go = (fl, n) => { for (let i = 0; i < n; i++) fl.step(1 / 60, sample, 0, 0); };
@@ -292,8 +329,106 @@ if (!gc) {
     });
     ({ n: n0, moved, left } = s);
     const perBubble = (s.kb * 1024) / 100 / Math.max(1, n0);
-    check('46j: the bubbles\' step makes under 1.7 KB a bubble a step (2.0 KB before 46j), and every bubble was there and moved', s.during === 0 && perBubble < 1700 && moved,
+    check('46j: the bubbles\' step makes under 25 B a bubble a step (about 50 before #1713, 1.6 KB with Math.hypot, 2.0 KB before 46j), and every bubble was there and moved', s.during === 0 && perBubble < 25 && moved,
       `${perBubble.toFixed(0)} B a bubble a step over ${n0} bubbles (${(s.kb * 1024 / 100 / 1024).toFixed(1)} KB a step), ${s.during} collections; ${left} left, moved ${moved}`);
+
+    /*
+      PLAN 46j-4: the same step on a busy field, twenty bubbles in clusters
+      that touch, drain their films and merge in a sheared swirl
+      (`scripts/eargcbubbles.mjs` says why, and how the field is made). This is
+      where #1713's drainage table and sampled pair live, which the line above
+      never reaches. Measured 2026-12-18: 0.3 B a bubble a step on
+      #1713's code, 41.7 B on the code just before it (6f07a97^), with the
+      same merges on both. The bar is 20 B. Its controls are what make it a
+      busy field: twenty bubbles at the window's start, at least two merges in
+      the window (four on this seed), every bubble still its own moved, and
+      the flow stretched them (a field that never touched, or a step that
+      returned early, makes no garbage too and would pass the bar alone).
+    */
+    const b = await busyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf3 });
+    const busyPer = (b.kb * 1024) / BUSY_STEPS / Math.max(1, b.n);
+    check(`46j-4: a busy field of ${BUSY_BUBBLES} bubbles, touching, draining and merging in a sheared swirl, makes under 20 B a bubble a step (about 42 before #1713), with merges in the window, every bubble moved and stretched`,
+      b.during === 0 && busyPer < 20 && b.n === BUSY_BUBBLES && b.merges >= 2 && b.moved && b.stretch > 0.005,
+      `${busyPer.toFixed(1)} B a bubble a step over ${b.n} bubbles, ${b.during} collections; ${b.merges} merges, ${b.left} left, moved ${b.moved}, largest stretch ${b.stretch.toFixed(3)}`);
+
+    /*
+      PLAN 46j-4b: the busy field alone, with TurboFan's inlining budget cut
+      from 920 to 800 bytes, so the step inlines its helpers with room to
+      spare (`scripts/eargcbubbles.mjs` says why). Measured 2026-12-19: 27.2 or 105.6 B
+      a bubble a step before 46j-4b (which helper is left out varies from run
+      to run), 1.0 after, in every run. The control at 300 must still
+      read garbage (167 B): it shows the flag reaches the step.
+    */
+    const t = busyAlone(800), c = busyAlone(300);
+    check('46j-4b: the busy field alone, with V8\'s inlining budget cut to 800 bytes, makes under 20 B a bubble a step (27 to 106 before 46j-4b), with its merges; at 300 it still makes garbage',
+      t.error === undefined && t.during === 0 && t.per < 20 && t.n === BUSY_BUBBLES && t.merges >= 2 && t.moved
+        && c.error === undefined && c.per > 20 && c.n === BUSY_BUBBLES && c.merges >= 2,
+      t.error ?? c.error ?? `${t.per.toFixed(1)} B a bubble a step at 800 (${t.merges} merges, ${t.during} collections), ${c.per.toFixed(1)} B at 300`);
+  }
+  {
+    /*
+      The plate's uniforms, every frame (PLAN 46j's fourth call site, 53-13;
+      the line 53-13-2c owed). `fillPlateUniforms` writes some six hundred
+      floats a frame through `UniformPack.set`, and before 53-13 it did so
+      through rest arrays, `Array.from` and fresh scratch objects: 38 to 41 KB
+      a call, read here on main's code just before (940e1a0~1). Measured
+      2026-12-17 on main 080c2fc, warm: 2.0 KB a call (1.7 KB on 53-13-2's
+      own tree, 9054cc5; the lens models since added the rest). What is left
+      is the function's own boxed doubles (767 B of it in its body, 280 in
+      `set`, 146 in `clamp01`, 120 in the lens's uniforms, by a sampling
+      profile), recorded under 46j's Found for a later cut. The bar is 3 KB:
+      over the reading by half, so the next lens or grade that adds a
+      kilobyte a frame trips it, and a thirteenth of the old code's.
+
+      Bundled like the bubbles (`UniformPack`'s constructor declares a
+      parameter property, which type stripping refuses), and the
+      WebGPU flag objects some modules read as they load are stood in for
+      while it loads and taken away after, so no line below sees a GPU that
+      is not there. The view is the plate's own shape at the defaults with a
+      magnet moving on it, so the magnets' and lamps' paths run too: the
+      plate at rest. Not the audio, macro, close-up, camera and post-chain
+      paths: a fuller view with those on read 2.55 KB a frame (2026-12-17),
+      under the bar but only just, recorded under 46j's Found for a second
+      view once the cut above lands. The control: the frame's time reached
+      the buffer, and every field the layout has was written in the window but
+      exactly `screenTop` and `screenGamut`, which the draw writes itself
+      (src/engine/frame/draw.ts), not this function. Named, not counted, so a
+      fill that stopped part way (it makes no garbage) cannot pass by
+      dropping two others while those two start. A return before the grain
+      read 150 of 159 here and failed; one before the time, 0 of 159.
+    */
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const out = join(tmpdir(), `eargc-plateuniforms-${process.pid}.mjs`);
+    await build({
+      stdin: { contents: "export { fillPlateUniforms } from './src/gpu/plateUniforms.ts'; export { UniformPack } from './src/gpu/uniforms.ts'; export { PLATE_LAYOUT } from './src/gpu/wgsl/plateFields.ts'; export { DEFAULT_SETTINGS } from './src/types.ts';", resolveDir: root, loader: 'ts' },
+      bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
+    });
+    const flags = ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUMapMode'].filter((n) => !(n in globalThis));
+    for (const n of flags) globalThis[n] = new Proxy({}, { get: () => 0 });
+    const { fillPlateUniforms, UniformPack, PLATE_LAYOUT, DEFAULT_SETTINGS } = await import(pathToFileURL(out).href);
+    for (const n of flags) delete globalThis[n];
+    const pack = new UniformPack(PLATE_LAYOUT), f32 = new Float32Array(pack.bytes);
+    const timeAt = PLATE_LAYOUT.byName.get('time').offset / 4;
+    const magnets = [{ x: 0.4, y: 0.5, height: 0.3, strength: 1, radius: 0.1 }];
+    const view = {
+      settings: { ...DEFAULT_SETTINGS }, time: 0, shot: { cx: 0.5, cy: 0.5, zoom: 1 }, macroAmount: 0, isDarkBlend: false, flowRate: 1, cellClock: 0,
+      rotations: [0, 0], harmony: [0, 1, 2, 3], lamp: { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets, gelAngle: 0, kaleidoPhase: 0,
+      layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: 0 }, bubblePack: { packed: new Float32Array(160), shape: new Float32Array(160) },
+      dimmerGain: 1, filmLevel: 0.05, filmGain: 3, mark: null, film: { kind: 'none', video: null },
+    };
+    const ctx = { view, fluids: [{ gpu: { N: 192, grainMix: 0 } }], width: 1024, height: 1024, derived: true, grid: 192, cameraOn: false };
+    const ticks = Array.from({ length: 600 }, (_, i) => i);
+    const frame = (i) => { view.time = i / 60; view.cellClock = i * 0.3; magnets[0].x = 0.4 + 0.1 * Math.sin(i / 30); fillPlateUniforms(pack, ctx); };
+    for (let k = 0; k < 5; k++) ticks.forEach(frame);
+    const u = await leastOf3(async () => {
+      pack.clearSeen(); f32[timeAt] = -1;
+      const r = await kbPerFrame(ticks, frame);
+      return { ...r, time: f32[timeAt], unset: pack.unset().sort().join(',') };
+    });
+    rmSync(out, { force: true });
+    const timed = u.time === Math.fround(599 / 60), fields = PLATE_LAYOUT.byName.size, missed = u.unset ? u.unset.split(',').length : 0;
+    check('46j: the plate\'s uniforms at rest make under 3 KB a frame (38 KB before 53-13), and every field but the draw\'s two was written with the frame\'s time', u.during === 0 && u.kb * 1024 < 3000 && timed && u.unset === 'screenGamut,screenTop' && fields > 100,
+      `${(u.kb * 1024).toFixed(0)} B a frame, ${u.during} collections; ${fields - missed} of ${fields} fields written (not: ${u.unset || 'none'}), time ${u.time.toFixed(3)}`);
   }
   {
     const S = 192, gaps = new Float32Array(S * S);
@@ -319,7 +454,19 @@ if (!gc) {
   }
   {
     const fx = new AudioFeatures(), readings = frames.map((fr) => fx.update({ bins: fr.bins, timeDomainData: fr.timeDomainData, scale: 'db', sampleRate: sr, fftSize: em.fftSize }, fr.i / fps));
-    for (let k = 0; k < 6; k++) { const w = new BarGrid(); readings.forEach((r) => w.update(r, r.time)); }
+    /*
+      Forty passes, not six (2026-12-17): after six the grid's `scoreBeats`
+      and `estimate` were still in V8's baseline tier, which boxes every
+      double it computes, and read 1.1 KB a frame; after forty they are
+      optimized and read 114 B, which is what a show minutes in runs. The
+      drop comes between ten passes (949 B) and fifteen (107 B), and a pass
+      is twelve seconds of show, so the app pays the kilobyte for its first
+      two or three minutes after a load; forty is well past the drop. The
+      extra passes cost this harness about a tenth of a second. The bar
+      follows: 400 B, against the 1.1 KB a half-warm grid makes and 23 KB
+      before 46j.
+    */
+    for (let k = 0; k < 40; k++) { const w = new BarGrid(); readings.forEach((r) => w.update(r, r.time)); }
     const g = await leastOf3(async () => {
       const grid = new BarGrid();
       readings.slice(0, 300).forEach((r) => grid.update(r, r.time));
@@ -328,7 +475,7 @@ if (!gc) {
     });
     // The kicks above are every half second: 120 bpm, a period of 0.5 s.
     const period = g.period;
-    check('46j: the bar grid makes under 4 KB a frame (23 KB before 46j), and it found the 120 bpm kick', g.during === 0 && g.kb < 4 && Math.abs(period - 0.5) < 0.02,
+    check('46j: the bar grid makes under 400 B a frame (23 KB before 46j), and it found the 120 bpm kick', g.during === 0 && g.kb * 1024 < 400 && Math.abs(period - 0.5) < 0.02,
       `${(g.kb * 1024).toFixed(0)} B a frame, ${g.during} collections, ${g.estimates} estimates, period ${period.toFixed(3)} s`);
 
     /*

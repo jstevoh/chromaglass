@@ -163,7 +163,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const {
     clocks, handPoursFerro, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
     pourIntoArea, layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame,
-    spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef,
+    spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef, releaseHeld,
   } = plate;
   const {
     sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
@@ -516,7 +516,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // It asks for the next frame through `rearm`, the run's (src/engine/frame/run.ts), which keeps the id `stopLoop` cancels.
   const renderFrame = makeLoop({
     framesDrawnRef, glLostRef, isDraftRef, governorRef, isMouseDownRef, fluidsRef, renderingRef, stepClockRef,
-    liquidRingRef, canvas, gpu, faults, syncLook, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
+    liquidRingRef, canvas, gpu, faults, syncLook, releaseHeld, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
     roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
     rearm,
   });

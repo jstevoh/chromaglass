@@ -55,6 +55,8 @@ export type MidiAction =
   | 'preset-next' | 'preset-prev'
   /** The house lights: fade the plate to black and back. */
   | 'blackout-toggle'
+  /** Toggle the projector's wall test pattern on and off (PLAN 8e-1). */
+  | 'wall-test'
   /** Record the show to a video file / stop recording. */
   | 'record-toggle'
   /** Start or stop recording a performance (what is painted, with the song playing). */
@@ -275,7 +277,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'seq-play-pause',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -341,6 +343,9 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'vortexRings', 'vortexHold',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
+  'stageMode',
+  // Desk brightness dims the UI chrome, never a visual to modulate on the beat.
+  'deskBrightness',
   ...FADE_CONTROLS.map(c => String(c.key))]);
 export const soundMappable = (key: keyof VisualizerSettings): boolean =>
   LEARNABLE_SETTINGS.some(s => s.key === key) && !PATCH_MASTERS.has(key) && !String(key).startsWith('scene');
@@ -505,7 +510,7 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
-  'blackout-toggle': 'Blackout', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
+  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
   'scene-toggle': 'Watch the Room',
   'cue-next': 'Cue Next Look', 'cue-prev': 'Cue Previous Look', 'go': 'Go', 'revert': 'Back',
   'go-back-plate': 'Go to Back Plate', 'back-follows-front': 'Back Plate Follows Front',
@@ -554,6 +559,9 @@ export const MIDI_BANKS = 4;
  */
 export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string; min: number; max: number; step?: number; curve?: number; wanderSpan?: number }[] = [
   { key: 'dimmer',          label: 'Dimmer',           min: 0, max: 1 },
+  { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
+  // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
+  { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },
   { key: 'audioImpact',     label: 'Sound Drive',      min: 0, max: 1 },
   { key: 'automateRate',    label: 'Evolve Speed',     min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'globalSpeed',     label: 'Speed',            min: 0,   max: 0.3, curve: 3 },
@@ -658,6 +666,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'kaleidoSpin',    label: 'Kaleido Spin',     min: -0.5, max: 0.5 },
   { key: 'kaleidoZoom',    label: 'Kaleido Zoom',     min: 0.2, max: 1.6 },
   { key: 'beatLead',        label: 'Beat Lead (ms)',   min: 0, max: 250 },
+  { key: 'inputDelay',      label: 'Input Delay (ms)', min: 0, max: 80 },
   // The film as a force rather than a slide. Worth a fader for the same
   // reason Room Drive is: how hard the reel pushes the plate is something you
   // ride between a verse and a chorus.
@@ -727,6 +736,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'quarterWave',     label: 'Quarter Wave',     min: 0, max: 1 },
   { key: 'birefringence',   label: 'Birefringence',    min: 0, max: 1 },
   { key: 'dishStress',      label: 'Dish Stress',      min: 0, max: 1 },
+  { key: 'cellophaneLayers', label: 'Cellophane',      min: 0, max: 6, step: 1 },
+  { key: 'cellophaneAngle', label: 'Cellophane Angle', min: 0, max: 180 },
   { key: 'tank',            label: 'Tank',             min: 0, max: 1 },
   { key: 'tankFeed',        label: 'Feed',             min: 0, max: 6 },
   { key: 'tankWeight',      label: 'Dye Weight %',     min: 0.05, max: 3 },
@@ -870,6 +881,14 @@ export interface MidiEvent {
   number: number;
   /** 0..127 */
   value: number;
+  /**
+   * When the message reached its driver, on the page's `performance.now()`
+   * clock (PLAN 54i-2): Web MIDI's `timeStamp`, which the Mac app's bridge fills
+   * with CoreMIDI's own time. Already passed through `trustStamp`, so it is
+   * never later than the moment the page saw it. Absent from events no driver
+   * stamped (a test's, a map's learn).
+   */
+  at?: number;
 }
 
 /**

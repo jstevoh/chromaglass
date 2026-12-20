@@ -58,18 +58,26 @@
  */
 import type { EngineIn, EngineOut, OpenMsg } from './messages';
 import type { GpuFailure } from '../gpu/device';
-import type { OpenCounts } from './inbox';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
+import type { CrashCarry } from '../lib/crashLog';
+import type { FingerMap } from './fingerLane';
 
 /** The film's kind, as the engine's `filmRef` holds it. */
 export type FilmKind = 'none' | 'file' | 'camera' | 'window';
+
+/**
+ * Which film the page's `<video>` plays, as the Mac app can open it again
+ * (13-native-6b-3b, `macFilm.ts`): a file the app's own picker handed the page,
+ * by its name and size (the page has only an object URL the app cannot open),
+ * or an address the app can open itself; null when the film is no file.
+ */
+export type FilmPlaySrc = { kind: 'file'; name: string; size: number } | { kind: 'url'; url: string } | null;
 
 /** A box on the page, as `getBoundingClientRect` gives it. */
 export interface PageRect { left: number; top: number; width: number; height: number }
 
 /** The worker's `open`: the engine's (with the transferred canvas as its target), and the host's. */
 export interface WorkerOpen extends OpenMsg {
-  counts: OpenCounts;
   globals: PageGlobals;
   rect: PageRect;
   frame: { top: number; left: number; width: number; height: number } | null;
@@ -97,7 +105,11 @@ export type ToWorker =
   | { type: 'calls'; calls: WorkerOpen['calls'] }
   | { type: 'visibility'; visibility: DocumentVisibilityState }
   | { type: 'license' }
-  | { type: 'retry' };
+  | { type: 'retry' }
+  /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
+  | { type: 'fingerMap'; map: FingerMap }
+  /** The film's transport, for the Mac app's own decoder (13-native-6b-3b, `macFilm.ts`): a worker has the page's frames, so a worker ignores it. */
+  | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {
@@ -113,4 +125,6 @@ export type FromWorker =
   | { type: 'lost'; lost: boolean }
   | { type: 'aim'; x: number; y: number }
   | { type: 'drawn'; width: number; height: number; boxed: boolean }
-  | { type: 'reads'; reads: WorkerReads };
+  | { type: 'reads'; reads: WorkerReads }
+  /** The worker's crash-log lines and frame counts, for the page's one log (`lib/crashLog.ts` `carryTo`, PLAN 50c-2c). */
+  | { type: 'crashLog'; carry: CrashCarry };

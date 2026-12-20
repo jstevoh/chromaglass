@@ -39,8 +39,12 @@ export const RENDER_SIZES = [
   { id: '720p', label: '720p', width: 1280, height: 720 },
   { id: '4k', label: '4K', width: 3840, height: 2160 },
   { id: 'square', label: 'Square 1080', width: 1080, height: 1080 },
-  { id: 'vertical', label: 'Vertical 1080', width: 1080, height: 1920 },
+  { id: 'vertical', label: 'Portrait 1080', width: 1080, height: 1920 },
+  { id: 'vertical-720', label: 'Portrait 720', width: 720, height: 1280 },
 ] as const;
+
+const isFreeRenderSize = (w: number, h: number) =>
+  Math.min(w, h) <= FREE_RENDER_MAX_HEIGHT && Math.max(w, h) <= 1280;
 export const RENDER_RATES = [60, 30, 24] as const;
 export const LOOP_LENGTHS = [3, 4, 5, 6, 7, 8] as const;
 
@@ -92,16 +96,22 @@ export function RenderPanel(p: Props) {
   const [seed, setSeed] = useState<string>(String(p.currentSeed));
   useEffect(() => { if (!p.running) setSeed((s) => s || String(p.currentSeed)); }, [p.currentSeed, p.running]);
   useEffect(() => {
-    if (freeGated && sizeId !== '720p') setSizeId('720p');
+    const current = RENDER_SIZES.find((s) => s.id === sizeId);
+    if (freeGated && (!current || !isFreeRenderSize(current.width, current.height))) {
+      setSizeId('720p');
+    }
   }, [freeGated, sizeId]);
   const pickLoopMode = (loop: boolean) => {
     setLoopMode(loop);
     if (loop) {
       setFps(30);
-      if (!freeGated) setSizeId('vertical');
+      setSizeId(freeGated ? 'vertical-720' : 'vertical');
     }
   };
-  const chosen = RENDER_SIZES.find((s) => s.id === sizeId) ?? (freeGated ? RENDER_SIZES[1] : RENDER_SIZES[0]);
+  const chosenRaw = RENDER_SIZES.find((s) => s.id === sizeId);
+  const chosen = (chosenRaw && (!freeGated || isFreeRenderSize(chosenRaw.width, chosenRaw.height)))
+    ? chosenRaw
+    : (freeGated ? RENDER_SIZES[1] : RENDER_SIZES[0]);
   const clipSeconds = loopMode ? loopSeconds : p.songSeconds;
   const frames = Math.ceil(clipSeconds * fps);
   const filmBytes = estimateFilmBytes(chosen.width, chosen.height, fps, clipSeconds);
@@ -124,7 +134,7 @@ export function RenderPanel(p: Props) {
         <TierLockBanner
           feature="full-render"
           className="mt-2"
-          summary="Free-site renders are 720p with the ChromaGlass corner mark. Unlocked by ChromaGlass Home or Pro for 1080p & 4K unmarked song renders."
+          summary="Free-site renders are 720p (landscape or portrait) with the ChromaGlass mark. Unlocked by ChromaGlass Home or Pro for 1080p & 4K unmarked song renders."
           dataAttrs={{
             'data-cg-app-tile': 'full-render',
             'data-cg-render-free-cap': '720p',
@@ -170,7 +180,7 @@ export function RenderPanel(p: Props) {
             <span>Size</span>
             <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Size">
               {RENDER_SIZES.map((s) => {
-                const locked = freeGated && (s.height > FREE_RENDER_MAX_HEIGHT || s.width > 1280);
+                const locked = freeGated && !isFreeRenderSize(s.width, s.height);
                 return (
                   <button role="radio" aria-checked={sizeId === s.id} key={s.id} disabled={p.running || locked} onClick={() => !locked && setSizeId(s.id)} data-testid={`render-size-${s.id}`}
                     data-cg-render-locked={locked ? s.id : undefined}

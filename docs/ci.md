@@ -17,6 +17,27 @@ for them, so a blank or broken plate still stops the deploy. A GPU regression is
 on main, not on its PR: the steward of main's deploys fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
 
+**Two channels** (PLAN.md 13-train-5, the owner, 2026-12-18: offer the newest build beside a
+stable one). One Firebase site carries both: Stable at the root of chromaglass.art, Latest under
+chromaglass.art/latest/. `scripts/channelbuild.sh` builds each commit in its own worktree
+(Stable with base `/`, Latest with `--base /latest/`), lays them into one `dist` and writes
+`version.json` (`sha`, `channel`) at both paths. `Build and deploy` builds every push as Latest
+beside the Stable commit it reads from the live `/version.json` (the first deploy, finding no
+such file, makes its own commit Stable and warns). Only a `workflow_dispatch` run with
+`promote=<sha of main>` moves Stable, in the `Promote to Stable` job, which rebuilds that commit
+at the root beside the newest main at /latest. The Mac release train runs it at 7 PM Pacific
+after its review; a rollback is a promote of an older sha. Both jobs share the
+`firebase-hosting-live` group (never two publishes at once, since each uploads the whole site).
+GitHub keeps one waiting run per group and cancels the older, so a promote still waiting when
+another merge's deploy queues is cancelled: whatever starts a promote checks that it went green
+and runs it again if it was cancelled. After the first channel deploy (the merge that added
+`channelbuild.sh`), a root with no `version.json` stops the deploy rather than making main Stable;
+a promote sets it again. Both jobs
+read both `version.json` files back before going green (`channelbuild.sh verify`). The
+`deploy` job's name is kept, as scorecard, macwatch and mainhold read it; "live" in what
+follows means Latest. Same origin, so sign-in and the Workers need nothing new; the root
+service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm run latestpath`).
+
 **And the deploy does not wait for them** (PLAN.md 19ak-21, the owner, 2026-11-22: "I
 would much rather release shit that crashes and deal with a couple bugs here and there.
 Let's get shit live quicker."). `deploy.yml`'s `Build and deploy` job needs only the
@@ -25,7 +46,10 @@ ran the fast checks on. The `checks` job (every Measure part, every Mac shard) r
 beside it on the same tree as a report; its red turns the run red and `hold.yml`'s
 `Main not held red` status red, but the site is already up, so a red there is a live
 bug to fix. Only the deploy job holds the `firebase-hosting-live` group; the checks hold
-`main-checks-<ref>` and a newer push cancels them. A broken build still publishes
+`main-checks-<ref>`, where a running suite finishes and GitHub keeps only the newest run
+waiting behind it (PLAN.md 50h-9d, 2026-12-17: with merges every 8 to 30 minutes and a
+newer push cancelling, 28 of a day's 40 deploys were cancelled and none went green, so
+`npm run culprit` had nothing to read). A broken build still publishes
 nothing (the build step fails first).
 
 - **Measure** (ubuntu, eight parts side by side, 6–21 min each; GitHub's runners come in

@@ -7,14 +7,15 @@
  *
  * Moved here from the visualizer's loop (19ai-10) when the sheet's clock
  * joined the gel's: one plain object, mutated in place, no per-frame objects.
- * The projectors' shutter vanes (PLAN 51a) are walked here too, on the same
- * real seconds: a vane is a thing on the stage that moves on its own once a
- * hand has sent it (lib/projectorBank.ts). So is a focus dissolve's rack
+ * The projectors' shutter vanes (PLAN 51a) and lamp filaments (PLAN 51a-5) are
+ * walked here too, on the same real seconds: a vane and a filament are things
+ * on the stage that move on their own once a hand has turned them
+ * (lib/projectorBank.ts). So is a focus dissolve's rack
  * (PLAN 51c, lib/focusDissolve.ts), on the show clock rather than the real
  * seconds, because the look fade it hides runs on that clock.
  */
 
-import { walkShutters, type BankSettings } from './projectorBank.ts';
+import { walkLamps, walkShutters, type BankSettings } from './projectorBank.ts';
 import { rackClock, startDeckRack, startRack, walkRack, type DissolvePlan, type RackClock } from './focusDissolve.ts';
 import { showNow } from './showClock.ts';
 
@@ -25,12 +26,14 @@ export interface StageClocks {
   moire: number;
   /** Each projector's shutter vane, 0 open to 1 shut: A's, then B's. */
   shutters: Float32Array;
+  /** Each projector's lamp filament state as effective variac voltage, [0, VARIAC_MAX]: A's, then B's. */
+  lamps: Float32Array;
   /** Each projector's focus dissolve, its share in `rack.share` (lib/focusDissolve.ts). */
   rack: RackClock;
 }
 
 export function stageClocks(): StageClocks {
-  return { gel: 0, moire: 0, shutters: new Float32Array(2), rack: rackClock() };
+  return { gel: 0, moire: 0, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
 }
 
 export function turnClocks(c: StageClocks, realDt: number, s: { gelSpeed?: number; moireSpin?: number } & BankSettings): void {
@@ -38,6 +41,7 @@ export function turnClocks(c: StageClocks, realDt: number, s: { gelSpeed?: numbe
   const m = (c.moire + realDt * (s.moireSpin ?? 0) / 60) % 1;
   c.moire = m < 0 ? m + 1 : m;
   walkShutters(c.shutters, s, realDt);
+  walkLamps(c.lamps, s, realDt);
   walkRack(c.rack, showNow());
 }
 

@@ -1,7 +1,8 @@
-import { memo, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Info as InfoIcon } from 'lucide-react';
 import { useMidiTouch } from '../../hooks/useMidiTouch';
 import { useEscape } from '../../hooks/useEscape';
+import { PortalBody } from '../portalBody';
 import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { KNOB_PX, onRing, ringTravel } from '../../lib/knobDrag';
 import { helpFor } from '../../lib/controlHelp';
@@ -298,56 +299,86 @@ export const Swatch = memo(function Swatch({ hex, selected, onClick, midiKey, cl
   );
 });
 
-// ── Status dot ───────────────────────────────────────────────────────
+// ── Status pill ──────────────────────────────────────────────────────
 
-export const StatusDot = memo(function StatusDot({ on, label, short, tone = 'ok', testId, onClick, title, tight = false }: {
-  on: boolean; label: string;
-  /** What it says where there is little room (under the dot); the label when absent. */
+export const StatusDot = memo(function StatusDot({
+  on, label, short, tone = 'ok', level, testId, onClick, title, tight = false,
+}: {
+  on: boolean;
+  label: string;
+  /** What it says where there is little room; the label when absent. */
   short?: string;
-  tone?: 'ok' | 'live'; testId?: string;
-  /** Little room: the header has measured that the words beside the dots do not fit (DeskHeader). */
+  /** `ok` = connected, `live` = recording/on-air, `attention` = needs setup. */
+  tone?: 'ok' | 'live' | 'attention';
+  /** Optional 0..1 level shown as a bar inside an active pill. */
+  level?: number;
+  testId?: string;
+  /** Little room: the header has measured that full labels/padding do not fit (DeskHeader). */
   tight?: boolean;
   /**
-   * What clicking it opens. A dot that reports a thing you cannot reach is
-   * half a control: the MIDI dot said "no controller" all evening with no way
-   * from there to the screen that would connect one.
+   * What clicking it opens. A status indicator that reports a thing you cannot
+   * reach is half a control: the MIDI pill said "no controller" all evening
+   * with no way from there to the screen that would connect one.
    */
   onClick?: () => void;
   title?: string;
 }) {
   /*
-    Every dot says what it is, at every width.
+    Pills that carry their state in shape, surface, and words (PLAN 55-15).
 
-    The words used to go when the header ran out of room (and always below
-    1100px), leaving a row of unlabelled dots with the name only in a
-    tooltip: reported, with a screenshot, "these dots need to be labeled. I
-    don't know what goes to what." Where there is little room now the word
-    moves under its dot, small, rather than away: a stacked label costs its
-    own width and not the dot's and the gap's beside it, and the short form
-    ("MIDI" for a controller's full name) is what it says there.
+    6 px dots over 11 px labels fell below the small-field colour threshold in
+    a dark room and left on vs off to hue alone. Off pills now sit in a dashed
+    hollow outline with no fill; active pills carry a solid border, tinted
+    fill, a bar/recording shape (or live level bar when provided), and state
+    words ("Wall on", "Video on", the MIDI board's name); "No sound" /
+    attention pills use the warn tone and an exclamation glyph. Every pill
+    stays at 12 px text and 24 px height in a horizontal row, even when tight.
   */
-  const colour = on ? (tone === 'live' ? 'text-live' : 'text-text-2') : 'text-dim';
-  const small = short ?? label;
+  const attention = tone === 'attention' || (!on && /^no sound/i.test(label));
+  const fullLabel = on && (label === 'Wall' || label === 'Video') ? `${label} on` : label;
+  const smallLabel = short ?? fullLabel;
+  const pillTone = attention
+    ? 'border-warn/60 bg-warn/15 text-warn hover:bg-warn/25'
+    : on
+      ? (tone === 'live'
+          ? 'border-live-border bg-live-bg text-live hover:bg-live-bg'
+          : 'border-ok/45 bg-ok/15 text-text hover:bg-ok/25')
+      : 'border-dashed border-border-strong bg-transparent text-dim hover:bg-hover hover:text-text-2';
+  const indicator = attention ? (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
+      <path d="M6 1.5L10.8 10H1.2L6 1.5Z" />
+      <path d="M6 5v2.2" />
+      <circle cx="6" cy="8.7" r="0.4" fill="currentColor" stroke="none" />
+    </svg>
+  ) : on ? (
+    tone === 'live' ? (
+      <span className="h-2 w-2 shrink-0 rounded-[2px] bg-live" aria-hidden />
+    ) : level !== undefined ? (
+      <span className="inline-flex h-2 w-4 shrink-0 overflow-hidden rounded-full bg-bg/60" aria-hidden>
+        <span
+          className="h-full rounded-full bg-ok"
+          style={{ width: `${Math.round(Math.max(0.1, Math.min(1, level)) * 100)}%` }}
+        />
+      </span>
+    ) : (
+      <span className="h-2.5 w-1 shrink-0 rounded-full bg-ok" aria-hidden />
+    )
+  ) : null;
   const body = (
     <>
-      <span
-        className="h-1.5 w-1.5 shrink-0 rounded-full"
-        style={{ background: on ? (tone === 'live' ? 'var(--color-live)' : 'var(--color-ok)') : 'var(--color-knob-off)' }}
-      />
+      {indicator}
       {tight ? (
-        <span className={`text-[12px] leading-none ${colour}`}>{small}</span>
+        <span className="text-[12px] font-medium leading-none">{smallLabel}</span>
       ) : (
         <>
-          <span className={`text-[12px] leading-none min-[1100px]:hidden ${colour}`}>{small}</span>
-          <span className={`hidden text-[12px] min-[1100px]:inline ${colour}`}>{label}</span>
+          <span className="text-[12px] font-medium leading-none min-[1100px]:hidden">{smallLabel}</span>
+          <span className="hidden text-[12px] font-medium leading-none min-[1100px]:inline">{fullLabel}</span>
         </>
       )}
     </>
   );
-  const shape = tight
-    ? 'inline-flex flex-col items-center gap-1'
-    : 'inline-flex flex-col items-center gap-1 min-[1100px]:flex-row min-[1100px]:gap-1.5';
-  const tip = title ?? `${label}: ${on ? 'yes' : 'no'}`;
+  const shape = `inline-flex h-6 min-w-6 shrink-0 flex-row items-center justify-center whitespace-nowrap rounded-full border transition-colors ${tight ? 'gap-1 px-1' : 'gap-1.5 px-2.5'} ${pillTone}`;
+  const tip = title ?? `${fullLabel}: ${on ? 'yes' : 'no'}`;
   if (!onClick) {
     return (
       <span className={shape} data-testid={testId} title={tip}>{body}</span>
@@ -359,14 +390,7 @@ export const StatusDot = memo(function StatusDot({ on, label, short, tone = 'ok'
       onClick={onClick}
       data-testid={testId}
       title={tip}
-      /*
-        min-w-6: a dot you can press is a control, and a control is at least
-        24px on a side (`npm run layout`). In the tight header the word under
-        the dot is all the width the button has, and "Perf" at 10px measured
-        23px on CI's Linux fonts and 24px on this session's, so the floor is
-        set on the button rather than left to the font.
-      */
-      className={`${shape} min-w-6 shrink-0 rounded-md py-1 transition-colors hover:bg-hover ${tight ? 'px-0.5 -mx-0.5' : 'px-1.5 -mx-1.5'}`}
+      className={shape}
     >
       {body}
     </button>
@@ -401,9 +425,11 @@ export interface SliderProps extends Keyed {
   dense?: boolean;
   /** Disable the slider when a parent mode is off (e.g. phone's Show, Evolve, Spin, or a string reason). */
   disabled?: boolean | string;
+  /** Visually grey the ride while keeping its value visible and adjustable (e.g. Dimmer during Blackout, PLAN 55-25). */
+  muted?: boolean | string;
 }
 
-export const Slider = memo(function Slider({ label, value, min, max, step, onChange, display, cc, white, touch, testId, midiKey, resetTo, help, dense, disabled = false }: SliderProps) {
+export const Slider = memo(function Slider({ label, value, min, max, step, onChange, display, cc, white, touch, testId, midiKey, resetTo, help, dense, disabled = false, muted = false }: SliderProps) {
   /*
     The travel is not always the value.
 
@@ -451,18 +477,20 @@ export const Slider = memo(function Slider({ label, value, min, max, step, onCha
   */
   const line = help ?? helpFor(midiKey);
   const reason = typeof disabled === 'string' ? disabled : undefined;
+  const mutedReason = typeof muted === 'string' ? muted : undefined;
+  const greyed = !!(disabled || muted);
   const labelDisplay = disabled ? 'Off' : display;
   const tip = useControlTip({
     name: label, help: line, value: disabled ? (reason ? 'Off' : undefined) : display,
     disabled: disabled === true,
-    hint: reason ?? (!touch && !disabled && resetTo !== undefined ? 'Double-click for the look\'s value' : undefined),
+    hint: mutedReason ?? reason ?? (!touch && !disabled && resetTo !== undefined ? 'Double-click for the look\'s value' : undefined),
   });
   const track = (
     <PaceTrack settingKey={bareSettingKey} at={Math.max(0, Math.min(1, at))}>
       <input
         type="range"
         disabled={!!disabled}
-        title={reason}
+        title={mutedReason ?? reason}
         min={curve === 1 ? min : 0} max={curve === 1 ? max : 1}
         step={curve === 1 ? (step ?? (max - min) / 200) : 0.001}
         value={curve === 1 ? value : at}
@@ -473,7 +501,7 @@ export const Slider = memo(function Slider({ label, value, min, max, step, onCha
         }}
         aria-label={label}
         onDoubleClick={disabled || resetTo === undefined ? undefined : () => onChange(resetTo)}
-        className={`ride-slider w-full ${touch ? 'is-touch' : ''} ${white ? 'is-white' : ''} ${dense && !touch ? 'is-dense' : ''} ${disabled ? 'cursor-not-allowed' : ''}`}
+        className={`ride-slider w-full ${touch ? 'is-touch' : ''} ${white && !muted ? 'is-white' : ''} ${muted ? 'is-muted' : ''} ${dense && !touch ? 'is-dense' : ''} ${disabled ? 'cursor-not-allowed' : ''}`}
         style={{ '--fill': `${pct}%` } as CSSProperties}
       />
     </PaceTrack>
@@ -490,21 +518,21 @@ export const Slider = memo(function Slider({ label, value, min, max, step, onCha
   */
   if (dense && !touch) {
     return (
-      <div className={`mb-px flex h-6 items-center gap-2 ${disabled ? 'opacity-65' : ''}`} ref={el => { tip.anchor.current = el; }} title={reason} data-testid={testId} data-midi-hit={hit ? 'true' : undefined} data-slider data-group={groupOfSetting(bareSettingKey)} data-dense="true" data-disabled={disabled ? 'true' : undefined} {...tip.bind}>
+      <div className={`mb-px flex h-6 items-center gap-2 ${greyed ? 'opacity-65' : ''}`} ref={el => { tip.anchor.current = el; }} title={mutedReason ?? reason} data-testid={testId} data-midi-hit={hit ? 'true' : undefined} data-slider data-group={groupOfSetting(bareSettingKey)} data-dense="true" data-disabled={disabled ? 'true' : undefined} data-muted={muted ? 'true' : undefined} {...tip.bind}>
         {tip.card}
-        <span className="w-[84px] shrink-0 truncate text-[12px] font-medium text-text">{label}</span>
+        <span className={`w-[84px] shrink-0 truncate text-[12px] font-medium ${greyed ? 'text-dim' : 'text-text'}`}>{label}</span>
         <div className="min-w-0 flex-1">{track}</div>
         {cc != null && (
           <span className={`shrink-0 rounded-xs px-1 font-mono text-[12px] transition-colors duration-[120ms] ${
             hit ? 'bg-text text-bg' : 'text-faint'
           }`}>{cc}</span>
         )}
-        <span className="min-w-[46px] shrink-0 rounded-xs bg-elevated px-1 text-right leading-[18px] font-mono text-[12px] font-medium text-text-2">{labelDisplay}</span>
+        <span className={`min-w-[46px] shrink-0 rounded-xs bg-elevated px-1 text-right leading-[18px] font-mono text-[12px] font-medium ${greyed ? 'text-dim' : 'text-text-2'}`}>{labelDisplay}</span>
       </div>
     );
   }
   return (
-    <div className={`mb-5 ${disabled ? 'opacity-65' : ''}`} ref={el => { tip.anchor.current = el; }} title={reason} data-testid={testId} data-midi-hit={hit ? 'true' : undefined} data-slider data-group={groupOfSetting(bareSettingKey)} data-disabled={disabled ? 'true' : undefined} {...tip.bind}>
+    <div className={`mb-5 ${greyed ? 'opacity-65' : ''}`} ref={el => { tip.anchor.current = el; }} title={mutedReason ?? reason} data-testid={testId} data-midi-hit={hit ? 'true' : undefined} data-slider data-group={groupOfSetting(bareSettingKey)} data-disabled={disabled ? 'true' : undefined} data-muted={muted ? 'true' : undefined} {...tip.bind}>
       {tip.card}
       <div className="mb-2 flex items-baseline justify-between gap-2">
         {touch && line ? (
@@ -522,13 +550,13 @@ export const Slider = memo(function Slider({ label, value, min, max, step, onCha
               49h (#971) set 44 px here with its info icon, and every name on
               the remote's Mixer measured 44 px tall from then on.
             */
-            className="-mx-3 -my-3.5 inline-flex min-h-12 select-none items-center gap-1.5 px-3 py-3.5 text-left text-[13px] font-medium text-text [-webkit-touch-callout:none]"
+            className={`-mx-3 -my-3.5 inline-flex min-h-12 select-none items-center gap-1.5 px-3 py-3.5 text-left text-[13px] font-medium [-webkit-touch-callout:none] ${greyed ? 'text-dim' : 'text-text'}`}
           >
             <span>{label}</span>
             <InfoIcon size={13} className="shrink-0 text-dim" aria-hidden />
           </button>
         ) : (
-          <span className="text-[13px] font-medium text-text">{label}</span>
+          <span className={`text-[13px] font-medium ${greyed ? 'text-dim' : 'text-text'}`}>{label}</span>
         )}
         <span className="flex items-center gap-2">
           {cc != null && (
@@ -536,7 +564,7 @@ export const Slider = memo(function Slider({ label, value, min, max, step, onCha
               hit ? 'bg-text text-bg' : 'text-faint'
             }`}>CC {cc}</span>
           )}
-          <span className="rounded-xs bg-elevated px-1.5 py-0.5 font-mono text-[12px] font-medium text-text-2">{labelDisplay}</span>
+          <span className={`rounded-xs bg-elevated px-1.5 py-0.5 font-mono text-[12px] font-medium ${greyed ? 'text-dim' : 'text-text-2'}`}>{labelDisplay}</span>
         </span>
       </div>
       {track}
@@ -742,7 +770,7 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
   return (
     <div
       ref={el => { tip.anchor.current = el; }}
-      className={`relative flex w-full max-w-[72px] flex-col items-center ${disabled ? 'opacity-65' : ''}`}
+      className={`relative flex w-full max-w-[84px] flex-col items-center ${disabled ? 'opacity-65' : ''}`}
       title={reason}
       data-disabled={disabled ? 'true' : undefined}
       data-testid={testId}
@@ -843,12 +871,12 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
       {/* A finger has no hover: the name is the button there, with an info mark on touch. */}
       <span
         onClick={tip.toggle}
-        className={`mt-1 inline-flex w-full items-center justify-center gap-0.5 text-center text-[12px] font-medium leading-[1.15] ${drag ? 'text-text' : 'text-text-2'}`}
+        className={`mt-0.5 inline-flex w-full items-center justify-center gap-0.5 text-center text-[12px] font-medium leading-[1.15] ${drag ? 'text-text' : 'text-text-2'}`}
       >
-        <span className="line-clamp-2 break-words">{label}</span>
+        <span>{label}</span>
         {knobHelp && <InfoIcon size={12} className="hidden shrink-0 text-dim pointer-coarse:inline" aria-hidden />}
       </span>
-      <span className="max-w-full truncate font-mono text-[12px] leading-tight">
+      <span className="max-w-full truncate font-mono text-[12px] leading-[1.15]">
         <span className={drag ? 'text-text-2' : 'text-dim'}>{disabled ? 'off' : display}</span>
         {mapping && <span className="text-faint"> {mapping}</span>}
       </span>
@@ -874,7 +902,7 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
   the fold.
 */
 export const PanelFrame = memo(function PanelFrame({
-  id, title, group, meta, floating = false, collapsed = false, children, onFloat, onDock, onCollapse, onClose,
+  id, title, group, meta, floating = false, collapsed = false, editing = false, children, onFloat, onDock, onCollapse, onClose,
   onPopOut, popped = false, onPopIn,
   onGripDown, onHeaderDown, onResizeDown, onTitleMenu, style, className = '', bodyClassName = '',
 }: {
@@ -885,6 +913,8 @@ export const PanelFrame = memo(function PanelFrame({
   meta?: ReactNode;
   floating?: boolean;
   collapsed?: boolean;
+  /** Show the panel's full header chrome (menu, window, float, close) alongside grip and fold. */
+  editing?: boolean;
   children?: ReactNode;
   onFloat?: () => void;
   onDock?: () => void;
@@ -905,10 +935,19 @@ export const PanelFrame = memo(function PanelFrame({
   className?: string;
   bodyClassName?: string;
 }) {
-  const icon = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-faint transition-colors hover:bg-hover hover:text-muted';
+  /*
+    Grip and fold stay visible at rest; menu, window, float/dock, and close
+    appear on hover, keyboard focus, or while the tab pencil's edit mode is
+    open (PLAN 55-41). Keeping them `display: none` when idle removes ~48
+    window-chrome targets from the first-visit desk at 1440x900 and frees
+    header width for panel titles.
+  */
+  const baseIcon = 'h-6 w-6 shrink-0 items-center justify-center rounded-sm text-faint transition-colors hover:bg-hover hover:text-muted';
+  const icon = `inline-flex ${baseIcon}`;
+  const extraIcon = `${editing ? 'inline-flex' : 'hidden group-hover/panel:inline-flex group-focus-within/panel:inline-flex group-active/panel:inline-flex [html:has([data-testid=tabs-edit][aria-expanded=true])_&]:inline-flex'} ${baseIcon}`;
   return (
     <section
-      className={`relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-surface ${floating ? 'border-[var(--color-float-border)] shadow-[0_20px_60px_rgba(0,0,0,.65)]' : 'border-border'} ${className}`}
+      className={`group/panel relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-surface ${floating ? 'border-[var(--color-float-border)] shadow-[0_20px_60px_rgba(0,0,0,.65)]' : 'border-border'} ${className}`}
       style={style}
       data-testid={`panel-${id}`}
       data-panel={id}
@@ -918,7 +957,7 @@ export const PanelFrame = memo(function PanelFrame({
       data-collapsed={collapsed ? 'true' : undefined}
     >
       <header
-        className={`flex h-8 shrink-0 items-center gap-1.5 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
+        className={`flex h-8 shrink-0 items-center gap-1 pl-0.5 pr-1 ${floating ? 'cursor-move border-b border-border bg-elevated' : ''}`}
         onPointerDown={floating ? onHeaderDown : undefined}
         onContextMenu={onTitleMenu}
         data-panel-head
@@ -937,12 +976,12 @@ export const PanelFrame = memo(function PanelFrame({
           </span>
         )}
         {group && <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: 'var(--cap)' }} data-group-tick aria-hidden />}
-        <span className={`min-w-0 flex-1 truncate text-[13px] font-medium ${collapsed ? 'text-muted' : 'text-text'}`}>{title}</span>
+        <span className={`min-w-0 flex-1 line-clamp-2 leading-[1.1] text-[13px] font-medium ${collapsed ? 'text-muted' : 'text-text'}`}>{title}</span>
         {floating && <span className="shrink-0 rounded-xs bg-accent-bg px-1.5 py-0.5 text-[12px] font-medium text-accent-text">floating</span>}
         {meta && <span className="min-w-0 shrink truncate font-mono text-[12px] text-faint">{meta}</span>}
         {!popped && onTitleMenu && (
           <button
-            className={icon}
+            className={extraIcon}
             onClick={(e) => onTitleMenu(e)}
             title="Panel placement and layout options (or right-click title)"
             aria-label={`${title} panel options`}
@@ -954,7 +993,7 @@ export const PanelFrame = memo(function PanelFrame({
           </button>
         )}
         {!popped && onPopOut && (
-          <button className={icon} onClick={onPopOut} title="Open it in its own window, for a second display" aria-label={`Open ${title} in its own window`} data-testid={`panel-${id}-popout`}>
+          <button className={extraIcon} onClick={onPopOut} title="Open it in its own window, for a second display" aria-label={`Open ${title} in its own window`} data-testid={`panel-${id}-popout`}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="1.5" y="3.5" width="7" height="6" rx="0.5" /><path d="M4 1.5h6.5V7" /></svg>
           </button>
         )}
@@ -963,11 +1002,11 @@ export const PanelFrame = memo(function PanelFrame({
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden><path d="M7 1.5h3.5V11h-9V5" /><path d="M1.5 1.5L6 6M6 2.8V6H2.8" /></svg>
           </button>
         ) : floating ? (
-          <button className={icon} onClick={onDock} title="Dock it back" aria-label={`Dock ${title}`} data-testid={`panel-${id}-dock`}>
+          <button className={extraIcon} onClick={onDock} title="Dock it back" aria-label={`Dock ${title}`} data-testid={`panel-${id}-dock`}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden><path d="M7 1.5h3.5V11h-9V5" /><path d="M1.5 1.5L6 6M6 2.8V6H2.8" /></svg>
           </button>
         ) : (
-          <button className={icon} onClick={onFloat} title="Float it over the plate" aria-label={`Float ${title}`} data-testid={`panel-${id}-float`}>
+          <button className={extraIcon} onClick={onFloat} title="Float it over the plate" aria-label={`Float ${title}`} data-testid={`panel-${id}-float`}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden><path d="M5 1.5H1.5V11h9V7" /><path d="M10.5 1.5L6 6M7 1.5h3.5V5" /></svg>
           </button>
         )}
@@ -979,7 +1018,7 @@ export const PanelFrame = memo(function PanelFrame({
         </button>
         )}
         {!popped && (
-          <button className={`${icon} ml-1.5`} onClick={onClose} title="Close it (the + Panel browser opens it again)" aria-label={`Close ${title}`} data-testid={`panel-${id}-close`}>
+          <button className={extraIcon} onClick={onClose} title="Close it (the + Panel browser opens it again)" aria-label={`Close ${title}`} data-testid={`panel-${id}-close`}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden><path d="M3 3l6 6M9 3l-6 6" /></svg>
           </button>
         )}
@@ -1040,7 +1079,7 @@ export interface CueRowProps extends Keyed {
 export const CueRow = memo(function CueRow({ index, name, note, swatch, state, trailing, onClick, onDoubleClick, onContextMenu, testId, midiKey }: CueRowProps) {
   const hit = useMidiTouch(midiKey ?? null);
   const shell = state === 'live' ? 'bg-live-bg border-live-border'
-    : state === 'next' ? 'bg-elevated border-accent-border'
+    : state === 'next' ? 'bg-elevated border-dashed border-accent-border'
     : 'border-transparent hover:bg-hover';
   return (
     <button
@@ -1053,7 +1092,11 @@ export const CueRow = memo(function CueRow({ index, name, note, swatch, state, t
       data-midi-hit={hit ? 'true' : undefined}
       className={`group flex h-12 w-full items-center gap-3 rounded-md border px-2.5 text-left transition-colors duration-[120ms] ${shell} ${hit ? MIDI_HIT : ''}`}
     >
-      <span className="w-5 shrink-0 font-mono text-[12px] text-faint">{String(index).padStart(2, '0')}</span>
+      <span className="flex w-7 shrink-0 items-center gap-1 font-mono text-[12px] text-faint">
+        {state === 'live' && <span aria-hidden data-cue-shape="solid" className="h-2 w-2 shrink-0 rounded-full bg-live" />}
+        {state === 'next' && <span aria-hidden data-cue-shape="chevron" className="shrink-0 text-accent-text">▸</span>}
+        <span>{String(index).padStart(2, '0')}</span>
+      </span>
       <SlideMount swatch={swatch} size={28} />
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[13px] font-medium leading-tight ${state === 'idle' ? 'text-text-2' : 'text-text'}`}>{name}</span>
@@ -1095,7 +1138,10 @@ export function Sheet({ title, onClose, children, width = 720, height = 640, tes
 }) {
   // Listened for once: an effect keyed on onClose could drop the key (useEscape).
   // An embedded one is a panel, which Escape does not close.
-  useEscape(embed ? NOOP : onClose);
+  // In a panel's own window it listens on that window, so Esc there closes
+  // it and goes no further (hooks/useEscape.ts, PLAN.md 8g-1).
+  const view = useContext(PortalBody)?.ownerDocument.defaultView ?? null;
+  useEscape(embed ? NOOP : onClose, view);
   if (embed) {
     return (
       <div className="@container flex h-full min-h-0 w-full min-w-0 flex-1 overflow-hidden" data-testid={testId ? `${testId}-box` : undefined}>
@@ -1115,7 +1161,7 @@ export function Sheet({ title, onClose, children, width = 720, height = 640, tes
     >
       <div
         onClick={e => e.stopPropagation()}
-        style={{ maxWidth: width, maxHeight: height, width: docked ? width : undefined }}
+        style={{ maxWidth: docked ? 'calc(100vw - 16px)' : width, maxHeight: height, width: docked ? width : undefined }}
         className={`pointer-events-auto flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[0_20px_60px_rgba(0,0,0,.6)]`}
         data-testid={testId}
       >

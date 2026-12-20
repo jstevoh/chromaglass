@@ -1,3 +1,4 @@
+import { hypot } from './hypot.ts';
 /**
  * Slosh: the liquid running down a tilt and swinging back, as two layers, oil
  * riding on water (PLAN 18a-13, 18a-13a, 18a-13d).
@@ -133,9 +134,11 @@
  *       pace the owner judges, so it waits for that judgement).
  *   (d) The dish turning (the turntable) adds no Coriolis or centrifugal term.
  *   (e) The CPU solver (no GPU) ignores it.
- *   (f) A phone's tilt reaches the dish in screen axes. Gravity's direction is
- *       turned by the turntable's angle and the remote's tilt is not, so with the
- *       plate turned a phone tipped right sloshes at that angle (18a-13e).
+ *   (f) The frame-turn half of 18a-13e is shipped: `tipPlate` turns the
+ *       phone's tilt and `rockAccel` turns Plate Rock's swing into the fluid
+ *       frame by `plateAngle` alongside Gravity's `downhill()`. Holding
+ *       Gravity's own moves out of the slosh (first half of 18a-13e) still
+ *       waits on the owner.
  *   (g) The pressed glass is a pressure head over its footprint (the moving
  *       pressure patch that ship-wave and meteotsunami models use for a hull or a
  *       squall line), not a rigid lid the liquid must fit under: the head is the
@@ -408,10 +411,16 @@ export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: n
  * slosh` asks only that it holds (the resonance table). And a real 3 cm dish tipped eleven degrees would empty itself over the rim,
  * which no projectionist does. So the rock tips the dish as far as the hand's
  * own dial can, and no further.
+ * And turned into the dish's fluid frame by `plateAngle` (like `downhill()`
+ * and `tipPlate`), clamping in screen axes first so the rotated vector keeps
+ * its direction and length on a turning dish.
  */
-export function rockAccel(swingX: number, swingY: number, sway: number, out?: [number, number]): [number, number] {
+export function rockAccel(swingX: number, swingY: number, sway: number, out?: [number, number], plateAngle = 0): [number, number] {
   const k = SLOSH_G * SLOSH_LEAN * clamp01(sway);
-  const ax = k * clampUnit(swingX), ay = k * clampUnit(swingY);
+  const sx = clampUnit(swingX), sy = clampUnit(swingY);
+  const a = Number.isFinite(plateAngle) ? plateAngle : 0;
+  const c = Math.cos(a), s = Math.sin(a);
+  const ax = k * (sx * c + sy * s), ay = k * (-sx * s + sy * c);
   if (out) { out[0] = ax; out[1] = ay; return out; }
   return [ax, ay];
 }
@@ -586,7 +595,7 @@ const PRESS_FLAT = 0.75;
  */
 export function pressHead(p: SloshPress, x: number, y: number): number {
   if (!(p.depth > 0) || !(p.radius > 0)) return 0;
-  const d = Math.hypot(x - p.x, y - p.y) / p.radius;
+  const d = hypot(x - p.x, y - p.y) / p.radius;
   if (d >= 1) return 0;
   if (d <= PRESS_FLAT) return p.depth;
   const c = Math.cos((0.5 * Math.PI * (d - PRESS_FLAT)) / (1 - PRESS_FLAT));
@@ -846,8 +855,8 @@ export class SloshDish {
     for (let k = 0; k < this.h.length; k++) {
       if (!this.wet[k]) continue;
       const h = this.h[k];
-      if (h > SLOSH_DRY) m = Math.max(m, Math.hypot(this.qx[k], this.qy[k]) / h);
-      if (this.h1[k] > 0) m = Math.max(m, Math.hypot(this.ox[k], this.oy[k]));
+      if (h > SLOSH_DRY) m = Math.max(m, hypot(this.qx[k], this.qy[k]) / h);
+      if (this.h1[k] > 0) m = Math.max(m, hypot(this.ox[k], this.oy[k]));
     }
     return m;
   }

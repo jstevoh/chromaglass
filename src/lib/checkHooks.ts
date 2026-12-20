@@ -58,7 +58,7 @@ declare global {
     // - GPU swirl grid (M² = round(N/2)²): `fluids[i].gpu.readSwirl()`.
     // - Plate coordinates (0..1): `plateAt`, `wallToPlate`, `magnets()`.
 
-    /** The plate's whole report: the solver, the GPU, the governor, the hands, the music's ride. Grid: `cpuN`/`gridSize`/`fluids[i].size`/`readDensity`/`readField(w)` are the 192² CPU mirror; `gpuN`/`fluids[i].gpu.N`/`status.grid`/`governor.rung.grid`/`readField(w, 'gpu')`/`readAir()`/`readPhase()`/`readSqueeze()`/`readSurfaceHeight()` are the GPU solver grid (`N²`). Its own fields are also its calls (`plateAt`, `throwFrames`, `simulateOutOfMemory`, …). Which key is which part is `engine/reportParts.ts` (PLAN 50c-2b). With `?engine=worker` the report is the worker's, asked for across the seam: a call that only reads (`plateStats()`, `tool()`) answers the last answer for its arguments and asks again, so the first call is null and a check polls; an act (`throwFrames(n)`, `markTest()`) is sent each time and returns nothing; a live object (`governor`, `fluids`, `settings`) is a copy, its methods gone; `plateAt`, `wallToPlate`, `aimProbe` and `pinch` are the page's own. */
+    /** The plate's whole report: the solver, the GPU, the governor, the hands, the music's ride. Grid: `cpuN`/`gridSize`/`fluids[i].size`/`readDensity`/`readField(w)` are the 192² CPU mirror; `gpuN`/`fluids[i].gpu.N`/`status.grid`/`governor.rung.grid`/`readField(w, 'gpu')`/`readAir()`/`readPhase()`/`readSqueeze()`/`readSurfaceHeight()` are the GPU solver grid (`N²`). Its own fields are also its calls (`plateAt`, `throwFrames`, `simulateOutOfMemory`, …). Which key is which part is `engine/reportParts.ts` (PLAN 50c-2b). With `?engine=worker` the report is the worker's, asked for across the seam: a call that only reads (`plateStats()`, `tool()`) answers the last answer for its arguments and asks again, so the first call is null and a check polls; an act (`throwFrames(n)`, `markTest()`) is sent each time and returns nothing; a live object (`governor`, `fluids`, `settings`) is a copy, its methods gone; `plateAt`, `wallToPlate`, `aimProbe`, `pinch` and `crash` (the one crash log, the worker's lines carried into it) are the page's own; a harness that reads the engine whole goes to the worker's global through `scripts/engineside.mjs`. */
     chromaglassDebug?: () => unknown;
     /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). No grid (frame/step counters). */
     __cgRiding?: unknown;
@@ -125,6 +125,8 @@ declare global {
     chromaglassBench?: (opts?: BenchOptions) => void;
     /** The wall's plate handle (the page's engine, or the worker's page side with `?engine=worker`), for checks that call its acts directly: `npm run engineworker` pours a picture, a video and the mark through it. No grid (the handle's own acts say theirs). */
     chromaglassWall?: () => import('../engine/handle').LiquidVisualizerHandle | null;
+    /** The Preview copy's engine (`?debug`, only while the copy is up): the clears it has been handed, from the count it opened at, which `npm run draftwall` holds equal to the desk's (PLAN 50d-5b-3). Null until the first answer where the copy's engine is off the page (the Mac app's helper, 13-native-6c-2): a check polls. No grid. */
+    chromaglassDraftDebug?: () => { clears: number } | null;
     /** The cast session as the show sees it. No grid. */
     chromaglassCastState?: () => unknown;
     /** What a render could leave running in the live show: fades and glides on the film's clock. No grid. */

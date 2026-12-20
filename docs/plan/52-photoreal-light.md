@@ -62,11 +62,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   before and after pictures again. Asked with it: Light is a look's setting today (a Go to a
   saved look sets it back to that look's own); if it should be the room's, it joins `RIG_KEYS`
   (lib/lookFade.ts).
-- **52-2f. Foam Light's Light.** Found by 52-2a's sweep: Foam Light clips 17.4% of the app's
-  frame at Light 0 (the ring light's reflections in its bubbles) and 0.04% at 1, its colourful
-  share up from 81% to 87%. Its own checks (`npm run foamlight`, `npm run foamoptics`, `npm
-  run satellites`, `npm run backfoam`) draw its settings against the owner's macro foam film, so
-  it moves to Light 1 with the foam work, those checks run at both, not in 52-2a.
 - **52-2b. Exposure.** `PHYSICAL_EXPOSURE` is 1, fixed. A dial, or the plate metered as a
   camera meters it (the mean under the lamp held at a set level, slowly), so a dark look
   and a bright one are both exposed for.
@@ -101,21 +96,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
        `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
        pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
-- **52-2c. The glare pyramid.** The camera's bloom is one blur of one size. From the
-  half-float scene, a mip pyramid in `rg11b10ufloat` where the adapter renders it (its steps
-  at white are too coarse for the picture, 1.8 and 3.6 levels, but not for a glare that is
-  added), summed with a lens's falloff, so a highlight at eight lamps throws a wide veil
-  and one at the lamp almost none.
-  *Where it stands (2026-12-13, PLAN 50r):* 38q-1b (#1504) built the pyramid, fitted to the ISO
-  9358 power law, for the physical camera types; the Classic camera (Lens Type 0, every look's
-  default) still blooms by eight taps over a 0.268 knee under Light Physical too. *Check:
-  `npm run glarelight`, red on main, in `checks.json` as `--owed=classic`; the build takes the id
-  out.* Pass mark, under Physical with the Classic camera: an even field kept within 0.5%; a slide
-  all under the old knee spreads over 0.1% of its light and keeps it; the share of the moved
-  light past a tenth of the frame within 25% of Standard's. Held always: Standard's glare as the
-  control, and Light Classic's old bloom (the looks' default). Main (SwiftShader): Classic under
-  Physical keeps 1.3908 of the even field's light, moves 0.00% of the dim slide's, 0.00% past a
-  tenth (Standard 17.12%); Standard 1.0000 and 2.21%.
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
@@ -377,6 +357,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
+  - 2026-12-17, #1663: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
+  - 2026-12-17, #1698: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
 - **52-4d. The wall's light traced through the real surface.** The caustic trace's 2D
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
@@ -650,7 +632,7 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     inside the frame; main 0.996, 0.875, 0.557). Held: the Standard's cos⁴θ times its cat's
     eye (0.787, 0.618, 0.444 against 0.790, 0.619, 0.445) and Light Classic's old vignette. The Classic camera's `pupilVignette` is 0, so
     under Physical the Vignette it showed is cos⁴θ alone.
-- **52-10. Sensor and time**: shot and read noise in linear before the tone curve, film
+- **52-10. Sensor and time** — **Shipped** 2026-12-17, #1683 (`docs/plan/log/2026-12/17-52-10-sensornoise.md`).: shot and read noise in linear before the tone curve, film
   stock as a response curve, temporal accumulation, supersampling on the strongest tier.
   *Check for the noise owed (PLAN 50r-2):* a draft `sensornoise` (in the project's handoff files)
   holds the noise in light to a photon transfer line, σ² = a·S + b, mostly shot noise where the
@@ -687,6 +669,20 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
     through the finish; accumulation's noise falling as 1/√N frames on a still plate).
+  - 2026-12-17, #1683: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
+    - 2026-12-17, #1683: Unchanged; tracked separately from `52-10`.
+  - 2026-12-17, #1674: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-17, #1698: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
+    - 2026-12-17, #1698: Unchanged; tracked separately from `52-10`.
+  - 2026-12-17, #1698: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-18, #1704: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
+  - 2026-12-18, #1705: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
+
+- **52-10c** (S, open): sensornoise line 4's made sensors are worked in Node from the shader's
+  constants, so they show the bar can tell the #1578 draft from today's held noise but line 5 has
+  never gone red on a real render. Give the lab a switch that takes the hold out (`held` at 1 in
+  `sensorChannel`, so read noise reaches black), render the black slide with it on SwiftShader, and
+  require line 5's bar to fail.
 - **52-11b-2. Fold `divTiles`/`divFold` by subgroup and verify in `wgsl` and `gpufeat`** (owed
   from `52-11b`, Claude Code): update `scripts/wgsl-entry.ts` to compile `KERNELS` through
   `specialise(code, shaderCaps(device))` with `optionalFeatures(adapter)` (today it calls
