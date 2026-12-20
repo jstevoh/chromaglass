@@ -155,6 +155,12 @@ export function makeLoop(refs: LoopRefs) {
       // The drain and the clear: in src/engine/frame/drain.ts since PLAN 50c-7d-5, as they were.
       drainFrame(currentSettings, sixtieths);
 
+      // Match the governor's memo and launch opening rung to the live look before `gridFrame`
+      // picks the solver's grid, so a saved look landing before frame 1 does not allocate the
+      // default look's grid first (PLAN 47p-7c-2x). The call at the bottom still updates
+      // `setHandover` after `stepPlate`.
+      if (governorRef.current && !rendering) syncLook();
+
       // The grid and the governor's rung, and what a new solver is owed: in src/engine/frame/grid.ts
       // since PLAN 50c-7d-6, as they were. The lead plate's solver comes back for the chemistry.
       const leadGpu = gridFrame(rendering, currentSettings, stepRate, now);
