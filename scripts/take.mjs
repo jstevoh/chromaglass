@@ -68,10 +68,17 @@ try {
   const recTitle = async () => {
     if (await dot.count()) return (await dot.first().getAttribute('title')) ?? '';
     if (!(await fold.count())) return '';
-    await fold.first().click();
+    // The Status button is pressed with a dispatched click, not Playwright's
+    // click: that one waits until the button holds still for two frames, and
+    // while a take runs the Record button's clock beside it changes width
+    // every second, shifting the whole cluster, while software WebGPU draws a
+    // frame about as often. Measured in the cloud on main's merge (12-20): the
+    // second press waited its full 30 s on "visible, enabled and stable" with
+    // the list already open. The click reaches the same onClick either way.
+    await fold.first().dispatchEvent('click');
     const inList = page.locator('[data-testid=dot-fold-list] [data-testid=dot-rec]');
     const t = (await inList.first().getAttribute('title', { timeout: 5000 }).catch(() => '')) ?? '';
-    await fold.first().click();
+    await fold.first().dispatchEvent('click');
     // Give the keys back to the page without a click, which on the plate
     // would be a stroke in the take being measured.
     await page.evaluate(() => (document.activeElement)?.blur?.());
