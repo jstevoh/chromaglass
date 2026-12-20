@@ -30,6 +30,29 @@ import { openLab } from './lab.mjs';
 const software = process.argv.includes('--software');
 const GRIDS = [256, 512, 768];
 
+/*
+  The check in two parts (PLAN 53-4, 19ak-62 i). Whole, it was cut at its 24-minute
+  timeout on 10 of main's last 11 deploys with not one line printed (the rows
+  below were all written after the last grid finished), so no deploy said which
+  case took the minutes. The two patterns never read each other: every line is
+  one pattern's own (its three grids, its own mutant at 256²), so
+  `--part=leveque` runs the swirl (16 steps a grid) and `--part=zalesak` the
+  slotted disc (32 steps a grid, twice the swirl's, so about two thirds of the
+  minutes), each with its own mutant run and every line it had before, on the
+  same bars; a run with no `--part` runs both, as before. Each case now prints
+  its row the moment it finishes, so a run that is cut still says how far it got.
+*/
+const KINDS = ['leveque', 'zalesak'];
+const partArg = process.argv.find((a) => a.startsWith('--part'));
+// A bare `--part` or `--part leveque` (a space) names nothing and fails, rather than
+// quietly running both patterns and meeting the timeout.
+const only = partArg ? (partArg.startsWith('--part=') ? partArg.slice('--part='.length).split(',').filter(Boolean) : []) : KINDS;
+const unknownPart = only.filter((k) => !KINDS.includes(k));
+if (unknownPart.length || !only.length) {
+  console.log(`  FAIL --part names ${unknownPart.join(', ') || 'nothing'}: one or more of ${KINDS.join(', ')}`);
+  process.exit(1);
+}
+
 const TARGET_A = 'let s = mm(mx(a, n) - mx(a - e, n), mx(b, n) - mx(a, n));';
 const TARGET_B = 'let s = mm(mx(b, n) - mx(a, n), mx(b + e, n) - mx(b, n));';
 
@@ -53,13 +76,15 @@ function makeNoLimiterPlugin() {
   };
 }
 
-async function runSuite({ plugins = [], tag = 'real', grids = GRIDS } = {}) {
+async function runSuite({ plugins = [], tag = 'real', grids = GRIDS, kinds = only } = {}) {
   const { page, js, close } = await openLab({ plugins, tag, software });
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  // Each case's row is written when the case ends, not with the whole suite's results.
+  await page.exposeFunction('smearRow', (r) => console.log(fmtRow(tag.padEnd(6), r)));
   try {
-    const results = await page.evaluate(async ({ grids }) => {
+    const results = await page.evaluate(async ({ grids, kinds }) => {
       const SECONDS = 1 / 60;
       const GAP_THICK = 0.45;
       const nu = lab.thinGapViscosity(GAP_THICK);
@@ -221,11 +246,13 @@ async function runSuite({ plugins = [], tag = 'real', grids = GRIDS } = {}) {
 
       const out = {};
       for (const N of grids) {
-        out[`leveque_${N}`] = await runCase('leveque', N);
-        out[`zalesak_${N}`] = await runCase('zalesak', N);
+        for (const kind of kinds) {
+          out[`${kind}_${N}`] = await runCase(kind, N);
+          await window.smearRow(out[`${kind}_${N}`]);
+        }
       }
       return out;
-    }, { grids });
+    }, { grids, kinds });
     return { results, js, errors };
   } finally {
     await close();
@@ -243,23 +270,17 @@ function check(name, ok, detail) {
 const fmtRow = (prefix, r) =>
   `${prefix} ${r.kind.padEnd(7)} ${r.N}² | lostContrast=${(r.lostContrast * 100).toFixed(2)}% edge=${r.edgeCells.toFixed(3)} cells | l1=${(r.l1Loss * 100).toFixed(2)}% comShift=${r.comShift.toFixed(3)}c peak=${r.peak.toFixed(3)} mass=${r.massRatio.toFixed(5)} | maxN=${r.maxN} cap=${r.capped} clamp=${r.clamped} drift=${r.maxDrift.toFixed(2)}(${r.driftSteps}) | ${(r.ms / 1000).toFixed(1)}s`;
 
-console.log('measuring smear through the real thin-gap carry (holds, rim, drift on)...');
+console.log(`measuring smear (${only.join(' + ')}) through the real thin-gap carry (holds, rim, drift on)...`);
 const real = await runSuite({ tag: 'real', grids: GRIDS });
-for (const N of GRIDS) {
-  console.log(fmtRow('real  ', real.results[`leveque_${N}`]));
-  console.log(fmtRow('real  ', real.results[`zalesak_${N}`]));
-}
 
 console.log('measuring no-limiter mutant control at 256²...');
-const mutant = await runSuite({ plugins: [makeNoLimiterPlugin()], tag: 'no-limiter', grids: [256] });
-console.log(fmtRow('mutant', mutant.results.leveque_256));
-console.log(fmtRow('mutant', mutant.results.zalesak_256));
+const mutant = await runSuite({ plugins: [makeNoLimiterPlugin()], tag: 'mutant', grids: [256] });
 
 check('real run has zero browser errors', real.errors.length === 0, real.errors[0] || '0 errors');
 check('mutant run has zero browser errors', mutant.errors.length === 0, mutant.errors[0] || '0 errors');
 check('mutant plugin changed the bundled carry kernel', mutant.js !== real.js, 'js bundles differ');
 
-for (const kind of ['leveque', 'zalesak']) {
+for (const kind of only) {
   const r256 = real.results[`${kind}_256`];
   const r512 = real.results[`${kind}_512`];
   const r768 = real.results[`${kind}_768`];
