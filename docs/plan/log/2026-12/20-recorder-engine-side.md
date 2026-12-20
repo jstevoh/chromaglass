@@ -15,10 +15,8 @@ after the page loaded. New check `npm run untilrunning` (node, about 15 s) has k
 control: the coarse 500 ms copy is never steady, and the worker's own count is, in 2 s.
 
 ## Found
-- The plan item's wording was wrong about the cause (a missing method); the cause is the 500 ms carry. The 50c-2f line in `docs/plan/50-agent-workflow.md` should say so when the log is folded.
-- `film`, `moving`, `showreel`, `jitter`, `floodprobe`, `halfhour`, `sitefilms` and `tvloops` cannot load the worker at all today (`engineQuery()` in `scripts/frame.mjs` never adds `engine=worker`), so they were never hit and a blanket `engineSide(page)` in them would throw. Only `framecost`, `gridmove` and `toprung` take `--query` extras that can; they are fixed by the page's address.
-- `gridmove`'s SOFTWARE branch has its own inline beat loop that still reads through the page.
-- Idea: a `--worker` run of `film` (so the recorded plate is the worker's) needs `engineQuery()` to add `workerQuery()`; not part of this item.
+- **50c-2g** (S, open): `film`, `moving`, `showreel`, `jitter`, `floodprobe`, `halfhour`, `sitefilms` and `tvloops` cannot load the worker at all today, because `engineQuery()` in `scripts/frame.mjs` never adds `engine=worker`; they were never hit by 50c-2f, and a blanket `engineSide(page)` in them would throw. Make `engineQuery()` add `workerQuery()` under a `--worker` flag so a film of the worker's plate can be recorded. Only `framecost`, `gridmove` and `toprung` take `--query` extras that can load it today.
+- **50c-2h** (S, open): `gridmove`'s SOFTWARE branch has its own inline beat loop that still reads through the page, so on the worker path it sees the coarse 500 ms copy; route it through `untilRunning` or `engineSideOf`.
 
 ## Notes
-- 50c-2f: done in code; the real before/after start time needs a Mac (`docs/plan/needs/20-recorder-engine-side-mac.md`), a cloud run can only show beats 0 on software WebGPU either way.
+- **50c-2f**: the item's wording was wrong about the cause (a missing method); the cause is the 500 ms carry of the frame count, and the fold should say so. Done in code; the real before/after start time needs a Mac (`docs/plan/needs/20-recorder-engine-side-mac.md`), because a cloud run shows beats 0 on software WebGPU either way.
