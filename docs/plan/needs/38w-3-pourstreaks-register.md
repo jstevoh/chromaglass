@@ -1,9 +1,11 @@
-# 38w-3: register pourstreaks in the manifest, and a milk pour on the Mac
-Need: mac
-Mac: any
-Item: 38w-3
+# 38w-3: register pourstreaks in scripts/checks.json
+Need: check
+Item: 38w-3b
 Run: npm run pourstreaks -- --owed=streaks
-Waits: an entry for `pourstreaks` in scripts/checks.json once #1651 (which holds that file) merges; then one Metal run to read lines 1, 3 and 4 at the Mac's step rate, and a filmed milk pour on Classic for the owner's eyes
-Added: 2026-12-19
+Waits: a scripts/checks.json line for pourstreaks (the lane that owns checks.json this week)
+Added: 2026-12-20
 
-The check was written and measured on SwiftShader in the lab (reach ×6.19, release 15.99 s → 0, none 0 for syrup, Ink, alcohol and soap). Line 2 (radial streaks) is owed until 38w-3b gives the film a thickness; pass `--owed=streaks` until then, and drop it when 38w-3b lands.
+`npm run pourstreaks` (PLAN 38w-3) is a package.json script with no checks.json line, so main's
+deploy never runs it and its owed fingers line (2) is checked only by hand. The 38w-3b feed brief
+names it as the bar; register it (lab shard, PW_WEBGPU=1, about 2 minutes) so a fingers build that
+lands is held to it on main, and its other lines (reach, release, none) guard the pour film.
