@@ -307,7 +307,9 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     38r-11b spreads the press's load through the sheet's stiffness, as a real plate under a finger
     carries it, and then this bar goes back to 2%. With no hold at all (the keep let go while the
     finger presses, src/lib/sheet.ts's hasHold false) the default oil reads 96.54% and fails.
-    Capped rows (the middle at SHEET_DEEPEST) are asked only to stay short of the stamp.
+    Capped rows (the middle at SHEET_DEEPEST) stay short of the stamp and hold their own volume,
+    read one step after the press with no spring as §6 reads it, to the same 3%: a capped dent the
+    spring pulled shut would otherwise pass on "short of the stamp" alone.
   */
   const L = 192, SP = 0.00048, rows = [];
   for (const [name, nu] of Object.entries(LIQUIDS)) for (const [k, a] of Object.entries(AMOUNT)) {
@@ -316,11 +318,14 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     const mid = s.pressVolume(0.5, 0.5, want, R, T);
     const buf = new Float32Array(L * L);
     for (let n = 0; n < 9; n++) s.step(L, 1 / 60, SP, buf);
-    rows.push({ name, k, want, got: s.volumeWithin(0.5, 0.5, R), capped: Math.abs(mid / SHEET_DEEPEST - 1) < 1e-9 });
+    // A capped dent's own volume, one step after the press with no spring (§6's reading): the
+    // spring must not pull it shut either, so it is held to that to the same 3%.
+    const c = new RhythmSheet(); c.setLiquid(nu); c.pressVolume(0.5, 0.5, want, R, T); c.step(L, T, 0, new Float32Array(L * L));
+    rows.push({ name, k, want, got: s.volumeWithin(0.5, 0.5, R), own: c.volumeWithin(0.5, 0.5, R), capped: Math.abs(mid / SHEET_DEEPEST - 1) < 1e-9 });
   }
-  check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (2% once 38r-11b spreads the load), or capped and short of it',
-    rows.every((r) => (r.capped ? r.got < r.want : Math.abs(r.got / r.want - 1) < 0.03)) && rows.some((r) => !r.capped),
-    rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.want).toFixed(2)}%${r.capped ? ' (capped)' : ''}`).join(', '));
+  check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (2% once 38r-11b spreads the load), or capped and its own unsprung volume\'s to 3%',
+    rows.every((r) => (r.capped ? r.got < r.want && Math.abs(r.got / r.own - 1) < 0.03 : Math.abs(r.got / r.want - 1) < 0.03)) && rows.some((r) => !r.capped),
+    rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.want).toFixed(2)}%${r.capped ? ` (capped, ${(100 * r.got / r.own).toFixed(2)}% of its own)` : ''}`).join(', '));
 }
 // ── 7. The ring opens the gap ──────────────────────────────────────────
 {

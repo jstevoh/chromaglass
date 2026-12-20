@@ -281,16 +281,19 @@ try {
         const at = (x, y) => [px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y * W + x) * 4 + 2]];
         const dense = at(W / 4, H / 2), empty = at((3 * W) / 4, H / 2);
         const want = chroma(colour), got = chroma(dense);
-        out.push({ hue, want, got, off: Math.abs(got / want - 1), dense, empty: Math.max(...empty) });
+        const share = (v) => { const mx = Math.max(...v); return v.map((x) => (mx > 0 ? x / mx : 0)); };
+        const ws = share(colour), gs = share(dense);
+        const shareOff = Math.max(...ws.map((w, k) => Math.abs(gs[k] - w)));
+        out.push({ hue, want, got, off: Math.abs(got / want - 1), shareOff, dense, empty: Math.max(...empty) });
         col.destroy(); aux.destroy();
       }
       c.destroy();
       return out;
     });
-    const worst = Math.max(...r.map((x) => x.off));
-    check('a dense dye at Glow 0.25 keeps its colour: the core\'s chroma within 5% of the dye\'s in every hue, the empty water black (47n-8)',
-      worst < 0.05 && r.every((x) => x.empty < 8 && Math.max(...x.dense) > 40),
-      r.map((x) => `hue ${x.hue}: ${(x.got * 100).toFixed(0)}% vs ${(x.want * 100).toFixed(0)}% (${(x.off * 100).toFixed(1)}% off, core ${x.dense.join(',')}, water ${x.empty})`).join('; '));
+    const worst = Math.max(...r.map((x) => x.off)), worstShare = Math.max(...r.map((x) => x.shareOff));
+    check('a dense dye at Glow 0.25 keeps its colour: the core\'s chroma, and each channel\'s share of its brightest, within 5% of the dye\'s in every hue, the empty water black (47n-8)',
+      worst < 0.05 && worstShare < 0.05 && r.every((x) => x.empty < 8 && Math.max(...x.dense) > 40),
+      r.map((x) => `hue ${x.hue}: ${(x.got * 100).toFixed(0)}% vs ${(x.want * 100).toFixed(0)}% (${(x.off * 100).toFixed(1)}% off, shares ${(x.shareOff * 100).toFixed(1)}% off, core ${x.dense.join(',')}, water ${x.empty})`).join('; '));
   }
   /*
     The app's tank at the heaviest settings the desk allows (Dye Weight 3%,

@@ -4343,7 +4343,7 @@
     {
       "name": "The phone's wall test, song score and Hear it again",
       "shard": "browser2",
-      "run": "esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
+      "run": "node node_modules/esbuild/bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
       "why": [
         "PLAN 8e-1, 28h-5, 28h-11 (scripts/remotesongs.mjs): the show server, a display",
         "and phones on ?remote=1. The phone's wall test lights only from what the display",
