@@ -9,7 +9,7 @@ import type { GpuStepParams } from '../solverTypes';
 import { bindGroup, type PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
 import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
-import { MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
+import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { FluidFilmCarry } from './filmCarry';
 
 /**
@@ -171,9 +171,24 @@ export class FluidFilmDrain extends FluidFilmCarry {
     // every rate 1.051; run before, 1.032 (12-19, cloud lab; Jain's edge alone 1.046).
     if (MIX_PHASE_CH > 0) {
       const ch = mixCHPlan(p.magnetSeconds, this.N, this.chNums);
+      const total = ch[0] * ch[1] * MIX_PHASE_CH;
+      // Cut the substeps rather than shrinking each substep's m (53-16c): the
+      // Cahn-Hilliard flow integrates the same total M·dt over the same step
+      // time, so the hybrid's physics is unchanged while cutting 768² at 60 Hz
+      // from 8 to 4 dispatches each of mixMu and mixUpdate (384² from 4 to 2).
+      // The explicit fourth-order step is stable up to 0.0147 with OIL_WELL
+      // (src/gpu/fluid/constants.ts), so MIX_CH_MAX_M (0.012) bounds every
+      // substep: if taking fewer substeps would push m past it, keep more
+      // substeps instead. Dividing total over subs also preserves M·dt exactly
+      // when ch[0] × MIX_PHASE_CH is not a whole number (at 256² and 60 Hz,
+      // 3 × 0.01067 × 0.5 = 0.016 runs as 2 × 0.008 rather than 2 × 0.01067).
+      const subs = total > 0
+        ? Math.max(Math.ceil(ch[0] * MIX_PHASE_CH - 1e-9), Math.ceil(total / MIX_CH_MAX_M - 1e-9))
+        : 0;
+      const mSub = subs > 0 ? Math.min(MIX_CH_MAX_M, total / subs) : 0;
       const none = this.arg('none', [0, 0, 0, 0]);
-      const upd = this.arg('mix update ch', [ch[1] * MIX_PHASE_CH, 0, 0, 0, 1, +sealed]);
-      for (let k = 0; k < ch[0]; k++) {
+      const upd = this.arg('mix update ch', [mSub, 0, 0, 0, 1, +sealed]);
+      for (let k = 0; k < subs; k++) {
         this.run(pass, 'mixMu', m.write, [m.read, drain], none);
         m.swap();
         this.run(pass, 'mixUpdate', m.write, [m.read], upd);

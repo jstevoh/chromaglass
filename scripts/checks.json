@@ -7479,7 +7479,7 @@
     {
       "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
       "shard": "lab40",
-      "run": "npm run stepcuts -- --owed=chsub,squeeze",
+      "run": "npm run stepcuts -- --owed=squeeze",
       "minutes": 2,
       "timeout": 6,
       "env": {
