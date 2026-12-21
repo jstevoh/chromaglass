@@ -1,11 +1,43 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { sameSong, type SongRef } from '../lib/songRef';
 import type { SetItem, SetList } from '../lib/setList';
 import type { UserPreset } from '../lib/userPresets';
+import type { ShowSequence } from '../lib/sequencer';
+import { songDuration } from '../lib/songScore';
 import type { ArmedLook } from './shared';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useUserPresets } from '../hooks/useUserPresets';
+
+export interface SongSequencerSnapshot {
+  sequenceId: string | null;
+  running: boolean;
+  stageIndex: number;
+  sequences: ShowSequence[];
+}
+
+let seqSnapshot: SongSequencerSnapshot = { sequenceId: null, running: false, stageIndex: 0, sequences: [] };
+const seqListeners = new Set<() => void>();
+
+function publishSongSequencer(next: SongSequencerSnapshot): void {
+  if (
+    seqSnapshot.sequenceId === next.sequenceId
+    && seqSnapshot.running === next.running
+    && seqSnapshot.stageIndex === next.stageIndex
+    && seqSnapshot.sequences === next.sequences
+  ) return;
+  seqSnapshot = next;
+  for (const fn of seqListeners) fn();
+}
+
+const subscribeSongSequencer = (fn: () => void) => {
+  seqListeners.add(fn);
+  return () => { seqListeners.delete(fn); };
+};
+
+/** The sequencer's running state and sequences for `useSongScore` without adding props through `App()`. */
+export const useSongSequencerNow = (): SongSequencerSnapshot =>
+  useSyncExternalStore(subscribeSongSequencer, () => seqSnapshot, () => seqSnapshot);
 
 /**
  * Files made for a song: when a song is identified, the set item, the
@@ -34,6 +66,32 @@ interface SongSequencesDeps {
 export function useSongSequences({
   musicIntel, currentSong, sequencer, setListRef, lookOfItem, sendLook, fadeSeconds, userPresets, applyUserPreset,
 }: SongSequencesDeps) {
+  // Hand the sequencer the song's sections and live clock (including any nudge
+  // and the follower's place), and publish the sequencer's state for the Score
+  // lane (`useSongScore`) so `App()` stays untouched.
+  const hasTrackClockRef = useRef(false);
+  hasTrackClockRef.current = musicIntel.state.track?.identifiedAtMs != null;
+  const { positionNow } = musicIntel;
+  const songDurationSec = songDuration(
+    musicIntel.state.track?.durationSec,
+    currentSong?.durationSec,
+    musicIntel.state.songMap?.durationSec,
+  );
+  sequencer.setSongSource({
+    sections: musicIntel.state.songMap?.sections ?? null,
+    sectionLabel: musicIntel.state.section?.label ?? null,
+    positionNow: () => (hasTrackClockRef.current ? positionNow() : null),
+    durationSec: songDurationSec,
+  });
+  useEffect(() => {
+    publishSongSequencer({
+      sequenceId: sequencer.status.sequenceId,
+      running: sequencer.status.running,
+      stageIndex: sequencer.status.stageIndex,
+      sequences: sequencer.sequences,
+    });
+  }, [sequencer.status.sequenceId, sequencer.status.running, sequencer.status.stageIndex, sequencer.sequences]);
+
   // When a song is identified, a sequence made for it starts at the right
   // point in it and a preset made for it is applied; when the song ends or
   // another takes its place, a song-bound sequence stops.
@@ -56,7 +114,7 @@ export function useSongSequences({
     if (setLook) { sendLook(setLook, setLook.fade ?? fadeSeconds); return; }
     const seq = sequencer.sequences.find(q => sameSong(q.song, song));
     if (seq) {
-      sequencer.startAt(seq.id, musicIntel.state.positionSec);
+      sequencer.startAt(seq.id, positionNow(), true);
       songBoundRef.current = seq.id;
       return;
     }
@@ -81,9 +139,8 @@ export function useSongSequences({
    */
   const seqRef = useRef(sequencer);
   seqRef.current = sequencer;
-  const { positionNow } = musicIntel;
   const startSongSequence = useCallback((id: string) => {
-    seqRef.current.startAt(id, positionNow());
+    seqRef.current.startAt(id, positionNow(), true);
     songBoundRef.current = id;
   }, [positionNow]);
 

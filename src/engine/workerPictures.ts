@@ -51,11 +51,25 @@
  * CPU. A web worker is given no `surface` and drops such a message, as before.
  */
 import type { PictureMsg } from './messages';
-import type { HostPicture } from '../sim/frameTypes';
+import type { FilmFrame, HostPicture } from '../sim/frameTypes';
 import type { EngineState } from './state';
 import type { FilmKind } from './workerLane';
 
 /** What the worker keeps of the pictures it was sent, for the checks (`__cgVideo` in the worker's global). */
+/*
+  Whether the draw has a film frame it has not copied up yet (13-native-6b-3c).
+  The film's box is refilled for each frame (below), so the box alone cannot
+  say a frame is new: the same box comes back sixty times a second. Its count
+  `n` steps by one with each refill, and the draw remembers the box and the
+  count it last copied. It lives here, beside the refill it reads, and the
+  draw calls it rather than keeping its own copy of the rule, so the engine's
+  harness (`npm run enginewire`) runs the very test the draw runs. A plain
+  function over three values: nothing is made per frame.
+*/
+export function filmFrameIsNew(frame: FilmFrame, up: FilmFrame | null, upN: number): boolean {
+  return frame !== up || frame.n !== upN;
+}
+
 export interface WorkerPicturesSeen {
   /** Frames of each kind that arrived. */
   got: { image: number; mark: number; film: number; pour: number };
@@ -111,12 +125,26 @@ export function makeWorkerPictures(
   const filmFrame = (b: ImageBitmap | HostPicture) => {
     const f = filmRef.current;
     if (f.kind === 'none') { shut(b); return; }   // the film went off while its last frame was on its way
-    if (f.frame) {
-      if (!f.frame.fresh) seen.filmCopied++;
-      f.frame.picture.close();
-    }
-    f.frame = { picture: b, fresh: true, source: '' };
-    seen.filmSize = [b.width, b.height];
+    /*
+      One box for the film's frames while it plays (13-native-6b-3c): a film
+      sends thirty or sixty frames a second, and each one used to bring a new
+      box here and a new size pair in `seen`, garbage the worker's collector
+      then swept in the middle of a show. The box is refilled instead, and
+      its `n` moves on, which is how the draw (`frame/draw.ts`) tells a new
+      frame from the one it copied up: it used to go by the box itself.
+      The size pair is replaced only when the film's size changes, which a
+      reader of `seen` (the checks, across the lane) sees the same.
+    */
+    const box = f.frame;
+    if (box) {
+      if (!box.fresh) seen.filmCopied++;
+      box.picture.close();
+      box.picture = b;
+      box.fresh = true;
+      box.n++;
+    } else f.frame = { picture: b, fresh: true, source: '', n: 1 };
+    const size = seen.filmSize;
+    if (!size || size[0] !== b.width || size[1] !== b.height) seen.filmSize = [b.width, b.height];
   };
 
   return {
@@ -156,8 +184,13 @@ export function makeWorkerPictures(
     },
     /** The poured video's next frame, or null: its video paused or stopped. */
     pour(frame: { bitmap: ImageBitmap; source: string } | null) {
-      pourFrameRef.current?.picture.close();
-      pourFrameRef.current = frame && { picture: frame.bitmap, fresh: true, source: frame.source };
+      // One box while the video pours, as the film's above: the pour reads
+      // it afresh every frame (`frame/room.ts`), never by the box itself.
+      const was = pourFrameRef.current;
+      was?.picture.close();
+      if (!frame) pourFrameRef.current = null;
+      else if (was) { was.picture = frame.bitmap; was.fresh = true; was.source = frame.source; }
+      else pourFrameRef.current = { picture: frame.bitmap, fresh: true, source: frame.source };
       if (frame) seen.got.pour++;
     },
     /** The mark taken off (`clearMark`). */

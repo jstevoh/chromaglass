@@ -9,6 +9,7 @@ import { WebGPUPlate, setLeanDisplay } from '../src/gpu/plate';
 import { WebGPUPostChain } from '../src/gpu/post';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { PRESETS } from '../src/presets';
+import { stackBackOf } from '../src/presetsStacked';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import {
   FILM_BINS,
@@ -249,18 +250,41 @@ const lookStillsApi = {
       layerCount: 1,
     };
 
-    setShowSeed(opts.seed ?? 1);
-    restartStreams(`look:${id}`, 'plate.');
-    const noise2D = createNoise2D(makeRng(7, 'plate.noise').float);
+    /*
+      A stacked look (src/presetsStacked.ts) is two looks on the two plates of
+      the dish: a Go of one sends its back look to the back plate with its own
+      solver settings and dyes, and the plate composites the two (multiply,
+      Two Projectors). Its still was first made from the front solver alone,
+      so Lava Lamp over Moiré Star came out as Lava Lamp's still again
+      (looksgrid 34b-1: 13.9 apart, under its 20) and showed nothing of the
+      back. So a stacked look runs a second solver here as the app runs the
+      back plate (layer 1, the back look's own settings, seeds and hands), and
+      the plate draws both: the picture is the dish's, not one look painted
+      over another after the fact. Every other look runs exactly as before.
+    */
+    const backId = stackBackOf(id);
+    const backPreset = backId ? PRESETS.find((p) => p.id === backId) : undefined;
+    if (backId && !backPreset) throw new Error(`Stacked look "${id}" names a back look "${backId}" that is not in the list`);
+    const backSettings: VisualizerSettings | null = backPreset
+      ? { ...DEFAULT_SETTINGS, ...backPreset.settings, layerCount: 1 }
+      : null;
 
     const solver = new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable });
+    const backSolver = backSettings ? new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable }) : null;
     const plate = new WebGPUPlate(device, 'rgba8unorm');
     const wantStock = (settings.stock ?? 0) > 0.001;
     const post = wantStock ? new WebGPUPostChain(device, 'rgba8unorm') : null;
 
-    try {
+    // One plate's run: seed, pour, hands and steps, as the app runs a layer.
+    // `layer` 1 is the back plate (fluidSimulation.ts slows a back layer's
+    // loop and keeps the clear film on the front), and only the front lays
+    // beads, which are the plate's.
+    const simulate = async (id: string, settings: VisualizerSettings, solver: WebGPUFluid, layer: 0 | 1) => {
+      setShowSeed(opts.seed ?? 1);
+      restartStreams(`look:${id}`, 'plate.');
+      const noise2D = createNoise2D(makeRng(7, 'plate.noise').float);
       const fluid = new FluidSimulation(GRID_SIZE, settings.diffusionRate ?? 0, 0.0001, 0.01);
-      fluid.layerIndex = 0;
+      fluid.layerIndex = layer;
       fluid.attachGpu(solver);
       const harmony = fluid.seedPreset(id, noise2D);
 
@@ -647,7 +671,7 @@ const lookStillsApi = {
         }
       }
 
-      if ((settings.beads ?? 0) > 0.01) {
+      if (layer === 0 && (settings.beads ?? 0) > 0.01) {
         const beads = new BeadField(GRID_SIZE);
         beads.drops = settings.beadDrops ?? 0;
         if (beads.drops > 0) {
@@ -664,6 +688,15 @@ const lookStillsApi = {
 
       await device.queue.onSubmittedWorkDone();
       fluid.syncFromGpu();
+      return { fluid, harmony, noise2D, picSettings, simTime, shot, macroAmount, rot, clocks, kaleidoPhase, bubbles, bubbleDebug, filmLevel, filmGain, rings, ringList, totalSteps, rock };
+    };
+
+    try {
+      const front = await simulate(id, settings, solver, 0);
+      const back = backSolver && backSettings && backId ? await simulate(backId, backSettings, backSolver, 1) : null;
+      const { fluid, harmony, noise2D, picSettings, simTime, shot, macroAmount, rot, clocks, kaleidoPhase, bubbles, filmLevel, filmGain, rings, ringList, totalSteps, rock } = front;
+      let { bubbleDebug } = front;
+      const layerFields = backSolver ? [solver.fields, backSolver.fields] : [solver.fields];
 
       const bubbleAmt = Math.max(0, Math.min(1, picSettings.bubbles ?? 0));
       const bubbleCount = bubbleAmt > 0 ? bubbles.pack() : 0;
@@ -683,7 +716,7 @@ const lookStillsApi = {
         isDarkBlend: picSettings.blendMode === 'multiply',
         flowRate: CELL_TRAVEL,
         cellClock: fluid.cellClock,
-        rotations: [rot, 0],
+        rotations: [rot, back?.rot ?? 0],
         harmony,
         lamp: { x: lx, y: ly, x2: lx2, y2: ly2 },
         magnets: fluid.lastStep ? magnetsOnPlate(fluid.lastStep) : [],
@@ -702,7 +735,7 @@ const lookStillsApi = {
 
       fillPlateUniforms(plate.pack, {
         view,
-        fluids: [{ gpu: solver }],
+        fluids: backSolver ? [{ gpu: solver }, { gpu: backSolver }] : [{ gpu: solver }],
         width: srcW,
         height: srcH,
         derived: true,
@@ -717,7 +750,7 @@ const lookStillsApi = {
       });
       const enc = device.createCommandEncoder();
       if (post) {
-        plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, [solver.fields], undefined, true, post.pictureFormat);
+        plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
         post.stock(enc, 7, {
           stock: picSettings.stock ?? 0,
@@ -736,7 +769,7 @@ const lookStillsApi = {
           markBlend: 0,
         });
       } else {
-        plate.draw(enc, target.createView(), { width: srcW, height: srcH }, [solver.fields], undefined, false);
+        plate.draw(enc, target.createView(), { width: srcW, height: srcH }, layerFields, undefined, false);
         if (rings) plate.drawRings(enc, target.createView(), { width: srcW, height: srcH }, false, 'rgba8unorm', ringList, rings.segments(ringList, settings));
       }
 
@@ -763,6 +796,7 @@ const lookStillsApi = {
     } finally {
       post?.dispose();
       solver.dispose();
+      backSolver?.dispose();
       plate.dispose();
     }
   },

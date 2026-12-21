@@ -36,3 +36,27 @@ export const TAKE_OVER_KEYS: ReadonlySet<string> = new Set([
  * place on the frame of the move.
  */
 export const moveWay = { ahead: true, beside: true };
+
+/**
+ * Whether a pipeline built behind the show (a `Prep`'s key, `fluid/<name>`)
+ * is one a grid move or the liquid ring's keep runs: the take-over's
+ * projection above, `carryArea` and `mixBeadFold`. `prepareShow` builds
+ * these first among the kernels behind the show (53-12d).
+ *
+ * What was measured: on main's open shard (run 50079397664, the owner's
+ * second Mac) the show stepped at 5.32 s and built its 253 pipelines behind
+ * it from 5.16 s to 22.96 s, about 70 ms each in their owners' order, which
+ * put these anywhere in it. The governor's first climb can come 8 s into
+ * stepping (`UP_AFTER_S`), and there it was 8.09 s: before the queue had
+ * reached the take-over's kernels, so the move compiled eleven of them on
+ * its frame and the check counted fifteen on-frame builds with the keep's
+ * four. First among the kernels, they are built within about a second of
+ * the first step, behind the render pipelines only, which compile one at a
+ * time on their own lane (`buildInTurn`), so the plate's whole display is
+ * not put back.
+ */
+export function movesFirst(key: string): boolean {
+  if (!key.startsWith('fluid/')) return false;
+  const name = key.slice(6);
+  return TAKE_OVER_KEYS.has(name) || name.startsWith('carryArea:') || name.startsWith('mixBeadFold:');
+}

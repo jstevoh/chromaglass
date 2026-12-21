@@ -103,7 +103,7 @@ import { PicturePaletteButton } from '../PicturePaletteButton';
  * press under 48 pixels, sliders with the touch track and handle.
  */
 
-export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings';
+export type PhoneTool = 'dropper' | 'spray' | 'splatter' | 'pour' | 'streak' | 'blow' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings' | 'stirbar';
 
 const ALL_TOOLS: { id: PhoneTool; label: string }[] = [
   { id: 'dropper', label: 'Drop' },
@@ -118,8 +118,10 @@ const ALL_TOOLS: { id: PhoneTool; label: string }[] = [
   // The dish under the finger (PLAN §22): go round the middle and it turns.
   { id: 'spin', label: 'Spin' },
   { id: 'rings', label: 'Rings' },
+  // A spinning bar under the finger (PLAN 47f): hold and it turns, folding the dye round it.
+  { id: 'stirbar', label: 'Stir bar' },
 ];
-/** The dock's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k), so the landscape row is eleven again. */
+/** The dock's tools: Rings is left out while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k), and the Stir bar took its place, so the landscape row is twelve, the bottle included. */
 const TOOLS = VORTEX_ON_HOLD ? ALL_TOOLS.filter(t => t.id !== 'rings') : ALL_TOOLS;
 
 export interface PhoneLook {
@@ -657,6 +659,14 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         of six in portrait, all twelve in a landscape row (50 px at 667), and
         beside the sheets twelve need 620 px of the row, so the side-by-side
         row starts at 912 (index.css), 49 px each on a 932 phone.
+
+        The Stir bar (PLAN 47f) is one more tool. Rings is on hold and out of
+        the dock, so with the bar the landscape row is twelve again, the
+        count the 912 breakpoint was measured for: the grid's columns follow
+        the count (twelve, or thirteen once Rings comes back, which will need
+        the breakpoint raised again). With eleven columns and twelve buttons
+        the bottle wrapped to a row of its own, which cost the plate its
+        height on every landscape phone and broke the one row at 912 and up.
       */}
       <PhoneDock
         tool={p.tool}
@@ -1750,7 +1760,7 @@ const PhoneDock = memo(function PhoneDock(p: {
     >
       <PhoneStatusStrip status={p.stageStatus} />
       <div className="flex flex-col gap-1.5 landscape:gap-1 wide-land:flex-row wide-land:items-center">
-      <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-11' : 'landscape:grid-cols-12'}`} data-testid="phone-tools">
+      <div className={`grid min-w-0 flex-1 grid-cols-6 gap-1 ${VORTEX_ON_HOLD ? 'landscape:grid-cols-12' : 'landscape:grid-cols-13'}`} data-testid="phone-tools">
         <div className="contents" role="radiogroup" aria-label="Tools">
         {TOOLS.map(({ id, label }) => {
           const on = p.tool === id;

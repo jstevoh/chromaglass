@@ -50,6 +50,9 @@ import {
   aheadMoments, dueActions, sectionsAt, sectionKind, describeWhat, describeWhen,
   type ActionWhen, type FiredState, type SectionKind, type SongAheadSchedule, type SongClock, type SongShow,
 } from './songShows';
+import {
+  stageWindowsOnSong, type ShowSequence, type ShowStage, type StageAdvance, type StageSectionTarget,
+} from './sequencer';
 
 export interface ScoreSection {
   index: number;
@@ -177,6 +180,52 @@ export function scoreOf(
     for (const a of show.actions) if (a.when.at === 'kick') loose.push({ actionId: a.id, when: describeWhen(a.when), what: describeWhat(a.what) });
   }
   return { duration, sections, energy: resample(map.energyCurve ?? [], points), cues, loose };
+}
+
+export interface ScoreStage {
+  index: number;
+  id: string;
+  name: string;
+  start: number;
+  end: number;
+  x0: number;
+  x1: number;
+  advance: StageAdvance;
+  advanceSection?: StageSectionTarget;
+}
+
+/**
+ * Lay a sequence's stages onto the score's `0..1` timeline against the map's
+ * sections and song length, using `stageWindowsOnSong` so the stage edges
+ * drawn on the lane match where `startAt` and the song-synced sequencer stand.
+ */
+export function scoreStages(
+  seq: { loop: boolean; stages: readonly Pick<ShowStage, 'id' | 'name' | 'seconds' | 'advance' | 'advanceSection'>[] } | Pick<ShowSequence, 'loop' | 'stages'> | null | undefined,
+  map: Pick<SongMap, 'durationSec' | 'sections'> | null | undefined,
+  durationSec?: number | null,
+): ScoreStage[] {
+  if (!seq || seq.stages.length === 0 || !map) return [];
+  const duration = Math.max(1, durationSec || map.durationSec || (map.sections.length ? map.sections[map.sections.length - 1].end : 1));
+  const windows = stageWindowsOnSong(seq.stages, map.sections, duration, seq.loop);
+  const out: ScoreStage[] = [];
+  for (const w of windows) {
+    const x0 = Math.max(0, Math.min(1, w.start / duration));
+    const x1 = Math.max(0, Math.min(1, w.end / duration));
+    if (x1 > x0) {
+      out.push({
+        index: w.index,
+        id: w.id,
+        name: w.name,
+        start: w.start,
+        end: Math.min(w.end, duration),
+        x0,
+        x1,
+        advance: w.advance,
+        advanceSection: w.advanceSection,
+      });
+    }
+  }
+  return out;
 }
 
 /**

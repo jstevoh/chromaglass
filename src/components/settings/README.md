@@ -28,7 +28,7 @@ holds the three longest:
 | `FeedbackPane.tsx` | not a section: Feedback, the rail's last row under the groups, and the phone's More → Feedback sheet (PLAN 39a) |
 | `GpuPassReadout.tsx` | `GpuPassReadout`, not a section: `?debug`'s GPU pass list under the Simulation section's frame split (PLAN 14ab-17) |
 | `controls.tsx` | `Slider` and `PinChips` (with `PinContext`), which every section draws |
-| `patchLists.ts` | what a patch listens to and is plugged into, plus `sameMapping`, `patchesSectionEqual`, and `usePatchCordCallbacks` |
+| `patchLists.ts` | what a patch listens to and is plugged into, plus `sameMapping`, `patchesSectionEqual`, `usePatchCordCallbacks`, and `areasForCordLayer` |
 | `props.ts` | `SettingsPanelProps` and `SectionCtx` |
 
 A new section is a component in its group's file, a `<XSection c={c} />` line in the

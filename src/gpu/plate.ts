@@ -372,6 +372,8 @@ export class WebGPUPlate {
    * params, gpu/caustic.ts); the display reads the same buffer.
    */
   private causticDzAt = NaN;
+  private causticDzBAt = NaN;
+  private causticDiscAt = NaN;
   private causticCount = 0;
   private causticPath0: GPUTexture | null = null;
   private causticPath1: GPUTexture | null = null;
@@ -962,29 +964,35 @@ export class WebGPUPlate {
     */
     if (!derive) this.causticLight = null;
     else {
-      const dz = causticDz({
+      // The look's Focus alone sets the lamp disc (`disc`); the plane each
+      // layer's light lands on adds its head's rack (wallDz, PLAN 52-8), packed
+      // by plateUniforms.ts. A camera or no derive pass traces nothing.
+      const disc = causticDz({
         projectorFocus: this.pack.scalar('projectorFocus'),
         boundaryContrast: this.pack.scalar('boundaryContrast'),
         camera: this.pack.scalar('photo') > 0.5 || this.pack.scalar('macroOn') > 0.001,
         derived: this.pack.scalar('derivedOn') > 0.5,
       });
+      const traces = this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001 && this.pack.scalar('derivedOn') > 0.5;
+      const dz = traces ? this.pack.scalar('wallDz') : 0;
+      const dzB = traces ? this.pack.scalar('wallDzB') : 0;
       const count = fields.length;
       const p0 = this.layers[0]?.path ?? null, p1 = count > 1 ? this.layers[1]?.path ?? null : null;
       const surfN = this.surfaceBuf ? this.layers[0].derived.width : 0;
       const hasEta = !!this.surfaceBuf && !!fields[0]?.faraday?.eta;
       const targetBuf = this.surfaceBuf;
       // The light already traced from these paths (or this surface) at this depth, when no input changed (47p-7c-2g, 52-4d).
-      const kept = !derivedAny && !hasEta && !!this.causticLight && dz === this.causticDzAt && count === this.causticCount
+      const kept = !derivedAny && !hasEta && !!this.causticLight && dz === this.causticDzAt && dzB === this.causticDzBAt && disc === this.causticDiscAt && count === this.causticCount
         && p0 === this.causticPath0 && p1 === this.causticPath1 && targetBuf === this.causticSurfaceBuf;
       if (!kept) {
         const surfArg = this.surfaceBuf ? { buf: this.surfaceBuf, n: surfN, count } : undefined;
-        this.causticLight = this.caustics.trace(encoder, this.layers.slice(0, count).map((l) => l.path), dz, surfArg);
+        this.causticLight = this.caustics.trace(encoder, this.layers.slice(0, count).map((l) => l.path), dz, dzB, disc, surfArg);
         if (this.surfaceBuf && !this.causticLight) {
           // Clear the caustic header at the tail of surfaceBuf so a later draw never reads a stale trace.
           encoder.clearBuffer(this.surfaceBuf, (1 + 2 * surfN * surfN) * SURFACE_WORDS * 4, 16);
         }
         if (this.causticLight) this.fieldRate.traces++;
-        this.causticDzAt = dz; this.causticCount = count; this.causticPath0 = p0; this.causticPath1 = p1;
+        this.causticDzAt = dz; this.causticDzBAt = dzB; this.causticDiscAt = disc; this.causticCount = count; this.causticPath0 = p0; this.causticPath1 = p1;
         this.causticSurfaceBuf = targetBuf;
       }
     }

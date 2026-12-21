@@ -4,7 +4,8 @@ import { SlideMount, presetSwatch } from './ui/Playful';
 import { Play, Pause, Square, SkipBack, SkipForward, Plus, Trash2, Copy, ChevronUp, ChevronDown, Clapperboard, Download, FolderOpen } from 'lucide-react';
 import { PRESETS, livePresetId, type Preset } from '../presets';
 import type { VisualizerSettings } from '../types';
-import { ShowSequence, ShowStage, SequencerStatus, StageAdvance, stageId, duplicateSequence, GLIDES } from '../lib/sequencer';
+import { ShowSequence, ShowStage, SequencerStatus, StageAdvance, stageId, duplicateSequence, describeStageAdvance, isNamedSectionTarget, GLIDES } from '../lib/sequencer';
+import type { SectionKind } from '../lib/songShows';
 import { songLabel, type SongRef } from '../lib/songRef';
 import { PIN_RANGE, onStep } from '../lib/deskPins';
 
@@ -52,7 +53,7 @@ const OVERRIDE_FIELDS = GLIDES.flatMap(([key, fine]) => {
   return spec ? [{ key, label: spec.label, min: spec.min, max: spec.max, step: spec.step ?? fine, spec }] : [];
 });
 
-const fmt = (sec: number) => `${Math.floor(sec / 60)}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
+const STAGE_SECTIONS: SectionKind[] = ['any', 'intro', 'verse', 'chorus', 'bridge', 'drop', 'outro'];
 
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <label className="flex flex-col gap-1 mb-3">
@@ -237,7 +238,7 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
                   <span className="text-xs font-semibold truncate">{i + 1}. {st.name}</span>
                 </span>
                 <span className="text-[12px] font-mono text-muted shrink-0">
-                  {st.advance === 'section' ? 'section' : st.advance === 'hold' ? 'hold' : fmt(st.seconds)}
+                  {describeStageAdvance(st)}
                   {st.presetId ? ` · ${presets.find(p => p.id === livePresetId(st.presetId!))?.name ?? st.presetId}` : ''}
                   {st.paletteSize ? ` · ${st.paletteSize} dye${st.paletteSize > 1 ? 's' : ''}` : ''}
                 </span>
@@ -327,13 +328,53 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
                 <input value={stage.name} onChange={(e) => updateStage(editIndex, { name: e.target.value })} className={inputCls} />
               </Field>
               <Field label="Advance">
-                <select value={stage.advance} onChange={(e) => updateStage(editIndex, { advance: e.target.value as StageAdvance })} className={inputCls}>
+                <select value={stage.advance} onChange={(e) => updateStage(editIndex, { advance: e.target.value as StageAdvance })} className={inputCls} data-testid="seq-stage-advance">
                   <option value="time">After a time</option>
                   <option value="section">When the song changes section</option>
                   <option value="hold">Hold until Next</option>
                 </select>
               </Field>
-              <Field label={stage.advance === 'section' ? 'Minimum seconds' : 'Seconds'}>
+              {stage.advance === 'section' && (
+                <Field label="Which section">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={stage.advanceSection?.nth ?? 0}
+                      onChange={(e) => {
+                        const nth = Number(e.target.value) || undefined;
+                        const section = stage.advanceSection?.section ?? 'any';
+                        updateStage(editIndex, {
+                          advanceSection: section === 'any' && nth === undefined ? undefined : { section, ...(nth ? { nth } : {}) },
+                        });
+                      }}
+                      className={inputCls}
+                      data-testid="seq-stage-section-nth"
+                    >
+                      <option value={0}>Any / next</option>
+                      <option value={1}>The 1st</option>
+                      <option value={2}>The 2nd</option>
+                      <option value={3}>The 3rd</option>
+                      <option value={4}>The 4th</option>
+                    </select>
+                    <select
+                      value={stage.advanceSection?.section ?? 'any'}
+                      onChange={(e) => {
+                        const section = e.target.value as SectionKind;
+                        const nth = stage.advanceSection?.nth;
+                        updateStage(editIndex, {
+                          advanceSection: section === 'any' && nth === undefined ? undefined : { section, ...(nth ? { nth } : {}) },
+                        });
+                      }}
+                      className={inputCls}
+                      data-testid="seq-stage-section-kind"
+                    >
+                      {STAGE_SECTIONS.map(sec => (
+                        <option key={sec} value={sec}>{sec === 'any' ? 'section' : sec}</option>
+                      ))}
+                    </select>
+                  </div>
+                </Field>
+              )}
+              <Field label={stage.advance === 'section' ? (isNamedSectionTarget(stage.advanceSection) ? 'Fallback seconds (no map)' : 'Minimum seconds') : 'Seconds'}>
                 <input type="number" min={1} max={3600} value={stage.seconds} onChange={(e) => updateStage(editIndex, { seconds: Math.max(1, Number(e.target.value) || 1) })} className={inputCls} />
               </Field>
               <Field label="Transition (seconds)">

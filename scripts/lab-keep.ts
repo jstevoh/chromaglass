@@ -15,12 +15,27 @@ import type { FluidSimulation } from '../src/sim/fluidSimulation';
 const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown> } }).lab;
 let kept: KeptLiquid | null = null;
 const deviceOf = (s: WebGPUFluid) => (s as unknown as { device: GPUDevice }).device;
+/**
+ * A keep takes only kernels already built and gives null until they are
+ * (gpu/fluid/keep.ts, PLAN 53-12d): the show's ring then keeps again 3 s
+ * later. The lab asks again every 50 ms instead, for as long as SwiftShader
+ * takes to build them off the frame (bounded at 60 s, then null as before),
+ * so this check still reads a keep, the first one included.
+ */
+async function handOverBuilt(at: number) {
+  const until = performance.now() + 60_000;
+  for (;;) {
+    const carry = lab.solver().handOver(at);
+    if (carry || performance.now() > until) return carry;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
 (window as unknown as { keepLab: unknown }).keepLab = {
   grid: KEEP_GRID,
   /** Keep the plate as the show does; what was kept, or null. */
   async keep(at = KEEP_GRID) {
-    const carry = lab.solver().handOver(at);
+    const carry = await handOverBuilt(at);
     kept = carry ? await readKept(carry, performance.now()) : null;
     return kept && { n: kept.n, fields: Object.keys(kept.fields), bytes: kept.bytes, finite: keptFinite(kept), mixBeads: kept.scalars.mixBeads ?? null, folded: carry?.mixBeads ?? null };
   },
@@ -54,7 +69,7 @@ const deviceOf = (s: WebGPUFluid) => (s as unknown as { device: GPUDevice }).dev
    */
   async passOver(name: keyof KeptLiquid['fields']) {
     const clean = kept;
-    const carry = lab.solver().handOver(KEEP_GRID);
+    const carry = await handOverBuilt(KEEP_GRID);
     const bad = carry ? await readKept(carry, performance.now()) : null;
     const f = bad?.fields[name];
     if (!clean || !bad || !f) return null;

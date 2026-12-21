@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { SongMap } from '../lib/musicTypes';
 import type { ActionWhat, ActionWhen, SongShow } from '../lib/songShows';
+import type { ShowStage } from '../lib/sequencer';
 import {
-  scoreOf, playhead, nudgeFor, nudgeStep, nudgeLabel, pinWhen, sectionName, mmss, hasBeat, type NudgeKind,
+  scoreOf, scoreStages, playhead, nudgeFor, nudgeStep, nudgeLabel, pinWhen, sectionName, mmss, hasBeat, type NudgeKind,
 } from '../lib/songScore';
 
 /**
@@ -22,6 +23,15 @@ import {
 
 export type ScorePhase = 'none' | 'unmapped' | 'hearing' | 'analyzing' | 'ready';
 
+/** A stage sequence drawn beside the song's sections on the lane (PLAN 28h-4). */
+export interface SongScoreSequence {
+  name: string;
+  loop: boolean;
+  running: boolean;
+  activeStageIndex: number | null;
+  stages: readonly Pick<ShowStage, 'id' | 'name' | 'seconds' | 'advance' | 'advanceSection'>[];
+}
+
 export interface SongScoreProps {
   songName: string | null;
   map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve'> | null;
@@ -35,6 +45,8 @@ export interface SongScoreProps {
   durationSec: number | null;
   /** The song's show, when it has one. */
   show: SongShow | null;
+  /** The song's sequence (running or bound to this song), shown against the sections. */
+  sequence?: SongScoreSequence | null;
   onNudge: (deltaSec: number) => void;
   /** Worked out from the song's position at the press, not the one drawn (which can be half a second old). */
   onNudgeToSection: (kind: NudgeKind) => void;
@@ -80,6 +92,12 @@ const SAYS: Record<Exclude<ScorePhase, 'ready'>, (song: string | null, touch?: b
 
 export function SongScore(p: SongScoreProps) {
   const score = useMemo(() => (p.map && p.phase === 'ready' ? scoreOf(p.map, p.show, p.durationSec) : null), [p.map, p.phase, p.show, p.durationSec]);
+  const stages = useMemo(
+    () => (p.map && p.phase === 'ready' && p.sequence?.stages.length
+      ? scoreStages(p.sequence, p.map, p.durationSec)
+      : []),
+    [p.map, p.phase, p.sequence, p.durationSec],
+  );
   const head = score ? playhead(score, p.positionSec) : null;
   // The section being looked at: one picked on the lane, or else the one the song is in.
   const [picked, setPicked] = useState<number | null>(null);
@@ -90,7 +108,9 @@ export function SongScore(p: SongScoreProps) {
   useEffect(() => { setPicked(null); }, [p.map?.isrc, p.map?.durationSec]);
   const sel = score ? score.sections[picked ?? head?.index ?? -1] ?? null : null;
 
-  const laneH = p.touch ? 72 : 56;
+  const hasStages = stages.length > 0;
+  const stageH = hasStages ? (p.touch ? 30 : 24) : 0;
+  const laneH = (p.touch ? 72 : 56) + stageH;
   const btnH = p.touch ? 'h-11 text-[14px]' : 'h-8 text-[12px]';
   // One or the other set of colours, never both: which of two classes wins is the stylesheet's order, not the list's.
   const btnOf = (on: boolean) => `${btnH} rounded-md border px-2.5 disabled:opacity-65 ${on
@@ -130,39 +150,80 @@ export function SongScore(p: SongScoreProps) {
             className="relative w-full overflow-hidden rounded-md border border-border bg-bg text-left"
             style={{ height: laneH }}
           >
-            {score.sections.map(s => (
-              <span
-                key={s.index}
-                data-testid={`score-section-${s.index}`}
-                className="absolute bottom-0 top-0 border-r border-bg"
-                style={{
-                  left: `${s.x0 * 100}%`, width: `${(s.x1 - s.x0) * 100}%`,
-                  background: FILL[s.kind ?? ''] ?? 'var(--color-text-2)',
-                  opacity: 0.18 + 0.32 * Math.max(0, Math.min(1, s.energy)) + (sel?.index === s.index ? 0.25 : 0),
-                }}
-              />
-            ))}
-            {score.sections.map(s => (s.x1 - s.x0 > 0.07 ? (
-              <span key={`l${s.index}`} className="pointer-events-none absolute top-1 truncate px-1 text-[12px] text-text"
-                style={{ left: `${s.x0 * 100}%`, width: `${(s.x1 - s.x0) * 100}%` }}>
-                {sectionName(s, score.sections)}
-              </span>
-            ) : null))}
-            {score.energy.length > 1 && (
-              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-                <polyline
-                  fill="none" stroke="var(--color-text)" strokeOpacity={0.55} strokeWidth={1.2} vectorEffect="non-scaling-stroke"
-                  points={score.energy.map((v, i) => `${(i / (score.energy.length - 1)) * 100},${96 - v * 62}`).join(' ')}
+            <span className="pointer-events-none absolute inset-x-0 top-0" style={{ bottom: stageH }}>
+              {score.sections.map(s => (
+                <span
+                  key={s.index}
+                  data-testid={`score-section-${s.index}`}
+                  className="absolute bottom-0 top-0 border-r border-bg"
+                  style={{
+                    left: `${s.x0 * 100}%`, width: `${(s.x1 - s.x0) * 100}%`,
+                    background: FILL[s.kind ?? ''] ?? 'var(--color-text-2)',
+                    opacity: 0.18 + 0.32 * Math.max(0, Math.min(1, s.energy)) + (sel?.index === s.index ? 0.25 : 0),
+                  }}
                 />
-              </svg>
+              ))}
+              {score.sections.map(s => (s.x1 - s.x0 > 0.07 ? (
+                <span key={`l${s.index}`} className="pointer-events-none absolute top-1 truncate px-1 text-[12px] text-text"
+                  style={{ left: `${s.x0 * 100}%`, width: `${(s.x1 - s.x0) * 100}%` }}>
+                  {sectionName(s, score.sections)}
+                </span>
+              ) : null))}
+              {score.energy.length > 1 && (
+                <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+                  <polyline
+                    fill="none" stroke="var(--color-text)" strokeOpacity={0.55} strokeWidth={1.2} vectorEffect="non-scaling-stroke"
+                    points={score.energy.map((v, i) => `${(i / (score.energy.length - 1)) * 100},${96 - v * 62}`).join(' ')}
+                  />
+                </svg>
+              )}
+              {score.cues.map((c, i) => (
+                <span key={`${c.actionId}-${i}`} title={`${c.when}: ${c.what}`} data-testid="score-cue"
+                  className="pointer-events-none absolute bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border border-bg"
+                  style={{ left: `${c.x * 100}%`, background: c.pinned ? 'var(--color-accent-text)' : 'var(--color-warn)' }} />
+              ))}
+            </span>
+            {hasStages && (
+              <span
+                data-testid="score-stages"
+                className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-border bg-bg/75"
+                style={{ height: stageH }}
+              >
+                {stages.map((st, i) => {
+                  const active = !!p.sequence?.running && p.sequence.activeStageIndex === st.index;
+                  return (
+                    <span
+                      key={`${st.id}-${i}`}
+                      data-testid={`score-stage-${st.index}`}
+                      data-active={active ? 'true' : undefined}
+                      title={`${st.index + 1}. ${st.name} (${mmss(st.start)}–${mmss(st.end)})`}
+                      className="absolute bottom-0 top-0 flex items-center border-r border-border px-1"
+                      style={{
+                        left: `${st.x0 * 100}%`,
+                        width: `${(st.x1 - st.x0) * 100}%`,
+                        background: active ? 'var(--color-accent-bg)' : 'var(--color-elevated)',
+                      }}
+                    >
+                      {st.x1 - st.x0 > 0.05 && (
+                        <span className={`truncate ${p.touch ? 'text-[12px]' : 'text-[11px]'} font-medium ${active ? 'text-accent-text' : 'text-text-2'}`}>
+                          {st.name}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
+              </span>
             )}
-            {score.cues.map((c, i) => (
-              <span key={`${c.actionId}-${i}`} title={`${c.when}: ${c.what}`} data-testid="score-cue"
-                className="pointer-events-none absolute bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border border-bg"
-                style={{ left: `${c.x * 100}%`, background: c.pinned ? 'var(--color-accent-text)' : 'var(--color-warn)' }} />
-            ))}
             <span className="pointer-events-none absolute bottom-0 top-0 w-0.5 -translate-x-1/2 bg-text" style={{ left: `${head.x * 100}%` }} data-testid="score-playhead" />
           </button>
+          {hasStages && p.sequence && (
+            <p className="text-[12px] text-text-2" data-testid="score-sequence">
+              Sequence: <span className="text-text">{p.sequence.name}</span>
+              {p.sequence.running && p.sequence.activeStageIndex !== null && p.sequence.stages[p.sequence.activeStageIndex]
+                ? ` · ${p.sequence.stages[p.sequence.activeStageIndex].name}`
+                : ''}
+            </p>
+          )}
         </>
       ) : (
         <div className="flex flex-col items-start gap-2.5">

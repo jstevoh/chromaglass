@@ -445,10 +445,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     } else if (kind === 'press' || kind === 'magnet') {
       padPressAmount.current.set(e.pointerId, amount);
       send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
-    } else if (kind === 'spin') {
-      // A finger on the dish (PLAN §22): it turns under the finger, and held still keeps sending.
+    } else if (kind === 'spin' || kind === 'stirbar') {
+      // A finger on the dish (PLAN §22), or a stir bar under it (PLAN 47f): held still keeps sending.
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: 'spin', x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
     } else if (kind === 'finger') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
@@ -479,7 +479,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     const from = padTouches.current.get(e.pointerId);
     padTouches.current.set(e.pointerId, p);
     const now = performance.now();
-    if (now - (padLastSend.current.get(e.pointerId) ?? 0) < (padTool === 'press' || padTool === 'spin' || padTool === 'magnet' ? 16 : 33)) return;   // 30 Hz along a drag, 60 for a held press, magnet, or turn
+    if (now - (padLastSend.current.get(e.pointerId) ?? 0) < (padTool === 'press' || padTool === 'spin' || padTool === 'stirbar' || padTool === 'magnet' ? 16 : 33)) return;   // 30 Hz along a drag, 60 for a held press, magnet, turn or stir bar
     padLastSend.current.set(e.pointerId, now);
     padSend(e.buttons === 32 ? 'blow' : padTool, e, p, from);
   };
@@ -519,7 +519,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       heard from it, so a finger that stops would otherwise let the dish
       coast on under it instead of stopping it.
     */
-    if ((padTool !== 'press' && padTool !== 'spin' && padTool !== 'blow' && padTool !== 'magnet') || padTouchCount === 0) return;
+    if ((padTool !== 'press' && padTool !== 'spin' && padTool !== 'stirbar' && padTool !== 'blow' && padTool !== 'magnet') || padTouchCount === 0) return;
     const id = window.setInterval(() => {
       const now = performance.now();
       // Only pointers that pressed: a pen's barrel button or a right-button
@@ -528,7 +528,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         const p = padTouches.current.get(pid);
         if (!p || now - (padLastSend.current.get(pid) ?? 0) < 50) continue;
         padLastSend.current.set(pid, now);
-        if (padTool === 'spin') send({ type: 'spin', x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: pid });
+        if (padTool === 'spin' || padTool === 'stirbar') send({ type: padTool, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: pid });
         else send({ type: padTool, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
       }
     }, 50);

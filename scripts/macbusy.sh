@@ -39,10 +39,9 @@
 # harness's vite server alone is not counted either: it is a port, which the
 # port step after this one waits for, not GPU work. It waits up to
 # two minutes for them to finish, since one harness by hand takes about that;
-# then it fails, naming what it saw, and the watchdog (`macwatch.mjs`) starts
-# the deploy again on GitHub's Macs and cancels this run, as it does for a
-# Mac that went to sleep. The cancelled run reads as replaced, not red
-# (`deploygate.sh`). The owner's own Chrome, Finder, editors and an idle
+# then it fails, naming what it saw. Until PLAN.md 19ak-70c the watchdog
+# (`macwatch.mjs`) then started the deploy again on GitHub's Macs; now the
+# shard's checks wait for a later run or the nightly sweep. The owner's own Chrome, Finder, editors and an idle
 # Antigravity are not counted: none of them builds WebGPU pipelines.
 #
 # Why not wait longer, or just lengthen the timeouts: a session or a build
@@ -92,8 +91,8 @@
 #    last (`--again`, from checks.mjs): the same rule as this first
 #    look, the same two-minute wait. Still there, or there at all right after
 #    a check went red (that red was measured beside it), the shard stops, its
-#    last step "The owner's Mac stayed free of other work" fails, and the
-#    watchdog moves the deploy to GitHub's Macs as it does for this step.
+#    last step "The owner's Mac stayed free of other work" fails, as this
+#    step does.
 #
 #   bash scripts/macbusy.sh [seconds]     (in CI, owner's Mac only: wait, then fail;
 #                                          a film under maclock waits FILM_WAIT)
@@ -302,7 +301,7 @@ if [ "${1:-}" = --selftest ]; then selftest; exit; fi
 if [ "${1:-}" = --end ]; then
   mark end
   if [ -s "$AGAIN" ]; then
-    echo "::error title=The owner's Mac was busy mid-shard::other work drew with the owner's Mac's GPU while this shard's checks ran (listed below), so its timing lines read that work's GPU; the watchdog starts this deploy again on GitHub's Macs (PLAN.md 19ah-9a)"
+    echo "::error title=The owner's Mac was busy mid-shard::other work drew with the owner's Mac's GPU while this shard's checks ran (listed below), so its timing lines read that work's GPU; a later run or the nightly sweep measures them again (PLAN.md 19ah-9a, 19ak-70c)"
     cat "$AGAIN"
     exit 1
   fi
@@ -357,7 +356,7 @@ while :; do
     exit 1
   fi
   if [ "$waited" -ge "$cap" ]; then
-    echo "::error title=The owner's Mac is busy::after ${waited}s other work on the owner's Mac still draws with its GPU (listed below); the watchdog starts this deploy again on GitHub's Macs (docs/mac-runner.md)"
+    echo "::error title=The owner's Mac is busy::after ${waited}s other work on the owner's Mac still draws with its GPU (listed below); a later run or the nightly sweep measures this shard again (docs/mac-runner.md)"
     echo "$now"
     if $again; then { echo "after ${waited}s:"; echo "$now"; } >> "$AGAIN"; else mark gaveup; fi
     exit 1

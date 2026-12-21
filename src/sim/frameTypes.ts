@@ -88,8 +88,13 @@ export interface HostTexture { texture: GPUTexture; width: number; height: numbe
  */
 export interface HostPicture { kind: 'host'; id: number; width: number; height: number; open(device: GPUDevice): HostTexture | null; drew(ok: boolean): void; close(off?: boolean): void }
 
-/** The film's last frame: a bitmap the page sent, or a surface the Mac app filled (`HostPicture`). */
-export interface FilmFrame { picture: ImageBitmap | HostPicture; fresh: boolean; source: string }
+/**
+ * The film's last frame: a bitmap the page sent, or a surface the Mac app
+ * filled (`HostPicture`). One box is refilled for every frame while the film
+ * plays (13-native-6b-3c), so `n`, the frames put in it, is what tells a draw
+ * a new frame came, not the box.
+ */
+export interface FilmFrame { picture: ImageBitmap | HostPicture; fresh: boolean; source: string; n: number }
 
 /**
  * A song render's hold on the plate (lib/render.ts, PLAN.md §6).

@@ -44,7 +44,7 @@ import { box, type EngineState } from './state';
 /** The plate's palette helpers, made once per plate from its state and inbox. */
 export function makePalette(state: EngineState, inbox: EngineInbox) {
   const {
-    harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef, areaHandsRef,
+    fluidsRef, harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef, areaHandsRef,
     areaBottlesRef, areasRef, injectStyleRef, plateLiquidsRef, musicDropsRef,
   } = state;
   const { activeLayerRef, settingsRef } = inbox;
@@ -102,15 +102,16 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
   };
   /*
     The bottle an area's Bottle cord holds it to (PLAN 25h, AreaHands.picked),
-    on the plate the area cords work, or null: then the music's hands and the
-    automation's pours there draw on the family as they did. Read here so a
-    Bottle cord changes what is laid in its area whatever lays it, not only
-    its own area's pours (which have it from AreaHands.bottle).
+    on that plate's own hands (PLAN 25h-3), or null: then the music's hands
+    and the automation's pours there draw on the family as they did. Read here
+    so a Bottle cord changes what is laid in its area whatever lays it, not
+    only its own area's pours (which have it from AreaHands.bottle).
   */
   const heldBottle = (layer: number, a: PlateArea): number | null => {
-    if (layer !== activeLayerRef.current) return null;
     const i = areasOf(layer)?.indexOf(a) ?? -1;
-    return i < 0 ? null : areaHandsRef.current.picked(i, a);
+    if (i < 0) return null;
+    const hands = areaHandsRef.current.forLayer(layer);
+    return hands ? hands.picked(i, a) : null;
   };
   const areaColor = (layer: number, a: PlateArea) => PALETTE_RGB[areaDyeOf(layer, a, 0, heldBottle(layer, a) ?? 0)];
   /**
@@ -204,12 +205,16 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
     (Ferro Maze) it lays no dye at all. A slug's dose pours the bottle's own
     liquid: the area's, or one of the look's bench on the whole plate.
   */
+  const layerOf = (af: FluidSimulation): number => {
+    const i = fluidsRef.current.indexOf(af);
+    return i >= 0 ? i : activeLayerRef.current;
+  };
   const musicSink = (af: FluidSimulation, base: AreaSink): AreaSink => ({
     ...base,
     drop: (x, y, amount, c, slug) => {
       const st = settingsRef.current;
       if (af.seedMean === 0 && (st.phaseAmount ?? 0) > 0.002) return;
-      const layer = activeLayerRef.current;
+      const layer = layerOf(af);
       let style = slug ? 'drop' : (DICE.music.pick(stylesOf(layer)) ?? 'drop');
       if (!slug && (style === 'spray' || style === 'splatter')
         && isSparseDark(st.lampGround, dyeLookTarget(af.seedMean, st.dyeBudget ?? 0.85, af.seedBudget))) style = 'drop';
@@ -217,7 +222,7 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
       if (slug) musicDropsRef.current.push({ x, y });
     },
     dose: (x, y, strength, area) => {
-      const layer = activeLayerRef.current;
+      const layer = layerOf(af);
       if (area) doseArea(af, layer, area, x, y, strength);
       else doseLiquid(af, liquidsOf(layer), x, y, strength);
     },

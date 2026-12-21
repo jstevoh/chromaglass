@@ -8,9 +8,13 @@
  * alone), and runs single-line code mutants through the same `runSuite`
  * checks to prove lines (a), (d), (e), and (f) fail when their rules break.
  *
- * Known tracked gap: `(f2)` runs leave-one-out calibration across
- * `REAL_SHOW_CARDS` (`PLAN 47x-16`), which stays visibly red locally until
- * more real optical liquid shows are calibrated into the table.
+ * `(f2)` runs leave-one-out calibration across `REAL_SHOW_CARDS` (`PLAN
+ * 47x-16`): each real show, graded against bands built from the others, has
+ * to reach 6 on at least 5 canons. It was red until reelreader 0.4.1, which
+ * calibrates the card on thirteen real liquid shows and builds each band from
+ * the 10th to the 90th percentile of the others rather than their extremes
+ * (one odd show no longer narrows a band for the rest). Lowest leave-one-out
+ * grade on 0.4.1: 6.4.
  *
  * Run it:
  *   FFMPEG=/opt/homebrew/Cellar/ffmpeg-full/9.0.2_1/bin/ffmpeg npm run watchcard

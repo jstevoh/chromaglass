@@ -9,3 +9,5 @@ Added: 2026-12-19
 Any build error in `CGMetalWall.mm` (`useDisplayP3:`, the decode/encode pipelines, the
 half-float scaler) or `DawnPlate.swift` (`--upscale`, `--metalfx`, `gamut`) or `SurfaceRecorder.swift` (`p3:`) is this PR's: none of
 them builds in the cloud. The cloud check is `npm run enginehelper -- --grab-only`.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): P3 grab ok (display-p3, rgba16float, lit 0.97), then the helper ended (11) after 147 frames (13-native-9e). GPU 4.83 ms MetalFX off, 8.85 ms on, 0 errors.

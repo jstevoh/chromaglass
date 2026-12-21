@@ -32,6 +32,7 @@
  * waits for them; a top-level import would throw before any line of
  * `npm run rungs` ran.
  */
+import { readFileSync } from 'node:fs';
 import { feed, lavaQuiet, lavaRecording, lavaDear512, clockQuiet, clockRecording, clockBehind } from './rungs-measured.mjs';
 
 const STORE_KEY = 'chromaglass-governor-steps';
@@ -52,6 +53,7 @@ export async function linesHeld({ check, ladderAt }) {
   globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
   const { makeGovernor } = await import('../src/engine/governor');
+  const { setGlobalAmbientMode } = await import('../src/lib/ambient');
   const { rungs: ladder, start } = ladderAt('local', 'strong', 1, { width: 1440, height: 900 });
   const grids = ladder.map((r) => `${r.grid}²@${r.dpr}`).join(' ');
   const opens512 = ladder[start]?.grid === 512 && ladder.some((r) => r.grid === 768 && r.dpr === 1) && ladder.some((r) => r.grid === 1024);
@@ -166,6 +168,136 @@ export async function linesHeld({ check, ladderAt }) {
     check('47p-7c-2s: after a solver build change the Clock opens at 512² again and the old build\'s memory is gone (under this build the same store opens it on 768²)',
       sameBuild.g.rung.grid === 768 && rebuilt.g.rung.grid === 512 && store.getItem(STORE_KEY) === null,
       `this build: ${sameBuild.g.rung.grid}²; an older build: ${rebuilt.g.rung.grid}², store ${store.getItem(STORE_KEY) === null ? 'dropped' : 'kept'}`);
+
+    // ── Held rungs below the ladder's start (PLAN 47p-7c-2x) ──────────────────
+    // The six plates above all settle on 768², above the 512² start, so the lines above passed while
+    // `openOnHeld` searched only the rungs above start and the Air's second launch (12-18) opened the
+    // Clock and Lava Lamp at 512² although their memos held 384² and 256². These plates are stand-ins
+    // shaped like that reading, not measured per grid: 512² is over the budget for both (the Air read
+    // 200 of 229 frames over 11 ms on the Clock at 512²), 384² fits the Clock, and only 256² fits Lava
+    // Lamp. On this ladder (strong, 1440×900) the rungs below 512²@1 are 512²@0.75, 512²@0.5, 384²@0.5
+    // and 256²@0.5, so "384²" and "256²" are 384²@0.5 and 256²@0.5. The memories are left by a first
+    // launch through the engine's feed, as on the Air, not written by hand: a hand-written memo could
+    // hold a rung the governor would never have kept.
+    const dear = { step: 11, lag: 22, misses: 400 };
+    const clockAir = { name: 'Chemical Clock, 512² over the Air\'s budget', draw: 1.22, grids: { 1024: { step: 40, lag: 100, misses: 900 }, 768: { step: 22, lag: 40, misses: 800 }, 512: dear, 384: { step: 3.4, lag: 5.5, misses: 0 }, 256: { step: 1.6, lag: 4.5, misses: 0 } } };
+    const lavaAir = { name: 'Lava Lamp, 512² and 384² over the Air\'s budget', draw: 0.94, grids: { 1024: { step: 40, lag: 100, misses: 900 }, 768: { step: 22, lag: 40, misses: 800 }, 512: dear, 384: dear, 256: { step: 2.6, lag: 5, misses: 0 } } };
+    const rungText = (g) => `${g.rung.grid}²@${g.rung.dpr}`;
+    const at = (g, grid, dpr) => g.rung.grid === grid && g.rung.dpr === dpr;
+    const below = [{ plate: clockAir, look: 'the Clock (Air)', grid: 384 }, { plate: lavaAir, look: 'Lava Lamp (Air)', grid: 256 }];
+    for (const b of below) {
+      const one = launch({ look: b.look });
+      b.first = { name: b.plate.name, opened: one.g.rung.grid, ...feed({ plate: () => b.plate, seed: 4, given: one.g }) };
+      b.entry = stored('gpu A', b.look);
+      const two = launch({ look: b.look });
+      b.opened = rungText(two.g);
+      b.second = { name: b.plate.name, opened: two.g.rung.grid, ...feed({ plate: () => b.plate, seed: 5, given: two.g }) };
+      // The look arrives 2 s after the renderer starts, on a launch that opened on 'classic'.
+      const late = launch({ look: 'classic' });
+      clock = 2;
+      late.refs.livePresetRef.current = b.look;
+      late.fed.syncLook();
+      b.late = rungText(late.g);
+    }
+    const [clk, lava] = below;
+    check('47p-7c-2x: a first launch through the engine\'s feed leaves the Clock\'s memory holding 384²@0.5 and Lava Lamp\'s 256²@0.5, the rungs below the 512² start these plates settle on',
+      clk.entry?.held?.grid === 384 && clk.entry.held.dpr === 0.5 && lava.entry?.held?.grid === 256 && lava.entry.held.dpr === 0.5,
+      below.map((b) => `${b.plate.name}: ends ${rungText(b.first.g)}, stored ${heldText(b.entry)}`).join('; '));
+    check('47p-7c-2x: a second launch opens directly on the held rung below start, the Clock on 384²@0.5 and Lava Lamp on 256²@0.5, both on a fresh launch and when the look arrives 2 s after the renderer starts',
+      clk.opened === '384²@0.5' && clk.late === '384²@0.5' && lava.opened === '256²@0.5' && lava.late === '256²@0.5',
+      below.map((b) => `${b.plate.name}: fresh ${b.opened}, look at 2 s ${b.late}`).join('; '));
+    check('47p-7c-2x: under the same load the second launch holds its rung for ten minutes with no move (the first launch walked down to it)',
+      below.every((b) => b.second.moves.length === 0 && b.second.g.rung.grid === b.grid && b.first.moves.length > 0),
+      below.map((b) => `${b.plate.name}: first ${b.first.moves.map((m) => `${m.at.toFixed(1)}s ${m.grid}²`).join(' → ') || 'no moves'}; second ${b.second.moves.length} moves, ends ${rungText(b.second.g)}`).join('; '));
+
+    // A look never held, applied 2 s after a launch on the held 384², undoes to the ladder's start; the Clock
+    // applied 30 s into a show swaps in its memory and leaves the grid at 512²@1.
+    const handedBelow = launch({ look: clk.look });
+    const handedBelowOpened = rungText(handedBelow.g);
+    clock = 2;
+    handedBelow.refs.livePresetRef.current = 'a look not played';
+    handedBelow.fed.syncLook();
+    const midBelow = launch({ look: 'classic' });
+    clock = 30;
+    midBelow.refs.livePresetRef.current = clk.look;
+    midBelow.fed.syncLook();
+    const midBelowMemo = midBelow.g.memo();
+    check('47p-7c-2x: a look never held, applied 2 s after a launch on the held 384²@0.5, goes back to 512²@1; the Clock applied 30 s into a show swaps in its memory (held 384²) and leaves the grid at 512²@1',
+      handedBelowOpened === '384²@0.5' && at(handedBelow.g, 512, 1) && at(midBelow.g, 512, 1) && midBelowMemo.held?.grid === 384,
+      `held 384² then a new look at 2 s: ${handedBelowOpened} → ${rungText(handedBelow.g)}; 30 s: ${rungText(midBelow.g)}, memory held ${midBelowMemo.held ? `${midBelowMemo.held.grid}²@${midBelowMemo.held.dpr}` : 'none'}`);
+
+    // A faster launch than the memory remembers (a cooler machine, a lighter build of the look): the
+    // steps read far under what the memo kept, `MEMO_DRIFT` clears the stale memory, and the plate climbs
+    // back to the ladder's start. The memory is put back after, for the lines below.
+    //
+    // The drawing here costs what it costs per pixel: `clockQuiet.draw` is the Mac's reading at the full
+    // pixels, and `feed` hands the same number on every rung, so a plate opened at half the pixels was
+    // read as drawing 1.22 ms there, priced at four times that back at full pixels and never climbed
+    // past 512²@0.5 (a review found it ending there, the memory keeping 512²@0.5, below the start, and
+    // the line green on "512² or above"). Scaled by the pixels' share, as a drawing is, the plate climbs
+    // back to the start's own pixels, and the line asks for them, not the grid alone.
+    const keptBelow = store.getItem(STORE_KEY);
+    const fast = launch({ look: clk.look });
+    const fastOpened = rungText(fast.g);
+    const faster = { name: 'the Clock on a faster launch', opened: fast.g.rung.grid, ...feed({ plate: () => ({ ...clockQuiet, draw: clockQuiet.draw * fast.g.rung.dpr ** 2 }), seed: 6, given: fast.g, seconds: 120 }) };
+    const backAt = faster.moves.find((m) => m.grid >= 512)?.at ?? Infinity;
+    const fastHeld = fastEntry => !fastEntry?.held || (fastEntry.held.grid >= 512 && fastEntry.held.dpr === 1);
+    const fastEntry = stored('gpu A', clk.look);
+    check('47p-7c-2x: a faster launch opened on the held 384²@0.5 clears the stale memory (MEMO_DRIFT) and climbs back to 512² or above within 30 s and to the start\'s full pixels by the end, never under sixty steps, and the store holds no rung below the start',
+      fastOpened === '384²@0.5' && backAt <= 30 && faster.g.rung.grid >= 512 && faster.g.rung.dpr === 1 && sixty(faster) && fastHeld(fastEntry),
+      `${text(faster)}; back at 512² at ${backAt.toFixed(1)} s; stored ${heldText(fastEntry)}`);
+    store.setItem(STORE_KEY, keptBelow);
+
+    // What opening below start leaves alone: the ladder's start (renders open there), "stepped down"
+    // (a launch that opened on its own memory has not found less room this session), the visualizer's
+    // out-of-memory cap, an ambient plate, and a rung this session could not build.
+    const held384 = launch({ look: clk.look });
+    const capped = (() => {
+      clock = 0;
+      const refs = { governorRef: { current: null }, stageRef: { current: { width: 1440, height: 900 } }, gridCapRef: { current: 256 }, tier: 'local', livePresetRef: { current: clk.look } };
+      const fed = makeGovernor(refs);
+      fed.govern({ info: { renderer: 'gpu A', gpuClass: 'strong' } }, true);
+      return refs.governorRef.current;
+    })();
+    setGlobalAmbientMode(true);
+    let ambientLaunch;
+    try { ambientLaunch = launch({ look: clk.look }); } finally { setGlobalAmbientMode(false); }
+    // A rung that failed to allocate this session is never opened on again: the Clock opens on 384², the
+    // solver will not build there (`failRung`, as the engine does on an out-of-memory, which steps to 256²),
+    // and a look with the same held rung applied 2 s later must not put the plate back on the 384² that
+    // failed. The step-down a failure makes is this plate's own verdict, not the memo's, so the look leaves
+    // it where it is (at 256²) rather than undoing it to the start, as it undoes a memo's opening. The
+    // control is the same look change with nothing failed, which does open on 384².
+    const twin = 'the Clock (Air), a second key';
+    const memoNow = JSON.parse(store.getItem(STORE_KEY));
+    memoNow.entries[`gpu A\0${twin}`] = memoNow.entries[`gpu A\0${clk.look}`];
+    store.setItem(STORE_KEY, JSON.stringify(memoNow));
+    const failedLaunch = launch({ look: clk.look });
+    clock = 1;
+    const failedDown = failedLaunch.g.failRung(clock);
+    clock = 2;
+    failedLaunch.refs.livePresetRef.current = twin;
+    failedLaunch.fed.syncLook();
+    const twinControl = launch({ look: clk.look });
+    clock = 2;
+    twinControl.refs.livePresetRef.current = twin;
+    twinControl.fed.syncLook();
+    check('47p-7c-2x: opening on the held 384²@0.5 leaves the opening rung at 512² and "stepped down" false; a 256² cap still opens at or under 256²; an ambient plate refuses the held rung and opens at 512²@1; after the held 384² fails to build, a look change keeps the plate below it at 256²@0.5, never back on 384² (the same look change with nothing failed opens on 384²@0.5)',
+      at(held384.g, 384, 0.5) && held384.g.openingRung.grid === 512 && held384.g.steppedDown === false && capped.rung.grid <= 256
+        && at(ambientLaunch.g, 512, 1) && failedDown && at(failedLaunch.g, 256, 0.5) && at(twinControl.g, 384, 0.5),
+      `opens ${rungText(held384.g)}, opening rung ${held384.g.openingRung.grid}², stepped down ${held384.g.steppedDown}; cap 256: ${rungText(capped)}; ambient: ${rungText(ambientLaunch.g)}; failed 384² then the twin look: ${rungText(failedLaunch.g)}; control: ${rungText(twinControl.g)}`);
+    // The frame matches the governor to the live look before it picks the grid: a saved look that lands
+    // before frame 1 must not have the solver allocate the default look's grid first and then rebuild on
+    // the held one. The engine's frame cannot run in node (and `npm run rungs` runs a bundle from the
+    // repository's root, so the path is the working folder's), so this reads the frame's source and holds the
+    // order: the `syncLook()` call comes before the `gridFrame(` call in the frame body, and the call is
+    // still there (a refactor that drops it, or moves it below the grid, is what turns this red).
+    const loopSrc = readFileSync(`${process.cwd()}/src/engine/frame/loop.ts`, 'utf8');
+    const syncAt = loopSrc.indexOf('if (governorRef.current && !rendering) syncLook();');
+    const gridAt = loopSrc.indexOf('const leadGpu = gridFrame(rendering');
+    check('47p-7c-2x: the frame matches the governor to the live look (syncLook) before gridFrame picks the solver\'s grid (src/engine/frame/loop.ts)',
+      syncAt >= 0 && gridAt >= 0 && syncAt < gridAt,
+      `syncLook at character ${syncAt}, gridFrame at ${gridAt}`);
   } finally {
     performance.now = realNow;
     if (hadStore) Object.defineProperty(globalThis, 'localStorage', hadStore);

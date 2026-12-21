@@ -2,13 +2,15 @@ import { useState, type Dispatch, type RefObject, type SetStateAction } from 're
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { useUserPresets } from '../hooks/useUserPresets';
 import type { SongRef } from '../lib/songRef';
+import { isUserPresetId } from '../lib/userPresets';
 import type { VisualizerSettings } from '../types';
 
 export interface LookDocumentDeps {
   visualizerRef: RefObject<LiquidVisualizerHandle | null>;
   getSettings: () => VisualizerSettings;
   userPresets: ReturnType<typeof useUserPresets>;
-  getCurrentSong: () => SongRef | null;
+  currentSong: SongRef | null;
+  pinnedPresetId: string | null;
   setPinnedPresetId: Dispatch<SetStateAction<string | null>>;
   setToast: (msg: string) => void;
   openSaveSheet: (on: boolean) => void;
@@ -22,7 +24,8 @@ export function useLookDocument({
   visualizerRef,
   getSettings,
   userPresets,
-  getCurrentSong,
+  currentSong,
+  pinnedPresetId,
   setPinnedPresetId,
   setToast,
   openSaveSheet,
@@ -30,12 +33,20 @@ export function useLookDocument({
   const [docId, setDocId] = useState<string | null>(null);
   const [docDirty, setDocDirty] = useState(false);
 
+  const originPreset = (): string | null => {
+    if (!pinnedPresetId) return null;
+    if (!isUserPresetId(pinnedPresetId)) return pinnedPresetId;
+    return userPresets.presets.find(p => p.id === pinnedPresetId)?.fromPreset ?? null;
+  };
+
   const saveCurrentPreset = (name: string, description: string, forSong = false) => {
     const plate = visualizerRef.current?.describePlate();
     const p = userPresets.saveCurrent(
       name, description, getSettings(),
       plate?.contract ?? null, plate?.injectStyles ?? null, plate?.liquids ?? null,
-      forSong ? getCurrentSong() : null,
+      forSong ? currentSong : null,
+      null,
+      originPreset(),
     );
     setPinnedPresetId(p.id);
     setDocId(p.id);
@@ -48,6 +59,8 @@ export function useLookDocument({
     const saved = userPresets.saveOver(
       id, getSettings(),
       plate?.contract ?? null, plate?.injectStyles ?? null, plate?.liquids ?? null,
+      null,
+      originPreset(),
     );
     if (!saved) { setToast('That preset is gone; save it under a name'); return false; }
     setPinnedPresetId(saved.id);
