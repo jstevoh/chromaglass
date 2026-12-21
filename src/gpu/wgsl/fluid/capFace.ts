@@ -630,7 +630,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
   // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
-  let drainF = 1.0;
+  let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
