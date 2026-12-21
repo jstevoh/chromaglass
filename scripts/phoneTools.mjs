@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 
 export const RINGS_HELD = /export const VORTEX_ON_HOLD = true;/.test(readFileSync('src/lib/vortexHold.ts', 'utf8'));
-export const TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', ...(RINGS_HELD ? [] : ['rings'])];
+export const TOOLS = ['dropper', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'stirbar', ...(RINGS_HELD ? [] : ['rings'])];
 /** While held, a line of phone.mjs's: the dock has no Rings button. */
 export async function heldRings(check, label, page) {
   if (RINGS_HELD) check(`${label}: Rings on hold, not in the dock`, (await page.getByTestId('phone-tool-rings').count()) === 0);

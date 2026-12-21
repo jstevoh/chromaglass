@@ -22,6 +22,7 @@ export const TOOL_AMOUNT_MEANS: Record<string, string> = {
   magnet: 'pull',
   spin: 'turn',
   rings: 'ring size and speed',
+  stirbar: 'turn rate',
 };
 
 export const TOOL_AMOUNTS_KEY = 'chromaglass-tool-amounts';

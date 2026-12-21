@@ -5102,6 +5102,23 @@
       ]
     },
     {
+      "name": "The Stir bar turns as a solid and winds the colour near it",
+      "shard": "plate",
+      "run": "npm run stirflow",
+      "why": [
+        "The Stir bar as a turning solid in the thin gap (PLAN 47f, 53-15):",
+        "the motor reaches its rate on a first-order lag and coasts down when",
+        "let go, the liquid under the bar turns with it as a solid body, the",
+        "flow outside gives way as a Darcy flow round a turning ellipse (Lamb",
+        "72, falling off as the cube of distance), and a stripe of colour near",
+        "the bar is wound round it (its edge per colour within 2.5 half-lengths",
+        "raised at least 1.1x; the first run gave 1.20x) while the still dish",
+        "leaves it as it was, with no colour lost. One steady bar in the gap",
+        "winds, it does not fold: folding needs a moved bar or two (47f-3).",
+        "Lab, software WebGPU."
+      ]
+    },
+    {
       "name": "Areas that listen",
       "shard": "plate",
       "run": "npm run areacords",

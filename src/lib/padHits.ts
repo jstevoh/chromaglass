@@ -269,6 +269,8 @@ function emit<P>(h: PadHold<P>, now: number, out: PadGesture<P>[]): void {
     case 'spray': if (h.squeeze >= SQUEEZE_FLOOR) g(h.squeeze * sprayShare(h.liquid)); break;
     case 'press': g(1); break;
     case 'blow': g(1); break;
+    // The bar spins where the pad put it for as long as the pad is held; let go, the plate runs it down (lib/stirBar.ts).
+    case 'stirbar': g(1); break;
     case 'streak': {
       if (h.v > 0.95) break;
       const dv = STROKE_SPEED * dt;
