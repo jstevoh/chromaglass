@@ -5,7 +5,7 @@
  * ceiling and hands the field the live glass gap, carrier and oil viscosities,
  * density contrast, and plate tilt sine each step.
  */
-import { beadPopulation, type BeadField, type BeadLiquid } from '../lib/beads';
+import { beadPopulation, sampleBeadFlow, type BeadField, type BeadLiquid } from '../lib/beads';
 import { WATER_AIR } from '../lib/bubbles';
 import { DISH_GAP_METRES, carrierViscosity, thicknessViscosity } from '../lib/turntable';
 import type { VisualizerSettings } from '../types';
@@ -37,26 +37,9 @@ let sampleVy: Float32Array | undefined;
 let sampleBk = 0;
 let sampleDens: Float32Array | undefined;
 
-function sampleBeadCell(v: number): number {
-  return Number.isFinite(v) ? Math.max(0, Math.min(GRID_SIZE - 1, Math.round(v))) : -1;
-}
-
 function sampleBeadVelocity(bx: number, by: number, out: [number, number]): void {
   if (!sampleVx || !sampleVy) { out[0] = 0; out[1] = 0; return; }
-  /*
-    The clamp has to reject NaN, which the obvious one does not.
-    `Math.round(NaN)` is NaN, `Math.min` and `Math.max` pass NaN through,
-    an array indexed by NaN is `undefined` and `undefined * bk` is NaN —
-    so a bead that went bad once was fed NaN for ever, and the gradient
-    `beads.ts` draws it with throws inside the frame loop.
-  */
-  const ix = sampleBeadCell(bx);
-  const iy = sampleBeadCell(by);
-  if (ix < 0 || iy < 0) { out[0] = 0; out[1] = 0; return; }
-  const vx = sampleVx[ix + iy * GRID_SIZE] * sampleBk;
-  const vy = sampleVy[ix + iy * GRID_SIZE] * sampleBk;
-  out[0] = Number.isFinite(vx) ? vx : 0;
-  out[1] = Number.isFinite(vy) ? vy : 0;
+  sampleBeadFlow(sampleVx, sampleVy, GRID_SIZE, bx, by, sampleBk, out);
 }
 
 function sampleBeadDensity(bx: number, by: number): number {

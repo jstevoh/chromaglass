@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PACKED_BILERP, W } from './shared';
+import { HEAD, W } from './shared';
 import { STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
@@ -307,100 +307,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   dhdt += (g3 - gap) / max(S.dt, 0.0001);
   let out = vec4f(g3, dhdt, dhdt - sheetRate, owed * (1.0 - spring));
   textureStore(dst, vec2i(id.xy), select(vec4f(rest, 0.0, 0.0, 0.0), out, finite2(out.xy) && finite2(out.zw)));
-}`,
-
-  /*
-    The squeeze film's pressure, as red-black Gauss-Seidel on packed planes.
-
-    Hele-Shaw is the same Poisson operator as the projection, in the same
-    Neumann box — only the source differs — so it gets the same treatment,
-    and for the same reasons. Ten Jacobi passes ping-ponging two textures
-    become five sweeps updating one buffer in place: half the arithmetic for
-    about the same convergence, and the buffer's two colour planes keep each
-    sweep's writes contiguous rather than spread across every other word.
-
-    It warm-starts. The Jacobi did too — it never cleared between steps, it
-    ping-ponged onward from wherever the last step left off — and in-place
-    sweeps carry that on for free with no swap.
-
-    The source is negated where the projection's is added, which is the only
-    line here that is not the projection.
-  */
-  squeezeRedBlack: `${HEAD}
-@group(0) @binding(2) var sq: texture_2d<f32>;
-@group(0) @binding(3) var<storage, read_write> pr: array<f32>;
-${PACKED}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let n = i32(S.n);
-  let half = n / 2;
-  let i = i32(id.x);
-  if (i >= n * half) { return; }
-  let parity = i32(A.a.x);
-  let y = i / half;
-  let x = 2 * (i % half) + ((y + parity) & 1);
-  let sv = textureLoad(sq, vec2i(x, y), 0);
-  let h = sv.r;
-  let src = clamp(12.0 * S.visc * sv.g / (h * h * h), -100.0, 100.0);
-  let s = packedAt(x - 1, y, n) + packedAt(x + 1, y, n) + packedAt(x, y - 1, n) + packedAt(x, y + 1, n);
-  let pNew = (s - src) * 0.25;
-  pr[parity * n * half + i] = select(0.0, pNew, finite1(pNew));
-}`,
-
-  /*
-    The squeeze film's push on the liquid, from the pressure the sweeps wrote.
-    Only the old plate (Thin Gap off) gets here: the Thin Gap returns before
-    the sweeps and carries the film in its own solve.
-
-    It was Darcy's law, u = -(h^2 / 12 nu) grad p, added to the velocity every
-    step. Darcy is not a push but the speed a film settles at once the walls'
-    friction (12 nu / h^2) has eaten the push: an answer for a liquid that
-    feels the walls. The old plate's liquid does not feel them, so the flow
-    was laid on again each step and nothing took it back. On a flat plate
-    that did no lasting harm, because a gradient is all the projection
-    removes, and h^2 grad p under a round press is one (h and p both vary
-    with the radius alone). On a dome it is not: the gap varies with the
-    plate's radius and the pressure with the press's, so h^2 grad p has a
-    curl, grad(h^2) x grad p, and that swirl survived every projection and
-    piled up. A held press on a 0.2 dome never came to rest: its far-plate
-    speed went 2.7e-4, 2.6e-4, 3.6e-4, 4.6e-4, 5.3e-4 over the hold, where
-    the flat plate fell to 4.5e-5 (npm run heldpress, 38w-19). What fed it
-    was the two cells at the press's rim that keep closing slowly while the
-    hand holds; any steady squeeze would have done the same.
-
-    A liquid with no friction against the walls takes a pressure as Newton
-    says, as a push along -grad p, the same everywhere for the same gradient.
-    So the weight is now one number for the whole plate, the Darcy weight at
-    the plate's rest gap (the cover), which keeps the push the size it was
-    on the flat plate it was tuned on. A pure gradient the projection meets
-    exactly: what the squeeze lastingly does to the liquid is the mass it
-    lays in the projection's source (pressure.ts), which is where Hele-Shaw
-    says it belongs. With the same hold, the 0.2 dome's far speed falls
-    3.1e-4, 1.7e-4, 9.6e-5, 5.6e-5, 3.8e-5 and a 0.6 dome's 6.9e-4 ... 3.7e-5,
-    like flat.
-
-    Not done: solving the film as the real Reynolds equation, div(h^3 grad p)
-    = 12 nu dh/dt, which a first try did. It cut the 0.2 dome's rise threefold
-    and left the 0.6 dome rising: the pressure was never the fault, its
-    curl-carrying push was. Darcy's h^2 belongs where the walls' friction is
-    modelled, which is the Thin Gap's own solve.
-  */
-  squeezeVelBuf: `${HEAD}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var sq: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(5) var<storage, read> pr: array<f32>;
-${PACKED}${PACKED_BILERP}
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let uv = uvOf(id);
-  let v = textureLoad(vel, p, 0);
-  let e = vec2f(1.0 / S.l, 0.0);
-  let gx = (packedBilerp(uv + e, S.n) - packedBilerp(uv - e, S.n)) * 0.5;
-  let gy = (packedBilerp(uv + e.yx, S.n) - packedBilerp(uv - e.yx, S.n)) * 0.5;
-  let coeff = -(S.cover * S.cover) / (12.0 * S.visc);
-  textureStore(dst, p, safeVel(vec4f(v.xy + coeff * vec2f(gx, gy), v.z, v.w)));
 }`,
 
   /*

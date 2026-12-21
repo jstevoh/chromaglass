@@ -291,6 +291,42 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     rows.every((r) => (capped(r) ? r.got < r.want : Math.abs(r.got / r.want - 1) < 0.02) && Math.abs(r.depth / r.mid - 1) < 1e-6) && rows.filter((r) => r.k === 'def').every((r) => !capped(r)),
     rows.map((r) => `${r.name} ${r.k} ${(100 * r.mid / 0.03).toFixed(0)}% of the gap${capped(r) ? ` (capped, ${(100 * r.got / r.want).toFixed(0)}% of the volume)` : ` (${(100 * r.got / r.want).toFixed(1)}% of the volume)`}`).join(', '));
 }
+// ── 6b. And so on the app's spring (PLAN 38r-11) ───────────────────────
+{
+  /*
+    §6 asks the held dent's volume one step after the press with no spring, and so let 38l-2's drift
+    through: on the app's spring (Classic's glass, 0.00048 a 60th of a second) the suction pulled the
+    pressed dent shut under a finger still pressing, and nothing asked it. This row asks the same
+    volume after nine steps at that spring, the finger held down throughout (a kick's hold is longer
+    than nine 60ths), read with volumeWithin over the dent's reach.
+
+    The bar is 3%, not the 2% §6 keeps, and that is a named shortcut: the hold (src/lib/sheetHold.ts)
+    keeps the sheet from the spring only under the fingertip's own Gaussian (FINGER_SIGMA, 5 mm),
+    while the dent reaches 25 mm, so the suction still pulls at its shoulders and the default oil's
+    default kick reads 97.48% of the stamp (water 98.25%, glycerine 100.37%, its full kick 101.65%).
+    38r-11b spreads the press's load through the sheet's stiffness, as a real plate under a finger
+    carries it, and then this bar goes back to 2%. With no hold at all (the keep let go while the
+    finger presses, src/lib/sheet.ts's hasHold false) the default oil reads 96.54% and fails.
+    Capped rows (the middle at SHEET_DEEPEST) stay short of the stamp and hold their own volume,
+    read one step after the press with no spring as §6 reads it, to the same 3%: a capped dent the
+    spring pulled shut would otherwise pass on "short of the stamp" alone.
+  */
+  const L = 192, SP = 0.00048, rows = [];
+  for (const [name, nu] of Object.entries(LIQUIDS)) for (const [k, a] of Object.entries(AMOUNT)) {
+    const s = new RhythmSheet(); s.setLiquid(nu);
+    const R = kickPress(nu, 0).radii[0] / 128, want = stampedVolume(a, R);
+    const mid = s.pressVolume(0.5, 0.5, want, R, T);
+    const buf = new Float32Array(L * L);
+    for (let n = 0; n < 9; n++) s.step(L, 1 / 60, SP, buf);
+    // A capped dent's own volume, one step after the press with no spring (§6's reading): the
+    // spring must not pull it shut either, so it is held to that to the same 3%.
+    const c = new RhythmSheet(); c.setLiquid(nu); c.pressVolume(0.5, 0.5, want, R, T); c.step(L, T, 0, new Float32Array(L * L));
+    rows.push({ name, k, want, got: s.volumeWithin(0.5, 0.5, R), own: c.volumeWithin(0.5, 0.5, R), capped: Math.abs(mid / SHEET_DEEPEST - 1) < 1e-9 });
+  }
+  check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (2% once 38r-11b spreads the load), or capped and its own unsprung volume\'s to 3%',
+    rows.every((r) => (r.capped ? r.got < r.want && Math.abs(r.got / r.own - 1) < 0.03 : Math.abs(r.got / r.want - 1) < 0.03)) && rows.some((r) => !r.capped),
+    rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.want).toFixed(2)}%${r.capped ? ` (capped, ${(100 * r.got / r.own).toFixed(2)}% of its own)` : ''}`).join(', '));
+}
 // ── 7. The ring opens the gap ──────────────────────────────────────────
 {
   const s = new RhythmSheet(); s.setLiquid(LIQUIDS['the default oil']);
@@ -397,6 +433,43 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
   check('the plate\'s spring taken on the sheet against the film\'s suction: let go, a step keeps (1 − s)^((h/h_s)³) of the dent cell for cell and on the solve node for node, flat and on a dome, and a sheet left alone goes quiet within two frames of when its modes say, in water and on the default oil',
     worst < 1e-6 * 0.008 && worstNode < 1e-6 * 0.008 && least < most && quiet.every((q) => !q.live && Math.abs(q.t - q.want) <= 2 / 60),
     `worst ${(worst / 0.008).toExponential(1)} of the depth on the plate, ${(worstNode / 0.008).toExponential(1)} on the solve, shares ${least.toFixed(4)} to ${most.toFixed(4)}; quiet ${quiet.map((q) => `${q.name} at ${q.t.toFixed(3)} s, its modes say ${q.want.toFixed(3)}`).join('; ')}`);
+}
+// ── 8b. An earlier dent keeps settling while another is pressed (PLAN 38r-11) ──
+{
+  /*
+    The spring is the plate's, so it acts on every dent the sheet holds, and a finger pressing one
+    place must not stop it pulling at another. Before 38r-11 a live press skipped the spring's keep
+    everywhere (the hold was all or nothing), so an earlier dent 25 cells away froze: its drop from
+    the spring read 0.00% in every liquid while the press lasted. The hold now keeps the sheet only
+    under the finger, and this line asks that the far dent's share of its drop that is the spring's
+    (its drop with the spring less its drop without, nine steps at 1/60) stays at least half of
+    what it is with no press at all, at 25 cells and across the plate, in all three liquids.
+
+    The press's own run (B alone) is taken off the dent's reach first, so only the earlier dent is
+    read. That subtraction is not exact, since the gap the spring acts on goes as its cube and B
+    changes the gap near A: water at 25 cells keeps 63% (1.25 against 1.97), the oil 90%,
+    glycerine 96%. 38r-11b (the press's load spread through the sheet) is where that gets tighter.
+  */
+  const L = 192, SP = 0.00048, DEF = stampedDepth(AMOUNT.def), rows = [];
+  for (const [where, ax, ay, bx, by] of [['25 cells', 0.35, 0.5, 0.48, 0.5], ['across the plate', 0.30, 0.35, 0.85, 0.85]])
+    for (const [name, nu] of Object.entries(LIQUIDS)) {
+      const R = kickPress(nu, 0).radii[0] / 128;
+      const run = (A, B, sp) => {
+        const s = new RhythmSheet(); s.setLiquid(nu);
+        const buf = new Float32Array(L * L);
+        if (A) { s.press(ax, ay, DEF, 1 / 60); s.step(L, 1 / 60, sp, buf); }
+        if (B) s.press(bx, by, DEF, 1);
+        else s.step(L, 0, sp, buf);
+        const v0 = s.volumeWithin(ax, ay, R);
+        for (let n = 0; n < 9; n++) s.step(L, 1 / 60, sp, buf);
+        return [v0, s.volumeWithin(ax, ay, R)];
+      };
+      const drop = (B, sp) => { const a = run(true, B, sp), b = B ? run(false, true, sp) : [0, 0]; return 1 - (a[1] - b[1]) / (a[0] - b[0]); };
+      rows.push({ where, name, free: drop(false, SP) - drop(false, 0), pressed: drop(true, SP) - drop(true, 0) });
+    }
+  check('an earlier dent keeps settling on the spring while another is pressed: 25 cells away and across the plate, in every liquid, at least half the spring\'s share of its drop with no press',
+    rows.every((r) => r.free > 0.01 && r.pressed >= 0.5 * r.free),
+    rows.map((r) => `${r.name} ${r.where} ${(100 * r.pressed).toFixed(2)}% against ${(100 * r.free).toFixed(2)}%`).join(', '));
 }
 // Its cost, printed: the app pays this each step while the sheet moves.
 {

@@ -10,3 +10,5 @@ Any build error in `SurfaceRecorder.swift`, `SystemSound.swift`, `DawnPlate.swif
 `AppDelegate.swift` is this PR's: Swift does not build in the cloud. Bar: framesPerSecond
 within 2% of the plate's own rate, dropped under 1%, copyMsMedian under 4 ms, the audio track
 present and its peak above zero with music playing.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the page take is HEVC Main10 HLG but 13.7 s: the helper ended (11) after 81 frames (13-native-9e); the take without `--from-page` came out h264 bt709 SDR, 28.6 s; SDR take h264 28.6 s; no audio stream (no track played).

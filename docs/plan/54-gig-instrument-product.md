@@ -198,4 +198,53 @@ owner's tests, what is not being done and the sources are in
   runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
   hook at Input Delay 80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
 
-- **54i-3f** `ChromaEar.push` (`src/lib/chroma.ts`): the next ~10% slice of CPU samples in `onsettime` (28-note harmonic-comb summation per hop in `AudioFeatures.update`), alongside analyser FFT/windowing; left untouched inside `54i-3e` territory.
+- **54n-1b** (S, open): **The way back.** A Mac below 26 stays on Electron, but nothing
+  takes a Mac on 26 back to Electron if the native app is bad. A release of Electron with a
+  higher version than the native app's would not reach it (the native app has its own feed);
+  the way back is a native release, or a page on the site with the last Electron download.
+
+- **54n-1c** (S, open): **The held Mac shown on the profile card.** The state carries `held`
+  (the reason) and `handover`; `MacAppCard` does not show them yet, so a held Mac learns why
+  only from Check for updates.
+
+- **54n-1d** (S, open): **The hand-over feed is written by hand.** `node
+  scripts/handoverfeed.mjs <version> <zip>` writes it; the release workflow does not yet
+  publish it as `latest-mac.yml` on the Electron channel, and should only once Gate A passes.
+
+- **54n-2d** (S, open): **The kit at Restart.** The kit on disk can be up to five minutes
+  older than the page when the person presses Restart; the app could ask the page for one
+  last kit at `before-quit`.
+
+- **54n-11b** (S, open): **Each `desktop` line read against its row's native proof.** The list
+  matches names, and a name can stand on several different lines: "projector" on 8, "OSC
+  closed" on 5, "licence" and "entitlements" on 4 each. `npm run gatelist` pins how many (58
+  under 24 names) so a new one is seen, but nobody has yet read the 58 one by one against the
+  "Native's proof" cells. Row 15 is the first to look at: its native proof names the "OSC"
+  line only, and "OSC closed" has four of its own (a new app listens for none, the Show menu
+  opens and closes it with no restart, the assistant's choice is the menu's, the choice is
+  kept for the next launch). The outcome is a row per line the native check lacks, or the cell saying which
+  native line answers it.
+
+- **54n-12** (S, open): **Ambient TV's caps read in the native app**: with Ambient picked, the
+  page steps at thirty a second and draws under the cap on a 120 Hz screen; picked off, sixty
+  again. `desktop`'s "ambient TV" line, for this app. Found by `npm run gatelist` (row 37): the
+  native check holds that the menu's pick reaches the page, not that the plate slows.
+
+- **54n-13** (S, open): **The crash report's road out of the native app**: the report Worker's
+  address is in the bundles the native app serves and the Worker's preflight answers the app's
+  origin. `desktop`'s "workers" line, for this app. Found by `npm run gatelist` (row 38):
+  `desktop.yml` passes the address to the native build and nothing reads it there; the native
+  app's origin is not Electron's, so the Worker's allow-list may not name it.
+
+- **54n-A**: Gate A rows still owed after this: 3 minimised wall, 6 packed app, 7 quit frees
+  the port, 9 installed copies move over, 11 refused sound says so, 14 second song from files,
+  21 full screen with the notch, 22 phone remote and TV via the show server (54n-10), 23 NDI
+  Out, 24 RTMPS stream, 25 encoders, 26 record stereo, 29 show.json and license.json carry over
+  (54n-2), 31 MIDI ports kept, 32 crash log; and 54n-8, 54n-11.
+  - 2026-12-19, #1801: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
+
+- **54i-12b** (S, open): the readable and guidenames lines and the Mac phone/layout run, in
+  docs/plan/needs/54i-12b-guide-readable.md.
+
+- **54i-11b** (S, open): `CueRow` (src/components/ui/index.tsx) carries the live/next shape
+  cues but is rendered nowhere, so no check can see it: use it or remove it.

@@ -46,3 +46,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   old map from its fingerprint the next time the song is matched locally (the match's
   offset against the API's says the lead).
   - 2026-12-18, #1755: check line owed for `SongsPanel` and `RemoteSongs` `"Hear it again"` clearing a song's stored map and fingerprint while leaving other songs untouched (`docs/plan/needs/28h-11-hearagain-check.md`).
+- **28g-7. Found along the way: a song's show while the place is unsure.** — **Shipped** 2026-12-18, #1772 (`docs/plan/log/2026-12/18-28g-7-showsure.md`). A song show's
+  actions (`useSongShows`) fire by the place, and while the follower is unsure the place
+  is the clock run on from the last sure one: a guess. The map's section is withheld then
+  (the sequencer runs a section stage on its own clock), but a show's "at the second
+  chorus" still fires on the guess. Decide whether a show's section actions wait for the
+  place to be sure, and say so on the Songs panel.
+  - 2026-12-18, #1772: `src/app/useSongScore.ts` and `src/components/RemoteSongs.tsx` were left untouched because PR #1755 holds them; the phone layout's own Songs sheet (`PhoneStage.tsx`) already renders `SongsPanel` and shows the line.
+- **28h-7.** — **Shipped** 2026-12-18, #1770 (`docs/plan/log/2026-12/18-28h-7-takenudge.md`). A listen's replay and a recorded take count from the recognised
+  start (`songStartMs`), not the nudged position: a take made after a nudge stores
+  the unnudged start. Decide whether a take should carry the nudge.
+  - 2026-12-18, #1770: `docs/plan/needs/28h-7-takenudge.md` records the owed check line (`check line owed: a take carries the listen's nudge`) for Claude to add under `scripts/`.

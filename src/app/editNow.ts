@@ -39,7 +39,7 @@ import { parseSequenceFile, sequenceFileName, serializeSequence, type UserPreset
 import { songLabel, type SongRef } from '../lib/songRef';
 import { sanitizePatch } from '../lib/sanitizeSettings';
 import { PIN_RANGE } from '../lib/deskPins';
-import { RIG_KEYS, SETUP_KEYS } from '../lib/lookFade';
+import { FADE_CHOICES, RIG_KEYS, SETUP_KEYS } from '../lib/lookFade';
 import { livePresetId } from '../presets';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { PaceMoment, StagePace } from '../lib/scenePacing';
@@ -64,6 +64,8 @@ export interface EditDoor {
   /** The song identified now, for an item or a sequence made for it. */
   song: () => SongRef | null;
   setLive: (id: string | null) => void;
+  /** The Perform strip's pinned rides and their live values now, as the item menu's capture keeps them (PLAN 44k-16b). */
+  capture?: () => { controls: Partial<Record<keyof VisualizerSettings, number>>; rides: (keyof VisualizerSettings)[] };
 }
 
 /** The ops that read: they change nothing and are not on Undo's list (as the guard's EDIT_READS). */
@@ -221,7 +223,7 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
       write({ ...list, items: [...list.items.slice(0, place), item, ...list.items.slice(place)] });
       return ok({ n: place + 1 });
     }
-    case 'remove': case 'move': case 'name-item': case 'link-song': case 'unlink-song': {
+    case 'remove': case 'move': case 'name-item': case 'link-song': case 'unlink-song': case 'fade': case 'capture': {
       const i = at('item');
       if (typeof i === 'string') return no(i);
       const it = list.items[i];
@@ -238,7 +240,20 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
         const song = (m.song as SongRef | undefined) ?? d.song();
         if (!song) return no('no song is identified now: name one (title and artist)');
         next = { ...it, song };
-      } else { const { song: _s, ...rest } = it; void _s; next = rest; }
+      } else if (m.op === 'unlink-song') { const { song: _s, ...rest } = it; void _s; next = rest; }
+      else if (m.op === 'fade') {
+        if (m.seconds !== null && (typeof m.seconds !== 'number' || !(FADE_CHOICES as readonly number[]).includes(m.seconds))) {
+          return no(`fade: ${FADE_CHOICES.join(', ')} seconds (0 a cut), or null for the desk's fade, not ${String(m.seconds)}`);
+        }
+        const { fade: _f, ...rest } = it; void _f;
+        next = m.seconds === null ? rest : { ...rest, fade: m.seconds };
+      } else {
+        if (!d.capture) return no('capture is not running in this build');
+        const { controls, rides } = d.capture();
+        next = { ...it, controls, rides };
+        write({ ...list, items: list.items.map((x, j) => (j === i ? next : x)) });
+        return ok({ controls, rides });
+      }
       write({ ...list, items: list.items.map((x, j) => (j === i ? next : x)) });
       return ok();
     }

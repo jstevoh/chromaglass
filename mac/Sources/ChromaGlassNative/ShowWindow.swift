@@ -38,6 +38,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private(set) var projectors: Projectors!
     let saver: Saver
     private var loaded = false
+    /// Run once at the page's next didFinish: the Metal plate's note after the page takes it back.
+    var afterLoad: (() -> Void)?
     private var retries = 0
     private var checked = false
     /// The page's door for bytes (FrameDoor.swift), and the projector drawn by Metal
@@ -303,6 +305,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         guard webView === web else { return }
         loaded = true
         retries = 0
+        afterLoad?(); afterLoad = nil
         runCheck()
     }
 
@@ -338,7 +341,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
-        panel.beginSheetModal(for: webView.window ?? window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
+        // The picked files are kept by name and size, so the desk's film can be played by the
+        // Metal plate's own decoder (FilmFollow.swift, 13-native-6b-3b): the page only sees a blob.
+        panel.beginSheetModal(for: webView.window ?? window) { answer in
+            if answer == .OK { PickedFiles.picked(panel.urls) }
+            completionHandler(answer == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {

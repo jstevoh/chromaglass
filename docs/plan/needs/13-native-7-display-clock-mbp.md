@@ -8,3 +8,5 @@ Added: 2026-12-19
 
 Any build error in `CGMetalWall.mm` (`onRefresh`) or `DawnPlate.swift` is this PR's: neither
 builds in the cloud. The cloud check is `npm run dawnplateclock`.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): wall clock ok at 512/768/1024 (100/100/98.5% whole refreshes); the view-clock control FAILs at 768² and 1024² (it reads as clean as the wall when locked). Take again unlocked; Air run owed.

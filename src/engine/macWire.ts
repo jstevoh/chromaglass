@@ -47,6 +47,11 @@
  *   the app sends none (a build before 6b-3, or no film it can decode) the
  *   film's kind with no frame draws as no film: the plate's film mix waits
  *   on a frame with a size (`plateUniforms`'s `filmOn`), so nothing shows.
+ * - `filmPlay` crosses to the app, which keeps it (13-native-6b-3b,
+ *   `MAC_APP_WORDS`): the page's film transport (which file, playing or
+ *   paused, where, how fast), for the app's own decoder to follow, so the
+ *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
+ *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
  * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
  *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
@@ -59,8 +64,14 @@ import type { ToWorker } from './workerLane';
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
 export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
 
-/** The worker's words that cross for the Mac app itself, which reads them and never hands them to the helper (see the header). */
-export const MAC_APP_WORDS = ['rect'] as const;
+/**
+ * The worker's words that cross for the Mac app itself, which reads them and
+ * never hands them to the helper (see the header): `rect`, the page canvas's
+ * box (13-native-6b-14), and `filmPlay`, the film's transport, which the app's
+ * FilmFollow.swift plays in its own decoder (DawnPlate.swift's `filmPlay`
+ * case, 13-native-6b-3b).
+ */
+export const MAC_APP_WORDS = ['rect', 'filmPlay'] as const;
 /**
  * The worker's words the helper keeps for itself and never hands its engine
  * (13-native-6b-4): `fingerMap`, where the page's picture sits, which the
@@ -91,7 +102,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap':
+    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };

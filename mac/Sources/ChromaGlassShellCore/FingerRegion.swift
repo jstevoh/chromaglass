@@ -49,8 +49,15 @@ public struct FingerRegion: Equatable {
         guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
         let d = n.doubleValue
         #else
-        // Linux's Foundation (the runner's probe) hands a JSON true over as a Bool of its own.
-        if v is Bool { return nil }
+        // Linux's Foundation (the cloud's probe) hands a JSON true over as its own NSNumber
+        // subclass, and `is Bool` is no test for it: there an NSNumber holding 0 or 1 answers
+        // `is Bool` too, so a plate at left 0 (where the page's plate almost always is) read
+        // as no box at all and the probe said "nil" (found 13-native-6b-14b, 2026-12-20). A
+        // true or false is the subclass, or a Swift Bool that is no NSNumber; a JSON 0 is a
+        // plain NSNumber.
+        guard let v else { return nil }
+        if let n = v as? NSNumber, type(of: n) != NSNumber.self { return nil }
+        if v is Bool, !(v is NSNumber) { return nil }
         guard let d = (v as? Double) ?? (v as? Int).map(Double.init) ?? (v as? NSNumber)?.doubleValue else { return nil }
         #endif
         return d.isFinite ? d : nil

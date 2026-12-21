@@ -146,3 +146,39 @@ story in `docs/plan-shipped.md` §31p-3; `npm run polar`).
   axis add to one of twice the retardation; crossed, they cancel to dark.
   - 2026-12-18, #1721: `docs/plan/needs/31p-3b-polar-check.md` tracks adding the 31p-3b assertions to `scripts/polar.mjs`.
   - 2026-12-18, #1727: its check's pure-number half is done (`npm run polar` F3, above); the lab lines (cellophaneLayers 1 and 2, polarSeries3, the 0-byte lines) stay owed   in docs/plan/needs/31p-3b-polar-check.md.
+
+## 31f. Lens Type: real projector and camera lenses (asked 2026-10-31)
+
+- **31f-5. Your own Lens Types (Pro).** — **Shipped** 2026-12-19, #1748 (`docs/plan/log/2026-12/19-own-lens-types-31f5.md`). *The owner, 2026-10-31: "just like liquids, let
+  pro users create new lens types based on customizing key variables".* As a liquid is
+  made from its properties (`lib/liquidFile.ts`, `*.liquids.json`), a Lens Type is made
+  from 31f-1's numbers: a `*.lenses.json` file (`"format": "chromaglass.lenses"`), a name,
+  and any of focal length, f-number, the angle mapping, distortion k1/k2, falloff, blade
+  count and anamorphic squeeze, Petzval radius, the glass's index and Abbe number, and for
+  a prism its facets, apex angle and index; a field left out is the Classic overhead's
+  value, and a number out of range is held to its range (which may run past real lenses,
+  as the dials do), not refused. A Lens Designer on the Design desk starts from any
+  built-in type and shows each change on the plate as it is made; the phone's remote edits
+  the same numbers through the same lib functions. Making, editing and importing a lens
+  is Pro, asked through `tierGates` like custom liquids (the owner's same-day rule,
+  built in its own thread); own lenses travel in presets, set lists, the show kit and
+  Pro's cloud sync beside own liquids. *Measure:* a node check that a file round-trips,
+  out-of-range numbers clamp, a missing field reads as Classic overhead, and a Free or
+  Home licence cannot save or import one; `npm run panel`, `npm run desk`,
+  `npm run phone`, and the `setting-auditor` agent.
+
+**Not copied.** Sprites and overlays (Lens Flare, Atmospheric Glow, Orbs, Smoke & Fog,
+Light Leaks): pictures laid over the plate, where a show's glow is the lamp through the
+liquid (18b, 18e). Glitch, Scanline, Mosaic, Kaleidoscope, Ripple and Displacement
+warps and the dissolve library: what every VJ tool ships ("Not doing"), and Beat Reactor
+mostly drives them as whole-frame motion, off by default here. The gobo library, Light
+Flicker and Flashing (the flash guard, 14i, keeps flashes off the wall). The
+machine-learning tools (DeNoise, UpRes, Retimer, Face, Matte Assist, Depth Map): they
+repair or mask footage the plate does not have, and anything that reads as generated fails
+the rule that nothing looks like AI. Keying, retouching, titles and the VR tools: footage
+work. The audio visualizer's spectrum bars.
+  - 2026-12-19, #1748: the measure named the `setting-auditor` agent; its pass is in the PR. The owner's   eyes on the designer wait in `docs/plan/needs/31f-5-lens-designer-eyes.md`.
+- **31f-5b** — **Shipped** 2026-12-20, #1839 (`docs/plan/log/2026-12/20-register-pourstreaks-lensfile.md`). (XS, open): `npm run lensfile` is not in `scripts/checks.json` yet; that file is held
+  by an open PR (smear). Register it (node harness, cloud shard) once that merges
+  (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
+  - 2026-12-20, #1839: closed by this entry's registration of `lensfile`.

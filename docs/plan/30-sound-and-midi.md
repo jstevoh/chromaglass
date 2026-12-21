@@ -50,9 +50,6 @@ the frame; VS's oscilloscope and audio-visualizer shaders are 34c and 34d's (the
 analyzer look; Chladni figures, real physics). Pricing was left out at the owner's word.
 
 ## ~~30c. The controller's pads play the liquid~~ (shipped 2026-11-27)
-- **30c-1** (S) The laptop remote's phone (useRemote, remoteProtocol) has no pads: the
-  phone stage's Pads play the phone's own plate only. A `pad-hold` message, with its
-  lift, would put the grid on the remote too.
 - **30c-2** (S, named shortcut) A held drip of a viscous liquid waits at most 3 s
   (`DRIP_MAX_S`); syrup really drips about every 29 s at the same squeeze. Replace with the
   real wait, shown (the pad's LED, or the plate, swelling with the drop forming at the

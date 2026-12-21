@@ -67,6 +67,7 @@ import { stream } from '../src/lib/rng.ts';
 import { renderBand } from './band.mjs';
 import { runInNewContext } from 'node:vm';
 import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../src/engine/macWire.ts';
+import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
 
@@ -388,6 +389,7 @@ const worker = {
   license: { type: 'license' },
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
+  filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
 };
 const toWorker = { ...IN, ...worker };
 const ownTypes = toW?.own ?? [];
@@ -438,7 +440,7 @@ check('6b-7: every engine message but resize crosses (resize: the helper\'s plat
   const w = wireOf(bitmap);
   check('6b-7: a bitmap picture stays on the page (it cannot cross JSON), a surface one crosses', 'drop' in w && crossed.includes('picture') && IN.picture.picture.kind !== 'bitmap', 'drop' in w ? w.drop : 'crossed');
 }
-check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4) and the words the app keeps (6b-14)',
+check('6b-7: the worker\'s own types that cross are exactly the words the helper routes (to its app, or kept by its finger lane: 6b-4) and the words the app keeps (6b-14, 6b-3b)',
   MAC_WORKER_WORDS.length > 0 && MAC_HELPER_WORDS.length > 0 && MAC_APP_WORDS.length > 0 && same(crossed.filter((t) => ownTypes.includes(t)), [...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS, ...MAC_APP_WORDS].filter((t, i, a) => a.indexOf(t) === i)),
   `the lane's own that cross: ${crossed.filter((t) => ownTypes.includes(t)).join(', ')}; the helper's words: ${[...MAC_WORKER_WORDS, ...MAC_HELPER_WORDS].join(', ')}; the app's: ${MAC_APP_WORDS.join(', ')}`);
 {
@@ -530,6 +532,45 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     && !reopens(body.replace(/(\} else if \(m\.type === 'close'\) \{)/, '$1 process.exit(0);')).ok
     && !forwards(so.replace('if opened { reopens += 1 }', 'if opened { say(["type": "fault", "kind": "protocol"]); return }'), sc)
     && !forwards(so, sc.replace('sendLine(line)', '')), '');
+  // 6b-3b: the words the app keeps (MAC_APP_WORDS) each have their own case, and the film's
+  // transport is followed there and never sent on: the helper's engine reader refuses a type
+  // it does not have (a fault), and its frames come from the app's decoder, on the refresh.
+  // Read with the `//` comments taken out, so a comment naming the call is not the call. Each
+  // case is cut at the next `case ` or `default:`, so the default's `sendLine(line)` is outside
+  // it: a `fallthrough` would reach it, and a queue the switch flushes later would send it on.
+  const bare = (t) => t.replace(/\/\/[^\n]*/g, '');
+  const caseIn = (text, name) => { const a = text.indexOf(`case "${name}":`); if (a < 0) return ''; const n = text.indexOf('\n        case ', a + 1), d = text.indexOf('default:', a); return bare(text.slice(a, n > 0 && (d < 0 || n < d) ? n : d)); };
+  const followKeeps = (c) => c.length > 0 && /frames\.sync \{ follow\.heard\(m\) \}; filmShown\(\)/.test(c) && !/\bsend(Line)?\(|\.append\(|\bfallthrough\b/.test(c);
+  // filmShown, to the end of its body: the helper told "file" or "none" each time the
+  // decoder's having a film changes, so a film this app cannot open leaves no stale frame.
+  const shownIn = (text) => { const a = text.indexOf('func filmShown('); return a < 0 ? '' : bare(text.slice(a, text.indexOf('\n    }\n', a))); };
+  const tells = (t) => /let showing = frames\.sync \{ follow\.showing \}/.test(t) && /guard showing != followShown else \{ return \}/.test(t) && /followShown = showing/.test(t) && /send\(\["type": "film", "kind": followShown \? "file" : "none"\]\)/.test(t);
+  // tick, to the end of its own body: the follow's frame is asked for at the refresh's target
+  // time and sent, unless `--film` overrides it.
+  const tickIn = (text) => { const a = text.indexOf('func tick('); return a < 0 ? '' : bare(text.slice(a, text.indexOf('\n    }\n', a))); };
+  const draws = (t) => /follow\.picture\(forHostTime: target\)/.test(t) && /if let picture \{ send\(picture\) \}/.test(t);
+  const appKeeps = (text) => MAC_APP_WORDS.every((w) => caseIn(text, w).length > 0) && followKeeps(caseIn(text, 'filmPlay')) && draws(tickIn(text))
+    && tells(shownIn(text)) && /"follow": frames\.sync \{ follow\.counts \}/.test(bare(text));
+  check('6b-3b: the Mac app takes each word it keeps in its own case; filmPlay is followed there and never sent to the helper; tick sends the follow\'s frame',
+    appKeeps(swift),
+    `cases for ${MAC_APP_WORDS.filter((w) => caseIn(swift, w).length > 0).join(', ') || 'none'}; filmPlay ${followKeeps(caseIn(swift, 'filmPlay')) ? 'followed, kept' : 'missing or sent on'}; tick ${draws(tickIn(swift)) ? 'sends the follow\'s frame' : 'does not'}; filmShown ${tells(shownIn(swift)) ? 'tells the helper on and off' : 'missing or one-sided'}`);
+  // Controls on the file itself, each read again through caseIn and tickIn.
+  const fc = 'frames.sync { follow.heard(m) }; filmShown()';
+  const mutants = {
+    'sends its line on': swift.replace(fc, `${fc}\n            sendLine(line)`),
+    'queues it for later': swift.replace(fc, `${fc}; waiting.append(line)`),
+    'falls through to default': swift.replace(fc, `${fc}\n            fallthrough`),
+    'only names the call in a comment': swift.replace(fc, `// ${fc} later`),
+    'has no case': swift.replace('case "filmPlay":', 'case "filmPlayed":'),
+    'tick never sends the frame': swift.replace('if let picture { send(picture) }', '_ = picture'),
+    'never tells the helper the film is off': swift.replace(fc, 'frames.sync { follow.heard(m) }'),
+    'tells the helper only "file"': swift.replace('followShown ? "file" : "none"', '"file"'),
+    'tells it on every line, not on a change': swift.replace('guard showing != followShown else { return }', ''),
+    'tick draws no follow (its call left in a comment)': swift.replace(': follow.picture(forHostTime: target)', ': nil // follow.picture(forHostTime: target)'),
+  };
+  const caught = Object.entries(mutants).filter(([, t]) => t !== swift && !appKeeps(t)).map(([k]) => k);
+  check('control: a filmPlay case that sends, queues or falls through, only a comment, no case, a helper never told the film is off (or told on every line), or a tick that does not send the follow\'s frame, each fails it',
+    caught.length === Object.keys(mutants).length, `caught: ${caught.join('; ')}`);
 }
 
 // Control: a wire that passes the worker's open through whole is caught.
@@ -558,6 +599,104 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+// 6b-3b: the page's half of the desk's film on the Mac app's plate. Made-up looks of the
+// page's film, one a page frame, read by the follow: a line goes on the first look, on a new
+// film, a pause or a play, a new rate, a seek (the film's time more than half a second off
+// where play would have taken it) and once a second while it plays; never on a plain frame.
+{
+  const file = { kind: 'file', name: 'drift.mov', size: 123456 };
+  const T0 = 1000;
+  const L = (o) => ({ src: file, paused: false, time: 0, rate: 1, at: T0, ...o });
+  // A minute's frames played at 60 a second, then a pause held, a play, a rate, a seek, two new films.
+  const script = [
+    ['first', L({})],
+    ...Array.from({ length: 59 }, (_, i) => [null, L({ time: (i + 1) / 60, at: T0 + (i + 1) * 1000 / 60 })]),
+    ['beat', L({ time: 1, at: T0 + 1000 })],
+    ['pause', L({ time: 1.01, at: T0 + 1010, paused: true })],
+    // Paused, a beat still comes: the line an app missed while paused is said again.
+    ['beat', L({ time: 1.01, at: T0 + 3000, paused: true })],
+    ['pause', L({ time: 1.01, at: T0 + 3010 })],
+    ['rate', L({ time: 1.02, at: T0 + 3020, rate: 2 })],
+    // 0.8 s at rate 2 is 1.6 s of film: a follow that forgot the rate would guess 0.8 off, a seek.
+    [null, L({ time: 2.62, at: T0 + 3820, rate: 2 })],
+    ['seek', L({ time: 30, at: T0 + 3840, rate: 2 })],
+    // The same name at another size is another film (a file saved over, or two of one name).
+    ['src', L({ src: { ...file, size: 999 }, time: 30.01, at: T0 + 3845, rate: 2 })],
+    ['src', L({ src: { kind: 'url', url: 'http://localhost:7780/films/a.mp4' }, time: 30.02, at: T0 + 3850, rate: 2 })],
+    ['src', L({ src: null, at: T0 + 3860 })],
+    [null, L({ src: null, at: T0 + 9000 })],
+  ];
+  const play = (follow) => script.map(([, look]) => follow.read(look));
+  const f = makeFilmFollow();
+  const lines = play(f);
+  const want = script.map(([why]) => why !== null);
+  const wrong = lines.map((m, i) => (!!m !== want[i] ? i : -1)).filter((i) => i >= 0);
+  const sent = lines.filter(Boolean);
+  check('6b-3b: the page sends the film\'s transport on a change, a seek and a beat (paused too), and nothing on a plain frame',
+    !wrong.length && sent.length === 10 && f.counts.first === 1 && f.counts.beat === 2 && f.counts.pause === 2 && f.counts.rate === 1 && f.counts.seek === 1 && f.counts.src === 3,
+    `${sent.length} lines over ${script.length} frames; ${JSON.stringify(f.counts)}${wrong.length ? `; wrong at frames ${wrong.join(',')}` : ''}`);
+  const seekLine = lines[script.findIndex(([why]) => why === 'seek')];
+  check('6b-3b: each line is the wire\'s filmPlay, crossing unchanged, with the film named as the app can find it',
+    sent.every((m) => m.type === 'filmPlay' && 'line' in wireOf(m) && wireOf(m).line === m) && sent[0].src?.name === 'drift.mov' && sent[0].src?.size === 123456
+      && seekLine?.time === 30 && seekLine?.rate === 2 && sent[sent.length - 1].src === null,
+    JSON.stringify(seekLine));
+  // A look the follow drops (no film, as the last line said) is sent once a new engine resets it.
+  const quiet = L({ src: null, at: T0 + 20000 });
+  const before = f.read(quiet);
+  f.reset();
+  const after = f.read({ ...quiet, at: T0 + 20010 });
+  check('6b-3b: a new engine hears the film again at once (a look dropped before the reset is sent after it)',
+    before === null && after?.type === 'filmPlay' && f.counts.first === 2, `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, first ${f.counts.first}`);
+  const deaf = makeFilmFollow({ jump: Infinity, beat: Infinity });
+  const missed = play(deaf);
+  check('control: a follow blind to jumps and beats misses the seek and the beat (so the check reads them)',
+    !missed[script.findIndex(([why]) => why === 'seek')] && !missed[script.findIndex(([why]) => why === 'beat')], JSON.stringify(deaf.counts));
+  const video = (src, o = {}) => ({ paused: false, currentTime: 3, playbackRate: 1, currentSrc: src, ...o });
+  const looks = {
+    camera: lookOf({ kind: 'camera', video: video('') }, 0).src,
+    none: lookOf({ kind: 'file', video: null }, 0).src,
+    picked: lookOf({ kind: 'file', video: video('blob:http://localhost/abc'), named: { name: 'a.mov', size: 9 } }, 0).src,
+    served: lookOf({ kind: 'file', video: video('http://localhost:7780/films/b.mp4'), named: null }, 0).src,
+    // Never made today (loadFilmFile names every file, a dropped one too, which the app then
+    // counts as unfound, 6b-3f), but a blob with no name has nothing the app could open.
+    blob: lookOf({ kind: 'file', video: video('blob:http://localhost/abc'), named: null }, 0).src,
+  };
+  check('6b-3b: the page names a picked file by name and size, a served film by its URL, and nothing else (a camera, a window, no video, an unnamed blob)',
+    looks.camera === null && looks.none === null && looks.blob === null && looks.picked?.kind === 'file' && looks.picked.name === 'a.mov' && looks.picked.size === 9
+      && looks.served?.kind === 'url' && looks.served.url === 'http://localhost:7780/films/b.mp4',
+    JSON.stringify(looks));
+}
+
+// 6b-3b: the page's pictures over a stand-in film. On the Mac app's plate (no bitmap crosses) the page
+// sends the film's transport and no frames (the app decodes the film itself); on any other
+// plate it sends frames and no transport, as before. A new worker hears the transport again.
+{
+  const made = [];
+  const had = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = async (v) => { const b = { width: v.videoWidth, height: v.videoHeight, close() {} }; made.push(b); return b; };
+  let t = 0;
+  const v = { paused: false, currentTime: 0, playbackRate: 1, currentSrc: 'blob:http://localhost/x', readyState: 4, videoWidth: 64, videoHeight: 36,
+    getVideoPlaybackQuality: () => ({ totalVideoFrames: ++t }) };
+  const boxes = { filmRef: { current: { kind: 'file', video: v, named: { name: 'drift.mov', size: 123456 } } }, videoPourRef: { current: null } };
+  const run = async (mac) => {
+    const posts = [], saidWithout = [];
+    const p = makePagePictures((m) => posts.push(m), boxes, () => true, () => !mac, (w) => saidWithout.push(w));
+    for (let i = 0; i < 3; i++) { v.currentTime += 1 / 60; p.pump(); await Promise.resolve(); await Promise.resolve(); }
+    const plays = () => posts.filter((m) => m.type === 'filmPlay').length;
+    const quiet = plays(); p.pump(); const still = plays();
+    p.opened(); p.pump();
+    return { types: posts.map((m) => m.type), frames: posts.filter((m) => m.type === 'picture' && m.use === 'film').length, plays: plays(), quiet, still,
+      first: posts.find((m) => m.type === 'filmPlay'), saidWithout };
+  };
+  const mac = await run(true), web = await run(false);
+  globalThis.createImageBitmap = had;
+  check('6b-3b: on the Mac app the page sends the film\'s transport (named by name and size) and no frames; a new worker hears it again',
+    mac.frames === 0 && mac.saidWithout.length === 0 && mac.quiet === 1 && mac.still === 1 && mac.plays === 2 && mac.first?.src?.name === 'drift.mov' && mac.first?.src?.size === 123456,
+    `${mac.plays} transport lines, ${mac.frames} film frames; ${mac.types.join(',')}`);
+  check('control: on any other plate the page sends frames and no transport (so the check reads the switch)',
+    web.frames >= 3 && web.plays === 0, `${web.plays} transport lines, ${web.frames} film frames`);
 }
 
 // The page's door finder run against a stand-in window (it reads the global `window`).
@@ -705,6 +844,7 @@ const macEngineDoorIn = (win, draft) => {
 // The Swift side cannot build here (no toolchain): hold that its pieces name each other.
 {
   const read = (p) => readFileSync(p, 'utf8');
+  const uncommented = (t) => t.replace(/\/\/[^\n]*/g, '');
   const show = read('mac/Sources/ChromaGlassNative/ShowWindow.swift');
   const plate = read('mac/Sources/ChromaGlassNative/DawnPlate.swift');
   const app = read('mac/Sources/ChromaGlassNative/AppDelegate.swift');
@@ -720,15 +860,17 @@ const macEngineDoorIn = (win, draft) => {
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
     // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
     // page, its lines have their own case and channel, and the app makes the second plate over the wall's.
-    // The join is read as the Preview's own call (`self.draft(of:show:)?.fromPage(line)`): the
+    // The join is read as the Preview's own call (`self.draft(of:show:line:)?.fromPage(line)`): the
     // wall's `plate?.fromPage(line)` a few lines above it would satisfy a looser pattern with
-    // the Preview's lines going nowhere. And a helper that ended is given no more of them.
+    // the Preview's lines going nowhere. And a helper that ended is given no more of them: since
+    // 13-native-6c-8 it is made again only at the page's next `open` (PlateFallback.isOpen),
+    // the old one retired first, so every other line still finds nil.
     'ShowWindow leaves the Preview\'s word before engine.js, only under the page (6c-2)':
       /if plate\.under \{ config\.userContentController\.addUserScript\(WKUserScript\(source: PlateUnderPage\.draftDoorScript, injectionTime: \.atDocumentStart[^\n]*\}\s*\n\s*config\.userContentController\.addUserScript\(WKUserScript\(source: try Bridge\.engineScript\(\)/.test(show),
     'ShowWindow takes the page\'s "engineDraft" lines and answers on that channel (6c-2)':
       /case "engineDraft":/.test(show) && /engineDraft\(line\)/.test(show) && /Bridge\.emit\(channel: "engineDraft", payload: line, door: "__cgNativeEngine"\)/.test(show),
     'AppDelegate makes the Preview\'s plate over the wall\'s and joins it (6c-2)':
-      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show\)\?\.fromPage\(line\)/.test(app) && /return made\.ended \? nil : made/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
+      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show, line: line\)\?\.fromPage\(line\)/.test(app) && /if !made\.ended \{ return made \}\s*guard PlateFallback\.isOpen\(line\) else \{ return nil \}\s*made\.retire\(\)/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
       && /attachUnder\(over: wall\)/.test(app) && /wall\.draftOptions/.test(app),
     'DawnPlate has the Preview\'s options and its place over the wall\'s (6c-2)':
       /var forDraft: Options\?/.test(plate) && /func attachUnder\(over theirs: DawnPlate\)/.test(plate),
@@ -738,6 +880,15 @@ const macEngineDoorIn = (win, draft) => {
     'Fingers writes each batch straight to the helper (6b-4)': /var direct: \(\(\[String: Any\]\) -> Void\)\?/.test(fingers)
       && /line\["epoch"\]/.test(fingers) && /direct\(line\)/.test(fingers)
       && /fingers\.direct = /.test(show) && /line\["type"\] = "fingers"/.test(show),
+    // 6b-3b: the open panel's files are kept by name and size, and the follow finds the film there and opens it.
+    'ShowWindow keeps the open panel\'s files; FilmFollow finds and opens the desk\'s film (6b-3b)': /PickedFiles\.picked\(panel\.urls\)/.test(show)
+      && /PickedFiles\.find\(name:/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift'))) && /FilmFrames\(url:/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
+      && /var showing: Bool \{ frames != nil \}/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
+      && /if key != src \|\| \(frames == nil && url != nil\)/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
+      && /private let follow = FilmFollow\(\)/.test(uncommented(plate)),
+    // ... and the page's pictures are told when the plate is the Mac app's (no bitmap crosses, 6c), which sends the film's transport.
+    'plateWorker tells the pictures when the plate is the Mac app\'s (6b-3b, 6c)': /makePagePictures\(post, [^\n]*, \(\) => bitmapsCross, without\)/.test(uncommented(read('src/components/plateWorker.ts')))
+      && /bitmapsCross = !mac;/.test(uncommented(read('src/components/plateWorker.ts'))),
   };
   const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');
