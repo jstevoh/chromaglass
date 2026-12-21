@@ -606,7 +606,7 @@
     "esbuild": "^0.28.2",
     "koffi": "3.3.8",
     "playwright": "^1.63.0",
-    "reelreader": "0.3.7",
+    "reelreader": "0.4.1",
     "sendreel": "0.1.1",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2"

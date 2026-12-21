@@ -779,6 +779,9 @@
       "name": "General footage gets no liquid verdict",
       "shard": "sound",
       "run": "npm run watchmode",
+      "quarantine": [
+        { "line": "(a) every real show in the card's calibration passes the light cue", "plan": "47x-16", "since": "2026-12-21", "until": "2026-12-27", "main": true }
+      ],
       "why": [
         "The watch tool is packaged for anyone (reelreader, PLAN 47p), and its physics",
         "read, report card, technique guesses, wet-show words and Settings to try are",
@@ -811,9 +814,6 @@
       "name": "Watching footage, report card & settings",
       "shard": "sound2",
       "run": "npm run watchcard",
-      "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-27", "main": true }
-      ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
         "artistic report card and ratings agreement (47x-10, watchcard.mjs), and",

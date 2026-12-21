@@ -241,5 +241,5 @@ check("(g) the before/after read of general films leaves out the show's own meas
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`\n${total - failed}/${total} passed`);
+console.log(`\n${total - failed}/${total} checks passed`);
 process.exit(failed ? 1 : 0);
