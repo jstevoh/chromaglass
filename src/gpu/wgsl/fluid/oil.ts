@@ -30,10 +30,23 @@ import { MIX_PHASE_EPS, MIX_PHASE_FLOW, MIX_PHASE_MAX_CFL } from '../../fluid/ph
   Cahn–Hilliard's own natural condition at a wall, and it sets the edge
   meeting the rim square, the 90° that 18g-8 says the rim has no better
   number for yet.
+
+  The rim is every cell the pressure solve holds at the reservoir's
+  pressure, which is pastOpenRim's (shared.ts): the circle's own cells and
+  the grid's outermost row and column, where the circle runs off the grid
+  at the middle of each side (16 cells of column 0 at 128²). This took the
+  circle alone until 19ak-63 d, so at the middle of each side the solve held
+  p = 0 in cells the mixing and the capillary faces still counted as dish:
+  a lens laid there met a strip at no pressure that nothing on the rim's
+  side answered. Taking the strip too cut what a lens at the grid's edge
+  had lost past the rim after 180 steps at 128² from 11.1 cells' worth of
+  oil to 9.3 (12.1 on main before 38e-2d); the rest was the hold's own
+  reading (rimRing, capillary.ts).
 */
 export const RIM_SIDE = /* wgsl */ `
 fn rimSide(p: vec2i, n: f32) -> bool {
-  return S.thinGap > 0.5 && length((vec2f(p) + 0.5) / n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
+  let m = i32(n);
+  return S.thinGap > 0.5 && (length((vec2f(p) + 0.5) / n - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)} || p.x <= 0 || p.y <= 0 || p.x >= m - 1 || p.y >= m - 1);
 }`;
 
 export const OIL_KERNELS: Record<string, string> = {
