@@ -53,3 +53,4 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   all held.
 - **19ak-67** — **Shipped** 2026-12-19, #1799 (`docs/plan/log/2026-12/19-stagemode-reds.md`). (S, shipped here): main's 12-19 Stage mode reds after #1768, five causes, fixed in the app with no check changed.
   - 2026-12-19, #1810: the plate floor now has about 0.8% of room on a cloud session. A tray or hint that   grows by about 2,500 px² (one more 6 px row across the tray) takes it under 70% again on the   runner; measure with the check's URL (`?debug&look=classic&dpr=0.35`), not `/?`.
+- **19ak-68** — **Shipped** 2026-12-20, #1827 (`docs/plan/log/2026-12/20-oscout-fold.md`). (S, shipped here): oscout timed out on the Sound dot since #1729 folded the header at 1280; the check now opens Status first, as a hand does.

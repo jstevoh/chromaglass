@@ -344,3 +344,5 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ak-67d**: "The show opens without stopping" has been red on owner-mac-b on every deploy read since 1836 (02:06Z), before today's window; "The sound's renders, with a plate" flips (suspects #1748, #1783, #1785).
 
 - **19ak-67e**: lab33 smear and lab6 inktitle run out of time on the cloud shard; #1651 splits the smear check.
+
+- **19ak-68b**: DeskHeader's fold comment still says a 1280-wide desk keeps every dot in sight; since 55-15's pills it folds there. Comment only, left out of this PR so its checks reach only `oscout`.

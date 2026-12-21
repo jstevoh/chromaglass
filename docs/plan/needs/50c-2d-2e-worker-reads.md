@@ -16,3 +16,5 @@ twentieth of the steps. On a Mac, every line of all three should read as it does
 than 960 (the worker's `reportGrab`, thinned there), bottles' and bubbles' numbers match the page
 path's within their bars, and dyeprobe's readings carry `dye`, `ledger` and `dials` (its engine half
 from the worker, its dials from the page). A miss names which half of the split is wrong.
+
+2026-12-21, the Air at `5a4c720df`: three of the four read as the page path does. `crash -- --worker` exit 0 (its screenshot a painted frame 960 wide, 81135 bytes; a destroyed device still returns, screenshot null, in 112 ms); `bottles -- --worker` exit 0; `bubbles -- --worker` the page path's same two reds and no others (1.163 under against 1.062 around; 65% / 99% of the saturation lost), within reach of the page's 1.188 / 1.025 and 53% / 98%. `dyeprobe -- --worker` exit 0 but said "the engine never beat steadily (waited 45 s, longest gap 1.3 s); the readings below may be blind", and its film step found no film.mp4; its readings do carry `dye`, `ledger` and `dials`. The dyeprobe half waits on a worker read that beats steadily.

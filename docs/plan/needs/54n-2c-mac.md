@@ -22,3 +22,5 @@ toolchain unpacked beside it (158 of 158). Three readings are the Mac's.
    Electron page had.
 3. The held update. On a Mac below 26 (the Air if it is still on 15), the Electron build on
    that feed: Check for updates says it stays, with both versions named.
+
+2026-12-21, the Air at `5a4c720df`: `npm run macshell -- --core` 218 of 218, exit 0 (the native app never writes a hand-over kit and says so; updates state/act/auto reach the app). The three hand steps (the carry, the kit in WKWebView on a hand-over feed, the held update below macOS 26) were not taken: they need an Electron build on `scripts/handoverfeed.mjs` and a person.

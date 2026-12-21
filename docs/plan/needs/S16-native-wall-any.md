@@ -19,3 +19,5 @@ MIDI clock and the projector check's exit, none of them S16. This need waits on 
 GPU process left the wall dark: a new GPU process started, yet the page sent 0 frames for the next
 30 s. So two questions stay open: does the page ever recover (watch longer than 30 s), and does a
 film keep playing (needs S16b or a blob/file URL for the film).
+
+2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): `npm run macshell` 287 of 292, exit 1; the run still has no GPU-process restart step, so S16 is not answered by it. Its five FAILs are the same in all six macshell runs tonight: the Record take plays (3.02 MB webm, a frame read with 0.0 s), ffprobe (73 frames in 0.0 s), the Show menu lit as an open show's (ndi-status and ndi-trademark grey), Send to wall asked 1280x720 and drew 640x360, and the rate with the copy running 26.4 → 12.7 frames/s.

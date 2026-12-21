@@ -33,3 +33,5 @@ source that names "System Audio Recording Only". Then write down, from `npm run 
   ChromaGlass"; if one of the two never works, cut it from `systemHeardWords`.
 - Whether a noise floor ever gives a refused tap a peak above zero. The rule takes any sample
   above zero as heard; if a refused tap dithers, the bar is the tap's to raise, with the number.
+
+2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): the host line is green: 188928 frames, loudest 0.0416, at 48000 Hz, no problem said, and the door read the same 188928. The reading by hand with the app refused was not taken (it needs a person in System Settings); that half stays open.
