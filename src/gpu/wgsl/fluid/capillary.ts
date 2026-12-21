@@ -947,6 +947,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       var f = (A.a.x * wRep * drainF - A.a.z * wPull * (1.0 - drainF)) * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
+      if (A.a.w > 0.0) { f /= 1.0 + 2.0 * length(f) * A.a.w / ${FILM_DECAY.toFixed(2)}; }
       v = vec4f(v.xy + f, v.zw);
     }
   }
