@@ -3,7 +3,7 @@ Need: mac
 Mac: mbp
 Run: npm run culprit -- --check 'The press and its lift' --back 40, then npm run heldpress at each suspect merge under maclock
 Item: 19ak-67c
-Waits: a Mac bisect of "The press and its lift" and heldpress on owner-mac-b (suspects #1754, #1755, #1753, #1747, #1752), and of "The show opens without stopping" there (red since deploy 1836)
+Waits: a Mac bisect of "The show opens without stopping" on owner-mac-b (red since deploy 1836); heldpress is bisected (below)
 Added: 2026-12-19
 
 The bars of these lines are per Mac, and the cloud cannot run them at the Mac's step rate, so
@@ -14,3 +14,5 @@ The bars of these lines are per Mac, and the cloud cannot run them at the Mac's 
 - "The show opens without stopping": red on owner-mac-b on every deploy read since 1836 (02:06Z).
 - 19ak-67b "A show night": red from deploy 1854 on the owner's Mac; culprit names #1767.
 - 19ak-67d "The sound's renders, with a plate": flips; suspects #1748, #1783, #1785.
+
+Reading 2026-12-21 (plan log `docs/plan/log/2026-12/21-mbp-readings.md`): heldpress at #1747, #1752, #1753 12 of 12 ok; #1754 and #1755 17 of 18 ("flat at a pressure of 0.4", the line #1754 added); main `394b352` 19 of 20, a newer Stefan line red (19ak-67f). `npm run culprit` named nothing for either check: "40 deploys of main, 40 did not run it", so the show-opens bisect needs its own run of that check at each merge since deploy 1836.

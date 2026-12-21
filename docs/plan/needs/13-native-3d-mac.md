@@ -23,3 +23,5 @@ which holds an id and no name. For the second, the Electron app must be opened o
 controller plugged in, on a build that carries this change, before the hand-over; it saves the
 name then. The native app shares Electron's stored settings only if the hand-over carries
 them (rows 9, 29, 30), so this reading comes after those.
+
+2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): not taken. The batch wrote this need's hand step as a shell line; it needs a controller and a person.

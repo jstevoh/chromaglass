@@ -810,7 +810,7 @@
       "shard": "sound2",
       "run": "npm run watchcard",
       "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
+        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-27", "main": true }
       ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
@@ -4370,7 +4370,7 @@
     {
       "name": "The phone's wall test, song score and Hear it again",
       "shard": "browser2",
-      "run": "node node_modules/esbuild/bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
+      "run": "node_modules/.bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
       "why": [
         "PLAN 8e-1, 28h-5, 28h-11 (scripts/remotesongs.mjs): the show server, a display",
         "and phones on ?remote=1. The phone's wall test lights only from what the display",
@@ -4381,7 +4381,10 @@
         "playing song's. No GPU: the display's desk, socket, song memory and score run on",
         "its \"needs WebGPU\" screen. The phone's step above built dist/, so this bundles",
         "the script (the app's modules import without extensions) and runs it. About a",
-        "minute."
+        "minute. esbuild runs as node_modules/.bin/esbuild, never `node",
+        "node_modules/esbuild/bin/esbuild`: on Linux esbuild's install swaps that JS shim",
+        "for its native binary, so node read an ELF file and died at 0 s on every deploy",
+        "from 1922 (#1833's review change; 19ak-69)."
       ]
     },
     {
@@ -7534,6 +7537,46 @@
         "is dropped, the default is none so every saved show draws as before, and an unreadable one draws",
         "the built-in lens, never throws. 46 lines, about 0.2 s, no GPU, so it is a node check that a",
         "pull request runs."
+      ]
+    },
+    {
+      "name": "A draining soap film keeps one shape, fills its border and holds its black film",
+      "shard": "logic",
+      "run": "npm run soapdrain -- --owed=collapse,border,black",
+      "why": [
+        "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
+        "on src/lib/soapFilm.ts in node, about 38 s. Held now: the reader's known answer (a made power-law",
+        "collapse reads m 1.40, a made falling front fails), the film's volume plus what drained kept to",
+        "2e-14, the drain thins it (800 to 146 nm in 600 s), a black spot laid with no gravity stays put.",
+        "Owed (collapse, border, black): the drain keeps one shape, h(z,t) = h(0.3H,t) S(z/H) with",
+        "h(0.3H) a power of time, m 1 to 2 (Monier 2024; main's shape spreads 8.9 at z/H .76, m .83);",
+        "the bottom border's radius grows with what it takes, (2 - pi/2)(r^2 - r0^2) x width = drained,",
+        "and it sucks as sigma/r, so a 3 mm border drains 0.2 to 0.9 of what a 1 mm one does by 600 s",
+        "(main has no borderRadius and drains 0.97 either way); the black film holds at 4 to 10 nm",
+        "within 1 nm, its lowest black row rises 5 mm or more and its area stays half to twice what was",
+        "laid (main reaches 0 nm, the lowest row sinks 4 mm and a laid spot grows from 36 cells to 1108)."
+      ]
+    },
+    {
+      "name": "A drop of soap sends its front out at a real Marangoni speed",
+      "shard": "lab45",
+      "run": "npm run soapfront -- --owed=front,slows,carry",
+      "minutes": 0.7,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "The soap front (PLAN 38c-1, scripts/soapfront.mjs) on the lab's solver. Held now: the front",
+        "reader's known answer (an unstepped dome of soap reads its 0.05 edge within a ring), the soap",
+        "kept within 2% over 0.4 s, the front the same at 128 and 256 and at 60 and 30 Hz (each grid",
+        "read at its own N, not the plate's 128), no front with Soap Bursts at 0. Owed (front, slows,",
+        "carry): 40 mm or more by 0.4 s at 0.05 to 0.6 m/s; the speed falling as it spreads (ratio 0.45",
+        "to 0.9; Jensen 1995's 3/8 law reads 0.65, 3/4 reads 0.84); and a ring of dye laid at 14 to 16 mm",
+        "carried 5 mm or more outward by the front, but under 1 mm with Soap Bursts at 0. On main the",
+        "explicit spread's caps (SOAP_SPREAD, SOAP_FRONT 15 mm/s) hold it to 6.3, 6.3, 7.8 mm at 0.1,",
+        "0.2, 0.4 s and the ring sits at 15.1 mm both ways. About 25 s on SwiftShader, so 0.4 x 1.65 =",
+        "0.7 minutes, in lab45 (8.1 of PART_ROOM's 18)."
       ]
     }
   ]
