@@ -36,6 +36,7 @@ import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
+import { STIR_BAR, createStirBar, holdStirBar, stepStirBar, stirRadius, stirHalfLength, type StirBar } from '../src/lib/stirBar';
 import { layPair, velocityPerPlateSecond, type VortexPair } from '../src/lib/vortexPair';
 import { RING_B, RING_CORE, RING_SPEED } from '../src/sim/ringsLay';
 import { VortexRingsLayer, type RingsLayerSettings } from '../src/sim/vortexRingsLayer';
@@ -433,6 +434,27 @@ const api = {
     return layFinger(l.hands, l.L, x, y, r, mx, my, edge);
   },
   /**
+   * The Stir bar (lib/stirBar.ts) as the app steps it: `stirBar.step(bar,
+   * stepS, cpm)` ramps, follows and turns the bar one solver step and lays
+   * its discs as Fingers into the next flush, exactly the discs the app's
+   * remoteHands lays through fingerDrag. The bar is a plain object the page
+   * keeps; `create`, `hold` and the sizes are the module's own.
+   */
+  stirBar: {
+    STIR_BAR,
+    create: createStirBar,
+    hold: holdStirBar,
+    radius: stirRadius,
+    halfLength: stirHalfLength,
+    /** One step of the bar's motor and travel alone, laying nothing (for the ramp's check). */
+    stepBare(bar: StirBar, stepS: number, cellsPerMetre: number) { return stepStirBar(bar, stepS, cellsPerMetre, () => {}); },
+    step(bar: StirBar, stepS: number, cellsPerMetre: number) {
+      const l = lab!;
+      const hands = l.hands ??= new Float32Array(l.L * l.L * 4);
+      return stepStirBar(bar, stepS, cellsPerMetre, (x, y, r, mx, my) => { layFinger(hands, l.L, x, y, r, mx, my); });
+    },
+  },
+  /**
    * A Blow's wind on a thin gap, laid as the app lays it (lib/breath.ts,
    * blowWind): at grid cell (x, y) of the L × L plate, `r` cells in radius,
    * blowing along (dx, dy) at `share` of a default breath's stress. Held
@@ -799,7 +821,7 @@ const api = {
     // `back`, when given, is the back plate's path (layer 1, wallLight1).
     const texs = back ? [texOf(paths), texOf(back)] : [texOf(paths)];
     const enc = device.createCommandEncoder();
-    const light = new PlateCaustics(device, cache, disposer).trace(enc, texs, dz);
+    const light = new PlateCaustics(device, cache, disposer).trace(enc, texs, dz, dz, dz);
     if (!light) { for (const t of texs) t.destroy(); disposer.dispose(); return null; }
     const read = device.createBuffer({ size: light.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     enc.copyBufferToBuffer(light, 0, read, 0, light.size);

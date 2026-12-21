@@ -512,7 +512,18 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
         let s2 = lightIn(tex2(scene, uv + d * 0.032).rgb);
         glow += max(s1 - 0.268, vec3f(0.0)) * 0.7 + max(s2 - 0.268, vec3f(0.0)) * 0.4;
       }
-      col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
+      // Only where light past the knee reached this pixel. Under Light Classic
+      // lightIn and lightOut are pow 2.2 and its inverse, and Metal's pow does
+      // not undo itself to the bit: a pixel with no glow at all came back up
+      // to one level off once it was written to 8 bits, so on the Macs the dim
+      // slide (all under the knee) moved under bloom where SwiftShader moved
+      // nothing, and lenstypes' 38q-1 control went red on every Mac deploy
+      // once its Classic render moved to Light Classic (#1655). With no glow
+      // the colour is left as it came, which is what "adds the light past the
+      // knee" means; a pixel that does take glow is drawn exactly as before.
+      if (any(glow > vec3f(0.0))) {
+        col = lightOut(lightIn(col) + glow * (U.bloom * 0.14));
+      }
     } else {
       let nMips = min(i32(U.glareLevels), ${GLARE_MAX_MIPS});
       if (nMips > 0 && all(uvScene >= vec2f(0.0)) && all(uvScene <= vec2f(1.0))) {

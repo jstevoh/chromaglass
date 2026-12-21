@@ -9,7 +9,9 @@
    an 844 phone 47. So the row now starts at 860, where a 852 phone takes the
    two rows the 812s already did, and a 915 or a 932 keeps its one. Rings
    (PLAN 56-1a) made it twelve, which need 908 px, so the row starts at 912:
-   a 915 or a 932 keeps its one row (49 px each at 932).
+   a 915 or a 932 keeps its one row (49 px each at 932). Rings is on hold
+   and out of the dock, and the Stir bar (PLAN 47f) took its place, so the
+   row is still twelve; Rings coming back makes thirteen, about 960 px.
    `npm run phone` measures both sides of it. */
 @custom-variant wide-land (@media (orientation: landscape) and (min-width: 912px));
 /* A desk window shorter than 900 px (PLAN 35c-6a). At 1280x800 the right

@@ -96,7 +96,7 @@ const box = (v) => ({ current: v });
  * handed a stand-in that lays nothing.
  */
 function countingPlate(rate, thin) {
-  const n = { dye: 0, heat: 0, push: 0, pours: 0, volume: 0, liquid: 0, injects: 0, injected: 0, blows: 0, thins: 0, strokeCells: 0 };
+  const n = { dye: 0, heat: 0, push: 0, pours: 0, volume: 0, liquid: 0, injects: 0, injected: 0, blows: 0, thins: 0, strokeCells: 0, discs: 0 };
   const plate = {
     size: N, dtSeconds: 1 / rate, dt: realDt(rate), thinGap: thin, boilHolds: [],
     // A drop asks the dish whose dye its liquid carries (ownDye, PLAN 12-tv-loops-5s); this dish is not
@@ -114,7 +114,7 @@ function countingPlate(rate, thin) {
     autoInject: (_style, _x, _y, amount) => { n.injects++; n.injected += amount; },
     blowAir: () => { n.blows++; },
     thinPatch: () => { n.thins++; },
-    fingerDrag: (_x, _y, _r, _s, _dx, _dy, _p, moved) => { n.strokeCells += Math.hypot(moved.x, moved.y); },
+    fingerDrag: (_x, _y, _r, _s, _dx, _dy, _p, moved) => { n.strokeCells += Math.hypot(moved.x, moved.y); n.discs++; },
   };
   return new Proxy(plate, { get: (t, k) => { if (k in t || typeof k !== 'string') return t[k]; throw new Error(`counting plate: the tools reached for ${k}`); } });
 }
@@ -144,7 +144,7 @@ function holdTool(tool, rate, thin, seconds, settings = {}, bottle = undefined) 
     activeLayerRef: box(0), activeToolRef: box(tool), toolAmountRef: box(1), isMouseDownRef: box(true),
     mousePosRef: box(mouse), lastMousePosRef: box({ ...mouse }), strokeLastRef: box(null), blowDirRef: box(undefined),
     blowStepsRef: box({ straw: 0, wind: 0, carried: 0, strawFirst: 0, directed: 0, carries: 0, aired: 0 }),
-    remoteHandsRef: box({ blows: new Map(), fingers: new Map(), pointer: new WeakMap() }), extraHandsRef: box(new Map()),
+    remoteHandsRef: box({ blows: new Map(), fingers: new Map(), pointer: new WeakMap(), stirs: new Map() }), extraHandsRef: box(new Map()),
     emit: (out) => { if (out.type === 'event' && out.event.event === 'manualGesture') gestures++; }, gestureFrameRef: box(0), dropClockRef: box(0), dropLaidRef: box(freshLaid()),
     magnetHandRef: box(null), remoteHoldsRef: box(new Map()), handPoursFerro: () => {},
   };
@@ -208,6 +208,31 @@ for (const { tool, reads, thin } of TOOLS) {
       `drops ${a.drops / SECONDS}/s at 60, ${b.drops / SECONDS}/s at ${rate}; colour on the plate ${(a.dye / SECONDS).toPrecision(4)}/s at 60, ${rate}/60 ${ratio(b.dye, a.dye).toFixed(3)}`);
     check(`the gesture readout reports as often a second at ${rate} as at sixty (~15 Hz)`,
       a.gestures > 0 && within(b.gestures, a.gestures), `${a.gestures / SECONDS}/s at 60, ${b.gestures / SECONDS}/s at ${rate}`);
+  }
+}
+
+{
+  /*
+    The stir bar (PLAN 47f, 53-15). It lays no colour and no push: it lays
+    a solid, a row of hand discs along the bar each moving at the bar's own
+    rigid velocity in cells a step, and the solver holds the liquid under
+    them to it. So what has to match across rates is the speed it lays in
+    cells a second (the mean disc's |moved| times the rate), not a sum of
+    discs: at thirty the tip moves five cells a step, over a disc's radius,
+    so the bar is laid at two angles in that step (stepStirBar's sweep):
+    twice the discs a step at half the steps, so about sixty's count of
+    discs a second (763 against 780), each carrying sixty's speed. At 120
+    each step lays one angle, so the count doubles (1560) while the speed
+    each carries is sixty's. Held a second at 120 and at thirty, the speed is sixty's to
+    5 %, and the bar ran at all (discs laid every second of it).
+  */
+  const speed = (p, rate) => (p.discs > 0 ? (p.strokeCells / p.discs) * rate : 0);
+  const a = holdTool('stirbar', 60, true, SECONDS);
+  for (const rate of RATES) {
+    const b = holdTool('stirbar', rate, true, SECONDS);
+    check(`the stir bar lays the same speed a second at ${rate} as at sixty (within 5 %)`,
+      a.discs > 0 && within(speed(b, rate), speed(a, 60)),
+      `${speed(a, 60).toFixed(2)} cells/s at 60, ${speed(b, rate).toFixed(2)} at ${rate}; discs ${(a.discs / SECONDS).toFixed(0)}/s at 60, ${(b.discs / SECONDS).toFixed(0)}/s at ${rate}`);
   }
 }
 

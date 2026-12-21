@@ -391,6 +391,7 @@
     "gridlay": "node scripts/gridlay.mjs",
     "pressclock": "node scripts/pressclock.mjs",
     "fingerflow": "node scripts/fingerflow.mjs",
+    "stirflow": "node scripts/stirflow.mjs",
     "airblow": "node scripts/airblow.mjs",
     "blowrange": "node scripts/blowrange.mjs",
     "forces": "node scripts/forces.mjs",

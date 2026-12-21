@@ -7,6 +7,7 @@ import { SHOW_PATH, isLandingAddress } from './lib/showPath';
 import { BASE, at, appPath } from './lib/basePath';
 import { macAppLicensed, handoffFromUrl, macDrawsPlate } from './lib/macApp';
 import { requestGpuEarly } from './gpu/device';
+import { workerEngineAsked } from './lib/engineAddress';
 import { installIntro, introOut } from './lib/intro';
 import {
   formatLoadingLine,
@@ -120,8 +121,18 @@ function landingFirst(mustSignIn: boolean): boolean {
   with the app's door on the page, none after this. A plate the page does
   still draw there (the Design desk's Preview) asks when it mounts, as every
   request after the first does (`gpu/device.ts`).
+
+  Nor under `?engine=worker` (13-native-6c-6), for the same reason: the
+  wall's engine runs in a web worker and asks for its own device there, since
+  a device cannot cross to it. `npm run metalpage` counted the page's asks
+  there: one before this, none after. The early ask was for the page's thread
+  waiting on Chromium's GPU start while the app's code arrived; under the
+  worker that wait is the worker's, off the page's thread, and the page asking
+  anyway held its thread for a device it then kept and never used. Whether
+  the page's ask warmed the GPU for the worker's own (a cold Mac's start) is
+  not measured: PLAN 13-native-6c-6's note.
 */
-const askGpuEarly = () => { if (!macDrawsPlate()) requestGpuEarly(); };
+const askGpuEarly = () => { if (!macDrawsPlate() && !workerEngineAsked()) requestGpuEarly(); };
 type PreloadWindow = Window & { __cgPreloadApp?: () => void };
 const preloadApp = () => (window as PreloadWindow).__cgPreloadApp?.();
 const meetsLanding = show && landingFirst(false);

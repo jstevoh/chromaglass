@@ -23,7 +23,8 @@ import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { mixBlendIndex } from '../lib/mixer';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
-import { rackedDz } from '../lib/projectorFocus';
+import { focusDraws, rackedDz, signedRackDz } from '../lib/projectorFocus';
+import { wallDz } from './caustic';
 import {
   lensToPlateUniforms,
   type LensSpec,
@@ -237,6 +238,8 @@ const B_LENS_STOP = plateBase('lensStop');
 const B_PROJ_A = plateBase('projA');
 const B_PROJ_B = plateBase('projB');
 const B_BACK_DZ = plateBase('backDz');
+const B_WALL_DZ = plateBase('wallDz');
+const B_WALL_DZ_B = plateBase('wallDzB');
 const B_PROJ_FOCUS = plateBase('projFocus');
 const B_PAPER_A = plateBase('paperA');
 const B_PAPER_B = plateBase('paperB');
@@ -290,6 +293,21 @@ function fillPlateProjectorAndFocus(
   pack.write4(B_PROJ_A, bankGains[0], bankGains[1], bankGains[2], bankGains[3]);
   pack.write4(B_PROJ_B, bankGains[4], bankGains[5], bankGains[6], bankGains[7]);
   pack.write1(B_BACK_DZ, backDz(s.backDepth));
+  // The plane each head's lens images, for the shadowgraph and the traced
+  // caustics (PLAN 52-8, 51b-2): the look's Focus plus the head's own rack,
+  // signed by the side it was racked to. Only where the focus pass runs
+  // at all and the projector, not a camera, makes the picture: under the
+  // lens pass or the tank's side view the head is drawn sharp, and a camera
+  // is focused on the liquid. One head lights both layers unless there are
+  // two, as projectorGains says.
+  const racks = focusDraws(s) && !ctx.cameraOn;
+  const shared = view.rack;
+  const rackA = racks ? signedRackDz(s.projFocusA, s.projRack, shared ? shared[0] : 0) : 0;
+  const rackB = !two ? rackA : racks ? signedRackDz(s.projFocusB, s.projRack, shared ? shared[1] : 0) : 0;
+  const lookFocus = clamp01(s.projectorFocus ?? 0.5);
+  const contrast = s.boundaryContrast ?? 0.35;
+  pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
+  pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
   const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
   pack.set('backRing', backRing ? 1 : 0);
   if (backRing) {

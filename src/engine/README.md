@@ -247,7 +247,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
   `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
   `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
-  (`WorkerPicturesSeen`); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
+  (`WorkerPicturesSeen`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
+  frame not yet copied up: one box is refilled each frame, so a frame is new by its count `n`,
+  not by the box (13-native-6b-3c); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
   `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
   lent it, run through the page's own `EarWorkletReadings` and laid over the last `ear`'s
   bands as the host's `hear` while the port hears (not a room's, which the page keeps), and

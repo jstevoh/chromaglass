@@ -411,7 +411,7 @@ const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     `even field through bloom 1: Standard ${keep('even_standard').toFixed(4)} of the light, Classic ${keep('even_classic').toFixed(4)}`);
   check('38q-1: no threshold: on a slide whose brightest pixel is under Classic\'s knee the physical bloom still spreads light (over 0.1% of it moved) and keeps it (within 0.5%); Classic\'s moves none (the control)',
     most(img.dim_classic0) < 0.268 && moved(img.dim_standard0, img.dim_standard1) > 0.001 && Math.abs(keep('dim_standard') - 1) < 0.005 && moved(img.dim_classic0, img.dim_classic1) === 0,
-    `brightest ${most(img.dim_classic0).toFixed(3)} of the light; Standard moved ${pct(moved(img.dim_standard0, img.dim_standard1))} and kept ${keep('dim_standard').toFixed(4)}; Classic moved ${pct(moved(img.dim_classic0, img.dim_classic1))}`);
+    `brightest ${most(img.dim_classic0).toFixed(3)} of the light; Standard moved ${pct(moved(img.dim_standard0, img.dim_standard1))} and kept ${keep('dim_standard').toFixed(4)}; Classic moved ${pct(moved(img.dim_classic0, img.dim_classic1))} (${moved(img.dim_classic0, img.dim_classic1).toExponential(1)} of the light: the bar is none)`);
 }
 
 const failed = checks.filter((c) => !c.ok).length;
