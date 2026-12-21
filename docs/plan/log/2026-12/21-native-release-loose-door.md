@@ -1,6 +1,6 @@
 # The native release build: the loose-copy door line on a Developer ID app, and Dawn on the release Mac
 
-Ships: 13-native-4d-2 (the loose-copy line on a signed build), 13-native-6b-14h (tools part)
+Ships: 13-native-4d-2
 
 The held build of 2026-12-20 (desktop.yml run 50840937228) built the Electron app and failed the
 native job for two reasons.
@@ -27,13 +27,9 @@ native job for two reasons.
 Checks: `npm run lint`, `npm run sizes`. The new line runs only on macOS; the next release run of
 `desktop.yml` is its proof (docs/plan/needs/13-native-4d-2-mac.md).
 
-## Found
-
-- none
-
 ## Notes
 
-- 13-native-6b-14h: tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold
+- **13-native-6b-14h** (tools part): tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold
   build is paid once per Dawn version, not per release. The MacBook Pro's runner also carries
   `owner-mac`: read the same day, its `.path` starts with the Homebrew prefix and finds cmake
   4.5.1, go 1.27.5 and ninja 1.13.2, so a release job that lands there builds Dawn too.
