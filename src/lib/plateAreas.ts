@@ -82,8 +82,9 @@ export interface PlateArea {
 }
 
 /**
- * The looks built on areas, by built-in id (as the dye's seed is, so a look
- * saved under a new name lays the default plate, as it lays the default dye).
+ * The looks built on areas, by built-in id (as the dye's seed is; saved
+ * looks remember the built-in they came from via `registerSavedPresetOrigin`
+ * so `plateAreas` falls back to that id, PLAN 25h-5).
  * `npm run plate` checks each entry: a look that exists, liquids that exist,
  * a dye inside its set, inside the dish, and areas apart from each other.
  */
@@ -238,9 +239,28 @@ for (const [id, front] of STACK_BASE) if (PRESET_AREAS[front]) PRESET_AREAS[id] 
  */
 export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
 
-/** The areas of a look, or null for a look built the old way. */
-export const plateAreas = (presetId: string | null | undefined): PlateArea[] | null =>
-  (presetId && PRESET_AREAS[presetId]?.length ? PRESET_AREAS[presetId] : null);
+/**
+ * Built-in look id each saved preset came from (`userPresets.ts`), so
+ * `plateAreas` falls back to that built-in's areas without copying them into
+ * every saved file (PLAN 25h-5). Old saved looks with no origin stay absent.
+ */
+const SAVED_PRESET_ORIGINS = new Map<string, string>();
+
+/** Record (or clear when null/empty) the built-in look a saved preset came from. */
+export function registerSavedPresetOrigin(presetId: string | null | undefined, fromPreset: string | null | undefined): void {
+  if (!presetId) return;
+  const origin = typeof fromPreset === 'string' ? fromPreset.trim() : '';
+  if (origin && !origin.startsWith('user-')) SAVED_PRESET_ORIGINS.set(presetId, origin);
+  else SAVED_PRESET_ORIGINS.delete(presetId);
+}
+
+/** The areas of a look (falling back to the built-in a saved look came from), or null for a look built the old way. */
+export const plateAreas = (presetId: string | null | undefined, fromPreset?: string | null): PlateArea[] | null => {
+  if (!presetId) return null;
+  if (PRESET_AREAS[presetId]?.length) return PRESET_AREAS[presetId];
+  const origin = (fromPreset && !fromPreset.startsWith('user-') ? fromPreset : null) ?? SAVED_PRESET_ORIGINS.get(presetId);
+  return origin && PRESET_AREAS[origin]?.length ? PRESET_AREAS[origin] : null;
+};
 
 /**
  * The angle a look's dish is set down at, radians: `drawn` (the plate's dice,

@@ -47,7 +47,7 @@ comments, which moved with it.
 | `useLogoMelt` | the wordmark poured and melted when the Live Show goes live or a Record take starts, with Logo melt on (PLAN 37x-11), called by `useRemote` |
 | `useShowWarning` | the photosensitivity warning put up on the same two edges, with Show warning on (PLAN 14r-7, lib/showWarning.ts), called by `useRemote` |
 | `useShowFeed` | the plate's colour to the rig, and colour, sound and the beat to a VJ app (OSC out's switch) |
-| `useSongSequences` | the set item, sequence or preset made for a song, up when it is named; a song's sequence stopped at its end (moved out of App for 28h-8) |
+| `useSongSequences` | the set item, sequence or preset made for a song, up when it is named; a song's sequence stopped at its end (moved out of App for 28h-8); passes the song's clock and sections to the sequencer and publishes `SongSequencerSnapshot` via `useSongSequencerNow` for the Score lane (PLAN 28h-4) |
 | `useSongScore` | a song's show while it plays, and its score (`lookPlaying`: the look that is up, as a show names it); publishes the shows to `songShowNow.ts` and sets its door for the assistant |
 | `useListen` | Listen in the Songs panel: the song named, added, and its show designed once heard through (PLAN 28h-8) |
 | `musicNow.ts` (not a hook) | the music player, for the remote link to report (`usePlayerNow`, `readPlayer`, `subscribePlayer`, `publishPlayer`, `usePlayerReport` from `useSoundState`), and the door the owner's assistant opens, plays, seeks, loops and closes it through (`askMusic`, `setMusicDoor` from `useSoundSource`, `setLoopDoor`, `shelfTrack`, `ASSISTANT_MUSIC_PATH`) (PLAN 44k-2) |
