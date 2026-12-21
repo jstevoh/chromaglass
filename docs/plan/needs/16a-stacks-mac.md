@@ -8,3 +8,5 @@ Added: 2026-12-19
 
 Each stack should show its two looks, each in its own palette with the lock on (the lock only
 on the front), Layers 2 and Two Projectors on; the one-plate look after should leave one plate.
+
+2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): not taken. A hand step the batch wrote as a shell line; it needs a person at Go.

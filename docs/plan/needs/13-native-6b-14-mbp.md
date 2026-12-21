@@ -16,3 +16,5 @@ Owed to this reading, not seen in the cloud: the helper importing the app's new 
 `enginehelper -- --size-only` resizes the helper's own textures only, so the import path at
 a new size is read here first: after the window resize, the report's `resizes` ≥ 1 with no
 `misfit` and the plate still moving.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the `--under-page` launch wrote no report and nothing on stdout or stderr (13-native-6b-14l); nothing read.

@@ -127,10 +127,6 @@ phone's remote, in the same PR. Lens flares and light leaks stay out (Not copied
   (`server/`, its cloud-sync check); `useOwnLenses` already re-reads the shelf on the `storage`
   event and on `cg-own-lenses-changed`.
 
-- **31f-5b** (XS, open): `npm run lensfile` is not in `scripts/checks.json` yet; that file is held
-  by an open PR (smear). Register it (node harness, cloud shard) once that merges
-  (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
-
 - **31f-5c** (XS, open): `src/lib/README.md` has its "Fluid physics." paragraph twice (lines 35
   and 37); the lensFile entry went into both. Drop one in a docs tidy.
 
