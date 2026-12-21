@@ -13,8 +13,8 @@ name: Deploy to Firebase Hosting
 #     play Stable.
 #   - Latest, https://chromaglass.art/latest/: every push to main, within
 #     minutes, as every push used to go to chromaglass.art. The `deploy` job,
-#     still named "Build and deploy" because the scorecard, `macwatch` and
-#     `mainhold` find it by that name.
+#     still named "Build and deploy" because the scorecard and `mainhold`
+#     find it by that name.
 #
 # Firebase Hosting publishes a whole site at once, so every release carries
 # both: `scripts/channelbuild.sh` builds Stable's commit at / and Latest's at
@@ -81,7 +81,7 @@ on:
   workflow_dispatch:
     inputs:
       hosted:
-        description: "Every Mac shard on GitHub's Macs, none on the owner's (what the watchdog's re-run asks for)"
+        description: "Every Mac shard on GitHub's Macs, none on the owner's (a hand re-run when the owner's Mac is away)"
         type: boolean
         default: false
       promote:
@@ -195,37 +195,23 @@ jobs:
           RUN_TOKEN: ${{ github.token }}
         run: node scripts/macrunner.mjs
 
-  # The probe's answer can go stale: the Mac can sleep in the minute between
-  # "free" and the jobs, and a self-hosted job then queues for up to a day,
-  # holding every deploy behind it (PLAN.md 19ah-3). Beside the checks, this
-  # reads the run's jobs; a shard queued for the owner's Mac with none running
-  # for 15 minutes starts this workflow again with `hosted` (every shard on
-  # GitHub's Macs) and cancels this run. It never fails the deploy: it is not a
-  # need of `deploy`, and its step carries on past an error.
-  watchdog:
-    name: Watchdog
-    needs: mac
-    if: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
-    runs-on: ubuntu-latest
-    # Up to 220 minutes (macwatch's NONE_MIN) for this run's shards to be made,
-    # waiting for an older run's checks to finish (the `main-checks` group no
-    # longer cancels them, PLAN.md 50h-9d), then shards of about 17 minutes in
-    # series, with room; it stops as soon as every
-    # shard has started, or as soon as this run's checks are replaced by a
-    # newer run's before any shard was given out.
-    timeout-minutes: 300
-    permissions:
-      contents: read
-      # To start deploy.yml again (a workflow_dispatch, which GITHUB_TOKEN may
-      # start) and to cancel this run. Nothing else.
-      actions: write
-    steps:
-      - uses: actions/checkout@v5
-      - continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHARDS: ${{ needs.mac.outputs.shards }}
-        run: node scripts/macwatch.mjs
+  # No watchdog since PLAN.md 19ak-70c (2026-12-21). Until then a job beside
+  # the checks read this run's jobs and, when a shard queued for the owner's
+  # Mac sat unstarted for 15 minutes, started this workflow again with
+  # `hosted` and cancelled this run (19ah-3). A workflow_dispatch run is not a
+  # push, so `reach.mjs` gave that re-run every part: each one was a whole
+  # lab and browser sweep on top of the one it cancelled, and the watchdog
+  # itself held an ubuntu runner for up to 300 minutes. In the week to
+  # 2026-12-20 that was about 108 Linux job-hours, and its re-runs were most
+  # of the cancelled lab shards. Its risk is gone too: since 19ak-70a a
+  # deploy runs only the narrow lab and browser checks a merge reaches, the
+  # Mac takes a shard only when its probe finds it idle, and the sweep that
+  # used to need the watchdog is nightly on GitHub's runners (`sweep.yml`).
+  # If the owner's Mac sleeps after taking a shard, that run waits for it
+  # (GitHub keeps one pending run in `main-checks`, so the newest merge's
+  # checks wait behind it, never pile up); whoever minds main cancels the stuck
+  # run, or runs this workflow by hand with `hosted` to put every Mac shard on
+  # GitHub's Macs.
 
   # Since PLAN.md 19ak-21 (the owner, 2026-11-22: "I would much rather release
   # shit that crashes and deal with a couple bugs here and there. Let's get
@@ -270,8 +256,8 @@ jobs:
   # The deploy waits for nothing but the gate's answer (PLAN.md 19ak-21): what
   # holds a merge is its PR's run (the typecheck, the build and the node
   # checks), and the build here, which publishes nothing if it fails.
-  # `nothing` publishes nothing: the live site is already this build's. The
-  # watchdog's re-run (`hosted`) is for the Mac shards alone; the tree it would
+  # `nothing` publishes nothing: the live site is already this build's. A hand
+  # re-run with `hosted` is for the Mac shards alone; the tree it would
   # publish went live with the run that started it. Since PLAN.md 13-train-5
   # this job publishes main to Latest (/latest/) and Stable again as it stands.
   deploy:

@@ -57,7 +57,10 @@ Mac is free, and on GitHub's machines as before when it is not.
   folder is still only waited for. `checks.mjs` also signals a check's whole process
   tree on its timeout or a cancel, not only its group, since harnesses start their
   servers in groups of their own (`scripts/harnessreap.mjs`).
-- **A watchdog, for a Mac that sleeps after the probe said free.** The shards would wait for
+- **A watchdog, for a Mac that sleeps after the probe said free (gone since PLAN.md 19ak-70c,
+  2026-12-21).** Its re-runs were whole every-part runs on Linux, about 108 job-hours a week;
+  now a stalled shard waits for the Mac, and whoever minds main cancels the run or runs
+  `deploy.yml` by hand with `hosted`. What it did, kept for history: the shards would wait for
   it, and every deploy behind them. `deploy.yml`'s `Watchdog` job (`scripts/macwatch.mjs`)
   reads the run's jobs; when a shard has been queued for the owner's Mac for 15 minutes with
   none running, it starts `deploy.yml` again with `hosted` set (every shard on GitHub's
@@ -126,8 +129,8 @@ ports, which restarts it: run it when no deploy is on the Mac). Up to three. The
 keeps its own npm cache, so two jobs never restore one into the same folder at once.
 
 Keep the Mac awake on power (System Settings → Energy: "Prevent automatic sleeping when
-the display is off"). A Mac that sleeps after the probe said free costs the watchdog's 15
-minutes and then a GitHub queue. To move a stalled deploy sooner by hand: Cancel workflow,
+the display is off"). A Mac that sleeps after the probe said free holds that run's shards
+until it wakes (no watchdog since PLAN.md 19ak-70c). To move a stalled deploy by hand: Cancel workflow,
 then **Re-run all jobs** (the probe asks again) or Run workflow with `hosted` ticked.
 Never **Re-run failed jobs**: it keeps the probe's old answer and sends the shards to the
 sleeping Mac again.

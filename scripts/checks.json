@@ -589,6 +589,7 @@
         "the job's worker; past the cap the part goes on, marked; outside a job, nothing.",
         "And 50h-9 (scripts/macrunner.mjs --selftest): the probe counts a runner busy with",
         "an older deploy whose checks finish first as free, the night of 2026-12-07 with a control.",
+        "(Since 19ak-70c no deploy runs the watchdog; its selftest stays while the file does.)",
         "And 50h-9d: the watchdog stops on a run whose checks were replaced before any shard",
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",

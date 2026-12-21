@@ -59,7 +59,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectMeasure, parseManifest, loadManifest } from './checks.mjs';
+import { selectMeasure, selectMain, SWEPT, checkReads, loadEsbuild, parseManifest, loadManifest } from './checks.mjs';
+import { ghCurl } from './ghapi.mjs';
 
 // Markdown only at the top, in docs/ and in .claude/: a `.md` under src/ or
 // public/ could be imported (`?raw`) or served, and would reach.
@@ -101,6 +102,51 @@ function atCommit(rev, git) {
   const m = read('scripts/checks.json');
   const p = read('package.json');
   return { manifest: m == null ? null : parseManifest(m, `${rev}:scripts/checks.json`), pkg: p == null ? null : JSON.parse(p) };
+}
+
+/*
+  Main's base (PLAN.md 19ak-70a): the commit main's checks last answered for,
+  so a push measures what changed since then and not only since its parent.
+  `main-checks` runs one suite at a time and keeps only the newest pending run
+  (deploy.yml), so a merge whose suite was replaced never ran; its files are in
+  the next suite's diff because the base is the last run whose reach job
+  finished green and none of whose lab or browser parts was cancelled (a
+  cancelled part answered nothing). A deploy that deferred lab and browser to
+  the nightly sweep ran none of them and so counts as a base: the merge after
+  a wide one measures its own diff, and the wide one's checks are the sweep's.
+  Runs newest first, the API's order; this
+  run itself is left out. Null when none of the newest thirty qualifies, and
+  the push then runs its node parts and leaves lab and browser to the nightly
+  sweep, as it does for any base it cannot read.
+*/
+export function pickBase(runs, jobsOf, self) {
+  for (const r of runs) {
+    if (String(r.id) === String(self)) continue;
+    const jobs = jobsOf(r.id);
+    if (!jobs) continue;
+    const reach = jobs.find((j) => j.name === 'Checks / What the change reaches');
+    if (!reach || reach.conclusion !== 'success') continue;
+    const swept = jobs.filter((j) => /^Checks \/ Measure · (lab|browser)\d*$/.test(j.name));
+    if (swept.some((j) => j.conclusion === 'cancelled' || j.conclusion === 'skipped')) continue;
+    return r.head_sha;
+  }
+  return null;
+}
+
+async function mainBase() {
+  if (process.env.MAIN_BASE != null) return { base: process.env.MAIN_BASE || null, why: 'MAIN_BASE' };
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!repo || !process.env.GH_TOKEN) return { base: null, why: 'no repository or token to read main\'s runs' };
+  const api = `https://api.github.com/repos/${repo}/actions`;
+  const runs = JSON.parse(await ghCurl(`${api}/workflows/deploy.yml/runs?branch=main&event=push&per_page=30`)).workflow_runs ?? [];
+  const jobs = new Map();
+  for (const r of runs.slice(0, 30)) {
+    if (String(r.id) === String(process.env.GITHUB_RUN_ID)) continue;
+    jobs.set(r.id, JSON.parse(await ghCurl(`${api}/runs/${r.id}/jobs?per_page=100&filter=latest`)).jobs ?? []);
+    const base = pickBase([r], (id) => jobs.get(id), process.env.GITHUB_RUN_ID);
+    if (base) return { base, why: `run ${r.id}` };
+  }
+  return { base: null, why: 'no run of the newest thirty finished its lab and browser parts' };
 }
 
 async function selftest() {
@@ -196,7 +242,10 @@ async function selftest() {
   // logic shard went red on every re-run (#656's, PLAN.md 19ak-5). The child's
   // answer is about its scratch tree, never about this run, so it is always a
   // first attempt of no run.
-  const childEnv = (extra) => ({ ...process.env, GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '', ...extra });
+  // Nor this run's repository: a push's child would read main's real runs for
+  // its base (19ak-70a); its base is given as MAIN_BASE or there is none.
+  const { MAIN_BASE: _mb, ...parentEnv } = process.env;
+  const childEnv = (extra) => ({ ...parentEnv, GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '', GITHUB_REPOSITORY: '', ...extra });
   // And `--diff` itself, on a scratch repository with GitHub's shape: a base,
   // a PR branch, and a merge commit whose second parent is the PR's head.
   const runDiff = (changes, prHead, base = () => {}) => {
@@ -307,6 +356,101 @@ async function selftest() {
     if (got !== want) bad++;
     console.log(`${got === want ? ' ok  ' : ' FAIL'} --diff: ${what}${got === want ? '' : ` — got ${got}`}`);
   }
+  // Main's deploy (PLAN.md 19ak-70a), on a scratch main of two commits, the
+  // second a squash merge: a manifest with a node part, lab parts whose checks
+  // open the lab and import one source file each (or none), a browser part
+  // whose two checks open the app, and one `always` lab check: twelve lab and
+  // browser checks, so a quarter is three. The node part always runs whole; a
+  // diff reaching three or fewer runs those, a wider one runs none of them.
+  const withMain = (dir) => {
+    const w = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
+    w('package.json', JSON.stringify({ name: 'x', scripts: {} }));
+    // Each module does something on import: esbuild leaves a module with no
+    // side effects and no used export out of its metafile's inputs.
+    w('scripts/lab.mjs', 'globalThis.lab = 1;\n');
+    w('scripts/l.mjs', 'export const l = 1;\n');
+    w('scripts/a.mjs', "import './lab.mjs';\nimport '../src/a.ts';\n");
+    w('scripts/b.mjs', "import './lab.mjs';\nimport '../src/b.ts';\n");
+    w('scripts/w.mjs', 'export const w = 1;\n');
+    w('scripts/c.mjs', "import './lab.mjs';\n");
+    w('src/a.ts', 'globalThis.a = 1;\n');
+    w('src/b.ts', 'globalThis.b = 1;\n');
+    w('mac/App.swift', '// app\n');
+    w('scripts/checks.json', JSON.stringify({
+      shards: { measure: ['logic', 'lab', 'lab2', 'lab3', 'browser'], mac: ['x'], pr: ['logic'] },
+      checks: [
+        { name: 'L', shard: 'logic', run: 'node scripts/l.mjs' },
+        { name: 'A', shard: 'lab', run: 'node scripts/a.mjs' },
+        { name: 'B', shard: 'lab2', run: 'node scripts/b.mjs' },
+        { name: 'W', shard: 'browser', run: 'node scripts/w.mjs' },
+        { name: 'V', shard: 'browser', run: 'node scripts/w.mjs' },
+        { name: 'C1', shard: 'lab3', run: 'node scripts/c.mjs', always: true },
+        ...[2, 3, 4, 5, 6, 7, 8].map((i) => ({ name: `C${i}`, shard: 'lab3', run: 'node scripts/c.mjs' })),
+        { name: 'X', shard: 'x', run: 'node scripts/l.mjs' },
+      ],
+    }));
+  };
+  const runPush = (changes, env = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reach-main-'));
+    const git = (...a) => execFileSync('git', a, { cwd: dir }).toString().trim();
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'reach@example.invalid');
+    git('config', 'user.name', 'reach');
+    withMain(dir);
+    fs.writeFileSync(path.join(dir, 'PLAN.md'), '# plan\n');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    changes(git, dir);
+    git('add', '-A');
+    git('commit', '-qm', 'squash');
+    const out = path.join(dir, 'out');
+    fs.writeFileSync(out, '');
+    try {
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--diff'], {
+        cwd: dir,
+        stdio: 'pipe',
+        env: childEnv({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true', MAIN_BASE: base, GITHUB_OUTPUT: out, ...env }),
+      });
+      return fs.readFileSync(out, 'utf8').trim().replace(/\n/g, ' ').replace(/^.* (parts=)/, '$1');
+    } catch (e) {
+      return `error ${String(e.stderr ?? e.message).split('\n')[0]}`;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const SWEEP = 'parts=["logic","lab3"] only=["L","C1"]';
+  for (const [mut, env, want, what] of [
+    [touch('src/a.ts'), {}, 'parts=["logic","lab","lab3","browser"] only=["L","A","W","V","C1"]', 'a source file runs the lab check importing it and the app\'s checks (three of twelve), not the other lab checks'],
+    [touch('scripts/b.mjs'), {}, 'parts=["logic","lab2","lab3"] only=["L","B","C1"]', 'a lab check\'s own script runs that check alone of the lab and browser, with the `always` one'],
+    [(git, dir) => fs.appendFileSync(path.join(dir, 'PLAN.md'), 'shipped\n'), {}, SWEEP, 'a document runs no lab or browser check but the `always` one'],
+    [touch('mac/App.swift'), {}, SWEEP, 'the native app\'s source runs no lab or browser check but the `always` one'],
+    [touch('src/a.ts', 'src/b.ts'), {}, SWEEP, 'a diff reaching four of twelve leaves them to the nightly sweep'],
+    [(git, dir) => fs.writeFileSync(path.join(dir, 'package-lock.json'), '{}\n'), {}, SWEEP, 'a file no rule places (the lockfile) leaves them to the sweep'],
+    [touch('scripts/lab.mjs'), {}, SWEEP, 'the lab itself leaves them to the sweep'],
+    [touch('src/a.ts'), { MAIN_BASE: '' }, SWEEP, 'no base (no run of main answered) leaves them to the sweep'],
+    [touch('src/a.ts'), { MAIN_BASE: 'f'.repeat(40) }, SWEEP, 'a base git cannot find leaves them to the sweep'],
+    // A run by hand never reads a diff: every part of this script's own tree.
+    [touch('src/a.ts'), { GITHUB_EVENT_NAME: 'workflow_dispatch' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'a run by hand runs every part'],
+    [touch('src/a.ts'), { GITHUB_EVENT_NAME: 'schedule' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'the nightly sweep (sweep.yml) runs every part'],
+  ]) {
+    const got = runPush(mut, env);
+    if (got !== want) bad++;
+    console.log(`${got === want ? ' ok  ' : ' FAIL'} --diff on main: ${what}${got === want ? '' : ` — got ${got}`}`);
+  }
+  // Which run of main is the base: the newest, other than this one, whose
+  // reach job is green and whose lab and browser parts all ran.
+  const J = (reach, ...lab) => [{ name: 'Checks / What the change reaches', conclusion: reach }, ...lab.map((c, i) => ({ name: `Checks / Measure · lab${i || ''}`, conclusion: c })), { name: 'Checks / Measure · logic', conclusion: 'cancelled' }];
+  const runsOf = { 9: J('success', 'success'), 8: J('success', 'failure', 'cancelled'), 7: J('cancelled'), 6: J('success', 'failure', 'success'), 5: J('success', 'success') };
+  const RUNS = [9, 8, 7, 6, 5].map((id) => ({ id, head_sha: `sha${id}` }));
+  for (const [got, want, what] of [
+    [pickBase(RUNS, (id) => runsOf[id], 9), 'sha6', 'base: skips this run, a run with a cancelled lab part and a run whose suite never started'],
+    [pickBase(RUNS.slice(4), (id) => runsOf[id], 9), 'sha5', 'base: a red but whole run counts'],
+    [pickBase(RUNS.slice(1, 3), (id) => runsOf[id], 9), null, 'base: none when no run qualifies'],
+  ]) {
+    if (got !== want) bad++;
+    console.log(`${got === want ? ' ok  ' : ' FAIL'} ${what}${got === want ? '' : ` — got ${got}`}`);
+  }
   // The deploy's switch: only a call that is not a PR's run, with mac false.
   const call = (env) => {
     const out = path.join(os.tmpdir(), `reach-call-${process.pid}`);
@@ -320,6 +464,7 @@ async function selftest() {
     [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy whose gate said disjoint skips the Mac'],
     [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a deploy that did not runs every shard'],
     [call({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAC: '' }), `mac=true ${ALL}`, 'a run by hand runs every shard'],
+    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard'],
     [(() => { try { return call({ GITHUB_EVENT_NAME: 'pull_request', CALL_MAC: 'false', PR_HEAD: '' }); } catch { return 'refused'; } })(), 'refused', 'a PR run ignores the deploy\'s switch (and, outside a merge commit, is refused)'],
   );
   for (const [raw, want, what] of diffs) {
@@ -354,6 +499,42 @@ if (!isMain) {
     // and the site files it changed are apart from main's newer ones.
     mac = false;
     why = 'the deploy gate found the PR\'s site files apart from main\'s newer changes; Measure runs, the Mac does not';
+  }
+  if (event === 'push') {
+    // Main's deploy (PLAN.md 19ak-70a): every Measure part that is not lab or
+    // browser in full, and of the lab and browser checks only those the diff
+    // since main's last deploy reaches, when that is a quarter of them or
+    // fewer (`selectMain`). A wider reach, or anything this cannot read (no
+    // base, a base git cannot fetch), leaves them to the nightly sweep
+    // (sweep.yml), which runs every part on main's head.
+    const git = (...a) => execFileSync('git', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+    const take = (m) => {
+      parts = m.parts;
+      only = m.all ? '' : JSON.stringify(m.names);
+      const lab = m.parts.filter((s) => SWEPT.test(s));
+      console.log(`::notice title=measure::${m.deferred ? 'lab and browser deferred to the nightly sweep' : `partial: ${m.names.length} checks`} in ${parts.join(', ')}${lab.length ? '' : ' (no lab or browser part)'}`);
+    };
+    try {
+      const { base, why: from } = await mainBase();
+      if (!base) throw new Error(from);
+      try { git('cat-file', '-e', `${base}^{commit}`); } catch { git('fetch', '--no-tags', '--depth=1', 'origin', base); }
+      const files = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
+      const before = atCommit(base, git), after = atCommit('HEAD', git);
+      const esbuild = await loadEsbuild();
+      const readsOf = esbuild ? await checkReads(after.manifest, after.pkg?.scripts ?? {}, esbuild, process.cwd()) : null;
+      const m = selectMain(files, { before, after, root: process.cwd(), readsOf });
+      console.log(`Measure on main, ${files.length} files since ${base.slice(0, 7)} (${from}): ${m.why}`);
+      take(m);
+    } catch (e) {
+      // The tree being deployed, which in CI is this script's own tree
+      // (loadManifest) and in the selftest a scratch one. Unreadable is wide:
+      // the sweep runs what this could not place.
+      let manifest = loadManifest();
+      try { manifest = atCommit('HEAD', git).manifest ?? manifest; } catch { /* keep this tree's */ }
+      const m = selectMain([], { after: { manifest }, readsOf: null });
+      console.log(`Measure on main: ${String(e.message).split('\n')[0]}; lab and browser checks wait for the nightly sweep`);
+      take(m);
+    }
   } else if (event === 'pull_request') {
     const git = (...a) => execFileSync('git', a).toString();
     const second = git('rev-parse', 'HEAD^2').trim();

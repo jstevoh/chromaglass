@@ -50,15 +50,14 @@
 // older run's suite finishes, and this run's checks wait in the group until it
 // has. The answer stays right, for a plainer reason: this run's shards cannot
 // be made before the older suite is done, so by the time they ask for the
-// label the Mac has finished the older run's shards and is free again. The
-// wait is in the group, not in the runner queue, so the watchdog does not
-// read it as a stall. Only a job of an
+// label the Mac has finished the older run's shards and is free again. Only a job of an
 // older deploy.yml run on main counts: the job-started hook refuses every
 // other job on these runners, so nothing else can hold them, and if something
 // ever did, it reads as busy, as before. The jobs are read with the run's own
 // GITHUB_TOKEN (actions: read), since the probe's token reads runners only. If
-// the queued shards still found the Mac gone, the watchdog sends them to
-// GitHub after 15 minutes, as for any stale answer.
+// the queued shards still found the Mac gone, they wait for it to wake (the
+// watchdog that sent them to GitHub after 15 minutes went in PLAN.md
+// 19ak-70c); whoever minds main cancels that run or re-runs it with `hosted`.
 //
 //   GH_TOKEN=<token> node scripts/macrunner.mjs        (in CI: the probe)
 //   GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs --dry

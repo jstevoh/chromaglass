@@ -1,0 +1,106 @@
+name: Nightly sweep
+
+# Every lab and browser check, once a night, on main's head (PLAN.md 19ak-70b,
+# the owner, 2026-12-21: "are we over testing? question everything").
+#
+# Until 19ak-70 every merge to main ran all 44 lab and browser parts of
+# Measure after its deploy: about 13 minutes each, 9 CPU-hours a merge, on
+# about 26 merges a day. In the week to 2026-12-21 that was 1,415 of main's
+# 2,055 Linux job-hours, and it bought little: 46% of those lab jobs were
+# cancelled before they answered (a newer merge, or the watchdog's re-run),
+# and 102 of the 184 deploy runs carried a lab red that an earlier run had
+# already reported. A deploy now runs only the lab and browser checks its
+# merge reaches, and only when they are few (a quarter of them or fewer:
+# `selectMain` in scripts/checks.mjs); every other merge leaves them here.
+#
+# What it runs: checks.yml as the deploy calls it, so its jobs carry the same
+# names ("Checks / Measure · lab12") and `npm run culprit` walks sweeps and
+# deploys as one history. checks.yml's reach job runs every part on an event
+# that is neither a push nor a pull request. No Mac shard: those still run on
+# each deploy, on the owner's Macs when they are free (`mac: false` here).
+#
+# Never cancelled mid-run: a sweep that answers is the bracket culprit needs,
+# and one cancelled for a newer tree answered nothing (19ak-55 measured that
+# on main). A second sweep asked for while one runs waits for it; GitHub keeps
+# one waiting run per group, so a third asked for then replaces the waiting
+# one (it sweeps a newer head, which is what the waiting one would have read).
+#
+# When it is red, `culprit` walks back from this run for each check it printed
+# red, and names the merges between the last green and the first red, ranked
+# by what the check reads. A red-fix thread starts from that summary.
+#
+# Run it by hand (Actions, "Nightly sweep", Run workflow) for a release
+# candidate: the release train does that at its cut and promotes a commit only
+# when its sweep is green (PLAN.md 19ak-70c).
+
+on:
+  schedule:
+    # 11:17 UTC is 3:17 AM Pacific (4:17 AM in summer): after the evening's
+    # merges, before the 5:17 AM plan run reads main's reds.
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: sweep-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # A night with no merge since the last green sweep has nothing to sweep: the
+  # same tree answered already. A run by hand always sweeps (a re-run of a red
+  # is how a flake is told from a fault).
+  fresh:
+    name: Is this tree swept already
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      sweep: ${{ steps.last.outputs.sweep }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sweep=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sweep.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' || true)
+            if [ "$last" = "$GITHUB_SHA" ]; then sweep=false; echo "::notice title=sweep::$GITHUB_SHA swept green already"; fi
+          fi
+          echo "sweep=$sweep" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: fresh
+    if: ${{ needs.fresh.outputs.sweep == 'true' }}
+    uses: ./.github/workflows/checks.yml
+    with:
+      mac: false
+      local: '[]'
+
+  culprit:
+    name: Which merge turned it red
+    needs: checks
+    if: ${{ failure() && needs.checks.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # culprit lists the merges between two trees with `git rev-list`.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # esbuild traces what each check imports, to rank the merges; without
+      # it every src/ file counts as read, wider but never wrong.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        continue-on-error: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/culprit.mjs --reds "$GITHUB_RUN_ID" | tee culprit.txt
+          { echo '### Which merge turned it red'; echo '```'; cat culprit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
