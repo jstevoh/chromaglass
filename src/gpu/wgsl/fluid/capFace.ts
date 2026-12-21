@@ -630,7 +630,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // above CAP_REACH, says why); a thread's and its beads' carried there, κ/(1 − κd), as before 47z-2d.
   // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
-  let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
+  let drainF = 1.0;
   let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
@@ -649,7 +649,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // with every other film cell's and its drop's open edge's (FILM_WALK; the films' account above CAP_REACH).
   let edgeAngle = atan2(g.y, g.x) + select(0.0, 3.14159265, g.y < 0.0);
   k = select(0.0, k, abs(k) < 1e30);
-  if (film) { k *= min(1.0, 16.0 / max(A.b.z, 1e-6)); }
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
   // σκ' is this step's and P' what the spread laid here from the edges near it.
