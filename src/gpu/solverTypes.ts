@@ -397,6 +397,13 @@ export interface PlateSolver {
   /** The same in gap units (0.03 is 2 mm), as lib/turntable.ts dragSeconds takes it. */
   readonly coverUnits?: number;
   pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma?: number): void;
+  /**
+   * A fresh pour's surfactant film alone, with no volume (PLAN 38w-3, 47g-9):
+   * what an open dish's pool takes from a bottle whose tension sits below the
+   * water's (milk, glycerine), the film whose Marangoni pull Pool Depth's layer
+   * moves. `take` is the pour's share of the pool's column. Plate units.
+   */
+  layPourSurface?(x: number, y: number, radius: number, take: number, what: { tension?: number; interfacial?: number; ethanol?: number; soap?: number; magnetic?: number }): void;
   /** Whether a pour's volume can be laid now without compiling on the frame that asks: its kernel is built behind the show (fluid.ts), and until it is, a drop is laid as a stamp (sim/dropSplash.ts). */
   pourReady?(): boolean;
   /** The share of the dish that is poured liquid, read back (PLAN 18d-2): the automation's headroom for thick liquids. */

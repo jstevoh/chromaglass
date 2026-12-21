@@ -32,6 +32,7 @@ import { dyeAbsorbances } from '../src/lib/dye';
 import { PALETTE_RGB } from '../src/constants';
 import { squishDisc, glassSpring, PressLift, KICK_HOLD, KICK_RADII, BassPress, kickPress, type Stroke } from '../src/lib/squish';
 import { layLift } from '../src/sim/pressLay';
+import { pourToGpu } from '../src/sim/pourLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
@@ -549,6 +550,17 @@ const api = {
     const sp = speciesOf(DEFAULT_LIQUID_TYPES.find((l) => l.id === bottle)?.behaviour);
     lab!.solver.pour(x, y, r, take, sp, volume);
     return sp;
+  },
+  /**
+   * A shelf bottle poured through the app's own path, `pourToGpu` as the
+   * sim's onDeposit calls it (PLAN 47g-9): volume on a thin gap, the pour's
+   * surfactant film on an open dish's pool when Pool Depth is up.
+   * `npm run marangonidrop` line 5 pours milk and glycerine with it.
+   */
+  pourBottle(x: number, y: number, r: number, amount: number, bottle: string, layerDepth: number, seconds?: number, thinGap = false) {
+    const what = DEFAULT_LIQUID_TYPES.find((l) => l.id === bottle)?.behaviour;
+    if (!what) throw new Error(`pourBottle: no shelf bottle ${bottle}`);
+    pourToGpu(lab!.solver, thinGap, layerDepth, x, y, r, amount, seconds, what, true);
   },
   async speciesShare() { return lab!.solver.speciesShare(); },
   /** The floating glass's gap, metres, as the last step left it (lib/cover.ts; `npm run flush` waits on it). */

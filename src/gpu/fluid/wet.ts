@@ -255,6 +255,16 @@ export class FluidWet extends FluidCover {
     this.splatSpread(x, y, radius, s0, cov, false, true);
   }
 
+  /**
+   * The pour film alone, with no volume: an open dish's pour on a pool (Pool
+   * Depth, PLAN 47g-9; sim/pourLay.ts). On a thin gap `pour` lays it with
+   * the volume; the open dish has no volume solve, so without this its
+   * pours laid no film and the layer never started.
+   */
+  layPourSurface(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
+    if (radius > 0 && take > 0) this.layPourFilm(x, y, radius, take, what);
+  }
+
   /** The most coverage any cell of the pour film can hold now: every lay since, decayed at the desorption rate. */
   private filmLeft(): number {
     if (!this.pourFilm) return 0;
