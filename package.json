@@ -537,6 +537,7 @@
     "alcohol": "PW_WEBGPU=1 node scripts/alcohol.mjs",
     "pourstreaks": "PW_WEBGPU=1 node scripts/pourstreaks.mjs",
     "pourover": "PW_WEBGPU=1 node scripts/pourover.mjs",
+    "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
     "stepcuts": "PW_WEBGPU=1 node scripts/stepcuts.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
     "logomelt": "PW_WEBGPU=1 node scripts/logomelt.mjs",

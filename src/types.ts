@@ -522,6 +522,17 @@ export interface VisualizerSettings {
   */
   depthDrag: number;
   /*
+    The Marangoni drop (PLAN 47g): the depth, in millimetres, of the water
+    layer a poured surfactant drop spreads on. 0 is off, and the pour film
+    spreads as it always has (38w-3, a surface on deep water). Above 0 the
+    film's surface stress drags a layer of that depth outward, so the layer
+    thins behind the front and heaps into a rim ahead of it, and the colour
+    in the layer rides out with it (Jensen & Grotberg 1992). A shallower layer
+    spreads slower and thins further. src/gpu/wgsl/fluid/layer.ts has the
+    physics and what it leaves out.
+  */
+  layerDepth?: number;
+  /*
     The plate as a Hele-Shaw cell (PLAN §18a, src/gpu/wgsl/thinGap.ts).
 
     A switch, 0 or 1. At 1 the flow between the glasses is solved as what it
@@ -1330,6 +1341,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   */
   plateCurve: 0,
   depthDrag: 0,
+  layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap

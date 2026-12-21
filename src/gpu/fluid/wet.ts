@@ -70,7 +70,7 @@ const MULTIPHASE_MAX_M = 0.048;
  * small source. Streaks wait on a thickness-coupled film (plan log, Found).
  */
 const POUR_FILM_MONOLAYERS = 12;
-const POUR_FILM_DESORB_SECONDS = 3;
+export const POUR_FILM_DESORB_SECONDS = 3;
 const POUR_FILM_FLOOR = 0.02;
 
 export class FluidWet extends FluidCover {
@@ -81,7 +81,7 @@ export class FluidWet extends FluidCover {
   protected multiPhaseLive = false;
   protected multiPhaseChi: [number, number, number, number, number, number] = fourPhaseChi();
   /** True while `oilSpread` holds a pour's surfactant film (38w-3) rather than RM-D's oil, which never desorbs. */
-  private pourFilm = false;
+  protected pourFilm = false;
   /** Seconds of carrier-wet stepping since construction; the pour film's clock. */
   private filmClock = 0;
   /** `filmClock` at the last pour-film lay, and the most coverage any cell could hold then. */
@@ -565,6 +565,9 @@ export class FluidWet extends FluidCover {
       ['oilSpreadFlux', [dye, RGBA32], false],
       ['multiPhaseMu', [RGBA32], false],
       ['multiPhaseStep', [RGBA32], false],
+      // The Marangoni drop's layer (layer.ts, PLAN 47g): its thickness, and the dye and film it moves.
+      ['layerH', [R32], false],
+      ['layerMove', [dye, RGBA32], false],
     ];
   }
 
@@ -607,7 +610,20 @@ export class FluidWet extends FluidCover {
   }
 
   protected carrierWetWanted(p: GpuStepParams): boolean {
-    return ((p.dryTime ?? 0) > 0) || this.oilSpreadLive || this.multiPhaseLive;
+    return ((p.dryTime ?? 0) > 0) || this.oilSpreadLive || this.multiPhaseLive || this.layerWanted(p);
+  }
+
+  /** The Marangoni drop's layer still levelling after its film is spent (layer.ts, PLAN 47g). */
+  protected layerWanted(_p: GpuStepParams): boolean {
+    return false;
+  }
+
+  /**
+   * Move the spreading film, the dye and the layer under them on a layer of finite
+   * depth (layer.ts, PLAN 47g). False leaves the film to RM-D's fixed-depth flux.
+   */
+  protected stepLayer(_pass: GPUComputePassEncoder, _p: GpuStepParams, _seconds: number, _rim: number, _wet: GPUTexture): boolean {
+    return false;
   }
 
   protected stepCarrierWet(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
@@ -628,7 +644,11 @@ export class FluidWet extends FluidCover {
         this.oilSpreadLive = false;
       }
     }
-    if (this.oilSpreadLive && this.oilSpread && seconds > 0) {
+    const rim = thin ? OPEN_RIM : 0;
+    const spreadWet = (): GPUTexture => (this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r'));
+    if (this.oilSpread && seconds > 0 && this.stepLayer(pass, p, seconds, rim, spreadWet())) {
+      // The layer of finite depth moved the film and the dye this step (layer.ts).
+    } else if (this.oilSpreadLive && this.oilSpread && seconds > 0) {
       const hc = this.coverGap * GAP_METRES;
       const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
       const mu = Math.max(1000 * nu, 0.05);
@@ -637,8 +657,7 @@ export class FluidWet extends FluidCover {
       const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
       const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
       const kSub = kStep / subs;
-      const rim = thin ? OPEN_RIM : 0;
-      const wetTex = this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r');
+      const wetTex = spreadWet();
       const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
       // The pour film leaves the surface at its desorption rate, applied per sub-step to the
       // coverage only (`.a.z`, 0 keeps all): the dye it carried stays where the film left it.
@@ -669,7 +688,7 @@ export class FluidWet extends FluidCover {
     }
   }
 
-  private async readTexR32(tex: GPUTexture): Promise<Float32Array> {
+  protected async readTexR32(tex: GPUTexture): Promise<Float32Array> {
     const n = tex.width;
     const row = Math.ceil((n * 4) / 256) * 256;
     const buf = this.device.createBuffer({ size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

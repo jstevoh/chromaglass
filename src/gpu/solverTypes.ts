@@ -156,6 +156,13 @@ export interface GpuStepParams {
   /** Hele-Shaw wall drag, keyed to how far the gap is from nominal (F). */
   depthDrag: number;
   /**
+   * Pool Depth, mm (PLAN 47g, gpu/fluid/layer.ts): the resting depth of the
+   * water layer a spreading drop or a pour's surfactant film pulls on. 0 (the
+   * default) leaves the film to RM-D's fixed-depth spreading; over 0 the layer
+   * thins behind the front, piles into a rim and levels back under gravity.
+   */
+  layerDepth?: number;
+  /**
    * The plate as a Hele-Shaw cell (PLAN §18a, wgsl/thinGap.ts): over 0.5, the
    * flow between the glasses has the gap's drag and a variable-mobility
    * projection with an open rim, in place of the speed clamp. Off (0) is the

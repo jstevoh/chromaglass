@@ -250,6 +250,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dryTime: 'Seconds for the clear liquid to dry to bare glass, lowering its wet film and refractive path. Off keeps the dish wet.',
   plateCurve: 'The shape of the gap between the glasses. Below zero they touch in the middle, above it the liquid pools there.',
   depthDrag: 'How much the gap\'s depth slows the liquid, so it creeps where the glasses are close.',
+  layerDepth: 'How deep the pool under a poured drop is, in mm. Shallow, and the drop drags the water out into a ring. 0 is deep water.',
   platePressure: 'How hard the top glass presses the liquid when it is squeezed.',
   plateSpring: 'How quickly the glasses spring apart again after a press.',
   glassSmear: 'Slides the top glass, dragging the liquid with it. Still at 0; a look that drifts slides it on an LFO cord.',

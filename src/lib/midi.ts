@@ -789,6 +789,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // to coast and the plate loosens.
   { key: 'thinGap',         label: 'Thin Gap',         min: 0, max: 1, step: 1 },
   { key: 'gapThickness',    label: 'Thickness',        min: 0, max: 1 },
+  // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
+  // down makes the next pour drag the water into a ring.
+  { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },
   // The liquid under the cover and the glass's weight (PLAN 38r-5). A fader
   // up pours liquid in at the rim and the glass rises; down wicks it off.
   // The weight on a squared curve, so the default 157 g sits two fifths up

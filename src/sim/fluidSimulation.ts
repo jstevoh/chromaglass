@@ -67,7 +67,7 @@ import { gelRingPoint, layGelPool } from '../lib/gelPool';
 import { captureSimSnapshot, restoreSimSnapshot, restoreReadbackArrays, copySeedArrays, applySeedArrays, zeroSimArrays, type SimStateSnapshot } from './plateSnapshot';
 
 /** Held to 0..1, absent as 0 (the params builder's dials and a score of others). */
-const c01 = (v: number | undefined) => Math.max(0, Math.min(1, v ?? 0));
+const c01 = (v: number | undefined, hi = 1) => Math.max(0, Math.min(hi, v ?? 0));
 type Noise2D = (x: number, y: number) => number;
 const SPIN_SCRATCH: SpinDrag = { nu: 0, gap: 0, tau: 0 };
 const SMEAR_SCRATCH: [number, number] = [0, 0];
@@ -2484,7 +2484,7 @@ export class FluidSimulation {
 
     // Plates behind the lead are the background loop: the same show, slower
     // and calmer, that the live plate is worked over.
-    if (this.layerIndex > 0) dynamicSpeed *= 1 - 0.7 * Math.max(0, Math.min(1.4, settings.backgroundLoop ?? 0));
+    if (this.layerIndex > 0) dynamicSpeed *= 1 - 0.7 * c01(settings.backgroundLoop, 1.4);
 
     /*
       The timestep, stretched to whatever rate the loop is stepping at (H2b).
@@ -2670,7 +2670,7 @@ export class FluidSimulation {
       `npm run musicstir` holds all of it.
     */
     let turbScale = stirOf(settings.turbulenceScale ?? 0);
-    if (this.layerIndex > 0) turbScale *= 1 - 0.6 * Math.max(0, Math.min(1.4, settings.backgroundLoop ?? 0));
+    if (this.layerIndex > 0) turbScale *= 1 - 0.6 * c01(settings.backgroundLoop, 1.4);
     let vibIntensity = 0, vibFrequency = 0;
     /*
       Vibration: a standing ripple on the per-step channel, the plate being
@@ -2919,7 +2919,7 @@ export class FluidSimulation {
     p.magnetStrength = Math.max(0, settings.magnetStrength ?? 0);
     p.extraMagnets = this.extraMagnets; p.magnetRadius = this.magnetRadius;
     p.magnetSeconds = Math.max(0, Math.min(0.1, this.dtSeconds));
-    p.vorticity = Math.max(0, Math.min(2, settings.vorticityConfinement ?? 0));
+    p.vorticity = c01(settings.vorticityConfinement, 2);
     p.oilTension = c01(settings.oilTension); p.oilBodies = c01(settings.oilBodies);
     // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
     p.oilThickness = settings.oilThickness;
@@ -2929,15 +2929,17 @@ export class FluidSimulation {
     p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).
     p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
-    p.solutalBuoyancy = Math.max(0, Math.min(2, settings.solutalBuoyancy ?? 0));
+    p.solutalBuoyancy = c01(settings.solutalBuoyancy, 2);
     p.plateUpright = c01(settings.plateUpright);
     this.downhill(settings.tiltDirection ?? 180, p);
-    p.doubleDiffusion = Math.max(0, Math.min(2, settings.doubleDiffusion ?? 0));
+    p.doubleDiffusion = c01(settings.doubleDiffusion, 2);
     p.ferroLabyrinth = c01(settings.ferroLabyrinth); p.mazeDetail = c01(settings.mazeDetail);
-    p.phaseDisplace = Math.max(0, Math.min(2, settings.phaseDisplace ?? 0));
+    p.phaseDisplace = c01(settings.phaseDisplace, 2);
     p.bzReaction = c01(settings.bzReaction); p.liesegang = c01(settings.liesegang);
     p.plateCurve = Math.max(-1, Math.min(1, settings.plateCurve ?? 0));
-    p.depthDrag = Math.max(0, Math.min(3, settings.depthDrag ?? 0));
+    p.depthDrag = c01(settings.depthDrag, 3);
+    // A drop on a layer of finite depth, mm (PLAN 47g; 0 off).
+    p.layerDepth = c01(settings.layerDepth);
     // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
     p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);

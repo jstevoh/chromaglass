@@ -7540,6 +7540,26 @@
       ]
     },
     {
+      "name": "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)",
+      "shard": "lab40",
+      "run": "npm run marangonidrop",
+      "minutes": 1,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 47g (scripts/marangonidrop.mjs): a surfactant drop on a water layer a fraction",
+        "of a millimetre deep drags the layer out with its surface (Jensen & Grotberg 1992).",
+        "Control: Pool Depth 0 makes no layer and opens no hole (centre dye >= 0.95). On a 0.3 mm",
+        "layer, water and dye are conserved within 1e-5 while at least 1% of the water moves; the",
+        "layer thins below 0.9 inside a rim above 1.03 standing two cells past the pour; each ring's",
+        "dye share is its H within 0.05; the rim moves out with d ln r / d ln t 0.1-0.4 (0.29",
+        "measured, 0.25 similarity) to 0.182 +- 2 cells at 8 s; 0.3 mm against 0.15 mm grows",
+        "r^4 - r0^4 by 2-2.8x (2.48 measured, 2 similarity)."
+      ]
+    },
+    {
       "name": "Own Lens Types: a lens file round-trips, holds its ranges and is Pro's to save and load",
       "shard": "logic",
       "run": "npm run lensfile",
