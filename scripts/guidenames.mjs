@@ -229,8 +229,15 @@ check('the map reads as the rail draws it: seven groups and every section in one
   check('and on the phone row it no longer has, not on the one it does', more.length === 2 && badAt(more) === '6', more.map(w => `${w.path}:${w.bad ? 'stale' : 'ok'}`).join(' '));
 }
 
-// ── The two guides ───────────────────────────────────────────────────────
-for (const [file, floor] of [['docs/guide.md', 60], ['src/components/GuidePanel.tsx', 15]]) {
+// ── The two guides, and the gig card's two pages ────────────────────────
+// The performer pages (PLAN 54i-12b) are the Guide's gig card and its
+// symptom-to-fix table, read mid-set and offline: PerformerGuide.tsx draws
+// them from these two markdown files, so a path in them that leads nowhere
+// sends the owner hunting at the worst moment. Their floors are what they
+// give today less one, so a parser that stopped reading them goes red.
+const GUIDES = [['docs/guide.md', 60], ['src/components/GuidePanel.tsx', 15],
+  ['src/components/performer-gig-card.md', 5], ['src/components/performer-symptoms.md', 7]];
+for (const [file, floor] of GUIDES) {
   const text = read(file);
   const walked = [...walkSettings(text), ...walkMore(text)];
   const stale = walked.filter(w => w.bad);
@@ -240,8 +247,8 @@ for (const [file, floor] of [['docs/guide.md', 60], ['src/components/GuidePanel.
 }
 
 {
-  const named = ['docs/guide.md', 'src/components/GuidePanel.tsx'].flatMap(f => namedRetired(read(f)).map(n => `${f}: ${n}`));
-  check('neither guide names the retired Macro toggle, Eye toggle, Settings gear, Heat Intensity or Design desk as a thing to press', named.length === 0, named.join('; '));
+  const named = GUIDES.map(([f]) => f).flatMap(f => namedRetired(read(f)).map(n => `${f}: ${n}`));
+  check('no guide or gig card page names the retired Macro toggle, Eye toggle, Settings gear, Heat Intensity or Design desk as a thing to press', named.length === 0, named.join('; '));
 }
 // Paths into another program's settings are skipped, and a skip is a hole:
 // held to the two the guide gives today (macOS's Displays, Chrome's System),

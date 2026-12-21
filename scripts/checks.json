@@ -405,7 +405,9 @@
         "rail, a section in that group, a control the settings markup draws), every",
         "phone More row against the phone's words, and the buttons 49l found retired",
         "are not named as things to press. A made-up guide must fail on its stale",
-        "steps first. Reads source only, about a second."
+        "steps first. Reads source only, about a second. Since 54i-12b it also walks",
+        "the two performer pages the Guide's gig card is drawn from",
+        "(src/components/performer-gig-card.md and performer-symptoms.md)."
       ]
     },
     {
@@ -1078,7 +1080,10 @@
         "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
         "(2026-11-28, the miss judged in steps), the controls green throughout,",
         "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
-        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4).",
+        "And a held rung below the ladder's start (47p-7c-2x, scripts/rungs-held.mjs): a look",
+        "the memo holds at 384@0.5 or 256@0.5 opens there, fresh or after a late syncLook, and",
+        "makes no move for ten minutes, while a look never held goes back to the start."
       ]
     },
     {
@@ -4170,7 +4175,11 @@
         "fails it); it counts those labels read at each size, so an empty walk cannot pass,",
         "and prints the other cuts it finds as a note (55-13c). No GPU; the site the steps",
         "above built. About eight minutes on CI's Linux runner (7 min 55 s and 7 min 58 s",
-        "on main's runs of 2026-12-20)."
+        "on main's runs of 2026-12-20). And the Guide's gig card, its symptom page and the",
+        "track panel (54i-12b), opened by the command palette (Ctrl+K) as the owner opens them,",
+        "must each be walked and held to the same floors, and each must draw its own judged",
+        "elements: the line counts only those inside the panel, against a floor about half",
+        "of what each drew on 2026-12-21, so a panel that opens empty fails."
       ]
     },
     {
@@ -7554,6 +7563,21 @@
         "is dropped, the default is none so every saved show draws as before, and an unreadable one draws",
         "the built-in lens, never throws. 46 lines, about 0.2 s, no GPU, so it is a node check that a",
         "pull request runs."
+      ]
+    },
+    {
+      "name": "Song shows: a cue waits on an unsure follower, a take keeps the nudge",
+      "shard": "logic",
+      "run": "npm run songs",
+      "why": [
+        "PLAN 28g-7 and 28h-7 (scripts/songs.mjs, bundled from src/lib/songShows.ts and",
+        "performanceTake.ts, no browser): a song show's section cues fire on the follower's",
+        "clock, and while the follower says it is unsure a section cue waits rather than",
+        "firing on a guess, fires once it is sure again in that section and never if the section",
+        "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
+        "listen was nudged carries that nudge, so its replay starts where the owner heard it",
+        "(28h-7). Each has a control that must not move. With the wait switched off or the",
+        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
       ]
     },
     {

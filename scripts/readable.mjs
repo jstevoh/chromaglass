@@ -626,6 +626,51 @@ try {
       await page.getByTestId('perform-desk').first().waitFor({ state: 'visible', timeout: 60_000 });
       await page.waitForTimeout(900);
     }
+    // The Guide's gig card and its symptom page, and the track panel
+    // (PLAN 54i-12b). These are what the owner reads mid-set, in a dark
+    // room, at arm's length: the gig card's pages and the symptom-to-fix
+    // table opened from ⌘K's Guide row, and The track from its own row.
+    // The header openers above never reach them (the Guide opens on its
+    // manual tab, and neither has a header button), so the 12 px and 60%
+    // floors held nothing on them until now. Each is recorded only when
+    // its own test id is drawn (gig-card, symptom-to-fix, performances),
+    // never because the palette opened something: a palette that stopped
+    // offering the row, or a tab that stopped drawing its page, leaves the
+    // view missing and turns "every view found opened" red, and the named
+    // line below says which.
+    const freshDesk = async () => {
+      await page.goto(SHOW, { waitUntil: 'load' });
+      await page.getByTestId('perform-desk').first().waitFor({ state: 'visible', timeout: 60_000 });
+      await page.waitForTimeout(900);
+    };
+    const byPalette = async (query, row) => {
+      // ⌘K, as the owner opens it. Not `palette-button`: that is the
+      // colour-harmony menu beside the look, whatever the opener list above
+      // calls it, and it draws no rows to pick.
+      await page.keyboard.press('Control+k');
+      await page.waitForTimeout(400);
+      if (!(await page.getByTestId('palette-input').count())) return false;
+      await page.getByTestId('palette-input').first().fill(query);
+      await page.waitForTimeout(400);
+      if (!(await page.getByTestId(row).count())) return false;
+      await page.getByTestId(row).first().click();
+      await page.waitForTimeout(1200);
+      return true;
+    };
+    const drawn = (id) => page.getByTestId(id).first().isVisible().catch(() => false);
+    // The walk judges the whole page, so the desk behind the Guide and the track panel would count
+    // even if the panel drew an empty box (the review of 54i-12b). `inside` is the same walk held to
+    // the panel's own test id, and the verdict asks each panel for a floor of its own elements.
+    const within = async (id) => { const m = await walk(page); return { ...m, inside: (await walk(page, 0, { only: `[data-testid="${id}"]` })).judged }; };
+    const guideOpen = await byPalette('Guide', 'palette-row-open-guide');
+    for (const [tab, id, view] of [['guide-tab-gig-card', 'gig-card', 'Guide › gig card'], ['guide-tab-symptoms', 'symptom-to-fix', 'Guide › symptom to fix']]) {
+      if (guideOpen) { await page.getByTestId(tab).first().click().catch(() => {}); await page.waitForTimeout(700); }
+      record('desk', view, guideOpen && await drawn(id) ? await within(id) : undefined);
+    }
+    await freshDesk();
+    const trackOpen = await byPalette('track', 'palette-row-open-track');
+    record('desk', 'the track', trackOpen && await drawn('performances') ? await within('performances') : undefined);
+    await freshDesk();
     // Every section of the settings sheet, by its rail.
     await page.getByTestId('open-all-settings').first().click();
     await page.waitForTimeout(800);
@@ -754,6 +799,19 @@ const judged = opened.reduce((n, r) => n + r.judged, 0);
 check('every view found opened, and views enough to mean it (desk 30, phone 12, remote 2)',
   missing.length === 0 && per('desk') >= 30 && per('phone') >= 12 && per('remote') >= 2 && judged >= 15000,
   `desk ${per('desk')}, phone ${per('phone')}, remote ${per('remote')} views; ${judged} elements judged, ${opened.reduce((n, r) => n + r.revealed, 0)} hidden until hovered${missing.length ? `; not found: ${missing.join(', ')}` : ''}`);
+// The three views 54i-12b adds, each by name: the line above would also go
+// red if one went missing, but in a list of everything not found; this one
+// says that the gig card, the symptom page or the track went unread.
+// Each with a floor of elements judged inside its own panel (`inside`), not the page's count, which
+// the desk behind fills. The floors are about half of what each drew on 2026-12-21 (51, 33 and 3), so a page that
+// lost its steps, or a panel drawn as an empty box, fails.
+const GIG_FLOOR_CARD = 25, GIG_FLOOR_SYMPTOMS = 16, GIG_FLOOR_TRACK = 2;
+const GIG = [['Guide › gig card', GIG_FLOOR_CARD], ['Guide › symptom to fix', GIG_FLOOR_SYMPTOMS], ['the track', GIG_FLOOR_TRACK]];
+const gigRow = (v) => opened.find(r => r.surface === 'desk' && r.view === v && r.judged > 0);
+const gigUnread = GIG.filter(([v, floor]) => !(gigRow(v)?.inside >= floor)).map(([v, floor]) => `${v} (${gigRow(v) ? `${gigRow(v).inside} inside, floor ${floor}` : 'never opened'})`);
+check('the Guide\'s gig card, its symptom page and the track panel are opened, each draws its own elements, and all are held to the floors (54i-12b)',
+  gigUnread.length === 0,
+  gigUnread.length ? `not read: ${gigUnread.join(', ')}` : GIG.map(([v, floor]) => `${v}: ${gigRow(v).inside} inside (floor ${floor}), ${gigRow(v).judged} on the page`).join('; '));
 // The three closed parts 49i-guard-2 names, each walked by name: a finder
 // that stopped finding them would otherwise pass on what is left.
 const closedViews = walked.filter(r => r.closed);

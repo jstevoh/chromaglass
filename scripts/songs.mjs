@@ -10,7 +10,9 @@
  * every chorus once each, the second chorus only on the second, every fourth
  * kick on the fourth, eighth and twelfth, and the countdown to the end once.
  * Then files: a show and an action set survive the trip out and back in, and a
- * file that is not one is refused with a sentence.
+ * file that is not one is refused with a sentence. Then the two places a song's
+ * clock can be wrong: a section cue held while the follower is unsure of the
+ * place (PLAN 28g-7), and a take that carries the listen's nudge (PLAN 28h-7).
  */
 
 import {
@@ -18,6 +20,7 @@ import {
   COMMON_ACTIONS, BUILT_IN_SETS, actionFrom, describeWhen, describeWhat,
   parseSongAction, pourGesture, sectionsAt, SONG_SHOW_TICK_MS, songShowTime,
 } from '../src/lib/songShows.ts';
+import { songStartMs, finishTake, replayPosition } from '../src/lib/performanceTake.ts';
 import { readFileSync } from 'node:fs';
 
 const checks = [];
@@ -33,8 +36,13 @@ const MAP = [
 ];
 const DURATION = 180, BPM = 120;
 
-/** Run a show through the song and say, for each action, the times it fired. */
-function play(show) {
+/**
+ * Run a show through the song and say, for each action, the times it fired.
+ * `sureAt(t)` is what the song follower says of the place at `t`: undefined
+ * (a song with no follower, every run before 28g-7), true, or false while the
+ * follower has lost the place and `t` is only its guess clock running on.
+ */
+function play(show, sureAt = () => undefined) {
   const fired = new Map();
   const log = new Map(show.actions.map((a) => [a.id, []]));
   const counts = {};
@@ -51,6 +59,7 @@ function play(show) {
       section: index >= 0 ? { label: MAP[index][2], index } : null,
       sectionCounts: { ...counts },
       kicks: Math.floor(t * BPM / 60),
+      sure: sureAt(t),
     };
     for (const a of dueActions(show, clock, fired)) log.get(a.id).push(t);
   }
@@ -193,6 +202,69 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
   const bad = COMMON_ACTIONS.filter((c) => !describeWhen(c.when) || !describeWhat(c.what));
   check('every common action says when and what in words', bad.length === 0, bad.map((c) => c.label).join(', '));
   check('the built-in sets are made of common actions', BUILT_IN_SETS.every((s) => s.actions.length > 0));
+}
+
+// ── 6. A section cue waits while the follower is unsure (PLAN 28g-7) ──
+{
+  /*
+    While the song follower has lost the place, the show's clock is a guess
+    running on from the last sure place. A time cue is still right on that
+    clock (it only needs seconds), but a section cue fired on a guess lands in
+    the wrong part of the song, which on a projected plate is the one mistake
+    the audience sees. So a section cue holds while unsure and fires once when
+    the follower is sure again inside that section; if the section has ended
+    by then, it is dropped, never fired late. The second chorus here runs
+    90–112 s. Lost 88–95 s, it fires once at 95; lost 88–115 s, never. A time
+    cue at 92 s and the six-second countdown (at 174 s, lost 170–178 s) still
+    fire on time. Without the hold in `dueActions` the first two read [90].
+  */
+  const mk = () => ({
+    second: act({ at: 'section', section: 'chorus', nth: 2 }, { do: 'kaleidoscope', folds: 6 }),
+    choruses: act({ at: 'section', section: 'chorus' }, { do: 'zoom', zoom: 4, over: 3 }),
+    time: act({ at: 'time', sec: 92 }, { do: 'drain' }),
+    end: act({ at: 'before-end', sec: 6 }, { do: 'signoff' }),
+  });
+  const run = (A, sureAt) => {
+    const log = play({ id: 's', song: { title: 'T', artist: 'A' }, look: { kind: 'preset', id: 'classic' }, actions: Object.values(A) }, sureAt);
+    return (k) => JSON.stringify(log.get(A[k].id));
+  };
+  const lost = (...spans) => (t) => !spans.some(([a, b]) => t >= a && t < b);
+  const back = run(mk(), lost([88, 95]));
+  check('a second-chorus cue lost across its start fires once, when sure again in it', back('second') === '[95]', back('second'));
+  check('and "every chorus" the same: 40, then 95 not 90, then 134', back('choruses') === '[40,95,134]', back('choruses'));
+  const gone = run(mk(), lost([88, 115], [170, 178]));
+  check('a cue still unsure when its section ends never fires', gone('second') === '[]', gone('second'));
+  check('a time cue still fires on time while unsure', gone('time') === '[92]', gone('time'));
+  check('the countdown still fires on time while unsure', gone('end') === '[174]', gone('end'));
+  // Control: a follower that is sure all the way through changes nothing.
+  const sure = run(mk(), () => true);
+  check('control: sure throughout, the cues fire as with no follower', sure('second') === '[90]' && sure('choruses') === '[40,90,134]',
+    `${sure('second')} ${sure('choruses')}`);
+}
+
+// ── 7. A take carries the listen's nudge (PLAN 28h-7) ─────────────────
+{
+  /*
+    The owner nudges the song clock when it runs behind what is heard: +1.5 s
+    says the song is 1.5 s further along than the clock thought. A take made
+    then must be stored in the song's real time, or its replay lands every
+    gesture 1.5 s early. So the song's 0:00 sits 1.5 s earlier on the clock,
+    the stored gestures move 1.5 s later into the song, and a replay under
+    the same nudge reads 1.5 s further along. With no nudge nothing moves.
+    Song heard at clock 100 s, 20 s in; the take runs 130–150 s.
+  */
+  const track = { isrc: 'ISRC1', identifiedAtMs: 100_000, offsetSec: 20 };
+  const plain = songStartMs(track), nudged = songStartMs(track, 1.5);
+  check('a +1.5 s nudge puts the song\'s start 1.5 s earlier', plain === 80_000 && nudged === 78_500, `${plain} → ${nudged}`);
+  const gestures = [{ t: 2, kind: 'pour' }, { t: 7.5, kind: 'pour' }];
+  const take = (startMs) => finishTake(gestures, 130_000, 150_000, { isrc: 'ISRC1', startMs }, 'p', '2026-12-21');
+  const ts = (p) => JSON.stringify(p.gestures.map((g) => g.t));
+  const a = take(plain), b = take(nudged);
+  check('unnudged, a take\'s gestures sit at 52 and 57.5 s into the song', ts(a) === '[52,57.5]', ts(a));
+  check('nudged, the same gestures are stored 1.5 s later', ts(b) === '[53.5,59]', ts(b));
+  const at = (p, nudge) => replayPosition(p, 0, 140_000, track, nudge);
+  check('a replay under the nudge reads 1.5 s further along', at(b, 1.5) === 61.5 && at(a, 0) === 60, `${at(a, 0)} → ${at(b, 1.5)}`);
+  check('control: no nudge, the replay is where it always was', at(a) === 60, `${at(a)}`);
 }
 
 console.log('');
