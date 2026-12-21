@@ -535,8 +535,11 @@ try {
     from the first-order fallback at that plane on over 1% of it by 8+
     levels, as line 6 asks of the look's Focus. Racked Down (-0.3) the plane
     lies upstream, where a converging drop spreads its light rather than
-    gathering it: the trace runs and the two sides differ on over 1% of the
-    plate. Before 52-8 the rack moved only the focus blur and both sides
+    gathering it: it too must trace and stand over 1% off its own fallback.
+    Down is held to its own fallback, not to Up: the fallback's shadowgraph
+    takes the signed plane as well, so Up and Down drawn with the trace out
+    already sit 10.5% apart, and "Down differs from Up" would pass with no
+    Down trace at all (the check's skeptic, 52-8). Before 52-8 the rack moved only the focus blur and both sides
     drew the in-focus plate: nothing traced and the line fails.
   */
   {
@@ -553,17 +556,18 @@ try {
       const upFirst = await lab.render(128, { projectorFocus: 0.5, projFocusA: 0.3 }, { ...cam, noTrace: true });
       const down = await lab.render(128, { projectorFocus: 0.5, projFocusA: -0.3 }, cam);
       const downTraced = lab.traced();
+      const downFirst = await lab.render(128, { projectorFocus: 0.5, projFocusA: -0.3 }, { ...cam, noTrace: true });
       const share = (x, y) => {
         const a = x.wall ?? x, b = y.wall ?? y;
         let moved = 0, n = 0;
         for (let i = 0; i < a.length; i += 4) { n++; if (Math.abs(a[i + 1] - b[i + 1]) > 8) moved++; }
         return moved / n;
       };
-      return { upTraced, downTraced, offFirst: share(up, upFirst), sides: share(up, down) };
+      return { upTraced, downTraced, offFirst: share(up, upFirst), downOff: share(down, downFirst), sides: share(up, down) };
     });
-    check('the lamp head racked Up at Focus 0.5 traces the light at the plane its lens images (over 1% of the plate 8+ levels off the first-order fallback), and racked Down traces a different plate (over 1% apart)',
-      got.upTraced && got.downTraced && got.offFirst > 0.01 && got.sides > 0.01,
-      `Up traced ${got.upTraced} (${(got.offFirst * 100).toFixed(2)}% off the fallback), Down traced ${got.downTraced} (${(got.sides * 100).toFixed(2)}% off Up)`);
+    check('the lamp head racked Up at Focus 0.5 traces the light at the plane its lens images (over 1% of the plate 8+ levels off the first-order fallback), and racked Down traces too (over 1% off its own fallback)',
+      got.upTraced && got.downTraced && got.offFirst > 0.01 && got.downOff > 0.01,
+      `Up traced ${got.upTraced} (${(got.offFirst * 100).toFixed(2)}% off the fallback), Down traced ${got.downTraced} (${(got.downOff * 100).toFixed(2)}% off its fallback, ${(got.sides * 100).toFixed(2)}% off Up)`);
   }
 } finally {
   await close();
