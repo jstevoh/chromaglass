@@ -46,7 +46,7 @@ Named shortcuts kept:
   so the interior coupling comes from flow, not a diffusivity.
 
 ## Notes
-- **53-20a**: `scripts/soapfilm.mjs` C8 moved on the owner's answer: the three lines that
+- **53-20a**: `scripts/soapfilm.mjs` C8 moved, a bar change put to the owner (the PR merges only on his answer): the three lines that
   pinned the old one-cell hydrostatic Frankel ring (frame-only change after one step, Frankel's
   thickness with r(z) shrinking up the frame, quarter means rising top to bottom from `t = 30 s`,
   which read `720 745 746 714` before buoyancy finishes sorting the bottom-drained film) became

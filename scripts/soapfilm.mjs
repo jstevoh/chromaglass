@@ -388,7 +388,7 @@ const centroid = (f, left, thick) => {
   which a film hanging from a wire cannot do (the wire's meniscus is fed from
   below, not emptied upward), took liquid from a single cell so the edge column
   went black ahead of the film, and a 3 mm border drained 0.97 of a 1 mm one.
-  53-20a replaced it, on the owner's answer, with a conservative flux boundary
+  53-20a replaced it with a conservative flux boundary
   (src/lib/soapFilm.ts, drainToBorder): along the side and bottom borders only
   (the bottom moves with gravity's sign), the border takes the film's excess
   over Newton black at v_b = c (sigma / r) / zeta, and the border's radius grows
