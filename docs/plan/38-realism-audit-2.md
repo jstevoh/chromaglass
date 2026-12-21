@@ -130,10 +130,11 @@ is in the project's files).
   the rest-and-swell rhythm in the app. Check: on the Mac, the flow's speed over a minute of
   the band has a median under a third of its peaks, peaks 12–20 s apart (`moving` style).
 - **38w-3b** (new): the radial fingers. A coverage front over a flat surface spreads round, because the flux is a diffusion in Γ that smooths every angular mode. The fingering grows from the film's thickness (Troian, Herbolzheimer & Safran, PRL 65, 333, 1990) and from vortex pairs in the bulk's shear layer outside a soluble surfactant's clear zone (Roché et al., PRL 112, 208302, 2014). Needs a film-thickness field coupled to the coverage (the solver's `pourFilmThickness`, which `pourstreaks` line 2 waits for), then line 2 must pass.
+  - 2026-12-20, #1831: check `npm run pourstreaks -- --owed=streaks` (existing), line 2 ≥ 0.1 and ≥ 0.07 over   control once `pourFilmThickness` exists. Feed brief written 12-20 (M).
+  - 2026-12-20, #1841: #1837 measured with #1835 under it: streaks 0.004 milk against 0.003 control (bar ≥ 0.1, still owed), reach ×5.13 → ×4.41 (milk 14.7%, glycerine 10.7%), and up to 64 substeps × 4 dispatches a step during a pour. At the app's grids (384² and up) its substep cap and ±0.22 face guard set the answer rather than the thin-film equation; the next try starts from a semi-implicit step. Branch `antigravity/feed-38w-3b-fingers`.
+  - 2026-12-20, #1839: it is now held on main's deploys by `pourstreaks` line 2 (angular contrast 0.003   against a bar of 0.1, and 0.07 over the control); the PR that builds it takes `streaks` out of   `--owed` in `scripts/checks.json`.
 
 - **38w-3c** (new): the three film constants (12 monolayers a full take, 3 s desorption, floor 0.02) are set by order of magnitude, not measured; a real milk pour on a dish filmed against `npm run pourstreaks`' reach would set them.
-
-- **38w-3d** (new): the plate's carrier is assumed to be water (σ 72.8) wherever the film spreads; a pour onto oil or onto an earlier film reads the same S0.
 
 - **38w-3e** (new): the surface flux carries the background dye outward with no return flow below it; the bulk return current is not modelled.
 - **38w-4. The old Classic's plate as a look of its own** (S; Low; parked, waits on the owner's call). The neon pools on black
@@ -155,10 +156,9 @@ is in the project's files).
     1. *Missing Claude Code brief & target check:* `38w-18` is explicitly gated on a check finding the Cahn–Hilliard band's mixing showing through somewhere `38w-15` (`crispInterface` / `decodeFluidBodies`) cannot reach, and `docs/handoff.md` requires a Claude Code brief and red check on `main` for open-ended physics/solver work. On `5cefa651`: `npm run classicdish` passes `13/13` (rims median `1 px` antialiased, water 2–8 px outside rim `97.4%` / `98.3%`, oil holds `92.9%` / `92.8%` of laid colour), `npm run oilpace` passes `6/6`, `npm run bodies` reads `16/17` (`amber in open water 0.24%`, `teal inside a body 0.02%`, failing only `1.3e-3` vs `1e-3` max oil diff), `npm run oilride` (`--plate=thin`) fails `1/9` (`98.7%` vs `99.0%`, `in open water 0.36%`, already audited as `52-13a-7` from `mix.r` band broadening under `38w-38`'s 60× hand), and `src/gpu/wgsl/fluid/reactions.ts` (`grayScott`, `rxnStep`, `liesStep`) does not read `mix.r`.
     2. *Upstream ladder prerequisite (`53-16` / `53-6`):* `docs/plan/53-speed-then-visuals-2.md` (`53-16`, "Drops that survive: the oil-edge ladder") carries `38w-18` into Rungs 2–3 (conservative phase field Jain 2022 / THINC / VOF), and `53-6` explicitly gates comparing oil-edge rungs on first stabilising `filmHold` at `512²` / `30 Hz` (`53-16a`, still open).
     3. *Check conflicts & solver coupling:* replacing Cahn–Hilliard (`mixMu`, `mixUpdate`, `mixCHPlan`, `mixAdvectSub`) breaks or invalidates Claude-owned checks (`oilpace` pinning `4 × 0.012` at `384²/60` and Ostwald ripening ratios, `bodies` relying on bulk mobility to relax 1-ULP `vel` transients, `lavaround`'s `lip open >= 2%` and roundness diff, `lavacycle`'s `FALL_BY = 40`, and `mixUpdate`'s coupling of `mix.g` soap, `mix.b` acid, `mixFilm`, `capCurve`/`capFace`, and sealed-bottle packed wax `±8`) and needs a Claude Code / owner ladder choice and real-GPU look review.
-- **38w-19c** (S, open): the old plate's squeeze sweeps (`SQUEEZE_SWEEPS` red-black passes and the
-  push, fluid.ts's squeeze stage) now change the liquid only until the first projection, since
-  their push is a gradient that projection removes. Drop them on the old plate to save the
-  dispatches, after measuring that heldpress and presslift do not move.
+- **38w-19c-spress** (S, open): `this.spress` (`src/gpu/fluid/core.ts`, cleared in `core.ts`
+  and `src/gpu/fluid/wet.ts`) is now only allocated and cleared; nothing reads or writes it
+  after `squeezeRedBlack` and `squeezeVelBuf` were removed. Drop it in a small cleanup PR.
 
 - **38w-19d** (S, open): on the Thin Gap, a press held on a 0.6 dome is still draining its film
   when heldpress's hold ends: far speed 2.03e-3, 8.30e-4, 4.74e-4, 2.91e-4, 1.98e-4, 1.46e-4 per
@@ -175,6 +175,7 @@ is in the project's files).
   cells do not slow (the press's clamp against the dome's rest gap at the rim, gap.ts) and make
   them.
   - 2026-12-19, #1796: pass mark `npm run heldpress`, its rim line. Measured while writing it: the fault   is not the dome's. The same two rim cells close at -0.098 a second at 240 held steps and -0.093   at 360 (0.95 of it) on the 0.2 dome, the 0.6 dome and the flat plate at a pressure of 0.4, though   their gaps differ (thinnest 0.018 to 0.023). A draining film's rate follows its own thickness;   one rate on three plates is a rate the press writes at its rim. The builder finds that write   (gap.ts and the press's squeeze path), makes the rim drain as a squeeze film does, and takes   `rim` out of `--owed` in scripts/checks.json; every other heldpress line stays as it is.
+  - 2026-12-19, #1792: pass mark `npm run heldpress`, its rim line. Measured while writing it: the fault   is not the dome's. The same two rim cells close at -0.098 a second at 240 held steps and -0.093   at 360 (0.95 of it) on the 0.2 dome, the 0.6 dome and the flat plate at a pressure of 0.4, though   their gaps differ (thinnest 0.018 to 0.023). A draining film's rate follows its own thickness;   one rate on three plates is a rate the press writes at its rim. The builder finds that write   (gap.ts and the press's squeeze path), makes the rim drain as a squeeze film does, and takes   `rim` out of `--owed` in scripts/checks.json; every other heldpress line stays as it is.
 - **38w-25. Classic's meniscus from the oil, not the dye** (M; High, after 18e-2). A real cell's
   rim is the light its curved oil surface bends: a thin dark and bright line at the oil's edge,
   set by the oil's index step (about 1.47 against 1.33), not by the dye. Build 18e-2 (deflection
@@ -275,3 +276,4 @@ is in the project's files).
     5. *Awaiting MBP measurement & owner/Claude decision:* on M4 Air at `512²`/`768²`, 3-field split loses speed rather than saving it; check on MBP (where `19ak-51e` has `thick` green) whether to close `38w-34` as superseded by `52-13a-1` + `53-11` and instead pass `thinAt` in `stepSpecies` for Oil Bodies + air.
   - 2026-12-19, #1749: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.
   - 2026-12-19, #1772: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.
+  - 2026-12-19, #1792: the pour's film carries the dye on top but not the dish's poured species; a species-aware surface would carry milk's own colour as milk.

@@ -533,3 +533,37 @@ Found on the way:
   chose in one app are not chosen in the other. At the hand-over, find the saved port by
   its name once.
   - 2026-12-19, #1807: found by name in whichever app opens second, not only at the hand-over.   The reading with a real controller across the two apps is a Mac's   (`docs/plan/needs/13-native-3d-mac.md`) and comes after the hand-over rows.
+- **13-native-4d-3** — **Shipped** 2026-12-20, #1838 (`docs/plan/log/2026-12/20-libndi-door.md`). (S, open): `CHROMAGLASS_LIBNDI` is not on LicenceDoor's never-packed list,
+  so a packed app loads whatever dylib its environment names, ahead of its own signed copy.
+  Library validation refuses one of another team on a Developer ID build, but an ad hoc pack has
+  no validation. Drop it when packed (or check the team before dlopen), as `NODE_*` and `DYLD_*` are.
+  - 2026-12-20, #1838: done in code and checked in a cloud session with Swift; the packed, signed app's door line naming the variable waits on a Mac (`docs/plan/needs/13-native-4d-3-mac.md`).
+
+- **13-native-6c-8** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): the Preview's helper ending is not told to the page and the
+  helper is not made again in that launch, so a Preview after it shows the wall's plate
+  through the clear box. What this PR does at that end: the helper is given no more lines,
+  its layer is put away and the sheet over the wall's plate comes off, and a line written in
+  the moment before the app hears of the end is a throwing write whose error is dropped (the
+  old write raised an exception nothing caught, which would have ended the app and the wall
+  with it; the wall's own helper had the same write and has the same fix). Remake it at the
+  next `open`, and say so in the Preview once.
+  - 2026-12-20, #1840: done in code: told and remade at the next open.
+
+- **13-native-6b-3b** — **Shipped** 2026-12-19, #1800 (`docs/plan/log/2026-12/19-13-native-6b-3b-desk-film.md`). (M, open): the desk's film (its file and its transport: play, pause, seek, rate) drives
+  `FilmFrames` in the app, not only the `--film` harness flag (L1, after 6c). Until it lands the
+  harness's `--film` mode holds back the page's own `film` lines (their `kind: none` would close the
+  frames); once it lands, the page's line is the one that decides.
+- **13-native-6b-14b** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): a move to a screen of another backing scale re-sizes only the
+  drawable; the helper's engine keeps the old dpr until the canvas's box changes.
+  - 2026-12-20, #1840: done in code; the dpr the helper hears after a drag wants the Mac's   reading in the needs file.
+
+- **13-native-6b-14e** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): with the switch on, a helper that fails to open shows the
+  debug app's fail dialog; it should fall back to the page's own plate.
+  - 2026-12-19, #1806: partly: in a packed app with the switch chosen, a helper that will not   open, or ends with an error, turns the choice off (`PlateByMetalChoice.refuse`, logged) and   the page draws its own plate; the debug app started with `--dawn-plate` still shows its fail   dialog. What the owner sees when it happens (a note on the page) is still open.
+  - 2026-12-19, #1817: unchanged in what the performer sees. A helper that ends in the middle   of a set still leaves that launch without a plate (the page's engine was given away at its   first open); with the default on, that is now the first thing a failing build shows, so the   note on the page and a plate taken back in the same launch matter more than they did.
+  - 2026-12-20, #1840: done in code for the mid-set end; the next launch's refusal (#1806) is   unchanged. The debug app's `--dawn-plate` fail dialog is kept on purpose (a measuring run).
+
+- **13-native-7** — **Shipped** 2026-12-19, #1789 (`docs/plan/log/2026-12/19-dawn-plate-display-clock.md`). and **13-native-8** follow 13-native-6 at once rather than after the launch
+  (the display's clock at 120 Hz on the laptop and 60 on the projector, EDR and P3 with 13.8e;
+  Syphon and NDI from the surface; 13.3-7 already takes the Metal wall's frames).
+  - 2026-12-19, #1800: Since DawnPlate's tick runs on its `frames` queue (PR 1789), the follower is that   queue's: `filmPlay` hears through `frames.sync`, and `PickedFiles` takes a lock because the open   panel fills it on main while tick reads it on `frames`.

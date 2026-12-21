@@ -398,3 +398,8 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - **46j-5** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-46j-5-earupdate.md`). (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
   biggest per-frame allocator eargc reads now.
+- **46j-6** — **Shipped** 2026-12-20, #1833 (`docs/plan/log/2026-12/20-owed-check-lines.md`). (S, open): eargc measures the plate's uniforms at rest only. A fuller view (audio on, macro 0.6, zoom
+  4, twelve bubbles, two layers with the close-up window, camera and post chain on) read 2.55 KB
+  a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
+  once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
+  - 2026-12-18, #1821: `fillPlateUniforms` now measures `513 B` at rest and `731 B` in the fuller view; ready for `eargc` to add the fuller view and tighten the 3 KB bar (`docs/plan/needs/46j-6-eargc-fuller-check.md`).

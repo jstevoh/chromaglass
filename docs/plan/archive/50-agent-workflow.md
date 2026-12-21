@@ -674,3 +674,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   parts, which only the worker provides (`start.ts`); carry them as the lines are carried, or ask
   the worker for them when a report is made.
   - 2026-12-19, #1809: the GPU line holds a non-empty label, a canvas format, and `lost: false` whenever the   plate draws (a part for a replaced stage names a GPU, not the engine's); in a cloud session nothing   presents, so there it reads `lost: true` and the line holds the rest.
+- **50c-2f** — **Shipped** 2026-12-20, #1830 (`docs/plan/log/2026-12/20-recorder-engine-side.md`). (S, open): on the worker path `untilRunning` (`scripts/recorder.mjs`) reads `crash.beats`, a method the page's
+  report copy does not carry, so it waits its whole 45 s limit and goes on; dyeprobe now hands it
+  the engine's side. `film` and the other callers still pass it the page: hand them `engineSide(page)` too.
+  - 2026-12-20, #1830: the item's wording was wrong about the cause (a missing method); the cause is the 500 ms carry of the frame count, and the fold should say so. Done in code; the real before/after start time needs a Mac (`docs/plan/needs/20-recorder-engine-side-mac.md`), because a cloud run shows beats 0 on software WebGPU either way.
