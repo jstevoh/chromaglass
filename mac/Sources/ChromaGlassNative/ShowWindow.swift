@@ -38,6 +38,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private(set) var projectors: Projectors!
     let saver: Saver
     private var loaded = false
+    /// Run once at the page's next didFinish: the Metal plate's note after the page takes it back.
+    var afterLoad: (() -> Void)?
     private var retries = 0
     private var checked = false
     /// The page's door for bytes (FrameDoor.swift), and the projector drawn by Metal
@@ -303,6 +305,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         guard webView === web else { return }
         loaded = true
         retries = 0
+        afterLoad?(); afterLoad = nil
         runCheck()
     }
 

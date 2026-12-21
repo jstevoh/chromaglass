@@ -44,3 +44,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   a frame) and through the real pass at 256 (the wall's light within 0.10% across the
   dissolve; B dark is off the wall to the byte, sharp, melted or with its dish changed,
   while at the middle each moves it; the first and last frames the plain A and B to the byte).
+
+## 51a. One plate fades; projectors don't
+
+- **51a-5 · A lamp has thermal lag** — **Shipped** 2026-12-19, #1783 (`docs/plan/log/2026-12/19-51a-5-lamplag.md`). (S). A tungsten filament takes about 0.1 to 0.3 s to heat
+  and cool (its heat capacity over the power it radiates), so a variac yanked to zero glows
+  down rather than cuts, and an overdriven lamp rises slower than it falls. The fader is
+  instantaneous today; the lag is the filament's temperature as a first-order state, walked on
+  the stage clocks as the shutters are.
+  - 2026-12-19, #1783: named shortcut — below rated voltage (`u <= 1`), `walkLamps` holds `LAMP_FALL_SECONDS = 0.10` s constant instead of solving the nonlinear `dT/dt` radiative ODE down to room temperature (where `Φ ∝ T^8.1` makes a linear temperature filter's 90% light rise and fall span ~4.2τ vs ~0.32τ).

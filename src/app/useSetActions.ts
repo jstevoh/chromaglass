@@ -33,6 +33,23 @@ interface SetActionsDeps {
   settingsRef: RefObject<VisualizerSettings>;
 }
 
+/**
+ * The strip as it stands: which ride controls are pinned, and where each one
+ * is now (`dimmer` stays the room's). Shared by the set item menu's capture
+ * and the assistant's `set_list_edit capture` (PLAN 44k-16b).
+ */
+function captureSetItemRides(
+  rideKeys: readonly (keyof VisualizerSettings)[],
+  settings: VisualizerSettings,
+): { controls: Partial<Record<keyof VisualizerSettings, number>>; rides: (keyof VisualizerSettings)[] } {
+  const controls: Partial<Record<keyof VisualizerSettings, number>> = {};
+  for (const k of rideKeys) {
+    const v = settings[k];
+    if (typeof v === 'number' && k !== 'dimmer') controls[k] = v;
+  }
+  return { controls, rides: [...rideKeys] };
+}
+
 export function useSetActions({
   changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
   sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
@@ -87,13 +104,7 @@ export function useSetActions({
           if (i.id !== id) return i;
           if (a === 'link-song') return currentSong ? { ...i, song: currentSong } : i;
           if (a === 'unlink-song') { const { song: _s, ...rest } = i; void _s; return rest; }
-          // The strip as it stands: which controls, and where each one is now.
-          const controls: Partial<Record<keyof VisualizerSettings, number>> = {};
-          for (const k of rideKeys) {
-            const v = settingsRef.current[k];
-            if (typeof v === 'number' && k !== 'dimmer') controls[k] = v;
-          }
-          return { ...i, controls, rides: [...rideKeys] };
+          return { ...i, ...captureSetItemRides(rideKeys, settingsRef.current) };
         }),
       };
     });
@@ -116,8 +127,8 @@ export function useSetActions({
     44k-16a). The door is set once and reads what changes through `live`, so
     a call never edits through the callbacks of a render gone by.
   */
-  const live = useRef({ sequencer, userPresets, currentSong });
-  live.current = { sequencer, userPresets, currentSong };
+  const live = useRef({ sequencer, userPresets, currentSong, rideKeys });
+  live.current = { sequencer, userPresets, currentSong, rideKeys };
   useEffect(() => {
     setEditDoor({
       set: () => setListRef.current,
@@ -134,6 +145,7 @@ export function useSetActions({
       upsertPreset: (p) => live.current.userPresets.upsert(p),
       song: () => live.current.currentSong,
       setLive: (id) => setLiveItemId(id),
+      capture: () => captureSetItemRides(live.current.rideKeys, settingsRef.current),
     });
     return () => setEditDoor(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps

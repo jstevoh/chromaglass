@@ -5,3 +5,5 @@ Item: 46j-4b, 46j-2d
 Run: `npm run bubbles`
 Waits: every line ok at Metal's step rate (a cloud session reaches the app only at about 0.4 steps a second, so it read `npm run eargc`'s bubble lines instead: 1.0 B a step at 800 bubbles, 0 collections); main's deploy runs it on the Mac shard, so a green deploy run answers this
 Added: 2026-12-19
+
+2026-12-21, the Air at `5a4c720df`: `npm run bubbles` exit 1 at Metal's rate (WebGPU 384², 12 bubbles on the thickest cells): every line ok but two, the same two on both passes. "no dye left under it" 1.188 under the bubbles against 1.025 around (the red bubbles.mjs itself names as waiting on the divergence source, H6), and "a bubble keeps the colour of the liquid it is in" 53% of the local saturation lost at the rim, 98% in the core. Neither is a hypot-swap regression on its face, but this file asks every line ok, so it waits; a read of the same two lines from before the swaps would settle whether they moved.

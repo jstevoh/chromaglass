@@ -333,10 +333,29 @@ try {
   page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
   // The simulated music (as `npm run ears` uses), so a plate that runs has kicks to press on.
   await page.addInitScript(() => { try { sessionStorage.setItem('chromaglass-audio-source', 'simulated'); } catch { /* private window */ } });
+  /*
+    The way a hand gets there: the desk's Sound pill opens Settings at the
+    input, where the tempo is. Since #1729 (55-15) the status dots are pills
+    with words, and at this check's 1280 by 800 they no longer fit beside the
+    header's tools: the header folds them into one Status button (its own
+    layout check says so, "1280 folded"), and the Sound pill is not in the page
+    until that button is opened. Measured 12-20: the header at 1280 shows
+    "+ Panel, Status, Search, Blackout" and no `dot-sound` at all, so a wait
+    for it alone timed out at 60 s on every deploy since 7c3aa19. A hand opens
+    Status first and then presses Sound; so does this, and at a width that
+    does not fold it goes straight to the pill. Either way the press that
+    follows is the same one, on the same pill, opening the same Settings.
+  */
+  const openSound = async () => {
+    await page.waitForSelector('[data-testid="dot-sound"], [data-testid="dot-fold"]', { timeout: 60_000 });
+    if (await page.locator('[data-testid="dot-fold"]').isVisible()) {
+      await page.click('[data-testid="dot-fold"]');
+      await page.waitForSelector('[data-testid="dot-fold-list"]', { timeout: 10_000 });
+    }
+    await page.click('[data-testid="dot-sound"]', { timeout: 10_000 });
+  };
   await page.goto(`http://127.0.0.1:${PORT}/?debug&look=classic&play=0`, { waitUntil: 'load' });
-  // The way a hand gets there: the desk's Sound dot opens Settings at the input, where the tempo is.
-  await page.waitForSelector('[data-testid="dot-sound"]', { timeout: 60_000 });
-  await page.click('[data-testid="dot-sound"]');
+  await openSound();
   const button = page.locator('[data-testid="osc-out"]');
   const offered = await button.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false);
   check('the app offers OSC out in Settings once its show server says it is there', offered,
@@ -394,8 +413,7 @@ try {
   await infoOf(PORT);
   got.length = 0;
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('[data-testid="dot-sound"]', { timeout: 60_000 });
-  await page.click('[data-testid="dot-sound"]');
+  await openSound();
   const back = await page.waitForFunction(() => document.querySelector('[data-testid="osc-out"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 15_000 }).then(() => true, () => false);
   const watcher = await join_(PORT, 'display', (await infoOf(PORT)).displayKey);
   const again = await stateWhere(watcher, (x) => x.on, 3000);

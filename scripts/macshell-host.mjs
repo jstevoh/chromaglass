@@ -77,7 +77,9 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
   const TRUST = ['LICENSE_PUBLIC_KEY', 'LICENSE_BUILD_CHECK_KEY', 'FIREBASE_AUTH_EMULATOR', 'GOOGLE_JWKS', 'FIREBASE_PROJECT_ID'];
   // Where the server, the site and Node are, and everything Node or the loader reads for itself (by prefix: the list
   // grows with every Node, so three are named here that the code does not name).
-  const ELSEWHERE = ['CHROMAGLASS_REPO', 'CHROMAGLASS_NODE', 'CHROMAGLASS_SERVER_ROOT', 'REMOTE_DIST', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_USE_ENV_PROXY', 'DYLD_INSERT_LIBRARIES'];
+  const ELSEWHERE = ['CHROMAGLASS_REPO', 'CHROMAGLASS_NODE', 'CHROMAGLASS_SERVER_ROOT', 'REMOTE_DIST', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_USE_ENV_PROXY', 'DYLD_INSERT_LIBRARIES',
+    // A library NdiOut would dlopen into the app itself (PLAN 13-native-4d-3).
+    'CHROMAGLASS_LIBNDI'];
   const KEPT = ['CHROMAGLASS_LICENSE_KEY', 'CHROMAGLASS_LICENSE_FILE', 'SHOW_KEY', 'CHROMAGLASS_OFFLINE', 'NODES', 'PATH'];
   const pairs = [...TRUST, ...ELSEWHERE, ...KEPT].map((n) => `${n}=x`);
   const appPath = '/Applications/ChromaGlass.app/Contents/MacOS/ChromaGlassNative';

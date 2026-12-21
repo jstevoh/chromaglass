@@ -95,3 +95,8 @@ look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `swit
   beside them (the free site's 720p ceiling and mark apply), then measure the 3-minute render
   that §6 still has not.
   - 2026-12-18, #1741: `src/hooks/useSongRender.ts` needed the portrait-aware free-tier ceiling fix alongside `src/components/RenderPanel.tsx` so full-song portrait renders on `?tierGates=1` stay `720x1280` instead of being clamped to `1280x720`. Browser/GPU execution (`npm run quick` browser harnesses and a live app 5 s `720x1280` GPU render) waited 16.5 minutes behind Mac deploy `50401094472` on `owner-mac` and was stopped per the 15-minute queue rule; owed check lines are recorded in `docs/plan/needs/34f-3-render916-check.md`.
+- **34c. An analyzer look.** — **Shipped** 2026-12-19, #1781 (`docs/plan/log/2026-12/19-34c-analyzer.md`). *(M.)* Producers like to see the sound itself: spectrum,
+  scope, spectrogram and a stereo goniometer, as a Mixer row (§11) over the plate or
+  alone. Built from the same bands the plate already hears. Fast readings only (the
+  owner's patch rule). Phone: the same row in the Mixer sheet.
+  - 2026-12-19, #1781: The live ear (`useAudioAnalyzer.ts`, out of territory) produces mono `timeDomainData` from a single `AnalyserNode`, so `MixerAnalyzer` plots `L = R` along the Mid axis until optional `leftTimeDomainData`/`rightTimeDomainData` channels are provided on `AudioData`. Permanent browser check lines for the Mixer analyzer and phone `Segmented` picker are tracked in `docs/plan/needs/34c-analyzer-checks.md`.

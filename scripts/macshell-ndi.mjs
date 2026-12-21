@@ -91,6 +91,41 @@ export async function ndiCore({ check, probeSays, root, scratch }) {
       && mac[1].some((x) => x.from === 'NDI Tools'),
     `Mac: native ${(mac[0] ?? []).map((x) => x.from).join(' → ')}; Electron ${mac[1].map((x) => x.from).join(' → ')}`);
 
+  // A packed app (PLAN 13-native-4d-3): the licence door drops CHROMAGLASS_LIBNDI, and NDI's
+  // list is made through the door, so a packed app looks where Electron would with the variable
+  // unset, on both platforms, while the same environment from the repository still looks there
+  // first (the control: without it an empty variable would pass this line). Then the stand-in,
+  // which the line below proves NdiOut opens from the repository, is named to a packed list and
+  // not opened: nothing made, and the places it says it tried do not include it.
+  const unset = { NDI_RUNTIME_DIR_V6: env.NDI_RUNTIME_DIR_V6 };
+  const wantPacked = libndiCandidates({ env: unset, resourcesPath: '/x/Resources', platform: plat });
+  const wantPackedOther = libndiCandidates({ env: unset, resourcesPath: '/x/Resources', platform: other });
+  const fromVar = (list) => (list ?? []).some((x) => x.from === 'CHROMAGLASS_LIBNDI');
+  check('NDI: a packed app never looks where CHROMAGLASS_LIBNDI points: its list is Electron\'s with the variable unset, the app\'s own copy first, while the repository\'s still starts with it',
+    same(p.placesPacked, wantPacked) && same(p.placesPackedOther, wantPackedOther) && !fromVar(p.placesPacked) && !fromVar(p.placesPackedOther)
+      && p.placesPacked[0]?.from === 'app' && p.places?.[0]?.from === 'CHROMAGLASS_LIBNDI',
+    `packed ${(p.placesPacked ?? []).map((x) => x.from).join(' → ')}; repository ${(p.places ?? []).map((x) => x.from).join(' → ')}`);
+  const ps = p.packedStub ?? {};
+  check('NDI: a packed app pointed at a loadable libndi by CHROMAGLASS_LIBNDI does not open it, and says it looked only in its own places',
+    p.packedWhy === null && ps.on === true && ps.loaded === false && p.packedMade === 0
+      && /\(looked in: app: \/nonexistent\/libndi-for-the-check \(not there\)\)$/.test(ps.error ?? '') && !String(ps.error).includes(stubPath),
+    `${ps.error ?? 'no state'}; made ${p.packedMade}`);
+  // The two lines above hold `NdiLibrary.places(packed: true)`, which the probe calls itself. What
+  // makes a packed app call it so is two lines of the app (ChromaGlassNative), which no Linux build
+  // compiles: NdiHost passing its `packed` on, and ShowHost handing it the launch's. Lose either and
+  // the packed app reads the raw environment again while the lines above stay green, so the
+  // wiring is held here by reading it, as macshell-host holds Launch.swift's release `#if`. The
+  // packed binary itself is macpack-door's, on a Mac.
+  const flat = (f) => readFileSync(join(root, 'mac/Sources/ChromaGlassNative', f), 'utf8').replace(/\s+/g, ' ');
+  const hostSrc = flat('NdiHost.swift');
+  const showSrc = flat('ShowHost.swift');
+  const placesCalls = hostSrc.match(/NdiLibrary\.places\([^)]*\)/g) ?? [];
+  const hostCalls = showSrc.match(/NdiHost\([^)]*\)/g) ?? [];
+  check('NDI: the app makes its sender\'s list with the launch\'s own packed (NdiHost passes packed: packed, ShowHost hands it launch.packed, and neither has another way in)',
+    placesCalls.length === 1 && /packed: packed\)$/.test(placesCalls[0]) && /init\(packed: Bool\)/.test(hostSrc) && !/init\(\)/.test(hostSrc)
+      && hostCalls.length === 1 && hostCalls[0] === 'NdiHost(packed: launch.packed)',
+    `NdiHost: ${placesCalls.join(', ') || 'no places call'}; ShowHost: ${hostCalls.join(', ') || 'no NdiHost made'}`);
+
   check('NDI: at Free the switch stays off and says why, and NDI is never opened',
     p.freeWhy === 'NDI Out is part of ChromaGlass Pro' && p.free.on === false && p.free.error === p.freeWhy
       && p.freeCounts.created === 0 && p.freeCounts.sent === 0,

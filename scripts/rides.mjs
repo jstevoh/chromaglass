@@ -569,6 +569,8 @@ try {
       // And the sheet's own bowl stamped as a press (one disc of the dent's width at the sheet's kick, held as a
       // kick is), on the same far ring: the yardstick for the sheet's push there (the is-local line, why).
       res.stampFar = await kick([SHEET.def], kicks.sheet, SHEET.far);
+      // And on the near ring (SHEET.ring), for the stamp's own falloff, near to far: the is-local line's yardstick (38r-11).
+      res.stampNear = await kick([SHEET.def], kicks.sheet, SHEET.ring);
       /*
         The rhythm sheet (27f-3), on the default oil, read at a ring three quarters of the way
         out to the dent's zero (SHEET.ring) and a dent and a half out (SHEET.far): pressed as the app
@@ -853,7 +855,7 @@ try {
     const got = r.sheetFar.out / r.stampFar.out;
     check(`and is local: its push falls off away from the dent, a dent and a half out (${SHEET_FAR} cells) under 0.6 of the glass's falloff, and there moves the colour the share of its own bowl's stamp that the solve says leaves that disc, to 25%`,
       r.sheetFar.out / r.sheetDefault.out < 0.6 * (r.farSheet.out / r.kickDefault.out) && Math.abs(got / solved - 1) < 0.25,
-      `${SHEET_RING} → ${SHEET_FAR} cells out the sheet's ring goes ${r.sheetDefault.out.toFixed(2)} → ${r.sheetFar.out.toFixed(2)} cells, the glass's ${r.kickDefault.out.toFixed(1)} → ${r.farSheet.out.toFixed(1)} (${r.far.out.toFixed(1)} at 70); far off ${got.toFixed(3)} of the same bowl stamped (${r.stampFar.out.toFixed(2)} cells), the solve says ${solved.toFixed(3)} of the stamp leaves the disc`);
+      `${SHEET_RING} → ${SHEET_FAR} cells out the sheet's ring goes ${r.sheetDefault.out.toFixed(2)} → ${r.sheetFar.out.toFixed(2)} cells, the glass's ${r.kickDefault.out.toFixed(1)} → ${r.farSheet.out.toFixed(1)} (${r.far.out.toFixed(1)} at 70); the stamp's ${r.stampNear.out.toFixed(2)} → ${r.stampFar.out.toFixed(2)}; far off ${got.toFixed(3)} of the same bowl stamped (${r.stampFar.out.toFixed(2)} cells), the solve says ${solved.toFixed(3)} of the stamp leaves the disc`);
     check('let go, it comes back at least three quarters of the way', share(r.sheetDefault) >= 0.75 && share(r.sheetFull) >= 0.75,
       `default ${(100 * share(r.sheetDefault)).toFixed(0)}%, full ${(100 * share(r.sheetFull)).toFixed(0)}%`);
   }
