@@ -11,7 +11,9 @@ paths:
 `checks.yml` runs on every PR and before every deploy: `Measure` (ubuntu, 43 parts since PLAN.md 19ak-57)
 and `WebGPU (macOS)` (Metal, sharded). **A PR runs only Measure's `logic`, `sound` and `sound2` (the
 typecheck, the build, the node harnesses) and no Mac shard; the browser, lab and Mac checks
-run on main's deploy only** (PLAN.md 19ak-20, the owner, 2026-11-22). So before pushing a
+run on main only** (PLAN.md 19ak-20, the owner, 2026-11-22): a deploy runs the lab and
+browser checks its merge reaches when they are few, and the nightly `sweep.yml` runs every
+part, with `npm run culprit -- --reds` on a red (19ak-70, 2026-12-21; no watchdog re-runs). So before pushing a
 change the plate draws, run its lab or harness yourself (`npm run quick`, the `look`
 skill). What each part runs is `scripts/checks.json`; what a PR runs is
 `scripts/reach.mjs`; when a deploy trusts a PR's run, or skips the
