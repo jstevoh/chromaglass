@@ -169,6 +169,27 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 const THIN = process.argv.includes('--thin');
+/*
+  `--thin --part=flow|still` (PLAN 19ak-67e): the thin arms run one after
+  another in one browser, 21 s of plate, and on GitHub's slow runner tier that
+  is about a minute a plate second, so the whole run passed its 16-minute
+  bound in the fourth arm on 4 of 9 deploys. Each part is the arms its lines
+  read: `flow` the control and the lively look (hold, padded, and kept for the
+  lively arm), `still` the dial's top and 0.01 on a still plate (lands, sweep,
+  and kept for those two). The arms, their seconds and every bar are as they
+  were; with no `--part` both run, as before. A bare `--part`, a name that is
+  not a part, or `--part` without `--thin` fails rather than running nothing.
+*/
+const THIN_PARTS = ['flow', 'still'];
+const partArg = process.argv.find((a) => a.startsWith('--part'));
+const PART = partArg ? (partArg.startsWith('--part=') ? partArg.slice('--part='.length).split(',').filter(Boolean) : []) : THIN_PARTS;
+{
+  const bad = PART.filter((p) => !THIN_PARTS.includes(p));
+  if (bad.length || !PART.length || (partArg && !THIN)) {
+    console.log(` FAIL --part names ${bad.join(', ') || (PART.length ? 'a part without --thin' : 'nothing')}: --thin with one or more of ${THIN_PARTS.join(', ')}`);
+    process.exit(1);
+  }
+}
 const flag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
 const unknown = [...owed].filter((id) => !OWED_IDS.includes(id));
@@ -564,8 +585,9 @@ async function labLines() {
              under the title's box after the pour is at least half its
              cells' worth, and none of it was laid on the old plate's arm.
 
-  About ten minutes on SwiftShader (21 s of plate at 60 steps a second),
-  its own entry in scripts/checks.json.
+  21 s of plate at 60 steps a second: about a minute a plate second on the
+  slow runner tier, so two parts (`--part=flow`, 13 s; `--part=still`, 8 s;
+  see THIN_PARTS above), each its own entry in scripts/checks.json.
 */
 async function thinLines() {
   const { openLab } = await import('./lab.mjs');
@@ -698,14 +720,18 @@ async function thinLines() {
     const trace = (a) => a.reads.map((r) => f3(r.r)).join(' ');
     const LIVELY = 10;
 
-    const control = await arm({ app: false, dial: dflt.sweep, seconds: 1, lively: LIVELY });
-    const lively = await arm({ app: true, dial: dflt.sweep, seconds: 12, lively: LIVELY });
-    const hard = await arm({ app: true, dial: 1, seconds: 2, lively: 0 });
-    const gentle = await arm({ app: true, dial: 0.01, seconds: 6, lively: 0 });
-    const arms = [['lively default', lively], ['top', hard], ['0.01', gentle]];
-    const notThin = [control, ...arms.map((a) => a[1])].filter((a) => !a.thinBefore || !a.thinAfter);
+    // Each arm says when it ends, so a run stopped at its bound shows how far it got.
+    const t0 = Date.now();
+    const timed = async (name, o) => { const a = await arm(o); console.log(`      arm ${name}: ${o.seconds} s of plate, done at ${((Date.now() - t0) / 60000).toFixed(1)} min`); return a; };
+    const flow = PART.includes('flow'), still = PART.includes('still');
+    const control = flow ? await timed('control', { app: false, dial: dflt.sweep, seconds: 1, lively: LIVELY }) : null;
+    const lively = flow ? await timed('lively default', { app: true, dial: dflt.sweep, seconds: 12, lively: LIVELY }) : null;
+    const hard = still ? await timed('top', { app: true, dial: 1, seconds: 2, lively: 0 }) : null;
+    const gentle = still ? await timed('0.01', { app: true, dial: 0.01, seconds: 6, lively: 0 }) : null;
+    const arms = [['lively default', lively], ['top', hard], ['0.01', gentle]].filter((a) => a[1]);
+    const notThin = [control, ...arms.map((a) => a[1])].filter((a) => a && (!a.thinBefore || !a.thinAfter));
     if (notThin.length) check('the arms ran on the thin gap', false, `${notThin.length} arm(s) stepped the old plate`);
-    {
+    if (flow) {
       const c1 = at(control, 1), r25 = at(lively, 2.5), g = goneBy(lively), bad = [];
       if (!c1 || !(c1.r < 0.6)) bad.push(`the control (dye alone, as 37x-10 poured it) reads ${c1 ? f3(c1.r) : '—'} a second into the look's flow (bar < 0.6): the flow is not lively enough to prove the pad`);
       if (!r25 || r25.r < STILL) bad.push(`under the same flow the title reads ${r25 ? f3(r25.r) : '—'} at 2.5 s (bar ≥ ${STILL})`);
@@ -713,7 +739,7 @@ async function thinLines() {
       line('hold', 'on the thin gap a lively look\'s flow leaves the title readable for 2.5 s and the wash takes it by 12 s', bad.length === 0,
         `${bad.length ? `${bad.join('; ')}. ` : ''}control ${c1 ? f3(c1.r) : '—'} at 1 s; poured now: ${r25 ? f3(r25.r) : '—'} at 2.5 s, gone at ${g ?? '—'} s [${trace(lively)}]`, false);
     }
-    {
+    if (still) {
       const r = at(gentle, 0.5), bad = [];
       const rose = r ? r.total - gentle.before : 0, want = gentle.cover * ink.INK_TITLE_DENSITY;
       if (gentle.poured !== true) bad.push('stepInkTitle poured nothing');
@@ -726,7 +752,7 @@ async function thinLines() {
       line('lands', 'on the thin gap a title poured as the app pours it reads when it lands, its strokes dark against their gaps, added to the plate', bad.length === 0,
         bad.length ? bad.join('; ') : `reads ${f3(r.r)} at 0.5 s; strokes ${f3(r.strokes)} vs gaps ${f3(r.gaps)}; dye rose ${rose.toFixed(1)} for ${want.toFixed(1)} poured`, false);
     }
-    {
+    if (still) {
       const gH = goneBy(hard), r6 = at(gentle, 6), bad = [];
       if (gH === null || gH > 2) bad.push(`at the top it reads ${f3(hard.reads.at(-1).r)} at 2 s (bar ≤ ${GONE})`);
       if (!r6 || r6.r < STILL) bad.push(`at 0.01 it reads ${r6 ? f3(r6.r) : '—'} at 6 s (bar ≥ ${STILL})`);
@@ -742,7 +768,7 @@ async function thinLines() {
       line('kept', 'on the thin gap the title leaves by the flow and the rinse: its dye is still on the plate', ks.every((k) => k.ok),
         `${ks.map((k) => `${k.ok ? '' : 'FAILS '}${k.text}`).join('; ')} (bar ≥ 90%)`, false);
     }
-    {
+    if (flow) {
       const bad = [];
       const p = lively.padShare;
       if (p === null) bad.push('the species field could not be read');
