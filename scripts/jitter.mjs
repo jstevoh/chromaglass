@@ -112,6 +112,7 @@ import { findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { launchChromium, port } from './chromium.mjs';
 import { contextOptions, displayOptions, fillScreen, launchOptions, openDisplayPage, placeWindow, readDisplay, readMacDisplays } from './display.mjs';
 import { engineQuery } from './frame.mjs';
+import { engineSide, onWorker, workerQuery } from './engineside.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
 import { JITTER, dropsOf, gpuDoneRead, presentsRead, rafMisses, verdict } from './jittermarks.mjs';
@@ -129,6 +130,19 @@ const CONTROL_SECONDS = Number(arg('control-seconds', CONTROL_ONLY ? 12 : 30));
 const TWIN_BESIDE = has('twin-beside');
 const CAPTURE = arg('capture', 'timer');
 if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer (the Record button as the app records it, a frame asked per image since 47p-7c-2w-e-5; the controls at captureStream(60)) or submit (captureStream(0) and a frame asked for at each submit, looks and controls)'); process.exit(2); }
+/*
+  `--worker` (50c-2g) loads the show with its engine in the worker. The page
+  keeps the Record button, so the take and its hitches are still read from
+  the file, but LOOK_HOOKS wrap `GPUCanvasContext.getCurrentTexture` and
+  `GPUQueue.submit` on the page, and on the worker path both run in the
+  worker: the presents and GPU-done columns would come back empty and read
+  as "no presents" (a wrong number, not a missing one), and `--capture submit`
+  would never be asked for a frame. So `--capture submit` is refused there,
+  and the two columns are left as a dash with a problem that says why
+  (hooks in the worker are PLAN 50c-2k).
+*/
+const WORKER = onWorker();
+if (WORKER && CAPTURE === 'submit') { console.error('--capture submit asks a frame at each submit, and the submit is in the worker under --worker (PLAN 50c-2k): run it without --worker'); process.exit(2); }
 const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
 /*
   The page, the controls' as well as the looks' so the twin stays the take's
@@ -554,20 +568,21 @@ try {
       try {
         page.on('pageerror', e => { const k = e.message.slice(0, 120); errors.set(k, (errors.get(k) ?? 0) + 1); });
         await withBand(page);
+        const eng = engineSide(page);
         await page.addInitScript(LOOK_HOOKS, { capture: CAPTURE });
         const placed = await placeWindow(context, page, `http://localhost:${PORT}`, DISPLAY);
         if (placed?.problem) row.problems.push(placed.problem);
-        await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}`, { waitUntil: 'load' });
+        await page.goto(`http://localhost:${PORT}/?debug&tier=local&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${workerQuery()}`, { waitUntil: 'load' });
         const unfilled = await fillScreen(context, page, DISPLAY);
         if (unfilled) row.problems.push(unfilled);
         await page.waitForTimeout(9000);
         const running = await untilRunning(page);
         row.display = (await readDisplay(page, placed)).name;
-        const gpu = await page.evaluate(() => window.chromaglassDebug?.()?.webgpu ?? null);
+        const gpu = await eng.evaluate(() => window.chromaglassDebug?.()?.webgpu ?? null);
         row.gpu = gpu?.label ?? null;
         if (!gpu || gpu.fallback || /swiftshader/i.test(gpu.label ?? '')) row.problems.push(`no hardware WebGPU (${gpu?.label ?? 'none'}): the numbers are a software plate's`);
         if (!running.ok) row.problems.push('the show never ran steadily');
-        const counters = () => page.evaluate(() => { const s = window.chromaglassDebug?.()?.solver?.(); return s ? { frames: [...s.stepFrames], late: s.lateStepFrames } : null; });
+        const counters = () => eng.evaluate(() => { const s = window.chromaglassDebug?.()?.solver?.(); return s ? { frames: [...s.stepFrames], late: s.lateStepFrames } : null; });
         const before = await counters();
         // The twin beside starts with the take and ends a second before it,
         // so its file is out before the Record button's download is waited on.
@@ -589,8 +604,13 @@ try {
         const hooked = await page.evaluate(() => ({ stamps: window.__cgRafStamps.splice(0), presents: window.__cgPresents.splice(0), gpu: window.__cgGpu.splice(0), captured: window.__cgCaptured ?? null }));
         const from = got.t0 - origin + JITTER.start * 1000, to = got.t0 - origin + SECONDS * 1000;
         row.page = rafMisses(hooked.stamps, from, to);
-        row.presents = presentsRead(hooked.stamps, hooked.presents, from, to);
-        row.gpuDone = gpuDoneRead(hooked.gpu, row.page ? 1000 / row.page.hz : 1000 / 60, from, to);
+        if (WORKER) {
+          row.presents = null; row.gpuDone = null;
+          row.problems.push('presents and GPU done not measured: the engine runs in the worker, the hooks are on the page (50c-2k)');
+        } else {
+          row.presents = presentsRead(hooked.stamps, hooked.presents, from, to);
+          row.gpuDone = gpuDoneRead(hooked.gpu, row.page ? 1000 / row.page.hz : 1000 / 60, from, to);
+        }
         if (CAPTURE === 'submit' && !hooked.captured) row.problems.push('the Record button never called captureStream: the take is not the submit capture');
         if (before && after) {
           const d = after.frames.map((v, i) => v - (before.frames[i] ?? 0));

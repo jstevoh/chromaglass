@@ -54,6 +54,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { engineQuery } from './frame.mjs';
+import { engineSide, workerQuery } from './engineside.mjs';
 import { watchVideo, freezes, WatchError } from 'reelreader/scripts/watch.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
 
@@ -88,7 +89,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   page.on('pageerror', e => console.log('  [pageerror]', e.message.slice(0, 200)));
   await withBand(page);
-  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${LOOK}${engineQuery()}`, { waitUntil: 'load' });
+  const eng = engineSide(page);
+  await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${LOOK}${engineQuery()}${workerQuery()}`, { waitUntil: 'load' });
   await page.waitForTimeout(9000);
   // The opening freeze of a fresh runner is waited out (recorder.mjs says
   // why): a take begun inside it has a stretch of stillness no one made.
@@ -112,7 +114,7 @@ try {
     was from the key press is printed, so a lag in the product is seen
     rather than absorbed.
   */
-  await page.evaluate(() => {
+  await eng.evaluate(() => {
     const rows = [];
     window.__movingSteps = rows;
     const tick = () => {
@@ -132,7 +134,7 @@ try {
   }
   [froze, thawed] = got.cues.map(c => c.ran);
   t0 = got.t0;
-  steps = (await page.evaluate(() => window.__movingSteps ?? [])).map(([ms, n, on]) => ({ t: (ms - t0) / 1000, n, on }));
+  steps = (await eng.evaluate(() => window.__movingSteps ?? [])).map(([ms, n, on]) => ({ t: (ms - t0) / 1000, n, on }));
 } finally {
   await browser.close();
 }

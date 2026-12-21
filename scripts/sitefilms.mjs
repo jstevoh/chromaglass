@@ -89,6 +89,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
 import { isGpuEngine } from './frame.mjs';
+import { workerQuery } from './engineside.mjs';
 import { AUTOPLAY, untilRunning } from './recorder.mjs';
 import { untilFlowerFree } from './flowergate.mjs';
 import { SITE_FILMS, CHANNEL_ALBUMS, LOOP_SECONDS, LOOP_BLEND_S, FADE_IN_S, FADE_OUT_S, LICENCE, creditOf } from '../src/lib/siteFilms.ts';
@@ -201,7 +202,7 @@ async function openShow(look, { seed, viewport, scale = 1, band = false }) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale });
   page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
   if (band) await page.addInitScript(() => { try { sessionStorage.setItem('chromaglass-audio-source', 'simulated'); } catch { /* private */ } });
-  await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${look}&seed=${seed}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${look}&seed=${seed}${SIM ? `&sim=${SIM}` : ''}${workerQuery()}`, { waitUntil: 'load' });
   if (band) await page.mouse.click(viewport.width / 2, viewport.height / 2);
   let engine = null;
   for (let i = 0; i < 60 && !isGpuEngine(engine); i++) {
