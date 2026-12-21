@@ -15,3 +15,7 @@ gap's drag holds the liquid beside it back), so the film's question is narrower:
 winding read as a real stirrer's, and is a bar dragged about while it spins worth having as it
 is? Folding proper is 47f-3 (a moved bar or two bars, Aref's blinking stirrer), not a faster
 rate.
+
+Filmed 2026-12-21 on the MacBook Pro at 60 steps a second (main ef7c36a): the before/after
+page is https://claude.ai/artifact/C7r6e6zKeFiUjHModYswBW. The Finger winds the stripe into a wide spiral with two cores; the bar draws it into
+an S round a smooth disc and does not spiral, as the lab said. Waiting only on the owner's verdict.
