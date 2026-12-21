@@ -8,3 +8,5 @@ Added: 2026-12-19
 
 Any build error in `Fingers.swift` (`direct`, `epoch`) or `ShowWindow.swift` (`fingers.direct`)
 is this PR's: neither builds in the cloud. The cloud check is `npm run enginehop`.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): 454 frames, 0 errors. Mic, music and touch owed.
