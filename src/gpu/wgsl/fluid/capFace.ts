@@ -75,7 +75,7 @@ export const FILM_FLAG = 4.0;
 /** How far each way the film's slit is read across a face (filmSlit), in cells. */
 export const FILM_RUN = 6;
 /** Round-4 variants (WIP): 0 none, 1 the slit, 2 oil-side faces, 3 both. */
-export const FILM_MODE = 2;
+export const FILM_MODE = 3;
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
 fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
