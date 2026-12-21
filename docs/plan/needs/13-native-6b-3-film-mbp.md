@@ -13,3 +13,5 @@ only proved there. First, whether the AVPlayerItemVideoOutput's pool honours `kI
 `lastError` says the lookup failed, the fix is to send the surface by mach port instead. Second, the
 age and drops at 120 Hz on the XDR display. `FilmFrames.swift` and the `--film` edits to
 `DawnPlate.swift` were written in the cloud and not built.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): helperfilm 8 of 8 ok; the app with `--film` 302 frames, 0 errors. The report's film fields and the grab's centre patch were not read out; take them with the screen unlocked.

@@ -10,3 +10,5 @@ The cloud ran the rules (`cgshell-probe platefallback`, 8 lines in `npm run macs
 and read the app's half from its source; it cannot compile AppKit or kill a helper under a live
 page. If the projector is open during the wall's kill, note whether its window follows the
 reload (13-native-6b-14k).
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): wall helper `kill -9` at 20 s: "the helper ended (9) after 97 frames", reopens 0, no frames after. Preview-helper kill and the 2x/1x drag owed.
