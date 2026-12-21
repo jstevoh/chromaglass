@@ -257,3 +257,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and read `assistantSwitchState`, greyed below Home as the Electron item is.
   - 2026-12-19, #1788: done in code; the Mac's host pick is owed in `docs/plan/needs/44l-1c-mac.md`.
   - 2026-12-19, #1788: `npm run macshell`'s helper runs now clear `CHROMAGLASS_ASSISTANT` and   `CHROMAGLASS_ASSISTANT_FILE` from the parent's environment, so a shell that has the   assistant pinned cannot make the refusal check pass or fail by accident.
+- **44k-16b. A set item's own fade and captured rides, from the assistant.** — **Shipped** 2026-12-20, #1826 (`docs/plan/log/2026-12/20-44k-16b-setlistfade.md`). *(S, found
+  building 44k-16a.)* A set item can carry its own Go fade (`SetItem.fade`) and the rides
+  as they stood (the item menu's capture), and `set_list_edit` sets neither: the fade has
+  no control on the desk either (a file sets it), and a capture takes the strip as the
+  performer's hands left it, which the assistant cannot see. Add `fade` (the desk's fade
+  choices) and `capture` (the rides now) to `set_list_edit` when a show wants them.

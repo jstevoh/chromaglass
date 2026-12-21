@@ -28,3 +28,8 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   as 0, since the phase kernels zero what is not finite), the disc 0 to 1, its mean distance on
   the plate, and each top-up of the bubbles setting down at most half the eight spots; the pull
   is unread (so the band's and the old plate's lines fail) on a page that leaves them.
+- **29a-9.** — **Shipped** 2026-12-19, #1773 (`docs/plan/log/2026-12/19-29a-9-beadbilinear.md`). A drop reads the flow from its nearest cell (`beads.ts`), so its speed
+  steps as it crosses a cell's edge; sample the velocity bilinearly, as the solver's
+  advection does.
+  - 2026-12-19, #1773: `docs/plan/29-ferro-drop.md` named `beads.ts` from before 19ai-10 extracted the frame-loop bead step into `src/sim/beadStep.ts`; `BeadField.step` still accepts a generic velocity callback while `sampleBeadFlow` in `src/lib/beadFlow.ts` (re-exported from `src/lib/beads.ts`) replaces `sampleBeadCell` in `src/sim/beadStep.ts`.
+  - 2026-12-19, #1773: Check line owed is filed in `docs/plan/needs/29a-9-beadbilinear.md`.
