@@ -17,3 +17,5 @@ Not owed to this reading, and expected: the desk's film or a poured video does n
 on the Metal plate yet. Its frames no longer leave the page (they could not cross before
 either); 13-native-6b-3 plays a file the harness is handed (`--film <path>`), and the
 desk's own file reaching it is that lane's.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the `--under-page` launch wrote no report and nothing on stdout or stderr (13-native-6b-14l); nothing read.

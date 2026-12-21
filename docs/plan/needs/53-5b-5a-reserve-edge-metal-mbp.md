@@ -9,3 +9,5 @@ Added: 2026-12-19
 `FRAME_RESERVE_MS` stays 2 ms (53-5b-5): the browser at 120.5 Hz missed nothing there and the
 replays in `npm run rungs` hold only from 2.0 to 2.05. A Metal run that misses at these rungs
 where the browser did not is what would raise it.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): browser half only: Lava Lamp held 512² (0 missed), Chemical Clock settled at 768² (93.8 missed a minute). Native half has no driver.
