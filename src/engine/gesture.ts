@@ -26,7 +26,8 @@
 import { hexToRgb, harmonyColor } from '../constants';
 import { BLOW_LEASH } from '../lib/blowAim';
 import { BLOW_STRENGTH, remoteBlowRadius } from '../lib/handCarry';
-import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger } from '../lib/remoteHands';
+import { holdRemoteBlow, clearRemoteBlow, holdRemoteFinger, holdRemoteStirBar, remoteStirKey } from '../lib/remoteHands';
+import { STIR_BAR } from '../lib/stirBar';
 import type { Rng } from '../lib/rng';
 import { showNow } from '../lib/showClock';
 import { SpinHand } from '../lib/turntable';
@@ -245,6 +246,21 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
         }
         break;
       }
+      /*
+        A stir bar held from a pad, a pen, OSC or a replayed take (PLAN 47f):
+        each message holds it a little longer under that hand, at the rate the
+        tool's Amount sets (kTool is the Amount squared, or a MIDI pad's own
+        gain, so its square root is the Amount: one Amount is two turns a
+        second, as on the desk), times how hard this hand pressed, as the
+        Press reads it: `amount` 0.5 is the mouse and turns at the Amount's
+        rate, a pen pressed hard or the remote's own Amount slider at full
+        turns at twice it, held to the bar's ten turns a second by holdStirBar. The bar is spun and laid with the other
+        remote hands each step (stepRemoteHands); when the messages stop it
+        runs down on its own.
+      */
+      case 'stirbar':
+        holdRemoteStirBar(remoteHandsRef.current, layer, remoteStirKey(layer, g.id), Math.max(1, Math.min(S - 2, g.x * S)), Math.max(1, Math.min(S - 2, g.y * S)), STIR_BAR.revS * kSoftTool * Math.max(0.05, Math.min(1, g.amount ?? 0.5)) * 2);
+        break;
       /*
         The laying tools from any other hand lay the bottle as the mouse's
         do (layBottle): a replayed take records the tool the hand held

@@ -251,8 +251,8 @@ async function wallChecks(d, label) {
   // that one; Finger (Stir) last, for the direction check after the loop. The six 55-8 added are
   // here as well as the four Draw had: a tile that showed but sent another tool's message is the
   // fault this catches.
-  const PAD = ['drop', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'rings'];
-  for (const tile of ['spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'magnet', 'spin', 'finger']) {
+  const PAD = ['drop', 'spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'finger', 'magnet', 'spin', 'stirbar', 'rings'];
+  for (const tile of ['spray', 'splatter', 'pour', 'streak', 'blow', 'press', 'magnet', 'spin', 'stirbar', 'finger']) {
     await page.getByTestId(`draw-tool-${tile}`).evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.tap(`draw-tool-${tile}`);
     got = await during(drag);

@@ -671,6 +671,13 @@ export function useRemote({
           wallRef.current?.applyGesture({ tool: 'spin', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', false), layer: g.layer, amount: g.amount, id: g.id });
           break;
         }
+        // The pad's stir bar (PLAN 47f): a spinning bar held under the finger, one per finger.
+        case 'stirbar': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'stirbar') break;
+          wallRef.current?.applyGesture({ tool: 'stirbar', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke'), layer: g.layer, amount: g.amount, id: g.id });
+          break;
+        }
         // A remote on Draw asking for the wall (lib/padPicture.ts).
         case 'pad-picture':
           padPictureRef.current?.want(message.width);

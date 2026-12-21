@@ -29,22 +29,24 @@ export const PAD_TOOLS = ['dropper', 'splatter', 'pour', 'spray', 'streak', 'pre
 /**
  * A pad may hold these too, though the grid layouts' eight columns and the
  * eight Size knobs stay the eight above (padLayouts.ts, midi.ts): Rings, a
- * ring fired as the pad is struck and every RING_PAD_S it is held (PLAN 56-1a).
+ * ring fired as the pad is struck and every RING_PAD_S it is held (PLAN 56-1a),
+ * and Stir bar, a spinning bar held under the glass for as long as the pad is
+ * held and left to run down when it is let go (PLAN 47f).
  */
-export const PAD_EXTRA_TOOLS = ['rings'] as const;
+export const PAD_EXTRA_TOOLS = ['rings', 'stirbar'] as const;
 export type PadTool = typeof PAD_TOOLS[number] | typeof PAD_EXTRA_TOOLS[number];
 
 /** What each tool is called on the controller's picture and in the MIDI panel. */
 export const PAD_TOOL_LABELS: Record<PadTool, string> = {
   dropper: 'Drip', splatter: 'Splatter', pour: 'Pour', spray: 'Spray',
-  streak: 'Streak', press: 'Press', blow: 'Blow', finger: 'Stir', rings: 'Rings',
+  streak: 'Streak', press: 'Press', blow: 'Blow', finger: 'Stir', rings: 'Rings', stirbar: 'Stir bar',
 };
 
 /** The tools that lay liquid, and so carry a colour and a liquid; the rest only move what is on the plate. */
 export const LAYING_PAD_TOOLS: ReadonlySet<PadTool> = new Set<PadTool>(['dropper', 'splatter', 'pour', 'spray', 'streak']);
 
 // Rings is no pad's tool while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k): a pad taught it before reads as no tool.
-export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || (!VORTEX_ON_HOLD && (PAD_EXTRA_TOOLS as readonly string[]).includes(t)));
+export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || ((PAD_EXTRA_TOOLS as readonly string[]).includes(t) && !(VORTEX_ON_HOLD && t === 'rings')));
 
 /**
  * A pad: what it lays, with what, and where.
