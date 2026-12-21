@@ -373,49 +373,82 @@ const centroid = (f, left, thick) => {
     `${best} samples in a row (5 s apart)${peak ? `; at t=${peak.t}s film under 30 nm ${(100 * peak.hb).toFixed(1)}%, dark ${(100 * peak.dark2).toFixed(1)}%, saturated ${(100 * peak.sat).toFixed(0)}%, ${peak.sectors}/12 hues` : '; never'}`);
 }
 
-// ── C8: the frame's Plateau border drains the film (PLAN 32f) ─────────
+// ── C8: the frame's Plateau border drains the film (PLAN 32f, 53-20a / 32f-2) ─
 /*
   The prototype thinned the film by taking a constant 5 nm/s off every cell
   (named shortcut c). A real hanging film thins at its frame: the frame wears a
-  Plateau border, a meniscus of radius r whose curvature sucks film in, and by
-  marginal regeneration (Mysels, Shinoda and Frankel 1959) thick film is drawn
-  into the border while thin film is pulled out of it and rises. The thin
-  film's thickness is Frankel's law for surfaces the surfactant makes rigid,
-  h_f = 2.68 r Ca^(2/3) with Ca = mu V / sigma, and the speed V it leaves at is
-  the film's own buoyant exchange, V = rho g (h - h_f) / zeta, the same Darcy
-  law the film's flow is made of. So the border takes V (h - h_f) per metre of
-  frame per second, and nothing else touches the volume.
+  Plateau border, a meniscus of radius r whose curvature (Laplace pressure
+  sigma / r) sucks film in, and by marginal regeneration (Mysels, Shinoda and
+  Frankel 1959; Monier et al. 2024) thick film is drawn into the border while
+  thinner film rises from it.
 
-  The border is one body of liquid in hydrostatic balance, so its radius
-  shrinks with height, r(z) = 1 / (1/r0 + rho g z / sigma): the top border is
-  tight and sucks hardest, which is why a hanging film goes black from the top.
+  These lines first pinned a one-cell Frankel ring: h_f = 2.68 r Ca^(2/3) at
+  the buoyant exchange speed, on every edge cell including the top wire, with
+  r(z) shrinking hydrostatically up the frame. That ring drained the top wire,
+  which a film hanging from a wire cannot do (the wire's meniscus is fed from
+  below, not emptied upward), took liquid from a single cell so the edge column
+  went black ahead of the film, and a 3 mm border drained 0.97 of a 1 mm one.
+  53-20a replaced it, on the owner's answer, with a conservative flux boundary
+  (src/lib/soapFilm.ts, drainToBorder): along the side and bottom borders only
+  (the bottom moves with gravity's sign), the border takes the film's excess
+  over Newton black at v_b = c (sigma / r) / zeta, and the border's radius grows
+  from what it takes, A = (2 - pi/2) r^2 per metre. soapdrain C5 and C6 hold
+  the drain's shape (Monier's self-similar collapse) and the border's growth.
 
-  The contract: stepSoapFilm(f, dt, { border: r0 }) with r0 the bottom
-  border's radius in metres (absent: a film with no border, the closed box
-  C1-C7 ask about), sigma 0.025 N/m and
-  mu 1e-3 Pa s by default; f.drained is the thickness the border has taken,
-  summed over cells in nm, so sum(h) + drained is conserved.
+  The contract: stepSoapFilm(f, dt, { border: r0 }) with r0 the border's
+  radius in metres at the start (absent: a film with no border, the closed box
+  C1-C7 ask about), sigma 0.025 N/m by default; f.drained is the thickness the
+  border has taken, summed over cells in nm, so sum(h) + drained is conserved.
 
-  Each line below is asked of the law, not of a picture: where the thinning
-  happens (only at the frame), where the volume goes (into the border, to
-  1e-9), how much (Frankel's thickness, solved here on its own), and that the
-  radius is the dial (a tighter meniscus sucks harder). A uniform evaporation
-  fails the first two; a border that removes a fixed fraction fails the third;
-  a border that ignores r fails the fourth.
+  Each line below is asked of the law, not of a picture, and none needs the
+  model's own constant c: where the border pulls (the count of draining faces,
+  from films of three shapes, two per row and one per column, and which rows
+  lose: the bottom's middle cells, never the top wire's), that the pull follows
+  gravity (turned upside down, the top row drains and the bottom does not), where the volume goes (into the border, to 1e-9), what sets
+  the speed (sigma / (zeta r), times the film's excess over black, read as
+  ratios), that the radius is the dial, and that with no evaporation the drain
+  alone makes a film thin at the top. A uniform evaporation fails the first and
+  third; a top-wire sink, alone or beside the bottom, fails the first and
+  second; a border that ignores gravity's sign fails the second; a border that ignores r or sigma
+  fails the fourth; a border that drains only the bottom fails the last.
 */
 {
-  const RHO = 1000, ZETA = 1.5, SIGMA = 0.025, MU = 1e-3, G = 9.81;
-  const onFrame = (f, c) => { const i = c % f.nx, j = (c / f.nx) | 0; return i === 0 || j === 0 || i === f.nx - 1 || j === f.ny - 1; };
-  // One step from the same noisy film with and without a border: the transport is the same, so any difference is the border's.
-  const a = film({ seed: 7 }), b = film({ seed: 7 });
-  stepSoapFilm(a, 0.05, { border: 1e-3 }); stepSoapFilm(b, 0.05);
-  let inside = 0, framed = 0, frameCells = 0;
-  for (let c = 0; c < a.h.length; c++) {
-    const d = b.h[c] - a.h[c];
-    if (onFrame(a, c)) { frameCells++; if (d > 1e-9) framed++; } else if (Math.abs(d) > 1e-9) inside++;
+  // Even films, one short step: on an even film nothing flows, so all a step takes is the border's.
+  const even = (o) => createSoapFilm({ noise: 0, h0: 800, ...o });
+  const took1 = (nx, ny, o = {}, h0 = 800) => { const f = even({ nx, ny, h0 }); stepSoapFilm(f, 0.01, { border: 1e-3, ...o }); return f.drained ?? NaN; };
+  // Faces = a * ny + b * nx: a is draining faces per row (2: both sides), b per column (1: one of top or bottom; 2 if both drained).
+  const d88 = took1(8, 8), d816 = took1(8, 16), d168 = took1(16, 8);
+  const perRow = (d816 - d88) / 8, perCol = (d168 - d88) / 8, ratio = perCol / perRow;
+  const face = perRow / 2, faces88 = d88 / face;
+  // Which of top and bottom: the middle cells (away from the side borders) of the top and bottom rows of an even
+  // 8×16 film after one short step. Gravity down, the bottom row loses one face's worth and the top wire's row
+  // nothing; gravity reversed, the two swap. A count of faces alone passes a border that drains the top wire
+  // instead of the bottom, or half of each; this read is what tells them apart.
+  const rowLoss = (g) => {
+    const f = even({ nx: 8, ny: 16 });
+    stepSoapFilm(f, 0.01, { border: 1e-3, g });
+    const mid = (j) => { let s = 0; for (let i = 1; i < 7; i++) s += 800 - f.h[j * 8 + i]; return s / 6; };
+    return [mid(0), mid(15)];
+  };
+  const [downTop, downBottom] = rowLoss(9.81), [upTop, upBottom] = rowLoss(-9.81);
+  check('C8 the border drains through both sides and the bottom, never the top wire',
+    Math.abs(ratio - 0.5) < 0.01 && Math.abs(faces88 - 24) < 0.25 && downTop < 1e-9 && Math.abs(downBottom / face - 1) < 0.01,
+    `per column / per row ${ratio.toFixed(4)} (wanted 0.5: one of top and bottom); an 8×8 film drains through ${faces88.toFixed(2)} faces (wanted 2×8 + 8 = 24); in one step the top row's middle cells lost ${downTop.toExponential(1)} nm (wanted 0) and the bottom row's ${downBottom.toFixed(3)} nm (wanted one face, ${face.toFixed(3)})`);
+
+  // Turned upside down: the top row now drains and the bottom does not, and a noisy film with its rows reversed
+  // and gravity reversed drains as the mirror image of the same film the right way up.
+  const up = film({ nx: 8, ny: 16, seed: 5 }), dn = film({ nx: 8, ny: 16, seed: 5 });
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) dn.h[j * 8 + i] = up.h[(15 - j) * 8 + i];
+  const before = Float64Array.from(up.h);
+  stepSoapFilm(up, 0.05, { border: 1e-3 }); stepSoapFilm(dn, 0.05, { border: 1e-3, g: -9.81 });
+  let mirror = 0, moved = 0;
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) {
+    mirror = Math.max(mirror, Math.abs(dn.h[j * 8 + i] - up.h[(15 - j) * 8 + i]));
+    moved = Math.max(moved, Math.abs(up.h[j * 8 + i] - before[j * 8 + i]));
   }
-  check('C8 the border thins the film at the frame and nowhere else', inside === 0 && framed === frameCells,
-    `${framed} of ${frameCells} frame cells thinner after one step, ${inside} cells off the frame changed`);
+  check('C8 turned upside down (g < 0) the film drains through its top instead, as the mirror image',
+    upBottom < 1e-9 && Math.abs(upTop / face - 1) < 0.01 && mirror < 1e-2 * moved && Math.abs(dn.drained - up.drained) < 1e-6 * up.drained,
+    `even film: top row's middle cells lost ${upTop.toFixed(3)} nm, bottom row's ${upBottom.toExponential(1)} nm; noisy film: largest mirrored difference ${mirror.toExponential(1)} nm against a largest change of ${moved.toFixed(2)} nm, border took ${up.drained.toFixed(4)} and ${dn.drained.toFixed(4)}`);
 
   const vol = film({ seed: 3 }), v0 = sum(vol.h);
   for (let k = 0; k < 200; k++) stepSoapFilm(vol, 0.05, { border: 1e-3 });
@@ -423,32 +456,20 @@ const centroid = (f, left, thick) => {
   check('C8 what the film loses, the border takes (10 s, r = 1 mm)', Math.abs(lost - drained) / v0 < 1e-9 && drained / v0 > 1e-4,
     `film lost ${(100 * lost / v0).toFixed(3)}%, border took ${(100 * drained / v0).toFixed(3)}%, mismatch ${(Math.abs(lost - drained) / v0).toExponential(1)}`);
 
-  // Frankel's law solved here on its own: x = 2.68 r (mu rho g (h - x) 1e-9 / (zeta sigma))^(2/3) * 1e9, by bisection.
-  const frankel = (h, r) => {
-    let lo = 0, hi = h;
-    for (let k = 0; k < 200; k++) {
-      const x = 0.5 * (lo + hi), rhs = 2.68 * r * Math.pow((MU * RHO * G * (h - x) * 1e-9) / (ZETA * SIGMA), 2 / 3) * 1e9;
-      if (x < rhs) lo = x; else hi = x;
-    }
-    return 0.5 * (lo + hi);
-  };
-  // A uniform 800 nm film 8 mm tall: the bottom border at r0, the top one at Laplace-hydrostatic r(H).
-  // Asked at two thicknesses (800 and 300 nm), so the law is the cell's own thickness's and not one film's constant,
-  // and to 1% of each cell's change, not an absolute bar the change itself might sit under.
-  const rTopOf = (dx) => 1 / (1 / 1e-3 + (RHO * G * 8 * dx) / SIGMA);
-  const lines = [800, 300].map((h0) => {
-    const u = createSoapFilm({ nx: 8, ny: 8, noise: 0, h0 });
-    stepSoapFilm(u, 0.05, { border: 1e-3 });
-    const expect = (r) => { const hf = frankel(h0, r), V = (RHO * G * (h0 - hf) * 1e-9) / ZETA; return [hf + (h0 - hf) * Math.exp(-V * 0.05 / u.dx), hf, V]; };
-    const [bottom, hfB] = expect(1e-3), [top, hfT] = expect(rTopOf(u.dx));
-    const gotB = u.h[7 * 8 + 3], gotT = u.h[0 * 8 + 3];
-    const ok = Math.abs(gotB - bottom) <= 0.01 * (h0 - bottom) && Math.abs(gotT - top) <= 0.01 * (h0 - top) && Math.abs(u.h[27] - h0) < 1e-9 && gotT < gotB;
-    return { ok, text: `${h0} nm: bottom fresh film ${hfB.toFixed(1)}, a cell ${gotB.toFixed(3)} (wanted ${bottom.toFixed(3)}); top r ${(rTopOf(u.dx) * 1e6).toFixed(0)} um fresh film ${hfT.toFixed(1)}, a cell ${gotT.toFixed(3)} (wanted ${top.toFixed(3)})` };
-  });
-  check('C8 the film the border draws out is Frankel\'s (h = 2.68 r Ca^2/3 at the buoyant exchange speed, r from the border\'s hydrostatics)',
-    lines.every((l) => l.ok), lines.map((l) => l.text).join('; '));
+  // The pull is the border's Laplace suction over the film's friction, on the film's excess over Newton black (8 nm),
+  // read as ratios of one short step so the model's constant drops out: each to 1%.
+  const laws = [
+    ['r 0.5 mm / 1 mm', took1(8, 8, { border: 0.5e-3 }) / d88, 2],
+    ['r 2 mm / 1 mm', took1(8, 8, { border: 2e-3 }) / d88, 0.5],
+    ['sigma ×2', took1(8, 8, { sigma: 0.05 }) / d88, 2],
+    ['zeta ×2', took1(8, 8, { zeta: 3 }) / d88, 0.5],
+    ['300 nm / 800 nm', took1(8, 8, {}, 300) / d88, (300 - 8) / (800 - 8)],
+  ];
+  check('C8 the border pulls at its Laplace suction: outflow ∝ (sigma / r) / zeta × (h - black)',
+    laws.every(([, got, want]) => Math.abs(got / want - 1) < 0.01),
+    laws.map(([name, got, want]) => `${name} ${got.toFixed(4)} (wanted ${want.toFixed(4)})`).join('; '));
 
-  // r0 is the bottom border's radius; the borders above it are set by hydrostatics, so the dial shows most at the bottom row.
+  // r0 is the border's radius; a tighter one sucks harder over the whole frame, and most visibly along the bottom row.
   // The bottom row's thinning is read against the same film with no border, since thick film sinks into that row too.
   const bottomRow = (f) => f.h.slice((f.ny - 1) * f.nx).reduce((a, x) => a + x, 0);
   const took = [0.25e-3, 1e-3, 4e-3, 0].map((r) => {
@@ -458,24 +479,28 @@ const centroid = (f, left, thick) => {
   });
   for (const t of took) t[1] = took[3][1] - t[1];
   took.pop();
-  check('C8 a tighter meniscus sucks harder (bottom border r0 = 0.25, 1, 4 mm)',
+  check('C8 a tighter meniscus sucks harder (border r0 = 0.25, 1, 4 mm)',
     took[0][0] > took[1][0] && took[1][0] > took[2][0] && took[0][1] >= 2 * took[2][1],
     `border took ${took.map((x) => x[0].toFixed(0)).join(', ')} nm·cells in 10 s; the bottom row thinner than with no border by ${took.map((x) => x[1].toFixed(0)).join(', ')}`);
 
   // The drain with no evaporation at all: the frame alone must make the thin top and thick bottom C6 asks for.
+  // The bottom border pulls first, so the bottom quarter thins early; buoyancy then sorts the thinner film up
+  // (Monier's collapse, soapdrain C5): from 40 s the top quarter is the film's thinnest, and by 120 s the
+  // quarter means rise from top to bottom.
   const dr = film({ seed: 1 }), d0 = sum(dr.h);
   const qm = (f, k) => { let s = 0; const r0 = (k * f.ny) / 4, r1 = ((k + 1) * f.ny) / 4; for (let j = r0; j < r1; j++) for (let i = 0; i < f.nx; i++) s += f.h[j * f.nx + i]; return s / ((r1 - r0) * f.nx); };
-  let shaped = true, shapeAt = '';
+  let topThin = true, thinAt = '', m = [];
   for (let k = 0; k <= 2400; k++) {
-    if (k % 100 === 0 && k * 0.05 >= 30) {
-      const m = [0, 1, 2, 3].map((i) => qm(dr, i));
-      if (shaped && !(m[0] < m[1] && m[1] < m[2] && m[2] < m[3])) { shaped = false; shapeAt = `t=${k * 0.05}s means ${m.map((x) => x.toFixed(0)).join(' ')}`; }
+    if (k % 100 === 0) {
+      m = [0, 1, 2, 3].map((i) => qm(dr, i));
+      if (k * 0.05 >= 40 && topThin && !(m[0] < Math.min(m[1], m[2], m[3]))) { topThin = false; thinAt = `t=${k * 0.05}s means ${m.map((x) => x.toFixed(0)).join(' ')}`; }
     }
-    stepSoapFilm(dr, 0.05, { border: 1e-3 });
+    if (k < 2400) stepSoapFilm(dr, 0.05, { border: 1e-3 });
   }
+  const rising = m[0] < m[1] && m[1] < m[2] && m[2] < m[3];
   const thinned = 1 - sum(dr.h) / d0;
-  check('C8 with no evaporation the border alone drains the film top-down (120 s, r = 1 mm)', shaped && thinned > 0.01,
-    `${shaped ? 'quarter means rise top to bottom after 30 s' : shapeAt}; the film lost ${(100 * thinned).toFixed(1)}%`);
+  check('C8 with no evaporation the border alone drains the film thin at the top (120 s, r = 1 mm)', topThin && rising && thinned > 0.01,
+    `${topThin ? 'top quarter thinnest from 40 s' : thinAt}; at 120 s quarter means ${m.map((x) => x.toFixed(0)).join(' ')}; the film lost ${(100 * thinned).toFixed(1)}%`);
 }
 
 // ── C9: black spots on Vrij's clock (PLAN 32g) ───────────────────────
