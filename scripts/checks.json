@@ -5969,7 +5969,7 @@
       "name": "A desk drives the look on the Dawn plate",
       "shard": "fifth",
       "run": "npm run enginehelper",
-      "timeout": 6,
+      "timeout": 8,
       "why": [
         "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), running the app's",
         "own engine and frame loop since 13-native-6b-6, opened by the engine's messages",

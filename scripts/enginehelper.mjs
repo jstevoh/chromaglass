@@ -5,6 +5,7 @@
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
+ *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -267,16 +268,20 @@ if (!args.includes('--lane-only')) {
    * 50 ms later, so the wait is in time, not in thousands of empty frames;
    * `capSecs` ends the wait, and the bars then fail on what it has: ninety
    * seconds, five times the build, so a stall still prints its line inside
-   * the check's six minutes rather than being killed by them.
+   * the check's eight minutes rather than being killed by them (six until
+   * 6b-17b's control added a second `lose` life: two stalls are 300 s).
    *
    * After a loss a frame counts as drawn only when it was drawn on a device
    * after the first (`dev`, the engine's count of devices when the frame
    * ran): the `lose` and the next `draw` come back to back, and a frame begun
    * before the loss handler ran would otherwise count, drawn on the dead one.
+   *
+   * `env` is added to the helper's environment: the lost-device control sets
+   * CG_HELPER_CANVAS=null in it (13-native-6b-17b, see loseLines).
    */
-  function life(kind, again = 8, capSecs = 90) {
+  function life(kind, again = 8, capSecs = 90, env = {}) {
     return new Promise((done) => {
-      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
       const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
       const opening = () => {
         send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
@@ -291,10 +296,19 @@ if (!args.includes('--lane-only')) {
       // The engine's frame loop logs "a frame threw" when a frame throws and carries on (13-native-6b-17). It logs the first
       // throw of a run and then once every five seconds, so this counts logged episodes, not frames: nonzero means a frame
       // threw, and zero means none did. On today's helper the canvas stand-in never answers null after its first configure
-      // (it hands back its own grab texture, #1769), so the old stage's createView-of-null is not reachable here; the stage's
-      // own case in `npm run devicecalls` proves that fix, and this count is the guard that nothing else throws in a loss.
-      let threw = 0;
-      child.stderr.on('data', (d) => { const s = String(d); threw += (s.match(/a frame threw/g) ?? []).length; if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+      // (it hands back its own grab texture, #1769), so the old stage's createView-of-null is not reached by the plain `lose`
+      // life; the control life (CG_HELPER_CANVAS=null, 6b-17b) restores the null answer so that it is, and this count then
+      // reads 1 on the old stage and 0 on this one. In the plain life it is the guard that nothing else throws in a loss.
+      // Counted on whole lines: a chunk boundary can fall inside the phrase, and a match split across two chunks would be
+      // missed, erring toward a pass (the check-skeptic pass on 6b-17b).
+      let threw = 0, errBuf = '';
+      child.stderr.on('data', (d) => {
+        const s = String(d);
+        errBuf += s;
+        const cut = errBuf.lastIndexOf('\n');
+        if (cut >= 0) { threw += (errBuf.slice(0, cut).match(/a frame threw/g) ?? []).length; errBuf = errBuf.slice(cut + 1); }
+        if (!/artificially reduced/.test(s)) process.stderr.write(s);
+      });
       child.stdout.on('data', (d) => {
         buf += d;
         let k;
@@ -320,14 +334,53 @@ if (!args.includes('--lane-only')) {
           } else if (m.error || (m.type === 'fault' && m.kind === 'crash')) end();
         }
       });
-      child.on('exit', (code) => {
+      // On `close`, not `exit`: the child's pipes may still hold its last stderr when it exits, and `threw` reads them.
+      child.on('close', (code) => {
         clearTimeout(guard);
+        threw += (errBuf.match(/a frame threw/g) ?? []).length;
         done({ code, got, reads, idle, threw, after: since, frames: frame, secsAfter: eventAt ? (performance.now() - eventAt) / 1000 : 0, secs: (performance.now() - t0) / 1000, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
       });
       opening();
     });
   }
   
+  /*
+   * 13-native-6b-11: a device lost mid-run. The engine's loss handler mounts
+   * on a fresh device (src/engine/start.ts); the surfaces belonged to the old
+   * one, so the helper imports them again on the new one. Bars: the engine
+   * configured a second device; the surfaces were imported again on it; it
+   * drew `again` frames after the loss and the last read (a texture made on
+   * the new device) is a look; the only faults are the loss itself.
+   *
+   * 13-native-6b-17b: the same loss with the canvas stand-in answering null
+   * outside a helper frame (CG_HELPER_CANVAS=null in dawnplate-app.ts), as it
+   * did before #1769. That null reaches the new engine's first frame, drawn at
+   * once when its stage resolves, outside any helper frame; the stage before
+   * 6b-17 called createView on it and the frame threw. Measured 2026-12-20 on
+   * the cloud's software Vulkan with the stage's guard taken out: 1 episode
+   * logged; with it: 0, and the stage counted 1 frame skipped. So the control
+   * bars that the switch answered null at least once (`nulls`, or the control
+   * measured nothing), that the stage skipped at least one frame for it
+   * (`skipped`, the guard is what took it), and 0 episodes, on top of the
+   * recovery the plain line asks for. The plain line bars `nulls` 0 in turn,
+   * so a CG_HELPER_CANVAS left set in the shell (every helper inherits the
+   * environment) cannot turn it into a second control unseen.
+   */
+  function loseLines(lose, control) {
+    const l2 = lose.reads[1], ll = l2?.lane?.lives;
+    const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
+    line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0 && lose.threw === 0 && l2?.lane?.app?.nulls === 0,
+      `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}; ${lose.threw} frame-threw episodes logged (bar 0: nothing throws while the device is lost and the engine remounts; 13-native-6b-17); the canvas answered null ${l2?.lane?.app?.nulls ?? '?'} time(s) (bar 0: the control's switch is off here)`);
+    const c2 = control.reads[1]?.lane?.app, cl = control.reads[1]?.lane?.lives;
+    const cLost = control.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), cOther = control.faults.filter((m) => !cLost.includes(m));
+    line(c2?.devices >= 2 && cl?.reimports >= 1 && control.after.drew >= 8 && isLook(control.reads[0]) && isLook(control.reads[1]) && cLost.length >= 1 && cOther.length === 0 && c2?.nulls >= 1 && c2?.skipped >= 1 && control.threw === 0,
+      `the same loss with the canvas answering null outside a frame, as before #1769 (the control, 6b-17b): the stand-in answered null ${c2?.nulls ?? '?'} time(s) (bar ≥ 1, else this measured nothing), the stage skipped ${c2?.skipped ?? '?'} frame(s) for it (bar ≥ 1), ${control.threw} frame-threw episodes logged (bar 0; the stage without its 6b-17 guard logged 1 here); ${control.after.drew} frames drawn after the loss (bar ≥ 8) on device ${c2?.devices ?? '?'}, surfaces imported again ${cl?.reimports ?? '?'} time(s), a look before and after (${control.reads[0]?.colours ?? 0} and ${control.reads[1]?.colours ?? 0} colours); faults: ${cLost.length} device lost, ${cOther.length} other${cOther.length ? `: ${JSON.stringify(cOther.slice(0, 2))}` : ''}`);
+  }
+  if (args.includes('--lose-only')) {
+    loseLines(await life('lose'), await life('lose', 8, 90, { CG_HELPER_CANVAS: 'null' }));
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
   /**
    * The engine's own picture of the plate (13-native-6b-10) and the app's HDR
    * surfaces (6b-9), on one helper each. `before` + `after` frames, a `grab`
@@ -591,6 +644,7 @@ if (!args.includes('--lane-only')) {
   // Not in `runs`: those are one engine each, read for the plate's response; these are a helper's two engines, and a lost device's fault is expected.
   const reopen = await life('reopen');
   const lose = await life('lose');
+  const loseControl = await life('lose', 8, 90, { CG_HELPER_CANVAS: 'null' });
   const r = runs.bare.ready;
   console.log(`Dawn in Node: ${r?.adapter ?? '?'}; ${N}² grid, ${size}² frame, ${before} frames, the messages, ${after} more; ${Object.keys(runs).length} runs in ${((performance.now() - t) / 1000).toFixed(0)} s`);
 
@@ -773,18 +827,8 @@ if (!args.includes('--lane-only')) {
   line(rl?.opens === 2 && rl?.closes === 1 && rl?.idleFrames === 2 && reopen.idle.length === 2 && reopen.idle.every((m) => m.kept === true)
     && reopen.after.drew >= 8 && isLook(r1) && isLook(r2) && r2.lane.app.debug === true && r2.lane.app.frames <= newBar && rl && Object.keys(rl.late).length === 0 && r2.lane.app.devices === 1 && reopen.faults.length === 0,
     `a second open after a close mounts a new engine on the same surfaces: ${reopen.after.drew} frames drawn after it (bar ≥ 8; ${reopen.after.undrawn} not drawn while it built, ${reopen.after.kept} kept) in ${reopen.secsAfter.toFixed(1)} s; the ${reopen.idle.length} asked with no engine came back ${reopen.idle.map((m) => (m.kept ? 'kept' : 'drawn')).join(', ')}; opens ${rl?.opens}, closes ${rl?.closes}; the new engine counted ${r2?.lane?.app?.frames ?? '?'} frames of the helper's ${reopen.frames} (bar ≤ ${newBar}), late to the closed one: ${rl ? JSON.stringify(rl.late) : '?'}; a look before and after (${r1?.colours ?? 0} and ${r2?.colours ?? 0} colours); ${reopen.faults.length} faults${reopen.faults.length ? `: ${JSON.stringify(reopen.faults.slice(0, 2))}` : ''}`);
-  /*
-   * 13-native-6b-11: a device lost mid-run. The engine's loss handler mounts
-   * on a fresh device (src/engine/start.ts); the surfaces belonged to the old
-   * one, so the helper imports them again on the new one. Bars: the engine
-   * configured a second device; the surfaces were imported again on it; it
-   * drew `again` frames after the loss and the last read (a texture made on
-   * the new device) is a look; the only faults are the loss itself.
-   */
-  const l2 = lose.reads[1], ll = l2?.lane?.lives;
-  const lostFaults = lose.faults.filter((m) => m.type === 'fault' && m.kind === 'deviceLost'), otherFaults = lose.faults.filter((m) => !lostFaults.includes(m));
-  line(l2?.lane?.app?.devices >= 2 && ll?.reimports >= 1 && lose.after.drew >= 8 && isLook(lose.reads[0]) && isLook(l2) && lostFaults.length >= 1 && otherFaults.length === 0 && lose.threw === 0,
-    `a device lost mid-run comes back on a fresh one: ${lose.after.drew} frames drawn after the loss (bar ≥ 8, on the new device; ${lose.after.stale} drawn on the dead one, ${lose.after.kept} kept while no device, ${lose.after.undrawn} not drawn while the new one built) in ${lose.secsAfter.toFixed(1)} s; devices ${l2?.lane?.app?.devices ?? '?'}, surfaces imported again ${ll?.reimports ?? '?'} time(s); the frame after is a look (${l2?.colours ?? 0} colours, ${(100 * (l2?.lit ?? 0)).toFixed(0)}% lit); faults: ${lostFaults.length} device lost, ${otherFaults.length} other${otherFaults.length ? `: ${JSON.stringify(otherFaults.slice(0, 2))}` : ''}; ${lose.threw} frame-threw episodes logged (bar 0: nothing throws while the device is lost and the engine remounts; 13-native-6b-17)`);
+  // 13-native-6b-11 and its control 6b-17b: see loseLines, beside life().
+  loseLines(lose, loseControl);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

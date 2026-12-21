@@ -154,6 +154,10 @@ export interface AppReport {
   asks: number;
   /** Devices the engine has configured its canvas with: 1, and one more for each it lost and replaced (6b-11). */
   devices: number;
+  /** Frames the live stage skipped for want of a canvas texture (13-native-6b-17), or null with no stage. */
+  skipped: number | null;
+  /** Nulls the canvas stand-in answered under CG_HELPER_CANVAS=null, the lost-device control (6b-17b); always 0 without it. */
+  nulls: number;
   /**
    * What the hands and the ear handed the engine (13-native-6b-4, 6b-15,
    * `npm run enginehop`): the pointer where the tool acts (grid cells, and
@@ -277,7 +281,22 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let device: GPUDevice | null = null;
   let config: GPUCanvasConfiguration | null = null;
   let current: GPUTexture | null = null;
-  let draws = 0, devices = 0, grabs = 0;
+  let draws = 0, devices = 0, grabs = 0, nulls = 0;
+  /*
+   * The control for `npm run enginehelper`'s lost-device line (13-native-6b-17b).
+   * Since #1769 the canvas stand-in below answers outside a helper frame with
+   * its own grab texture, so it never answers null after its first configure,
+   * and the case 6b-17 fixed (the stage calling createView on a null texture,
+   * "a frame threw") cannot happen here: the line's "0 frame-threw episodes"
+   * would read 0 with the fix taken out too. CG_HELPER_CANVAS=null restores the
+   * old answer, null whenever no helper frame is open, for that one helper.
+   * Measured on the cloud's software Vulkan (2026-12-20): the null lands once,
+   * after a loss, on the new engine's first frame, which its start draws at
+   * once from the stage's promise, outside the helper's frame; with the
+   * stage's guard taken out that run logged 1 episode, with it 0, the stage
+   * counting 1 frame skipped. Off unless set: the page and the Mac never set it.
+   */
+  const OLD_CANVAS = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.CG_HELPER_CANVAS === 'null';
   /*
    * The format the app's surfaces are in: half floats when the app said its
    * screen has headroom (DawnPlate.swift, the XDR panel), 8-bit BGRA
@@ -368,6 +387,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     unconfigure() {},
     getCurrentTexture() {
       if (current && (!drewInto || readable(current))) { draws++; drewInto = true; return current; }
+      if (OLD_CANVAS && !current) { nulls++; return null; }
       grabs++;
       return grabTexture();
     },
@@ -537,6 +557,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         dropped: { ...dropped },
         asks,
         devices,
+        skipped: ((dbg?.webgpu as { skipped?: number } | null | undefined)?.skipped) ?? null,
+        nulls,
         pointer: (() => { const p = call('pointer') as { x: number; y: number; down: boolean } | undefined; return p ? { x: p.x, y: p.y, down: p.down } : null; })(),
         heard: (dbg?.heard as AppReport['heard'] | undefined) ?? null,
         kicks: (call('heardKicks') as number | undefined) ?? null,
