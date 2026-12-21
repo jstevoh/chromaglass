@@ -68,7 +68,14 @@
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
+import { GAP_METRES, PLATE_METRES } from '../../fluid/constants';
 
+/** capFace's .w on a water film's cell: its vote plus this (capCurve takes it off). */
+export const FILM_FLAG = 4.0;
+/** How far each way the film's slit is read across a face (filmSlit), in cells. */
+export const FILM_RUN = 6;
+/** Round-4 variants (WIP): 0 none, 1 the slit, 2 oil-side faces, 3 both. */
+export const FILM_MODE = 1;
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
 fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
@@ -81,8 +88,37 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   let ca = textureLoad(capF, q, 0);
   let cb = textureLoad(capF, b, 0);
   if (ca.w < 0.5 || cb.w < 0.5) { return 0.0; }
-  let f = A.a.y / (S.cover * S.cover) * hsHarm(abs(ma), abs(mb)) * (0.5 * (ca.x + cb.x) * (cb.y - ca.y) - (cb.z - ca.z));
+  let onFilm = ca.w > ${FILM_FLAG.toFixed(1)} - 0.5 || cb.w > ${FILM_FLAG.toFixed(1)} - 0.5;
+  var pull = 0.5 * (ca.x + cb.x);
+  // (mode 2) A film's pull laid on its oil-side faces only: the oil cell's own σκ, none between two water cells.
+  if (${FILM_MODE} >= 2 && onFilm) {
+    let oa = ca.y >= 0.5;
+    let ob = cb.y >= 0.5;
+    pull = select(select(0.0, cb.x, ob), select(ca.x, 0.5 * (ca.x + cb.x), ob), oa);
+  }
+  var f = A.a.y / (S.cover * S.cover) * hsHarm(abs(ma), abs(mb)) * (pull * (cb.y - ca.y) - (cb.z - ca.z));
+  // (mode 1) A water film's faces (capFace's .w past FILM_FLAG): the film drains through a slit h wide and b deep,
+  // so the edge can close no faster than h²/(h² + b²) of the cell's Darcy pace (Reynolds lubrication).
+  if ((${FILM_MODE} == 1 || ${FILM_MODE} == 3) && onFilm) { f *= filmSlit(q, b, ax, n); }
   return select(0.0, f, abs(f) < 1e30);
+}
+// h²/(h² + b²) at face q|b: h the water's run across the face's axis (c̃ < ½, out to FILM_RUN cells each
+// way from the water side), b the gap there, both in metres.
+fn filmSlit(q: vec2i, b: vec2i, ax: i32, n: i32) -> f32 {
+  let e = select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  let w = select(b, q, textureLoad(capF, q, 0).y < textureLoad(capF, b, 0).y);
+  var run = 1.0;
+  for (var s = -1; s <= 1; s += 2) {
+    for (var k = 1; k <= ${FILM_RUN}; k++) {
+      let c = w + e * (s * k);
+      if (c.x < 0 || c.y < 0 || c.x >= n || c.y >= n) { break; }
+      if (textureLoad(capF, c, 0).y >= 0.5) { break; }
+      run += 1.0;
+    }
+  }
+  let h = run * ${PLATE_METRES.toFixed(6)} / f32(n);
+  let gap = max(0.5 * (textureLoad(sq, q, 0).r + textureLoad(sq, b, 0).r) * ${GAP_METRES.toFixed(8)}, 1e-5);
+  return h * h / (h * h + gap * gap);
 }
 `;
 
@@ -636,7 +672,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
   // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
   // with no vote the cell's own read. A cell of a whole edge is read as the body's (curvMid, no 2/w − 2/h).
-  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
+  let voteW = textureLoad(prevF, p, 0).w;
+  let vote = select(1.25, voteW - select(0.0, ${FILM_FLAG.toFixed(1)}, voteW > ${FILM_FLAG.toFixed(1)} - 0.5), A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = select(select(!wide, false, vote < 1.1), true, vote > 1.4);
   let whole = !film && !slowed;
   let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
@@ -789,6 +826,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let r = ${VOTE_CELLS};
   for (var j = -r; j <= r; j++) { v += textureLoad(voteX, clampP(p + vec2i(0, j), n), 0).xy; }
   let vote = select(1.25, select(1.0, 1.5, v.x > ${VOTE_SLOW} * v.y), v.y > 1e-12);
-  textureStore(dst, p, vec4f(k, soft0, held, vote));
+  textureStore(dst, p, vec4f(k, soft0, held, vote + select(0.0, ${FILM_FLAG.toFixed(1)}, isFilm(here.w))));
 }`,
 };
