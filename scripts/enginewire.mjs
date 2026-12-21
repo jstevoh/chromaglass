@@ -860,15 +860,17 @@ const macEngineDoorIn = (win, draft) => {
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
     // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
     // page, its lines have their own case and channel, and the app makes the second plate over the wall's.
-    // The join is read as the Preview's own call (`self.draft(of:show:)?.fromPage(line)`): the
+    // The join is read as the Preview's own call (`self.draft(of:show:line:)?.fromPage(line)`): the
     // wall's `plate?.fromPage(line)` a few lines above it would satisfy a looser pattern with
-    // the Preview's lines going nowhere. And a helper that ended is given no more of them.
+    // the Preview's lines going nowhere. And a helper that ended is given no more of them: since
+    // 13-native-6c-8 it is made again only at the page's next `open` (PlateFallback.isOpen),
+    // the old one retired first, so every other line still finds nil.
     'ShowWindow leaves the Preview\'s word before engine.js, only under the page (6c-2)':
       /if plate\.under \{ config\.userContentController\.addUserScript\(WKUserScript\(source: PlateUnderPage\.draftDoorScript, injectionTime: \.atDocumentStart[^\n]*\}\s*\n\s*config\.userContentController\.addUserScript\(WKUserScript\(source: try Bridge\.engineScript\(\)/.test(show),
     'ShowWindow takes the page\'s "engineDraft" lines and answers on that channel (6c-2)':
       /case "engineDraft":/.test(show) && /engineDraft\(line\)/.test(show) && /Bridge\.emit\(channel: "engineDraft", payload: line, door: "__cgNativeEngine"\)/.test(show),
     'AppDelegate makes the Preview\'s plate over the wall\'s and joins it (6c-2)':
-      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show\)\?\.fromPage\(line\)/.test(app) && /return made\.ended \? nil : made/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
+      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show, line: line\)\?\.fromPage\(line\)/.test(app) && /if !made\.ended \{ return made \}\s*guard PlateFallback\.isOpen\(line\) else \{ return nil \}\s*made\.retire\(\)/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
       && /attachUnder\(over: wall\)/.test(app) && /wall\.draftOptions/.test(app),
     'DawnPlate has the Preview\'s options and its place over the wall\'s (6c-2)':
       /var forDraft: Options\?/.test(plate) && /func attachUnder\(over theirs: DawnPlate\)/.test(plate),

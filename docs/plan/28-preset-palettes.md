@@ -157,12 +157,7 @@ Turing Print" work (#331), which also made the reaction grow at all.
     as a jam. Try the twelve rotations when confidence stays low and the profile is tonal.
   - **28g-6. Found along the way: maps made before 28g-1 have no harmony.** They follow
     nothing until the song is heard again and its map remade.
-  - **28g-7. Found along the way: a song's show while the place is unsure.** A song show's
-    actions (`useSongShows`) fire by the place, and while the follower is unsure the place
-    is the clock run on from the last sure one: a guess. The map's section is withheld then
-    (the sequencer runs a section stage on its own clock), but a show's "at the second
-    chorus" still fires on the guess. Decide whether a show's section actions wait for the
-    place to be sure, and say so on the Songs panel.
+  - **28g-7a** (S, open): add the `scripts/songs.mjs` check line for `28g-7` (`docs/plan/needs/28g-7-showsure.md`), wire `sure` from `musicIntel.state.follow` in `src/app/useSongScore.ts` (`docs/plan/needs/28g-7-wiring.md`), and add the same line to `src/components/RemoteSongs.tsx` (`docs/plan/needs/28g-7-phone-line.md`) after PR #1755 lands.
   - **28g-9. Found along the way: an intro on one held chord.** For as long as one chord
     is held (the check's intro, four bars of A minor into a verse that opens on it), no
     place in it sounds different from another, and the follower slid 1.4 bars behind into
@@ -206,9 +201,6 @@ Turing Print" work (#331), which also made the reaction grow at all.
     on a named section ("the second chorus"), not only on any section change.
     A show started by hand from the Songs sheet keeps its own clock and reads no
     sections, so the nudge leaves it alone.
-  - **28h-7.** A listen's replay and a recorded take count from the recognised
-    start (`songStartMs`), not the nudged position: a take made after a nudge stores
-    the unnudged start. Decide whether a take should carry the nudge.
   - **28h-6.** A repeated section in a live take (the band plays the chorus twice)
     maps back to the same section index, so a cue on it fires once; decide with 28g
     whether a repeat should fire its cue again.

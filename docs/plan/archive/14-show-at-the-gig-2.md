@@ -109,3 +109,13 @@ Open, found doing it:
   sixty given up late or never at 120 Hz. Not necessarily via `drawGate.refreshMs`: once
   every frame steps and takes two refreshes, that median reads the loop's pace (16.7 ms),
   not the screen's. (Closed without code change here after verifying on `origin/main` `4950fa9b` that `MISS_STEPS = 1.45` and `Cadence`/`STEP_RATES = [120, 60, 30]` already satisfy `scripts/rungs-120.mjs` while preserving 60/30 Hz step pacing via `SLOW_MS`/`FAST_MS`.)
+
+## 14v. The show takes a long time to load on the web
+
+- **14v-15. Found: on a slow phone network the intro gives way to "Still loading" at 8 s.** — **Shipped** 2026-12-19, #1819 (`docs/plan/log/2026-12/19-14v-15-loadingbytes.md`).
+  `main.tsx`'s `Loading` turns into the stale-copy message and takes the intro down after
+  eight seconds of download, which a phone on a weak signal can take for the app's 760 kB
+  gzipped. Read the download's share on a phone first (14v-13); then either a longer wait
+  on a slow connection (`navigator.connection`) or the loading line saying "Loading" with
+  the bytes so far.
+  - 2026-12-19, #1819: every behaviour the first cut's needs file listed (bytes line, one row at 390 px, stall window reset by a late byte, 24 s on 3g) is now an intro check line (8b, 8c), so no needs file is left.

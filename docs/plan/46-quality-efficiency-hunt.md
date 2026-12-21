@@ -279,29 +279,11 @@ again ten times a second for three meters and a percentage.
   - ~~*Fourth call site (`fillPlateUniforms`, `src/gpu/uniforms.ts`, `src/gpu/plateUniforms.ts`):*~~ **shipped** (`53-13`): `UniformPack.setAll` writes directly from `ArrayLike<number>` without `Array.from`/spread, `UniformPack.set`/`setAt` take up to 4 scalars without allocating a rest array (`arguments` fallback beyond 4), and `fillPlateUniforms` reuses module-level `magsScratch`/`mixGradeScratch`/`BLEND_MODE_MAP`/`LED_MODE_MAP` and memoises `mixPositions`/`mixGrade`/`sideLampColour`/`sideLampPlace`/`ringGel` (`42,184.8 → 1,971.5 B/call`, `0 gc`, `48 presets: 0 diffs` vs `origin/main` `0cbac9bf`; `samelook` 0.00%, `framegroups` 9/9, `plate` 52/52). **Open:** check owed — add a `fillPlateUniforms` line to `npm run eargc`. Remaining `46j` sites tracked under `53-13-1` and `53-13-2` (`docs/plan/53-speed-then-visuals.md`).
 
 - **46j-2c** (S, open): Swap `src/lib/vortexFilaments.ts` (`ringLength`, `relay`, `ringRadius`) to `hypot` / `hypot3` once `56-1b-2` (curved-segment kernel) removes the thin-core `a = R/22.5` instability in `npm run vortexrings` `(b)`.
+  - 2026-12-19, #1778: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
 
-- **46j-2d** (S, open): the 100 `Math.hypot` calls left under `src/` (the table in
-  `scripts/linthypot.mjs`); swap those that run per frame or per pointer move (`useCleanScreen`,
-  `usePadHits`, `PhonePlay`, `engine/frame/*`, `gesture`), and lower the table as they go.
+- **46j-2d-b**: four files keep per-frame `Math.hypot` because an open PR owns them: `src/components/phone/PhonePlay.tsx` (#1764), `src/gpu/fluid/inputs.ts` (#1671), `src/lib/vortexFilaments.ts` (#1778), `src/gpu/uniforms/plateUniforms.ts` (#1712). Swap them once those merge; the linthypot table holds them.
 
-- **46j-3** (S, open): `fillPlateUniforms` still makes 2.0 KB a frame, by a sampling profile: 767 B in its own
-  body, 280 B in `UniformPack.set`, 146 B in `clamp01`, 120 B in `lensToPlateUniforms`. A
-  function that long runs its callees un-inlined (as the bubbles' step did), so the next cut is
-  likely splitting it into a few functions V8 can optimize whole.
-
-- **46j-4b** (S, open): `stepBubbleMotions` (src/lib/bubbleStep.ts) has more `hypot` calls than
-  TurboFan's inlining budget takes, so one is left a call and boxes its result: the busy field
-  run alone reads 40 B a bubble a step on some trajectories and 1.0 on others (0.3 inside
-  eargc). Fold the lengths the step takes twice into one, or split the step so each part fits.
-  - 2026-12-18, #1730: until it is fixed, the busy line's reading leans on how V8 inlines the step as much   as on #1713's drainage table (40 B run alone, 0.3 B in eargc's order, both on today's code);   eargc's order is fixed, so the line is steady where it runs, but a control that puts the old   `Map`/`Set` drainage into today's `bubbleStep.ts` in the same run would say which part the bar   holds. Owed with 46j-4b.
-
-- **46j-5** (S, open): the ear's reading, `AudioFeatures.update`, makes 6.5 KB an update (bar 8 KB); the
-  biggest per-frame allocator eargc reads now.
-
-- **46j-6** (S, open): eargc measures the plate's uniforms at rest only. A fuller view (audio on, macro 0.6, zoom
-  4, twelve bubbles, two layers with the close-up window, camera and post chain on) read 2.55 KB
-  a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
-  once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
+- **46j-4c**: `commit` in `stepBubbleMerges` is still not inlined; it runs once a merge, not per bubble, so it was left.
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -333,6 +315,8 @@ again ten times a second for three meters and a percentage.
   the aux target stored where nothing reads it (`storeOp: 'discard'`, an interim to H2c-6);
   derive drawn on frames H2c-9 skips the pack; `packDye` and `packVel` as one kernel.
   `framereads`, `framegroups`, `encode`, `samelook`.
+
+- **46n-pour**: after #1828, `npm run submits` counts 11 (cloud) to 24 (CI) `pour` submits in the Classic frames it watches; none on 81fa0c1 or f4eacd3. The 46n line was already red before (add liquid drop and add mix submits, CI on a33c74c 12-20), so #1828 adds to a red, it does not start one. Likely the early `syncLook` before the first grid opening a held rung, which lays the look again on a new solver inside the counted window.
 - ~~**46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):~~ **shipped** (`src/app/remoteSnapshot.ts`, `src/app/useRemote.ts`, `src/hooks/useRemoteLink.ts`, `src/lib/remoteProtocol.ts`, `src/components/RemoteControl.tsx`, `server/remote-server.js`, and lazy `subscribe*`/`read*` store exports in `src/app/*Now.ts`, `src/lib/liveShow.ts`, `src/lib/liveStandby.ts`): nothing is subscribed to, built, stringified, or sent while no peer (phone, assistant, or TV) is connected; once connected, `diffRemoteState` sends versioned deltas (`applyRemoteState` on `RemoteControl`, relay `displayStates` cache serves late-joining peers a full snapshot once and translates for legacy/assistant peers, preset/set/song/bench/sequencer lists keep stable references across settings changes). Measured 30 s with the simulated band + fader sweep (`scratch/measure-46p.mjs`): with no phone connected `301` → `0` snapshots stringified/sent (`17.90 ms` → `0.00 ms`, `7,070,180` → `0` bytes); with one remote connected over 15 s `234,837.7` → `848.4` bytes/s (`19.70 ms` → `1.10 ms` stringify). Landed by Claude Code as the PR that "lands #1205", with the three problems of the 12-06 review fixed: the phone folds each state message outside a React updater (StrictMode ran the old updater twice and dropped deltas it recorded as applied), a removed setting or state part goes as a whole snapshot (a delta only adds, so a dropped key stayed on the phone and in the relay's copy), a released slider's own value is let go a second after the finger lifts if the laptop never echoes it, and a phone that drops a delta asks the relay for a `resync`. Check `npm run remotedelta` (30 lines, node only: the protocol, the phone's fold, the laptop's real builder, the relay; its first 18 lines were 6 red on #1205's own head). **Open:** 46p-2, the idle line (no state built, stringified or sent with no peer) as a check: the branch measured it with a throwaway script, `301` → `0`, and only the relay half is asked by `remotedelta`; the released slider let go after a second (`releaseLater` in `RemoteControl.tsx`) has no check either, and wants one in `npm run phone`. 46p-3: with two display tabs open each numbers its own versions and the relay keeps one copy (the last display added), so a phone answering one display's deltas with a resync is served the other's state; a delta should name its display and the relay answer from that display's copy (the resync is held to once a second per phone meanwhile, so this costs at most one whole state a second, not one a frame).
 - **46q · For the owner's eyes, not built without them:** `backdrop-blur` over the moving
   plate (the phone's dock, the top bar, the music player, the cue bar) is composited again
@@ -400,6 +384,8 @@ again ten times a second for three meters and a percentage.
   a control that a real dropped effect (hundreds of bytes) still fails.
   - 2026-12-17, #1657: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1698: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1772: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1792: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
 
 - **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
   display equal to the whole one, but the full table has three others off: milk-marble (plate, 3

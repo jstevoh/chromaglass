@@ -40,3 +40,8 @@ Story in `docs/plan-shipped.md`. Left open from it:
 - **14r-8b** — **Shipped** 2026-12-17, #1682 (`docs/plan/log/2026-12/17-14r-8b-showwarning-check.md`). (S, open): `showwarning` check for the projector window and Warn with the switch off (`docs/plan/needs/14r-8-showwarning-check.md`), plus the Record take half of `14r-8` (`hooks/useRecorder.ts`) waiting until after the Dec 30 show.
   - 2026-12-17, #1675: holds the `showwarning` check owed and the Record half of `14r-8` (`hooks/useRecorder.ts`) until after the Dec 30 show.
   - 2026-12-17, #1682: check half done here; the Record take is what is left, and waits for after the   Dec 30 show (`docs/plan/needs/14r-8-showwarning-check.md`, now `Need: owner`).
+- **14s-2** — **Shipped** 2026-12-19, #1807 (`docs/plan/log/2026-12/19-gate-a-page-rows-11-14-31.md`). (S, shipped 2026-12-19): **The second song is heard where there is no
+  `captureStream`.** The file road's `MediaStreamDestination` is made again when its track
+  has ended, so a set played from files is heard past its first song in WebKit (the native
+  app, Safari, an iPhone). `npm run secondsong`. Gate A row 14; the native app's own reading
+  is `docs/plan/needs/14s-2-mac.md`.

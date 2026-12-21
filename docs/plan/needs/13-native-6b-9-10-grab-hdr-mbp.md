@@ -9,3 +9,5 @@ Added: 2026-12-19
 Any build error in `CGMetalWall.mm` (`useExtendedRange:`), `DawnIOSurface.cpp` or
 `DawnPlate.swift` is this PR's: none of the three builds in the cloud. The cloud check is
 `npm run enginehelper -- --grab-only`.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): XDR: 2 grabs, display-p3 rgba16float, lit 0.74; `--sdr`: srgb bgra8unorm, lit 0.43; 0 errors. Owed: headroom seen, an external SDR display, the Record take.

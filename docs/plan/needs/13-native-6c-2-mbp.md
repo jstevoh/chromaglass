@@ -30,3 +30,5 @@ name the end in its errors.
 Expected and not owed to this reading: a film, a poured still or the mark does not show in
 the Preview's plate (13-native-6c-4, as on the wall), and a Preview's helper that ends is
 not made again until the next launch (13-native-6c-8).
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the `--under-page` launch wrote no report and nothing on stdout or stderr (13-native-6b-14l); nothing read.
