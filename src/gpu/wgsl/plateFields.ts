@@ -202,6 +202,9 @@ export const PLATE_FIELDS: Field[] = [
   /* The screen the finish is for (PLAN 52-3, lib/screenRange.ts): 0 in both, which a pack that never sets them reads, is the SDR finish every screen had. */
   { name: 'screenTop', type: 'f32', note: "the screen's top as a multiple of its white when the frame goes straight to an HDR canvas; 0 or 1 is SDR" },
   { name: 'screenGamut', type: 'f32', note: 'the canvas primaries the finish encodes for: 0 sRGB, 1 Display P3' },
+  /* The plane each head images (PLAN 52-8, 51b-2; gpu/caustic.ts wallDz): the look's Projector Focus plus the head's own rack, gained. 0 in both is in focus, as a pack that never sets them reads. */
+  { name: 'wallDz', type: 'f32', note: "the plane A's head (the front layer's) images, in PROJECTOR_DEFOCUS_METRES from the liquid, Boundary Contrast's gain on it: what the wall light is traced to" },
+  { name: 'wallDzB', type: 'f32', note: "the back layer's: B's head under two projectors, else A's" },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);
