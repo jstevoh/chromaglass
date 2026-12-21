@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -3625,7 +3625,7 @@
     },
     {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
-      "shard": "lab45",
+      "shard": "lab46",
       "run": "npm run inktitle -- --thin --part=flow",
       "minutes": 14,
       "timeout": 20,
@@ -3642,7 +3642,7 @@
         "16-minute timeout in its fourth arm on 4 of 9 deploys of 12-19 (about a minute a",
         "plate second on the slow tier). Split in two (PLAN 19ak-67e), as smear was",
         "(#1651), no bar moved: this part is the control and the lively arm, 13 s of plate,",
-        "about fourteen minutes on the slow tier, alone in lab45. The still half is in lab6."
+        "about fourteen minutes on the slow tier, alone in lab46. The still half is in lab6."
       ]
     },
     {
@@ -3653,7 +3653,7 @@
       "timeout": 13,
       "why": [
         "PLAN 37x-10g and 37x-10e, the still half of the thin-gap title (the flow half is",
-        "in lab45; split in PLAN 19ak-67e, no bar moved): through the app's own",
+        "in lab46; split in PLAN 19ak-67e, no bar moved): through the app's own",
         "stepInkTitle on the lab's solver, on a still plate the title lands at 0.8 with",
         "strokes four times their gaps and the dye risen by what was poured; the rinse",
         "takes it by 2 s at the dial's top and leaves it at 0.7 at 6 s at 0.01; both arms",

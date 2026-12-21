@@ -15,7 +15,7 @@ second or bar moved. Each arm prints when it is done.
 Measured in a cloud session (software adapter, sharing the box with a lookstills run): still 3/3
 in 6 min 31 s (top done at 2.3 min, 0.01 at 6.5); flow 3/3 in 9 min 59 s (control 1.0, lively
 10.0). In checks.json the flow part keeps the old check's name and moves alone to a new part
-lab45 (minutes 14, timeout 20, inside the job's 25); the new still entry stays in lab6 (minutes
+lab46 (minutes 14, timeout 20, inside the job's 25); the new still entry stays in lab6 (minutes
 8.5, timeout 13; lab6 13 in all, inside the 18 part room).
 
 looksgrid (34b-1) was red since #1813: the two stacked looks shipped with no still. Their first
@@ -27,7 +27,7 @@ Projectors); every other look runs as before.
 
 ## Found
 - **19ak-67e** (S, Claude, shipped here) lab6 `inktitle --thin` at its 16-minute timeout: split
-  into `--part=flow` (lab45) and `--part=still` (lab6).
+  into `--part=flow` (lab46) and `--part=still` (lab6).
 - **34b-1s** (S, Claude, shipped here) stills for the stacked looks draw both plates.
 - **19k-21b** (S, Claude, open) Both parts' minutes are estimates from a contended cloud run scaled
   to main's runner: set them from the first deploy.
