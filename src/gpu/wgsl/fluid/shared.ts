@@ -201,7 +201,7 @@ fn filmDrainFactor(drainT: texture_2d<f32>, p: vec2i) -> f32 {
   let dims = vec2i(textureDimensions(drainT));
   if (dims.x <= 1) { return 1.0; }
   let u = textureLoad(drainT, clamp(p, vec2i(0), dims - 1), 0).r;
-  return 1.0 + 0.0 * u;
+  return 1.0 - smoothstep(0.92, 0.99, u);
 }
 `;
 

@@ -735,7 +735,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     if (abs(i) <= rw && onBody(c.w)) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
     if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
   }
-  if (isFilm(here.w)) { tf = filmWalk(p, here, sw, S.n); }
+  if (isFilm(here.w)) { tf = filmWalk(p, here, max(sw, A.b.w), S.n); }
   textureStore(dstWide, p, vec4f(tw, here.w));
   textureStore(dstSlow, p, vec4f(ts, here.w));
   textureStore(dstFilm, p, vec4f(tf, here.w));
