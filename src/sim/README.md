@@ -16,7 +16,8 @@ the component.
   `SentFrame` is a video's frame the page sent an engine in a worker as a bitmap, kept in `FrameView.film.frame`
   (optional) and the engine's `pourFrameRef` (PLAN 50d-5e-2). The film's is a `FilmFrame`, whose picture is
   that bitmap or, on the Mac helper, a `HostPicture` (an IOSurface the app decoded the film into, which the draw
-  opens on its device as a `HostTexture`, PLAN 13-native-6b-3).
+  opens on its device as a `HostTexture`, PLAN 13-native-6b-3). One `FilmFrame` box is refilled for each frame
+  while a film plays, and its `n` (frames put in it) is what tells a draw a new frame came (PLAN 13-native-6b-3c).
   `PlateRenderer.carry` (optional) is every layer's carries as one `CarryReading` for the governor (PLAN 53-2). `FrameView.shutters` (optional) carries the projectors' shutter vanes from the stage clocks (PLAN 51a), `FrameView.lamps` (optional) each projector's filament state (PLAN 51a-5), and `FrameView.rack` each projector's focus dissolve share (PLAN 51c).
 - `filmExposure.ts`: `filmLevels` (the plate's film level and near-peak from the CPU's dye, every third cell) and `filmGainOf`, the Exposure's and the macro close-up's reading, moved from `engine/frame/macro.ts` so the lab reads the same (`npm run gelpool`, PLAN 12-tv-loops-5n-e); `FilmLevels`.
 - `constants.ts`: `GRID_SIZE`, `GRID_SCALE`, the macro zoom (`macroZoomOf`, the Macro Zoom alone since PLAN QA-32c: `macroMode` no longer floors it at 4x; `MACRO_PRESET_ZOOM`, what a flag-only saved look or stage is given), Turing's rates, the currents.
