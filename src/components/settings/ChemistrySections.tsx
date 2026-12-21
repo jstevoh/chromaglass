@@ -77,6 +77,19 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           settingKey="depthDrag"
         />
         {/*
+          The Marangoni drop (PLAN 47g): the water layer's depth under a
+          poured drop's film, in millimetres. 0 is off (deep water).
+        */}
+        <Slider
+          label="Pool Depth"
+          value={settings.layerDepth ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ layerDepth: v })}
+          settingKey="layerDepth"
+        />
+        {/*
           The plate as a Hele-Shaw cell (PLAN §18a): a switch on a slider's
           two stops, as Layers is, so a MIDI button and a desk can hold it
           too. Thickness is how long a push lasts in it, so it only shows

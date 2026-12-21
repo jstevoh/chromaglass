@@ -243,6 +243,7 @@ const SECTION_OF: Record<string, string> = {
   liquidMl: 'squish', coverWeight: 'squish', dryTime: 'squish',
   glassSmear: 'squish',
   glassSmearAngle: 'squish',
+  layerDepth: 'squish',
   pacing: 'automation',
   songFollow: 'automation',
   spinRpm: 'spin',

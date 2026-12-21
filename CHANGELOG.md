@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — the Marangoni drop on a shallow pool (PLAN 47g)
+
+- **Pool Depth** (`layerDepth`, 0 to 1 mm, default 0): how deep the water under a pour is. On a shallow pool a low-tension pour (milk, glycerine) or a spreading oil drop drags the water out with its surface, so the middle thins to a pale hole, a raised, darker rim travels out and slows as it goes (its radius grows as the fourth root of time), and gravity levels the pool back once the film is spent. Settings → Chemistry → Squish Plate, the phone's liquid sheet, the desks' pins and MIDI learn. At 0 every look is as it was.
+
 ### Added — your own Lens Types (PLAN 31f-5)
 
 - **Your lenses** (Pro): a **Lens Designer** under Settings → Look's Lens Type grid and on the phone's lens sheet starts a lens from any built-in and edits its numbers live (focal length, f-number, distortion, falloff, vignette, the glass's Abbe number and lateral colour, iris blades, anamorphic squeeze, field curvature, the prism's facets, apex and glass, close focus and tilt, the lamp's image), keeps it on a shelf (`chromaglass-custom-lenses`, carried in the show kit) and saves or loads it as a `*.lenses.json` file (`"format": "chromaglass.lenses"`). Out-of-range numbers are held to their range and missing ones come from Classic overhead.

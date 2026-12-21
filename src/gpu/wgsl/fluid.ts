@@ -24,6 +24,7 @@ import { OUZO_KERNELS } from './fluid/ouzo';
 import { ALCOHOL_KERNELS } from './fluid/alcohol';
 import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
+import { LAYER_KERNELS } from './fluid/layer';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
 import { TROUGH_BEAD_KERNELS } from './fluid/bead';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
@@ -72,6 +73,8 @@ export const KERNELS: Record<string, string> = {
   ...GARDEN_KERNELS,
   // Clear carrier wetting/drying, Harkins oil spreading, and pairwise Flory-Huggins phases (RM-D, RM-F): see wgsl/fluid/wet.ts.
   ...WET_KERNELS,
+  // The Marangoni drop on a layer of finite depth (PLAN 47g): see wgsl/fluid/layer.ts.
+  ...LAYER_KERNELS,
   // Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2): see wgsl/fluid/filmDrain.ts.
   ...FILM_DRAIN_KERNELS,
   ...TROUGH_BEAD_KERNELS,

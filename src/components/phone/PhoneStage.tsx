@@ -753,6 +753,15 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
 
+          {/* Pool Depth (PLAN 47g): the water under a poured drop, so the drop drags it into a ring. */}
+          {p.mixer && (
+            <div className="mt-3">
+              <Slider label="Pool Depth" value={p.mixer.settings.layerDepth ?? 0} {...pinSlider('layerDepth', p.mixer.settings.layerDepth ?? 0)} step={0.05}
+                onChange={v => p.mixer!.onSetting({ layerDepth: v })}
+                touch testId="phone-layer-depth" />
+            </div>
+          )}
+
           {p.mixer && (
             <div className="mt-3">
               <Slider label="Dry Time" value={p.mixer.settings.dryTime ?? 0} {...pinSlider('dryTime', p.mixer.settings.dryTime ?? 0)} step={5}
