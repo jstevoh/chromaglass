@@ -762,7 +762,7 @@ export class WebGPUFluid extends FluidAlcohol {
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read], args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
-      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
+      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, 0, 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
