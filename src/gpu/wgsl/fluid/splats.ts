@@ -69,17 +69,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       b  acidity: + acid, − base, −1..1 (they neutralise by cancelling)
       a  the oil's chemical potential μ, recomputed every step (mixMu)
 
-    A pour: A.a = (x, y, radius, amount), A.b = how much of the amount goes to
-    each channel.
+    A pour: A.a = (x, y, radius, x0), A.b = (oil, soap, acid, y0): how much of
+    a full pour goes to each channel, and the corner (x0, y0) of the square of
+    cells the pour can reach, which is all this kernel is dispatched over.
+
+    The square (PLAN 19ak-66i, src/gpu/fluid/mixBox.ts): a pour changes only
+    the cells within its radius and a cell and a half of edge, so the kernel
+    runs over that patch alone and the caller copies the patch back into the
+    read side rather than swapping the whole plate. Measured 2026-12-21 in
+    the cloud's software WebGPU: Classic's opening lay is about 200 pours, and
+    as whole-plate passes they were 37 s of GPU work that every reload of the
+    app waited behind (45 to 56 s a reload, 14 to 17 s with the lay skipped).
+    The amount was always 1, so its slot carries the corner instead.
   */
   mixSplat: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let d = length(uvOf(id) - A.a.xy) / max(A.a.z, 1e-4);
-  let f = select(0.0, (1.0 - d * d) * A.a.w, d < 1.0);
+  let p = vec2i(id.xy) + vec2i(i32(A.a.w), i32(A.b.w));
+  if (p.x >= i32(S.n) || p.y >= i32(S.n)) { return; }
+  let d = length((vec2f(p) + 0.5) / S.n - A.a.xy) / max(A.a.z, 1e-4);
+  let f = select(0.0, 1.0 - d * d, d < 1.0);
   /*
     The oil lands flat, full to its edge and sharp at it (a cell and a half
     on any grid), where the soap and the acid land as a dome. A dome of oil
@@ -88,8 +98,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     before it could round, and the capillary force followed the break-up
     (see mixForce). A body of oil is what a pour of oil is.
   */
-  let fo = clamp((1.0 - d) * A.a.z * S.n / 1.5 + 0.5, 0.0, 1.0) * A.a.w;
-  let m = textureLoad(src, p, 0) + A.b * vec4f(fo, f, f, f);
+  let fo = clamp((1.0 - d) * A.a.z * S.n / 1.5 + 0.5, 0.0, 1.0);
+  let m = textureLoad(src, p, 0) + vec4f(A.b.xyz, 0.0) * vec4f(fo, f, f, f);
   // The soap is not held at a monolayer: a second drop on the first is more
   // soap in the water, as micelles (PLAN 38c, src/gpu/fluid/soap.ts).
   textureStore(dst, p, vec4f(clamp(m.r, 0.0, 1.0), clamp(m.g, 0.0, 64.0), clamp(m.b, -1.0, 1.0), m.a));

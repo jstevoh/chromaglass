@@ -540,6 +540,24 @@ export class QualityGovernor {
   /** Grids that could not be built (`failRung`, `Infinity`), remembered by grid across ladders (14c-governor). */
   private readonly carriedFailedGrids = new Set<number>();
   private emaFrame = 16.7;
+  /*
+    The frame interval as the step clock's catch-up reads it (`paceMs`):
+    the same average as `emaFrame`, but never put back to "fine" by a move.
+
+    `resetWindow` restarts `emaFrame` at 16.7 ms after every move so the
+    governor does not judge its new rung or rate on the old one's slowness.
+    The frame's catch-up cap read that same number (engine/frame/tick.ts),
+    and to it 16.7 ms says the GPU keeps up, so the first frame after any
+    move owed the full four steps a frame. Measured in the cloud on the
+    software GPU (19ak-66i): frames 5 to 7 s apart at one step each, then a
+    move, then four steps queued at once, 18 s of GPU work that a reload
+    then waited for (the recording check's reload, 30 to 38 s against its
+    30 s limit). A move changes what the next frames will cost, not what the
+    GPU has just shown it costs, so the cap keeps hearing the frames as they
+    come: a move down makes them faster, and this falls with them within a
+    few frames (k 0.08 a frame, a quarter of a second at sixty).
+  */
+  private emaPace = 16.7;
   private emaWork = 4;
   /** The GPU's lag behind the frames' submits (ms, `LAG_BEHIND`), 0 while the engine cannot say. */
   private emaLag = 0;
@@ -653,6 +671,8 @@ export class QualityGovernor {
   static carry(from: QualityGovernor | null | undefined, rungs: QualityRung[], start: number, now: number, pin = false): QualityGovernor {
     const next = new QualityGovernor(rungs, start, now, pin);
     if (!from) return next;
+    // The GPU's pace is the GPU's, whatever ladder it is now on: a carried rebuild keeps it (19ak-66i).
+    next.emaPace = from.emaPace;
     const ladderKey = (rs: QualityRung[]) => rs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
     for (const [k, v] of from.carriedLadders) {
       next.carriedLadders.set(k, {
@@ -829,6 +849,11 @@ export class QualityGovernor {
     return this.emaFrame;
   }
 
+  /** The frame interval (ms) the step clock's catch-up is capped by: `frameMs`'s average, not restarted by a move (19ak-66i). */
+  get paceMs(): number {
+    return this.emaPace;
+  }
+
   /** The GPU's frame cost, a step's and the drawing's (ms), for the readout and `npm run stutter`. */
   get workMs(): number {
     return this.emaWork;
@@ -983,6 +1008,7 @@ export class QualityGovernor {
     if (this.pinned) {
       const kp = frameMs > this.emaFrame ? 0.25 : 0.08;
       this.emaFrame += (Math.min(frameMs, HUGE_MS) - this.emaFrame) * kp;
+      this.emaPace += (Math.min(frameMs, HUGE_MS) - this.emaPace) * (frameMs > this.emaPace ? 0.25 : 0.08);
       this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
       this.costs(gpuMs, stepMs, steps);
       return false;
@@ -997,6 +1023,7 @@ export class QualityGovernor {
     // smoothness has to be sustained to count.
     const k = frameMs > this.emaFrame ? 0.25 : 0.08;
     this.emaFrame += (frameMs - this.emaFrame) * k;
+    this.emaPace += (frameMs - this.emaPace) * (frameMs > this.emaPace ? 0.25 : 0.08);
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
     this.missShare += ((steps >= 2 || late || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;

@@ -23,6 +23,7 @@ import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
 import { keepSmall } from './keep';
+import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
 export class FluidInputs extends FluidPasses {
@@ -251,6 +252,8 @@ export class FluidInputs extends FluidPasses {
 
   /** The presses' bowls waiting for the next flush (pressBowl). */
   private readonly bowls = new SplatList(16);
+  /** A pour's square of cells (mixBox), kept so a pour makes no array. */
+  private readonly mixBoxScratch = new Int32Array(5);
 
   /**
    * A press on a thin gap, laid as the glass's own bowl at the solver's
@@ -1082,11 +1085,18 @@ export class FluidInputs extends FluidPasses {
     const pass = enc.beginComputePass({ label: 'add mix' });
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
+    /*
+      The pour runs over its own square of cells, not the plate, and that
+      square is copied back below instead of a swap (PLAN 19ak-66i, mixBox.ts
+      has the measurements: Classic's ~200-disc opening lay was 37 s of
+      whole-plate passes on the checks' software GPU).
+    */
+    const box = mixBox(x, y, radius, this.N, this.mixBoxScratch);
     this.run(pass, 'mixSplat', m.write, [m.read],
-      this.arg('mix splat', [x, y, radius, 1, what.oil ?? 0, what.soap ?? 0, what.acid ?? 0, 0]));
+      this.arg('mix splat', [x, y, radius, box[0], what.oil ?? 0, what.soap ?? 0, what.acid ?? 0, box[1]]), box[2]);
     if ((what.oil ?? 0) > 0) {
       // The bottle the oil came from (38e's `of`) carries its viscosity, tension and density to the height field (31s-1).
-      this.ensureSurfaceHeight().seedFromMix(pass, m.read, m.write, 'add', what.of ?? what);
+      this.ensureSurfaceHeight().seedFromMix(pass, m.read, m.write, 'add', what.of ?? what, undefined, box);
     }
     // Flat to its edge (mixSplat), so a disc's worth; the clamp at full is not counted.
     // A negative oil cuts a hole (a compound drop's, oilLay.ts), and is taken off.
@@ -1107,8 +1117,8 @@ export class FluidInputs extends FluidPasses {
         this.oilNuPoured = ((this.oilNuPoured ?? 50e-6) * was + nu * added) / this.oilPoured;
       }
     }
-    m.swap();
     pass.end();
+    enc.copyTextureToTexture({ texture: m.write, origin: [box[0], box[1]] }, { texture: m.read, origin: [box[0], box[1]] }, [box[3], box[4]]);
     this.submit(enc);
     this.mixLive = true;
   }

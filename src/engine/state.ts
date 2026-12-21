@@ -392,7 +392,19 @@ export function makeEngineState() {
     panned: boolean;
   } | null>(null);
   const simulationTimeRef = box(0);
-  const lastTimeRef = box(showEpochS());
+  /*
+    When the frame before this one ran, on the show clock; NaN until the
+    first frame has (frame/tick.ts reads that as "no interval yet").
+
+    It used to start at the moment this state was made, which is before
+    the page has a GPU device, compiled its pipelines or laid a plate, so
+    the first frame's interval was the whole load: 15.8 s measured in a
+    cloud session's software WebGPU on 2026-12-21. The step clock owed
+    that as catch-up, four steps at its cap, on a plate laid in that same
+    frame, and the chemistry, the wheel and the show's own clock each
+    moved by 15.8 s of a show nobody saw.
+  */
+  const lastTimeRef = box(Number.NaN);
   /** The beat clock: kicks from the tempo, ahead of the microphone, once it has locked. */
   const beatClockRef = box(new BeatClock());
   /** The music's pace on the plate's clock (lib/tempoPace.ts), slewed, and the loudness it is taken from. */
