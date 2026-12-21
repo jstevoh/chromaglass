@@ -52,6 +52,10 @@ deploys and sweeps in one list newest first, the sweep workflow present).
   parts when the merged tree equals the PR's head merged onto main's, as it once trusted whole runs.
 - **19ak-70e** (S, open): a hand run of `deploy.yml` (and a `hosted` re-run) still runs every part,
   since `reach.mjs` treats any non-push event as a sweep. Rare now; worth a `parts` input if it is not.
+- **19ak-70f** (S, open): `mainhold.mjs` reads only `deploy.yml` runs, so since 19ak-70a a lab or
+  browser check red on two narrow deploys stays held until a later deploy happens to run it green;
+  the nightly sweep's green does not lift it. Read `sweep.yml` runs as results too (the hold is
+  advisory, 19am-2, so it only colours open PRs meanwhile).
 
 ## Notes
 - **19ak-57**: the 44 lab parts are now swept nightly rather than after every merge (19ak-70); a
