@@ -29,11 +29,11 @@ Checks: `npm run lint`, `npm run sizes`. The new line runs only on macOS; the ne
 
 ## Found
 
-- 13-native-6b-14m: the MacBook Pro's runner also carries `owner-mac`; its tools were last used
-  by hand (dawn.node rebuilt there 12-21), and whether its runner's PATH finds cmake and go is
-  to be read there (docs/plan/needs/13-native-4d-2-mac.md).
+- none
 
 ## Notes
 
 - 13-native-6b-14h: tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold
-  build is paid once per Dawn version, not per release.
+  build is paid once per Dawn version, not per release. The MacBook Pro's runner also carries
+  `owner-mac`: read the same day, its `.path` starts with the Homebrew prefix and finds cmake
+  4.5.1, go 1.27.5 and ninja 1.13.2, so a release job that lands there builds Dawn too.
