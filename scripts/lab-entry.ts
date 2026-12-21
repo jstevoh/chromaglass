@@ -821,7 +821,7 @@ const api = {
     // `back`, when given, is the back plate's path (layer 1, wallLight1).
     const texs = back ? [texOf(paths), texOf(back)] : [texOf(paths)];
     const enc = device.createCommandEncoder();
-    const light = new PlateCaustics(device, cache, disposer).trace(enc, texs, dz);
+    const light = new PlateCaustics(device, cache, disposer).trace(enc, texs, dz, dz, dz);
     if (!light) { for (const t of texs) t.destroy(); disposer.dispose(); return null; }
     const read = device.createBuffer({ size: light.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     enc.copyBufferToBuffer(light, 0, read, 0, light.size);

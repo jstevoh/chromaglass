@@ -45,12 +45,14 @@
  * is display values, `toLinear` in wgsl/focus.ts) and every tap weighs the
  * same, so a defocused cell spreads into a glow, not a dark smudge.
  *
- * What it does not do yet (PLAN 51b-2): the same Δz is the shadowgraph's,
- * which the look's Projector Focus sets inside the gap (plateTransmit's
- * defocusShadow). A head racked 10 mm is 5 gaps from the liquid, which is
- * where the Becke lines would be strongest, and they are drawn at the look's
- * Focus alone here: one lens told two things until 51b-2 hands the rack to
- * the shadowgraph too.
+ * The same Δz is the shadowgraph's (PLAN 51b-2, 52-8): a head racked off
+ * the liquid images a plane the light has walked on past it, where every
+ * drop's lens has bunched or spread it, so the wall light (caustics,
+ * gpu/caustic.ts, and plateTransmit's defocusShadow) is traced to that
+ * plane: `signedRackDz` here, the look's own Projector Focus added to it in
+ * caustic.ts's `wallDz`. One lens, one plane. The blur pass above still
+ * blurs by the pupil at that distance, so the trace takes its lamp-disc
+ * blur from the look's Focus alone and the light is not blurred twice.
  */
 
 import { glintWanted } from './glint.ts';
@@ -116,6 +118,19 @@ export function rackedDz(knob: number | undefined, depth: number | undefined, sh
   const peak = dissolveDz(depth);
   const t = Math.min(1, Math.max(0, finite(share, 0)));
   return peak > dz ? dz + (peak - dz) * t : dz;
+}
+
+/**
+ * The same distance with its side (PLAN 52-8): a knob turned Up (above 0)
+ * lifts the head, so the plane it images lies above the stage, downstream of
+ * the liquid, where each drop's converging lens has gathered its light into a
+ * bright spot; Down images a plane below it, upstream, where the light has not
+ * yet been bunched and a drop reads as the dark of the spread it will make.
+ * A dissolve racks out on the knob's own side, Up when the knob is at 0.
+ */
+export function signedRackDz(knob: number | undefined, depth: number | undefined, share: number): number {
+  const dz = rackedDz(knob, depth, share);
+  return finite(knob, 0) < 0 ? -dz : dz;
 }
 
 /**

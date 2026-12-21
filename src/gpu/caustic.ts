@@ -79,6 +79,25 @@ export function causticDz(ask: CausticAsk): number {
   return dz * Math.max(1, ask.boundaryContrast * 2);
 }
 
+/**
+ * The plane the wall shows, in PROJECTOR_DEFOCUS_METRES from the liquid,
+ * Boundary Contrast's gain on it (PLAN 52-8, 51b-2): the look's Projector
+ * Focus (causticDz's throw) plus the head's own rack, `rackMetres`
+ * (lib/projectorFocus's signedRackDz: Up above the liquid, Down below it).
+ * The head's knob, its rack and a focus dissolve move the lens itself, so
+ * the light it shows is the light at the plane it images: caustics wherever
+ * a head is off the liquid, not only where a look sets its Focus. 0 when
+ * both are in focus; uniforms carry it as `wallDz`/`wallDzB` and the display
+ * compares the traced light's header against them.
+ */
+export function wallDz(projectorFocus: number, boundaryContrast: number, rackMetres: number): number {
+  let look = (projectorFocus - 0.5) * 1.5;
+  if (!(Math.abs(look) > 0.001)) look = 0;
+  const dz = look + (Number.isFinite(rackMetres) ? rackMetres : 0) / PROJECTOR_DEFOCUS_METRES;
+  if (!(Math.abs(dz) > 0.001)) return 0;
+  return dz * Math.max(1, boundaryContrast * 2);
+}
+
 export class PlateCaustics {
   private readonly params: GPUBuffer[] = [];
   private readonly paramBytes = new ArrayBuffer(32);
@@ -124,15 +143,22 @@ export class PlateCaustics {
     }
   }
 
-  private paramsFor(layer: number, m: number, dz: number, hdr = 0): GPUBuffer {
+  private paramsFor(layer: number, m: number, dz: number, disc: number, hdr = 0): GPUBuffer {
     while (this.params.length <= layer) {
       this.params.push(this.disposer.track(this.device.createBuffer({
         label: `caustic params ${this.params.length}`, size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       })));
     }
     const metres = dz * PROJECTOR_DEFOCUS_METRES;
-    // The lamp's disc on the wall, radius |dz| * angle, in texels of m across the plate.
-    const radius = Math.abs(metres) * LAMP_HALF_ANGLE / (DISH_METRES / m);
+    /*
+      The lamp's disc on the wall, radius |disc| * angle, in texels of m
+      across the plate. `disc` is the look's Focus part of the throw alone
+      (causticDz), not `dz`: a head racked off the liquid is blurred by its
+      pupil, the lamp's own image, in the focus pass (gpu/focus.ts) at the
+      rack's distance, and that is this same blur, so taking the rack here
+      too would blur its light twice.
+    */
+    const radius = Math.abs(disc * PROJECTOR_DEFOCUS_METRES) * LAMP_HALF_ANGLE / (DISH_METRES / m);
     /*
       Never under half a texel: the path is one value a cell (the mesh's
       corners), so the wall's light holds nothing finer, and the splats of
@@ -157,12 +183,14 @@ export class PlateCaustics {
   /**
    * Trace each layer's light (`paths`, the derive pass's r32float path
    * targets, PLAN 31s-2g, or `surface`, Physical's surface buffer, PLAN 52-4d)
-   * at `dz` (causticDz). Under Physical, writes the wall's light into the
+   * at its own plane, `dz` for layer 0 (A's head) and `dzB` for layer 1 (B's
+   * under two projectors, else A's), wallDz both; a layer at 0 is in focus and
+   * not traced. `disc` (causticDz) is the lamp disc's share. Under Physical, writes the wall's light into the
    * surface buffer's tail so binding 27 holds both. Returns the buffer the
    * display reads, or null when nothing is traced or a pipeline is not built yet.
    */
-  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number, surface?: { buf: GPUBuffer; n: number; count: number }): GPUBuffer | null {
-    if (dz === 0 || (!surface && !paths.length) || (surface && surface.count < 1)) return null;
+  trace(encoder: GPUCommandEncoder, paths: readonly GPUTexture[], dz: number, dzB: number, disc: number, surface?: { buf: GPUBuffer; n: number; count: number }): GPUBuffer | null {
+    if ((dz === 0 && dzB === 0) || (!surface && !paths.length) || (surface && surface.count < 1)) return null;
     const pipe = (name: CausticKernel) => this.pipelines.computePipeline(name, CAUSTIC_KERNELS[name]);
     const rays = pipe(surface ? 'causticRaysSurface' : 'causticRays'), blurX = pipe('causticBlurX'), blurY = pipe('causticBlurY');
     const mesh = this.pipelines.renderPipeline('causticMesh', meshRecipe(this.device));
@@ -177,7 +205,9 @@ export class PlateCaustics {
     const cells = m + 2 * CAUSTIC_BORDER;
     const groups = Math.ceil(m / 8);
     for (let i = 0; i < count; i++) {
-      const u = this.paramsFor(i, m, dz, hdr);
+      const z = i === 0 ? dz : dzB;
+      if (z === 0) continue;
+      const u = this.paramsFor(i, m, z, disc, hdr);
       const c = encoder.beginComputePass({ label: `caustic rays ${i}` });
       c.setPipeline(rays);
       c.setBindGroup(0, groupOf(this.device, rays, [u, surface ? surface.buf : paths[i], this.rays!]));
