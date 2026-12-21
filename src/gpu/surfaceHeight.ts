@@ -17,6 +17,7 @@ import { Disposer, PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
 import type { Opening } from './opening';
 import { SURFACE_KERNELS, type SurfaceKernel } from './wgsl/surfaceHeight';
+import type { MixBox } from './fluid/mixBox';
 import { ONE_PASS_N } from './wgsl/thinCoarse';
 import { SURFACE_TAIL_LEVELS } from './wgsl/surfaceTail';
 
@@ -256,14 +257,22 @@ export class SurfaceHeight {
     this.live = false;
   }
 
-  seedFromMix(pass: GPUComputePassEncoder, prevMix: GPUTexture, nextMix: GPUTexture, mode: 'add' | 'replace', props?: { viscosity?: number; tension?: number; density?: number }, seedH = SURFACE_OIL_SEED_METRES): void {
+  /**
+   * Seed the height from the mix's oil: `add` what a pour put down (next over
+   * prev), `replace` with the plate's whole oil. `patch` (a pour's square,
+   * `mixBox`) limits the seed to those cells: prev and next agree only there,
+   * since the pour writes its square alone (PLAN 19ak-66i).
+   */
+  seedFromMix(pass: GPUComputePassEncoder, prevMix: GPUTexture, nextMix: GPUTexture, mode: 'add' | 'replace', props?: { viscosity?: number; tension?: number; density?: number }, seedH = SURFACE_OIL_SEED_METRES, patch?: MixBox): void {
     if (this.disposed) return;
     this.uniIdx = 0;
     if (props?.viscosity && props.viscosity > 0) this.oilMu = props.viscosity * 1e-3;
     if (props?.tension && props.tension > 0) this.oilSigma = props.tension * 1e-3;
     if (props?.density && props.density > 0) this.oilRho = props.density * 1e3;
-    const u = this.uni(this.n, 0, mode === 'add' ? 0 : 1, 0, 0, undefined, seedH);
-    this.dispatch2D(pass, 'surfaceSeedMix', this.n, [u, prevMix, nextMix, this.hState, this.field]);
+    // The patch's corner rides in coarseN, which a seed never reads (surfaceSeedMix says how).
+    const corner = patch ? (patch[0] | (patch[1] << 16)) >>> 0 : 0;
+    const u = this.uni(this.n, corner, mode === 'add' ? 0 : 1, 0, 0, undefined, seedH);
+    this.dispatch2D(pass, 'surfaceSeedMix', patch ? patch[2] : this.n, [u, prevMix, nextMix, this.hState, this.field]);
     this.live = true;
   }
 

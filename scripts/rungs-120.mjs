@@ -161,8 +161,9 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     const dtS = Number.isFinite(lastDrawn) ? (t - lastDrawn) / 1000 : R / 1000;
     lastDrawn = t;
     frameS.push(dtS);
-    // LiquidVisualizer's catch-up cap (the GPU path, where a step's JavaScript is a submission).
-    const catchUp = g.frameMs > 40 ? 1 : g.frameMs > 24 ? 2 : 4;
+    // The frame loop's catch-up cap (the GPU path, where a step's JavaScript is a submission),
+    // read from the governor's `paceMs`, which a move does not restart (19ak-66i).
+    const catchUp = g.paceMs > 40 ? 1 : g.paceMs > 24 ? 2 : 4;
     const rate = g.stepRate;
     const steps = clock.steps(dtS, 1 / rate, catchUp);
     const m = machine(g.rung, rate, t);
@@ -512,12 +513,14 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     be brought along with it. The loop's source wherever it lives: the cap
     moved with the frame's clocks to src/engine/frame/tick.ts (PLAN 50c-7d-4),
     the governor's sample with the frame loop to src/engine/frame/loop.ts
-    (PLAN 50c-7d-9).
+    (PLAN 50c-7d-9), the cap's arithmetic to src/engine/frame/stepsOwed.ts with
+    its interval read from the governor's `paceMs` (19ak-66i).
   */
   const viz = frameLoopSource();
   check('46e: the replay\'s catch-up cap is still the visualizer\'s (frame interval past 40 ms one step, past 24 two)',
-    /frameMsNow > 40 \? 1 : frameMsNow > 24 \? 2 : SIM_MAX_CATCHUP/.test(viz),
-    'src/engine/frame/tick.ts: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
+    /paceMs > 40 \? 1 : paceMs > 24 \? 2 : maxCatchUp/.test(viz)
+      && /governorRef\.current\?\.paceMs \?\? 16\.7/.test(viz) && /catchUpCap\(frameMsNow, simMsRef\.current, SIM_MAX_CATCHUP\)/.test(viz),
+    'src/engine/frame/stepsOwed.ts: `paceMs > 40 ? 1 : paceMs > 24 ? 2 : maxCatchUp`, called from tick.ts with the governor\'s `paceMs`');
   // And it feeds the governor the step clock's `late` as the replay does (46e-5): without it the
   // live governor would not see a carried frame as late, and the 144 Hz line is red on that replay.
   check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',

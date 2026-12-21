@@ -456,6 +456,11 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/tick.ts`: `makeTick(refs)` (`TickRefs`, the steps' and the fold's ref shapes picked
   plus 22 of its own) returns `(rendering, simStepS, currentAudioData, currentSettings) =>
   Ticked`: the frame's clocks and its step count, after the fold and before the drain.
+- `frame/stepsOwed.ts`: `wallInterval(now, last)` (the first frame is owed no time),
+  `laidFresh(lead, seen, openedOnCarry)` (a plate laid from nothing owes no steps on the
+  frame after) and `catchUpCap(paceMs, simMs, maxCatchUp)`, the three decisions on how many
+  steps a frame may owe, as plain functions `tick.ts` calls and `npm run rungs` holds
+  (`scripts/rungs-pace.mjs`, 19ak-66i).
   The frame's length (a render's 1/fps, else the refresh interval the draw gate let
   through when it agrees with the wall clock), the kick verdict and everything on the
   beat's clock (song shape, bar grid, hits, melody, sound learn), the music's pace, the

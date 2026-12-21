@@ -59,6 +59,7 @@ import type { TempoSource } from '../../lib/tempo';
 import { lookSpeed, musicPace, tempoMultiplier } from '../../lib/tempoPace';
 import { queueMelodyDrops } from '../../sim/noteVoicesStep';
 import { SIM_MAX_CATCHUP, LOCKSTEP } from '../../sim/stepping';
+import { wallInterval, laidFresh, catchUpCap } from './stepsOwed';
 import type { VisualizerSettings } from '../../types';
 import type { FoldRefs, Folded } from './fold';
 import type { StepRefs } from './stepRefs';
@@ -140,6 +141,8 @@ export function makeTick(refs: TickRefs) {
     call, an object a frame for as long as a trigger was learned.
   */
   const learnView: ClockView = { period: 0, nextBeat: 0, locked: false, leadMs: 0 };
+  /** The lead plate's solver as the last frame saw it, to tell the frame after a fresh lay (19ak-66i). */
+  let seenGpu: unknown = null;
   return (rendering: TickRendering | null, simStepS: number, currentAudioData: Folded['currentAudioData'],
     currentSettings: VisualizerSettings): Ticked => {
     const now = showEpochS();
@@ -158,7 +161,22 @@ export function makeTick(refs: TickRefs) {
       window whose frames come from a timer, keeps the wall clock.
     */
     const stamp = drawGate.lastDraw;
-    const wallDt = now - lastTimeRef.current;
+    /*
+      The first frame has no interval: nothing ran before it to be late
+      against. Before 2026-12-21 the last-frame stamp started when the
+      engine's state was made, so the first frame's interval was the
+      page's whole load, 15.8 s in a cloud session's software WebGPU, and
+      the step clock owed it at its cap: four solver steps queued in the
+      very frame the plate was laid, before one of them had run. On a GPU
+      that takes 4.5 s a step at that grid, that was 18 s of work queued
+      at once, and a page reload waits for the GPU queue to drain before it
+      can leave (Chromium's DetachImpl waiting on the command buffer, 26.7
+      s in the trace), which is how reloads in the recording check reached
+      50 s (19ak-66i). Zero here takes no step and moves no clock: the
+      plate laid this frame is drawn as laid, and the next frame owes only
+      the time since this one.
+    */
+    const wallDt = wallInterval(now, lastTimeRef.current);
     const refreshDt = (stamp - lastStampRef.current) / 1000;
     lastStampRef.current = stamp;
     const realDt = rendering ? 1 / rendering.fps
@@ -335,15 +353,46 @@ export function makeTick(refs: TickRefs) {
     // next frame slower still. Measured on an M4 with two layers at 512²:
     // 28 fps, running two steps a frame. The frame interval is what says
     // the GPU is behind, so it caps the catch-up too — except under ?warp,
-    // where running ahead of the clock is the point.
-    const frameMsNow = governorRef.current?.frameMs ?? 16.7;
-    const behind = SIM_MAX_CATCHUP > 4 ? SIM_MAX_CATCHUP : frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP;
-    const catchUp = Math.min(behind, simMsRef.current > 10 ? 1 : simMsRef.current > 6 ? Math.min(2, SIM_MAX_CATCHUP) : SIM_MAX_CATCHUP);
+    // where running ahead of the clock is the point. It reads `paceMs`, not
+    // `frameMs`: the governor restarts the latter at 16.7 ms after each of
+    // its moves, which read here as a GPU keeping up and owed four steps on
+    // the next frame however slow the frames had just been (19ak-66i).
+    const frameMsNow = governorRef.current?.paceMs ?? 16.7;
+    const catchUp = catchUpCap(frameMsNow, simMsRef.current, SIM_MAX_CATCHUP);
     catchUpRef.current = catchUp;
     // Counted by the refresh where the display's rate is a whole ratio of
     // the step's, by the accumulator elsewhere (`npm run cadence`).
     const stepClock = stepClockRef.current ??= new StepClock();
-    let simSteps = rendering ? 0 : stepClock.steps(realDt, simStepS, catchUp);
+    /*
+      The frame after a plate is laid from nothing owes no steps.
+
+      The grid stage lays a new solver after this clock has run, so the
+      frame that lays it took no step for it, and the next frame's
+      interval is mostly the lay itself: building the solver, its
+      pipelines and its first fields. Measured on the cloud's software GPU
+      (19ak-66i), that was 179 ms, which the accumulator turned into ten
+      steps owed and the catch-up cap into four, queued at once on a plate
+      still at rest. The governor has heard no frame yet, so nothing told
+      the cap the GPU was slow; at 4.5 s a step there, those four were 18
+      s of work in the queue, and a reload waits for all of it before the
+      page can leave. On a Mac it is the same four steps, a stutter on the
+      first frames of every show for time in which there was no liquid to
+      move.
+
+      The liquid did not exist during that time, so there is nothing to
+      catch up: the plate starts at rest when the lay ends, and the frame
+      after owes nothing. The clock is reset too, so what it had heard of
+      the cadence before is not counted against the new plate. A solver
+      that opened on a carry (the governor's rebuild, which hands the old
+      plate's liquid across) is left to the accumulator as before: that
+      liquid was moving, and the frames it missed are owed like any other.
+      Only the lead plate is read, the one the grid stage lays first.
+    */
+    const leadGpu = fluidsRef.current[0]?.gpu ?? null;
+    const freshLay = laidFresh(leadGpu, seenGpu, !!fluidsRef.current[0]?.openedOnCarry);
+    seenGpu = leadGpu;
+    if (freshLay && !rendering) stepClock.reset();
+    let simSteps = rendering || freshLay ? 0 : stepClock.steps(realDt, simStepS, catchUp);
     if (rendering) {
       /*
         A render's steps are counted, not measured: frame i is owed the
