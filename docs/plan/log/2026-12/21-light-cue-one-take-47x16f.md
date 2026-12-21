@@ -16,5 +16,5 @@ so it fails the light cue by the colour bar and not by a missing field. watchmod
   and read liquid at the first bar tried, 65. Re-measure when the calibration set grows.
 
 ## Notes
-- **47x-16e** (reelreader): 195 everyday YouTube clips at 68 give no new liquid verdict; at 65
+- **47x-16**: reelreader 47x-16e: 195 everyday YouTube clips at 68 give no new liquid verdict; at 65
   one did. The numbers are in reelreader's watchmode.mjs and its 0.4.2 changelog.
