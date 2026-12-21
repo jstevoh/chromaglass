@@ -639,7 +639,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = select(select(!wide, false, vote < 1.1), true, vote > 1.4);
   let whole = !film && !slowed;
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole || film);
+  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
   var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
@@ -649,6 +649,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // with every other film cell's and its drop's open edge's (FILM_WALK; the films' account above CAP_REACH).
   let edgeAngle = atan2(g.y, g.x) + select(0.0, 3.14159265, g.y < 0.0);
   k = select(0.0, k, abs(k) < 1e30);
+  if (film) { k *= min(1.0, 16.0 / max(A.b.z, 1e-6)); }
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
   // σκ' is this step's and P' what the spread laid here from the edges near it.
