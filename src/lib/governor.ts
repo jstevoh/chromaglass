@@ -1547,36 +1547,38 @@ export class QualityGovernor {
 
   /**
    * Open on the rung this GPU and look last held (`StepMemo.held`, PLAN
-   * 47p-7c-2s), in place of the ladder's opening rung, when it is above it.
-   * True when it moved.
+   * 47p-7c-2s, 47p-7c-2x), in place of the ladder's opening rung, above or
+   * below it. True when it moved.
    *
    * What was wrong: the steps of every grid were kept across launches, but a
-   * launch still opened on the ladder's start (512² on a laptop) and found
-   * its way up as the first launch had, eight seconds of fast frames
-   * (`UP_AFTER_S`) and a settling for each rung, so Chemical Clock on the Air
-   * spent its first ten seconds on 512² every time and the memory only made
-   * the climb's price right. A climb is how a governor learns what it does
-   * not know; at launch, on a GPU and look it has watched for half a minute
-   * or more on this solver build, it knows.
+   * launch still opened on the ladder's start (512² on a laptop). Above it,
+   * Chemical Clock on the Air spent its first ten seconds climbing to 768²
+   * every time. Below it, `openOnHeld` originally searched only
+   * `i < this.start`, so on the 2026-12-18 Air reading (47p-7c-2x) a second
+   * launch whose memo held 384² (Chemical Clock) or 256² (Lava Lamp) still
+   * opened at 512² and spent eight seconds walking 512 → 384 → 256 (200/229
+   * samples over 11 ms, worst 102 ms for Clock; 93/232, worst 182 ms for Lava
+   * Lamp). A climb or step-down is how a governor learns what it does not
+   * know; at launch, on a GPU and look it has watched for half a minute or
+   * more on this solver build, it knows.
    *
    * Why the held rung and not the measured steps priced against the budget:
    * a price needs the drawing's cost, the step rate and the screen's
    * refresh, none of which a launch has measured yet (`drawAt` is this
    * look's only and not kept), and a price wrong by a tenth opens on a grid
    * one rung off. The held rung is the verdict all of those reached together
-   * on this machine. A wrong one is no worse than a climb gone wrong: the
-   * rung is above the opening one, so `LEAVE_OVER` and the slow and lag
-   * verdicts take it back within `DOWN_AFTER_S` of the settling, and the
-   * leaving is counted in `leftAt` as any undone climb is.
+   * on this machine. A wrong one corrects itself either way: above start,
+   * `LEAVE_OVER` and the slow/lag verdicts take it back within `DOWN_AFTER_S`
+   * of the settling and count it in `leftAt`; below start, a faster launch
+   * trips `MEMO_DRIFT` and climbs back to `start` once it clears.
    *
    * What it leaves alone: `start` stays the ladder's, so renders
    * (`openingRung`), ambient mode (which never sits above the opening rung)
-   * and "stepped down" keep their meaning; a pinned or ambient governor
-   * (ambient never sits above the opening rung), one that has already moved, a rung that could not be built (`failRung`), and a held
-   * rung below or at the opening one (a slower plate steps down by itself,
-   * and opening low costs a show its first seconds at the most) are not
-   * opened on. An exact rung, grid and pixels: the same grid at other pixels
-   * is another rung, priced by `drawAt`, which a launch has not measured.
+   * and "stepped down" keep their meaning; a pinned or ambient governor, one
+   * that has already moved, a rung that could not be built (`failRung`), and
+   * a held rung equal to `start` are not opened on. An exact rung, grid and
+   * pixels: the same grid at other pixels is another rung, priced by
+   * `drawAt`, which a launch has not measured.
    */
   openOnHeld(): boolean {
     if (this.pinned || this.ambient) return false;
@@ -1593,7 +1595,8 @@ export class QualityGovernor {
     this.openedOnHeld = false;
     if (this.held) {
       const { grid, dpr } = this.held;
-      for (let i = this.start - 1; i >= 0; i--) {
+      for (let i = 0; i < this.rungs.length; i++) {
+        if (i === this.start) continue;
         const r = this.rungs[i];
         if (r.grid !== grid || r.dpr !== dpr) continue;
         if (this.failed.get(i) === Number.POSITIVE_INFINITY) break;

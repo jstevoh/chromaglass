@@ -196,6 +196,18 @@ New items and P1 measurements from step 5 (2026-12-06):
   - **512²** (`14.4 steps/s`, `capped=12`, `clamped=3`; global `n = 7–33`, med `13.0`, mean `13.15`, Courant `2.44–14.16`, med `4.54`):
     - **8×8** (`3324/4096` active): active mean `n = 3.99` (med `3.48`, raw `3.47`, `p50=3.8, p90=5.8, p95=6.4`), `60.5%` need `n<=3`, `85.5%` `n<=5`, `0.1%` hit `globalN`; carry cell-substeps vs global: `31.6%` within-dish (**3.40×** fewer), `27.2%` all w/ rim=1 (**3.93×**), `25.6%` active-only (**4.19×**).
     - **16×16** (`856/1024` active): active mean `n = 4.41` (med `3.93`, raw `3.90`, `p50=4.3, p90=6.5, p95=7.0`), `51.9%` `n<=3`, `80.4%` `n<=5`, `0.4%` `globalN`; work vs global: `35.0%` within-dish (**3.05×**), `30.6%` w/ rim=1 (**3.48×**), `29.2%` active-only (**3.65×**).
+    - **16a-stacks-f** (S): `backplate`'s stack checks read App's source text; none runs a hard
+      load. Move stackOnLay's decision into a pure function in `src/lib/stackedLook.ts` and check
+      in node that Lava Star sends `moire-star` with no fade, over Lava's own keys.
+    - **16a-stacks-a** (S, open): deck mode's Go uses the back plate for its crossfade, so a
+      stacked look played in deck mode shows its front alone.
+    - **16a-stacks-b** (S, open): Revert after a stacked look leaves its back look on.
+    - **16a-stacks-c** (S, open): two bright looks stacked under Two Projectors blow out
+      pink-white (Macro Bead over Cyberpunk Neon); a stack wants a dark-ground look over a lighter
+      one. A Stack page in the looks browser could say so.
+    - **16a-stacks-d** (S, open): Randomise (useLucky) does not go through the look fades, so
+      rolling off a stacked look seems to leave its back look on plate 1. Nothing measures it yet.
+      - 2026-12-19, #1822: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
     - **32×32** (`224/256` active): active mean `n = 5.06` (med `4.67`, raw `4.57`, `p50=5.0, p90=7.5, p95=8.3`), `39.4%` `n<=3`, `71.2%` `n<=5`, `1.2%` `globalN`; work vs global: `40.2%` within-dish (**2.63×**), `36.2%` w/ rim=1 (**2.91×**), `35.2%` active-only (**3.00×**).
   - **768²** (`7.3 steps/s`, `capped=476`, `clamped=369`; global `n = 25–33`, med `33.0`, mean `31.60`, Courant `9.28–200.14`, med `15.56`; 11 uncapped samples med `27.0`, 29 capped at `33`):
     - **8×8** (`7392/9216` active): active mean `n = 5.21` (med `4.53`, raw `4.71`, `p50=4.9, p90=7.7, p95=9.1`), `44.1%` `n<=3`, `76.2%` `n<=5`, `91.8%` `n<=9`, `0.2%` `globalN`; work vs global: `16.5%` within-dish (**6.76×**; uncapped `15.6%` / **6.58×**, capped `16.8%` / **6.83×**), `13.8%` w/ rim=1 (**7.98×**), `13.2%` active-only (**8.43×**).
@@ -224,6 +236,10 @@ New items and P1 measurements from step 5 (2026-12-06):
   - 2026-12-17, #1660: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
   - 2026-12-17, #1698: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
   - 2026-12-17, #1698: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
+  - 2026-12-17, #1772: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
+  - 2026-12-17, #1772: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
+  - 2026-12-17, #1792: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
+  - 2026-12-17, #1792: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
 - **53-5c audit (2026-12-06, no code or checks changed):** `53-5c` stays open because adding a check script and Mac-shard entry (`scripts/checks.json`, `.github/workflows/checks.yml`) is Claude Code's alone (`AGENTS.md`, `docs/handoff.md`), and three CI/measurement facts came out of measuring the proposed protocol on `origin/main` (`eb29af67`, Apple M4 Metal, `?debug&look=classic&seed=1&tier=local&sim=<N>&steps=60`, simulated audio, headless Chromium):
   1. *Instant EMA vs sampled window:* A single `solver step` readout at `t = 10 s` (`GpuProfiler` EMA, `alpha = 0.1`) swung enough at `256²` (`4.26–6.37 ms` in run 1: `A med 5.394 ms` vs `B med 5.022 ms`, `medB/medA = -6.90%`, `med(B_i/A_i) = -11.79%`; in run 2: `A med 6.184 ms` vs `B med 7.144 ms`, `medB/medA = +15.51%`, `med(B_i/A_i) = +21.61%`) to falsely trip a `>10%` gate on an A/A run against itself, because simulated audio (`Beat Squeeze`/`kickGlass`) modulates carry substeps (`n = 1–5`) while headless Chromium runs `31–52 steps/s`. Taking a 4 s window (`20 × 200 ms`, `t = 10..14 s`) on the same `256²` run 2 held A/A well inside 10% (`winMed`: `6.574 vs 6.598 ms`, `medB/medA = +0.37%`, `med(B_i/A_i) = -6.37%`; `winMean`: `6.493 vs 6.466 ms`, `medB/medA = -0.42%`, `med(B_i/A_i) = -5.71%`). `512²` at `t = 10 s` was already tight (`A med 17.336 ms` vs `B med 17.184 ms`, `-0.88%`, `med(B_i/A_i) = -0.04%`).
   2. *No Mac shards on PRs (`19ak-20`) & checkout depth:* `checks.yml`/`scripts/reach.mjs` run Mac shards only on `main` deploys, and `checks.yml:488` checks out `fetch-depth: 1`; comparing against `main` on a deploy needs `HEAD^1` (`fetch-depth: 2` or worktree fetch) rather than PR base.
@@ -231,8 +247,10 @@ New items and P1 measurements from step 5 (2026-12-06):
 
 New baseline measurements and split items from `53-6` (2026-12-06, `origin/main` `c895d7e2`, Apple M4 Metal):
 
-- **53-5b-5** *(Claude Code; S)* set `FRAME_RESERVE_MS` from the two Macs' readings: the 120 Hz
-  Mac's lag minus the governor's work is 2.2 to 2.7 ms against the 2 ms the line reserves.
+- **53-5b-5a** *(Claude Code; S, mac: mbp)* read the reserve's edge on the native Metal path:
+  at 120.5 Hz, the rung the line lets in last for Lava Lamp (768²) and Chemical Clock (1024²),
+  count misses with the show drawing through the Dawn helper. A miss there where the browser held
+  is the first reading that would move `FRAME_RESERVE_MS` (need filed).
 
 - **53-6 (pace, form size, and detail spectrum slope per look, 41 house looks):** measured 2026-12-06 on `origin/main` (`c895d7e2`, Apple M4 Metal, `60 s` takes on `seed=1` via `scripts/film.mjs` with `--external:reelreader`, `gpu=mid&tier=local`, simulated audio, `4` samples/s in `reelreader 0.3.7`; `*` marks 4 takes with `spectrum.reliable=false`):
   - **Summary (`41` looks vs real shows `REAL_SHOWS` `turnover 1.51–2.43 s`, `spectrum -2.7 to -3.2`):** median `turnover = 3.67 s` (`28/41 > 2.43 s`, `23/41 > 3.0 s`, `5/41` in `1.5–2.43 s`, `8/41 < 1.5 s`); median `scaleX = 5.0%`; median `spectrum = -3.16` (`9/41` inside `-2.7..-3.2`, `13/41 > -2.7` shallower/too noisy or dotted, `19/41 < -3.2` steeper/too smooth). Hero `classic`: `turnover 4.82 s` (was `10.7 s` on 2026-11-12), `own 2.82 %/s`, `whole 0.45`, `13.6%×27.3%`, `spectrum -2.08`.
@@ -294,3 +312,31 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
 - **53-6b** *(from `53-6`; S–M; **first part shipped `npm run rxntheory`**)*: Known answers for the solver itself from **The Well** (expert solvers' output, CC-BY-4.0: shear flow, Rayleigh-Bénard cells, Gray-Scott patterns), compared by growth rates, spectra and pattern wavelengths, never by pixels (no local Well data or Python `h5py` in this workspace).
   - *First part (`npm run rxntheory`, `scripts/rxntheory.mjs`):* analytic linear-stability known answers on CPU reference grids for both reaction-diffusion kernels in `src/gpu/wgsl/fluid/reactions.ts`: (1) `grayScott` (`turing-print` `F=0.04, k=0.06, Du=0.16, Dv=0.08`: growth rate `2.6655e-2` vs `2.7013e-2`, `-1.33%`, peak bin `7/7` `wl=18.29` cells; `chemistryPattern=0.8` `F=0.038, k=0.059`: `1.0269e-2` vs `1.0322e-2`, `-0.51%`, peak bin `5/5` `wl=12.80` cells; `Du/Dv=1` control fails Turing peak at `bin=1`); (2) `rxnStep` (`chemical-clock` Oregonator BZ `eps=0.05, q=0.002, f=1.4, Du=1, Dv=0` — not Gray-Scott): growth rate `10.1865` vs `10.4504` (`-2.53%`), monotone dispersion peaking at `k*=0` (`lam(0)=10.8449`). *Stays open:* GPU shader verification of `grayScott`/`rxnStep` against these known answers, shear-flow and Rayleigh-Bénard known answers, and Well `h5py` dataset comparison.
 - **53-16a** *(found measuring `53-6` drops alive, 2026-12-06; S–M)*: Stabilise `filmHold` at `512²` and `30/s`: `mixFilm` is unclipped on the open thin gap (`cells < 0`) with `pull ∝ N²` and `1/rate` scaling, driving `courant=22.23` (`n=33`, `capped/clamped`) by step 5 on a completely still `splodascope` `512² @30/s` plate, shattering `35` drops into `410` specks (`45.3%` haze, `20.05%` oil lost over rim). Check owed: 30 s `splodascope` and `classic` drop-survival + Courant check at `512² @60` and `512² @30`.
+
+- **53-16b** (S, open): a thin thread's breakup is sensitive to how far the edge force is spread, and capFace's bound must be the transfer function of whatever blur the edge force reads (cos⁴ for [1 4 6 4 1], cos² for [1 2 1]): change one, change both, and run pinch, cellround and filmrate together.
+
+- **53-16d** (S, done here): oilpace's control could not tell this edge's pace from a wrong one at its reading time. It lays an edge 6.239 cells wide and read how far it narrows in 1 s; with Jain's sharpening beside the half share the 256² plate narrows 2.546 cells in that second, and the control's arm (the plan scaled by the grid squared, 2.25 times the step) reaches the edge's resting width, 2.10 cells, before the second is out, so it read 1.625 of the plain arm's instead of about 2.25 and landed inside line 3's band (1.35 to 1.65). Main read 1.94 there, already short of 2.25 for the same reason. The reading time is a check input, so it was the owner's to change: asked 2026-12-19, the owner chose the 0.5 s reading, and `scripts/oilpace.mjs` now has `SECONDS` 0.5 with every bar, arm and control as they were. At 0.5 s the check is 7/7 on both edges: this one narrows 1.337 cells, 384² 1.500 of 256²'s (the law's 1.500), the control 2.048; main 1.019, 1.500 and 2.406. What the shorter reading gives up is written in the script's header: the plate check's floor (narrowed more than 0.5 cells) has 1.019 over it on Cahn-Hilliard alone where it had 2.196.
+
+- **53-16e** (S, open): filmhold's line 4 (the hold makes and loses no oil, within 1%) is red on main, 9377.2 → 9041.7 (3.6%), and on this edge, 9377.2 → 9048.2 (3.5%); the control without the hold loses 4.4 to 4.6%, so the loss is the lay's or the read's, not the hold's. Not caused here; it needs its own look.
+
+- **53-16f** (S, note for #1715's lane): any term added to `faceFlux` beside Jain's own must not ride `tau`, which carries the flow term; share the step over `mEff` instead.
+
+- **53-16g** (S, open): `npm run lampzero` cannot finish in a cloud session today. Its first lab's page is lost about four to six minutes in (`page.evaluate: Execution context was destroyed`, at `everyLook`), three times on this tree and once on a copy of main at 8d7dd15, so it is the machine and not this change; main's deploy runs it on its own runners. Worth finding what the page dies of there (memory for every look's pixels in one evaluate is the first guess, unmeasured) so `quick` can run it again.
+
+- **53-59** (S-M, open, after launch, waits on 52-13a-5): red-black (or four-colour) Gauss-Seidel
+  as the smoother in the projection's V-cycle in place of damped Jacobi. Gauss-Seidel halves the
+  error per sweep that Jacobi does in about two, and the red-black split keeps it parallel; the
+  dye slump and ferro drop already run it. Same Poisson equation, same answer, fewer sweeps.
+  Worth it only if the trace shows the V-cycle's smoothing sweeps among the four heavy kernels.
+
+- **53-60** (S-M, open, after launch, waits on 52-13a-5): f16 storage for the coarse multigrid
+  levels only, the fine level and the residual kept f32. This is the "mixed-precision multigrid"
+  the Not-doing list holds until the counter trace: do it only if the trace says those levels
+  are memory-bound. Pass bar: the projection's divergence after the solve no worse than today's.
+
+- **53-61** (M-L, open, after launch, research, Mac only): a learned preconditioner for the
+  pressure solve, run on Metal 4's tensor path (the M5's neural accelerators). Unlike the
+  "neural pressure solvers" in Not doing, it only picks the starting guess or the smoother's
+  weights; the exact solve still runs to the same tolerance, so the physics is unchanged and a
+  bad guess costs only iterations. Measure sweeps saved against the net's own cost before any
+  shipping work.

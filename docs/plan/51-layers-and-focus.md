@@ -105,12 +105,6 @@ Found while building it, not done:
   back plate, and still lay A's bare lamp under it, as before 51a; a surface for each projector
   should carry that projector's light alone. And the shutter button does not light when a
   controller learned to it moves it (it has no `midiKey`, as the Mixer's take buttons have none).
-- **51a-5 · A lamp has thermal lag** (S). A tungsten filament takes about 0.1 to 0.3 s to heat
-  and cool (its heat capacity over the power it radiates), so a variac yanked to zero glows
-  down rather than cuts, and an overdriven lamp rises slower than it falls. The fader is
-  instantaneous today; the lag is the filament's temperature as a first-order state, walked on
-  the stage clocks as the shutters are.
-
 ## 51b. Each layer is always sharp, and focus never moves
 
 *Shipped 2026-11-27: Focus A and B under each lamp in the Mixer's Projectors box (so the desk,
@@ -267,6 +261,8 @@ Found while building it, not done:
 - **51c-5 · Decks on the APC40** (S, with 51h). The crossfader drives `projCross` and the deck
   glide hands it back on a touch; the Projectors layout should light a pad for Decks and show
   which deck is dark.
+  - 2026-12-19, #1780: Audited against `origin/main` (`c3d382eb2`). On `main`:   - `src/lib/padLayouts.ts` defines only `['looks', 'tools-colours', 'liquids-colours', 'liquids-tools']`; `51h` (the Projectors layout, gated on `30c-5`, `16d`, `51d`, and `51e`) has not shipped, so there is no Projectors layout or Decks pad to light.   - `apc40Mk2Map` (`src/lib/midi.ts`) binds the crossfader (`cc(15)`) to `plateTiltX` (`scripts/padhits.mjs` and `scripts/desk.mjs` pin `cc(15)` to `plateTiltX`); per `51h`, the Projectors layout takes the crossfader only while active (`30c-5`).   - `src/hooks/useMidi.ts` `sendFeedback` does not light `note` bindings for `setting` targets (`projDeck`) or track live/dark deck (`darkDeck(projCross)`), and `src/app/useControllers.ts` does not pass `projCross`/`projDeck` in `MidiFeedback`.   - Showing which deck is dark on the desk belongs in `src/components/ProjectorBank.tsx` (or `src/components/ControllerSurface.tsx`), both outside the lane (`src/lib/controllerSurface.ts` holds static control geometry only).   - Tracked in `docs/plan/needs/51c-5-apcdecks.md`.
+  - 2026-12-19, #1792: Audited against `origin/main` (`c3d382eb2`). On `main`:   - `src/lib/padLayouts.ts` defines only `['looks', 'tools-colours', 'liquids-colours', 'liquids-tools']`; `51h` (the Projectors layout, gated on `30c-5`, `16d`, `51d`, and `51e`) has not shipped, so there is no Projectors layout or Decks pad to light.   - `apc40Mk2Map` (`src/lib/midi.ts`) binds the crossfader (`cc(15)`) to `plateTiltX` (`scripts/padhits.mjs` and `scripts/desk.mjs` pin `cc(15)` to `plateTiltX`); per `51h`, the Projectors layout takes the crossfader only while active (`30c-5`).   - `src/hooks/useMidi.ts` `sendFeedback` does not light `note` bindings for `setting` targets (`projDeck`) or track live/dark deck (`darkDeck(projCross)`), and `src/app/useControllers.ts` does not pass `projCross`/`projDeck` in `MidiFeedback`.   - Showing which deck is dark on the desk belongs in `src/components/ProjectorBank.tsx` (or `src/components/ControllerSurface.tsx`), both outside the lane (`src/lib/controllerSurface.ts` holds static control geometry only).   - Tracked in `docs/plan/needs/51c-5-apcdecks.md`.
 - **51c-3 · A short dissolve's ring** (S). Under 2 s the look's fade is under a second, and the
   handover never runs shorter than one, so the ferrofluid ring's swap falls past the rack's
   middle. Hold the handover inside the rack's middle half too, or give Focus Dissolve a 2 s floor.

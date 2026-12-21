@@ -3,8 +3,9 @@
  *
  * The native app's door is LicenceDoor.swift and Launch.read(): a release build asks for a
  * key always, and takes from its environment neither a licence public key, a sign-in
- * emulator, another repository, server or Node, nor any NODE_ or DYLD_ variable, because each
- * of those is a way to open a paid show without paying (LicenceDoor.swift says which way).
+ * emulator, another repository, server or Node, an NDI library to load, nor any NODE_ or DYLD_
+ * variable, because each of those is a way to open a paid show without paying, or to run
+ * someone else's code inside the app that holds the licence (LicenceDoor.swift says which way).
  * `swift test` holds the rule as a function (LicenceDoorTests). What it cannot hold is the
  * app that ships: that Launch.read() really calls it in the release build, that the packed
  * server then refuses what the rule meant it to refuse, and that the release build does not
@@ -53,7 +54,7 @@ const FORGED = { id: 'cgk_macpack_forged', tier: 'pro', email: 'forged@example.c
 // check, and only for a quarter of an hour.
 const checked = () => ({ id: 'cgk_macpack_check', tier: 'pro', email: 'check@example.com', exp: Date.now() + 15 * 60_000 });
 /** What the door must drop of the forgery, named in the app's own `launch` line. */
-const MUST_DROP = ['FIREBASE_AUTH_EMULATOR', 'LICENSE_PUBLIC_KEY', 'NODE_OPTIONS'];
+const MUST_DROP = ['CHROMAGLASS_LIBNDI', 'FIREBASE_AUTH_EMULATOR', 'LICENSE_PUBLIC_KEY', 'NODE_OPTIONS'];
 /** And of the copied-out binary's way back into the app it came from. */
 const MUST_DROP_LOOSE = [...MUST_DROP, 'CHROMAGLASS_NODE', 'CHROMAGLASS_REPO', 'CHROMAGLASS_SERVER_ROOT'];
 
@@ -108,6 +109,10 @@ export async function forgery({ res, dir, check }) {
     LICENSE_PUBLIC_KEY: JSON.stringify(await crypto.subtle.exportKey('jwk', publicKey)),
     FIREBASE_AUTH_EMULATOR: '127.0.0.1:9',
     NODE_OPTIONS: `--require ${hook}`,
+    // A library for the app to dlopen into itself as NDI (PLAN 13-native-4d-3). The path is
+    // one that is not there: the line is that the opened app's door names it among what it
+    // dropped; that NdiOut then never looks there is macshell's NDI line, on the stand-in.
+    CHROMAGLASS_LIBNDI: join(dir, 'libndi.dylib'),
   };
 
   // Control 1: the forged key is a good key to a server that trusts the forger, and only to one.

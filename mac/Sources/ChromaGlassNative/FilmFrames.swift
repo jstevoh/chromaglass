@@ -53,6 +53,7 @@ final class FilmFrames {
     private(set) var decoderDrops = 0
     private(set) var noSurface = 0
     private(set) var loops = 0
+    private(set) var seeks = 0
     private(set) var size = CGSize.zero
 
     init(url: URL) {
@@ -83,6 +84,32 @@ final class FilmFrames {
 
     func play() { player.play() }
 
+    // The transport the desk's film needs (13-native-6b-3b, FilmFollow.swift): the page's
+    // `<video>` is the film's clock and the app follows it.
+
+    func pause() { player.pause() }
+
+    /// The rate it plays at, kept as the player's default so the loop's `play()` keeps it too.
+    func setRate(_ rate: Float) {
+        player.defaultRate = rate
+        if player.rate != 0 { player.rate = rate }
+    }
+
+    /// Jumps to `seconds`, exactly (a seek with tolerance lands on a keyframe, up to seconds
+    /// away, and the follow would read that as drift and seek again). The next frame after a
+    /// jump is no decoder drop, so the gap measure starts again.
+    func seek(to seconds: Double) {
+        seeks += 1
+        lastShown = .invalid
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    var playing: Bool { player.rate != 0 }
+    /// Where the film is, in seconds (0 before it has loaded).
+    var seconds: Double { let s = player.currentTime().seconds; return s.isFinite ? s : 0 }
+    /// How long it is, in seconds, or 0 while that is not known yet.
+    var duration: Double { let d = item.duration.seconds; return d.isFinite ? d : 0 }
+
     /// The film's frame due at this refresh, as the engine's picture line, or nil when the
     /// decoder has nothing new. `hostTime` is the display link's target time (CACurrentMediaTime's clock).
     func picture(forHostTime hostTime: CFTimeInterval) -> [String: Any]? {
@@ -112,7 +139,7 @@ final class FilmFrames {
 
     /// The source side's counts, for the results file.
     var counts: [String: Any] {
-        ["named": named, "idle": idle, "decoderDrops": decoderDrops, "noSurface": noSurface, "loops": loops,
+        ["named": named, "idle": idle, "decoderDrops": decoderDrops, "noSurface": noSurface, "loops": loops, "seeks": seeks,
          "width": Int(size.width), "height": Int(size.height), "held": kept.count]
     }
 }

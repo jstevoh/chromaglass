@@ -56,6 +56,25 @@ export function engineSide(page, worker = onWorker()) {
 }
 
 /**
+ * The engine side of whatever a shared helper was handed (PLAN 50c-2f): a side
+ * already made, the side this page asked for, or, for a bare page, the side its
+ * own address says it has. A page loaded with `engine=worker` in its query has
+ * its engine in a worker whether the harness knew to ask or not (a harness that
+ * adds the query by hand, as framecost, gridmove and toprung do with `--query`,
+ * never called `engineSide`), and a helper that reads the engine through the
+ * page there reads the report's plain copy, which lacks the methods. Any other
+ * page is its own engine side. The worker side made here is seeded with the
+ * workers the page already has, since this is asked after the goto.
+ */
+export function engineSideOf(target) {
+  if (typeof target?.evaluate === 'function' && typeof target.worker === 'boolean') return target;
+  const had = sides.get(target);
+  if (had) return had;
+  const url = typeof target.url === 'function' ? target.url() : '';
+  return /[?&]engine=worker(&|#|$)/.test(url) ? engineSide(target, true) : makeSide(target, false);
+}
+
+/**
  * The engine side this page was given, for the shared helpers (scripts/frame.mjs's
  * step counts and photographs, PLAN 50c-2d) that are handed only the page.
  *
@@ -93,7 +112,10 @@ function makeSide(page, worker) {
       ready: (ms = 30_000) => page.waitForFunction(() => !!window.chromaglassDebug?.(), null, { timeout: ms }).then(() => true),
     };
   }
-  let latest = null;
+  // Seeded with the workers the page already has: a side asked for after the goto
+  // (`engineSideOf`) must find the worker that was made before it was asked.
+  let latest = page.workers().filter((w) => ENGINE_WORKER.test(w.url())).pop() ?? null;
+  if (latest) { const w0 = latest; w0.on('close', () => { if (latest === w0) latest = null; }); }
   page.on('worker', (w) => {
     if (!ENGINE_WORKER.test(w.url())) return;
     latest = w;

@@ -237,7 +237,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
-  Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the worker's crash log carried
+  Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
+  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b; a
+  worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
@@ -254,7 +256,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without)`, which sends the
   videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
   Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
-  PLAN 13-native-6c).
+  PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -265,7 +268,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
-  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14), and
+  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
@@ -279,6 +282,13 @@ same engine runs on the page and each message is a call (Safari's worker support
   `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
   the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
   `npm run metalpage`.
+- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
+  `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
+  `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,
+  paused, time, rate), on a change, a seek, or once a second while one is shown (paused too), and the
+  app's decoder follows it; a film is
+  named by `{kind:'file', name, size}` (the app kept the path when its open panel closed) or an
+  http(s) URL. Checked by `npm run enginewire`.
 - `fingerLane.ts` (13-native-6b-4): `makeFingerLane()` (`FingerLane`: `map`, `swift`, `page`,
   `counts`), `hopStats(ms)` (min, median and p95), and the types `FingerMap`, `SwiftFingers`,
   `FingerShot`, `FingerClock`, `FingerCounts`. The Mac helper's lane for Swift's fingers: the native

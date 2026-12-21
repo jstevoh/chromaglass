@@ -115,7 +115,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -388,6 +388,44 @@ case "platechoice":
     if let refusedBy = kept.refusedBy { said["refusedBy"] = refusedBy }
     if let forced { said["forced"] = forced }
     out(json(said))
+case "platefallback":
+    // What an ended helper asks of the app, and what a change of screen asks of an open
+    // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives
+    // every input, so the probe holds no answer of its own:
+    //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
+    //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
+    guard let what = args.first else { exit(64) }
+    let rest = Array(args.dropFirst())
+    func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
+    func number(_ word: String) -> Double { guard let v = Double(word) else { exit(64) }; return v }
+    func strings(_ word: String) -> [String] {
+        guard let a = (try? JSONSerialization.jsonObject(with: Data(word.utf8))) as? [String] else { exit(64) }
+        return a
+    }
+    switch (what, rest.count) {
+    case ("step", 3):
+        guard let status = Int32(rest[1]) else { exit(64) }
+        out(json(["step": PlateFallback.step(plate: plate(rest[0]), status: status, chosen: rest[2] == "1").rawValue]))
+    case ("open", 1):
+        out(json(["open": PlateFallback.isOpen(rest[0])]))
+    case ("keep", 2):
+        out(json(["kept": PlateFallback.keptScripts(strings(rest[1]), plates: Set(strings(rest[0])))]))
+    case ("dpr", 3):
+        out(json(["dpr": PlateFallback.dpr(page: number(rest[0]), from: number(rest[1]), to: number(rest[2]))]))
+    case ("resize", 4):
+        let body = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))
+        guard let place = PlatePlace.parse(body), let w = Int(rest[2]), let h = Int(rest[3]) else { exit(64) }
+        let px = PlateFallback.resize(place: place, dpr: number(rest[1]), surface: (w, h))
+        out(json(["resize": px.map { [$0.width, $0.height] as Any } ?? NSNull()]))
+    case ("note", 1):
+        let p = plate(rest[0])
+        out(json(["text": PlateFallback.note(p), "script": PlateFallback.noteScript(PlateFallback.note(p))]))
+    case ("script", 1):
+        // Any text, for the harness's hard cases (quotes, backslashes, a closing script tag).
+        out(json(["script": PlateFallback.noteScript(rest[0])]))
+    default:
+        exit(64)
+    }
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)

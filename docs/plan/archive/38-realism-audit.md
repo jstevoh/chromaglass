@@ -431,3 +431,24 @@ written first. Line numbers are as read on main at d07ac31.
   4-side symmetry `0.14–2.16%`; `160²` white square on black `lightModel 0` vs `1` agrees to
   `0.952–1.011` at `16–40 px`; `lenstypes` `14/14` (Standard even field `0.9998`, dim slide
   moved `2.24%`, kept `1.0023`).
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- **38x-6. The phone turns three of the hands' depths only** — **Shipped** 2026-12-19, #1774 (`docs/plan/log/2026-12/19-38x-6-phonepatch.md`). (S; Low). Kick Pour, Bass
+  Pulse and Bass Press (PhoneStage.tsx `HAND_SLIDERS`). A phone patch view, a list of a
+  look's cords with depth, Size and Volume, would give it the rest.
+  - 2026-12-19, #1774: check lines for `scripts/phone.mjs` (listing every cord of Bass Drop and Classic at 390x844 and matching Depth/Size/Volume with the desk's patch bay) requested in `docs/plan/needs/38x-6-phonepatch-check.md`.
+
+## Smaller, each worth doing when its area is open
+
+- **38r-11. The sheet's hold is the whole sheet, the glass's is the kick's discs** — **Shipped** 2026-12-19, #1775 (`docs/plan/log/2026-12/19-38r-11-sheethold.md`). (S). While a
+  press is live the sheet skips the suction's keep on every node (`lib/sheet.ts` step, 38r-10),
+  the lip past rest and an earlier dent elsewhere included; KickRelease holds only inside the
+  kick's own discs. A named shortcut: scale the keep by one less the press's load weight, and add
+  a sprung row to `npm run sheet` §6 (nine steps at the app's spring, the volume within reach the
+  stamp's to 2%), which §6 asks only unsprung and so let 38l-2's drift through. Found in #655's
+  review. Also there: `rides`' "is local" falloff half reads the glass at 36 cells, its inner
+  disc's kink, where the glass does not fall off (4.5 against 4.2): its 0.6 now asks under 0.64,
+  and a sheet with no lip (about 0.57) would pass it; the 25% half catches that sheet (1.0 against
+  0.71). Ask the falloff against the stamp instead (the lip keeps some back).
+  - 2026-12-19, #1775: with the `FINGER_SIGMA` (5 mm) Gaussian load-weight shortcut alone, a 9-step sprung   kick (`APP_SPRING = 0.00048`) on `the default oil def` holds `97.00%` of `stampedVolume` in   `heldNow()` and `97.48%` in `volumeWithin()` (against `98.93%` / `100.32%` on `main`), because   suction still pulls outside the 5 mm fingertip across the 25 mm dent; check work owed in   `docs/plan/needs/38r-11-sheet-checks.md`.

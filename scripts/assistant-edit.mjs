@@ -55,6 +55,10 @@ export function standInEdit(setl, seq) {
         kept.push(setl.items.map((x) => ({ ...x })));
         if (m.op === 'add') setl.items.splice(m.at ?? setl.items.length, 0, { n: 0, name: m.look ?? m.sequence, kind: m.look ? 'look' : 'sequence', look: m.look ? String(m.look).toLowerCase() : null, fade: null, missing: false });
         if (m.op === 'remove') setl.items.splice(m.item, 1);
+        // An item's own fade and its captured rides, as editNow.ts keeps them: the
+        // stand-in's capture reads the same pinned ride the page lines' door hands over.
+        if (m.op === 'fade' && setl.items[m.item]) setl.items[m.item].fade = m.seconds;
+        if (m.op === 'capture' && setl.items[m.item]) Object.assign(setl.items[m.item], { controls: { stockGrain: 0.4 }, rides: ['stockGrain'] });
         renumber();
       }
       if (m.op === 'add-stage') q.stages += 1;
@@ -137,6 +141,26 @@ async function editFullLines({ mcp, display, check, phone }) {
     rm.r.ok && rm.sent.some((m) => m.op === 'remove' && m.item === 0) && afterRm?.items?.length === 3 && undo.r.ok && undo.sent.some((m) => m.op === 'restore') && back?.items?.map((x) => x.name).join() === 'Calm,Velvet,Acid trip,Slow build' && afterRm?.items?.[0]?.name === 'Velvet',
     `${rm.r.text} | ${undo.r.text} | ${JSON.stringify(back?.items?.map((x) => x.name))}`.slice(0, 260));
 
+  // 44k-16b: an item's own fade and its captured rides, end to end. The page lines
+  // (editPageLines) hold editNow.ts to what it does with a fade and a capture; these hold
+  // the server to what it lets through: item 1 is place 0 at the display with the
+  // seconds named, seconds off the desk's choices (3) are refused there with the
+  // choices and nothing reaches the display, a capture reaches it as capture at its
+  // place, and Undo sends restore and the rides are gone while the fade before it stays.
+  await sleep(1100);
+  const fade = await tryIt('set_list_edit', { command: 'fade', item: 1, seconds: 4 });
+  const odd = await tryIt('set_list_edit', { command: 'fade', item: 1, seconds: 3 });
+  const cap = await tryIt('set_list_edit', { command: 'capture', item: 2 });
+  const s2 = await set();
+  const unCap = await tryIt('undo', {});
+  const s3 = await set();
+  check('edit-fade', 'an item\'s fade reaches the display as fade (place 0, 4 seconds) and show_state reads it; 3 seconds is refused with the desk\'s choices, nothing sent; a capture reaches it as capture (place 1) with the rides kept, and Undo sends restore and takes the rides back, the fade kept',
+    fade.r.ok && fade.sent.some((m) => m.of === 'set' && m.op === 'fade' && m.item === 0 && m.seconds === 4) && s2?.items?.[0]?.fade === 4
+      && !odd.r.ok && /0, 1, 2, 4, 8 seconds/.test(odd.r.text) && odd.sent.length === 0
+      && cap.r.ok && cap.sent.some((m) => m.of === 'set' && m.op === 'capture' && m.item === 1) && JSON.stringify(s2?.items?.[1]?.rides) === '["stockGrain"]'
+      && unCap.r.ok && unCap.sent.some((m) => m.op === 'restore') && s3?.items?.[1]?.rides === undefined && s3?.items?.[0]?.fade === 4,
+    `${fade.r.text} | ${odd.r.text} | ${cap.r.text} | ${unCap.r.text} | ${JSON.stringify(s3?.items?.slice(0, 2))}`.slice(0, 300));
+
   // Files in the owner's home folder, by path: this process's home is the MCP server's (it inherits the environment).
   // Its own names each run: the mutants run side by side in one process.
   const tag = `.cg-edit-check-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
@@ -202,6 +226,7 @@ function editPageLines(page, say, guard, undoDepth) {
     removeSequence: (id) => { queued = { ...queued, seqs: queued.seqs.filter((q) => q.id !== id) }; },
     select: (id) => { queued = { ...queued, selected: id }; }, selected: () => view.selected,
     looks: () => looks, presets: () => presets, upsertPreset: (p) => upserted.push(p.id), song: () => null, setLive: () => {},
+    capture: () => ({ controls: { stockGrain: 0.4 }, rides: ['stockGrain'] }),
   });
   const done = new Set();
   const bad = [];
@@ -233,6 +258,30 @@ function editPageLines(page, say, guard, undoDepth) {
   const linked = items();
   S('unlink-song', { item: 1 }); render();
   want(linked.includes('look:acid♪') && !items().includes('♪'), `a song tied and untied (${linked})`);
+  // An item's own Go fade (44k-16b): a choice, a cut and the desk's fade again, each landing; then
+  // undone to the cut. The off-choice is asked of each half on its own, because the guard's refusal
+  // never reaches the page through ask(): the guard refuses 3 with its choices, and the page, handed
+  // the guard's own message with 3 in it (an older relay, say), refuses it too and changes nothing.
+  // Its place on Undo is taken back as a refused edit's is, so the lines below count from where they did.
+  const fadeOf = () => view.set.items[1].fade;
+  r.fade4 = S('fade', { item: 1, seconds: 4 }); render(); const f4 = fadeOf();
+  r.cut = S('fade', { item: 1, seconds: 0 }); render(); const cut = fadeOf();
+  r.desk = S('fade', { item: 1, seconds: null }); render(); const desk = 'fade' in view.set.items[1];
+  r.fadeBack = undo(); render();
+  const guard3 = guard.editGuard({ of: 'set', op: 'fade', item: 1, seconds: 3 }, null);
+  const page3 = page.askEdit({ ...guard.editGuard({ of: 'set', op: 'fade', item: 1, seconds: 4 }, null).out, seconds: 3 }); render();
+  r.fade3Back = undo();
+  want(r.fade4.ok && f4 === 4 && r.cut.ok && cut === 0 && r.desk.ok && !desk && r.fadeBack.ok && fadeOf() === 0
+    && /fade: 0, 1, 2, 4, 8 seconds/.test(guard3.reason ?? '') && !page3.ok && /fade: .*not 3/.test(page3.reason ?? '') && fadeOf() === 0 && /not made/.test(r.fade3Back.reason ?? ''),
+    `an item's fade set, cut, given back to the desk, undone, and 3 refused by both halves (${f4} ${cut} ${desk} ${fadeOf()} | ${guard3.reason} | ${page3.reason} | ${r.fade3Back.reason})`);
+  // Capture (44k-16b): the strip's pinned rides and their values now kept on the item, answered
+  // with what was kept, and undone.
+  r.cap = S('capture', { item: 2 }); render();
+  const capped = view.set.items[2];
+  r.capBack = undo(); render();
+  want(r.cap.ok && JSON.stringify(r.cap.data) === '{"controls":{"stockGrain":0.4},"rides":["stockGrain"]}' && capped.controls?.stockGrain === 0.4 && capped.rides?.join() === 'stockGrain'
+    && r.capBack.ok && view.set.items[2].controls === undefined && view.set.items[2].rides === undefined,
+    `an item's rides captured and undone (${JSON.stringify(r.cap.data ?? r.cap.reason)} | ${JSON.stringify(capped)} | ${JSON.stringify(view.set.items[2])})`);
   // Taken out, put back once; a refused edit holds its place; the performer's change wins.
   const before = items();
   S('remove', { item: 0 }); render();
@@ -321,7 +370,7 @@ function editPageLines(page, say, guard, undoDepth) {
   const closed = page.askEdit({ of: 'set', op: 'rename', name: 'x' });
   const every = [...guard.SET_OPS.map((o) => `set:${o}`), ...guard.SEQUENCE_OPS.map((o) => `sequence:${o}`)].filter((o) => !done.has(o));
   say(fail.length === 0 && bad.length === 0 && every.length === 0 && /not running/.test(closed.reason ?? '') && JSON.stringify(page.EDIT_READ_OPS) === JSON.stringify(guard.EDIT_READS),
-    `the page's askEdit, fed the guard's own messages, does every op the guard sends: items added by name (two before a render), moved, named, tied to a song, taken out and put back (a refused edit holding its place, the performer's change left), kept sets saved, deleted, put back and opened; a built-in sequence refused, a copy and a new one made apart in one millisecond, a stage added to the new one before a render, every field of a stage, the room and a range refused, an edit undone, one stage kept, a song bound, a read, files out and in, a file's sequences and look kept, Undo as deep as the guard's; the door closed says so (${[...fail, ...bad, ...every.map((o) => `never done: ${o}`)].join(' | ') || 'all held'})`.slice(0, 900));
+    `the page's askEdit, fed the guard's own messages, does every op the guard sends: items added by name (two before a render), moved, named, tied to a song, its fade set, cut, cleared and an off-choice refused by both halves, its rides captured, each undone, taken out and put back (a refused edit holding its place, the performer's change left), kept sets saved, deleted, put back and opened; a built-in sequence refused, a copy and a new one made apart in one millisecond, a stage added to the new one before a render, every field of a stage, the room and a range refused, an edit undone, one stage kept, a song bound, a read, files out and in, a file's sequences and look kept, Undo as deep as the guard's; the door closed says so (${[...fail, ...bad, ...every.map((o) => `never done: ${o}`)].join(' | ') || 'all held'})`.slice(0, 900));
 }
 
 export const EDIT_MUTANTS = [
@@ -334,6 +383,9 @@ export const EDIT_MUTANTS = [
   { rule: 'edit-undo', file: 'assistant.js', find: "send({ type: 'assistant-edit', op: 'restore' });", replace: '' },
   { rule: 'edit-undo', file: 'assistant.js', find: "if (editChanges(call.out.op)) remember({ kind: 'edit' });", replace: '' },
   { rule: 'edit-file', file: 'assistantEdit.js', find: '    out.text = message.text;\n', replace: '' },
+  { rule: 'edit-fade', file: 'assistantEdit.js', find: 'if (s !== null && !SET_ITEM_FADES.includes(s)) return', replace: 'if (false) return' },
+  { rule: 'edit-fade', file: 'assistantEdit.js', find: '        out.seconds = s;\n', replace: '' },
+  { rule: 'edit-fade', file: 'assistantEdit.js', find: "'unlink-song', 'fade', 'capture'].includes(op)", replace: "'unlink-song', 'fade'].includes(op)" },
   { rule: 'edit-suggest', file: 'assistantEdit.js', find: "export const EDIT_READS = ['read', 'export'];", replace: "export const EDIT_READS = ['read'];" },
   { rule: 'phone-edit', file: 'remote-server.js', find: ", 'assistant-edit']);", replace: ']);' },
 ];
@@ -359,6 +411,10 @@ const PAGE_MUTANTS = [
   ['ids collide', 'const newSeqId = () => `seq-${Date.now().toString(36)}-a${(seqCount++).toString(36)}`;', 'const newSeqId = () => `seq-${Date.now().toString(36)}`;'],
   ['name-item ignored', "next = m.name ? { ...rest, name: String(m.name) } : rest;", "next = it;"],
   ['rename seq ignored', "case 'rename': return change({ ...q, name: String(m.name) });", "case 'rename': return ok();"],
+  ['fade ignored', 'next = m.seconds === null ? rest : { ...rest, fade: m.seconds };', 'next = it;'],
+  ['fade never back to the desk', 'next = m.seconds === null ? rest :', 'next = m.seconds === null ? it :'],
+  ['fade off-choice kept', "if (m.seconds !== null && (typeof m.seconds !== 'number' || !(FADE_CHOICES as readonly number[]).includes(m.seconds))) {", 'if (false) {'],
+  ['capture keeps nothing', 'next = { ...it, controls, rides };', 'next = it;'],
   ['seq import not chosen', "put([...userBefore.filter(x => x.id !== q.id), q]); p.choose(q.id);", "put([...userBefore.filter(x => x.id !== q.id), q]); if (m.op !== 'import') p.choose(q.id);"],
 ];
 

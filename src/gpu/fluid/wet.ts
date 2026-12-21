@@ -185,8 +185,22 @@ export class FluidWet extends FluidCover {
     this.splatSpread(x, y, radius, Math.max(0, spreadingCoefficient(what, 1)), coverage, clearTag);
   }
 
-  /** Lay `coverage` of film with spreading pressure `s0` (N/m) on `oilSpread`. */
-  private splatSpread(x: number, y: number, radius: number, s0: number, coverage: number, clearTag: boolean): void {
+  /**
+   * Lay `coverage` of film with spreading pressure `s0` (N/m) on `oilSpread`.
+   * When `againstSurface` is true (`layPourFilm`), `oilSpreadSplat` computes
+   * Harkins' spreading coefficient per cell against the film already covering
+   * that cell (S = S₀_clean − Π_local; PLAN 38w-3d). RM-D's `pourOilSpread`
+   * leaves it false so its oil-lens coverage stays unchanged.
+   */
+  private splatSpread(
+    x: number,
+    y: number,
+    radius: number,
+    s0: number,
+    coverage: number,
+    clearTag: boolean,
+    againstSurface = false,
+  ): void {
     const s = (this.oilSpread ??= new PingPong(this.device, this.disposer, [this.N, this.N], RGBA32, 'oil spread'));
     const enc = this.device.createCommandEncoder({ label: 'pour oil spread' });
     const pass = enc.beginComputePass({ label: 'pour oil spread' });
@@ -201,7 +215,7 @@ export class FluidWet extends FluidCover {
       'oilSpreadSplat',
       s.write,
       [s.read],
-      this.arg('oil spread splat', [x, y, radius, clearTag ? 1 : 0, coverage, s0, coverage, 0]),
+      this.arg('oil spread splat', [x, y, radius, clearTag ? 1 : 0, coverage, s0, coverage, againstSurface ? 1 : 0]),
     );
     s.swap();
     pass.end();
@@ -219,7 +233,12 @@ export class FluidWet extends FluidCover {
    * (`magnetic`): its 29 mN/m is the oil that carries its particles, and an oil
    * on water spreads as a lens by its spreading coefficient (RM-D's physics),
    * not as a soluble film that desorbs. A drop poured onto RM-D's live oil adds
-   * nothing: that surface is already covered.
+   * nothing: that surface is already covered. When pouring onto an earlier
+   * surfactant film, `againstSurface = true` tells `oilSpreadSplat` to use
+   * Harkins' spreading coefficient against the local surface pressure already
+   * at each cell (Harkins & Feldman 1922; PLAN 38w-3d), so a drop spreads only
+   * by the tension left (`S = σ_local − σ_drop = S₀_clean − Π_local`) and lays
+   * nothing where `S ≤ 0`.
    */
   private layPourFilm(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
     const tension = what.tension;
@@ -233,7 +252,7 @@ export class FluidWet extends FluidCover {
     this.filmPeak = this.filmLeft() + cov;
     this.filmAt = this.filmClock;
     this.pourFilm = true;
-    this.splatSpread(x, y, radius, s0, cov, false);
+    this.splatSpread(x, y, radius, s0, cov, false, true);
   }
 
   /** The most coverage any cell of the pour film can hold now: every lay since, decayed at the desorption rate. */

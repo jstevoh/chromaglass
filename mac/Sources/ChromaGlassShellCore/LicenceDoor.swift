@@ -33,6 +33,22 @@ import Foundation
 ///    keys it fetches), and the list grows with every Node. So every `NODE_` name
 ///    goes, by its prefix, and every `DYLD_` name with them, which the system
 ///    already keeps from a signed app and this keeps from the helper besides.
+///  - **A packed app loads only its own NDI library** (PLAN.md 13-native-4d-3).
+///    `CHROMAGLASS_LIBNDI` names a file that NdiOut opens with dlopen into the app's
+///    own process, ahead of the copy the app packs and signs (Resources/ndi/, PLAN
+///    13.3-7b). The checks need it, to hand the sender a stand-in library built from
+///    the repository. In a shipped app it would be a way to run anyone's code inside
+///    the app that holds the licence, with the app's own entitlements, and to load an
+///    NDI that is not the one the app was signed with, which is the licence question
+///    the packed copy exists to settle. The hardened runtime's library validation
+///    already refuses a library signed by another team, so this is the second lock,
+///    not the only one; but it is the one this code can be asked about from a
+///    terminal, and a door should not lean on a setting someone can switch off in the
+///    entitlements one day for another reason. NDI's own `NDI_RUNTIME_DIR_V6` stays:
+///    it is looked in only after the app's own copy, so it is reached only by an app
+///    packed without one, and it names the runtime NDI's own installer put there.
+///    NdiLibrary.places applies this list itself when it is told the app is packed,
+///    so the NDI sender never reads the raw environment of a packed app either.
 ///
 /// What still crosses, as in Electron: `CHROMAGLASS_LICENSE_KEY` and
 /// `CHROMAGLASS_LICENSE_FILE` (a key is verified wherever it came from), the show key,
@@ -51,6 +67,7 @@ public enum LicenceDoor {
     public static let neverPacked = [
         "LICENSE_PUBLIC_KEY", "LICENSE_BUILD_CHECK_KEY", "FIREBASE_AUTH_EMULATOR", "GOOGLE_JWKS", "FIREBASE_PROJECT_ID",
         "CHROMAGLASS_REPO", "CHROMAGLASS_NODE", "CHROMAGLASS_SERVER_ROOT", "REMOTE_DIST",
+        "CHROMAGLASS_LIBNDI",
     ]
     /// And every name that begins with one of these.
     public static let neverPackedPrefixes = ["NODE_", "DYLD_"]
