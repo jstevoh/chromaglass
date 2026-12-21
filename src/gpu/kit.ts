@@ -403,6 +403,33 @@ export class PipelineCache {
   }
 
   /**
+   * The pipeline if it is built; if not, null, and it is built off the frame
+   * (`createComputePipelineAsync`) for the next time. Never compiles on the
+   * frame and never counts as asked (53-12d).
+   *
+   * For work that can wait for its kernel, unlike a step, which cannot: the
+   * liquid ring's keep (`handOver(at)`, keep.ts) copies the plate every few
+   * seconds so that a lost GPU comes back with it, and a keep skipped once
+   * costs only a plate three seconds older. Built on the frame instead, as
+   * it was, its first keep on the show's first frame compiled four kernels
+   * there, the frame stood still for them, and the start-up check saw them
+   * as pipelines the opening had to wait for.
+   */
+  builtCompute(name: string, code: string, entryPoint = 'main'): GPUComputePipeline | null {
+    if (this.isFailed(name)) return null;
+    const p = this.computeSlot(name, entryPoint).get(code);
+    if (p) return p;
+    const key = `${entryPoint}|${name}`;
+    if (!this.building.has(key)) {
+      this.building.add(key);
+      void this.prepareCompute(name, code, entryPoint).finally(() => this.building.delete(key));
+    }
+    return null;
+  }
+
+  private readonly building = new Set<string>();
+
+  /**
    * Whether `renderPipeline` would find this one built, without building it.
    * With `ask`, the ask is kept in the ledger as `renderPipeline`'s would be:
    * the plate asks for its whole display so (`WebGPUPlate.displayFor`) while

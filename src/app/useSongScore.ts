@@ -8,9 +8,10 @@ import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
 import { useSongShows } from '../hooks/useSongShows';
 import { PRESETS } from '../presets';
-import type { SongScoreProps } from '../components/SongScore';
-import { songLabel, type SongRef } from '../lib/songRef';
+import type { SongScoreProps, SongScoreSequence } from '../components/SongScore';
+import { sameSong, songLabel, type SongRef } from '../lib/songRef';
 import { songDuration } from '../lib/songScore';
+import { useSongSequencerNow } from './useSongSequences';
 import type { RemoteScore, RemoteScoreMap } from '../lib/remoteProtocol';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { MidiAction } from '../lib/midi';
@@ -208,6 +209,22 @@ export function useSongScore({
     return () => setSongsDoor(null);
   }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge, forgetSongMap]);
   useEffect(() => { bumpSongMemory(); }, [musicIntel.state.songMap]);
+  const seqNow = useSongSequencerNow();
+  const laneSequence = useMemo<SongScoreSequence | null>(() => {
+    const running = seqNow.sequenceId ? seqNow.sequences.find(q => q.id === seqNow.sequenceId) ?? null : null;
+    const forSong = currentSong ? seqNow.sequences.find(q => sameSong(q.song, currentSong)) ?? null : null;
+    const chosen = running ?? forSong;
+    if (!chosen || chosen.stages.length === 0) return null;
+    const isRunning = running?.id === chosen.id;
+    return {
+      name: chosen.name,
+      loop: chosen.loop,
+      running: isRunning && seqNow.running,
+      activeStageIndex: isRunning ? seqNow.stageIndex : null,
+      stages: chosen.stages,
+    };
+  }, [seqNow, currentSong]);
+
   const scoreProps = useMemo<SongScoreProps>(() => ({
     songName: currentSong ? songLabel(currentSong) : null,
     map: musicIntel.state.songMap,
@@ -220,6 +237,7 @@ export function useSongScore({
     bpm: tempoLabel.bpm,
     durationSec: songDuration(musicIntel.state.track?.durationSec, currentShow?.song.durationSec, musicIntel.state.songMap?.durationSec),
     show: currentShow,
+    sequence: laneSequence,
     // The song's clock, which a followed show and the sequencer's section
     // stages read. A show started by hand keeps its own (PLAN 28h-4).
     onNudge: nudgePosition,
@@ -228,7 +246,7 @@ export function useSongScore({
     onPin: pinScoreCue,
     onRemoveCue: removeScoreCue,
   }), [currentSong, musicIntel.state.songMap, musicIntel.state.track, musicIntel.state.analyzing, musicIntel.state.recording,
-    musicIntel.state.positionSec, musicIntel.state.nudgeSec, tempoLabel.bpm, currentShow, nudgePosition, nudgeToSection, resetNudge, pinScoreCue, removeScoreCue]);
+    musicIntel.state.positionSec, musicIntel.state.nudgeSec, tempoLabel.bpm, currentShow, laneSequence, nudgePosition, nudgeToSection, resetNudge, pinScoreCue, removeScoreCue]);
 
   // Compact score snapshot for the remote phone (PLAN 28h-5): keep only what `scoreOf` reads (no `chroma`),
   // and publish `positionSec` separately so 2 Hz playhead ticks delta as a single number.

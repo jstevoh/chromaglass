@@ -178,3 +178,7 @@ repair or mask footage the plate does not have, and anything that reads as gener
 the rule that nothing looks like AI. Keying, retouching, titles and the VR tools: footage
 work. The audio visualizer's spectrum bars.
   - 2026-12-19, #1748: the measure named the `setting-auditor` agent; its pass is in the PR. The owner's   eyes on the designer wait in `docs/plan/needs/31f-5-lens-designer-eyes.md`.
+- **31f-5b** — **Shipped** 2026-12-20, #1839 (`docs/plan/log/2026-12/20-register-pourstreaks-lensfile.md`). (XS, open): `npm run lensfile` is not in `scripts/checks.json` yet; that file is held
+  by an open PR (smear). Register it (node harness, cloud shard) once that merges
+  (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
+  - 2026-12-20, #1839: closed by this entry's registration of `lensfile`.

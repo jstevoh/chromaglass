@@ -19,3 +19,5 @@ track is no longer live, and resumes the context. If WebKit ends the track some 
 the Web Inspector shows for `track.readyState` and `track.muted` after the first file is
 stopped. If the context stays suspended because the pick was not a gesture in WebKit's eyes,
 `audioContext.state` says so. An iPhone takes the same road in Safari and is the same reading.
+
+2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): not taken. The batch wrote this need's hand step as a shell line, and its unmatched backtick broke bash's parse of the whole script at this point (see the 21-air-readings log).

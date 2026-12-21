@@ -1334,10 +1334,20 @@ export class FluidInputs extends FluidPasses {
    */
   handOver(at = 0): FieldCarry | null {
     if (this.disposed) return null;
+    const small = at > 0 && at < this.N ? at : 0;
+    // A keep (small) uses only kernels already built and is skipped, whole, until they are (keep.ts, 53-12d); a move builds what it needs.
+    const pipe = (name: string, format: GPUTextureFormat) => (small ? this.builtPipeline(name, format) : this.pipeline(name, format));
+    const beadWanted = !!(this.mix && this.mixLive && this.mixGap);
+    const beadPipe = beadWanted ? pipe('mixBeadFold', 'rgba32float') : null;
+    if (small && beadWanted && !beadPipe) return null;
+    let missing = false;
     const enc = this.device.createCommandEncoder({ label: 'hand over' });
     const made: GPUTexture[] = [];
-    const small = at > 0 && at < this.N ? at : 0;
-    const shrunk = (src: GPUTexture): GPUTexture | null => keepSmall(this.device, enc, this.pipeline('carryArea', src.format), this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made);
+    const shrunk = (src: GPUTexture): GPUTexture | null => {
+      const p = pipe('carryArea', src.format);
+      if (!p) { missing = true; return null; }
+      return keepSmall(this.device, enc, p, this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made);
+    };
     const copy = (pp: PingPong | null, live: boolean, whole = false): GPUTexture | null => {
       if (!pp || !live) return null;
       if (small && !whole) return pp.size[0] === this.N ? shrunk(pp.read) : null;
@@ -1366,7 +1376,6 @@ export class FluidInputs extends FluidPasses {
       wgsl/fluid/bead.ts, PLAN 47p-7c-2w-d-3e), so a move keeps it; a copy
       where there is no bead buffer yet.
     */
-    const beadPipe = this.mix && this.mixLive && this.mixGap ? this.pipeline('mixBeadFold', 'rgba32float') : null;
     const mixCarried = ((): GPUTexture | null => {
       if (!beadPipe || !this.mix || !this.mixGap) return copy(this.mix, this.mixLive);
       const t = this.device.createTexture({
@@ -1412,6 +1421,7 @@ export class FluidInputs extends FluidPasses {
       carrierWet: copy(this.carrierWet, this.carrierWetLive),
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
+    if (missing) { carry.destroy(); return null; }
     this.submit(enc);
     return carry;
   }

@@ -28,11 +28,14 @@ final class NdiHost {
     /// Told on the main thread whenever NdiOut says its state changed.
     var onChange: (NdiState) -> Void = { _ in }
 
-    init() {
+    /// `packed` is `Launch.packed`: a packed app never takes a library path from its
+    /// environment (LicenceDoor.swift, PLAN.md 13-native-4d-3).
+    init(packed: Bool) {
         // Where desktop/ndi.js `candidates` looks, in its order: a path the environment
-        // names, the app's own copy (Contents/Resources/ndi/, which scripts/macpack.mjs packs
-        // and signs with the app, PLAN 13.3-7b), the NDI runtime's folder, then NDI Tools.
-        out = NdiOut(places: NdiLibrary.places(resources: Bundle.main.resourceURL))
+        // names (from the repository only), the app's own copy (Contents/Resources/ndi/,
+        // which scripts/macpack.mjs packs and signs with the app, PLAN 13.3-7b), the NDI
+        // runtime's folder, then NDI Tools.
+        out = NdiOut(places: NdiLibrary.places(resources: Bundle.main.resourceURL, packed: packed))
         out.onChange = { [weak self] state in
             DispatchQueue.main.async {
                 guard let self else { return }

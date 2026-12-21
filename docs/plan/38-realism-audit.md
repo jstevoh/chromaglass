@@ -832,16 +832,15 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       went from a quarter of the dish to a fifth because water fingered to 0.8 of the
       radius through the too-fast settle (mean front about 0.52), so re-run the quarter
       then and go back to it if the fingers stay inside.
-  - **38r-11. The sheet's hold is the whole sheet, the glass's is the kick's discs** (S). While a
-    press is live the sheet skips the suction's keep on every node (`lib/sheet.ts` step, 38r-10),
-    the lip past rest and an earlier dent elsewhere included; KickRelease holds only inside the
-    kick's own discs. A named shortcut: scale the keep by one less the press's load weight, and add
-    a sprung row to `npm run sheet` §6 (nine steps at the app's spring, the volume within reach the
-    stamp's to 2%), which §6 asks only unsprung and so let 38l-2's drift through. Found in #655's
-    review. Also there: `rides`' "is local" falloff half reads the glass at 36 cells, its inner
-    disc's kink, where the glass does not fall off (4.5 against 4.2): its 0.6 now asks under 0.64,
-    and a sheet with no lip (about 0.57) would pass it; the 25% half catches that sheet (1.0 against
-    0.71). Ask the falloff against the stamp instead (the lip keeps some back).
+  - **38r-11b** (S, open): replace the `38r-11` per-node load-weight shortcut (`src/lib/sheetHold.ts`)
+    with the real law — the press's load spread through the sheet's own stiffness against the
+    film's suction, so a held fingertip balances the suction across the full dent rather than
+    only inside `FINGER_SIGMA`.
+    - 2026-12-20, #1833: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+  - **38r-11c** (S, open): `npm run sheet` 6b asks the sprung volume to 3% while 38r-11's hold covers
+    only the fingertip's Gaussian; once 38r-11b spreads the load through the sheet, put it back to
+    the 2% §6 keeps, and tighten 8b's half (water keeps 63% of its spring share at 25 cells, the
+    subtraction of the press's own run being inexact on a cubed gap).
   - **38r-13. The open rim makes a source the solve then has to remove** (M; found in #655's
     38r-12). A divergence-free flow dying under an even drag needs no pressure, yet on the check's
     plate three quarters of b's square sits in the last 2% of the radius inside the rim (0.49 to

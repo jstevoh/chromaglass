@@ -351,3 +351,15 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and keeps `h²`. #1459 closed 2026-12-12 with no push after CHANGES (rule (c));
   its branch `antigravity/feed-38w-19-held-press-domed` holds the turned-down mobility fix.
   - 2026-12-19, #1754: the 2026-12-11 review asked for a fix that "keeps h²" because `∇(h²)×∇p` is the   real Hele-Shaw vorticity. It is, in a film whose flow is set by friction against the walls,   which the Thin Gap models and the old plate does not; there the h² flow, added every step,   is what piled up. The plan's text said "the thin gap" for the plate heldpress runs; it is the   old plate.
+- **38w-3d** — **Shipped** 2026-12-20, #1835 (`docs/plan/log/2026-12/20-38w-3d-pourover.md`). (new): the plate's carrier is assumed to be water (σ 72.8) wherever the film spreads; a pour onto oil or onto an earlier film reads the same S0.
+  - 2026-12-20, #1835: what is real is Harkins' spreading coefficient against the cell's local film tension `σ_local = σ_water − Π(Γ)` (Harkins & Feldman 1922). What remains a named shortcut is `oilSpreadSplat` not yet reading the carrier's wetness (`wet`) when computing `Π_local` (it assumes the poured cell is wet, unlike `piAt`), `plateSigma` defaulting to `0.030` separately, and the existing oil-film model setting aside the drop–bulk interfacial tension for soluble films.
+  - 2026-12-20, #1835: `pourFilm` keeps `this.filmPeak = this.filmLeft() + cov` as a conservative upper bound for releasing the field after desorption, even when a pour lands on an already covered cell and lays less (or zero) coverage.
+  - 2026-12-20, #1835: on a cell already saturated with the same liquid (e.g. a second pour of milk onto milk), `f32` rounding in `cur.g / cur.r` could leave `S` at `+1e-9` rather than `0.0` (which adds negligible `Γ·S₀`, though full `addCov` would halve the stored mean `S₀` if it ever happens). Not touched here because the brief specifies `S > 0`.
+  - 2026-12-20, #1831: check `npm run pourover -- --owed=film,partial`. Pass: all four lines with no --owed.   Feed brief written 12-20.
+
+- **38w-19c** — **Shipped** 2026-12-20, #1841 (`docs/plan/log/2026-12/20-38w-19c-squeeze.md`). (S, open): the old plate's squeeze sweeps (`SQUEEZE_SWEEPS` red-black passes and the
+  push, fluid.ts's squeeze stage) now change the liquid only until the first projection, since
+  their push is a gradient that projection removes. Drop them on the old plate to save the
+  dispatches, after measuring that heldpress and presslift do not move.
+  - 2026-12-20, #1841: `SQUEEZE_SWEEPS` stays exported in `src/gpu/fluid/constants.ts` solely for   `scripts/stepcuts.mjs:77`'s baseline control (`rb === 2 * src.SQUEEZE_SWEEPS && vb === 1`).
+  - 2026-12-20, #1831: same check, line squeeze. Pass: 0 squeezeRedBlack, 0 squeezeVelBuf, squeezeUpdate ≥ 1;   heldpress and presslift do not move. Feed brief written 12-20.

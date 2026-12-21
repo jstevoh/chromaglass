@@ -70,6 +70,7 @@ import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../sr
 import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
 import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
+import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -860,15 +861,17 @@ const macEngineDoorIn = (win, draft) => {
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
     // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
     // page, its lines have their own case and channel, and the app makes the second plate over the wall's.
-    // The join is read as the Preview's own call (`self.draft(of:show:)?.fromPage(line)`): the
+    // The join is read as the Preview's own call (`self.draft(of:show:line:)?.fromPage(line)`): the
     // wall's `plate?.fromPage(line)` a few lines above it would satisfy a looser pattern with
-    // the Preview's lines going nowhere. And a helper that ended is given no more of them.
+    // the Preview's lines going nowhere. And a helper that ended is given no more of them: since
+    // 13-native-6c-8 it is made again only at the page's next `open` (PlateFallback.isOpen),
+    // the old one retired first, so every other line still finds nil.
     'ShowWindow leaves the Preview\'s word before engine.js, only under the page (6c-2)':
       /if plate\.under \{ config\.userContentController\.addUserScript\(WKUserScript\(source: PlateUnderPage\.draftDoorScript, injectionTime: \.atDocumentStart[^\n]*\}\s*\n\s*config\.userContentController\.addUserScript\(WKUserScript\(source: try Bridge\.engineScript\(\)/.test(show),
     'ShowWindow takes the page\'s "engineDraft" lines and answers on that channel (6c-2)':
       /case "engineDraft":/.test(show) && /engineDraft\(line\)/.test(show) && /Bridge\.emit\(channel: "engineDraft", payload: line, door: "__cgNativeEngine"\)/.test(show),
     'AppDelegate makes the Preview\'s plate over the wall\'s and joins it (6c-2)':
-      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show\)\?\.fromPage\(line\)/.test(app) && /return made\.ended \? nil : made/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
+      /show\.engineDraft = /.test(app) && /self\.draft\(of: plate, show: show, line: line\)\?\.fromPage\(line\)/.test(app) && /if !made\.ended \{ return made \}\s*guard PlateFallback\.isOpen\(line\) else \{ return nil \}\s*made\.retire\(\)/.test(app) && /show\?\.engineDraftSays\(line\)/.test(app)
       && /attachUnder\(over: wall\)/.test(app) && /wall\.draftOptions/.test(app),
     'DawnPlate has the Preview\'s options and its place over the wall\'s (6c-2)':
       /var forDraft: Options\?/.test(plate) && /func attachUnder\(over theirs: DawnPlate\)/.test(plate),
@@ -890,6 +893,67 @@ const macEngineDoorIn = (win, draft) => {
   };
   const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');
+}
+
+/*
+ * The film's frames on the worker refill one box (13-native-6b-3c). A film
+ * sends thirty or sixty frames a second, and each one made a new `FilmFrame`
+ * box and a new size pair, garbage for the worker's collector in the middle
+ * of a show. Run the real `makeWorkerPictures` on a film of 120 frames (a
+ * size change at frame 60) and a pour of 120: how many distinct boxes held
+ * them, how many size pairs `seen` was given, and that nothing was lost by
+ * the reuse: each frame's picture is the one the box holds after it, the one
+ * before it is closed, `n` moves on by one, and the draw's count of frames
+ * it copied up still counts.
+ *
+ * The draw went by the box itself to tell a new frame (`film.frame !==
+ * filmUp`), which a refilled box defeats: the control is a reader by box
+ * alone, which must see only the first of the 120 frames, and the draw's
+ * own source must test `n` too (read, not built: the draw needs a device).
+ */
+{
+  const fakePic = (width, height) => ({ width, height, closed: false, close() { this.closed = true; } });
+  const state = {
+    filmRef: { current: { video: null, kind: 'file', stream: null, url: null, frame: null } },
+    pourFrameRef: { current: null }, markRef: { current: null }, videoPourReadsRef: { current: 0 },
+  };
+  const pics = makeWorkerPictures(state, { loadMark() {}, injectImage() {} });
+  const boxes = new Set(), sizes = new Set(), sent = [];
+  let lost = 0, stepped = 0, byBox = 0, byN = 0, up = null, upN = 0, upBox = null;
+  for (let i = 0; i < 120; i++) {
+    const b = fakePic(i < 60 ? 640 : 1280, i < 60 ? 360 : 720);
+    const before = state.filmRef.current.frame?.n ?? 0;
+    pics.picture({ type: 'picture', use: 'film', picture: { kind: 'bitmap', bitmap: b, width: b.width, height: b.height } });
+    sent.push(b);
+    const f = state.filmRef.current.frame;
+    boxes.add(f); sizes.add(pics.seen.filmSize);
+    if (f.picture !== b || !f.fresh || (i > 0 && !sent[i - 1].closed)) lost++;
+    if (f.n === before + 1) stepped++;
+    // A draw every other frame: the draw's own rule (`filmFrameIsNew`, which draw.ts calls) and the control's (box alone).
+    if (i % 2 === 0) {
+      if (filmFrameIsNew(f, up, upN)) { byN++; f.fresh = false; up = f; upN = f.n; }
+      if (f !== upBox) { byBox++; upBox = f; }
+    }
+  }
+  const pourBoxes = new Set();
+  for (let i = 0; i < 120; i++) {
+    pics.pour({ bitmap: fakePic(320, 180), source: i < 60 ? 'a.mp4' : 'b.mp4' });
+    pourBoxes.add(state.pourFrameRef.current);
+  }
+  const pourSource = state.pourFrameRef.current.source;
+  pics.pour(null);
+  // That the draw calls this rule, and remembers the count it took: comments of both kinds stripped first.
+  const draw = readFileSync('src/engine/frame/draw.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const drawTestsN = /filmFrameIsNew\(film\.frame, filmUp, filmUpN\)/.test(draw) && /filmUpN = f\.n;/.test(draw);
+  check('6b-3c: a film\'s 120 frames refill one box on the worker, and two size pairs for its two sizes',
+    boxes.size === 1 && sizes.size === 2, `${boxes.size} film box(es), ${sizes.size} size pair(s), ${pourBoxes.size} pour box(es) over 120 frames each`);
+  check('6b-3c: nothing is lost to the reuse (each frame held, the last closed, n steps by one, copies counted)',
+    lost === 0 && stepped === 120 && pics.seen.filmCopied === 60 && pics.seen.got.film === 120,
+    `${lost} lost, ${stepped}/120 stepped, ${pics.seen.filmCopied} counted copied of 60 drawn`);
+  check('6b-3c: the pour refills one box too, carrying each new source, and lets it go when it stops',
+    pourBoxes.size === 1 && pourSource === 'b.mp4' && state.pourFrameRef.current === null, `${pourBoxes.size} box(es), last source ${pourSource}`);
+  check('6b-3c: the draw takes each new frame by its count: by box alone it would see 1 of 60 drawn',
+    drawTestsN && byN === 60 && byBox === 1, `by box and count ${byN}, by box alone ${byBox} (the control); draw.ts calls filmFrameIsNew: ${drawTestsN}`);
 }
 
 const failed = checks.filter((c) => !c.ok);

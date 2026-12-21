@@ -18,7 +18,8 @@ export type PadTool =
   | 'finger'
   | 'magnet'
   | 'spin'
-  | 'rings';
+  | 'rings'
+  | 'stirbar';
 
 export interface RemoteToolDef {
   id: PadTool;
@@ -40,6 +41,7 @@ const ALL_REMOTE_TOOLS: readonly RemoteToolDef[] = [
   { id: 'magnet',   label: 'Magnet', hint: 'hold · drag', prompt: 'hold or drag to pull ferrofluid',                          lays: false },
   { id: 'spin',     label: 'Spin',   hint: 'turn',        prompt: 'drag round the middle to turn the dish; hold still to stop it', lays: false },
   { id: 'rings',    label: 'Rings',  hint: 'tap · flick', prompt: 'tap or flick to fire a ring into the liquid',              lays: false },
+  { id: 'stirbar',  label: 'Stir bar', hint: 'hold',      prompt: 'hold to spin a stir bar under the glass: the dye folds round it', lays: false },
 ];
 
 /** Active remote tools: Rings stays out while Vortex Rings is on hold (`lib/vortexHold.ts`). */

@@ -385,8 +385,14 @@ ${PARAMS}
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = i32(P.m);
   if (i32(id.x) >= m || i32(id.y) >= m) { return; }
-  if (id.x == 0u && id.y == 0u && P.offset == P.hdr + 4u) {
-    light[P.hdr] = P.dz;
+  /*
+    The header the display checks before it reads (tracedLight): each
+    layer's plane in its own word, layer 0's at hdr and layer 1's at hdr + 2
+    (PLAN 52-8: two heads racked apart image two planes), and the mesh side
+    from whichever layer was traced, since a layer in focus is not.
+  */
+  if (id.x == 0u && id.y == 0u) {
+    light[select(P.hdr + 2u, P.hdr, P.offset == P.hdr + 4u)] = P.dz;
     light[P.hdr + 1u] = f32(P.m);
   }
   let r = i32(P.reach);
@@ -615,8 +621,9 @@ export const CAUSTIC_PLATE_WGSL = /* wgsl */ `
 fn causticAt(i: u32) -> f32 { return bitcast<f32>(causticLight[i]); }
 
 fn tracedLight(layer: u32, uv: vec2f) -> f32 {
-  let dz = (U.projectorFocus - 0.5) * 1.5;
-  if (abs(dz) <= 0.001) { return 1.0; }
+  // The plane this layer's head images (caustic.ts wallDz: the look's Focus and the head's rack, gained); 0 in focus.
+  let want = select(U.wallDz, U.wallDzB, layer == 1u);
+  if (want == 0.0) { return 1.0; }
   if (arrayLength(&causticLight) < 8u) { return -1.0; }
   var hdr = 0u;
   if (causticLight[0] == bitcast<u32>(${SURFACE_TAG.toExponential()})) {
@@ -624,7 +631,7 @@ fn tracedLight(layer: u32, uv: vec2f) -> f32 {
     hdr = 4u + 8u * sn * sn;
   }
   if (arrayLength(&causticLight) < hdr + 8u) { return -1.0; }
-  if (abs(causticAt(hdr) - dz * max(1.0, U.boundaryContrast * 2.0)) > 1e-4) { return -1.0; }
+  if (abs(causticAt(select(hdr, hdr + 2u, layer == 1u)) - want) > 1e-4) { return -1.0; }
   let m = i32(causticAt(hdr + 1u));
   let base = hdr + 4u + layer * u32(m * m);
   let p = clamp(uv, vec2f(0.0), vec2f(1.0)) * f32(m) - 0.5;
@@ -644,12 +651,12 @@ fn tracedLight(layer: u32, uv: vec2f) -> f32 {
 /* The front plate's and the back plate's light on the wall: traced, or the first order. */
 fn wallLight0(uv: vec2f) -> f32 {
   let l = tracedLight(0u, uv);
-  if (l < 0.0) { return defocusShadow(derived0, uv); }
+  if (l < 0.0) { return defocusShadow(derived0, uv, U.wallDz); }
   return l;
 }
 fn wallLight1(uv: vec2f) -> f32 {
   let l = tracedLight(1u, uv);
-  if (l < 0.0) { return defocusShadow(derived1, uv); }
+  if (l < 0.0) { return defocusShadow(derived1, uv, U.wallDzB); }
   return l;
 }
 `;

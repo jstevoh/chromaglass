@@ -27,6 +27,10 @@
  *   helper's plate from the canvas's box, below, and a window's size would
  *   redraw it past its surfaces), `frame`, `calls`, `visibility`, and `draw`
  *   (the app's wall asks the helper's frames on its own display link).
+ *   Since 13-native-6c-5 the page's plate (`plateWorker.ts`, its `door`)
+ *   no longer posts `resize`, `frame`, `calls`, `visibility` or `license`
+ *   under the door at all; the drops here are the backstop, and a "stays on
+ *   the page" line for one of them means a new post skipped that list.
  * - `rect` crosses, for the app and not the helper (13-native-6b-14,
  *   `MAC_APP_WORDS`): the canvas's box in the web view's points is where the
  *   app puts its Metal layer under the page, and what it sizes the helper's

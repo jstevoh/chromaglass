@@ -16,13 +16,22 @@ import { lookOf } from '../lib/lookFade';
 import { clearShowInterval, showInterval, showNow } from '../lib/showClock';
 import {
   ShowSequence, ShowStage, SequencerStatus,
-  builtInSequences, loadUserSequences, SEQUENCES_KEY, saveUserSequences, lerpSettings, stageAtOffset, stageCloseup,
+  builtInSequences, loadUserSequences, SEQUENCES_KEY, saveUserSequences, lerpSettings, stageAtOffset,
+  stageAtSongOffset, stageCloseup, shouldAdvanceSectionStage, type SectionClockSample,
 } from '../lib/sequencer';
+import { sectionsAt } from '../lib/songShows';
 import { useCloudSyncReload } from '../lib/cloudSyncApp';
 import {
   PACE_NEUTRAL, FROM_DARK_BELOW, ScenePlayer, type PaceMoment, type PaceSample, type SongCue,
 } from '../lib/scenePacing';
 import { stream } from '../lib/rng';
+
+export interface SequencerSongSource {
+  sections: readonly { start: number; end: number; label: string }[] | null;
+  sectionLabel: string | null;
+  positionNow: () => number | null;
+  durationSec: number | null;
+}
 
 export interface UseShowSequencerArgs {
   /** The live settings, read at tick time. */
@@ -35,6 +44,12 @@ export interface UseShowSequencerArgs {
   setPaletteWindow: (size: number | null, lead: number) => void;
   /** The current song section label, when music intelligence knows it. */
   sectionLabel: string | null;
+  /** Song map sections, when available (`useMusicIntelligence`), for named section targets and song-synced sequences. */
+  songSections?: readonly { start: number; end: number; label: string }[] | null;
+  /** Song position in seconds (including nudge and follower), or null when none. */
+  songPositionNow?: () => number | null;
+  /** Song length in seconds, when known. */
+  songDurationSec?: number | null;
   /** Time-based stages only run while the show is running. */
   isActive: boolean;
   /**
@@ -86,23 +101,52 @@ interface Run {
   from: Partial<VisualizerSettings>;
   target: Partial<VisualizerSettings>;
   transition: number;
-  sectionAtEntry: string | null;
+  sectionAtEntry: { label: string; index: number } | null;
   glideDone: boolean;
   /** The stage's scene (lib/scenePacing.ts): planned when Pacing is up, nothing at 0. */
   scene: ScenePlayer;
   /** The set is over (a sequence that does not loop ran out), as against the operator pausing it. */
   finished: boolean;
+  /** Started for a song (`startAt(..., true)`): follows the song's clock, nudge and section times. */
+  forSong: boolean;
+  /** Stage length in seconds when laid against a song's sections (`progress` on the transport). */
+  durationSec: number | null;
+  /** Synthetic section counter when a caller hands only `sectionLabel` with no `sections` array. */
+  synthLabel: string | null;
+  synthIndex: number;
+  synthCounts: Record<string, number>;
 }
 
 const now = () => showNow() * 0.001;
 const TICK_MS = 250;
-/** A section change can only advance a stage after this long in it. */
-const MIN_SECTION_SECONDS = 8;
 const pacingOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 export function useShowSequencer(args: UseShowSequencerArgs) {
   const argsRef = useRef(args);
   argsRef.current = args;
+  const songSourceRef = useRef<SequencerSongSource | null>(null);
+  const setSongSource = useCallback((src: SequencerSongSource | null) => {
+    songSourceRef.current = src;
+  }, []);
+
+  const readSectionClock = useCallback((run: Pick<Run, 'synthLabel' | 'synthIndex' | 'synthCounts'>): SectionClockSample => {
+    const src = songSourceRef.current;
+    const label = src ? src.sectionLabel : argsRef.current.sectionLabel;
+    if (label === null) return { section: null, sectionCounts: {} };
+    const sections = src?.sections ?? argsRef.current.songSections;
+    const pos = src?.positionNow?.() ?? argsRef.current.songPositionNow?.();
+    if (sections && sections.length > 0 && pos !== null && pos !== undefined && Number.isFinite(pos)) {
+      const s = sectionsAt(sections, pos);
+      if (s.section) return s;
+    }
+    if (run.synthLabel !== label) {
+      run.synthLabel = label;
+      run.synthIndex += 1;
+      const k = label.toLowerCase().replace(/[^a-z].*$/, '');
+      run.synthCounts[k] = (run.synthCounts[k] ?? 0) + 1;
+    }
+    return { section: { label, index: run.synthIndex }, sectionCounts: { ...run.synthCounts } };
+  }, []);
 
   const [userSequences, setUserSequences] = useState<ShowSequence[]>(() => loadUserSequences());
   useCloudSyncReload({ [SEQUENCES_KEY]: () => setUserSequences(loadUserSequences()) });
@@ -163,7 +207,7 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     sequencesRef.current.find(q => q.id === id) ?? null, []);
 
   /** Enter a stage: adopt its preset, set the palette window, and start the glide. */
-  const enterStage = useCallback((seq: ShowSequence, index: number) => {
+  const enterStage = useCallback((seq: ShowSequence, index: number, forSong = false, durationSec: number | null = null) => {
     const stage: ShowStage | undefined = seq.stages[index];
     if (!stage) return;
     const a = argsRef.current;
@@ -191,6 +235,10 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     */
     const pacing = pacingOf(target.pacing ?? restoredPacingRef.current ?? current.pacing);
     const fromDark = !!prev && prev.sequenceId === seq.id && paceSentRef.current.dim < FROM_DARK_BELOW;
+    const synth = prev && prev.sequenceId === seq.id
+      ? { synthLabel: prev.synthLabel, synthIndex: prev.synthIndex, synthCounts: { ...prev.synthCounts } }
+      : { synthLabel: null, synthIndex: -1, synthCounts: {} as Record<string, number> };
+    const entryClock = readSectionClock(synth);
     runRef.current = {
       sequenceId: seq.id,
       stageIndex: index,
@@ -198,15 +246,18 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
       pausedAt: prev && prev.sequenceId === seq.id && prev.pausedAt !== null ? now() : null,
       from, target,
       transition: Math.max(0, stage.transition),
-      sectionAtEntry: a.sectionLabel,
+      sectionAtEntry: entryClock.section,
       glideDone: false,
       scene: new ScenePlayer(stage, stream('show.pacing').float).enter(pacing, fromDark),
       finished: false,
+      forSong,
+      durationSec,
+      ...synth,
     };
     // Non-numeric fields (blend mode, viscosity) switch at once when there is
     // nothing to glide through; numeric ones start moving on the next tick.
     if (runRef.current.transition <= 0) { a.applySettings(target); runRef.current.glideDone = true; }
-  }, []);
+  }, [readSectionClock]);
 
   const publish = useCallback(() => {
     const run = runRef.current;
@@ -217,7 +268,8 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     }
     const stage = seq.stages[run.stageIndex];
     const elapsed = (run.pausedAt ?? now()) - run.enteredAt;
-    const progress = stage ? Math.min(1, elapsed / Math.max(1, stage.seconds)) : 0;
+    const span = Math.max(1, run.durationSec ?? stage?.seconds ?? 1);
+    const progress = stage ? Math.min(1, Math.max(0, elapsed / span)) : 0;
     setStatus({
       sequenceId: seq.id,
       name: seq.name,
@@ -225,7 +277,7 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
       stageIndex: run.stageIndex,
       stageName: stage?.name ?? null,
       progress,
-      stages: seq.stages.map(st => ({ name: st.name, seconds: st.seconds, advance: st.advance })),
+      stages: seq.stages.map(st => ({ name: st.name, seconds: st.seconds, advance: st.advance, advanceSection: st.advanceSection })),
     });
   }, [findSequence]);
 
@@ -235,7 +287,7 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     if (!seq || seq.stages.length === 0) return;
     const n = seq.stages.length;
     const i = ((index % n) + n) % n;
-    enterStage(seq, i);
+    enterStage(seq, i, false);
     publish();
   }, [enterStage, findSequence, publish, selectedId]);
 
@@ -253,7 +305,7 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     } else if (!run || run.sequenceId !== seq.id) {
       if (run) releasePacing();
       holdPacing(seq);
-      enterStage(seq, 0);
+      enterStage(seq, 0, false);
     }
     publish();
   }, [enterStage, findSequence, holdPacing, publish, releasePacing, selectedId]);
@@ -261,22 +313,29 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
   /**
    * Start a sequence part-way through — the song it was made for was
    * identified `offsetSec` in — so its stages line up with the music rather
-   * than starting from the top. Stages are laid end to end by their seconds.
+   * than starting from the top. When `forSong` is true, its stages follow the
+   * song's own clock (including nudges and the follower's place) and lay
+   * section stages against the song map's sections rather than only by seconds.
    */
-  const startAt = useCallback((sequenceId: string, offsetSec: number) => {
+  const startAt = useCallback((sequenceId: string, offsetSec: number, forSong = false) => {
     const seq = findSequence(sequenceId);
     if (!seq || seq.stages.length === 0) return;
     setSelectedId(sequenceId);
     if (runRef.current && runRef.current.sequenceId !== seq.id) releasePacing();
     holdPacing(seq);
-    const { index, into: off } = stageAtOffset(seq.stages, offsetSec, seq.loop);
-    enterStage(seq, index);
+    const src = songSourceRef.current;
+    const sections = forSong ? (src?.sections ?? argsRef.current.songSections ?? null) : null;
+    const songDur = forSong ? (src?.durationSec ?? argsRef.current.songDurationSec ?? seq.song?.durationSec ?? null) : null;
+    const at = forSong
+      ? stageAtSongOffset(seq.stages, offsetSec, seq.loop, sections, songDur)
+      : (() => { const r = stageAtOffset(seq.stages, offsetSec, seq.loop); return { ...r, duration: Math.max(1, seq.stages[r.index].seconds), finished: false }; })();
+    enterStage(seq, at.index, forSong, forSong ? at.duration : null);
     const run = runRef.current;
     if (run) {
-      run.enteredAt -= Math.min(off, Math.max(1, seq.stages[index].seconds));
+      run.enteredAt -= Math.min(at.into, Math.max(1, at.duration));
       run.pausedAt = null;
       // Arriving mid-stage, the settings should already be there.
-      if (run.transition > 0 && off > run.transition) { argsRef.current.applySettings(run.target); run.glideDone = true; }
+      if (run.transition > 0 && at.into > run.transition) { argsRef.current.applySettings(run.target); run.glideDone = true; }
     }
     publish();
   }, [enterStage, findSequence, holdPacing, publish, releasePacing]);
@@ -320,6 +379,17 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
         dark stays dark, rather than relighting its last plate a second and a
         half after the show's final fade. Stop, or a play, hands it back.
       */
+      const src = songSourceRef.current;
+      const songPos = run.forSong ? (src?.positionNow?.() ?? a.songPositionNow?.() ?? null) : null;
+      const songActive = run.forSong && songPos !== null && Number.isFinite(songPos);
+      if (run.finished && songActive && a.isActive) {
+        const sections = src?.sections ?? a.songSections ?? null;
+        const songDur = src?.durationSec ?? a.songDurationSec ?? seq.song?.durationSec ?? null;
+        if (!stageAtSongOffset(seq.stages, songPos, seq.loop, sections, songDur).finished) {
+          run.pausedAt = null;
+          run.finished = false;
+        }
+      }
       if (run.pausedAt !== null) { if (!run.finished) sendPace(PACE_NEUTRAL); return; }
       // Held: the stage clock is pushed forward by the tick it just skipped,
       // so returning to Perform resumes where the set was rather than where
@@ -339,6 +409,7 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
         the position says it is.
       */
       const tc = a.timecodeAt;
+      let songOwnsStage = false;
       if (tc !== null && tc !== undefined) {
         let acc = 0, index = 0;
         for (; index < seq.stages.length - 1; index++) {
@@ -359,13 +430,40 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
         } else {
           run.enteredAt = now() - Math.max(0, tc - acc);
         }
-        if (index !== run.stageIndex) { enterStage(seq, index); return; }
+        if (index !== run.stageIndex) { enterStage(seq, index, false); return; }
       } else if (!a.isActive) {
         // The show is paused: hold the stage clock, and give the plate its
         // light back, as a paused sequence does.
         run.enteredAt += TICK_MS * 0.001;
         sendPace(PACE_NEUTRAL);
         return;
+      } else if (songActive) {
+        // Started for a song: follow the song's clock (which carries any
+        // nudge and the follower's place) and lay `section` stages against the
+        // map's sections (`stageAtSongOffset`) rather than only by seconds.
+        songOwnsStage = true;
+        const sections = src?.sections ?? a.songSections ?? null;
+        const songDur = src?.durationSec ?? a.songDurationSec ?? seq.song?.durationSec ?? null;
+        const at = stageAtSongOffset(seq.stages, songPos, seq.loop, sections, songDur);
+        if (at.finished) {
+          if (!run.glideDone) { a.applySettings(run.target); run.glideDone = true; }
+          run.pausedAt = now();
+          run.finished = true;
+          publish();
+          return;
+        }
+        if (at.index !== run.stageIndex) {
+          enterStage(seq, at.index, true, at.duration);
+          const nextRun = runRef.current;
+          if (nextRun) {
+            nextRun.enteredAt = now() - at.into;
+            if (nextRun.transition > 0 && at.into > nextRun.transition) { a.applySettings(nextRun.target); nextRun.glideDone = true; }
+          }
+          publish();
+          return;
+        }
+        run.enteredAt = now() - at.into;
+        run.durationSec = at.duration;
       }
       const elapsed = now() - run.enteredAt;
 
@@ -394,30 +492,30 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
 
       // Advance.
       let advance = false;
-      if (stage.advance === 'time') advance = elapsed >= stage.seconds;
-      else if (stage.advance === 'section') {
-        const label = a.sectionLabel;
-        // A stage entered with no section (no map yet, or a followed map not
-        // sure where the band is: lib/followedPlace.ts) learns the section it
-        // is in when one is first known, rather than taking that first
-        // knowing for a change: the follower becoming sure again in the same
-        // chorus is not the next section.
-        if (label !== null && run.sectionAtEntry === null) run.sectionAtEntry = label;
-        else if (label !== null && label !== run.sectionAtEntry && elapsed >= Math.min(MIN_SECTION_SECONDS, stage.seconds)) advance = true;
-        // No song map (nothing identified yet): the clock runs the stage, a little long.
-        else if (label === null && elapsed >= Math.max(stage.seconds, MIN_SECTION_SECONDS) * 1.5) advance = true;
+      if (!songOwnsStage) {
+        if (stage.advance === 'time') advance = elapsed >= stage.seconds;
+        else if (stage.advance === 'section') {
+          const clock = readSectionClock(run);
+          // A stage entered with no section (no map yet, or a followed map not
+          // sure where the band is: lib/followedPlace.ts) learns the section it
+          // is in when one is first known, rather than taking that first
+          // knowing for a change: the follower becoming sure again in the same
+          // chorus is not the next section.
+          if (clock.section !== null && run.sectionAtEntry === null) run.sectionAtEntry = clock.section;
+          else advance = shouldAdvanceSectionStage(stage, elapsed, run.sectionAtEntry, clock);
+        }
       }
-      // A desk's position owns the stage; advancing on our own clock as well
-      // would fight it every tick.
+      // A desk's position (or a song's clock) owns the stage; advancing on our
+      // own clock as well would fight it every tick.
       if (advance && (a.timecodeAt === null || a.timecodeAt === undefined)) {
         const last = run.stageIndex >= seq.stages.length - 1;
         if (last && !seq.loop) { run.pausedAt = now(); run.finished = true; publish(); return; }
-        enterStage(seq, last ? 0 : run.stageIndex + 1);
+        enterStage(seq, last ? 0 : run.stageIndex + 1, run.forSong);
       }
       publish();
     }, TICK_MS, 'sequencer');
     return () => { clearShowInterval(timer); sendPace(PACE_NEUTRAL); };
-  }, [enterStage, findSequence, publish, sendPace]);
+  }, [enterStage, findSequence, publish, readSectionClock, sendPace]);
 
   /*
     Each through the state's own updater, not the list this render saw: a set
@@ -452,6 +550,6 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     setSelectedId,
     status,
     play, pause, stop, next, prev, goTo, startAt,
-    upsertSequence, removeSequence, putSequences,
+    upsertSequence, removeSequence, putSequences, setSongSource,
   };
 }

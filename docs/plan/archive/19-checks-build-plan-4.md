@@ -132,3 +132,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **19ak-64e** — **Shipped** 2026-12-17, #1656 (`docs/plan/log/2026-12/17-lab33-drawwall-reds.md`). drawwall --app drew its water drop on Classic, which since #1619 lands in the water's own
   colour; it passed or failed on the Air's idle drift. Shipped: it draws on Milk Marble, bar unchanged.
   The MacBook Pro's shard has not run it yet; the next deploy's tools shard on either Mac reads it.
+- **19ak-62i** — **Shipped** 2026-12-17, #1651 (`docs/plan/log/2026-12/17-19ak-62i-smear-split.md`). (S, Claude, shipped here) 19ak-62's i as its own row: the smear check cut at its
+  24-minute timeout, now `--part=leveque` in lab36 and `--part=zalesak` in lab33.

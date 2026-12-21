@@ -177,7 +177,17 @@ public final class NdiLibrary {
     /// Every place libndi is looked for (desktop/libndi.js `libndiCandidates`): the
     /// variable a check sets, the copy packed in the app, the runtime NDI's installer
     /// names, and on a Mac where NDI Tools puts it.
-    public static func places(env: [String: String] = ProcessInfo.processInfo.environment, resources: URL?, mac: Bool = onMac) -> [Place] {
+    ///
+    /// `packed` is the app's own word for how it was launched (`Launch.packed`, which a
+    /// release build always says). A packed app reads its environment through the licence
+    /// door's list, so `CHROMAGLASS_LIBNDI` is not a place it looks (PLAN.md 13-native-4d-3,
+    /// LicenceDoor.swift says why). The filter is here, where the list is made, and not left
+    /// to the caller handing in an environment it has already cleaned: NdiHost used to pass
+    /// the process's environment straight through, which is how the variable stayed live in
+    /// a packed app after the door had dropped it from the server's, and a rule that every
+    /// caller has to remember is one the next caller forgets.
+    public static func places(env: [String: String] = ProcessInfo.processInfo.environment, resources: URL?, mac: Bool = onMac, packed: Bool = false) -> [Place] {
+        let env = packed ? LicenceDoor.decide(packed: true, environment: env).environment : env
         let name = fileName(mac: mac)
         var out: [Place] = []
         if let p = env["CHROMAGLASS_LIBNDI"], !p.isEmpty { out.append(Place(path: p, from: "CHROMAGLASS_LIBNDI")) }

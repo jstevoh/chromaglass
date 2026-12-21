@@ -45,6 +45,15 @@
  * line reading "0 bitmaps" would pass on a film that never played or a
  * counter that never counted.
  *
+ * The worker's address asked for a GPU as it started too, for an engine that
+ * asks for its own in the worker (13-native-6c-6), and no longer does; so the
+ * control that the counter counts the start's ask is a third page, the plain
+ * address, where the page's own engine takes that ask. And the small words
+ * (13-native-6c-5): the page told its thread of a resize, the tab shown or
+ * covered, the licence changing, the plate's frame and its calls, and under
+ * the door the thread dropped each at the door with a console line. The
+ * control is seen to send all five; the door must neither send nor drop one.
+ *
  * In both phases a film (the fixture loop, through the wall's own
  * `loadFilmUrl`), a poured video (a canvas's stream), a still and the mark
  * are given to the wall, and the film and the pour are checked to be
@@ -55,8 +64,14 @@
  * phase's "no draw" is a zero the same call would have broken.
  *
  * Lines (ok/FAIL, exit 1 on a FAIL):
- *   1. control: without the door this page asks for a GPU adapter as it
- *      starts (so line 4's zero is the door's doing, and the counter counts);
+ *   1. control: on a plain address (no door, no worker) this page asks for
+ *      a GPU adapter as it starts (so the zeros below are the door's and the
+ *      worker's doing, and the counter counts);
+ *  1b. worker: under `?engine=worker` the page asks for none, the worker
+ *      asking for its own device (13-native-6c-6; one ask before it);
+ *  1c. control: a resize (the viewport made smaller), the tab's visibility,
+ *      the licence changing, the plate's `frame` and its `calls` each reach
+ *      the worker's thread;
  *   2. control: the film and the pour are playing and the page posts the
  *      film's frames, the pour's frames, the still and the mark, each counted
  *      by its own kind, to a thread that takes them (a bar on bitmaps alone
@@ -75,6 +90,9 @@
  *   7. door: no `picture`, `pour` frame or `draw` was posted, to the door or
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
+ *  7b. door: none of 1c's five crossed the door or was dropped at it (the
+ *      page no longer posts them there, 13-native-6c-5), and the resize's
+ *      new box (`rect`) did cross;
  *   8. door: the projector's frame ask is not set;
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
@@ -164,7 +182,7 @@ const until = async (fn, ms, every = 500) => {
   `plateWorker.ts` reaches its engine's thread without the door.
 */
 const INIT = (door) => {
-  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], unread: 0, listening: 0, draft: null };
+  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], rect: null, unread: 0, listening: 0, draft: null };
   window.__mp = mp;
   const gpu = {
     requestAdapter: () => { mp.adapter++; return Promise.resolve(null); },
@@ -194,6 +212,7 @@ const INIT = (door) => {
         mp.types[m.type] = (mp.types[m.type] ?? 0) + 1;
         if (m.type === 'film') mp.films.push(m.kind);
         if (m.type === 'open') mp.roles.push(m.role);
+        if (m.type === 'rect') mp.rect = m.rect;
       } catch { mp.unread++; }
       return true;
     },
@@ -288,6 +307,25 @@ async function phase(browser, door) {
   const out = { door, errors, said, wall: !!wall };
   if (!wall) { out.end = await mp(); await page.close(); return out; }
   out.boot = await mp();
+  /*
+    The small words (13-native-6c-5): the window resized (a real resize, the
+    viewport made smaller, so the plate's box moves too), the tab's
+    visibility said and the licence changed, as the browser and the account
+    say them. The control's thread is seen to get `resize`, `visibility` and
+    `license` from these; under the door none of them may leave the page, and
+    the new box (`rect`) still must, since the helper places its layer by it.
+  */
+  const rectBefore = out.boot.types.rect ?? 0;
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('chromaglass:license-changed'));
+  });
+  await page.waitForTimeout(500);
+  out.small = await mp();
+  out.rectMoved = (out.small.types.rect ?? 0) - rectBefore;
+  // The box the door last got, before and after: a narrower one is the resize's, not some other layout pass's.
+  out.rectBox = { before: out.boot.rect, after: out.small.rect };
 
   await page.evaluate(FILM, FIXTURE);
   out.poured = await page.evaluate(POUR);
@@ -321,6 +359,26 @@ async function phase(browser, door) {
   });
   await page.close();
   return out;
+}
+
+/*
+  The plain address (13-native-6c-6): no door and no `?engine=worker`, so the
+  wall's engine is the page's own and the page asks for a GPU as it starts,
+  before the app's code has arrived. This is line 1, the control that the
+  counter counts an ask the start makes: the worker's address asks none since
+  6c-6, so it can no longer be the one. Only the asks are read, for the start's
+  ask is made before any of the app runs; the stand-in adapter answers "none",
+  so the plate never comes up and nothing else here would mean anything.
+*/
+async function plain(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`plain: ${String(e).slice(0, 200)}`));
+  await page.addInitScript(INIT, false);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}`, { waitUntil: 'load' });
+  const asked = await until(() => page.evaluate(() => window.__mp.adapter || null), 15_000);
+  await page.close();
+  return { errors, adapter: asked ?? 0 };
 }
 
 /*
@@ -403,6 +461,7 @@ try {
   // No gesture starts a video in a check.
   const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
+    const p0 = await plain(browser);
     const c = await phase(browser, false);
     const d = await phase(browser, true);
     const play = (o) => (o.playing?.a
@@ -416,10 +475,18 @@ try {
     const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still', 'the mark'];
     const unsaid = WITHOUT.filter((w) => !d.said.some((s) => s.includes(`[engine mac] ${w} not made on the page`)));
 
-    line('control: without the door this page asks for a GPU adapter as it starts',
-      c.end.adapter >= 1, `${c.end.adapter} asks`);
+    line('control: on a plain address (the page\'s own engine) the page asks for a GPU adapter as it starts',
+      p0.adapter >= 1, `${p0.adapter} asks`);
+    line('worker: under ?engine=worker the page asks for no GPU adapter (the worker asks for its own)',
+      c.wall && c.boot.adapter === 0 && c.end.adapter === 0, `${c.end.adapter} asks${c.wall ? '' : '; the wall never came up'}`);
     const w = c.end.worker ?? {};
     const n = (k) => w[k] ?? 0;
+    const sw = c.small?.worker ?? {};
+    // `frame` and `calls` come with the plate's mount (its box in the frame, the checks' hooks), the
+    // other three from the events above: seen sent here, so the door's zero below is the door's.
+    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls'];
+    line('control: a resize, the tab\'s visibility, the licence changing, the plate\'s frame and its calls each reach the worker\'s thread',
+      SMALL.every((k) => (sw[k] ?? 0) >= 1), SMALL.map((k) => `${k} ${sw[k] ?? 0}`).join(', '));
     line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
       !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
         && c.bitmapsWhilePlaying >= 2 * FRAMES_MIN && c.counted === 1,
@@ -439,6 +506,12 @@ try {
     const stray = ['picture', 'pour', 'draw'].filter((k) => t[k] || kept(d, k));
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
+    const st = d.small?.types ?? {};
+    const leaked = SMALL.filter((k) => t[k] || kept(d, k));
+    const rb = d.rectBox;
+    line('door: the small words (resize, visibility, licence, frame, calls) stay on the page, unposted, and the new box crosses',
+      d.wall && leaked.length === 0 && d.rectMoved >= 1 && !!rb?.before && !!rb?.after && rb.after.width < rb.before.width,
+      `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',
       d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
 
@@ -477,7 +550,7 @@ try {
     line('preview door: leaving Preview closes its engine at its door, and the next Preview opens there again',
       !!pd.gone && !!l && count(l, 'close') === 1 && count(l, 'open') === 1 && !!pd.again && !!s2 && count(s2, 'open') === 2 && s2.roles.join() === 'draft,draft' && count(s2, 'close') === 1,
       why(pd) || `back in Live: open ${count(l, 'open')}, close ${count(l, 'close')}; in Preview again: open ${count(s2, 'open')}, close ${count(s2, 'close')}`);
-    const errors = [...c.errors, ...d.errors, ...pc.errors, ...pd.errors];
+    const errors = [...p0.errors, ...c.errors, ...d.errors, ...pc.errors, ...pd.errors];
     line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
     if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd }, null, 1));
   } finally {

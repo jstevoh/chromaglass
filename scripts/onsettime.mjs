@@ -242,7 +242,23 @@ function arithmetic() {
         a.median < b.median && a.p95 < b.p95 && a.spread <= c.hopMs + 0.5,
         `median ${b.median.toFixed(1)} → ${a.median.toFixed(1)} ms, p95 ${b.p95.toFixed(1)} → ${a.p95.toFixed(1)}, spread ${b.spread.toFixed(1)} → ${a.spread.toFixed(1)} (hop ${c.hopMs.toFixed(2)})`);
     }
-    check(`${k} kHz: a hop costs the audio thread a small part of the hop`, c.usPerHop < c.hopMs * 1000 * 0.1,
+    /*
+      The hop's bar (54i-3e, 2026-12-20). It was a tenth of the hop, about
+      530 µs at 48 kHz, which only said the worklet did not eat the audio
+      thread: it passed the ear before any of the work on its cost. 54i-3c
+      (the hop's FFT and filters kept between hops) took a 48 kHz hop from
+      213 µs to about 172, and 54i-3e (one onset pass per hop, not one per
+      band) to about 75 in the cloud, 71 on CI's Linux runner and 75 on the
+      Air (2026-12-19). A fixed 200 µs holds the gain of 54i-3c with room
+      for the slowest of those three machines (2.7 times its reading), and
+      a hop back at the cost before the work fails it: the tree before
+      54i-3c reads 321 µs at 48 kHz and 285 at 44.1 kHz in the cloud
+      (2026-12-20), against 78 and 106 after 54i-3e. The bar is
+      in microseconds, not a share of the hop, because the cost is the
+      thread's, and a 44.1 kHz hop (5.8 ms) does the same work as a 48 kHz
+      one (5.3 ms).
+    */
+    check(`${k} kHz: a hop costs the audio thread under 200 µs (54i-3e; 213 before 54i-3c)`, c.usPerHop < 200,
       `${c.usPerHop.toFixed(0)} µs a hop of ${c.hopMs.toFixed(2)} ms (${((100 * c.usPerHop) / (c.hopMs * 1000)).toFixed(1)}%), ${c.hops} hops`);
 
     /*

@@ -34,6 +34,8 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       - 2026-12-18, #1719: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
       - 2026-12-18, #1772: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
       - 2026-12-19, #1782: six runs, only 2, 4 and 5 with clean controls; the load never fell under 4.   Hitches a minute (est where marked in the run): run 2 submit classic 21.8, soap-film 25.7,   oil-and-water 213.1, chemical-clock 947.0, lava-lamp 43.6, ferro-paint 19.8; run 4 plain   578.9, 116.9, 212.9, 19.8, 131.8, 56.5; run 5 submit 12.9, 34.7, 75.3, 154.6, 22.8, 22.8.   Run 1 plain (twin control 8.1): 413.0, 109.0, 225.9, 32.7, 629.4, 432.0. Runs 3 and 6   (twin beside) failed under deploy shards. Soap-film's single 149-320 ms stall is in every run.   The need stays.
+      - 2026-12-18, #1792: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
+      - 2026-12-19, #1792: six runs, only 2, 4 and 5 with clean controls; the load never fell under 4.   Hitches a minute (est where marked in the run): run 2 submit classic 21.8, soap-film 25.7,   oil-and-water 213.1, chemical-clock 947.0, lava-lamp 43.6, ferro-paint 19.8; run 4 plain   578.9, 116.9, 212.9, 19.8, 131.8, 56.5; run 5 submit 12.9, 34.7, 75.3, 154.6, 22.8, 22.8.   Run 1 plain (twin control 8.1): 413.0, 109.0, 225.9, 32.7, 629.4, 432.0. Runs 3 and 6   (twin beside) failed under deploy shards. Soap-film's single 149-320 ms stall is in every run.   The need stays.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
@@ -870,10 +872,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       confirm Lava/Clock (`1512×771`) and Classic (`3024×1542`) against their own canvas-sized
       twins; any change to `src/hooks/useRecorder.ts` (`Record` frozen) or `npm run jitter -- --control`
       bars remains out of scope for harness feed runs.
-  - **47p-7c-2x** (S, bug) A real second launch opens at 512 although the memo holds 384 (Clock) or
-    256 (Lava Lamp) for the same build, GPU and look. Either the memo is not read when a look is
-    applied after launch, or the opening rung ignores it. Find which with the bug page's quality
-    lines and make `npm run rungs` cover the path the real app takes.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

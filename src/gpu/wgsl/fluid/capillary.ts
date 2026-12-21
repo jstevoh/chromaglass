@@ -243,9 +243,32 @@ fn curvature(p: vec2i, n: f32) -> f32 {
   let ne = nrmIn(&c, 18); let nw = nrmIn(&c, 16); let se = nrmIn(&c, 8); let sw = nrmIn(&c, 6);
   return -(4.0 * (e.x - w.x) + (ne.x - nw.x) + (se.x - sw.x) + 4.0 * (u.y - d.y) + (ne.y - se.y) + (nw.y - sw.y)) / 12.0;
 }
-// The ring rimLaplace integrates along: two cells inside the rim, inside
-// every cell the solve holds (the rim's and the grid's edge, hsPrep).
-fn rimRing(n: f32) -> f32 { return ${OPEN_RIM.toFixed(2)} - 2.0 / n; }
+/*
+  The ring rimLaplace integrates along: five cells inside the rim, inside
+  every cell the solve holds (the rim's and the grid's edge, hsPrep).
+
+  It was two (18g-6), and a lens laid against the rim at the middle of the
+  grid's edge drained out through it: rimhold's edge lens kept 3.6% of its
+  oil over six seconds on main. Read in the lab after 60 steps at 128²
+  (19ak-63 d): the lens's own pull at its free edge, P on the faces where
+  the oil is a half to four fifths, is 0.37 to 0.39, and the hold φ(π) it
+  should be answered by read 0.02 (−0.10 before 38e-2d). Two cells in, the
+  ring runs through the corners where the lens's edge meets the rim, and
+  there c̃ is near one and P is the curvature of a nearly flat, wall-bent
+  edge, as large as ±0.9 in single cells: ∫P dc̃ along the ring took its
+  jump at the corners and not across the lens's free edge, so the hold
+  under-read the body's pressure and the body was pushed out across the
+  rim. A body's pressure is one number inside it, so it may be read
+  anywhere its free edge crosses the ring; moving the ring in until it
+  crosses that edge clear of the corners reads it. Four cells in φ(π) was
+  0.23, six 0.36 (and 0.42 on the diagonal, past the edge's 0.37); what the
+  edge lens had lost past the rim after 180 steps went 9.3 → 1.8 (five) →
+  1.6 (six). Five is the least that reads the edge, and still inside the
+  band rimRamp lays Φ over (eleven cells): a drop against the rim that
+  reaches less than five cells in is not crossed by the ring and so not
+  held, as one reaching less than two was not before.
+*/
+fn rimRing(n: f32) -> f32 { return ${OPEN_RIM.toFixed(2)} - 5.0 / n; }
 // w(r): nothing short of the band, one from a cell and a half inside the rim outward.
 fn rimRamp(r: f32, n: f32) -> f32 { return smoothstep(${OPEN_RIM.toFixed(2)} - (1.5 + ${RIM_BAND.toFixed(1)}) / n, ${OPEN_RIM.toFixed(2)} - 1.5 / n, r); }
 `;
@@ -620,20 +643,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     from one end's jump to the other's across it, as the pressure inside a
     body that is still rounding does.
 
+    Which force (PLAN 38e-2d). Since 38e-2b and 38e-2c every pull on the
+    open thin gap is laid at the solve's faces (capFace.ts), as ½(P_a + P_b)
+    times the jump in c̃ across the face, with P the edge's σκ read at its
+    middle, spread along it, on the semi-implicit step, and a thread's
+    slowed by THREAD_PULL. The ring went on integrating the cells' raw pull,
+    σκ read cell by cell times the blur's gradient, unslowed and unspread,
+    and the two are not the same number at a body's edge: where the ring
+    crossed a lens against the rim it read a different jump than the faces
+    laid, the rim's cells were held off the oil's own pressure by the
+    difference, and the lens drained through the rim by its own tension
+    again (\`npm run rimhold\` on Metal, 2026-11-29: the lens at the grid's
+    edge kept 75.9% over six seconds, 9.0% of it lost in the last three
+    against none at a hundredth of the tension). So where the faces laid
+    the pull last step (\`capPrev\`, capFace's field: P, c̃, Φ, inside; 1×1
+    when they did not), the ring takes the faces' own line integral, P
+    times the change in c̃ along the ring, with last step's P (the step's
+    own history, one step's lag, which the faces' step already carries) and
+    this step's c̃. Inside a body and across water c̃ does not change and
+    nothing is summed, so the water's zero and a body's flat inside are as
+    before; across an edge the sum rises by the very P the faces push with.
+    The cells' raw pull is still the ring's on the old plate's sealed bottle
+    and on a step with no faces' history.
+
     A.a = mixForce's (σ, the most a cell may add).
   */
   rimLaplace: `${HEAD}${CAPILLARY}${THREAD}
 @group(0) @binding(2) var soft: texture_2d<f32>;
 @group(0) @binding(3) var sq: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var capPrev: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 var<workgroup> ring: array<f32, ${RIM_SAMPLES}>;
 var<workgroup> oilOn: array<f32, ${RIM_SAMPLES}>;
 var<workgroup> part: array<vec2f, 64>;
 var<workgroup> least: array<vec2f, 64>;
 var<workgroup> total: vec3f;
 // A cell's (capillary force, oil) between the four cells round g. The force at the cells, κ read cell by
-// cell, where the faces lay κ read at the edge's middle on the semi-implicit step (capFace): Φ answers a
-// body at the rim with the raw pull, not quite the faces' near its edge, and nowhere else (PLAN 38e-2d).
+// cell, where the faces lay κ read at the edge's middle on the semi-implicit step (capFace). Used only on a
+// step with no faces' field from the last (the first, or with the capillary history off): otherwise the
+// ring reads the faces' own P (faceAt), so Φ answers a body at the rim with the pull its faces lay (38e-2d).
 fn sampleAt(g: vec2f, n: f32) -> vec3f {
   let c0 = vec2i(floor(g));
   let f = g - floor(g);
@@ -643,8 +691,27 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
   let d = vec3f(capillaryAt(c0 + vec2i(1, 1), n, false), cs(c0 + vec2i(1, 1), n));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+// The faces' (P, c̃) between the four cells round g, from last step's field: P weighted by the cells inside
+// the rim whose faces carried it (w, capFace's), c̃ this step's blur, as the faces read it.
+fn faceAt(g: vec2f, n: f32) -> vec2f {
+  let c0 = vec2i(floor(g));
+  let f = g - floor(g);
+  var pw = vec2f(0.0);
+  var cv = 0.0;
+  for (var j = 0; j < 4; j++) {
+    let o = vec2i(j & 1, j >> 1);
+    let wt = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
+    let q = clampP(c0 + o, n);
+    let h = textureLoad(capPrev, q, 0);
+    let inside = select(0.0, 1.0, h.w > 0.5 && abs(h.x) < 1e30);
+    pw += wt * inside * vec2f(h.x, 1.0);
+    cv += wt * cs(q, n);
+  }
+  return vec2f(select(0.0, pw.x / pw.y, pw.y > 1e-6), cv);
+}
 @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) t: u32) {
   let n = S.n;
+  let faces = textureDimensions(capPrev).x > 1u;
   let k = i32(textureDimensions(dst).x);
   let per = k / 64;
   let first = i32(t) * per;
@@ -658,6 +725,13 @@ fn sampleAt(g: vec2f, n: f32) -> vec3f {
     let dir = vec2f(cos(th), sin(th));
     let s = sampleAt((vec2f(0.5) + rs * dir) * n - 0.5, n);
     ring[i] = dot(s.xy, vec2f(-dir.y, dir.x)) * arc;
+    if (faces) {
+      // P at the sample times c̃'s change across it, half a sample either way along the ring.
+      let at = faceAt((vec2f(0.5) + rs * dir) * n - 0.5, n);
+      let lo = faceAt((vec2f(0.5) + rs * vec2f(cos(th - 0.5 * step), sin(th - 0.5 * step))) * n - 0.5, n);
+      let hi = faceAt((vec2f(0.5) + rs * vec2f(cos(th + 0.5 * step), sin(th + 0.5 * step))) * n - 0.5, n);
+      ring[i] = at.x * (hi.y - lo.y);
+    }
     oilOn[i] = clamp(s.z, 0.0, 1.0);
     mine += vec2f(ring[i], oilOn[i]);
   }

@@ -79,12 +79,16 @@ fn gelFilter(uv: vec2f) -> vec3f {
   rim speckled, since a Laplacian of steps is mostly cell-sized spikes, where
   the path itself is only steps. Nothing at Focus's middle, where Δz is 0,
   and so nothing on any look as it ships. The gain is the one both terms
-  had, Boundary Contrast's.
+  had, Boundary Contrast's. The wall argument is the plane the layer's head images
+  (wallDz/wallDzB, caustic.ts: the look's Focus and the head's own rack,
+  PLAN 52-8), gained, so the gain is taken off it for the throw and put back
+  on the exponent: at a rack of 0 this is the law as it was.
 */
-fn defocusShadow(t: texture_2d<f32>, uv: vec2f) -> f32 {
-  let dz = (U.projectorFocus - 0.5) * 1.5;
-  if (abs(dz) <= 0.001) { return 1.0; }
-  return clamp(exp(-dz * pathLap(t, uv, dz) * max(1.0, U.boundaryContrast * 2.0)), 0.2, 2.5);
+fn defocusShadow(t: texture_2d<f32>, uv: vec2f, wall: f32) -> f32 {
+  if (wall == 0.0) { return 1.0; }
+  let gain = max(1.0, U.boundaryContrast * 2.0);
+  let dz = wall / gain;
+  return clamp(exp(-dz * pathLap(t, uv, dz) * gain), 0.2, 2.5);
 }
 
 /*

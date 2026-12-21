@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, SQUEEZE_SWEEPS, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -394,13 +394,13 @@ export class WebGPUFluid extends FluidAlcohol {
   /** The old plate's own pipelines, which a thin step never asks for (prepare, prepareOldPlate). */
   private static oldPlateBuilds(dye: GPUTextureFormat): [string, string][] {
     const byName: [string, GPUTextureFormat][] = [
-      ['pressureRedBlack', R32], ['squeezeRedBlack', R32],
+      ['pressureRedBlack', R32],
       ['mgRestrict0', R32], ['mgSmooth', R32], ['mgRestrict', R32], ['mgProlong', R32],
       // The coarse levels in one dispatch (PLAN H2c-1b, wgsl/fluid/mgTail.ts).
       ['mgTail', R32],
       // The projection's right-hand side made zero-mean, every step (divTiles).
       ['divTiles', R32], ['divFold', R32], ['divCentre', R32],
-      ['squeezeVelBuf', VEL], ['gradientSubtractBuf', VEL],
+      ['gradientSubtractBuf', VEL],
       ['currentForces', VEL], ['curDivergence', R32], ['curPressure', R32], ['curGradient', VEL],
     ];
     return [
@@ -609,53 +609,20 @@ export class WebGPUFluid extends FluidAlcohol {
         this.squeeze.swap();
       }
       /*
-        A thin gap stops here: the gap is the liquid's mobility and its rate
-        is the press, both read by the thin-gap projection, and the film's
-        own pressure below adds a pure gradient that a projection deletes
-        (wgsl/fluid.ts, divergence). Kept as it was otherwise.
+        Both the thin gap and the old (open) plate stop here (PLAN 38w-19,
+        38w-19c). On a thin gap, the gap is the liquid's mobility and its
+        rate is the press, both read by the thin-gap projection. On the old
+        plate, the squeeze film's push used a single plate-wide Darcy weight
+        at the rest gap (cover² / 12ν) times −∇p so the dome's thickness
+        could not inject curl; in a Hele-Shaw cell the squeeze film's
+        pressure gradient is curl-free, so the projection removes all of it
+        on the same step. What the squeeze lastingly does to the liquid is
+        the mass source it lays in the projection's divergence
+        (wgsl/fluid/pressure.ts), where Hele-Shaw says it belongs.
+        `squeezeUpdate` still runs above because the rest of the step binds
+        `squeeze.read` (mixForce, forcesB, phaseRelax, phaseCHVolume).
       */
-      if (thin) return;
-      /*
-        Five red-black sweeps where this was ten Jacobi passes.
-
-        The same operator as the projection in the same Neumann box, so the
-        same treatment: half the arithmetic for about the same convergence,
-        on a buffer whose two colour planes keep each sweep's writes
-        contiguous. It warm-starts, as the ping-pong did — nothing clears
-        this between steps, it carries on from where the last one left off.
-      */
-      const rb = this.pipelines.computePipeline('squeezeRedBlack', kernel('squeezeRedBlack', 'r32float'));
-      if (rb) {
-        const half = Math.ceil((this.N * (this.N / 2)) / 64);
-        for (let k = 0; k < SQUEEZE_SWEEPS; k++) {
-          for (let parity = 0; parity < 2; parity++) {
-            const key = `squeezeRedBlack:${parity}:${this.squeeze.read.label}`;
-            let group = this.groups.get(key);
-            if (!group) {
-              group = bindGroup(this.device, rb, [this.sim, this.arg4(this.nameOf('squeeze ', parity), parity), this.squeeze.read, this.spress]);
-              this.groups.set(key, group);
-            }
-            pass.setPipeline(rb);
-            pass.setBindGroup(0, group);
-            pass.dispatchWorkgroups(half);
-          }
-        }
-      }
-
-      const sv = this.pipelines.computePipeline('squeezeVelBuf', kernel('squeezeVelBuf', 'rgba16float'));
-      if (sv) {
-        const svKey = `squeezeVelBuf:${this.vel.write.label}:${this.squeeze.read.label}`;
-        let svGroup = this.groups.get(svKey);
-        if (!svGroup) {
-          svGroup = bindGroup(this.device, sv, [this.sim, none, this.vel.read, this.squeeze.read, this.vel.write, this.spress]);
-          this.groups.set(svKey, svGroup);
-        }
-        pass.setPipeline(sv);
-        pass.setBindGroup(0, svGroup);
-        pass.dispatchWorkgroups(Math.ceil(this.N / 8), Math.ceil(this.N / 8));
-        this.vel.swap();
-      }
-    }, !thin || !deltasApplied || this.gapNeedsShape(p));
+    }, !deltasApplied || this.gapNeedsShape(p));
 
     // 3. Viscous diffusion of momentum (xy) and heat (z)
     const n2 = (N - 2) * (N - 2);
@@ -791,9 +758,10 @@ export class WebGPUFluid extends FluidAlcohol {
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
       const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N);
       const args = this.arg('mix force', raw);
-      // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none), one workgroup.
+      // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
+      // the faces' own pull where last step laid it there (38e-2d), one workgroup.
       const rim = this.rimRing();
-      if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read], args, 1);
+      if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read, this.capPrevious()], args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
       if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);

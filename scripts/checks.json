@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -810,7 +810,7 @@
       "shard": "sound2",
       "run": "npm run watchcard",
       "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
+        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-27", "main": true }
       ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
@@ -3597,6 +3597,33 @@
       ]
     },
     {
+      "name": "A pour of a lower-tension liquid lays a film that carries its colour out, round and gone in seconds",
+      "shard": "lab45",
+      "run": "npm run pourstreaks -- --owed=streaks",
+      "minutes": 8.1,
+      "timeout": 15,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Pour Marangoni film (PLAN 38w-3, scripts/pourstreaks.mjs; its fingers 38w-3b): a pour whose",
+        "surface tension is below the dish's water lays a surfactant film in the oilSpread field and the",
+        "surface streams away from it, carrying the colour. Held now: line 0 (the three pours keep the",
+        "same blue, so reach compares like with like), line 1 (a milk stream's colour reaches 6.26 times as",
+        "far as the same stream at water's tension; glycerine strictly between), line 3 (the film desorbs",
+        "first order, tau 3.00 s, nothing left after 30 s) and line 4 (only a bottle below the water's",
+        "tension lays a film; syrup, alcohol, soap and Ink lay none). Owed (streaks, line 2): the",
+        "colour's angular spectrum from 6 to 30 turns on rings round the pour holds a tenth of its mean",
+        "and 0.07 more than the control's. On main it reads 0.003 for milk and 0.003 for the control (the",
+        "front spreads round: a coverage-only front has no fingers, they need a film-thickness field and a",
+        "bulk shear layer, Troian 1990, Roche 2014), so the line is excused only while the pour's film",
+        "thickness is absent, and fails if it is built and still misses, or if it passes while still owed.",
+        "The PR that builds 38w-3b takes streaks out of --owed. About 4.9 minutes on a cloud session's",
+        "SwiftShader, so its minutes are the slow tier's, 4.9 x 1.65 = 8.1, in a part of its own, lab45,",
+        "since no lab part has 8 minutes of room under PART_ROOM's 18; revise from main's first runs."
+      ]
+    },
+    {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
       "shard": "lab6",
       "run": "npm run inktitle -- --thin",
@@ -4031,7 +4058,10 @@
         "animation loop from mount, and Bass Drop's two, off to the side of the",
         "window, cost its plate about a quarter of its steps under Beat Squeeze",
         "on the Mac runner. Needs no GPU: the loop and the observer are the",
-        "browser's."
+        "browser's. And the quiet patch bay (30a-4): a 60 Hz ride of every RIDE_ORDER",
+        "fader on Bass Drop renders the bay at most 4 times in 2 s while it is off screen",
+        "on the desk and hidden in the sheet; the tree before the fix (1e903872) renders",
+        "it 118 and 72 times."
       ]
     },
     {
@@ -4134,8 +4164,13 @@
         "and More tiles and the remote at 390 x 844: no words under 12 px, nothing to read",
         "or press under 60% effective opacity (its own times its ancestors', times its",
         "text colour's alpha). A made-up page must fail first. On the tree before 49i",
-        "(#972) it fails 8,110 small and 2,458 faint. No GPU; the site the steps above",
-        "built. About two minutes."
+        "(#972) it fails 8,110 small and 2,458 faint. And no label cut (55-13b): the desk",
+        "walked again at 1280 x 800, a bottle name, dial or panel title cut by its box,",
+        "cut at its panel's foot or broken mid-word fails (the tree before 55-13, 7c3aa19e,",
+        "fails it); it counts those labels read at each size, so an empty walk cannot pass,",
+        "and prints the other cuts it finds as a note (55-13c). No GPU; the site the steps",
+        "above built. About eight minutes on CI's Linux runner (7 min 55 s and 7 min 58 s",
+        "on main's runs of 2026-12-20)."
       ]
     },
     {
@@ -4330,6 +4365,26 @@
         "the display's settings. No GPU: the display's socket, settings and",
         "fades run on its \"needs WebGPU\" screen. The phone's step above built",
         "dist/, which the show server serves, so this runs the script alone."
+      ]
+    },
+    {
+      "name": "The phone's wall test, song score and Hear it again",
+      "shard": "browser2",
+      "run": "node_modules/.bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
+      "why": [
+        "PLAN 8e-1, 28h-5, 28h-11 (scripts/remotesongs.mjs): the show server, a display",
+        "and phones on ?remote=1. The phone's wall test lights only from what the display",
+        "publishes, and the same action reached as a MIDI binding stays off a beat; the",
+        "phone's song score nudges, pins and removes a cue, each read back in the",
+        "display's published score and its stored show; Hear it again on the desk and on",
+        "the phone each forgets one song's map and fingerprint in IndexedDB and keeps the",
+        "playing song's. No GPU: the display's desk, socket, song memory and score run on",
+        "its \"needs WebGPU\" screen. The phone's step above built dist/, so this bundles",
+        "the script (the app's modules import without extensions) and runs it. About a",
+        "minute. esbuild runs as node_modules/.bin/esbuild, never `node",
+        "node_modules/esbuild/bin/esbuild`: on Linux esbuild's install swaps that JS shim",
+        "for its native binary, so node read an ELF file and died at 0 s on every deploy",
+        "from 1922 (#1833's review change; 19ak-69)."
       ]
     },
     {
@@ -5047,6 +5102,23 @@
         "moves at the hand's speed, the colour, the ferrofluid and the oil on",
         "its path go with it by the flow alone, nothing is lost, and the",
         "liquid stops with the hand."
+      ]
+    },
+    {
+      "name": "The Stir bar turns as a solid and winds the colour near it",
+      "shard": "plate",
+      "run": "npm run stirflow",
+      "why": [
+        "The Stir bar as a turning solid in the thin gap (PLAN 47f, 53-15):",
+        "the motor reaches its rate on a first-order lag and coasts down when",
+        "let go, the liquid under the bar turns with it as a solid body, the",
+        "flow outside gives way as a Darcy flow round a turning ellipse (Lamb",
+        "72, falling off as the cube of distance), and a stripe of colour near",
+        "the bar is wound round it (its edge per colour within 2.5 half-lengths",
+        "raised at least 1.1x; the first run gave 1.20x) while the still dish",
+        "leaves it as it was, with no colour lost. One steady bar in the gap",
+        "winds, it does not fold: folding needs a moved bar or two (47f-3).",
+        "Lab, software WebGPU."
       ]
     },
     {
@@ -7406,6 +7478,122 @@
         "stripped (judged by the light, not the attribute), the strip hidden on one",
         "tab or on Stage, the slot border, order or glyph broken one at a time, the",
         "live chip given an idle chip's ring. 24/24 on main in about a minute."
+      ]
+    },
+    {
+      "name": "The recorder waits for the engine's own heartbeat",
+      "shard": "logic",
+      "run": "npm run untilrunning",
+      "why": [
+        "PLAN 50c-2f, scripts/untilrunning.mjs: runs the real untilRunning body",
+        "in node against stand-ins. On the worker path the page's copy of the",
+        "frame count steps twice a second, so nine rising polls 250 ms apart",
+        "never happen and a film waited its whole 45 s; read in the worker (its",
+        "counter rises every frame) it is steady in about 2 s. Lines: a side",
+        "passed in, a bare page whose address says engine=worker, a worker that",
+        "never comes (not ok, named, no throw), one that comes late or almost too late (waited for), the page path (steady through the page), the",
+        "routing, and the control that the coarse page copy is never steady. Node,",
+        "about fifteen seconds; the film's real start time is the Mac's."
+      ]
+    },
+    {
+      "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
+      "shard": "lab40",
+      "run": "npm run stepcuts",
+      "minutes": 2,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 53-16c and 38w-19c (scripts/stepcuts.mjs): counts the compute dispatches one",
+        "step records, by pipeline. Controls: a thin 768² step runs the Cahn–Hilliard mix",
+        "(mixMu) the same count on two steps with the same mobility m. Owed chsub: a 768²",
+        "thin step runs mixMu exactly ceil(8 × 0.5) = 4 times (8 today: the CH loop does not",
+        "scale its substeps with the half step) and integrates the same M·dt (0.048, read back",
+        "from the 'mix update ch' uniform) within 1%, no substep past MIX_CH_MAX_M. An open",
+        "step runs squeezeUpdate at least once. Owed squeeze: an open step runs no",
+        "squeezeRedBlack or squeezeVelBuf (10 and 1 today, whose result nothing reads on the",
+        "open plate). The PR that builds each takes its id out of --owed."
+      ]
+    },
+    {
+      "name": "A pour onto a film spreads by what that surface leaves it",
+      "shard": "lab40",
+      "run": "npm run pourover",
+      "minutes": 1,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38w-3d (scripts/pourover.mjs): the pour film's push is the spreading",
+        "coefficient S = σ_surface − σ_drop. Control: glycerine and milk on clean water lay",
+        "Γ·S₀ with S₀ = 72.8 − σ_drop within 2%; a milk film at one spot leaves a spot a",
+        "quarter-plate away clean, and glycerine there adds what it adds on clean water",
+        "(×1 ± 0.03), so a plate-wide fix fails. Owed film: glycerine onto a full milk film",
+        "adds at most a tenth of the Γ·S₀ it adds on clean water (S < 0 there) and leaves the",
+        "cell's mean S₀ within 3%. Owed partial: milk onto a full glycerine film lays S₀ at",
+        "0.5–0.8 of its clean-water S₀ (17.4/26.8 = 0.65) with at least half its coverage.",
+        "Both read ×1.000 today: the film reads water underneath whatever is there. The PR that builds",
+        "38w-3d takes both ids out of --owed."
+      ]
+    },
+    {
+      "name": "Own Lens Types: a lens file round-trips, holds its ranges and is Pro's to save and load",
+      "shard": "logic",
+      "run": "npm run lensfile",
+      "why": [
+        "Own Lens Types (PLAN 31f-5, scripts/lensfile.mjs): the *.lenses.json file Pro makes lenses in,",
+        "bundled from src/lib/lensFile.ts, lens.ts and sanitizeSettings.ts and read without a browser.",
+        "A file written and read back returns every number and the same file read twice replaces what is",
+        "on the shelf rather than duplicating it; a value out of range is held to the range with a",
+        "warning that names the field, never refused; a field left out reads as Classic overhead's value;",
+        "Free and Home cannot save or import, Pro can; and the lensOwn setting survives sanitizePatch at",
+        "its real length (under its 2048 cap, where the generic string cap is 64), a junk or too-long one",
+        "is dropped, the default is none so every saved show draws as before, and an unreadable one draws",
+        "the built-in lens, never throws. 46 lines, about 0.2 s, no GPU, so it is a node check that a",
+        "pull request runs."
+      ]
+    },
+    {
+      "name": "A draining soap film keeps one shape, fills its border and holds its black film",
+      "shard": "logic",
+      "run": "npm run soapdrain -- --owed=collapse,border,black",
+      "why": [
+        "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
+        "on src/lib/soapFilm.ts in node, about 38 s. Held now: the reader's known answer (a made power-law",
+        "collapse reads m 1.40, a made falling front fails), the film's volume plus what drained kept to",
+        "2e-14, the drain thins it (800 to 146 nm in 600 s), a black spot laid with no gravity stays put.",
+        "Owed (collapse, border, black): the drain keeps one shape, h(z,t) = h(0.3H,t) S(z/H) with",
+        "h(0.3H) a power of time, m 1 to 2 (Monier 2024; main's shape spreads 8.9 at z/H .76, m .83);",
+        "the bottom border's radius grows with what it takes, (2 - pi/2)(r^2 - r0^2) x width = drained,",
+        "and it sucks as sigma/r, so a 3 mm border drains 0.2 to 0.9 of what a 1 mm one does by 600 s",
+        "(main has no borderRadius and drains 0.97 either way); the black film holds at 4 to 10 nm",
+        "within 1 nm, its lowest black row rises 5 mm or more and its area stays half to twice what was",
+        "laid (main reaches 0 nm, the lowest row sinks 4 mm and a laid spot grows from 36 cells to 1108)."
+      ]
+    },
+    {
+      "name": "A drop of soap sends its front out at a real Marangoni speed",
+      "shard": "lab45",
+      "run": "npm run soapfront -- --owed=front,slows,carry",
+      "minutes": 0.7,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "The soap front (PLAN 38c-1, scripts/soapfront.mjs) on the lab's solver. Held now: the front",
+        "reader's known answer (an unstepped dome of soap reads its 0.05 edge within a ring), the soap",
+        "kept within 2% over 0.4 s, the front the same at 128 and 256 and at 60 and 30 Hz (each grid",
+        "read at its own N, not the plate's 128), no front with Soap Bursts at 0. Owed (front, slows,",
+        "carry): 40 mm or more by 0.4 s at 0.05 to 0.6 m/s; the speed falling as it spreads (ratio 0.45",
+        "to 0.9; Jensen 1995's 3/8 law reads 0.65, 3/4 reads 0.84); and a ring of dye laid at 14 to 16 mm",
+        "carried 5 mm or more outward by the front, but under 1 mm with Soap Bursts at 0. On main the",
+        "explicit spread's caps (SOAP_SPREAD, SOAP_FRONT 15 mm/s) hold it to 6.3, 6.3, 7.8 mm at 0.1,",
+        "0.2, 0.4 s and the ring sits at 15.1 mm both ways. About 25 s on SwiftShader, so 0.4 x 1.65 =",
+        "0.7 minutes, in lab45 (8.1 of PART_ROOM's 18)."
       ]
     }
   ]

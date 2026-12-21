@@ -480,6 +480,7 @@ export class AreaHands {
   // Dense array + generation stamp avoid per-step MapIterator and [k, s] tuple allocations (PLAN 50c-7c-4).
   private readonly entries: CordState[] = [];
   private readonly twins = new Map<string, number>();
+  private layers: Map<number, AreaHands> | null = null;
   private stepGen = 0;
   /** This step's acts, for `lay` and for a check to read. */
   acts: AreaAct[] = [];
@@ -662,6 +663,22 @@ export class AreaHands {
     return keys;
   }
 
+  /**
+   * The `AreaHands` for plate `layer` (`this` for layer 0, lazily made for
+   * back plates when `create` is true; PLAN 25h-3). Each plate keeps its own
+   * gates, paddles, bottle holds and press without mixing indices.
+   */
+  forLayer(layer: number, create = false): AreaHands | null {
+    if (layer <= 0) return this;
+    let h = this.layers?.get(layer) ?? null;
+    if (!h && create) {
+      if (!this.layers) this.layers = new Map();
+      h = new AreaHands();
+      this.layers.set(layer, h);
+    }
+    return h;
+  }
+
   /** How many times a cord's gate has opened (for the check). */
   /**
    * Forget every hand's state and the hands' clock, as a fresh AreaHands:
@@ -686,6 +703,7 @@ export class AreaHands {
     this.acts.length = 0;
     this.t = 0;
     this.pressAt = null;
+    if (this.layers) for (const h of this.layers.values()) h.forget();
   }
 
   fires(m: SceneMapping): number { return this.state.get(keyOf(m))?.gate.fires ?? 0; }

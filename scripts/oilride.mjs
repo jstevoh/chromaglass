@@ -34,8 +34,12 @@
  *   2. the oil keeps its colour: the oil's share after the hand is within
  *      1 − SHARE_KEPT of what was laid, either way. bodyPartition gives the water what of the
  *      share it finds outside the oil, so this is the colour washed out
- *   3. and it is inside the oil: of what lay in cells over half oil at the
- *      start, at least KEPT does at the end; and at the strength it was laid
+ *   3. and it is inside the oil: the colour per unit of oil in cells over half
+ *      oil keeps at least KEPT of its start (colour in those cells over the oil
+ *      in them; the owner chose per unit of oil on 2026-12-17, since the
+ *      insoluble oil of #1632 can leave those cells as oil, colour and all:
+ *      old plate measured colour 98.08%, oil 97.63%, per unit 100.5%; bar the
+ *      same); and at the strength it was laid
  *      (colour per unit of oil in the bodies within CONC: a floor against a
  *      carry that keeps the share by making colour)
  *   4. none of it stranded in the open water (cells under 0.05 oil): under
@@ -139,12 +143,12 @@ try {
     const m = await lab.solver().readChemistry('mix');
     if (m.n !== N) throw new Error(`the mix is ${m.n}², the dye ${N}²`);
     const det = TEAL[0] * AMBER[2] - AMBER[0] * TEAL[2];
-    let share = 0, inOil = 0, inWater = 0, amber = 0, amberOut = 0, mass = 0, oil = 0, apart = 0, body = 0, bodyC = 0;
+    let share = 0, inOil = 0, oilIn = 0, inWater = 0, amber = 0, amberOut = 0, mass = 0, oil = 0, apart = 0, body = 0, bodyC = 0;
     const cs = new Float32Array(N * N);
     for (let i = 0; i < N * N; i++) {
       const c = m.data[i * 4], a = od[i * 4 + 3];
       cs[i] = c; oil += c; share += a; mass += d[i * 4 + 3];
-      if (c >= 0.5) inOil += a;
+      if (c >= 0.5) { inOil += a; oilIn += c; }
       apart += Math.abs(a - 1.2 * Math.max(0, c));
       if (c > 0.95) { body += a; bodyC += c; }
       if (c < 0.05) inWater += a;
@@ -153,7 +157,7 @@ try {
       amber += am;
       if (c < 0.05) amberOut += am;
     }
-    return { share, inOil, inWater, amber, amberOut, mass, oil, apart: apart / share, conc: body / bodyC, cs: Array.from(cs) };
+    return { share, inOil, oilIn, inWater, amber, amberOut, mass, oil, apart: apart / share, conc: body / bodyC, cs: Array.from(cs) };
   }, { N, TEAL, AMBER });
 
   const start = await read();
@@ -216,8 +220,19 @@ try {
   check('the plate moved', was > 0 && gone / was > MOVED, `${pct(gone / Math.max(1, was), 1)} of the body cells are body no longer (bar ${pct(MOVED, 0)})`);
   check('the oil keeps its colour', Math.abs(end.share / start.share - 1) <= 1 - SHARE_KEPT,
     `${pct(end.share / start.share)} of the oil's share laid is still the oil's after ${STEPS} steps (bar within ${pct(1 - SHARE_KEPT, 1)}, either way)`);
-  check('the oil\'s colour stays in the oil', end.inOil / start.inOil >= KEPT,
-    `${pct(end.inOil / start.inOil, 1)} of what lay inside the oil (${pct(start.inOil / start.share, 1)} of the share at the start) is inside it after the hand (bar ${pct(KEPT, 1)})`);
+  // Per unit of oil (the owner's choice, 2026-12-17): the colour inside the oil
+  // cells over the oil in those same cells, end against start. Since #1632 the
+  // oil no longer dissolves, so a press that leaves a little less oil over the
+  // half-oil line takes that oil's colour with it, and a cell count read that
+  // as colour washed out. A carry that makes colour is held by line 2 (the
+  // whole share within 0.2%) and, in the cores, line 4 (the strength laid).
+  // Not covered any more: oil moving with its colour out of the half-oil cells
+  // into the films (0.05-0.5), which no line now bounds; a floor on the oil
+  // kept over half would be a new bar, the owner's to set (19ak-63 d-6).
+  const perOil = (end.inOil / Math.max(1e-9, end.oilIn)) / (start.inOil / Math.max(1e-9, start.oilIn));
+  check('the oil\'s colour stays in the oil', perOil >= KEPT,
+    `${pct(perOil, 1)} of the colour per unit of oil inside the oil is there after the hand (colour in those cells ${pct(end.inOil / start.inOil, 1)}, `
+    + `the oil itself ${pct(end.oilIn / start.oilIn, 1)}; ${pct(start.inOil / start.share, 1)} of the share lay inside at the start; bar ${pct(KEPT, 1)})`);
   check('at the strength it was laid', Math.abs(end.conc / start.conc - 1) <= CONC,
     `colour per unit of oil in the bodies ${start.conc.toFixed(3)} → ${end.conc.toFixed(3)} (bar within ${pct(CONC, 0)})`);
   check('and none of it is stranded in the open water', end.inWater / Math.max(1e-9, end.share) < ASTRAY,

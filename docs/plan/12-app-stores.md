@@ -463,6 +463,7 @@ after 12-tv-hls (below).
     oil (presetPlate.ts says why) would keep a merged body a colour, the owner's call.
     - 2026-12-18, #1702: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #1772: the oils going dark is untouched here; the before/after stills show it on both.
+    - 2026-12-18, #1792: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
