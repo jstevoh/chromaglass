@@ -643,7 +643,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
   var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
-  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
+  if (film) { k -= A.a.z / max(A.a.x, 1e-20) * drainF * min(k, 0.0); }
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge
