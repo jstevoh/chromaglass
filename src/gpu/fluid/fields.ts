@@ -172,14 +172,6 @@ export class FluidFields extends FluidCore {
     field.swap();
   }
 
-  /** `pipeline`'s key for a kernel built under a suffix of its own (`hsRun`'s `:thin`), made once. */
-  protected pipelineKey(name: string, suffix: string): string {
-    let bySuffix = this.pipelineKeys.get(name);
-    if (!bySuffix) { bySuffix = new Map(); this.pipelineKeys.set(name, bySuffix); }
-    let key = bySuffix.get(suffix);
-    if (key === undefined) { key = `${name}:${suffix}`; bySuffix.set(suffix, key); }
-    return key;
-  }
 
   /**
    * The names the multigrids ask for on every sweep (`mg smooth 3 1`,
