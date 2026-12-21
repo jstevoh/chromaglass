@@ -39,9 +39,11 @@
  *    limiter (`sx`, `sy`). Each interior face flux `fx`, `fy` is computed once
  *    into a shared face buffer and used by both adjacent cells, with inflow
  *    into any black cell blocked so a black spot never refills. Then the frame's
- *    Plateau border takes Frankel's share at each frame cell (32f), optional
- *    evaporation (`evap` nm/s) thins the film, and black spots turn on Vrij's
- *    clock and hand their liquid to a rim (32g), as `src/lib/soapFilm.ts` does.
+ *    Plateau border drains the film through a conservative flux boundary driven
+ *    by Laplace suction sigma / r with a growing border radius in stats[7]
+ *    (53-20a, 32f-2), optional evaporation (`evap` nm/s) thins the film, and
+ *    black spots turn on Vrij's clock and hand their liquid to a rim (32g), as
+ *    `src/lib/soapFilm.ts` does.
  */
 
 const ARGS = /* wgsl */ `
@@ -54,7 +56,7 @@ struct SoapArgs {
   phys: vec4f,
   // minIter, maxIter, halfNx = (nx + 1) / 2, 0
   sor: vec4u,
-  // border r0 (m, 0 for none), frankelK = mu rho |g| 1e-9 / (zeta sigma), lift = rho |g| / sigma,
+  // border r0 (m, 0 for none), sigma (N/m), mu (Pa s),
   // vrij = 96 pi^2 sigma mu / A^2 for h in nm (1e-45 of the SI value)
   film: vec4f,
 };
@@ -63,6 +65,9 @@ struct SoapArgs {
 const RHO_WATER: f32 = 1000.0;
 const DEFAULT_ZETA: f32 = 1.5;
 const NEWTON_BLACK_NM: f32 = 8.0;
+const PLATEAU_AREA_FACTOR: f32 = 0.42920367;
+const BORDER_SUCTION_COEF: f32 = 2.8e-6;
+const BORDER_DIFFUSIVITY: f32 = 5e-7;
 
 fn minmod(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
@@ -316,31 +321,16 @@ const TRANSPORT = /* wgsl */ `${ARGS}
 @group(0) @binding(2) var<storage, read> uf: array<f32>;
 @group(0) @binding(3) var<storage, read> vf: array<f32>;
 @group(0) @binding(4) var<storage, read_write> ruptured: array<u32>;
-@group(0) @binding(5) var<storage, read> stats: array<f32>;
+@group(0) @binding(5) var<storage, read_write> stats: array<f32>;
 @group(0) @binding(6) var<storage, read_write> slopes: array<vec2f>;
 @group(0) @binding(7) var<storage, read_write> fluxes: array<f32>;
 @group(0) @binding(8) var<storage, read_write> age: array<f32>;
 
-// One side of a frame cell gives its film to the Plateau border (src/lib/soapFilm.ts
-// drainToBorder): Frankel's fresh film h_f = 2.68 r Ca^(2/3) at the buoyant exchange
-// speed V = rho g (h - h_f) / zeta, solved by bisection, then h relaxes toward h_f at V / dx.
-fn borderSide(hc: f32, r: f32, dt: f32, dx: f32, g: f32, zeta: f32) -> f32 {
-  if (hc <= NEWTON_BLACK_NM) { return hc; }
-  let frankel = 2.68 * r * 1e9;
-  var lo = NEWTON_BLACK_NM;
-  var hi = hc;
-  for (var it = 0; it < 32; it++) {
-    let x = 0.5 * (lo + hi);
-    if (x < frankel * pow(U.film.y * (hc - x), 2.0 / 3.0)) { lo = x; } else { hi = x; }
-  }
-  let hf = 0.5 * (lo + hi);
-  let V = RHO_WATER * abs(g) * (hc - hf) * 1e-9 / zeta;
-  return hf + (hc - hf) * exp(-V * dt / dx);
-}
-
 var<workgroup> wgSteps: u32;
 var<workgroup> wgSubDt: f32;
 var<workgroup> wgDtdx: f32;
+var<workgroup> wgRadius: f32;
+var<workgroup> wgDrain: array<f32, 256>;
 
 @compute @workgroup_size(256) fn main(@builtin(local_invocation_index) t: u32) {
   let nx = U.grid.x;
@@ -442,29 +432,122 @@ var<workgroup> wgDtdx: f32;
     workgroupBarrier();
   }
 
-  // The frame's Plateau border, its radius graded by hydrostatics (drainToBorder).
+  // Marginal regeneration at the frame's Plateau border as a flux boundary
+  // (src/lib/soapFilm.ts drainToBorder, PLAN 53-20a and 32f-2): the border's
+  // radius r sits in stats[7] (from cumulative drained nm*cells in stats[6] via
+  // A = (2 - pi/2) r^2), its Laplace suction sigma / r drives outflow along the
+  // side and bottom borders (bottom flips when g < 0), and conservative exchange
+  // flux (BORDER_DIFFUSIVITY) couples that suction across the interior.
   let r0 = U.film.x;
   let g = U.step.z;
-  if (r0 > 0.0 && g != 0.0) {
+  if (r0 > 0.0) {
+    let sigma = U.film.y;
     let zeta = U.phys.w;
-    let rOf = 1.0 / (1.0 / r0 + U.film.z * f32(ny) * dx);
-    for (var c = t; c < n; c += 256u) {
-      let j = c / nx;
-      let i = c % nx;
-      let upper = select(j == ny - 1u, j == 0u, g > 0.0);
-      let lower = select(j == 0u, j == ny - 1u, g > 0.0);
-      let left = i == 0u;
-      let right = i + 1u == nx;
-      if (!(upper || lower || left || right) || ruptured[c] != 0u) { continue; }
-      let z = select(f32(j) + 0.5, f32(ny) - 0.5 - f32(j), g > 0.0) * dx;
-      let rSide = 1.0 / (1.0 / r0 + U.film.z * z);
-      var hc = h[c];
-      if (upper) { hc = borderSide(hc, rOf, dt, dx, g, zeta); }
-      if (lower) { hc = borderSide(hc, r0, dt, dx, g, zeta); }
-      if (left) { hc = borderSide(hc, rSide, dt, dx, g, zeta); }
-      if (right) { hc = borderSide(hc, rSide, dt, dx, g, zeta); }
-      h[c] = hc;
+    let areaCoef = PLATEAU_AREA_FACTOR * f32(nx);
+    if (t == 0u) {
+      let rFrom = sqrt(r0 * r0 + (stats[6] * 1e-9 * dx) / areaCoef);
+      let rNow = max(stats[7], rFrom);
+      stats[7] = rNow;
+      wgRadius = rNow;
     }
+    workgroupBarrier();
+    let r = workgroupUniformLoad(&wgRadius);
+    let vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
+    let dSteps = max(1u, u32(ceil(max((BORDER_DIFFUSIVITY * dt) / (0.2 * dx * dx), (vb * dt) / (0.2 * dx)))));
+    let dSubDt = dt / f32(dSteps);
+    let dCoef = (BORDER_DIFFUSIVITY * dSubDt) / (dx * dx);
+    let fOut = 1.0 - exp((-vb * dSubDt) / dx);
+    let bottomAtMaxY = g >= 0.0;
+    var stepDrain = 0.0;
+
+    for (var ds = 0u; ds < dSteps; ds++) {
+      for (var idx = t; idx < nUf; idx += 256u) {
+        let j = idx / (nx + 1u);
+        let i = idx % (nx + 1u);
+        var fVal = 0.0;
+        if (i == 0u) {
+          let cW = j * nx;
+          if (ruptured[cW] == 0u && h[cW] > NEWTON_BLACK_NM) {
+            fVal = -(h[cW] - NEWTON_BLACK_NM) * fOut;
+          }
+        } else if (i == nx) {
+          let cE = j * nx + nx - 1u;
+          if (ruptured[cE] == 0u && h[cE] > NEWTON_BLACK_NM) {
+            fVal = (h[cE] - NEWTON_BLACK_NM) * fOut;
+          }
+        } else {
+          let cL = j * nx + i - 1u;
+          let cR = j * nx + i;
+          if (ruptured[cL] == 0u && ruptured[cR] == 0u) {
+            fVal = -dCoef * (h[cR] - h[cL]);
+          }
+        }
+        fluxes[idx] = fVal;
+      }
+
+      for (var idx = t; idx < nVf; idx += 256u) {
+        let j = idx / nx;
+        let i = idx % nx;
+        var fVal = 0.0;
+        if (j == 0u) {
+          if (!bottomAtMaxY && ruptured[i] == 0u && h[i] > NEWTON_BLACK_NM) {
+            fVal = -(h[i] - NEWTON_BLACK_NM) * fOut;
+          }
+        } else if (j == ny) {
+          let cB = (ny - 1u) * nx + i;
+          if (bottomAtMaxY && ruptured[cB] == 0u && h[cB] > NEWTON_BLACK_NM) {
+            fVal = (h[cB] - NEWTON_BLACK_NM) * fOut;
+          }
+        } else {
+          let cN = (j - 1u) * nx + i;
+          let cS = j * nx + i;
+          if (ruptured[cN] == 0u && ruptured[cS] == 0u) {
+            fVal = -dCoef * (h[cS] - h[cN]);
+          }
+        }
+        fluxes[nUf + idx] = fVal;
+      }
+      storageBarrier();
+      workgroupBarrier();
+
+      for (var c = t; c < n; c += 256u) {
+        if (ruptured[c] != 0u) { continue; }
+        let j = c / nx;
+        let i = c % nx;
+        let uRow = j * (nx + 1u);
+        let fxE = fluxes[uRow + i + 1u];
+        let fxW = fluxes[uRow + i];
+        let fyS = fluxes[nUf + (j + 1u) * nx + i];
+        let fyN = fluxes[nUf + j * nx + i];
+        h[c] -= (fxE - fxW) + (fyS - fyN);
+      }
+
+      var localDrain = 0.0;
+      for (var j = t; j < ny; j += 256u) {
+        let uRow = j * (nx + 1u);
+        localDrain += -fluxes[uRow] + fluxes[uRow + nx];
+      }
+      for (var i = t; i < nx; i += 256u) {
+        localDrain += -fluxes[nUf + i] + fluxes[nUf + ny * nx + i];
+      }
+      wgDrain[t] = localDrain;
+      workgroupBarrier();
+      for (var w = 128u; w > 0u; w >>= 1u) {
+        if (t < w) { wgDrain[t] += wgDrain[t + w]; }
+        workgroupBarrier();
+      }
+      if (t == 0u) { stepDrain += wgDrain[0]; }
+      storageBarrier();
+      workgroupBarrier();
+    }
+
+    if (t == 0u) {
+      let newDrained = stats[6] + stepDrain;
+      stats[6] = newDrained;
+      stats[7] = max(stats[7], sqrt(r0 * r0 + (newDrained * 1e-9 * dx) / areaCoef));
+    }
+    storageBarrier();
+    workgroupBarrier();
   }
 
   // Evaporation, a real loss to the air; never past Newton black.

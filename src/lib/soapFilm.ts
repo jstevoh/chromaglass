@@ -41,9 +41,11 @@
      values, so every cell's step change lies inside the face flux interval
      C4 checks, and total thickness is conserved to machine precision).
 
-  3. The frame's Plateau border and black spots (32f, 32g; `npm run soapfilm`
-     C8, C9): the film drains into its frame's border by marginal
-     regeneration, which draws out fresh film of Frankel's thickness
+  3. The frame's Plateau border and black spots (32f, 32f-2, 32g, 53-20a;
+     `npm run soapdrain`, `npm run soapfilm` C9): the film drains into its
+     frame's border by marginal regeneration as a conservative flux boundary
+     driven by the border's Laplace suction sigma / r, whose radius r
+     (`f.borderRadius`) grows from the liquid it takes as A = (2 - pi/2) r^2
      (drainToBorder below), and a cell that has thinned goes black on Vrij's
      clock for the van der Waals instability, handing its liquid to a rim
      (blackSpots below). Optional uniform evaporation (`evap` nm/s) is a real
@@ -138,6 +140,8 @@ export interface SoapFilm {
   age: Float64Array;
   /** Thickness the frame's border has taken, nm summed over cells: sum(h) + drained is conserved. */
   drained: number;
+  /** The bottom Plateau border's radius, metres; starts at the `border` option and grows from `drained` as A = (2 - π/2) r² (32f-2). */
+  borderRadius: number;
   rhs: Float64Array;
   sx: Float64Array;
   sy: Float64Array;
@@ -156,6 +160,20 @@ const NEWTON_BLACK_NM = 8;
 const SIGMA = 0.025; // N/m
 const MU = 1e-3; // Pa s
 const HAMAKER = 3.7e-20; // J
+// Plateau border cross-section per unit length for a film meeting a flat frame
+// wall on both sides in quarter-circle menisci of radius r: A = 2(1 - pi/4) r^2.
+const PLATEAU_AREA_FACTOR = 2 - Math.PI / 2;
+// Marginal regeneration at the Plateau border (PLAN 53-20a, 32f-2; Monier et al.
+// 2024, Lalli and Giusti 2024). The border's Laplace suction pressure sigma / r
+// pulls thick film out at the edge with effective speed
+//   v_b = BORDER_SUCTION_COEF * (sigma / r) / zeta
+// (dimensionally Pa / (Pa s / m) = m/s; at 1 mm and 800 nm, about 0.05 mm/s,
+// slow enough that the film's buoyant convection of ~1-2 mm/s keeps sorting
+// thin film upward and thick film downward into one self-similar shape).
+// BORDER_DIFFUSIVITY (m^2/s) carries that suction smoothly across the film as
+// a conservative flux boundary instead of draining only a one-cell rim to black.
+const BORDER_SUCTION_COEF = 2.8e-6;
+const BORDER_DIFFUSIVITY = 5e-7; // m^2/s
 
 const minmod = (a: number, b: number): number => {
   if (a * b <= 0) return 0;
@@ -211,6 +229,7 @@ export function createSoapFilm(opts: SoapFilmOptions = {}): SoapFilm {
     ruptured,
     age: new Float64Array(n),
     drained: 0,
+    borderRadius: 0,
     rhs: new Float64Array(n),
     sx: new Float64Array(n),
     sy: new Float64Array(n),
@@ -439,7 +458,7 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
     }
   }
 
-  if (border > 0 && g !== 0) drainToBorder(f, dt, border, Math.abs(g), zeta, sigma, mu);
+  if (border > 0) drainToBorder(f, dt, border, g, zeta, sigma);
 
   // Evaporation, a real loss to the air, the same everywhere on a film in
   // still air; it no longer stands in for the frame's suction (that is
@@ -454,69 +473,105 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
 }
 
 /*
-  Marginal regeneration at the frame (PLAN 32f, replacing shortcut c's uniform
-  evaporation as what drains the film; judged by `npm run soapfilm` C8).
+  Marginal regeneration at the frame's Plateau border as a flux boundary
+  (PLAN 53-20a and 32f-2, replacing the one-cell hydrostatic ring that drained
+  as a front from the top).
 
-  The frame wears a Plateau border, a meniscus whose curvature sucks thick
-  film in and pulls thin film out (Mysels, Shinoda and Frankel 1959), and the
-  thin film's thickness is Frankel's law for surfaces the surfactant makes
-  rigid: h_f = 2.68 r Ca^(2/3), Ca = mu V / sigma. What sets V here is the
-  film's own buoyancy: the fresh thin film leaves the border at the Darcy
-  speed of a patch h_f thick in film h_c thick, V = rho g (h_c - h_f) / zeta,
-  the law the rest of the film already moves by. The two together fix h_f
-  (solved by bisection: the left side rises in h_f, the right falls), and the
-  border takes V (h_c - h_f) per metre of frame per second. Over a cell of
-  width dx that is a relaxation of h_c toward h_f at the rate V / dx for
-  each side of the cell on the frame, taken exactly (exp), side by side.
+  A vertical film in a frame meets a Plateau border whose low Laplace pressure
+  sigma / r sucks thick film out at the edges while thin film is pulled in its
+  place (marginal regeneration; Monier et al., Phys. Rev. Fluids 9, 124001,
+  2024; the edge as a flux boundary, Lalli and Giusti 2024). The earlier model
+  set r(z) from static hydrostatics (1/r0 + rho g z / sigma), shrinking the top
+  border to 38 um on a 64 mm film regardless of r0, and took liquid only from
+  the single edge cell at ZETA's buoyant rate; that slammed the upper edge to
+  black and drove a sharp front down from the top while a 3 mm border drained
+  0.97 of a 1 mm one.
 
-  The border is not the same all round. It is one body of liquid in
-  hydrostatic balance, so its Laplace pressure sigma / r falls by rho g z
-  with the height z above the bottom: r(z) = 1 / (1/r0 + rho g z / sigma),
-  r0 the bottom border's radius (the `border` option). On a 64 mm film with
-  r0 = 1 mm the top border is 38 um: tight, and sucking hard, which is why a
-  hanging film goes black from the top. The sides grade between the two.
+  Here the frame's wet border has radius r starting at the `border` option r0
+  and growing from the liquid it takes, A = (2 - pi/2) r^2 per unit length over
+  the bottom border's width W = nx * dx (f.borderRadius, conserved with
+  f.drained). Its Laplace suction sigma / r drives an outflow velocity
+  v_b = BORDER_SUCTION_COEF * (sigma / r) / zeta along the side and bottom
+  borders (never the top wire against gravity; bottom flips when g < 0), and
+  conservative lateral/vertical exchange flux (BORDER_DIFFUSIVITY) couples that
+  boundary suction into the interior so the film thins everywhere at once
+  without collapsing a one-cell rim to black. Buoyancy sorting (rho g (h - hbar)
+  / zeta) naturally sweeps the thinner film upward and thicker film downward,
+  producing one self-similar shape thinner at the top.
 
-  The volume goes to f.drained, so sum(h) + drained is what is conserved.
+  Every interior face flux is equal and opposite across its two cells, no flux
+  crosses into or out of a ruptured cell (so a black cell never refills), and
+  every nanometre leaving the border goes into f.drained.
 */
-function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: number, sigma: number, mu: number): void {
-  const { nx, ny, dx, h, ruptured } = f;
-  const k = (mu * RHO_WATER * Math.abs(g) * 1e-9) / (zeta * sigma);
-  const lift = (RHO_WATER * Math.abs(g)) / sigma;
-  // Height above the bottom border of a row's centre, the bottom being +y
-  // when g > 0 and row 0 when g < 0; the top border sits a full film above.
-  const height = (j: number) => (g > 0 ? ny - 0.5 - j : j + 0.5) * dx;
-  const radius = (z: number) => 1 / (1 / r0 + lift * z);
-  const rTop = radius(ny * dx);
-  const relax = (c: number, r: number) => {
-    const hc = h[c];
-    if (hc <= NEWTON_BLACK_NM) return;
-    const frankel = 2.68 * r * 1e9;
-    let lo = NEWTON_BLACK_NM, hi = hc;
-    for (let it = 0; it < 40; it++) {
-      const x = 0.5 * (lo + hi);
-      if (x < frankel * Math.pow(k * (hc - x), 2 / 3)) lo = x; else hi = x;
+function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: number, sigma: number): void {
+  const { nx, ny, dx, h, ruptured, fx, fy } = f;
+  const areaCoef = PLATEAU_AREA_FACTOR * nx;
+  const r = Math.max(f.borderRadius, Math.sqrt(r0 * r0 + (f.drained * 1e-9 * dx) / areaCoef));
+  f.borderRadius = r;
+
+  const vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
+  const dSteps = Math.max(
+    1,
+    Math.ceil(Math.max((BORDER_DIFFUSIVITY * dt) / (0.2 * dx * dx), (vb * dt) / (0.2 * dx))),
+  );
+  const subDt = dt / dSteps;
+  const dCoef = (BORDER_DIFFUSIVITY * subDt) / (dx * dx);
+  const fOut = 1 - Math.exp((-vb * subDt) / dx);
+  const bottomAtMaxY = g >= 0;
+  let stepDrained = 0;
+
+  for (let s = 0; s < dSteps; s++) {
+    fx.fill(0);
+    fy.fill(0);
+    for (let j = 0; j < ny; j++) {
+      const row = j * nx;
+      const uRow = j * (nx + 1);
+      for (let i = 1; i < nx; i++) {
+        const cL = row + i - 1;
+        const cR = row + i;
+        if (ruptured[cL] || ruptured[cR]) continue;
+        fx[uRow + i] = -dCoef * (h[cR] - h[cL]);
+      }
+      const cW = row;
+      const cE = row + nx - 1;
+      if (!ruptured[cW] && h[cW] > NEWTON_BLACK_NM) fx[uRow] = -(h[cW] - NEWTON_BLACK_NM) * fOut;
+      if (!ruptured[cE] && h[cE] > NEWTON_BLACK_NM) fx[uRow + nx] = (h[cE] - NEWTON_BLACK_NM) * fOut;
     }
-    const hf = 0.5 * (lo + hi);
-    const V = (RHO_WATER * Math.abs(g) * (hc - hf) * 1e-9) / zeta;
-    const next = hf + (hc - hf) * Math.exp((-V * dt) / dx);
-    f.drained += hc - next;
-    h[c] = next;
-  };
-  for (let j = 0; j < ny; j++) {
-    const upper = g > 0 ? j === 0 : j === ny - 1;
-    const lower = g > 0 ? j === ny - 1 : j === 0;
-    const rSide = radius(height(j));
     for (let i = 0; i < nx; i++) {
-      const left = i === 0, right = i === nx - 1;
-      if (!upper && !lower && !left && !right) { i = nx - 2; continue; }
-      const c = j * nx + i;
-      if (ruptured[c]) continue;
-      if (upper) relax(c, rTop);
-      if (lower) relax(c, r0);
-      if (left) relax(c, rSide);
-      if (right) relax(c, rSide);
+      for (let j = 1; j < ny; j++) {
+        const cN = (j - 1) * nx + i;
+        const cS = j * nx + i;
+        if (ruptured[cN] || ruptured[cS]) continue;
+        fy[j * nx + i] = -dCoef * (h[cS] - h[cN]);
+      }
+      if (bottomAtMaxY) {
+        const cB = (ny - 1) * nx + i;
+        if (!ruptured[cB] && h[cB] > NEWTON_BLACK_NM) fy[ny * nx + i] = (h[cB] - NEWTON_BLACK_NM) * fOut;
+      } else {
+        const cT = i;
+        if (!ruptured[cT] && h[cT] > NEWTON_BLACK_NM) fy[i] = -(h[cT] - NEWTON_BLACK_NM) * fOut;
+      }
+    }
+    for (let j = 0; j < ny; j++) {
+      const row = j * nx;
+      const uRow = j * (nx + 1);
+      for (let i = 0; i < nx; i++) {
+        const c = row + i;
+        if (ruptured[c]) continue;
+        h[c] -= (fx[uRow + i + 1] - fx[uRow + i]) + (fy[(j + 1) * nx + i] - fy[row + i]);
+      }
+    }
+    for (let j = 0; j < ny; j++) {
+      const uRow = j * (nx + 1);
+      stepDrained += -fx[uRow] + fx[uRow + nx];
+    }
+    for (let i = 0; i < nx; i++) {
+      stepDrained += -fy[i] + fy[ny * nx + i];
     }
   }
+
+  f.drained += stepDrained;
+  f.borderRadius = Math.max(f.borderRadius, Math.sqrt(r0 * r0 + (f.drained * 1e-9 * dx) / areaCoef));
 }
 
 /*

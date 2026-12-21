@@ -20,8 +20,9 @@
  *      `uMax` to determine the CFL sub-step count `ceil(uMax * dt / (0.45 * dx))`.
  *   4. `soapTransport`: conservative minmod-limited flux-form advection over the
  *      CFL sub-steps (blocking inflow into black cells), then the frame's Plateau
- *      border (`border`, 32f), optional evaporation (`evap` nm/s), and black spots
- *      on Vrij's clock handing their liquid to a rim (32g), all as the reference's.
+ *      border flux boundary with growing radius (`border`, 53-20a / 32f-2), optional
+ *      evaporation (`evap` nm/s), and black spots on Vrij's clock handing their liquid
+ *      to a rim (32g), all as the reference's.
  *
  * Constants are copied here under the same names as `src/lib/soapFilm.ts` rather
  * than imported from it, so the GPU solver's bundle never carries the CPU
@@ -67,8 +68,9 @@ export interface SoapFilmGpuReadback {
  * (the plate, src/gpu/soapFilmPlate.ts, PLAN 32d): the thickness in nm, the
  * outside push on the faces in m/s (the (nx + 1) * ny horizontal faces, then
  * the nx * (ny + 1) vertical ones; zero unless written), the step's stats
- * (stats[0] the mean thickness), and the rupture flags and Vrij clocks a
- * fresh film resets.
+ * (stats[0] the mean thickness, stats[6] the cumulative drained thickness in
+ * nm*cells and stats[7] the grown bottom Plateau border radius in metres), and
+ * the rupture flags and Vrij clocks a fresh film resets.
  */
 export interface SoapFilmGpuBuffers {
   h: GPUBuffer;
@@ -150,6 +152,7 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
   const zeroCell = new Float32Array(n);
   const zeroUf = new Float32Array(nUf);
   const zeroVf = new Float32Array(nVf);
+  const zeroStats = new Float32Array(8);
   const rupturedInit = new Uint32Array(n);
   const hUpload = new Float32Array(n);
 
@@ -173,6 +176,7 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       device.queue.writeBuffer(vfBuf, 0, zeroVf);
       device.queue.writeBuffer(pBuf, 0, zeroCell);
       device.queue.writeBuffer(ageBuf, 0, zeroCell);
+      device.queue.writeBuffer(statsBuf, 0, zeroStats);
       lastG = NaN;
     },
 
@@ -214,8 +218,8 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       uniU32[14] = halfNx;
       uniU32[15] = 0;
       uniF32[16] = stepOpts.border ?? 0;
-      uniF32[17] = (mu * RHO_WATER * Math.abs(g) * 1e-9) / (zeta * sigma);
-      uniF32[18] = (RHO_WATER * Math.abs(g)) / sigma;
+      uniF32[17] = sigma;
+      uniF32[18] = mu;
       // Vrij's 96 pi^2 sigma mu / A^2 for a thickness in nm: the SI value is near
       // float32's top and h^5 in metres is under its smallest normal, so scale both.
       uniF32[19] = ((96 * Math.PI * Math.PI * sigma * mu) / (A * A)) * 1e-45;
