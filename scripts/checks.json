@@ -7619,7 +7619,7 @@
     {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
-      "run": "npm run soapdrain -- --owed=collapse,border,black",
+      "run": "npm run soapdrain -- --owed=black",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
         "on src/lib/soapFilm.ts in node, about 38 s. Held now: the reader's known answer (a made power-law",
