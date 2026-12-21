@@ -68,4 +68,4 @@ The slider is **Pool Depth**: "Layer Depth" is already the Look sheet's name for
 
 - **38w-3b** (fingers of a pour film) stays open: 47g-5 is the layer's version of the same
   question.
-- The old RM-D spread (fixed depth, Couette mobility) still runs whenever Pool Depth is 0.
+- **47g**: the old RM-D spread (fixed depth, Couette mobility) still runs whenever Pool Depth is 0.

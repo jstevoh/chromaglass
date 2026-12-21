@@ -140,7 +140,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.
-  'fingering', 'thinGap', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
+  'fingering', 'thinGap', 'layerDepth', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
 ]));
 
 /**
