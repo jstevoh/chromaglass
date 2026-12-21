@@ -69,3 +69,9 @@ a film's pull whole even where its oil reads as a thread 2.57.
   `makeGovernor` replay (`scripts/rungs-measured.mjs`) asserting a second session on the same
   costs never visits 1024², per-GPU/look isolation, and drop on `SOLVER_BUILD` change.
   - 2026-12-19, #1751: The memo is per GPU and look, not per screen: a projector launch (a different   ladder) opens on its held rung only when that grid and scale are on its ladder, else at the   ladder's start as before. An out-of-memory re-ladder still goes through the cap loop. The Air   reading of a real second launch is owed: `docs/plan/needs/47p-7c-2s-launch-air.md`.
+- **47p-7c-2x** — **Shipped** 2026-12-19, #1828 (`docs/plan/log/2026-12/19-47p-7c-2x.md`). (S, bug) A real second launch opens at 512 although the memo holds 384 (Clock) or
+  256 (Lava Lamp) for the same build, GPU and look. Either the memo is not read when a look is
+  applied after launch, or the opening rung ignores it. Find which with the bug page's quality
+  lines and make `npm run rungs` cover the path the real app takes.
+  - 2026-12-19, #1828: check owed in `scripts/rungs-held.mjs` (see `docs/plan/needs/47p-7c-2x-rungs-below-start-check.md`).
+  - 2026-12-20, #1841: the owed check stays in `docs/plan/needs/47p-7c-2x-rungs-below-start-check.md`.

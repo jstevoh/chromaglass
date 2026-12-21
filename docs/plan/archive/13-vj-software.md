@@ -401,3 +401,169 @@ Found on the way:
   - 2026-12-18, #1699: a promote refuses a commit from before this change (its tree lacks   `scripts/channelbuild.sh`): that build's service worker would delete every cache but its own and   answer for /latest/. A phone that already has the old root worker gets the new one on its next   visit and is right from then on.
 - **13-native-6b-8** — **Shipped** 2026-12-18, #1694 (`docs/plan/log/2026-12/18-native-6b-8-drop-6b5-step.md`). (S, open): once the MacBook Pro reads 6b-6 green, delete 6b-5's `openLook`,
   `stepApp`, `camOf` and `takeLane` from `dawnplate-entry.ts` and the host's 6b-5 path.
+- **13.3-7.** — **Shipped** 2026-12-19, #1816 (`docs/plan/log/2026-12/19-gate-a-ndi-stereo-rows-23-26.md`). NDI Out in the native Mac app (13-native): its bridge has no `ndi`
+  member yet (`npm run macshell` lists it as owed). The native app can hold libndi
+  itself in Swift and take the plate from its own Metal texture, with no page readback
+  (which also closes 13.3-1's frame-rate gap). Its Show menu has no NDI items either
+  (NDI® Out (Pro), About NDI®, the trademark line under them, the About box's NDI
+  line): written down as owed to this item in `scripts/macshell-host.mjs`
+  (`MENU_OWED`), which is red for any other item the Electron menu has and the native
+  one lacks.
+4. ~~**Control, written up**~~ **Shipped** (2026-10-31): `docs/osc.md`, every address with a starter Resolume map and a TouchDesigner script (`docs/osc/chromaglass_touchdesigner.py`), held to the code by `npm run rig`. Story in `docs/plan-shipped.md` §13.4. The maps tried in Resolume and TouchDesigner, the owner's sitting in `docs/judging.md` §93: not judged, taken as shipped 2026-11-29 (54h-2).
+  - 2026-12-19, #1818: on a packed app the MBP reading no longer needs `CHROMAGLASS_LIBNDI`.
+  - 2026-12-19, #1816: NdiHost, ShowHost, ShowWindow and AppDelegate are AppKit and were reviewed by eye   only; the native job in CI is their first compile. Mac readings: `needs/13.3-7-ndi-native-mbp.md`,   `needs/13-native-3b-stereo-take-mbp.md`.
+- **13.3-7b** — **Shipped** 2026-12-19, #1818 (`docs/plan/log/2026-12/19-gate-a-ndi-pack-licence-door.md`). (S, open): `scripts/macpack.mjs` must put libndi into the native app's
+  `Resources/ndi`, as desktop.yml does for Electron (`desktop/fetch-ndi.mjs`); until then the
+  packed native app finds it only where NDI Tools installed it.
+- **13-native-2f** — **Shipped** 2026-12-19, #1801 (`docs/plan/log/2026-12/19-gate-a-windows-13-native-2c-2f.md`). *(S)*: on a panel with a notch, macOS's full screen stops below the
+  camera housing (measured on the owner's Air, 2026-11-29: a 1470×923 window on a
+  1470×956 panel). The show's screen filled that way (one screen, "Make it full screen")
+  is then read as not filled by the page's rule (`readWindowFullscreen`, CastDisplay's
+  hint: the window against `screen.height`), so the laptop's chip and the wall's hint
+  stay up over a filled window. Either the page's rule allows the notch
+  (`screen.availHeight` is the panel below it) or the app puts the page itself in full
+  screen there.
+  - 2026-12-19, #1801: the app's line, "\"Make it full screen\" on the wall: macOS's full screen   below a notch, the wall's hint reads it as filled", is owed on a notched Mac   (docs/plan/needs/13-native-2f-mac.md); the rule itself is proven in the core.
+- **13-native-4d-1** — **Shipped** 2026-12-19, #1814 (`docs/plan/log/2026-12/19-gate-a-host-log-rows-32-6.md`). (S, shipped here): the packed native app's version, icon, no debugger,
+  entitlements, network off and host-log lines in `macpack.mjs --check`.
+
+- **13-native-4d-2** — **Shipped** 2026-12-19, #1818 (`docs/plan/log/2026-12/19-gate-a-ndi-pack-licence-door.md`). (S, open): the rest of 13-native-4d, the licence door tried on the real
+  packed app (a forged key, a binary copied out of its bundle) and the page's own lines under
+  WebKit with the network off (a page that reaches out, not only the helper).
+  - 2026-12-19, #1818: the page's own lines under WebKit with the network off (the page, not   only the helper, must not reach out) stay an owner's-Mac reading in the needs file.
+  - 2026-12-19, #1816: not taken in this batch: still open as 19-gate-a-host-log-rows-32-6 says.
+
+- **13-native-6c** — **Shipped** 2026-12-19, #1812 (`docs/plan/log/2026-12/19-13-native-6c-page-stops-plate.md`). (M, shipped by this entry): the wall. While Plate Drawn by Metal is on, the
+  page does none of a plate's work of its own. Named in the Metal week's lane brief and
+  13-native-6b-14's entry, with no row of its own until now.
+
+- **13-native-6c-2** — **Shipped** 2026-12-19, #1815 (`docs/plan/log/2026-12/19-13-native-6c-2-preview-plate-on-metal.md`). (M, open): the Design desk's Preview (the draft plate) still mounts the
+  page's own WebGPU engine with Metal on, an opaque second plate in a box over the Metal
+  layer, and the one place the page still asks for a GPU there. It wants its own helper
+  plate, or a view of the wall's.
+
+- **13-native-7** — **Shipped** 2026-12-19, #1789 (`docs/plan/log/2026-12/19-dawn-plate-display-clock.md`).: projectors on each display's clock (`CAMetalDisplayLink`), EDR and P3 out.
+
+- **13-native-6b-4** — **Shipped** 2026-12-19, #1793 (`docs/plan/log/2026-12/19-hands-ear-to-helper.md`). *(S, Mac)*: the touch screen's and trackpad's fingers start in Swift
+  (Fingers.swift): send them to the helper as `hands` on the `app` port directly, and to
+  the page only for the desks, instead of through the page and back.
+- 2026-12-17, #1672: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+- 2026-12-17, #1698: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+  - 2026-12-19, #1815: the touch screen's fingers now choose a helper: the Preview's while   its engine is open or its open is held for the box, the wall's otherwise.
+  - 2026-12-19, #1793: Swift is not built in the cloud; `Fingers.swift` and `ShowWindow.swift` build on the MacBook Pro's run in the needs file. Where the finger lands on the picture (L1's Metal plate drawn on the XDR) is the same reading.
+- **13-native-6b-9** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-metal-helper-grab-hdr.md`). (S, open): the helper's surfaces are 8-bit; the app's HDR plate format
+  (rgba16float on the XDR) is not yet asked of the helper.
+  - 2026-12-19, #1772: the Swift, C++ and Objective-C++ halves do not build in the cloud: the MBP reading is   `docs/plan/needs/13-native-6b-9-10-grab-hdr-mbp.md`.
+
+- **13-native-6b-10** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-metal-helper-grab-hdr.md`). (S, open): an IOSurface imported by the helper has no COPY_SRC, so the
+  engine's `grabFrame` (the record button, the snapshot) cannot read it; read through a copy.
+  - 2026-12-19, #1772: the facade's branch for a grab asked mid-frame on an unreadable surface is   defensive; the check's grabs arrive between frames, so it is not exercised. A grab never   draws into a surface, readable or not: it comes from a promise, outside the helper's frame.
+
+- **13-native-6b-11** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-metal-helper-reopen-lost-device.md`). (S, open): a lost device remounts the engine on a fresh device, but the
+  imported surfaces belong to the old one; the helper must import them again.
+  - 2026-12-19, #1772: same needs file; on Metal the import is IOSurface's, so the reimport is the   part llvmpipe cannot show.
+
+- **13-native-6b-13** — **Shipped** 2026-12-19, #1772 (`docs/plan/log/2026-12/19-metal-helper-reopen-lost-device.md`). (S, open, with 13-native-6b): the page plate opens again when it is
+  rebuilt (a reload, a GPU-loss retry that remounts); the helper takes one `open` a run, so
+  the app refuses a second with a `fault` the page logs. Let the helper close its engine and
+  open a new one on the same surfaces.
+  - 2026-12-19, #1772: built and run on the MacBook Pro is in docs/plan/needs (the Swift edits do   not build in the cloud): a page reload in page mode, and the two enginehelper cases on Metal.
+
+- **13-native-6b-14** — **Shipped** 2026-12-19, #1795 (`docs/plan/log/2026-12/19-13-native-6b-14-under-page.md`). (S, open): in page mode the Dawn window is its own square window beside
+  the page's (blank) canvas; the page's pointer samples are the page canvas's box, not the
+  helper's square. Put the helper's surfaces where the page's canvas is (the IOSurface under
+  the web view, 13-native-6c's wall) so the hands land where they are drawn.
+
+- **13-native-6b-14d** — **Shipped** 2026-12-19, #1806 (`docs/plan/log/2026-12/19-13-native-6b-14d-pack-helper.md`). (M, open): pack the Dawn helper and dawn.node in the signed app, so View →
+  Plate Drawn by Metal reaches the packed build the soak and the owner's set use.
+
+- **13-native-6b-14g** — **Shipped** 2026-12-19, #1817 (`docs/plan/log/2026-12/19-13-native-6g-metal-default.md`). (S, open): `macpack --check` launches the packed app with a fresh
+  `CHROMAGLASS_USER_DATA` but the app's defaults are shared, so on a Mac where the owner turned
+  Plate Drawn by Metal on, the release check plays through the helper, and a helper failure
+  there turns the owner's choice off. Give check launches a defaults suite of their own.
+
+- **13-native-6b-15** — **Shipped** 2026-12-19, #1793 (`docs/plan/log/2026-12/19-hands-ear-to-helper.md`). (S, open): the ear crosses as `ear` messages at sixty a second, not the
+  worklet's port (a port cannot cross); measure what the hop costs against the worker's port
+  (with 13-native-6b-2's hop timing).
+
+- **13-native-6b-16** — **Shipped** 2026-12-19, #1805 (`docs/plan/log/2026-12/19-metal-helper-cloud-flakes.md`). (S, open): `npm run enginehelper` on Mesa's software Vulkan fails one line
+  in about half the runs, on main as on this branch: Speed ×5 once read 41.15× (the bare run's
+  dt halved, 0.00118 → 0.00059), the control once 1.86 levels (bar 0.5), and 6b-12's stray
+  SPIR-V line once failed the no-fault line. Find what in the pace's real dt makes two bare runs
+  differ there and pin it, or read those lines against a twin run.
+  - 2026-12-19, #1795: `npm run enginehelper` on software Vulkan still fails one line in about   half the runs; the new size run goes first and reads no timing.
+
+- **13-native-6b-19** — **Shipped** 2026-12-19, #1791 (`docs/plan/log/2026-12/19-metal-p3-metalfx.md`). (S, open): the helper's HDR plate is told its format but not the
+  display's primaries; the XDR is P3 and the web app's `(color-gamut: p3)` is not answered.
+
+- **13-native-6b-20** — **Shipped** 2026-12-19, #1790 (`docs/plan/log/2026-12/19-metal-surface-record.md`). (S, open): the native app's Record and snapshot still read the wall's
+  surface; route them through the helper's `grab` (this PR's lane) so they get the engine's frame.
+
+- **13-native-6b-21** — **Shipped** 2026-12-19, #1791 (`docs/plan/log/2026-12/19-metal-p3-metalfx.md`). (S, open): with the wall's layer extended-range, MetalFX is skipped (it is
+  set up for BGRA) and the frame is enlarged bilinear; the wall's `snapshot` stays 8-bit,
+  clipping past white.
+  - 2026-12-19, #1791: MetalFX's HDR mode clamps values below 0; a plate drawn in the layer's   own primaries has none, but an sRGB plate on a P3-tagged layer would, so the wall and the   engine are kept on one gamut.
+
+- **13-native-6b-17** — **Shipped** 2026-12-19, #1805 (`docs/plan/log/2026-12/19-metal-helper-cloud-flakes.md`). (S, open): on a lost device the engine's frame loop draws once more before it
+  remounts and throws `Cannot read properties of null (reading 'createView')` (the stage's target is
+  gone); it logs "a frame threw (1 in a row)" and carries on. Harmless, but the stage could skip a
+  frame on a lost device rather than throw (src/gpu, not this lane's files).
+
+- **13-native-6b-18** — **Shipped** 2026-12-19, #1805 (`docs/plan/log/2026-12/19-metal-helper-cloud-flakes.md`). (S, open): `npm run enginehelper`'s Speed ×5 line reads the bare run's dt,
+  which software Vulkan ramps when frames are slow: with another check running beside it the bare dt
+  doubled (0.00118 against 0.00059) and the ratio halved. It passes alone; in a cloud session run it
+  alone, or make the line read the step's dt against its own run's rather than the bare one's.
+- **13-native-9** — **Shipped** 2026-12-19, #1790 (`docs/plan/log/2026-12/19-metal-surface-record.md`). *(M, after 13-native-6)*: Record and the stream encoded by the Mac's own
+  video encoder (VideoToolbox through AVFoundation) from the surface, in place of the page's
+  MediaRecorder: a take with its length and its cues written by the system (13-native-5's
+  WebM had neither), and the encoder off the show's frame.
+
+- **13-native-3a** — **Shipped** 2026-12-19, #1807 (`docs/plan/log/2026-12/19-gate-a-page-rows-11-14-31.md`). *(S)*: the app cannot know whether macOS let it hear the system's
+  sound: a tap that was refused runs and delivers silence. The page should say so when the
+  System audio source has heard nothing at all for some seconds ("allow ChromaGlass under
+  System Audio Recording Only"), from the tap's own count (`SystemSound.stats`), which
+  needs a bridge member in both hosts.
+  - 2026-12-19, #1807: the page side and the bridge member are in; the reading with the app   truly refused is a Mac's (`docs/plan/needs/13-native-3a-mac.md`). An ask the   app fails to answer leaves the page as it is and is asked again ten seconds on; an answer   of nothing (the Electron app) ends the asking.
+
+- **13-native-3b** — **Shipped** 2026-12-19, #1816 (`docs/plan/log/2026-12/19-gate-a-ndi-stereo-rows-23-26.md`). *(S, with 13-native-5)*: the tap is folded to one channel on its way to
+  the page, which is all the ear needs; the recorder is given the same stream and wants
+  both channels.
+- **13-native-3d** — **Shipped** 2026-12-19, #1807 (`docs/plan/log/2026-12/19-gate-a-page-rows-11-14-31.md`). *(S, with 13-native-handover)*: a port's id is CoreMIDI's unique id
+  here and Chromium's own hash in the Electron app, so the input and output a performer
+  chose in one app are not chosen in the other. At the hand-over, find the saved port by
+  its name once.
+  - 2026-12-19, #1807: found by name in whichever app opens second, not only at the hand-over.   The reading with a real controller across the two apps is a Mac's   (`docs/plan/needs/13-native-3d-mac.md`) and comes after the hand-over rows.
+- **13-native-4d-3** — **Shipped** 2026-12-20, #1838 (`docs/plan/log/2026-12/20-libndi-door.md`). (S, open): `CHROMAGLASS_LIBNDI` is not on LicenceDoor's never-packed list,
+  so a packed app loads whatever dylib its environment names, ahead of its own signed copy.
+  Library validation refuses one of another team on a Developer ID build, but an ad hoc pack has
+  no validation. Drop it when packed (or check the team before dlopen), as `NODE_*` and `DYLD_*` are.
+  - 2026-12-20, #1838: done in code and checked in a cloud session with Swift; the packed, signed app's door line naming the variable waits on a Mac (`docs/plan/needs/13-native-4d-3-mac.md`).
+
+- **13-native-6c-8** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): the Preview's helper ending is not told to the page and the
+  helper is not made again in that launch, so a Preview after it shows the wall's plate
+  through the clear box. What this PR does at that end: the helper is given no more lines,
+  its layer is put away and the sheet over the wall's plate comes off, and a line written in
+  the moment before the app hears of the end is a throwing write whose error is dropped (the
+  old write raised an exception nothing caught, which would have ended the app and the wall
+  with it; the wall's own helper had the same write and has the same fix). Remake it at the
+  next `open`, and say so in the Preview once.
+  - 2026-12-20, #1840: done in code: told and remade at the next open.
+
+- **13-native-6b-3b** — **Shipped** 2026-12-19, #1800 (`docs/plan/log/2026-12/19-13-native-6b-3b-desk-film.md`). (M, open): the desk's film (its file and its transport: play, pause, seek, rate) drives
+  `FilmFrames` in the app, not only the `--film` harness flag (L1, after 6c). Until it lands the
+  harness's `--film` mode holds back the page's own `film` lines (their `kind: none` would close the
+  frames); once it lands, the page's line is the one that decides.
+- **13-native-6b-14b** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): a move to a screen of another backing scale re-sizes only the
+  drawable; the helper's engine keeps the old dpr until the canvas's box changes.
+  - 2026-12-20, #1840: done in code; the dpr the helper hears after a drag wants the Mac's   reading in the needs file.
+
+- **13-native-6b-14e** — **Shipped** 2026-12-20, #1840 (`docs/plan/log/2026-12/20-plate-falls-back.md`). (S, open): with the switch on, a helper that fails to open shows the
+  debug app's fail dialog; it should fall back to the page's own plate.
+  - 2026-12-19, #1806: partly: in a packed app with the switch chosen, a helper that will not   open, or ends with an error, turns the choice off (`PlateByMetalChoice.refuse`, logged) and   the page draws its own plate; the debug app started with `--dawn-plate` still shows its fail   dialog. What the owner sees when it happens (a note on the page) is still open.
+  - 2026-12-19, #1817: unchanged in what the performer sees. A helper that ends in the middle   of a set still leaves that launch without a plate (the page's engine was given away at its   first open); with the default on, that is now the first thing a failing build shows, so the   note on the page and a plate taken back in the same launch matter more than they did.
+  - 2026-12-20, #1840: done in code for the mid-set end; the next launch's refusal (#1806) is   unchanged. The debug app's `--dawn-plate` fail dialog is kept on purpose (a measuring run).
+
+- **13-native-7** — **Shipped** 2026-12-19, #1789 (`docs/plan/log/2026-12/19-dawn-plate-display-clock.md`). and **13-native-8** follow 13-native-6 at once rather than after the launch
+  (the display's clock at 120 Hz on the laptop and 60 on the projector, EDR and P3 with 13.8e;
+  Syphon and NDI from the surface; 13.3-7 already takes the Metal wall's frames).
+  - 2026-12-19, #1800: Since DawnPlate's tick runs on its `frames` queue (PR 1789), the follower is that   queue's: `filmPlay` hears through `frames.sync`, and `PickedFiles` takes a lock because the open   panel fills it on main while tick reads it on `frames`.

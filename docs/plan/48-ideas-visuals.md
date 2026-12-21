@@ -239,6 +239,8 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   Hold) broken up by the harder hand. So it stays as it was. Its pace may come from the
   drops' own motion (more drops, a gentler tilt that lets them slide) rather than a harder
   push. Check: `npm run pace -- --film` with it back in `PACE`, the same bars.
+  - 2026-12-19, #1782: not taken (above).
+  - 2026-12-19, #1792: not taken (above).
 
 - ~~**48r**~~ **Shipped (#1145); its owed check is 48f-13 (§30).** **Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
   "what music aspects can we send through cords? ... like melody, timbre?"). *Built 2026-11-28

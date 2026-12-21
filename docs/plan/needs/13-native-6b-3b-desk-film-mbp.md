@@ -23,3 +23,5 @@ Metal plate yet (that is 6g); the only way in is the debug launch above. On the 
    frames draw, App Transport Security refused it: 13-native-6b-3h.
 6. Film the plate against the desk's own preview for a before/after: the two should match in time
    within a quarter second.
+
+Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): 120 s, 661 frames, 0 dropped, 0 errors. Steps 2-6 (desk picker, camera switch, served film, film against the preview) are hands-on and still owed.

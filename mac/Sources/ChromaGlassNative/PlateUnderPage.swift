@@ -71,6 +71,11 @@ final class PlateUnderPage {
     /// Whether the plate's view has its place or no size at all. The wall's always has; the
     /// Preview's only while its engine is open.
     private var up = true
+    /// Told the backing scale before and after, when a refit finds it changed (the window
+    /// moved to a screen of another scale): the helper's engine was opened at the page's
+    /// dpr and has to be told the new one (13-native-6b-14b, DawnPlate.rescaled).
+    var onScale: ((_ from: Double, _ to: Double) -> Void)?
+    private var lastScale: Double = 0
 
     init(window: NSWindow, web: WKWebView, layer: CAMetalLayer) {
         metal = layer
@@ -98,6 +103,7 @@ final class PlateUnderPage {
         plate = host
         self.web = web
         box.refit = { [weak self] in _ = self?.fit() }
+        lastScale = scale
     }
 
     /// The Preview's plate, over the wall's and under the same glass (PLAN 13-native-6c-2).
@@ -157,6 +163,30 @@ final class PlateUnderPage {
         self.wall = wall
         up = false
         wall.also = { [weak self] in _ = self?.fit() }
+        lastScale = scale
+    }
+
+    /// The helper behind this plate has ended and the plate is let go (13-native-6b-14e,
+    /// 13-native-6c-8). The wall's view is hidden: the page is about to draw its own plate
+    /// in its own canvas over the same box, and a layer left showing under clear glass
+    /// would hold the helper's last frame wherever the page leaves a gap. The Preview's
+    /// three views come out of the box altogether, and the wall stops refitting them: a
+    /// Preview made again after this one lays three new views of its own, so the old ones
+    /// left in place would be a black sheet over the wall that nothing ever lifts.
+    func retire() {
+        onScale = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let wall {
+            curtain?.removeFromSuperview()
+            veil?.removeFromSuperview()
+            plate.removeFromSuperview()
+            wall.also = nil
+            up = false
+        } else {
+            plate.isHidden = true
+        }
+        CATransaction.commit()
     }
 
     /// Brings up or puts away the Preview's plate; nothing on the wall's own. Up: the sheet
@@ -199,6 +229,11 @@ final class PlateUnderPage {
 
     @discardableResult
     private func fit() -> (width: Int, height: Int) {
+        // The scale is looked at before the box: a screen change while the page has given no
+        // box yet (the wall's view is made at the server's start, the Preview's at its first
+        // line, both before their first rect) must still move the page's dpr, or the first
+        // box would measure from a scale the window left long ago and scale the dpr twice.
+        rescale()
         guard let p = place else { return (0, 0) }
         let f = p.frame(inHeight: Double(container.bounds.height), flipped: container.isFlipped)
         let px = p.pixels(scale: scale)
@@ -214,6 +249,18 @@ final class PlateUnderPage {
         also?()
         return px
     }
+
+    private func rescale() {
+        let now = scale
+        guard now != lastScale else { return }
+        let was = lastScale
+        lastScale = now
+        onScale?(was, now)
+    }
+
+    /// The page has just said its own dpr (its engine's `open`), measured on the screen the
+    /// window is on now: later scale changes count from here, not from when the view was made.
+    func rebase() { lastScale = scale }
 
     /// The layer view's frame in the web view's own coordinates (top left origin), for the
     /// results: the check reads it beside the canvas rect the page gave.
@@ -354,6 +401,32 @@ final class PlateByMetalChoice: NSObject {
     @objc private func toggle(_ sender: NSMenuItem) {
         Self.choice?.toggle()
         show()
+    }
+}
+/// The page taking the plate back from a Metal helper that ended mid-set (13-native-6b-14e).
+/// Here rather than in ShowWindow.swift, which is near the size where new code moves beside it.
+@available(macOS 14.0, *)
+extension ShowWindow {
+    /// The page picks its engine once, at its plate's first open, from the doors the scripts at
+    /// document start put in (engine.js, the Preview's word, the clear canvas). So the doors
+    /// come out of the scripts by source (PlateFallback.keptScripts: every other script stays,
+    /// in its order), and the page is loaded again: its next first open finds no door and
+    /// opens its own WebGPU engine. The note goes up once the reload has finished.
+    func takePlateBack(note: String) {
+        let scripts = web.configuration.userContentController
+        let plates: Set<String> = [PlateUnderPage.draftDoorScript, (try? Bridge.engineScript()) ?? "", PlateUnderPage.clearScript]
+        let all = scripts.userScripts
+        let kept = PlateFallback.keptScripts(all.map(\.source), plates: plates).map { all[$0] }
+        scripts.removeAllUserScripts()
+        for script in kept { scripts.addUserScript(script) }
+        AppLog.say("metal", "the page takes the plate back: \(all.count - kept.count) of \(all.count) scripts out, reloading")
+        afterLoad = { [weak self] in self?.note(note) }
+        web.reload()
+    }
+
+    /// A short note over the page that fades by itself (PlateFallback.noteScript).
+    func note(_ text: String) {
+        web.evaluateJavaScript(PlateFallback.noteScript(text), completionHandler: nil)
     }
 }
 #endif

@@ -13,6 +13,7 @@
 import { makeRng, showSeed, stream, type Rng } from './rng';
 import { DISH_GAP_METRES, DISH_METRES, OPEN_RIM } from './turntable';
 import { hypot } from './hypot.ts';
+export { sampleBeadFlow } from './beadFlow';
 
 export interface Bead {
   x: number;   // logical grid cells

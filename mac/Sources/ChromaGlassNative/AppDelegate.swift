@@ -126,9 +126,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// that lies under it; the wall is not touched. One that ended is given no more lines and
     /// is not made again in this launch (13-native-6c-8): a line written to a helper that is
     /// gone is a write on a closed pipe, and the Preview must never cost the show its wall.
+    /// Since 13-native-6c-8 an ended one is made again at the page's next `open`
+    /// (PlateFallback.isOpen): until then its lines go nowhere, and the page is told by a note.
     @available(macOS 14.0, *)
-    private func draft(of wall: DawnPlate, show: ShowWindow) -> DawnPlate? {
-        if let made = draftPlate as? DawnPlate { return made.ended ? nil : made }
+    private func draft(of wall: DawnPlate, show: ShowWindow, line: String) -> DawnPlate? {
+        if let made = draftPlate as? DawnPlate {
+            if !made.ended { return made }
+            guard PlateFallback.isOpen(line) else { return nil }
+            made.retire()
+            draftPlate = nil
+        }
         guard !draftRefused, let launch, let options = wall.draftOptions else { return nil }
         let repository = launch.config.serverRoot.deletingLastPathComponent()
         guard let plate = DawnPlate(options: options, node: launch.config.node, repository: repository, finished: { _ in }) else {
@@ -137,6 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
         plate.toPage = { [weak show] line in show?.engineDraftSays(line) }
+        // A Preview helper that ends on its own (status not 0) mid-set: the box has nothing
+        // under it, so the page is told in a note that it comes back at the next open.
+        plate.onEnded = { [weak show] status in
+            if PlateFallback.step(plate: .draft, status: status, chosen: true) == .previewDown { show?.note(PlateFallback.note(.draft)) }
+        }
         plate.attachUnder(over: wall)
         do {
             try plate.start()
@@ -173,8 +185,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             // The page's plate on the Dawn helper (DawnPlate.swift, PLAN 13-native-6b-7): its
             // lines to the helper, the helper's lines to it. Only a debug `--from-page` launch.
-            if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate {
+            if #available(macOS 14.0, *), let plate = dawnPlate as? DawnPlate, !plate.ended {
                 show.engine = { [weak plate] line in plate?.fromPage(line) }
+                // The wall's helper ending mid-set (13-native-6b-14e): until this, the page
+                // kept the Metal plate's doors and drew nothing, a black plate to the end of the
+                // launch. Now a chosen plate (the default, or View → Plate Drawn by Metal) gives
+                // the plate back to the page in the same launch: the doors are shut, both
+                // helpers let go, the page reloaded without the plate's scripts so its next
+                // first open picks its own WebGPU engine (it decides only there, which is why
+                // a hot swap needs src/engine/start.ts), and a short note says what happened.
+                plate.onEnded = { [weak self, weak show] status in
+                    guard let self, let show, let wall = self.dawnPlate as? DawnPlate else { return }
+                    guard PlateFallback.step(plate: .wall, status: status, chosen: wall.chosen) == .takeBack else { return }
+                    show.engine = nil
+                    show.engineDraft = nil
+                    show.draftUp = nil
+                    (self.draftPlate as? DawnPlate)?.retire()
+                    self.draftPlate = nil
+                    self.draftRefused = true
+                    wall.retire()
+                    self.dawnPlate = nil
+                    show.takePlateBack(note: PlateFallback.note(.wall))
+                }
                 plate.toPage = { [weak show] line in show?.engineSays(line) }
                 // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
                 // into the show's window, behind its web view.
@@ -188,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if plate.draftOptions != nil {
                     show.engineDraft = { [weak self, weak plate, weak show] line in
                         guard let self, let plate, let show else { return }
-                        self.draft(of: plate, show: show)?.fromPage(line)
+                        self.draft(of: plate, show: show, line: line)?.fromPage(line)
                     }
                     show.draftUp = { [weak self] in
                         guard let draft = self?.draftPlate as? DawnPlate else { return false }

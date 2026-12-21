@@ -495,10 +495,13 @@ a curling head need).
   disturbance (velocity noise of a few µm/s, or the nozzle wandering by a tenth of its bore),
   in the reference first, the GPU after, and let `tankgpu` measure the left-right difference
   growing where today it stays at rounding.
-- **47n-8. Open: the tank's glow is painted white.** `tankDraw.ts:57-59` adds 0.35·e² of
+- **47n-8. Open: the tank's glow is painted white.** — **Shipped** 2026-12-19, #1779 (`docs/plan/log/2026-12/19-47n-8-tankglow.md`). `tankDraw.ts:57-59` adds 0.35·e² of
   white, so the glow washes the dye's colour out. Light from the dye is the dye's colour: sum
   it in linear light and let the shoulder roll it off. *Measure:* the chroma at glow 0.25
   within 5% of the dye's. (S; Low; 38v, from RS-31.)
+  - 2026-12-19, #1779: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-19, #1792: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-20, #1833: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
 
 ## 47w. Found doing this: the watch tool keeps the audio and stops (S)
 
@@ -700,6 +703,8 @@ The physics, in the order to build (each its own thread and PR):
   behind active `deploy.yml` shards on `owner-mac`.
   - 2026-12-17, #1663: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1698: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #1772: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #1792: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
   on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
   the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.

@@ -356,10 +356,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
   each played. Changed from the saved look: Soapy Mess's trapped air off (33q-4) and its two music
   hands wired to nothing taken out; Mushy Mushy's Turbulence 0.99 to 0.8 so its music stir has
   room to move (`npm run soundpatch` found both), its name capitalised. All three keep the house rules as they are laid (`houseRules`): no sound on the frame's rotation (`framesway`), Glass Smear and Granulation at rest (`glassstill`), the stir cord at its Turbulence's depth (`musicstir`). Their dyes are picks (44k-19 says why); the owner's judging of them skipped 2026-11-29, 54h-2.
-- **34c. An analyzer look.** *(M.)* Producers like to see the sound itself: spectrum,
-  scope, spectrogram and a stereo goniometer, as a Mixer row (§11) over the plate or
-  alone. Built from the same bands the plate already hears. Fast readings only (the
-  owner's patch rule). Phone: the same row in the Mixer sheet.
 - **34d. Chladni figures from the spectrum.** *(M; real physics.)* A thin plate driven
   at the song's strongest partials shows nodal lines where grains settle; it is the
   phenomenon behind the sand scene Photism lists. §18 tried the glass ringing in a Chladni

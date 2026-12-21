@@ -153,3 +153,10 @@ named in the code and each is an item:
   Bass Drop with the bay off screen, on main; then hold the bay's live readings in refs read
   by the strips and the meters, so its tree renders only when a cord changes.
   - 2026-12-18, #1743: Permanent `MutationObserver` check line in `scripts/stripdraw.mjs` or `scripts/renders.mjs` (and post-edit `stripdraw`, `phone`, and `scratch/measure-baycalm.mjs` run after Mac deploy `50401094472` clears) tracked in `docs/plan/needs/30a-4-baycalm-check.md`.
+
+## ~~30c. The controller's pads play the liquid~~ (shipped 2026-11-27)
+
+- **30c-1** — **Shipped** 2026-12-19, #1777 (`docs/plan/log/2026-12/19-30c-1-remotepads.md`). (S) The laptop remote's phone (useRemote, remoteProtocol) has no pads: the
+  phone stage's Pads play the phone's own plate only. A `pad-hold` message, with its
+  lift, would put the grid on the remote too.
+  - 2026-12-19, #1777: `docs/plan/needs/30c-1-pad-hold-check.md` records the check line owed in `scripts/` for `pad-hold` press and release on the plate's side.

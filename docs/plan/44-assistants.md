@@ -425,12 +425,6 @@ through cords and preset patches, and the plate shader is untouched.
   `useControllers` only through App(), which may not grow, so `show_state` does not say
   whether a browser's title bar is on the wall. The Mac app fills the projector's screen
   itself, so this matters only in a browser. Pass it with the next byte App() frees.
-- **44k-16b. A set item's own fade and captured rides, from the assistant.** *(S, found
-  building 44k-16a.)* A set item can carry its own Go fade (`SetItem.fade`) and the rides
-  as they stood (the item menu's capture), and `set_list_edit` sets neither: the fade has
-  no control on the desk either (a file sets it), and a capture takes the strip as the
-  performer's hands left it, which the assistant cannot see. Add `fade` (the desk's fade
-  choices) and `capture` (the rides now) to `set_list_edit` when a show wants them.
 - **44k-16c. The show kit from the assistant.** *(S, found building 44k-16a.)* The set
   menu's Export show and Import show (`lib/showKit.ts`) carry the MIDI map, the liquids
   and the wall with the set, and an import reloads the page, which would close the
@@ -487,11 +481,6 @@ through cords and preset patches, and the plate shader is untouched.
   rule (2026-11-28, no AI on the site) and `npm run assistant`'s "nothing public names
   it" both forbid today, so the Mac's Show menu is the only switch until the owner says
   how it may be named there.
-- **44l-1c. Assistant Control in the native Mac app's Show menu.** *(S, found building
-  44l-1.)* The native app (13-native, `mac/Sources/ChromaGlassShellCore/ShowMenu.swift`) keeps
-  the Electron app's Show menu item for item (`npm run macshell -- --core`); Assistant Control
-  is owed there by name. It needs the bridge to call the show server's `setAssistantSwitch`
-  and read `assistantSwitchState`, greyed below Home as the Electron item is.
 - **44l-2. The package built from `mcp/`.** *(M, next.)* A pack script beside
   `scripts/reelreaderpack.mjs` builds the public repository from `mcp/chromaglass-mcp.js`
   and `mcp/editTools.js` (the room keys and `EDIT_TEXT_MAX` copied in, their only imports

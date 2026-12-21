@@ -630,6 +630,13 @@ have the evidence). A change merged today waits a median 90 minutes to be live, 
   window from another build says so.
 - **1.9** ~~**S17**~~ (C, M): ~~a pipeline that fails to build is skipped, not fatal (#212 has merged).~~
 - **1.10** **S16** (G, S): a GPU rebuild keeps the film. **Shipped 2026-12-17** (#1681, no code change: the film already survives a rebuild; measured by `scratch/s16.mjs`; `docs/plan/log/2026-12/17-s16-filmkeep.md`).
+  - **S16b** (S) The native app's local server would not play `/landing/films/effervescence.mp4` in
+    the wall's page (MediaError 4). No video MIME type or byte-range handling was found in
+    `mac/Sources/ChromaGlassShellCore`; serve video with its type and 206 ranges. Likely cause, not
+    proven. (Found 2026-12-19, `docs/plan/log/2026-12/19-air-readings-night.md`.)
+  - **S16c** (M, bug) After WebKit's GPU process is killed, a new one starts but the page sends no
+    frames for at least 30 s and the Metal wall stays dark. Watch longer, then make the page rebuild
+    its device. (Found 2026-12-19, same log.)
 - **1.11** **13-recmem** (B, M): Record streams to disk; a set-length take cannot run out of memory.
 - **1.12** ~~**14i-guard, then 14r**~~ (shipped 2026-11-29: the flash guard in linear light, on HDR
   and P3 screens too, by quarter-wall and the red rule; `npm run wall` with nothing owed, `npm run

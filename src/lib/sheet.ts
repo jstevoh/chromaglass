@@ -139,6 +139,7 @@
   lift there (PLAN 38l-2).
 */
 import { DISH_GAP_METRES, DISH_GAP_FIELD_METRES } from './turntable.ts';
+import { sheetUnheldWeights } from './sheetHold.ts';
 
 /** Cells across the sheet's own grid (a power of two). */
 export const SHEET_N = 128;
@@ -312,6 +313,10 @@ export class RhythmSheet {
   /** A unit force's held dent in Fourier, for pressVolume to integrate. */
   private readonly ur: Float64Array;
   private readonly ui: Float64Array;
+  /** Per-node unheld share and separable Gaussian scratch for live presses (`sheetHold.ts`). */
+  private readonly holdGx: Float64Array;
+  private readonly holdGy: Float64Array;
+  private readonly unheld: Float64Array;
   /** Whether anything on the sheet is still moving: false until the first press and again once it is quiet. */
   live = false;
   /** Steps laid, presses taken, and the gap laid summed over every cell (gap units): for the checks. */
@@ -354,6 +359,8 @@ export class RhythmSheet {
     this.decay = { dt: -1, M: -1, e: new Float64Array(n2), g: new Float64Array(n2) };
     this.unitGain = { M: -1, hold: -1, g: new Float64Array(n2) };
     this.sx = new Float64Array(n); this.sy = new Float64Array(n);
+    const h1 = n / 2 + 1;
+    this.holdGx = new Float64Array(h1); this.holdGy = new Float64Array(h1); this.unheld = new Float64Array(h1 * h1);
     this.ur = new Float64Array(n2); this.ui = new Float64Array(n2);
     this.rev = new Uint16Array(n);
     const bits = Math.round(Math.log2(n));
@@ -692,6 +699,10 @@ export class RhythmSheet {
     if (!this.live) return 0;
     const pressing = this.presses.some((p) => p.age < p.hold);
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
+    const lnFree = Math.log(1 - Math.max(0, Math.min(1, Number.isFinite(spring) ? spring : 0)));
+    const sprung = lnFree < 0, G = this.gapMetres;
+    // Capture live-press hold weights before `evolve` advances and filters `presses`.
+    const hasHold = sprung && pressing && sheetUnheldWeights(this.presses, dt, this.n / 2, this.dx, FINGER_SIGMA, this.holdGx, this.holdGy, this.unheld);
     // In pieces at each lift, so a load that ends inside the step presses for exactly its hold.
     let left = dt;
     while (left > 1e-12) {
@@ -709,8 +720,6 @@ export class RhythmSheet {
     if (!this.held || this.heldL !== L) this.sampleFor(L);
     const held = this.held!, at0 = this.at0!, at1 = this.at1!, wt = this.wt!, n = this.n;
     const w = this.toSpace();
-    const lnFree = Math.log(1 - Math.max(0, Math.min(1, Number.isFinite(spring) ? spring : 0)));
-    const sprung = lnFree < 0, G = this.gapMetres;
     if (sprung) this.restFor(L, curve);
     const restL = this.restL!, invL = this.invL!;
     let cells = 0, most = 0, laid = 0, closed = 0, closing = 0;
@@ -742,31 +751,19 @@ export class RhythmSheet {
     this.peak = most / this.gapMetres;
     if (pressing) this.pressedCells += closing;
     /*
-      And the solve's own state, node by node, once the finger has let go.
-      While it presses, the finger holds the sheet where the solve puts it
-      against the glass's lift, as the hand holds the glass down on a kick
-      (KickRelease lays spring/STEFAN_FILM³ of the kick a step to balance
-      it, lib/squish.ts): the plate's dent above still takes the step's
-      keep, and the next step lays what the keep took back with the sheet's
-      own motion, so the plate's gap stays rest less the held dent. Sprung
-      while pressing, the suction took 3.4% of a default kick's volume
-      inside its ring over the nine held steps (1.4% of full's) and the
-      kick no longer landed the stamp's volume by the time it let go, which
-      pressVolume promises: `npm run rides`' default ring, 1.6 cells before
-      38l, read under the 1.5 asked (the lab, 2 mm); held, 1.54. The sheet is odd about the
-      plate's edges (the images in sumLoads), so a node past the plate's
-      far edge in its box is a plate node mirrored and negated: it takes
-      that node's keep, read at that node's gap, which keeps the sheet odd
-      and costs a quarter of the nodes.
+      Solve state node by node: suction keep scaled by 1 minus live press load
+      weight (`sheetHold.ts`, PLAN 38r-11); `held` above keeps the shader step.
+      Mirrored nodes take their plate node's keep so odd symmetry holds.
     */
-    if (sprung && !pressing) {
-      const h = n / 2, restN = this.restN, invN = this.invN;
+    if (sprung) {
+      const h = n / 2, restN = this.restN, invN = this.invN, unheld = this.unheld, stride = h + 1;
       for (let jj = 0; jj <= h; jj++) {
         const mj = (n - jj) % n;
         for (let ii = 0; ii <= h; ii++) {
           const q = ii + jj * n, mi = (n - ii) % n;
+          const u = hasHold ? unheld[ii + jj * stride] : 1;
           const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, restN[q] - w[q] / G) * invN[q]);
-          const keep = expNear0(lnFree * x * x * x);
+          const keep = u > 0 ? expNear0(lnFree * x * x * x * u) : 1;
           // The node and its three images (on the plate's edges and middle lines some are the node itself, which is zero there).
           w[q] *= keep;
           if (mi !== ii) w[mi + jj * n] *= keep;

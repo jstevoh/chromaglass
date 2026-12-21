@@ -33,10 +33,12 @@
  */
 
 export const EDIT_OF = ['set', 'sequence'];
-export const SET_OPS = ['add', 'remove', 'move', 'name-item', 'link-song', 'unlink-song', 'rename', 'new', 'save', 'open', 'delete-saved', 'import', 'export'];
+export const SET_OPS = ['add', 'remove', 'move', 'name-item', 'link-song', 'unlink-song', 'fade', 'capture', 'rename', 'new', 'save', 'open', 'delete-saved', 'import', 'export'];
 export const SEQUENCE_OPS = ['read', 'new', 'copy', 'rename', 'loop', 'delete', 'add-stage', 'edit-stage', 'remove-stage', 'move-stage', 'bind-song', 'unbind-song', 'import', 'export'];
 /** What changes nothing: Suggest, and not on Undo's list. */
 export const EDIT_READS = ['read', 'export'];
+/** A set item's own Go fade, seconds: the desk's choices (as server/assistant.js SET_FADES). */
+export const SET_ITEM_FADES = [0, 1, 2, 4, 8];
 /** A stage's own numbers, as the Sequences panel's fields hold them (components/SequencerPanel.tsx). */
 export const STAGE_SECONDS = [1, 3600];
 export const STAGE_TRANSITION = [0, 300];
@@ -132,7 +134,7 @@ export function editGuard(message, items = null) {
       if (message.name !== undefined) { if (!name(message.name)) return { reason: `name: 1 to ${EDIT_NAME_MAX} characters` }; out.name = message.name.trim(); }
       return { out };
     }
-    if (['remove', 'move', 'name-item', 'link-song', 'unlink-song'].includes(op)) {
+    if (['remove', 'move', 'name-item', 'link-song', 'unlink-song', 'fade', 'capture'].includes(op)) {
       const why = item('item');
       if (why) return { reason: why };
       if (op === 'move') { const w2 = item('to'); if (w2) return { reason: w2 }; if (out.to === out.item) return { reason: 'move: to another place' }; }
@@ -140,6 +142,11 @@ export function editGuard(message, items = null) {
         // An empty name gives the item back its look's own.
         if (typeof message.name !== 'string' || message.name.length > EDIT_NAME_MAX) return { reason: `name: up to ${EDIT_NAME_MAX} characters, or "" for the look's own name` };
         out.name = message.name.trim();
+      }
+      if (op === 'fade') {
+        const s = message.seconds;
+        if (s !== null && !SET_ITEM_FADES.includes(s)) return { reason: `fade: ${SET_ITEM_FADES.join(', ')} seconds (0 a cut), or null for the desk's fade, not ${String(s)}` };
+        out.seconds = s;
       }
       if (op === 'link-song') { const s = songOf(message.song); if (s.reason) return { reason: s.reason }; Object.assign(out, s.ok); }
       return { out };

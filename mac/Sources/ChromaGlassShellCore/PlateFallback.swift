@@ -1,0 +1,119 @@
+import Foundation
+
+/// What the app does when a Dawn helper under the page ends in the middle of a launch, and
+/// what it does when the show's window moves to a screen of another backing scale (PLAN
+/// 13-native-6b-14e, 13-native-6c-8, 13-native-6b-14b). The app's half (the window, the web
+/// view, the helper's process) builds only on a Mac; the rule is here, in the core, so
+/// `npm run macshell -- --core` holds it to known answers with no window and no GPU, as
+/// PlateChoice's is.
+///
+/// What was wrong. Since 13-native-6g the plate a copy plays by default is the page's own,
+/// drawn by the Dawn helper and shown on a Metal layer under the page. #1806 made a helper
+/// that failed refuse its build, so the next launch of that build plays the page's own WebGPU
+/// plate; but the launch in which it failed kept nothing. The page had handed its engine to
+/// the helper at its plate's first open (the door `window.__cgMacEngine`, put in before the
+/// page's first line, frozen, never taken back), the layer under the page held the helper's
+/// last frame, and the performer had a still plate, or a black one, for the rest of the set.
+/// A Preview whose helper ended was worse in one way: nothing told the page, and the app never
+/// made another one, so every Preview after it in that launch was the wall's plate showing
+/// through a cleared box (13-native-6c-8).
+///
+/// What this decides.
+///
+/// - `step`: what an ended helper asks of the app. A status of 0 is a helper that was let go
+///   (its input closed as the app quits): nothing. The wall's helper ending otherwise, while
+///   the Metal plate was the performer's choice or the default, is `takeBack`: the page takes
+///   its plate back in the same launch. A measuring run's (`--dawn-plate … --from-page`, not
+///   `chosen`) is left as it was, ended and reported, because its results are what it is for
+///   and a page that quietly drew its own plate instead would measure the wrong plate. The
+///   Preview's helper ending otherwise is `previewDown`: said once on the page, and the
+///   Preview is made again at its next open.
+/// - `keptScripts`: which of the page's document-start scripts stay when the page takes its
+///   plate back. Taking it back means loading the page again without the three that hand
+///   the plate to the helper (the Preview's word, engine.js's doors, and the clear page);
+///   every other script (the bridge, MIDI, the screens) stays in its order.
+/// - `isOpen`: whether a Preview line is the page's `open`, the one line at which an ended
+///   Preview's helper is made again (every other line of an engine that is gone is dropped,
+///   as it was).
+/// - `dpr` and `resize`: what a change of backing scale asks of an open engine (6b-14b).
+/// - `note` and `noteScript`: the short note the page shows, and the JavaScript that shows it.
+public enum PlateFallback {
+    public enum Plate: String { case wall, draft }
+    public enum Step: String { case nothing, takeBack, previewDown }
+
+    public static func step(plate: Plate, status: Int32, chosen: Bool) -> Step {
+        guard status != 0 else { return .nothing }
+        switch plate {
+        case .wall: return chosen ? .takeBack : .nothing
+        case .draft: return .previewDown
+        }
+    }
+
+    /// Indices of `sources` that stay: every one not in `plates`, in their order. By source,
+    /// not by position, so a script added before or between them later is still kept.
+    public static func keptScripts(_ sources: [String], plates: Set<String>) -> [Int] {
+        sources.indices.filter { !plates.contains(sources[$0]) }
+    }
+
+    /// Whether `line` is the page's `{ "type": "open", ... }`.
+    public static func isOpen(_ line: String) -> Bool {
+        guard let data = line.data(using: .utf8),
+              let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return m["type"] as? String == "open"
+    }
+
+    /// The page's devicePixelRatio after the window's backing scale went from `from` to `to`.
+    /// Scaled, not replaced by `to`: the page's ratio is the backing scale times its zoom
+    /// (13-native-6b-14c), and the zoom does not change with the screen. An old or new scale
+    /// that is not a positive finite number leaves the ratio as it was.
+    public static func dpr(page: Double, from: Double, to: Double) -> Double {
+        guard from.isFinite, from > 0, to.isFinite, to > 0, page.isFinite, page > 0 else { return page }
+        return page * to / from
+    }
+
+    /// The surfaces' new pixels when the canvas at `place`, at the page's ratio `dpr`, no
+    /// longer fits surfaces of `surface` pixels; nil when it still does (nothing to ask the
+    /// helper). The pixels are the helper's own rounding (PlatePlace.surfacePixels).
+    public static func resize(place: PlatePlace, dpr: Double, surface: (width: Int, height: Int)) -> (width: Int, height: Int)? {
+        let px = place.pixels(scale: dpr)
+        return px == surface ? nil : px
+    }
+
+    /// The note, by plate. Plain words for a performer in the middle of a set: what happened,
+    /// what plays now, and that nothing needs doing.
+    public static func note(_ plate: Plate) -> String {
+        switch plate {
+        case .wall: return "The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch."
+        case .draft: return "The Preview's plate stopped. It starts again the next time the Preview opens."
+        }
+    }
+
+    /// The JavaScript that shows `text` on the page for about eight seconds: a box of its own,
+    /// fixed at the top of the window, that takes no pointer (a hand on the plate goes through
+    /// it), read out once by a screen reader (`role="status"`). The text goes in as JSON and
+    /// is set as `textContent`, never as markup, so no character in it can end the script or
+    /// make an element. It says nothing back (the expression is `undefined`), so the web view
+    /// has no value to carry home.
+    public static func noteScript(_ text: String) -> String {
+        let quoted = (try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        // JSON's own escaping leaves `<` and the two line separators as they are; written out
+        // here so the source holds no `</script>` and no character JavaScript reads as a break.
+        let safe = quoted
+            .replacingOccurrences(of: "<", with: "\\u003c")
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+        return """
+        (() => {
+          const text = \(safe)[0];
+          const n = document.createElement('div');
+          n.setAttribute('role', 'status');
+          n.textContent = text;
+          n.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:80vw;padding:10px 16px;border-radius:10px;background:rgba(20,20,24,0.92);color:#fff;font:14px/1.4 -apple-system,system-ui,sans-serif;pointer-events:none;transition:opacity 0.6s;';
+          (document.body || document.documentElement).appendChild(n);
+          setTimeout(() => { n.style.opacity = '0'; }, 8000);
+          setTimeout(() => { n.remove(); }, 8800);
+        })();
+        """
+    }
+}

@@ -1,0 +1,12 @@
+# 44k-16b: a set item's own fade and captured rides, from the assistant
+
+Ships: 44k-16b
+
+`set_list_edit` (`mcp/editTools.js`, `mcp/chromaglass-mcp.js`, `mcp/README.md`) now accepts `fade` (`seconds` in `0, 1, 2, 4, 8`, or `null` to fall back to the desk's fade) and `capture` (captures the Perform strip's pinned rides and their live values onto a set item). `server/assistantEdit.js` (`SET_OPS`, `SET_ITEM_FADES`, `editGuard`) validates both in Full mode and passes them to `src/app/editNow.ts` (`editSet`, `EditDoor.capture`), which calls the shared `captureSetItemRides` helper in `src/app/useSetActions.ts` — the same capture logic the Perform desk's item menu (`onItemAction(id, 'capture')`) runs, excluding `dimmer`. Both edits record onto Undo's `kept` stack so `undo` (`restore`) reverts them.
+
+Scratch Node verification (`node scratch/verify-44k-16b.mjs`) against the real show server, real MCP server over stdio, and bundled `useSetActions.ts` + `editNow.ts` verified `set_list_edit` setting `fade: 4` on item 1 (and refusing `3` s with `0, 1, 2, 4, 8 seconds`, clearing with `seconds: null`, and restoring `4` on `undo`) and capturing `controls` (`speed: 0.72, viscosity: 0.44, dyeScale: 1.35`, excluding `dimmer`) + `rides` onto item 2, matching `onItemAction('item-1', 'capture')`.
+
+Re-carried by Claude from Antigravity's PR 1776, whose own `npm run assistant` was red on `never done: set:fade | never done: set:capture`: adding the two ops to `SET_OPS` left the check's every-op pin unmet. The check now covers both, which answers the need the PR filed (`docs/plan/needs/44k-16b-setlistfade-checks.md`, deleted here):
+
+- **Page lines** (`editPageLines`): the door hands over a capture, and the lines run fade 4, a cut, `null` back to the desk's fade and Undo back to the cut; 3 seconds refused by the guard and by the page with Undo finding nothing to take back; capture keeping the door's controls and rides on item 2 and Undo clearing them. Four new `PAGE_MUTANTS` (fade ignored, never back to the desk, an off-choice kept, capture keeping nothing).
+- **Full lines** (`editFullLines`, new line `edit-fade`): over the show server and the MCP server, a fade reaches the display at place 0 with its seconds and `show_state` reads it; 3 seconds is refused with the choices and nothing sent; a capture reaches the display as `capture` at place 1 with the rides kept, and Undo sends `restore` and takes them back. Three new `EDIT_MUTANTS` (off-choice let through, seconds dropped, capture's item unchecked).
