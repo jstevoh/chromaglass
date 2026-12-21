@@ -54,21 +54,21 @@ engine never beat steadily, so that half waits. 54n-2c: `macshell -- --core` 218
 hand steps were not taken.
 
 ## Found
-- (S, bug) `npm run needs -- batch` writes each need's `Run:` line into the script raw
+- **50t-1** (S, bug) `npm run needs -- batch` writes each need's `Run:` line into the script raw
   (`scripts/needs.mjs:32`). Three needs (13-native-3d, 14s-2, 16a-stacks) have a hand step as
   their Run line; 14s-2's unmatched backtick and 16a-stacks' `(16a-stacks-e)` made bash refuse
   the script at line 101, so 12 of 20 needs never ran. The batch should write only Run lines that
   are commands and list the hand steps as comments, and `bash -n` the script before printing it.
-- (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
+- **50t-2** (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
   for identical output. Group needs by command and run each command once, copying its log.
-- (S, bug) `npm run dyeprobe -- --worker` on the Air: "the engine never beat steadily (waited 45 s,
+- **50c-2i** (S, bug) `npm run dyeprobe -- --worker` on the Air: "the engine never beat steadily (waited 45 s,
   longest gap 1.3 s)", then no film.mp4 for its film step, while framecost's worker pages
   (the same `untilRunning`) started inside the 45 s the same night: a 1.3 s gap in `--mode=live`
   kept it from reading steady. Either the live mode stalls the worker or the gap bar is too tight there.
-- (S, check) framecost does not print `untilRunning`'s `waited`, which 50c-2f's need asked for.
+- **50c-2j** (S, check) framecost does not print `untilRunning`'s `waited`, which 50c-2f's need asked for.
 
 ## Notes
-- macshell's five FAILs are the ones 13-vj-software already carries (Send to wall 640x360, the take
+- **S16**: macshell's five FAILs are the ones 13-vj-software already carries (Send to wall 640x360, the take
   read 0.0 s, the Show menu's lit states, the rate with the copy running 26.4 → 12.7 frames/s).
-- 13-native-2f needs the Air's own notched panel with no external screen.
-- 53-16's chain would read more if its checks were joined with `;` rather than `&&`.
+- **13-native-2f** needs the Air's own notched panel with no external screen.
+- **47z-2c**: the 53-16 chain would read more if its checks were joined with `;` rather than `&&`.
