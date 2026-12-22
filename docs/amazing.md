@@ -28,7 +28,7 @@ Beside it, the **wow rate**: how often a clip earned a Wow on its own. It keeps 
 honest, since the better of two dull clips still wins.
 
 Where we start: the November marks, read as pairs, give our takes about **14%** against real shows
-(a tie counted as half). Round one replaces that estimate with real picks.
+(a tie counted as half). Round one, with real picks, put it at **40%** (90% range 25% to 56%).
 
 ## The goals
 
@@ -36,7 +36,7 @@ Where we start: the November marks, read as pairs, give our takes about **14%** 
 |---|---|---|
 | 1. Holds its own | Our best looks are as good to watch as a real show | the top five looks win 50% or more against the real shows in the bar |
 | 2. Stops people | As good as the best films of any kind | the top five win 50% or more against the whole bar, and wow in one showing in three |
-| 3. Best thing I've seen | The one people drag a friend over to see | one look wins 65% or more against the whole bar, and at least half of ten or more people who have never seen ChromaGlass press Wow on it |
+| 3. Best thing I've seen | The one people drag a friend over to see | one look wins 65% or more against the whole bar, and earns the owner's Wow in at least half its showings |
 
 A level is reached when the **low end** of the printed range clears the number, or the same
 result comes twice, not when the middle figure touches it once. Level 1 for the looks that open
@@ -73,13 +73,13 @@ When we win half against a film twice running, swap it for a harder one.
 
 ## Who judges
 
-- **The owner** decides. One person's taste is the right guide for one person's instrument.
-- **A model** may judge the same pairs from pictures. Its picks never count. It may sort versions
-  before the owner sees them once it has matched the owner better than a coin over twenty pairs;
-  the score says when. General models match experts on video aesthetics about 60% of the time.
-- **Strangers**, ten or more, once a look passes level 2. Most taste in pictures people make is
-  personal, so "the best I've ever seen" is not a claim one person can check. Their round uses
-  only our films and ones we may show.
+- **The owner** decides, and is enough (their words, 2026-12-22: "This is my art. One person is
+  enough"). When a round leaves a question open, the next one has more pairs, not more people.
+- **The autorater**, a model, judges the same pairs from pictures and says why each clip lost. Its
+  picks never count. Shown the owner's November marks and nothing else, it picked what the owner
+  picked on 11 of the 15 round-one pairs both decided (9 of 16 when shown nothing). It may drop
+  weak versions before the owner sees them once it has matched them better than a coin over twenty
+  pairs; the score says when.
 
 ## What the numbers are not for
 
@@ -95,4 +95,4 @@ When we win half against a film twice running, swap it for a harder one.
 | Round | What was tried | Bar win rate (90% range) | Wow | The bar won on | Kept |
 |---|---|---|---|---|---|
 | 0 | the November marks read as pairs, 12 takes against 7 cuts of real shows | about 14%, an estimate | not asked | not asked | |
-| 1 | baseline: eight of our best looks and films, silent, against the first bar | waiting for the owner's picks | | | |
+| 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
