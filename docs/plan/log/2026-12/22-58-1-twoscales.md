@@ -22,5 +22,5 @@ Added the `plateScale` setting (`'regular' | 'macro'`, default `'regular'`) and 
 
 ## Notes
 - **58-1**: the saved-look scale mapping (`macroZoom` 1, 1.6, 3.5, 16 → Regular 1, Regular 1.6, Macro 1, Macro 2) is now pinned in `npm run camerahand` 2e–2f, through `cleanSettings` and through `lookOf`.
-- **58-1**: built-in Cell Bloom was 3.5x and the legacy map would make it Macro at 8x, one pool in the frame; it is set to Regular at 2x instead, which keeps its three pools. Macro Bead and Lace Run were 2.1x and are Regular at 2x. The owner can flip Cell Bloom to Macro in `src/presets.ts`.
+- **58-1**: built-in Cell Bloom was 3.5x and the legacy map would make it Macro at 8x, one pool in the frame; it is set to Regular at 2x instead, which keeps its three pools. Macro Bead and Lace Run were 2.1x and are Regular at 2x. They name no `plateScale`: a look takes `LOOK_BASE`'s Regular for every key it leaves out, and `src/presets.ts` is over 100 KB, so it may not grow (`npm run sizes`). The owner can flip Cell Bloom to Macro there with `plateScale: 'macro', macroZoom: 1`.
 - **58-2 / 58-3**: `macroZoom = 8z` stays until Macro gets its own solver.
