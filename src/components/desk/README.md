@@ -24,7 +24,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 
 - `AddToSetSheet.tsx`: add a look to a set list.
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
-- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
+- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, `looks-view-all`, `looks-view-stack`, `looks-stack-page`, `looks-stack-note`, PLAN 34b-1, 16a-stacks-c; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
 - `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
 - `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused; clicking it opens the Live Show panel.

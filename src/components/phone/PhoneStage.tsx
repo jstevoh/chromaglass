@@ -55,6 +55,7 @@ import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBo
 import { PhoneLookControls } from './PhoneLookControls';
 import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
+import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { isPackLocked } from '../../lib/tierGates';
 import { TierLockBadge, openTierLock } from '../TierLock';
@@ -948,6 +949,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {groups.map(g => (
             <div key={g}>
               <SectionLabel>{g}</SectionLabel>
+              {g === 'Stacked' && <p className="px-1 pb-2 text-[13px] leading-snug text-text-2" data-testid="phone-stack-note">{STACK_PAIRING_NOTE}</p>}
               {/*
                 Round chips, a picture of each look (PLAN 34b-6, the phone's
                 half of the desk's chips): a tap sends it, a long press tells

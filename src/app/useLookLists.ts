@@ -1,6 +1,7 @@
 import { useCallback, useMemo, type MutableRefObject } from 'react';
 import type { Preset } from '../presets';
 import { livePresetId } from '../presets';
+import { STACK_BASE } from '../presetsStacked';
 import { PRESET_CONTRACTS } from '../presetPlate';
 import { PALETTE } from '../constants';
 import { isUserPresetId, type UserPreset } from '../lib/userPresets';
@@ -47,8 +48,8 @@ export function useLookLists({ allPresets, userPresetsRef, setList, fadeSeconds,
   */
   const phoneLooks = useMemo<PhoneLook[]>(() => {
     const groupOf = (p: { id: string; settings: Partial<VisualizerSettings> }) =>
-      isUserPresetId(p.id) ? 'Yours' : p.settings.macroMode ? 'Closeup' : p.settings.renderStyle === 'photo' ? 'Photograph' : 'Light show';
-    const order = ['Light show', 'Photograph', 'Closeup', 'Yours'];
+      isUserPresetId(p.id) ? 'Yours' : STACK_BASE.has(p.id) ? 'Stacked' : p.settings.macroMode ? 'Closeup' : p.settings.renderStyle === 'photo' ? 'Photograph' : 'Light show';
+    const order = ['Light show', 'Photograph', 'Closeup', 'Stacked', 'Yours'];
     return allPresets
       .map(p => ({ id: p.id, name: p.name, description: p.description, group: groupOf(p), swatch: swatchOf(p.id) }))
       .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
