@@ -9,7 +9,7 @@ comments, which moved with it.
 
 | Hook | What it holds |
 |---|---|
-| `useOutput` | the projector's geometry and grade, the wall's test card |
+| `useOutput` | the projector's geometry and grade, the wall's test card, and `wallPanel` for `SettingsPanel` (PLAN 19ai-9a) |
 | `useTempo` | the beat clock's tempo source and the label the desk shows; publishes both to `tempoNow.ts` for the assistant |
 | `useAmbientMode` | Ambient TV mode's switch |
 | `useSoundState` | what the show listens to, as state |
@@ -19,8 +19,8 @@ comments, which moved with it.
 | `useBench` | the engine's status, Calibrate and the grid sweep (`?bench`) |
 | `useToast` | the one-line notice and rich 8 s Undo toast (`ToastItem`, `showToast`, `clearToast`, `triggerToastAction`, PLAN 49a) |
 | `usePlateUndo` | full solver + settings snapshot & 8 s Undo safety net for `clearPlate`, `drainPlate`, `luckyPlate`, `newPlate`, `randomLookPlate`, and panel-close Undo (`showPanelClosedUndo`), syncing `undoNotice` (`RemoteState.undo`) to the phone remote (PLAN 49a) |
-| `useFilm` | the film that drives the plate: a file, a camera, a window; and `video`, the row of the input on the plate (the camera or window while one is on, else the video loaded) with its preview, where it shows and its pour (`VideoShelfProps`, PLAN 14ag, 14ag-9) |
-| `useSceneSource` | the room camera as a sensor |
+| `useFilm` | the film that drives the plate: a file, a camera, a window; `video`, the row of the input on the plate (the camera or window while one is on, else the video loaded) with its preview, where it shows and its pour (`VideoShelfProps`, PLAN 14ag, 14ag-9); and `filmPanel` for `SettingsPanel` (PLAN 19ai-9a) |
+| `useSceneSource` | the room camera as a sensor, and `scenePanel` for `SettingsPanel` (PLAN 19ai-9a) |
 | `usePaletteLock` | the palette held across looks; since PLAN 43d also `paletteFromFile` (a picture or video file's colours as the palette, "From picture", the lock `PICTURE_LOCK`), `palettes` (the list the desk and the phone draw, the picture's last) and `pictureDyes` (sent to a projector with the lock) |
 | `useLayerReport` | each layer's fill and colour, for the desk in Preview |
 | `useLookDocument` | the open saved look (`docId`, `docDirty`) and save, overwrite and delete for the desk and phone |

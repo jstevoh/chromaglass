@@ -27,9 +27,10 @@ import type { SectionCtx } from './props';
 */
 export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
   const {
-    projectorMode, onProjectorMode, projectorName, output, onOutput, onOutputReset, wakeLock,
-    wallTest, onWallTest, focusSection, keep, shown, CARD, GRID, TITLE,
+    projectorMode, onProjectorMode, projectorName, wall, wakeLock,
+    focusSection, keep, shown, CARD, GRID, TITLE,
   } = c;
+  const { output, onOutput, onOutputReset, wallTest, onWallTest } = wall ?? {};
   return (
     <>
 
@@ -79,7 +80,8 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
 };
 
 export const MappingSection = ({ c }: { c: SectionCtx }) => {
-  const { output, onOutput, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { wall, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { output, onOutput } = wall ?? {};
   return (
     <>
 

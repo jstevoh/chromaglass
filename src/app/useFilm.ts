@@ -264,8 +264,26 @@ export function useFilm({
     preview: filmPreview,
   }), [liveName, filmSource, pourName, pourLive, onLiveFilm, onLivePour, filmPreview, loaded?.name, onFileFilm, onFilePour]);
 
+  // Handed whole to `SettingsPanel` (PLAN 19ai-9a). The action closures are
+  // recreated each render as they were when passed one by one, so this object
+  // keeps today's render cadence while collapsing eleven props into one.
+  const filmPanel = useMemo(() => ({
+    filmSource,
+    filmName: filmSource === 'file' ? filmName : null,
+    video,
+    onFilmFile: loadFilm,
+    onFilmCamera: () => { void startFilmCamera(); },
+    filmCameraId,
+    onFilmCameraDevice: chooseFilmCamera,
+    filmCamera: filmSource === 'camera' ? filmCamera : null,
+    filmCameraLost,
+    onFilmWindow: startFilmWindow,
+    onFilmClear: clearFilm,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [filmSource, filmName, video, loadFilm, filmCameraId, chooseFilmCamera, filmCamera, filmCameraLost, startFilmWindow, clearFilm]);
+
   return {
     filmSource, filmName, loadFilm, cameras, filmCameraId, filmCamera, filmCameraLost,
-    startFilmCamera, chooseFilmCamera, startFilmWindow, clearFilm, video,
+    startFilmCamera, chooseFilmCamera, startFilmWindow, clearFilm, video, filmPanel,
   };
 }

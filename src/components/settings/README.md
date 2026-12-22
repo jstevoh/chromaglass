@@ -29,7 +29,7 @@ holds the three longest:
 | `GpuPassReadout.tsx` | `GpuPassReadout`, not a section: `?debug`'s GPU pass list under the Simulation section's frame split (PLAN 14ab-17) |
 | `controls.tsx` | `Slider` and `PinChips` (with `PinContext`), which every section draws |
 | `patchLists.ts` | what a patch listens to and is plugged into, plus `sameMapping`, `patchesSectionEqual`, `usePatchCordCallbacks`, and `areasForCordLayer` |
-| `props.ts` | `SettingsPanelProps` and `SectionCtx` |
+| `props.ts` | `SettingsPanelProps`, its domain bags (`FilmPanelProps`, `TempoPanelProps`, `ScenePanelProps`, `WallPanelProps`, PLAN 19ai-9a), and `SectionCtx` |
 
 A new section is a component in its group's file, a `<XSection c={c} />` line in the
 panel's `sections` at its place in the sheet, and a row in `SETTINGS_SECTIONS`. A name a
