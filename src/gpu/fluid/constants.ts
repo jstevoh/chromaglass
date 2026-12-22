@@ -536,10 +536,11 @@ export function oilLightnessOf(weight: number | undefined): number {
   with the chance the remainder is of the step between the two halves, so
   that a change under the last bit lands on average instead of never.
 
-  The shortcut kept, named (PLAN 38f-3b): C is at the cover's mean gap, not
-  the squeeze's local one; a press that thins the liquid to half leaves C at
-  three quarters, and the decay pass would need the gap's texture bound to
-  read it.
+  Local gap and air (PLAN 38f-3b): `heatSlots` divides by C at the cover's
+  mean gap (`S.cover * GAP_METRES`), and `decayKernel` (`wgsl/fluid/dye.ts`)
+  binds `squeeze.read` and the air field to scale all three terms by
+  cMean / cLocal, using `hWater = hGap * (1 - air)` so a press that halves
+  the liquid drops C to three quarters and an air pocket drops water's share.
 */
 export const HEAT_ROOM = 20;              // °C, the room the plate cools toward; ΔT is stored over it
 export const RHOC_WATER = 4.18e6;         // J/m³K, water's volumetric heat

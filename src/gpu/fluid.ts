@@ -1559,15 +1559,15 @@ export class WebGPUFluid extends FluidAlcohol {
     stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn), !!slump);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
-    // With Oil Bodies up the fade takes the water's share only (12-tv-loops-5u-b, wgsl/fluid/dye.ts decayKernel).
+    // Oil Bodies: water's share only (decayKernel).
     stage('decay', (pass) => {
       const od = bodiesOn && this.oilDye && this.pipeline('decayBodies', this.oilDye.read.format) ? this.oilDye : null;
-      const decayArgs = this.boilLive ? this.arg('decay boil', [1, 0, 0, 0]) : none;
-      if (od) this.runTo(pass, 'decayBodies', [this.dye.write, this.vel.write, od.write], [this.dye.read, this.vel.read, od.read], decayArgs);
-      else this.run2(pass, 'decay', this.dye.write, this.vel.write, [this.dye.read, this.vel.read], decayArgs);
-      this.dye.swap();
-      this.vel.swap();
-      od?.swap();
+      const air = this.air?.any;
+      const a = this.arg('decay', [this.boilLive ? 1 : 0, air ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0, 0, 0]);
+      const rd = [this.dye.read, this.vel.read, this.squeeze.read, air ? this.air!.field : this.blank('rgba')];
+      if (od) this.runTo(pass, 'decayBodies', [this.dye.write, this.vel.write, od.write], [...rd, od.read], a);
+      else this.run2(pass, 'decay', this.dye.write, this.vel.write, rd, a);
+      this.dye.swap(); this.vel.swap(); od?.swap();
     });
 
     stage('carrier wet', (pass) => this.stepCarrierWet(pass, p, thin), this.carrierWetWanted(p));
