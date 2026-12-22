@@ -124,6 +124,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     settings: { type: 'settings', at, source: 'ride', patch: { dishSpread: 0.734 } },
     desk: { type: 'desk', at, patch: { activeTool: 'blow', toolAmount: 0.8, selectedLiquid: liquid } },
     hands: { type: 'hands', samples },
+    cover: { type: 'cover', layer: 1, hand: 0.6 },
     gesture: { type: 'gesture', at, source: 'remote', gesture: { tool: 'dropper', x: 0.3, y: 0.7, dx: 0.01, dy: 0.02, color: '#ff00aa', clear: false, amount: 0.6, layer: 0, id: 3, liquid, gain: 1.2 } },
     command: { type: 'command', at, source: 'desk', id: 7, command: commands.rack },
     ear: { type: 'ear', at, bands, reading: wireReading(reading) },

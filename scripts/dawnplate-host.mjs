@@ -552,9 +552,11 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and four of its messages are the worker's and not the
-   * engine shape's (the cover glass's press, the phone's tilt, the sheet's
-   * retry, and the film's kind, 6b-3). The app's engine serves them as a worker does, so they go to it;
+   * worker's lane, and three of its messages are the worker's and not the
+   * engine shape's (the phone's tilt, the sheet's retry, and the film's kind,
+   * 6b-3). The cover glass's press was a fourth until the shape took it as
+   * `cover` (50d-5e-1b): the reader below reads it now, and it goes to the
+   * app's engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
