@@ -34,7 +34,7 @@ import { askDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
-import { askSongs, pinScore, SONG_NUDGE_MAX_S } from './songShowNow';
+import { askSongs, pinScore, setScoreLaneEnabled, SONG_NUDGE_MAX_S } from './songShowNow';
 import { setDawFollowDoor } from './dawNow';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
@@ -481,6 +481,11 @@ export function useRemote({
           }
           break;
         }
+        case 'song-lane':
+          if (message.do === 'toggle' && typeof message.laneId === 'string' && message.laneId && typeof message.enabled === 'boolean') {
+            setScoreLaneEnabled(message.laneId, message.enabled);
+          }
+          break;
         // The music player (PLAN 44k-2, app/musicNow.ts), answered as the set list is.
         case 'assistant-music': {
           const why = askMusic(message);

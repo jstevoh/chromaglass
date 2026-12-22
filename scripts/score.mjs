@@ -30,6 +30,12 @@
 
 import { dueActions, sectionsAt, newId } from '../src/lib/songShows.ts';
 import { scoreOf, playhead, nudgeFor, nudgeStep, pinWhen, sectionName, nudgeLabel, songDuration, SongPosition } from '../src/lib/songScore.ts';
+import {
+  clampLanePoint, normalizeLanePoints, parseAutomationLanes, withParsedLanes, sampleLane, sampleLanesAt,
+  drawLaneSegment, addAutomationLane, hasActiveAutomation,
+  MAX_AUTOMATION_LANES, MAX_AUTOMATION_POINTS, AUTOMATION_MIN_GAP_X,
+} from '../src/lib/automationLanes.ts';
+import { shiftSongMap } from '../src/lib/songMapLead.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -228,6 +234,119 @@ const atPress = live.at({ isrc: 'A', offsetSec: 40.2, identifiedAtMs: 0 }, 0);
 check('a section nudge is worked out from the clock at the press, not the position last drawn',
   Math.abs(nudgeFor(score, atPress, 'section-start') + 0.2) < 1e-9 && Math.abs(nudgeFor(score, 39.8, 'section-start') + 27.8) < 1e-9,
   `${nudgeFor(score, atPress, 'section-start').toFixed(1)} s from the clock, ${nudgeFor(score, 39.8, 'section-start').toFixed(1)} s from the drawn position`);
+
+/*
+  The drawn lanes beneath the score (PLAN 34e). A lane is a curve over the
+  song's 0..1 for one MIDI-learnable setting; the playback loop in
+  useSongScore samples every enabled lane each show tick and writes the
+  values into the settings. So these are the answers that loop is trusted
+  with, worked out by hand from the curve and the setting's own travel in
+  LEARNABLE_SETTINGS: Dimmer runs 0..1 smoothly, Kaleidoscope 0..8 in steps
+  of 2 (a stepped dial must land on a step, never between two folds).
+*/
+const same = (a, b, tol = 1e-9) => a !== null && b !== null && Math.abs(a - b) <= tol;
+
+// A point is held to x in [0, 1] and the setting's travel, snapped to its step.
+const cp1 = clampLanePoint('dimmer', { x: -0.3, v: 1.7 });
+const cp2 = clampLanePoint('kaleidoscope', { x: 1.4, v: 4.9 });
+check('a lane point is held inside the timeline and the setting\'s travel, a stepped one on a step',
+  cp1.x === 0 && cp1.v === 1 && cp2.x === 1 && cp2.v === 4
+    && clampLanePoint('dimmer', { x: NaN, v: 0.5 }) === null && clampLanePoint('notASetting', { x: 0.5, v: 0.5 }) === null,
+  `dimmer (-0.3, 1.7) -> (${cp1.x}, ${cp1.v}); kaleidoscope (1.4, 4.9) -> (${cp2.x}, ${cp2.v})`);
+
+// Sorted, near-duplicates merged with the later entry winning, capped.
+const norm = normalizeLanePoints('dimmer', [{ x: 0.8, v: 0.2 }, { x: 0.1, v: 0.4 }, { x: 0.1 + AUTOMATION_MIN_GAP_X / 4, v: 0.9 }]);
+const again = normalizeLanePoints('dimmer', normalizeLanePoints('dimmer', Array.from({ length: 300 }, (_, i) => ({ x: 0.3 + i * 0.0007, v: 0.5 }))));
+const many = normalizeLanePoints('dimmer', Array.from({ length: 1000 }, (_, i) => ({ x: i / 999, v: (i % 7) / 7 })));
+check('a lane\'s points are put in order, a point drawn over another wins (at the first one\'s place), close points stay a gap apart however often the lane is tidied, and a long stroke is capped',
+  norm.length === 2 && norm[0].x === 0.1 && norm[0].v === 0.9 && norm[1].x === 0.8
+    && again.length === normalizeLanePoints('dimmer', again).length && again.every((p, i) => i === 0 || p.x - again[i - 1].x >= AUTOMATION_MIN_GAP_X - 1e-9)
+    && many.length === MAX_AUTOMATION_POINTS && many[0].x === 0 && many[many.length - 1].x === 1
+    && many.every((p, i) => i === 0 || p.x > many[i - 1].x),
+  `3 points -> ${norm.length} (first v ${norm[0]?.v}); 1000 points -> ${many.length}, ends ${many[0].x}..${many[many.length - 1].x}`);
+
+// Piecewise linear between points, flat outside them, a stepped one snapped,
+// nothing from a lane switched off or with no points.
+const ramp = { id: 'r', key: 'dimmer', enabled: true, points: [{ x: 0.2, v: 0.2 }, { x: 0.6, v: 1 }] };
+const folds = { id: 'k', key: 'kaleidoscope', enabled: true, points: [{ x: 0, v: 0 }, { x: 1, v: 8 }] };
+check('a lane plays its curve: straight between points, flat before the first and after the last',
+  same(sampleLane(ramp, 0), 0.2) && same(sampleLane(ramp, 0.4), 0.6) && same(sampleLane(ramp, 0.5), 0.8)
+    && same(sampleLane(ramp, 0.95), 1),
+  `0 -> ${sampleLane(ramp, 0)}, 0.4 -> ${sampleLane(ramp, 0.4)}, 0.5 -> ${sampleLane(ramp, 0.5)}, 0.95 -> ${sampleLane(ramp, 0.95)}`);
+check('a stepped setting\'s lane lands on a step between its points, never on a half fold',
+  sampleLane(folds, 0.3) === 2 && sampleLane(folds, 0.37) === 2 && sampleLane(folds, 0.38) === 4 && sampleLane(folds, 0.9) === 8,
+  `0.3 -> ${sampleLane(folds, 0.3)}, 0.37 -> ${sampleLane(folds, 0.37)}, 0.38 -> ${sampleLane(folds, 0.38)}, 0.9 -> ${sampleLane(folds, 0.9)}`);
+const patch = sampleLanesAt([ramp, { ...folds, enabled: false }, { id: 'e', key: 'audioImpact', enabled: true, points: [] }], 40, 100);
+check('the lanes at a song second write only the lanes switched on that have points, at second / duration',
+  Object.keys(patch).join(',') === 'dimmer' && same(patch.dimmer, 0.6)
+    && Object.keys(sampleLanesAt([ramp], 40, 0)).length === 0
+    && hasActiveAutomation([ramp]) && !hasActiveAutomation([{ ...ramp, enabled: false }]),
+  `40 s of 100 -> ${JSON.stringify(patch)}`);
+
+// A drag replaces what lay under it, whichever way it went.
+const flat = addAutomationLane([], 'dimmer', 0.5)[0];
+const dense = { ...flat, points: normalizeLanePoints('dimmer', Array.from({ length: 11 }, (_, i) => ({ x: i / 10, v: 0.5 }))) };
+const rightward = drawLaneSegment(dense, { x: 0.3, v: 0.1 }, { x: 0.7, v: 0.9 });
+const leftward = drawLaneSegment(dense, { x: 0.7, v: 0.9 }, { x: 0.3, v: 0.1 });
+const inside = (l) => l.points.filter((p) => p.x > 0.3 && p.x < 0.7).length;
+check('a drag across a lane redraws the stretch under it, left to right or right to left, and leaves the rest',
+  inside(rightward) === 0 && inside(leftward) === 0
+    && JSON.stringify(rightward.points) === JSON.stringify(leftward.points)
+    && same(sampleLane(rightward, 0.5), 0.5) && same(sampleLane(rightward, 0.35), 0.2)
+    && rightward.points.filter((p) => p.x < 0.3 || p.x > 0.7).length === 6,
+  `${dense.points.length} points -> ${rightward.points.length}; inside the drag ${inside(rightward)} and ${inside(leftward)}; 0.35 -> ${sampleLane(rightward, 0.35)}`);
+
+// A slow drag lays its points about a pixel apart, closer than the merge
+// gap: the stroke keeps its shape and does not fold into its last point.
+let slow = addAutomationLane([], 'dimmer', 0.5)[0];
+let last = { x: 0.2, v: 0 };
+for (let i = 1; i <= 140; i++) { const p = { x: 0.2 + i / 700, v: i / 140 }; slow = drawLaneSegment(slow, last, p); last = p; }
+check('a slow drag, its moves closer than the merge gap, keeps the curve it drew',
+  slow.points.length > 50 && same(sampleLane(slow, 0.3), 0.5, 0.02) && same(sampleLane(slow, 0.25), 0.25, 0.02),
+  `${slow.points.length} points; 0.25 -> ${sampleLane(slow, 0.25)?.toFixed(3)}, 0.3 -> ${sampleLane(slow, 0.3)?.toFixed(3)} (drawn 0.25, 0.5)`);
+
+// Lanes that came from someone else's file: unknown settings, a repeated id,
+// points that are not a list, more lanes than the cap.
+const parsed = parseAutomationLanes([
+  { id: 'a', key: 'dimmer', points: [{ x: 0.9, v: 0.3 }, { x: 0.1, v: 2 }] },
+  { id: 'b', key: 'notASetting', points: [] },
+  { id: 'a', key: 'audioImpact', points: [] },
+  { id: 'c', key: 'kaleidoscope', enabled: false, points: 'oops' },
+  null,
+  ...Array.from({ length: MAX_AUTOMATION_LANES + 4 }, (_, i) => ({ id: `n${i}`, key: 'dimmer', points: [] })),
+]);
+check('lanes read from a file keep only known settings and the first of a repeated id, are capped, and come out in order',
+  parsed[0].id === 'a' && parsed[0].points[0].x === 0.1 && parsed[0].points[0].v === 1
+    && !parsed.some((l) => l.key === 'notASetting') && parsed.filter((l) => l.id === 'a').length === 1
+    && parsed[1].id === 'c' && parsed[1].enabled === false && parsed[1].points.length === 0
+    && parsed.length === MAX_AUTOMATION_LANES && parseAutomationLanes('nope').length === 0,
+  `${parsed.length} lanes kept of ${MAX_AUTOMATION_LANES + 9}; first ${JSON.stringify(parsed[0].points)}`);
+
+/*
+  The door a stored map comes back by. A show kit's song maps are written to
+  IndexedDB as they are (importShowKit), so a lane whose points are a string
+  reaches the playback loop unless getSongMap parses it. The control: that
+  very lane, sampled raw, gives NaN, which the loop would write into the
+  Dimmer. Through withParsedLanes it gives nothing, and a map without lanes
+  comes back the same object.
+*/
+const badLane = { id: 'x', key: 'dimmer', enabled: true, points: 'ab' };
+const rawPatch = sampleLanesAt([badLane], 50, 100);
+const kitMap = { isrc: 'K', durationSec: 100, sections: [], energyCurve: [], pitchCurve: [], frameRate: 10, automationLanes: [badLane] };
+const cleaned = withParsedLanes(kitMap);
+const plainMap = { isrc: 'P', durationSec: 100, sections: [], energyCurve: [], pitchCurve: [], frameRate: 10 };
+check('a stored map\'s lanes are parsed on the way out: the raw bad lane would write NaN, the parsed one writes nothing',
+  Number.isNaN(rawPatch.dimmer) && Object.keys(sampleLanesAt(cleaned.automationLanes, 50, 100)).length === 0
+    && withParsedLanes(plainMap) === plainMap && !('automationLanes' in withParsedLanes({ ...plainMap, automationLanes: [] })),
+  `raw dimmer ${rawPatch.dimmer}; parsed ${JSON.stringify(sampleLanesAt(cleaned.automationLanes, 50, 100))}`);
+
+// A first listen's map moved to the song's seconds keeps its lanes as they
+// were, and a map with none gains no lanes key.
+const shiftedPlain = shiftSongMap({ ...plainMap, sections: [{ start: 0, end: 100, label: 'verse', energy: 0.5 }], energyCurve: [0.5] }, 3);
+const shiftedLanes = shiftSongMap({ ...plainMap, sections: [{ start: 0, end: 100, label: 'verse', energy: 0.5 }], energyCurve: [0.5], automationLanes: [ramp] }, 3);
+check('moving a map to the song\'s seconds keeps its lanes and adds none to a map without them',
+  !('automationLanes' in shiftedPlain) && shiftedLanes.automationLanes?.[0] === ramp,
+  `plain keys ${Object.keys(shiftedPlain).includes('automationLanes') ? 'with' : 'without'} lanes; lanes ${shiftedLanes.automationLanes?.length}`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} score checks pass`);

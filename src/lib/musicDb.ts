@@ -5,6 +5,7 @@
 import { pseudoIsrc } from './evolution';
 import { sameSong, type SongRef } from './songRef';
 import { SavedPerformance, SongMap, TrackEvolutionState, TrackFingerprint } from './musicTypes';
+import { withParsedLanes } from './automationLanes';
 
 const DB_NAME = 'chromaglass-music';
 const DB_VERSION = 3;
@@ -42,7 +43,11 @@ function txRequest<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObject
 }
 
 export async function getSongMap(isrc: string): Promise<SongMap | undefined> {
-  try { return await txRequest<SongMap | undefined>(SONG_MAPS, 'readonly', s => s.get(isrc)); }
+  try {
+    const map = await txRequest<SongMap | undefined>(SONG_MAPS, 'readonly', s => s.get(isrc));
+    // Lanes from a show kit are read as untrusted on the way out (PLAN 34e).
+    return map ? withParsedLanes(map) : map;
+  }
   catch (e) { console.warn('musicDb.getSongMap failed', e); return undefined; }
 }
 
