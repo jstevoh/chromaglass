@@ -45,8 +45,13 @@ export function settingDisabledReason(
   settings: Partial<VisualizerSettings>,
   opts?: SettingGateOpts,
 ): string | false {
-  const twoLayers = (settings.layerCount ?? 1) >= 2 || !!opts?.backLook || live(settings, 'layerCount', 1, 1);
-  const camera = settings.renderStyle === 'photo' || (settings.macroZoom ?? 1) > 1.05;
+  // Asked only by the cases that need them, so a key's answer reads only the
+  // fields its own gate depends on: `npm run deskmemo` runs every case on a
+  // settings object that logs each field read, and holds that list to what its
+  // source scan says the case reads (46h-2b). Computed up front, these two would
+  // be read for every key and the runtime list could not tell the cases apart.
+  const twoLayers = (): boolean => (settings.layerCount ?? 1) >= 2 || !!opts?.backLook || live(settings, 'layerCount', 1, 1);
+  const camera = (): boolean => settings.renderStyle === 'photo' || (settings.macroZoom ?? 1) > 1.05;
   switch (key) {
     case 'focus':
     case 'aperture':
@@ -99,7 +104,7 @@ export function settingDisabledReason(
     // The second layer's zoom and its loop act only on `layerCount > 1` (wgsl/plate.ts, fluidSimulation.ts's layerIndex > 0).
     case 'layerScaleVariety':
     case 'backgroundLoop':
-      return !twoLayers && 'needs 2 Layers';
+      return !twoLayers() && 'needs 2 Layers';
     /*
       Both uses return at |dz| ≤ 0.001 (plateTransmit.ts, caustic.ts), which
       is Projector Focus within about 0.00067 of the middle; 0.0006 so the
@@ -108,11 +113,11 @@ export function settingDisabledReason(
       layers.
     */
     case 'boundaryContrast':
-      if (camera) return 'off in Photograph and Macro';
+      if (camera()) return 'off in Photograph and Macro';
       return (
         Math.abs((settings.projectorFocus ?? 0.5) - 0.5) <= 0.0006 &&
         !corded(settings, 'projectorFocus') &&
-        !twoLayers &&
+        !twoLayers() &&
         'needs Projector Focus off 50% or 2 Layers'
       );
     /*
