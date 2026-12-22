@@ -24,3 +24,5 @@ toolchain unpacked beside it (158 of 158). Three readings are the Mac's.
    that feed: Check for updates says it stays, with both versions named.
 
 2026-12-21, the Air at `5a4c720df`: `npm run macshell -- --core` 218 of 218, exit 0 (the native app never writes a hand-over kit and says so; updates state/act/auto reach the app). The three hand steps (the carry, the kit in WKWebView on a hand-over feed, the held update below macOS 26) were not taken: they need an Electron build on `scripts/handoverfeed.mjs` and a person.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run macshell -- --core` 219 of 219, exit 0. The three hand steps were not taken.
