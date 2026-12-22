@@ -97,6 +97,7 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
               onResetNudge={() => send({ type: 'song-score', do: 'nudge-reset' })}
               onPin={(when, what) => send({ type: 'song-score', do: 'pin', when, what })}
               onRemoveCue={(actionId) => send({ type: 'song-score', do: 'remove', actionId })}
+              onToggleLane={(laneId, enabled) => send({ type: 'song-lane', do: 'toggle', laneId, enabled })}
               touch
             />
           </section>

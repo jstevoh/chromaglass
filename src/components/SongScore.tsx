@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { SongMap } from '../lib/musicTypes';
 import type { ActionWhat, ActionWhen, SongShow } from '../lib/songShows';
 import type { ShowStage } from '../lib/sequencer';
+import type { AutomationLane } from '../lib/automationLanes';
+import { AutomationLanes } from './AutomationLanes';
 import {
   scoreOf, scoreStages, playhead, nudgeFor, nudgeStep, nudgeLabel, pinWhen, sectionName, mmss, hasBeat, type NudgeKind,
 } from '../lib/songScore';
@@ -34,7 +36,7 @@ export interface SongScoreSequence {
 
 export interface SongScoreProps {
   songName: string | null;
-  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve'> | null;
+  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve' | 'automationLanes'> | null;
   phase: ScorePhase;
   positionSec: number;
   /** How far the nudge has moved the song, seconds. */
@@ -54,6 +56,10 @@ export interface SongScoreProps {
   /** Add a cue to the song's show (making the show, if the song has none). */
   onPin: (when: ActionWhen, what: ActionWhat) => void;
   onRemoveCue: (actionId: string) => void;
+  /** Persist drawn automation lanes on the song map (desk, PLAN 34e). */
+  onSaveLanes?: (lanes: AutomationLane[]) => void;
+  /** Switch a drawn automation lane on or off (phone or desk, PLAN 34e). */
+  onToggleLane?: (laneId: string, enabled: boolean) => void;
   onOpenSound?: () => void;
   touch?: boolean;
 }
@@ -318,6 +324,17 @@ export function SongScore(p: SongScoreProps) {
         <p className="text-dim" data-testid="score-loose">
           Also, off the timeline: {score.loose.map(l => `${l.when.toLowerCase()}, ${l.what.toLowerCase()}`).join('; ')}.
         </p>
+      )}
+
+      {score && head && (p.onSaveLanes || p.onToggleLane) && (
+        <AutomationLanes
+          lanes={p.map?.automationLanes ?? []}
+          playheadX={head.x}
+          sectionStarts={score.sections.slice(1).map((s) => s.x0)}
+          onSaveLanes={p.onSaveLanes}
+          onToggleLane={p.onToggleLane}
+          touch={p.touch}
+        />
       )}
     </div>
   );
