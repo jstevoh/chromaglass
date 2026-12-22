@@ -107,6 +107,41 @@ export async function openCamera(
   };
 }
 
+/**
+ * Fired on `window` after `revealCameraNames` has been allowed a camera, so
+ * `useCameras` updates every picker at once (browsers do not fire
+ * `devicechange` when permission is granted, only when hardware changes).
+ */
+export const CAMERAS_CHANGED_EVENT = 'cg-cameras-changed';
+
+/**
+ * Ask the browser for camera permission once and close the camera at once, so
+ * the pickers can list real camera names before switching either camera on
+ * (PLAN 14ad-3). Devices are listed before stopping tracks because WebKit can
+ * clear labels after the last active track ends; tracks always stop in
+ * `finally` so the camera light closes immediately.
+ */
+export async function revealCameraNames(): Promise<MediaDeviceInfo[]> {
+  const md = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+  if (!md?.getUserMedia) {
+    throw Object.assign(new Error('No media devices'), { name: 'NotFoundError' });
+  }
+  const stream = await md.getUserMedia({ video: true, audio: false });
+  let videoDevices: MediaDeviceInfo[] = [];
+  try {
+    if (md.enumerateDevices) {
+      const all = await md.enumerateDevices();
+      videoDevices = all.filter(d => d.kind === 'videoinput');
+    }
+  } finally {
+    for (const track of stream.getTracks()) track.stop();
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(CAMERAS_CHANGED_EVENT, { detail: videoDevices }));
+  }
+  return videoDevices;
+}
+
 /** Words for a camera that would not open, the same in both panels. */
 export function cameraError(err: unknown): string {
   const name = (err as DOMException)?.name ?? '';
