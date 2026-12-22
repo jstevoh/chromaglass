@@ -24,8 +24,8 @@
  *   - the hands (`hands`): the pointer is on the page and places each hand
  *     on the plate with the last `shot` this sends every frame; the hands'
  *     state is kept here by the same `makeHands` the page's own plate uses
- *     (PLAN 50d-5e-1), and the cover glass a pinch presses comes on the
- *     host's lane (`cover`).
+ *     (PLAN 50d-5e-1), and the cover glass a pinch presses comes as the
+ *     engine's `cover` (50d-5e-1b).
  *
  * What the component's setters and callbacks did comes back as messages:
  * the engine's own (`status`, `event`) as `messages.ts` has them, the

@@ -8,13 +8,10 @@
  * either because they are the worker host's business and not the engine's
  * (the page's globals, its storage written back, the tab shown or covered),
  * or because they are a first cut standing in for a message the set already
- * names, kept here, apart, until each is replaced:
+ * names, kept here, apart, until each is replaced. (The cover glass's press
+ * was one, `cover`, until the set took it as its own word, 50d-5e-1b: the
+ * page still posts it, now as the engine's `CoverMsg`.)
  *
- *   - `cover`: the cover glass pressed by a hand (`FluidSimulation.coverHand`),
- *     which the page's pointer works out from the fingers' span in pixels
- *     (`coverPinch.ts`) and the hands' samples cannot carry (PLAN 50d-5e-1).
- *     A stand-in until the message set has a word for it (50d-5e-1b): adding
- *     one changes the set the owner OK'd.
  *   - `tilt`: a five-finger grab's tip of the flat dish with its stamp on the
  *     show clock (`externalTiltRef`), as the page's own plate writes it. The
  *     set's `tilt` command is the phone's tip, stamped when it arrives; the
@@ -93,7 +90,6 @@ export interface WorkerOpen extends OpenMsg {
 export type ToWorker =
   | WorkerOpen
   | Exclude<EngineIn, OpenMsg>
-  | { type: 'cover'; layer: number | null; hand: number }
   | { type: 'tilt'; x: number; y: number; at: number }
   | { type: 'film'; kind: FilmKind }
   | { type: 'pour'; frame: { bitmap: ImageBitmap; source: string } | null }
