@@ -28,6 +28,10 @@ agent and the words guide (`node_modules/reelreader/skills/reelreader/watch-word
 answers (`node_modules/reelreader/skills/reelreader/testset/`, held by reelreader's own tests) and how to build an **eval
 set** from ratings (`node_modules/reelreader/skills/reelreader/evals.md`).
 
+The card says what is broken or dull; it cannot say what is amazing. Whether one version beats
+another, or beats a real show, is asked with blind pairs: `npm run duel`, and the process and
+goals in `docs/amazing.md`.
+
 This page is ChromaGlass's layer on top: the owner's links and the Mac route, our takes and
 the app's own output, the solver's terms and PLAN items in an account, the real shows and the
 reference library, our faults, the checks that film the app, and the settings map. Nothing

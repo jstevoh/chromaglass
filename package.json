@@ -147,6 +147,7 @@
     "webgpu": "npm run build && node scripts/webgpu-smoke.mjs",
     "crash": "npm run build && node scripts/crash.mjs",
     "watch": "reelreader --config reelreader.config.json",
+    "duel": "reelreader duel",
     "watchcard": "node scripts/watchcardtest.mjs",
     "codecblip": "node scripts/codecblip.mjs",
     "untilrunning": "node scripts/untilrunning.mjs",
@@ -610,7 +611,7 @@
     "esbuild": "^0.28.2",
     "koffi": "3.3.8",
     "playwright": "^1.63.0",
-    "reelreader": "0.4.2",
+    "reelreader": "0.5.0",
     "sendreel": "0.1.1",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2"
