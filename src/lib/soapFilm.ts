@@ -142,11 +142,21 @@ export interface SoapFilm {
   drained: number;
   /** The bottom Plateau border's radius, metres; starts at the `border` option and grows from `drained` as A = (2 - π/2) r² (32f-2). */
   borderRadius: number;
+  /** Sub-cell offset (in cell units) of each black cell as it rides the buoyant flow (32g-2b). */
+  ox: Float64Array;
+  oy: Float64Array;
   rhs: Float64Array;
   sx: Float64Array;
   sy: Float64Array;
   fx: Float64Array;
   fy: Float64Array;
+  /** Scratch for the masked thick-film Darcy projection and age fluxes (32g-2b). */
+  ufT: Float64Array;
+  vfT: Float64Array;
+  pT: Float64Array;
+  rhsT: Float64Array;
+  faX: Float64Array;
+  faY: Float64Array;
   lastG: number;
 }
 
@@ -154,6 +164,25 @@ const RHO_WATER = 1000; // kg/m^3, so RHO_WATER * 9.81 = 9810 N/m^3
 const DEFAULT_ZETA = 1.5;
 const BLACK_THRESHOLD_NM = 30;
 const NEWTON_BLACK_NM = 8;
+// DLVO disjoining pressure equilibrium for a common black film (PLAN 32g-2b;
+// Israelachvili ch. 13, Exerowa and Kruglyakov):
+//   Pi(h) = B * exp(-h / lambda_D) - A / (6 * pi * h^3) = P_c
+// where P_c = sigma / r is the Plateau border's Laplace suction (0 in a closed
+// frame), A is the Hamaker constant, lambda_D is the Debye screening length of
+// the ionic surfactant double layer (~40 mM monovalent electrolyte at 25 C),
+// and B is the Langmuir double-layer repulsion amplitude
+// (64 * c * R * T * tanh^2(e * psi0 / (4 * k * T))). The stable branch
+// (dPi/dh < 0, h > 3 * lambda_D) settles near 7.8 nm at default suction and
+// thins as suction or A rises; below the surfactant bilayer's steric and
+// hydration floor (4 nm) the film cannot thin further.
+const STERIC_BLACK_FLOOR_NM = 4;
+const DLVO_DEBYE_NM = 1.5;
+const DLVO_REPULSION_PA = 7.5e5;
+const DLVO_BISECT_LO_NM = Math.max(STERIC_BLACK_FLOOR_NM, 3 * DLVO_DEBYE_NM);
+const DLVO_MAX_NM = 30;
+// Jacobi sweeps that share displacement between neighbouring black cells so a
+// spot rises as a coherent bubble instead of shattering into single-cell dust.
+const BLACK_COHESION_SWEEPS = 2;
 // Physical constants of a soap solution's film, the step's defaults: surface
 // tension, the liquid's viscosity, and the Hamaker constant of water across a
 // film in air (Israelachvili, Intermolecular and Surface Forces, table 13.2).
@@ -179,6 +208,176 @@ const minmod = (a: number, b: number): number => {
   if (a * b <= 0) return 0;
   return Math.abs(a) < Math.abs(b) ? a : b;
 };
+
+/**
+ * Solve the DLVO disjoining pressure balance Pi(h) = P_c for the common black
+ * film's equilibrium thickness in nanometres (PLAN 32g-2b).
+ *
+ * Works in nanometres so the exact same 24-step bisection runs in float32 on
+ * the GPU without underflowing h^3 or A. If the suction P_c (or van der Waals
+ * pull A) overcomes the double-layer barrier at `DLVO_BISECT_LO_NM`, the film
+ * collapses onto the steric/hydration Newton black floor (4 nm).
+ */
+function dlvoBlackThicknessNm(sigma: number, borderRadius: number, A: number): number {
+  const pc = borderRadius > 0 ? sigma / borderRadius : 0;
+  const vdwCoef = A / (6 * Math.PI * 1e-27);
+  const pi = (hNm: number) =>
+    DLVO_REPULSION_PA * Math.exp(-hNm / DLVO_DEBYE_NM) - vdwCoef / (hNm * hNm * hNm) - pc;
+  if (pi(DLVO_BISECT_LO_NM) <= 0) return STERIC_BLACK_FLOOR_NM;
+  let lo = DLVO_BISECT_LO_NM;
+  let hi = 15;
+  while (pi(hi) > 0 && hi < DLVO_MAX_NM) hi *= 1.25;
+  if (pi(hi) > 0) return hi;
+  for (let k = 0; k < 24; k++) {
+    const mid = 0.5 * (lo + hi);
+    if (pi(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/**
+ * Count non-`skip` 4-connected black neighbours of cell `c`. Used by the
+ * line-tension guard on lateral black-spot swaps so dipole return flow along a
+ * wall cannot tear a coherent spot apart into a one-cell strip.
+ */
+function blackNeighbours(ruptured: Uint8Array, nx: number, ny: number, c: number, skip: number): number {
+  const j = Math.floor(c / nx);
+  const i = c - j * nx;
+  let k = 0;
+  if (i > 0 && c - 1 !== skip && ruptured[c - 1]) k++;
+  if (i < nx - 1 && c + 1 !== skip && ruptured[c + 1]) k++;
+  if (j > 0 && c - nx !== skip && ruptured[c - nx]) k++;
+  if (j < ny - 1 && c + nx !== skip && ruptured[c + nx]) k++;
+  return k;
+}
+
+/**
+ * Swap a black cell `a` with an ordinary-film neighbour `b`, trading thickness,
+ * rupture mark, Vrij clock and sub-cell offset so liquid volume, black area
+ * and each parcel's clock are all conserved exactly.
+ */
+function swapBlackCell(f: SoapFilm, a: number, b: number, dxOff: number, dyOff: number): void {
+  const { h, ruptured, age, ox, oy } = f;
+  const hTmp = h[a]; h[a] = h[b]; h[b] = hTmp;
+  const rTmp = ruptured[a]; ruptured[a] = ruptured[b]; ruptured[b] = rTmp;
+  const aTmp = age[a]; age[a] = age[b]; age[b] = aTmp;
+  const ax = ox[a] - dxOff;
+  const ay = oy[a] - dyOff;
+  ox[a] = 0;
+  oy[a] = 0;
+  ox[b] = ax;
+  oy[b] = ay;
+}
+
+/**
+ * Project the interior Darcy velocity `(uf, vf)` onto `div u = 0` inside the
+ * non-ruptured film (`u_n = 0` on every wall and every face touching a black
+ * cell). Because every face internal to a connected component of thick cells
+ * contributes with opposite signs to its two cells, the Neumann system stays
+ * compatible on every component, preventing the fake divergence that drained
+ * cells above a black spot to 0 nm and manufactured black film out of nothing.
+ */
+function projectThickFlow(
+  nx: number,
+  ny: number,
+  uf: Float64Array,
+  vf: Float64Array,
+  ruptured: Uint8Array,
+  ufT: Float64Array,
+  vfT: Float64Array,
+  pT: Float64Array,
+  rhsT: Float64Array,
+  warm: boolean,
+): number {
+  ufT.fill(0);
+  vfT.fill(0);
+  let maxStar = 0;
+  for (let j = 0; j < ny; j++) {
+    const row = j * nx;
+    const uRow = j * (nx + 1);
+    for (let i = 1; i < nx; i++) {
+      if (ruptured[row + i - 1] || ruptured[row + i]) continue;
+      const val = uf[uRow + i];
+      ufT[uRow + i] = val;
+      const av = Math.abs(val);
+      if (av > maxStar) maxStar = av;
+    }
+  }
+  for (let j = 1; j < ny; j++) {
+    const row = j * nx;
+    const rowAbove = (j - 1) * nx;
+    for (let i = 0; i < nx; i++) {
+      if (ruptured[rowAbove + i] || ruptured[row + i]) continue;
+      const val = vf[row + i];
+      vfT[row + i] = val;
+      const av = Math.abs(val);
+      if (av > maxStar) maxStar = av;
+    }
+  }
+  if (maxStar <= 1e-18) {
+    pT.fill(0);
+    return 0;
+  }
+  for (let j = 0; j < ny; j++) {
+    const row = j * nx;
+    const uRow = j * (nx + 1);
+    for (let i = 0; i < nx; i++) {
+      const c = row + i;
+      if (ruptured[c]) { rhsT[c] = 0; continue; }
+      const vSouth = j < ny - 1 ? vfT[(j + 1) * nx + i] : 0;
+      const vNorth = j > 0 ? vfT[row + i] : 0;
+      const uEast = i < nx - 1 ? ufT[uRow + i + 1] : 0;
+      const uWest = i > 0 ? ufT[uRow + i] : 0;
+      rhsT[c] = vSouth - vNorth + uEast - uWest;
+    }
+  }
+  if (!warm) pT.fill(0);
+  else {
+    for (let c = 0; c < nx * ny; c++) if (ruptured[c]) pT[c] = 0;
+  }
+  const omega = 2 / (1 + Math.sin(Math.PI / Math.max(nx, ny)));
+  const tol = 5e-5 * maxStar;
+  for (let iter = 0; iter < 160; iter++) {
+    let maxRes = 0;
+    for (let j = 0; j < ny; j++) {
+      const row = j * nx;
+      for (let i = 0; i < nx; i++) {
+        const c = row + i;
+        if (ruptured[c]) continue;
+        let sumQ = 0;
+        let deg = 0;
+        if (i > 0 && !ruptured[c - 1]) { sumQ += pT[c - 1]; deg++; }
+        if (i < nx - 1 && !ruptured[c + 1]) { sumQ += pT[c + 1]; deg++; }
+        if (j > 0 && !ruptured[c - nx]) { sumQ += pT[c - nx]; deg++; }
+        if (j < ny - 1 && !ruptured[c + nx]) { sumQ += pT[c + nx]; deg++; }
+        if (deg === 0) continue;
+        const diff = (sumQ - rhsT[c]) / deg - pT[c];
+        pT[c] += omega * diff;
+        const r = Math.abs(diff * deg);
+        if (r > maxRes) maxRes = r;
+      }
+    }
+    if (iter >= 8 && maxRes < tol) break;
+  }
+  for (let j = 0; j < ny; j++) {
+    const row = j * nx;
+    const uRow = j * (nx + 1);
+    for (let i = 1; i < nx; i++) {
+      if (ruptured[row + i - 1] || ruptured[row + i]) continue;
+      ufT[uRow + i] -= pT[row + i] - pT[row + i - 1];
+    }
+  }
+  for (let j = 1; j < ny; j++) {
+    const row = j * nx;
+    const rowAbove = (j - 1) * nx;
+    for (let i = 0; i < nx; i++) {
+      if (ruptured[rowAbove + i] || ruptured[row + i]) continue;
+      vfT[row + i] -= pT[row + i] - pT[rowAbove + i];
+    }
+  }
+  return maxStar;
+}
 
 /**
  * Create a closed-box vertical soap film of `nx` by `ny` cells, spacing `dx`
@@ -230,11 +429,19 @@ export function createSoapFilm(opts: SoapFilmOptions = {}): SoapFilm {
     age: new Float64Array(n),
     drained: 0,
     borderRadius: 0,
+    ox: new Float64Array(n),
+    oy: new Float64Array(n),
     rhs: new Float64Array(n),
     sx: new Float64Array(n),
     sy: new Float64Array(n),
     fx: new Float64Array((nx + 1) * ny),
     fy: new Float64Array(nx * (ny + 1)),
+    ufT: new Float64Array((nx + 1) * ny),
+    vfT: new Float64Array(nx * (ny + 1)),
+    pT: new Float64Array(n),
+    rhsT: new Float64Array(n),
+    faX: new Float64Array((nx + 1) * ny),
+    faY: new Float64Array(nx * (ny + 1)),
     lastG: NaN,
   };
 }
@@ -245,7 +452,7 @@ export function createSoapFilm(opts: SoapFilmOptions = {}): SoapFilm {
  * velocities `f.uf` and `f.vf`, and cell-centred velocities `f.u` and `f.v`.
  */
 export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions = {}): void {
-  const { nx, ny, dx, h, uf, vf, u, v, p, ruptured, rhs, sx, sy, fx, fy } = f;
+  const { nx, ny, dx, h, uf, vf, u, v, p, ruptured, age, ox, oy, rhs, sx, sy, fx, fy, ufT, vfT, pT, rhsT, faX, faY } = f;
   const n = nx * ny;
   const g = opts.g ?? 9.81;
   const evap = opts.evap ?? 0;
@@ -254,15 +461,19 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
   const sigma = opts.sigma ?? SIGMA;
   const mu = opts.mu ?? MU;
   const hamaker = opts.hamaker ?? HAMAKER;
+  const hBlack = dlvoBlackThicknessNm(sigma, f.borderRadius > 0 ? f.borderRadius : border, hamaker);
 
-  // Black is no longer a threshold read at the start of a step: a cell goes
-  // black when Vrij's clock runs out (blackSpots below), so a film written
-  // thin is black only if createSoapFilm or a caller marked it so.
-
-  // Mean thickness hbar for the buoyancy drive rho * g * (h - hbar).
+  // Mean thickness hbar for the buoyancy drive rho * g * (h - hbar). Keep
+  // sub-cell black-spot offsets synced with external writes to `ruptured`.
   let hSum = 0;
-  for (let i = 0; i < n; i++) hSum += h[i];
+  let anyBlack = false;
+  for (let i = 0; i < n; i++) {
+    hSum += h[i];
+    if (ruptured[i]) anyBlack = true;
+    else { ox[i] = 0; oy[i] = 0; }
+  }
   const hbar = hSum / n;
+  const warmG = f.lastG === g;
 
   // Unprojected vertical Darcy velocity on interior y-faces:
   //   v* = (rho * g / zeta) * (h_face - hbar) * 1e-9
@@ -374,102 +585,192 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
 
   if (dt <= 0) return;
 
-  // Conservative minmod-limited second-order advection of h.
+  // Conservative minmod-limited second-order advection of h and upwind advection
+  // of Vrij's clock `age` on the ordinary film. When black cells are present,
+  // advect the thick film with the masked divergence-free flow (ufT, vfT) so no
+  // face leaks liquid out of or manufactures fake divergence above a black cell,
+  // then advance the black cells with the full buoyant velocity (u, v) via
+  // exact mass-conserving cell swaps (PLAN 32g-2b).
   if (maxStar > 1e-18) {
-    let uMax = 0;
-    for (let i = 0; i < uf.length; i++) { const a = Math.abs(uf[i]); if (a > uMax) uMax = a; }
-    for (let i = 0; i < vf.length; i++) { const a = Math.abs(vf[i]); if (a > uMax) uMax = a; }
-    const steps = Math.max(1, Math.ceil((uMax * dt) / (0.45 * dx)));
-    const subDt = dt / steps;
-    const dtdx = subDt / dx;
+    const advU = anyBlack ? ufT : uf;
+    const advV = anyBlack ? vfT : vf;
+    const advMax = anyBlack
+      ? projectThickFlow(nx, ny, uf, vf, ruptured, ufT, vfT, pT, rhsT, warmG)
+      : maxStar;
 
-    for (let s = 0; s < steps; s++) {
-      sx.fill(0);
-      sy.fill(0);
-      for (let j = 0; j < ny; j++) {
-        const row = j * nx;
-        for (let i = 1; i < nx - 1; i++) {
-          const c = row + i;
-          sx[c] = minmod(h[c] - h[c - 1], h[c + 1] - h[c]);
-        }
-      }
-      for (let j = 1; j < ny - 1; j++) {
-        const row = j * nx;
-        for (let i = 0; i < nx; i++) {
-          const c = row + i;
-          sy[c] = minmod(h[c] - h[c - nx], h[c + nx] - h[c]);
-        }
-      }
+    if (advMax > 1e-18) {
+      let uMax = 0;
+      for (let i = 0; i < advU.length; i++) { const a = Math.abs(advU[i]); if (a > uMax) uMax = a; }
+      for (let i = 0; i < advV.length; i++) { const a = Math.abs(advV[i]); if (a > uMax) uMax = a; }
+      const steps = Math.max(1, Math.ceil((uMax * dt) / (0.45 * dx)));
+      const subDt = dt / steps;
+      const dtdx = subDt / dx;
 
-      for (let j = 0; j < ny; j++) {
-        const row = j * nx;
-        const uRow = j * (nx + 1);
-        fx[uRow] = 0;
-        fx[uRow + nx] = 0;
-        for (let i = 1; i < nx; i++) {
-          const vel = uf[uRow + i];
-          const cL = row + i - 1;
-          const cR = row + i;
-          // If a ruptured cell borders a face, do not let advection refill the
-          // ruptured cell past 30 nm.
-          if (ruptured[cL] || ruptured[cR]) {
-            if (ruptured[cR] && vel > 0) { fx[uRow + i] = 0; continue; }
-            if (ruptured[cL] && vel < 0) { fx[uRow + i] = 0; continue; }
+      for (let s = 0; s < steps; s++) {
+        sx.fill(0);
+        sy.fill(0);
+        for (let j = 0; j < ny; j++) {
+          const row = j * nx;
+          for (let i = 1; i < nx - 1; i++) {
+            const c = row + i;
+            if (ruptured[c] || ruptured[c - 1] || ruptured[c + 1]) continue;
+            sx[c] = minmod(h[c] - h[c - 1], h[c + 1] - h[c]);
           }
-          const cfl = Math.min(1, (Math.abs(vel) * subDt) / dx);
-          const hFace = vel >= 0
-            ? h[cL] + 0.5 * (1 - cfl) * sx[cL]
-            : h[cR] - 0.5 * (1 - cfl) * sx[cR];
-          fx[uRow + i] = vel * hFace;
+        }
+        for (let j = 1; j < ny - 1; j++) {
+          const row = j * nx;
+          for (let i = 0; i < nx; i++) {
+            const c = row + i;
+            if (ruptured[c] || ruptured[c - nx] || ruptured[c + nx]) continue;
+            sy[c] = minmod(h[c] - h[c - nx], h[c + nx] - h[c]);
+          }
+        }
+
+        fx.fill(0);
+        faX.fill(0);
+        for (let j = 0; j < ny; j++) {
+          const row = j * nx;
+          const uRow = j * (nx + 1);
+          for (let i = 1; i < nx; i++) {
+            const cL = row + i - 1;
+            const cR = row + i;
+            if (ruptured[cL] || ruptured[cR]) continue;
+            const vel = advU[uRow + i];
+            const cfl = Math.min(1, (Math.abs(vel) * subDt) / dx);
+            const hFace = vel >= 0
+              ? h[cL] + 0.5 * (1 - cfl) * sx[cL]
+              : h[cR] - 0.5 * (1 - cfl) * sx[cR];
+            fx[uRow + i] = vel * hFace;
+            faX[uRow + i] = vel * (vel >= 0 ? age[cL] : age[cR]);
+          }
+        }
+
+        fy.fill(0);
+        faY.fill(0);
+        for (let j = 1; j < ny; j++) {
+          const row = j * nx;
+          const rowAbove = (j - 1) * nx;
+          for (let i = 0; i < nx; i++) {
+            const cN = rowAbove + i;
+            const cS = row + i;
+            if (ruptured[cN] || ruptured[cS]) continue;
+            const vel = advV[row + i];
+            const cfl = Math.min(1, (Math.abs(vel) * subDt) / dx);
+            const hFace = vel >= 0
+              ? h[cN] + 0.5 * (1 - cfl) * sy[cN]
+              : h[cS] - 0.5 * (1 - cfl) * sy[cS];
+            fy[row + i] = vel * hFace;
+            faY[row + i] = vel * (vel >= 0 ? age[cN] : age[cS]);
+          }
+        }
+
+        for (let j = 0; j < ny; j++) {
+          const row = j * nx;
+          const uRow = j * (nx + 1);
+          for (let i = 0; i < nx; i++) {
+            const c = row + i;
+            if (ruptured[c]) continue;
+            h[c] -= dtdx * (fx[uRow + i + 1] - fx[uRow + i] + fy[row + nx + i] - fy[row + i]);
+            age[c] = Math.max(0, age[c] - dtdx * (faX[uRow + i + 1] - faX[uRow + i] + faY[row + nx + i] - faY[row + i]));
+          }
         }
       }
+    }
 
+    if (anyBlack) {
+      const dtdx = dt / dx;
+      for (let c = 0; c < n; c++) {
+        if (!ruptured[c]) continue;
+        ox[c] += u[c] * dtdx;
+        oy[c] += v[c] * dtdx;
+      }
+      // Share displacement between adjacent black cells (surface shear viscosity
+      // and rim cohesion) so a rising spot moves coherently without tearing
+      // into isolated single-cell specks.
+      for (let it = 0; it < BLACK_COHESION_SWEEPS; it++) {
+        for (let c = 0; c < n; c++) {
+          if (!ruptured[c]) { sx[c] = 0; sy[c] = 0; continue; }
+          const j = Math.floor(c / nx);
+          const i = c - j * nx;
+          let sumX = ox[c], sumY = oy[c], cnt = 1;
+          if (i > 0 && ruptured[c - 1]) { sumX += ox[c - 1]; sumY += oy[c - 1]; cnt++; }
+          if (i < nx - 1 && ruptured[c + 1]) { sumX += ox[c + 1]; sumY += oy[c + 1]; cnt++; }
+          if (j > 0 && ruptured[c - nx]) { sumX += ox[c - nx]; sumY += oy[c - nx]; cnt++; }
+          if (j < ny - 1 && ruptured[c + nx]) { sumX += ox[c + nx]; sumY += oy[c + nx]; cnt++; }
+          sx[c] = sumX / cnt;
+          sy[c] = sumY / cnt;
+        }
+        for (let c = 0; c < n; c++) {
+          if (ruptured[c]) { ox[c] = sx[c]; oy[c] = sy[c]; }
+        }
+      }
+      // Front-to-back column sweeps let an entire black spot step vertically
+      // in lockstep without leaving gaps or creating black area.
       for (let i = 0; i < nx; i++) {
-        fy[i] = 0;
-        fy[ny * nx + i] = 0;
-      }
-      for (let j = 1; j < ny; j++) {
-        const row = j * nx;
-        const rowAbove = (j - 1) * nx;
-        for (let i = 0; i < nx; i++) {
-          const vel = vf[row + i];
-          const cN = rowAbove + i;
-          const cS = row + i;
-          if (ruptured[cN] || ruptured[cS]) {
-            if (ruptured[cS] && vel > 0) { fy[row + i] = 0; continue; }
-            if (ruptured[cN] && vel < 0) { fy[row + i] = 0; continue; }
-          }
-          const cfl = Math.min(1, (Math.abs(vel) * subDt) / dx);
-          const hFace = vel >= 0
-            ? h[cN] + 0.5 * (1 - cfl) * sy[cN]
-            : h[cS] - 0.5 * (1 - cfl) * sy[cS];
-          fy[row + i] = vel * hFace;
+        for (let j = 1; j < ny; j++) {
+          const c = j * nx + i;
+          const nb = c - nx;
+          if (ruptured[c] && !ruptured[nb] && oy[c] <= -0.5) swapBlackCell(f, c, nb, 0, -1);
+        }
+        for (let j = ny - 2; j >= 0; j--) {
+          const c = j * nx + i;
+          const nb = c + nx;
+          if (ruptured[c] && !ruptured[nb] && oy[c] >= 0.5) swapBlackCell(f, c, nb, 0, 1);
         }
       }
-
+      // Row sweeps carry lateral motion while the line-tension check
+      // (bNew >= bOld) refuses swaps that would stretch or flatten a compact
+      // spot along a wall.
       for (let j = 0; j < ny; j++) {
         const row = j * nx;
-        const uRow = j * (nx + 1);
-        for (let i = 0; i < nx; i++) {
+        for (let i = 1; i < nx; i++) {
           const c = row + i;
-          h[c] -= dtdx * (fx[uRow + i + 1] - fx[uRow + i] + fy[row + nx + i] - fy[row + i]);
+          const nb = c - 1;
+          if (ruptured[c] && !ruptured[nb] && ox[c] <= -0.5) {
+            if (blackNeighbours(ruptured, nx, ny, nb, c) >= blackNeighbours(ruptured, nx, ny, c, nb)) {
+              swapBlackCell(f, c, nb, -1, 0);
+            }
+          }
+        }
+        for (let i = nx - 2; i >= 0; i--) {
+          const c = row + i;
+          const nb = c + 1;
+          if (ruptured[c] && !ruptured[nb] && ox[c] >= 0.5) {
+            if (blackNeighbours(ruptured, nx, ny, nb, c) >= blackNeighbours(ruptured, nx, ny, c, nb)) {
+              swapBlackCell(f, c, nb, 1, 0);
+            }
+          }
+        }
+      }
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const c = j * nx + i;
+          if (!ruptured[c]) continue;
+          if (i === 0 && ox[c] < 0) ox[c] = 0;
+          if (i === nx - 1 && ox[c] > 0) ox[c] = 0;
+          if (j === 0 && oy[c] < 0) oy[c] = 0;
+          if (j === ny - 1 && oy[c] > 0) oy[c] = 0;
+          ox[c] = Math.max(-0.5, Math.min(0.5, ox[c]));
+          oy[c] = Math.max(-0.5, Math.min(0.5, oy[c]));
         }
       }
     }
   }
 
-  if (border > 0) drainToBorder(f, dt, border, g, zeta, sigma);
+  if (border > 0) drainToBorder(f, dt, border, g, zeta, sigma, hamaker);
 
   // Evaporation, a real loss to the air, the same everywhere on a film in
   // still air; it no longer stands in for the frame's suction (that is
-  // drainToBorder) and it never thins a film past Newton black.
+  // drainToBorder) and it never thins a film past the DLVO black thickness.
   if (evap > 0) {
+    const hEvapFloor = dlvoBlackThicknessNm(sigma, border > 0 ? f.borderRadius : 0, hamaker);
     for (let i = 0; i < n; i++) {
-      if (!ruptured[i]) h[i] = Math.max(NEWTON_BLACK_NM, h[i] - evap * dt);
+      if (!ruptured[i]) h[i] = Math.max(hEvapFloor, h[i] - evap * dt);
     }
   }
 
-  blackSpots(f, dt, sigma, mu, hamaker);
+  const hSpot = dlvoBlackThicknessNm(sigma, border > 0 ? f.borderRadius : 0, hamaker);
+  blackSpots(f, dt, sigma, mu, hamaker, hSpot);
 }
 
 /*
@@ -503,11 +804,12 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
   crosses into or out of a ruptured cell (so a black cell never refills), and
   every nanometre leaving the border goes into f.drained.
 */
-function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: number, sigma: number): void {
+function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: number, sigma: number, hamaker: number): void {
   const { nx, ny, dx, h, ruptured, fx, fy } = f;
   const areaCoef = PLATEAU_AREA_FACTOR * nx;
   const r = Math.max(f.borderRadius, Math.sqrt(r0 * r0 + (f.drained * 1e-9 * dx) / areaCoef));
   f.borderRadius = r;
+  const hBlack = dlvoBlackThicknessNm(sigma, r, hamaker);
 
   const vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
   const dSteps = Math.max(
@@ -534,8 +836,8 @@ function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: num
       }
       const cW = row;
       const cE = row + nx - 1;
-      if (!ruptured[cW] && h[cW] > NEWTON_BLACK_NM) fx[uRow] = -(h[cW] - NEWTON_BLACK_NM) * fOut;
-      if (!ruptured[cE] && h[cE] > NEWTON_BLACK_NM) fx[uRow + nx] = (h[cE] - NEWTON_BLACK_NM) * fOut;
+      if (!ruptured[cW] && h[cW] > hBlack) fx[uRow] = -(h[cW] - hBlack) * fOut;
+      if (!ruptured[cE] && h[cE] > hBlack) fx[uRow + nx] = (h[cE] - hBlack) * fOut;
     }
     for (let i = 0; i < nx; i++) {
       for (let j = 1; j < ny; j++) {
@@ -546,10 +848,10 @@ function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: num
       }
       if (bottomAtMaxY) {
         const cB = (ny - 1) * nx + i;
-        if (!ruptured[cB] && h[cB] > NEWTON_BLACK_NM) fy[ny * nx + i] = (h[cB] - NEWTON_BLACK_NM) * fOut;
+        if (!ruptured[cB] && h[cB] > hBlack) fy[ny * nx + i] = (h[cB] - hBlack) * fOut;
       } else {
         const cT = i;
-        if (!ruptured[cT] && h[cT] > NEWTON_BLACK_NM) fy[i] = -(h[cT] - NEWTON_BLACK_NM) * fOut;
+        if (!ruptured[cT] && h[cT] > hBlack) fy[i] = -(h[cT] - hBlack) * fOut;
       }
     }
     for (let j = 0; j < ny; j++) {
@@ -601,8 +903,8 @@ function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: num
   than travelling with the film; it matters only where the film is thinner
   than about 60 nm, which is where it barely moves.
 */
-function blackSpots(f: SoapFilm, dt: number, sigma: number, mu: number, A: number): void {
-  const { nx, ny, h, ruptured, age, rhs, sx: turn } = f;
+function blackSpots(f: SoapFilm, dt: number, sigma: number, mu: number, A: number, hBlack: number): void {
+  const { nx, ny, h, ruptured, age, ox, oy, rhs, sx: turn } = f;
   const n = nx * ny;
   const c5 = (96 * Math.PI * Math.PI * sigma * mu) / (A * A);
   for (let c = 0; c < n; c++) {
@@ -631,7 +933,7 @@ function blackSpots(f: SoapFilm, dt: number, sigma: number, mu: number, A: numbe
       if (j > 0) look(c - nx);
       if (j < ny - 1) look(c + nx);
       if (!top || film === 0) continue;
-      rhs[c] = Math.max(0, h[c] - NEWTON_BLACK_NM) / film;
+      rhs[c] = Math.max(0, h[c] - hBlack) / film;
       turn[c] = 1;
       any = true;
     }
@@ -659,7 +961,7 @@ function blackSpots(f: SoapFilm, dt: number, sigma: number, mu: number, A: numbe
     }
   }
   for (let c = 0; c < n; c++) {
-    if (turn[c]) { h[c] = NEWTON_BLACK_NM; ruptured[c] = 1; }
+    if (turn[c]) { h[c] = hBlack; ruptured[c] = 1; ox[c] = 0; oy[c] = 0; }
   }
 }
 
