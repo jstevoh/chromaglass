@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -433,7 +433,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[6] = fin(p.turbScale, 0); f[9] = thin ? 1 : 0;
     // Hold Apart (PLAN 18d-6, constants.ts): the stress's coefficient and cap for the step; 0 at the dial's 0.
     const holdSeconds = fin(p.magnetSeconds, 1 / 60) / Math.max(fin(disp, 0), 1e-7);
-    f[8] = holdApartPull(fin(p.holdApart, 0), thin ? this.coverH2 : 1, holdSeconds, this.L);
+    f[8] = holdApartPull(fin(p.holdApart, 0), thin ? this.coverH2 : 1, holdSeconds, this.L, this.dishMetres);
     f[7] = HOLD_APART_CELLS / Math.max(fin(disp, 0) * this.N, 1e-9);
     f[10] = fin(p.vibIntensity, 0); f[11] = fin(p.vibFrequency, 0); f[12] = dripOf(p); f[13] = fin(p.air, 0);
     f[14] = fin(p.smearX, 0); f[15] = fin(p.smearY, 0);
@@ -473,6 +473,8 @@ export class WebGPUFluid extends FluidAlcohol {
       (PLAN 18d-6), so it rides the padding past the heat's radiation.
     */
     f[57] = phaseWellOf(p.phaseSharp ?? 0.35);
+    // The plate's width in metres (FluidCore.dishMetres, PLAN 58-2), slot 58: S.dish, for the kernels that turn a cell into a length.
+    f[58] = this.dishMetres;
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();
@@ -624,7 +626,7 @@ export class WebGPUFluid extends FluidAlcohol {
     // 3. Viscous diffusion of momentum (xy) and heat (z)
     const n2 = (N - 2) * (N - 2);
     const doubleDiff = Math.max(0, Math.min(2, p.doubleDiffusion ?? 0));
-    const hp = heatViscPlan(this.boilLive, n2, doubleDiff, p.magnetSeconds, this.heatSeconds, this.heatNums);
+    const hp = heatViscPlan(this.boilLive, n2, doubleDiff, p.magnetSeconds, this.heatSeconds, this.heatNums, this.dishMetres);
     this.heatSeconds = hp[0];
     const visc: [number, number, number, number] = [p.dt * p.nu * n2, p.dt * p.nu * n2, hp[1], 0];
     stage('viscosity', (pass) => {
@@ -717,7 +719,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
-    const pull = oil * oilTensionOf(this.oilSigma, thin) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
+    const pull = oil * oilTensionOf(this.oilSigma, thin, this.dishMetres) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
     // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
     const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
@@ -725,11 +727,11 @@ export class WebGPUFluid extends FluidAlcohol {
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
       this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, smooth, this.ensureStand()],
-        this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
+        this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }, phaseCapOn);
     const oilCarrier = !!mix && this.mixLive && oil > 0.001;
-    const phaseTiltOn = this.phaseLive && phaseTiltDrive(p, thin, this.coverH2, disp, oilCarrier, this.phaseNums);
+    const phaseTiltOn = this.phaseLive && phaseTiltDrive(p, thin, this.coverH2, disp, oilCarrier, this.phaseNums, 2, this.dishMetres);
     stage('phase tilt', (pass) => {
       const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / (p.ferroViscosity ?? FERRO_NU) : 1;
       const cap = Math.min(MAGNET_CAP * perSecond, MAGNET_CELLS / Math.max(disp * N, 1e-9));
@@ -751,7 +753,7 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
-      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N);
+      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
       // the faces' own pull where last step laid it there (38e-2d), one workgroup.
@@ -784,7 +786,7 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const h0 = this.coverGap * GAP_METRES;
       const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
-      const breathScale = breath ? (h0 / (2 * LIQUID_DENSITY * NU_REF)) * seconds / (PLATE_METRES * Math.max(disp, 1e-9)) : 0;
+      const breathScale = breath ? (h0 / (2 * LIQUID_DENSITY * NU_REF)) * seconds / (this.dishMetres * Math.max(disp, 1e-9)) : 0;
       const breathTex = breath ?? this.blank('rgba');
       /*
         The oil's lift up the tipped plate (PLAN 27f-5, hsBody): wherever the
@@ -811,7 +813,7 @@ export class WebGPUFluid extends FluidAlcohol {
       stage('thin body', (pass) => {
         this.ensureThinGap();
         const liqOn = this.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
-        const liqK = liqOn ? LIQUID_FALL * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
+        const liqK = liqOn ? LIQUID_FALL * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
         const liq0 = liqOn ? this.liquids0.read : this.blank('rgba');
         const liq1 = liqOn ? this.liquids1.read : this.blank('rgba');
         const ph = liqOn && this.phaseLive ? this.phase.read : this.blankPhase();
@@ -819,7 +821,7 @@ export class WebGPUFluid extends FluidAlcohol {
         if (lifting) {
           const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
           // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
-          const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
+          const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
           this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
             [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
           const omega = 2 / (1 + Math.sin(Math.PI / m));
@@ -981,7 +983,7 @@ export class WebGPUFluid extends FluidAlcohol {
       Molecular diffusion Dm scales with the Diffusion Rate slider (p.diff).
     */
     const diffScale = p.diff > 0 ? p.diff / 0.0002 : 0;
-    const dm = (D_MOLECULAR / (PLATE_METRES * PLATE_METRES)) * p.dt * n2 * diffScale;
+    const dm = (D_MOLECULAR / (this.dishMetres * this.dishMetres)) * p.dt * n2 * diffScale;
     const dispCells = disp * (N - 2);
     const kappaT = p.kappaT ?? 0.0;
     const dispCap = 0.25;
@@ -1169,7 +1171,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     // With alcohol on the plate (PLAN 42n-1, fluid/alcohol.ts) it evaporates first, and the flow runs at full with both pulls in its drive.
     const alc = this.alcoholDial(p, thin);
-    const sp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown);
+    const sp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown, this.dishMetres);
     stage('evaporate', (pass) => this.evaporateAlcohol(pass, breath, p.magnetSeconds), alc > 0);
     stage('marangoni', (pass) => this.surfaceFlow(pass, sp, soap, alc, thin ? OPEN_RIM : 0), (!!mix && this.mixLive && soap > 0.001) || alc > 0);
 
@@ -1478,7 +1480,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.run(pass, 'mixSmooth', reach.write, [reach.read], none);
         reach.swap();
       }
-      const inside = (p.bodyInside ?? bodyInside(p.dt, n2)) * bodies;
+      const inside = (p.bodyInside ?? bodyInside(p.dt, n2, this.dishMetres)) * bodies;
       const tint = this.arg('bodies dye', [BODY_EVEN * bodies, BODY_HAND * bodies, inside, 0, BODY_DRIFT * bodies]);
       const share = this.arg('bodies oil', [BODY_EVEN * bodies, BODY_HAND * bodies, inside, 1, BODY_DRIFT * bodies]);
       for (let k = 0; k < BODY_PASSES; k++) {
@@ -1555,7 +1557,7 @@ export class WebGPUFluid extends FluidAlcohol {
       liquid. Its own pass, apart from 'dye diffuse' (the blur 18h replaces
       with the real rates), so the two can change apart.
     */
-    const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap) : null;
+    const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap, this.dishMetres) : null;
     stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn), !!slump);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay

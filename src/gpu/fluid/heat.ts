@@ -38,6 +38,7 @@ export function heatViscPlan(
   magnetSeconds: number | undefined,
   heatSeconds: number,
   out: Float64Array,
+  plate = PLATE_METRES,
 ): Float64Array {
   if (boilLive) {
     out[0] = 0;
@@ -46,7 +47,7 @@ export function heatViscPlan(
   }
   const seconds = Math.max(0, Math.min(0.1, magnetSeconds ?? 1 / 60));
   let nextSeconds = heatSeconds + seconds;
-  const heatRate = (KAPPA_WATER / (PLATE_METRES * PLATE_METRES)) * (1 + 99 * doubleDiff) * n2;
+  const heatRate = (KAPPA_WATER / (plate * plate)) * (1 + 99 * doubleDiff) * n2;
   const heatA = nextSeconds * heatRate;
   let heatVisc = 0;
   if (heatA >= 0.02 || doubleDiff > 0) {
@@ -73,13 +74,14 @@ export function mixForceArgs(
   coverH2: number,
   perSecond: number,
   n: number,
+  plate = PLATE_METRES,
 ): [number, number, number, number, number, number, number, number] {
   const gl = hypot(p.gravityX ?? 0, p.gravityY ?? -1) || 1;
   const gx = upright * (p.gravityX ?? 0) / gl;
   const gy = upright * (p.gravityY ?? -1) / gl;
   const dt = p.magnetSeconds ?? 1 / 60;
   const lamp = upright > 0.001 ? LAMP_HEAT * upright * dt : 0;
-  const thermoPull = oil * oilTensionOf(OIL_THERMAL_DSIGMA, thin) * (thin ? coverH2 : 1) * perSecond * n * n;
+  const thermoPull = oil * oilTensionOf(OIL_THERMAL_DSIGMA, thin, plate) * (thin ? coverH2 : 1) * perSecond * n * n;
   const wax = buoy * DYE_WEIGHT * perSecond;
   const heatLift = buoy * HEAT_LIFT * perSecond;
   // On a level plate (lamp == 0) A.a.w is unread by mixForce, so pass exact thermoPull; when upright, mixForce derives dσ/dT from A.a.x.

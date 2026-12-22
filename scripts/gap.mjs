@@ -407,8 +407,8 @@ const airEdge = 'wet' in C.coverNew(C.COVER_FULL_ML);
   // The solver lays the cover's gap: the uniform is packed from the ledger, and the gap kernels read it.
   const fluid = readFileSync('src/gpu/fluid.ts', 'utf8'), cover = readFileSync('src/gpu/fluid/cover.ts', 'utf8'), shared = readFileSync('src/gpu/wgsl/fluid/shared.ts', 'utf8');
   const packed = /f\[51\] = this\.coverGap;/.test(fluid) && /this\.coverAdvance\(p\);\n\s*this\.writeSim\(p, disp\);/.test(fluid);
-  // Nothing but comments between lampHeat (50) and cover, so the field is slot 51. The oil's weight and expansion follow it (52, 53; PLAN 27f-9c), then the lamp's glass cooling (54; PLAN 27f-9e) the oil's thickness (55; PLAN 38w-31) the heat's radiation (56; PLAN 38f-3) and Phase Edge's double well (57; PLAN QA-33b-3), each after a comment, so cover is no longer the last field: they are asked for after it.
-  const field = /lampHeat: f32,\n(\s*\/\/[^\n]*\n)*\s*cover: f32,\n\s*\/\*[\s\S]*?\*\/\n\s*oilRho: f32,\n\s*oilExpand: f32,\n\s*\/\*[\s\S]*?\*\/\n\s*lampCool: f32,\n(\s*\/\/[^\n]*\n)*\s*oilVisc: f32,\n(\s*\/\/[^\n]*\n)*\s*heatRad: f32,\n(\s*\/\/[^\n]*\n)*\s*phaseWell: f32,\n\};/.test(shared);
+  // Nothing but comments between lampHeat (50) and cover, so the field is slot 51. The oil's weight and expansion follow it (52, 53; PLAN 27f-9c), then the lamp's glass cooling (54; PLAN 27f-9e) the oil's thickness (55; PLAN 38w-31) the heat's radiation (56; PLAN 38f-3) Phase Edge's double well (57; PLAN QA-33b-3) and the plate's width in metres (58; PLAN 58-2), each after a comment, so cover is no longer the last field: they are asked for after it.
+  const field = /lampHeat: f32,\n(\s*\/\/[^\n]*\n)*\s*cover: f32,\n\s*\/\*[\s\S]*?\*\/\n\s*oilRho: f32,\n\s*oilExpand: f32,\n\s*\/\*[\s\S]*?\*\/\n\s*lampCool: f32,\n(\s*\/\/[^\n]*\n)*\s*oilVisc: f32,\n(\s*\/\/[^\n]*\n)*\s*heatRad: f32,\n(\s*\/\/[^\n]*\n)*\s*phaseWell: f32,\n(\s*\/\/[^\n]*\n)*\s*dish: f32,\n\};/.test(shared);
   const metres = /this\.coverGap = h \/ DISH_GAP_FIELD_METRES;/.test(cover) && /\[this\.lastCurve, p\.plateCurve, this\.coverLaid, this\.coverGap\]/.test(cover)
     && /else if \(this\.lastCurve !== p\.plateCurve \|\| this\.coverGap !== this\.coverLaid\)/.test(cover) && /\n\s*this\.coverLaid = this\.coverGap;/.test(cover);
   check('the solver packs the cover\'s gap (gap units, h over the metres in a unit) as S.cover at 51, before the step\'s kernels, and a cover that moves shifts the field',
@@ -437,11 +437,13 @@ const airEdge = 'wet' in C.coverNew(C.COVER_FULL_ML);
   const drag = L.coverDrag(0.45, 1000, C.COVER_GLASS_G, H0) / L.coverDrag(0.45), heavy = L.coverDrag(0.45, 1000, 2 * C.COVER_GLASS_G, H0) / L.coverDrag(0.45);
   const fluid = readFileSync('src/gpu/fluid.ts', 'utf8'), passes = readFileSync('src/gpu/fluid/passes.ts', 'utf8'), thin = readFileSync('src/gpu/wgsl/thinGap.ts', 'utf8');
   // The slump's plan moved out of passes.ts into fluid/slump.ts (PLAN 18m-1a): it reads the gap it is handed, and fluid.ts hands it the cover's.
+  // Since PLAN 58-2 the plate's width is the solver's own (this.dishMetres, 0.2 m unless a solver asks another), so the oil's pull, the lift's κ and
+  // the slump's plan are read with it where they read PLATE_METRES: the same readers of the cover's gap, each now handed the dish it is on.
   const slumpPlan = readFileSync('src/gpu/fluid/slump.ts', 'utf8');
   const solver = [
     /get coverH2\(\): number \{\s*const r = this\.coverGap \/ DISH_REST_GAP;\s*return r \* r;/.test(readFileSync('src/gpu/fluid/cover.ts', 'utf8')),
-    /oilTensionOf\(this\.oilSigma, thin\) \* \(thin \? this\.coverH2 \*/.test(fluid), /ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockX : 0, rockOn \? ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockY : 0/.test(fluid), /const kappa = -OIL_LIFT \* oilLightnessOf\(p\.oilWeight\) \* seconds \/ \(PLATE_METRES \* Math\.max\(disp, 1e-9\) \* ROCK_FALL\);/.test(fluid),
-    /const h0 = this\.coverGap \* GAP_METRES;/.test(fluid), /export function slumpPlan\(ask: SlumpAsk, N: number, coverGap: number\)/.test(slumpPlan) && /const b = coverGap \* GAP_METRES;/.test(slumpPlan) && /slumpPlan\(\{[^}]*\}, this\.N, this\.coverGap\)/.test(fluid), /const hc = this\.coverGap \* GAP_METRES;/.test(passes),
+    /oilTensionOf\(this\.oilSigma, thin, this\.dishMetres\) \* \(thin \? this\.coverH2 \*/.test(fluid), /ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockX : 0, rockOn \? ROCK_FALL \* this\.coverH2 \* rockGain \* p\.rockY : 0/.test(fluid), /const kappa = -OIL_LIFT \* oilLightnessOf\(p\.oilWeight\) \* seconds \/ \(this\.dishMetres \* Math\.max\(disp, 1e-9\) \* ROCK_FALL\);/.test(fluid),
+    /const h0 = this\.coverGap \* GAP_METRES;/.test(fluid), /export function slumpPlan\(ask: SlumpAsk, N: number, coverGap: number, plate = PLATE_METRES\)/.test(slumpPlan) && /const b = coverGap \* GAP_METRES;/.test(slumpPlan) && /slumpPlan\(\{[^}]*\}, this\.N, this\.coverGap, this\.dishMetres\)/.test(fluid), /const hc = this\.coverGap \* GAP_METRES;/.test(passes),
     /\(A\.a\.x \/ \(S\.cover \* S\.cover\) \* A\.a\.y\)/.test(thin),
   ];
   check('the rest gap\'s readers follow the cover: a pour\'s share, the cover\'s drag, and the solver\'s Darcy speeds, breath, glass drag, slump and hand forcing; the dials\' defaults are the lib\'s',

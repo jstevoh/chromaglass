@@ -99,6 +99,8 @@ struct Sim {
   heatRad: f32,
   // Phase Edge's double-well height W for the ferrofluid's Cahn–Hilliard (phaseWellOf, PLAN QA-33b-3): 1 from 0.3 to 0.75, the edge every saved look has.
   phaseWell: f32,
+  // The plate's width in metres, 0.2 for the clock glass (FluidCore.dishMetres, PLAN 58-2): what a cell is in a real length, S.dish / S.n.
+  dish: f32,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 

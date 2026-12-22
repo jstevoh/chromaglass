@@ -16,7 +16,7 @@ import { OPEN_RIM } from '../../lib/turntable';
 import { WATER_SIGMA, carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
-import { BZ_GRID, GAP_METRES, HOLD_APART_FINE, LIES_B0, LIES_GRID, OIL_LIFT, PLATE_METRES, R32, RG32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
+import { BZ_GRID, GAP_METRES, HOLD_APART_FINE, LIES_B0, LIES_GRID, OIL_LIFT, R32, RG32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
 import { FluidCover } from './cover';
 
 /** Drying rate numerator so `wet = 1` reaches `wet < 0.1` at `(1 - 0.1) / 0.95 = 0.947 * dryTime` (within ±10% of `dryTime`). */
@@ -609,7 +609,7 @@ export class FluidWet extends FluidCover {
     const gt = p.gapThickness;
     const rhoW = gt !== undefined && gt >= 0.95 ? carrierDensity(gt) : WATER_DENSITY;
     const rhoO = this.oilDensityGcm3Effective(p.oilWeight) * 1000;
-    return -OIL_LIFT * ((rhoW - rhoO) / rhoW) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
+    return -OIL_LIFT * ((rhoW - rhoO) / rhoW) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
   }
 
   /** Effective carrier density (kg/m³) for Rosensweig film wave spacing `k` (PLAN 38s). */
@@ -663,7 +663,7 @@ export class FluidWet extends FluidCover {
       const hc = this.coverGap * GAP_METRES;
       const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
       const mu = Math.max(1000 * nu, 0.05);
-      const dx = PLATE_METRES / this.N;
+      const dx = this.dishMetres / this.N;
       // Couette–Marangoni surface-film mobility h / (4 μ) in cell² / (N/m) over this step.
       const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
       const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
@@ -683,7 +683,7 @@ export class FluidWet extends FluidCover {
       }
     }
     if (this.multiPhaseLive && this.multiPhase && this.multiPhaseMuTex && seconds > 0) {
-      const dx = PLATE_METRES / this.N;
+      const dx = this.dishMetres / this.N;
       const mTotal = (MULTIPHASE_D_M2_S * seconds) / (dx * dx);
       const subs = Math.max(1, Math.min(256, Math.ceil(mTotal / MULTIPHASE_MAX_M)));
       const mSub = Math.min(MULTIPHASE_MAX_M, mTotal / subs);

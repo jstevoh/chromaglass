@@ -310,6 +310,7 @@
     "dropwindow": "node scripts/dropwindow.mjs",
     "foam": "node scripts/foam.mjs",
     "microscope": "node scripts/microscope.mjs",
+    "dishsize": "node scripts/dishsize.mjs",
     "ferrolook": "node scripts/ferrolook.mjs",
     "maze": "node scripts/maze.mjs",
     "bondmaze": "node scripts/bondmaze.mjs",
