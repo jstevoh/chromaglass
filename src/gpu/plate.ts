@@ -38,6 +38,7 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
+import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
 import { SURFACE_WORDS } from './wgsl/plateSurface';
@@ -401,6 +402,7 @@ export class WebGPUPlate {
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
+  private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -448,6 +450,7 @@ export class WebGPUPlate {
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
       ...PlateCaustics.prepare(cache, device),
       ...PlateSurface.prepare(cache),
+      ...prepareFaradayCaustic(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
     );
@@ -1000,6 +1003,9 @@ export class WebGPUPlate {
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
       this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
+    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts).
+    holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
+      fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'));
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1357,8 +1363,8 @@ export class WebGPUPlate {
       fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
-      // The shaken dish's standing waves (48f), the front plate's alone.
-      fields[0].faraday?.eta ?? this.blankStore,
+      // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
+      this.faradayCaustic.buf ?? this.blankStore,
       // The water's glow (48c), the lead plate's alone; a 4-float stand-in while it is off.
       fields[0].glow?.light ?? this.blankStore,
       // The lamp's light traced to the wall (PLAN 31s-2), a 4-float stand-in while none is.
