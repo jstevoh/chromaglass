@@ -67,7 +67,6 @@ export const FOAM_CELLS: { id: string; name: string; description: string; settin
     dyeBudget: 0.8,
     glossiness: 0.3,
     postBlurRadius: 0.1,
-    plateCurve: 0,
     depthDrag: 1.2,
     plateSpring: 0.35,
     beatSqueeze: 0.0,
