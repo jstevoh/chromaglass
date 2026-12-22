@@ -79,7 +79,9 @@ import { readFileSync } from 'node:fs';
 import { CordGate, AreaHands, isAreaCord, isPlateHand, gated, AREA_TARGETS, GATE_HYSTERESIS, AREA_PADDLE_ORBIT, AREA_STIR_TURN_S } from '../src/lib/areaCords.ts';
 import { isMusicCord } from '../src/lib/musicCords.ts';
 import { PatchBay, cordReading } from '../src/lib/sceneMap.ts';
-import { PRESET_AREAS, areaFamily, areasForBand, areaForBand, areaDye, layAngle } from '../src/lib/plateAreas.ts';
+import { PRESET_AREAS, areaFamily, areasForBand, areaForBand, areaDye, layAngle, plateAreas, registerSavedPresetOrigin } from '../src/lib/plateAreas.ts';
+import { makeUserPreset, saveUserPresets, loadUserPresets, serializePreset, parsePresetFile } from '../src/lib/userPresets.ts';
+import { routeHandCords } from '../src/lib/areaCords.ts';
 import { indicatorPH, indicatorScale, PH_WGSL } from '../src/lib/phIndicator.ts';
 import { hitRoomOf } from '../src/lib/dyeTarget.ts';
 import { PRESET_CONTRACTS } from '../src/presetPlate.ts';
@@ -585,6 +587,76 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
     check('no shipped look carries a cord on a reaction\'s strength (BZ, Liesegang, the indicator, the chemistry), so its music cannot stop the dish\'s chemistry',
       onChem.length === 0, onChem.join('; ') || 'none');
   }
+}
+
+// ── 2b. Back plates and saved looks (PLAN 25h-3, 25h-5) ──────────────
+/*
+  25h-3: on two plates, the back plate given a look of its own (the
+  frame loop's backDyesRef set, `backOwnLook`), a cord pinned to plate 1 must work
+  plate 1, and an unpinned area cord written against the front look's areas
+  must not reach the back look's. `routeHandCords` is the frame loop's own
+  routing (stepMusic calls it), so this reads what the plate runs. The
+  cords are the shipped look's own (Velvet Underground's area cords), with
+  one copy pinned to plate 1, so the line fails if the routing drops pinned
+  cords, sends unpinned area cords to an own-look back plate, or stops
+  sending unpinned whole-plate hands to the plate being played.
+*/
+{
+  const velvetCords = PRESETS.find(p => p.id === 'velvet-underground').settings.sceneMappings ?? [];
+  const areaCord = velvetCords.find(m => isAreaCord(m));
+  const plateHand = { source: 'bands', feature: 'band0', setting: 'areaPour', depth: 0.5 };
+  const pinned = { ...areaCord, layer: 1 };
+  const unsetArea = { ...areaCord };
+  delete unsetArea.layer;
+  const allArea = { ...areaCord, layer: 'all' };
+  const cords = [unsetArea, allArea, pinned, plateHand];
+  const out = [];
+  // The back plate played, with its own look: pinned and whole-plate only.
+  routeHandCords(cords, 1, true, 2, out);
+  const backOwn = out[1].slice(), frontOwn = out[0].slice();
+  // The same, the back plate following the front's look: every unpinned cord comes too.
+  routeHandCords(cords, 1, false, 2, out);
+  const backShared = out[1].slice();
+  // The front played while the back plates have their own look: the routing
+  // itself decides plate 0 is not a back plate, so the unpinned go to plate 0
+  // (area cords too) and the pinned still to plate 1.
+  routeHandCords(cords, 0, true, 2, out);
+  const front0 = out[0].slice(), back0 = out[1].slice();
+  const ok = !!areaCord
+    && backOwn.length === 2 && backOwn.includes(pinned) && backOwn.includes(plateHand) && frontOwn.length === 0
+    && backShared.length === 4
+    && front0.length === 3 && !front0.includes(pinned) && back0.length === 1 && back0[0] === pinned;
+  check('a cord pinned to plate 1 works plate 1 whether the back plate has its own look or not; an unpinned area cord never reaches a back plate with its own look, a whole-plate hand still does (25h-3)',
+    ok, `own back: ${backOwn.length} cords (want 2), front ${frontOwn.length}; shared back: ${backShared.length} (want 4); front played: plate 0 ${front0.length} (want 3), plate 1 ${back0.length} (want 1, the pinned)`);
+}
+/*
+  25h-5: a look saved from a built-in look with areas keeps those areas,
+  through the save list (a reload) and through a preset file. The origin is
+  cleared from the registry before each read so it is the read that brings
+  it back, not the save before it. Control: a look saved the old way, with
+  no origin, has no areas and keeps the dice's angle.
+*/
+{
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const velvet = PRESETS.find(p => p.id === 'velvet-underground');
+  const want = PRESET_AREAS['velvet-underground'];
+  const copy = makeUserPreset('Velvet copy', '', { ...DEFAULT_SETTINGS, ...velvet.settings }, null, null, null, null, 'velvet-underground');
+  const old = makeUserPreset('Old look', '', { ...DEFAULT_SETTINGS, ...velvet.settings }, null, null);
+  saveUserPresets([copy, old]);
+  registerSavedPresetOrigin(copy.id, null);
+  const forgotten = plateAreas(copy.id);
+  const reloaded = loadUserPresets().find(p => p.id === copy.id);
+  const afterReload = plateAreas(copy.id);
+  registerSavedPresetOrigin(copy.id, null);
+  const fromFile = parsePresetFile(serializePreset(copy));
+  const afterFile = plateAreas(fromFile.id);
+  check('a look saved from Velvet Underground keeps its areas after a reload and through a preset file, and is laid square (25h-5)',
+    forgotten === null && reloaded?.fromPreset === 'velvet-underground' && afterReload === want && afterFile === want && layAngle(copy.id, 1.234) === 0,
+    `cleared ${forgotten === null ? 'none' : 'still there'}; reload ${afterReload === want ? 'Velvet\'s' : String(afterReload)}; file ${afterFile === want ? 'Velvet\'s' : String(afterFile)}; angle ${layAngle(copy.id, 1.234)}`);
+  check('control: a look saved with no origin has no areas and keeps the dice\'s angle (25h-5)',
+    plateAreas(old.id) === null && layAngle(old.id, 1.234) === 1.234, `areas ${plateAreas(old.id) === null ? 'none' : 'some'}, angle ${layAngle(old.id, 1.234)}`);
+  delete globalThis.localStorage;
 }
 
 // ── 3, 4. The lab ────────────────────────────────────────────────────
