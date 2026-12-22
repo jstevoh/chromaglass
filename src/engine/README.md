@@ -392,7 +392,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   single string check unless the look changed.
 - `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
   timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
-  melody walk, the back look let go) and `resetPlateClocks` (that, and everything the frame
+  melody walk, the back look let go, and `inkTitleRef` cleared so no live or earlier render's ink title/logo melt/reveal leaks across a render boundary, PLAN 37x-11a) and `resetPlateClocks` (that, and everything the frame
   integrates from one frame to the next: the rock, the cover glass, the gel wheel, the
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
