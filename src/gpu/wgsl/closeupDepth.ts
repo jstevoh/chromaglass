@@ -22,7 +22,11 @@
 /** The softbox: how far off the lens's axis its centre sits, and its half-width, in radians of the air above the glass. */
 export const SOFTBOX_TILT = 0.61;
 export const SOFTBOX_HALF = 0.35;
-/** The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle). */
+/**
+ * The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle).
+ * Combined in linear light in plate/bubblesDrops.ts (PLAN 38h-12) and already in linear light in glint.ts.
+ * Kept at 80 pending re-tuning against the macro reference photos (drops/references, outside the repo).
+ */
 export const SOFTBOX_GAIN = 80;
 
 export const CLOSEUP_DEPTH_WGSL = /* wgsl */ `

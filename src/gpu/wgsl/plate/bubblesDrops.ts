@@ -273,9 +273,24 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         The camera's bubble, traced (38h-7, closeupDepth.ts): through the
         wall the ground, the liquid left above and below and the film, by
         reflection the liquid round it, and Light Play's softbox.
+
+        Combined in linear light and encoded once (PLAN 38h-12, matching
+        ferroDrop.ts 29a-13): wall.x (transmittance including the second
+        wall and pad cone), wall.y (Fresnel reflection), and wall.z
+        (softbox reflection, radiance in the pad's units as glint.ts
+        already uses it) are linear factors. Multiplied straight into
+        display values, a 2% reflection of white came out 5 of 255 instead
+        of about 43 (2.2 curve); in linear light the dark band, the
+        contact reflection, and the softbox add as light. SOFTBOX_GAIN
+        stays 80 here until re-tuned against drops/references (not in
+        the repo). wallB blends the curved wall into the flat window in
+        linear light as well (exact at both ends).
       */
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * wall.x + camBounce(groundOf(bgColor), rimCol, rimS, rimA) * wall.y + vec3f(wall.z * softboxRadiance()), wallB);
+      let throughCol = airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm;
+      let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA);
+      let wallCol = displayOf(lightOf(throughCol) * wall.x + lightOf(bounceCol) * wall.y + vec3f(wall.z * softboxRadiance()));
+      c = mixLight(c * fm, wallCol, wallB);
       let inside = smoothstep(0.0, 0.2, h);
       // The camera's bubble as it was (38h-7); the projector's whole (above).
       let camOut = mix(outColor, c, opac * U.bubbleStrength * mix(0.7, 1.0, filmT));
