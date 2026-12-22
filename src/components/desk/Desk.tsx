@@ -28,6 +28,7 @@ import { useEscape } from '../../hooks/useEscape';
 import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
+import { WallTestBar } from './WallTestBar';
 import { readEngineStatus } from '../../lib/readout';
 import { StageStatusStrip } from './StageStatusStrip';
 import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
@@ -621,6 +622,8 @@ export function Desk(p: DeskProps) {
   const nPanels = openPanels(l).length;
 
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  // Setup is Load-in (deskTabs.ts); keep `loadin` for tabs upgraded from Desk v2.
+  const loadinBar = p.tab === 'setup' || p.tab === 'loadin';
   const openLiveShow = useCallback(() => {
     set((x) => {
       const next = whereIs(x, 'live') ? x : dockToDeck(x, 'live');
@@ -861,13 +864,17 @@ export function Desk(p: DeskProps) {
               projector; only in Preview with a wall up did the button do
               something of its own, and Wall does that now (`wallSends`).
             */}
-            <Segmented
-              value={l.plateMode}
-              options={PLATE_MODE_OPTIONS}
-              onChange={onPlateMode}
-              height={32}
-              testId="plate-mode-segmented"
-            />
+            {loadinBar ? (
+              <WallTestBar />
+            ) : (
+              <Segmented
+                value={l.plateMode}
+                options={PLATE_MODE_OPTIONS}
+                onChange={onPlateMode}
+                height={32}
+                testId="plate-mode-segmented"
+              />
+            )}
             {/*
               The dirty mark takes no width. It used to be "Save •", 11 px
               wider than "Save", and at 1280 in Build this bar is one row with
