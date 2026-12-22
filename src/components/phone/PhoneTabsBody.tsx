@@ -5,18 +5,20 @@ import { TabStrip } from '../desk/TabStrip';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import { PANELS, PANEL_BY_ID } from '../../lib/deskLayout';
 import { SETTINGS_CATEGORIES } from '../../lib/settingsMap';
+import { renderPhoneOwnPanel, type PhoneOwnDeskData, type PhoneOwnHost } from './PhoneOwnPanels';
 
 export type PhoneSheetKey =
   | 'dye' | 'looks' | 'sound' | 'play' | 'mix' | 'more'
   | 'tabs' | 'feedback' | 'record' | 'wall' | 'sequencer' | 'midi' | 'patches' | 'liquids' | 'camera';
 
+export type { PhoneOwnDeskData, PhoneOwnHost };
+
 /**
  * The desk's tabs on the phone (lib/deskTabs.ts): the same tabs, renamed,
  * reordered, added and taken away the same way, each tab's panels stacked in
- * one sheet. A settings section or one of the screens (Songs, Sequences,
- * Sound with its player and drone) is drawn in it whole; the desk's own panels (the bottles,
- * the set list, the rides) were built for a mouse, and the phone has its own
- * of each, so their card opens that sheet instead.
+ * one sheet. Settings sections, Songs, Sequences and the desk's own panels
+ * (bottles, dyes, tools, cues, rides, recipe, score, mixer) all draw in place
+ * with touch-sized bodies so a tab on the phone is the whole tab (PLAN 8-tabs-b).
  */
 export interface PhoneTabs {
   tabs: { id: string; name: string }[];
@@ -29,19 +31,15 @@ export interface PhoneTabs {
   onRemove: (id: string) => void;
   /** A panel drawn whole, or null for one of the desk's own. */
   render: (id: string) => ReactNode | null;
+  /** Desk-own state PhoneStage does not already receive (cues, ride/recipe lists). */
+  own?: PhoneOwnDeskData;
 }
-
-/** The phone's own sheet for each of the desk's own panels. */
-const OWN_SHEET: Record<string, PhoneSheetKey> = {
-  bottles: 'dye', dyes: 'dye', tools: 'dye', cues: 'looks', recipe: 'play', rides: 'play', score: 'sound', mixer: 'mix',
-};
-const SHEET_NAME: Record<string, string> = { dye: 'Dye', looks: 'Looks', play: 'Motion', mix: 'Mix', sound: 'Sound' };
 
 /**
  * Stack of panels for the active desk tab inside PhoneStage > More > Tabs.
  * Extracted from PhoneStage.tsx to keep PhoneStage under the file-size bar.
  */
-export function PhoneTabsBody({ t, openSheet }: { t: PhoneTabs; openSheet: (s: PhoneSheetKey) => void }) {
+export function PhoneTabsBody({ t, host }: { t: PhoneTabs; host?: PhoneOwnHost }) {
   const [adding, setAdding] = useState(false);
   const out = new Set(t.panels);
   return (
@@ -50,8 +48,7 @@ export function PhoneTabsBody({ t, openSheet }: { t: PhoneTabs; openSheet: (s: P
       {t.panels.length === 0 && <p className="text-[13px] text-dim">Nothing on this tab yet. Add a panel below.</p>}
       {t.panels.map(id => {
         const spec = PANEL_BY_ID.get(id);
-        const body = t.render(id);
-        const own = OWN_SHEET[id];
+        const body = t.render(id) ?? (host ? renderPhoneOwnPanel(id, host, t.own, t.panels) : null);
         return (
           <section key={id} className="rounded-lg border border-border bg-elevated" data-testid={`phone-tab-panel-${id}`}>
             <div className="flex items-center justify-between pl-3">
@@ -67,14 +64,6 @@ export function PhoneTabsBody({ t, openSheet }: { t: PhoneTabs; openSheet: (s: P
             </div>
             {body ? (
               <div className="max-h-[60dvh] overflow-y-auto border-t border-border px-3 pb-3 pt-2">{body}</div>
-            ) : own ? (
-              <button
-                onClick={() => openSheet(own)}
-                className="mx-3 mb-3 flex h-12 w-[calc(100%-24px)] items-center justify-center rounded-lg border border-border-strong text-[14px] text-text-2 active:bg-active"
-                data-testid={`phone-tab-open-${id}`}
-              >
-                Open {SHEET_NAME[own]}
-              </button>
             ) : (
               <p className="px-3 pb-3 text-[13px] text-dim">On the laptop's desk.</p>
             )}

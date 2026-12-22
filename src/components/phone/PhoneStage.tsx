@@ -1440,7 +1440,17 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       {sheet === 'tabs' && p.deskTabs && (
         <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs" initialStop="half">
           <PanelGuard name="The Tabs sheet" inline onClose={close}>
-            <PhoneTabsBody t={p.deskTabs} openSheet={open} />
+            <PhoneTabsBody
+              t={p.deskTabs}
+              host={{
+                liquids: p.liquids, selectedLiquidId: p.selectedLiquidId, dyeRoom: p.dyeRoom, onLiquid: p.onLiquid,
+                dyeColors: p.dyeColors, onDyeColor: p.onDyeColor, palettes: p.palettes, paletteLock: p.paletteLock,
+                onPalette: p.onPalette, onPicturePalette: p.onPicturePalette, onImageDye: p.onImageDye,
+                onVideoDye: p.onVideoDye, video: p.video, tool: p.tool, onTool: (t) => p.onTool(t as PhoneTool),
+                amount: p.amount, onAmount: p.onAmount, evolving: p.evolving, onEvolve: p.onEvolve,
+                onDrain: p.onDrain, onLucky: p.onLucky, score: p.score, mixer: p.mixer,
+              }}
+            />
           </PanelGuard>
         </PhoneSheet>
       )}
