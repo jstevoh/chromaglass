@@ -106,8 +106,8 @@ npm run watchcard               # footage robustness, report card & gap settings
    each against the stills, keep what holds.
 6. **Compare with ours.** Film or find the closest look of ours (the owner's
    Mac has takes under `~/chromaglass-films/presets-*/clips/`, `npm run film`
-   makes more, the Record button makes one) and watch it with `--vs` pointing
-   at the reference's out folder. The gaps come ranked, biggest first.
+   makes more, the Record button makes one; which app to film in is
+   `docs/filming.md`) and watch it with `--vs` pointing at the reference's out folder. The gaps come ranked, biggest first.
 7. **Write the account**: what happens; the design critique (palette and
    harmony, light, edges, scale and form, composition); the physics (what
    phenomenon makes each thing seen: immiscible drops and surface tension,

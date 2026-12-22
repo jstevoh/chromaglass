@@ -46,6 +46,7 @@ every `openLab()`, so a shader edit is picked up without a build step.
    one line on what to look at.
 5. Scripts go in the scratchpad, not in `scripts/`, unless they become a check.
 
-A thing the lab cannot show: timing, the desk, anything driven by the app's
+A film on the owner's Mac goes in the app `docs/filming.md` names for the job (the
+native app for colour, HDR, smoothness and the Metal plate). A thing the lab cannot show: timing, the desk, anything driven by the app's
 own loop (audio, automation, hand tools). For those, say it needs the owner's
 eyes and add it to `docs/judging.md` if it is a matter of taste.
