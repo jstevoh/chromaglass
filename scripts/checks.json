@@ -374,6 +374,19 @@
       ]
     },
     {
+      "name": "Phone and OSC hands land on the relay's clock",
+      "shard": "logic",
+      "run": "npm run remotestamp",
+      "why": [
+        "PLAN 54i-2b (scripts/remotestamp.mjs, lib/relayClock.ts, server/osc.js): a phone tap",
+        "or an OSC hit reached the plate with no stamp, so Input Delay could not steady it. The",
+        "phone stamps hands on the show server's clock (min-RTT ping offset) and the display maps",
+        "them back; the server stamps OSC hands from the bundle timetag. Runs the real server for",
+        "the wire, then 2000 taps over modelled Wi-Fi: at 60 ms the spread is the frame's",
+        "quantisation alone. `--break` drops the display's mapping and must go red."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",

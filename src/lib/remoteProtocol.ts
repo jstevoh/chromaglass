@@ -610,6 +610,18 @@ export type RemoteMessage =
   | { type: 'osc-out-enable'; on: boolean; target?: string }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
+  /**
+   * The relay clock (lib/relayClock.ts, PLAN 54i-2b). A display or a phone
+   * sends `t0` on its own clock; the relay answers that socket alone with its
+   * own `performance.now()` as `t1`, and relays neither. A hand message
+   * (`HAND_MESSAGES`) may then carry `at`, when the hand began, on the
+   * relay's clock: the phone stamps it once its clock is known, the relay
+   * stamps OSC's from the bundle's timetag or its arrival, and the display
+   * maps it onto its own clock for Input Delay. A message without it is
+   * stamped as it arrives, as before.
+   */
+  | { type: 'clock-ping'; t0: number }
+  | { type: 'clock-pong'; t0: number; t1: number }
   /** Display → controllers (full snapshot, or incremental delta from `base` to `v`). */
   | { type: 'state'; state: RemoteState; v?: number; base?: undefined }
   | { type: 'state'; state: RemoteStateDelta; v: number; base: number }

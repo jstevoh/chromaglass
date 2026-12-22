@@ -7,6 +7,14 @@ import {
   type RemoteMessage,
   type RemoteState,
 } from '../lib/remoteProtocol';
+import {
+  RELAY_PING_BURST,
+  RELAY_PING_BURST_MS,
+  RELAY_PING_MS,
+  makeRelayClock,
+  stampHand,
+  type RelayClock,
+} from '../lib/relayClock';
 
 /**
  * 'denied' means the relay is there but this page's show key is wrong or missing.
@@ -96,11 +104,27 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
   const snapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryFnRef = useRef<() => void>(() => {});
   const retry = useCallback(() => { retryFnRef.current(); }, []);
+  /*
+    The show server's clock (lib/relayClock.ts, PLAN 54i-2b). A display and a
+    phone both ping it, so a hand stamped on the phone and mapped on the
+    display meet on one clock. A mirror, a TV and the assistant draw nothing
+    from a hand's stamp and do not ping.
+  */
+  const clockRef = useRef<RelayClock | null>(null);
+  if (clockRef.current === null) clockRef.current = makeRelayClock();
+  const clock = clockRef.current;
+  const pingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const send = useCallback((message: RemoteMessage) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
-      const raw = JSON.stringify(message);
+      // A phone's hand carries when it began, on the relay's clock, once that
+      // clock is known; the display lays it Input Delay after that, so Wi-Fi's
+      // wobble on the way is no longer in the lag (PLAN 54i-2b). Stamped here,
+      // at the one door every hand goes out of, rather than in each of the
+      // remote's handlers: a handler sends as the touch event runs, so now is
+      // when the finger moved, to within that event's own dispatch.
+      const raw = JSON.stringify(stampHand(message, role, clock, performance.now()));
       // The relay closes a socket that sends more than MAX_FRAME_BYTES (PLAN 14m),
       // so a message that large is dropped here and the link kept: losing one
       // oversized patch is better than every phone losing the laptop while it
@@ -112,7 +136,7 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       }
       socket.send(raw);
     }
-  }, []);
+  }, [clock, role]);
 
   useEffect(() => {
     if (!enabled) {
@@ -194,6 +218,21 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         if (role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
         }
+        // A burst to know the clock within two seconds, then one ping every
+        // two to follow its drift. A server from before the relay clock never
+        // answers, and every hand then lands as it arrives, as before.
+        clock.reset();
+        if (role === 'display' || role === 'controller') {
+          let sent = 0;
+          const ping = () => {
+            pingTimer.current = null;
+            if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
+            socket.send(JSON.stringify({ type: 'clock-ping', t0: performance.now() } satisfies RemoteMessage));
+            sent++;
+            pingTimer.current = setTimeout(ping, sent < RELAY_PING_BURST ? RELAY_PING_BURST_MS : RELAY_PING_MS);
+          };
+          ping();
+        }
       };
 
       socket.onmessage = (event) => {
@@ -227,6 +266,10 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           if (role === 'tv') onMessageRef.current?.(message);
           return;
         }
+        if (message.type === 'clock-pong') {
+          clock.sample(message.t0, message.t1, performance.now());
+          return;
+        }
         if (message.type === 'tv-key') keyRef.current = message.key;
         if (message.type === 'request-state' && role === 'display') {
           if (snapshotTimer.current) {
@@ -246,6 +289,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
 
       socket.onclose = () => {
         socketRef.current = null;
+        if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
+        clock.reset();
         if (closedRef.current || lockedRef.current) return;   // refused, locked out, or torn down on purpose: keep that status
         scheduleRetry();
       };
@@ -283,6 +328,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       closedRef.current = true;
       retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
+      clock.reset();
       if (snapshotTimer.current) {
         clearTimeout(snapshotTimer.current);
         snapshotTimer.current = null;
@@ -336,5 +383,5 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
     notifyStateChanged();
   }, [role, state, notifyStateChanged]);
 
-  return { status, send, retry, notifyStateChanged };
+  return { status, send, retry, notifyStateChanged, clock };
 }
