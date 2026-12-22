@@ -18,3 +18,5 @@ release Mac), the same on the packed app: `node scripts/macpack.mjs --check` sho
 does today (its launch is a check launch and plays the page's plate), and the installed app
 should open on the Metal plate with nothing ticked. If either reading fails and a release is
 due, `PlateChoice.onByDefault` set to false is the whole way back.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): the ten quits ran first, on their own data folder. SIGTERM ×5 all exit 0. SIGINT ×5 never quit and were SIGKILLed: very likely the test (bash ignores SIGINT for background jobs), so a real Ctrl-C and the menu Quit are still owed. `show.json` held only the key. `CG_DAWN_NODE=/nowhere` → "helper ended (1) after 0 frames", `refusedBy` named the build; the next plain launch ran without the helper. `npm run macshell`: 290 ok, 6 FAIL: the Record take plays lit; ffprobe "291 frames in 0.0 s"; the Show menu items; full screen one-screen; full screen below the notch; "119.8 frames/s before, 96.5 during" the copy.

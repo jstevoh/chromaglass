@@ -14,3 +14,5 @@ Filmed 2026-12-21 on the MacBook Pro at 60 steps a second (main ef7c36a), on the
 The film's drop is the check's own film (`pourOilSpread`) at the centre, because on an open dish
 the app's milk pour lays no surfactant film (47g-9), so milk and glycerine look the same. A
 second film with the app's own pours is owed once 47g-9 lands.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): not taken: it is the owner's film.

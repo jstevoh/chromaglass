@@ -8,3 +8,5 @@ Added: 2026-12-19
 
 Deferred from the 12-19 Gate A batch (rows 23 and 26 shipped). Nothing in the cloud can answer
 the question: it is WebKit's rule on a Mac.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): not taken: it needs a hand at the Mac (a controller, a click, credentials or an installed signed app).

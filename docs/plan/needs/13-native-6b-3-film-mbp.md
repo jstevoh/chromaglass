@@ -15,3 +15,5 @@ age and drops at 120 Hz on the XDR display. `FilmFrames.swift` and the `--film` 
 `DawnPlate.swift` were written in the cloud and not built.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): helperfilm 8 of 8 ok; the app with `--film` 302 frames, 0 errors. The report's film fields and the grab's centre patch were not read out; take them with the screen unlocked.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `npm run helperfilm` 7 ok, 1 FAIL: "25 of 30 drawn, 5 dropped (bar 0)" (8 of 8 the night before, with the screen locked).
