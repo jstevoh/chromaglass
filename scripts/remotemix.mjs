@@ -33,6 +33,12 @@
  *   over the fade time set on the display with no jump, lights on the phone
  *   while it runs and then says "Fade in", and a second press brings it
  *   back; another row's button takes that row and not the front plate.
+ * - the back plate's own slider moves the back level and not the front's
+ *   (PLAN 16e);
+ * - a pad held on the remote (`pad-hold`) is a hold on the display, its
+ *   press changes the squeeze, and its lift, not another pad's, lets go
+ *   (PLAN 30c-1);
+ * - the remote's Record button draws the tape reels (PLAN 35f-2).
  *
  * No GPU is needed: without one the display shows its "needs WebGPU"
  * screen, and its settings, its socket and its fades run all the same.
@@ -174,6 +180,56 @@ try {
   await remote.keyboard.press('ArrowRight');
   for (let i = 0; i < 20 && lvl !== 1; i++) { await remote.waitForTimeout(150); lvl = (await shown()).frontLevel; }
 
+  /*
+    The back plate's level from its own slider (PLAN 16e). With two plates
+    on, each has its row; the take button below moves the back plate, but
+    nothing moved it by its slider, so a back row whose slider sent the
+    front's key (or none) passed. Stepped up from below 1 (a level at 1
+    has nowhere up to go, and a slider that sent nothing left it at 1 too),
+    and the front plate's level must not move with it.
+  */
+  await display.evaluate(() => window.chromaglassSettings({ backLevel: 0.5 }));
+  for (let i = 0; i < 20 && (await shown()).backLevel !== 0.5; i++) await display.waitForTimeout(100);
+  const frontBefore = (await shown()).frontLevel;
+  const backSlider = remote.getByTestId(`${P}-backLevel`).locator('input').first();
+  let backLvl = 0.5;
+  if (await backSlider.count()) {
+    await backSlider.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await backSlider.focus();
+    await remote.keyboard.press('ArrowRight');
+    for (let i = 0; i < 20 && backLvl === 0.5; i++) { await remote.waitForTimeout(150); backLvl = (await shown()).backLevel; }
+  }
+  const frontAfter = (await shown()).frontLevel;
+  check('the back plate\'s level, stepped up on the phone\'s own back slider, is the display\'s back level, and the front plate\'s stays where it was (PLAN 16e)',
+    Math.abs(backLvl - 0.51) < 1e-6 && frontAfter === frontBefore,
+    `back 0.5 → ${backLvl} (want 0.51), front ${frontBefore} → ${frontAfter}${(await backSlider.count()) ? '' : ', no back slider on the phone'}`);
+  await display.evaluate(() => window.chromaglassSettings({ backLevel: 1 }));
+  for (let i = 0; i < 20 && (await shown()).backLevel !== 1; i++) await display.waitForTimeout(100);
+
+  /*
+    Record's reels on the remote (PLAN 35f-2): the desk's button, the
+    phone's Play pill and its More tile draw the turning reels (`npm run
+    panel` reads those in the source), and the remote's Record button was
+    given them too, with no line asking. Asked of the drawn page, inside the
+    button itself: reels drawn elsewhere on the remote passed a page-wide
+    look. Not recording (a display with no GPU records nothing), so they
+    stand at an empty take's angle, the supply reel full. (Their omega
+    attributes are the speed a take would start at, not a sign of turning,
+    so the drawn rotation is what is read.)
+  */
+  const rec = remote.getByTestId('remote-record');
+  const reels = rec.locator('[data-testid="tape-reels"]');
+  const reelsN = (await rec.count()) ? await reels.count() : 0;
+  const reel = reelsN === 1 ? await reels.evaluate(el => ({
+    w: el.getAttribute('width'), h: el.getAttribute('height'),
+    supply: Number(el.dataset.supplyR), takeup: Number(el.dataset.takeupR),
+    groups: el.querySelectorAll('.cg-reel').length,
+    turned: [...el.querySelectorAll('.cg-reel')].some(g => !/rotate\(0(\.0)?deg\)/.test(g.style.transform)),
+  })) : null;
+  check('the remote\'s Record button draws the tape reels, 14 px high, standing still with a full supply reel while nothing records (PLAN 35f-2)',
+    reelsN === 1 && reel.h === '14' && reel.w === '28' && reel.groups === 2 && reel.supply > reel.takeup && !reel.turned,
+    `${await rec.count()} Record button(s), ${reelsN} reels in it${reel ? `: ${reel.w}×${reel.h}, supply r ${reel.supply}, take-up r ${reel.takeup}, ${reel.groups} spoked reels${reel.turned ? ', turned' : ''}` : ''}`);
+
   // ── The take button, from the phone ─────────────────────────────
   /*
     At a fade time set on the display, one bar (two seconds at the 120 a
@@ -257,6 +313,78 @@ try {
       heard.length === 1 && heard[0].type === 'song-title' && heard[0].title === 'Sunshine of Your Love' && heard[0].artist === 'Cream', `${heard.length} heard: ${got} (button "${label}")`);
     check('and the box is empty after, so the same title is never one tap from showing twice', (await box.inputValue()) === '' && await remote.getByTestId('remote-pour-text-go').isDisabled(), `"${await box.inputValue()}"`);
     witness.close();
+  }
+
+  // ── A held pad from the remote (PLAN 30c-1) ─────────────────────
+  {
+    /*
+      Its own controller socket, and before the S14n block reads hexCache:
+      a hold's paint goes through hexToRgb on the display, which grew the
+      cache by one inside that block's window and turned its "not cached"
+      line red on a colour that was never the long one.
+    */
+    const ws = new WebSocket(`ws://localhost:${PORT}/remote-ws`);
+    await new Promise((resolve, reject) => {
+      ws.onopen = () => { ws.send(JSON.stringify({ type: 'hello', role: 'controller', key: KEY })); resolve(); };
+      ws.onerror = reject;
+    });
+    /*
+      The remote's pad grid sends `pad-hold`: a hit that starts a hold, a press
+      that changes how hard it is held, a lift that lets it go. What the plate
+      lays from a hold needs a GPU, so the display's own holds are read
+      (`chromaglassPadHolds`), on the phone's channel. Each step is asked of
+      the display, and each has its control: a lift of another key must leave
+      the hold alone (a lift that let go of every pad passed a lift check
+      alone), and the press must change the squeeze from what the hit set.
+    */
+    const holds = () => display.evaluate(() => window.chromaglassPadHolds?.() ?? null);
+    const holdOf = async (note) => (await holds())?.find(h => h.note === note) ?? null;
+    const waitHold = async (ok) => { let h; for (let i = 0; i < 30; i++) { h = await holds(); if (h && ok(h)) return h; await display.waitForTimeout(100); } return h; };
+    const PAD = 60;
+    const hadHook = (await holds()) !== null;
+    /*
+      First the remote's own grid, by a finger on its first pad: the lines
+      after this one write `pad-hold` on a socket of their own (so the press
+      can be told apart from the hit, which a mouse cannot do), and a socket
+      written by hand passes whatever RemoteControl's pads send or fail to.
+      Here the pad is pressed with the mouse (a real pointer, so its pointer
+      capture holds), the display is asked for a hold of pad 0 struck at
+      full (a mouse has no pressure, so the grid strikes it at 1), and the
+      lift of the finger must let it go.
+    */
+    const pad0 = remote.getByTestId('remote-pads-pad-0');
+    await pad0.scrollIntoViewIfNeeded();
+    const pb = await pad0.boundingBox();
+    let gridHold = null, gridLifted = null;
+    if (pb) {
+      await remote.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+      await remote.mouse.down();
+      gridHold = (await waitHold(h => h.some(x => x.note === 0)))?.find(x => x.note === 0) ?? null;
+      await remote.mouse.up();
+      gridLifted = await waitHold(h => !h.some(x => x.note === 0));
+    }
+    check('a finger held on the remote\'s first pad is a hold on the display, struck at full, and lifting it lets go',
+      hadHook && !!gridHold && Math.abs(gridHold.squeeze - 1) < 1e-6 && Array.isArray(gridLifted) && !gridLifted.some(x => x.note === 0),
+      !pb ? 'no remote-pads-pad-0 on the remote' : `held: ${JSON.stringify(gridHold)}; after the lift: ${JSON.stringify(gridLifted)}`);
+    ws.send(JSON.stringify({ type: 'pad-hold', do: 'hit', key: PAD, target: { kind: 'pad', tool: 'press', lane: 2 }, squeeze: 0.4 }));
+    const hit = await waitHold(h => h.some(x => x.note === PAD));
+    const held = hit?.find(x => x.note === PAD);
+    check('a pad hit on the remote is a hold on the display, of the pad\'s tool and as hard as it was struck',
+      hadHook && held?.tool === 'press' && Math.abs(held.squeeze - 0.4) < 1e-6,
+      hadHook ? JSON.stringify(hit) : 'no chromaglassPadHolds hook on the display');
+    ws.send(JSON.stringify({ type: 'pad-hold', do: 'press', key: PAD, squeeze: 0.9 }));
+    await waitHold(h => h.some(x => x.note === PAD && Math.abs(x.squeeze - 0.9) < 1e-6));
+    const pressed = await holdOf(PAD);
+    check('a press on the remote changes how hard the display holds it', pressed && Math.abs(pressed.squeeze - 0.9) < 1e-6, JSON.stringify(pressed));
+    ws.send(JSON.stringify({ type: 'pad-hold', do: 'lift', key: PAD + 1 }));
+    await display.waitForTimeout(500);
+    const stillHeld = await holdOf(PAD);
+    ws.send(JSON.stringify({ type: 'pad-hold', do: 'lift', key: PAD }));
+    const lifted = await waitHold(h => !h.some(x => x.note === PAD));
+    check('a lift of that pad lets the display\'s hold go, and a lift of another pad does not',
+      !!stillHeld && Array.isArray(lifted) && !lifted.some(x => x.note === PAD),
+      `after another pad's lift: ${stillHeld ? 'held' : 'gone'}; after its own: ${JSON.stringify(lifted)}`);
+    ws.close();
   }
 
   // ── S14n: One malformed message cannot end the plate (PLAN.md §14n) ──
