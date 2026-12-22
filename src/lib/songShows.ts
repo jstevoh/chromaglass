@@ -544,8 +544,11 @@ export function dueActions(show: SongShow, clock: SongClock, fired: FiredState):
         if (!matches) break;
         const count = w.section === 'any' ? clock.section.index + 1 : (clock.sectionCounts[w.section] ?? 0);
         if (w.nth !== undefined && count !== w.nth) break;
-        // Once per section it matches: keyed by the section's index.
-        if (last !== clock.section.index) { fired.set(a.id, clock.section.index); due.push(a); }
+        // Once per section it matches, and never again when the position steps
+        // back across an edge (a follower's resync, a nudge or jitter at 60 Hz):
+        // only a section further into the song than the last one that fired,
+        // matching the beats-ahead branch above.
+        if (last === undefined || clock.section.index > last) { fired.set(a.id, clock.section.index); due.push(a); }
         break;
       }
       case 'last-beat': {
