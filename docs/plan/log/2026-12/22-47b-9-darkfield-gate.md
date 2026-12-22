@@ -20,5 +20,10 @@ Measured on CPU (no GPU):
 
 ## Notes
 
-- **47b-9**: `scripts/darkfield.mjs:86` pins the old literal `'  if (U.darkField <= 0.001) { return cp; }'` in its `BEFORE` control swap; left untouched per check rules (`check move owed`).
+- **47b-9**: `scripts/darkfield.mjs`'s `BEFORE` control swapped the old one-line early return `if (U.darkField <= 0.001) { return cp; }`, which this change removes, so the control threw before drawing. Carried with the control now returning `cp` at the top of `darkWall`: the same bright-field plate the old swap drew. Check changes: that one control swap, no bar moved.
 - **47b-9**: `npm run wgsl`, `npm run leandisplay -- --looks classic,foam-light`, and `npm run darkfield` waited 15 minutes behind deploy run `51096057387` (`owner-mac`) and were stopped per the queue-wait limit; recorded in `docs/plan/needs/47b-9-mac-compile.md`.
+- **47b-5**: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
+
+## Found
+
+- **47b-19**: Dark Field foam red on main. `npm run darkfield` fails two foam lines on main itself (d5da869, before PR 1960): cell middles mean 213.09 over 116734 pixels (bar: black), and 48880 of 194783 lit pixels on an edge. The 12-22 17:57Z sweep on 320fb98 passed lab37, so the red came in between; likely 38h-16b (PR 1870) or the clock-glass dish (PR 1872). Owed: `npm run culprit -- --check 'darkfield'`.
