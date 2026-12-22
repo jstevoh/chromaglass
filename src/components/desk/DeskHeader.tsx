@@ -8,6 +8,7 @@ import { LOCKUP_URL, MARK_URL } from '../../brand';
 import { AlphaBadge } from '../AlphaBadge';
 import { CrashReportButton } from '../CrashReportButton';
 import { PanelGuard } from '../PanelGuard';
+import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 
 /**
  * The bar across the top of both desks.
@@ -106,6 +107,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     back when the cluster as it was with them fits again.
   */
   const headerRef = useRef<HTMLElement>(null);
+  const inputLost = useInputLost();
   const leftRef = useRef<HTMLDivElement>(null);
   const switchRef = useRef<HTMLDivElement>(null);
   const clusterRef = useRef<HTMLDivElement>(null);
@@ -231,11 +233,23 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
       {soundOn || inFold ? (
         <StatusDot
           on={soundOn}
-          label={soundOn ? 'Sound' : 'No sound'} tight={t}
+          label={soundOn ? 'Sound' : inputLost ? 'Input lost' : 'No sound'} tight={t}
           onClick={onSound}
-          title={soundOn ? 'Sound is coming in — click to choose the input' : 'Nothing is listening. Click to pick a microphone or another source.'}
+          title={soundOn ? 'Sound is coming in — click to choose the input' : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone or another source.'}
           testId="dot-sound"
         />
+      ) : inputLost ? (
+        <button
+          type="button"
+          onClick={onSound}
+          disabled={!onSound}
+          title={inputLostWords(inputLost)}
+          data-testid="dot-sound"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2 text-[12px] font-semibold text-warn transition-colors hover:bg-warn/25"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+          <span data-testid="input-lost-chip">Input lost</span>
+        </button>
       ) : (
         /*
           While the source is Silent, the 6 px grey dot and its hover tip give
