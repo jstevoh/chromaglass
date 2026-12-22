@@ -66,20 +66,23 @@ export interface Bead {
   the size stays drawn out eight times as long; big merged drops linger as
   ovals and small ones snap round.
 
-  In units of half the gap, which is three cells of the 192 grid at rest
-  (DROP_HALF_GAP in wgsl/plate.ts), the physics leaves one constant: the
+  In units of half the real gap (DISH_GAP_METRES / 2 / DISH_METRES = 0.005
+  of the plate, 0.96 cells of the 192 grid at rest, matching DROP_HALF_GAP
+  in wgsl/plate/view.ts; PLAN 38r-2), the physics leaves one constant: the
   time a drop of that size takes, which carries the oil's viscosity and
   tension. Real oil under glass a millimetre apart takes milliseconds at
-  that size, too quick to see; a light show's oils run thicker, and this is
-  set, as an inference rather than a measurement, so the field's biggest
-  drops (five and six cells) linger for most of a second to a second and a
-  half, a common three-cell bead loses most of its stretch in about a fifth
-  of a second, and a two-cell one is round within a few frames.
+  that size, too quick to see; a light show's oils run thicker, and the
+  0.18 s tuned for a three-cell bead is kept here in the real half-gap
+  unit (scaled by (0.005 / (3 / 192))^3) so the biggest drops (five and six
+  cells) still linger for most of a second to a second and a half, a common
+  three-cell bead loses most of its stretch in about a fifth of a second,
+  and a two-cell one is round within a few frames.
 */
-const MERGE_TAU_S = 0.18;
+const HALF_GAP_UV = (0.5 * DISH_GAP_METRES) / DISH_METRES;
+const MERGE_TAU_S = 0.18 * (HALF_GAP_UV / (3 / 192)) ** 3;
 /** The seconds a merged drop of radius r cells, on a grid of `grid`, takes to lose all but 1/e of its stretch. */
 export function mergeRelax(r: number, grid: number): number {
-  const u = r / (3 * grid / 192);
+  const u = r / (HALF_GAP_UV * grid);
   return MERGE_TAU_S * u * u * u;
 }
 /*

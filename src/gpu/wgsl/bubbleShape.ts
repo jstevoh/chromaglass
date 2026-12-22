@@ -301,7 +301,7 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   */
   let inAt = h.centre + off / max(r, 1e-6) * reach;
   let R = h.geo.z;
-  let rho = dropHalfGap(fuv);
+  let rho = camBubbleHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
   let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
   return vec3f(inAt, share);
