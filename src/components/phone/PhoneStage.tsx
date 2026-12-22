@@ -68,6 +68,7 @@ import { canShareClip, shareClip } from '../../lib/shareClip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { buildStageStatus, type StageStatus } from '../desk/stageMode';
 import type { ClipShape } from '../../lib/clipFrame';
+import { TurnPhoneNote } from './TurnPhoneNote';
 import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
@@ -1492,6 +1493,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                     ? 'The middle 9:16 of the screen, with sound, as an MP4 where this phone can write one: ready for Reels and TikTok.'
                     : 'The whole screen, as it is.'}
                 </p>
+                <TurnPhoneNote shape={p.recording.shape} testId="phone-record-turn" />
                 {p.recording.take && !p.recording.on && canShareClip(p.recording.take) && (
                   <button
                     type="button"
