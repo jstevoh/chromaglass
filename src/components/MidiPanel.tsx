@@ -5,7 +5,7 @@ import { DEFAULT_LIQUID_TYPES } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { Sheet, LIT, Toggle } from './ui';
 import { Sliders, Download, FolderOpen, Trash2, Radio, Zap, LayoutGrid, Music } from 'lucide-react';
-import type { DawBridgeStatus } from '../lib/dawBridge';
+import { dawInstanceLabel, type DawBridgeStatus } from '../lib/dawBridge';
 import {
   ACTION_LABELS, LEARNABLE_SETTINGS, sourceLabel, targetLabel,
   MAPPABLE_SOURCES, MUSIC_SOURCES, MUSIC_SOURCE_LABELS, isMapping, triggerable, soundMappable,
@@ -276,9 +276,9 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
           <Radio size={14} />
           <span className="truncate">
             {midi.enabled
-              ? `MIDI is on · ${midi.activeInputName ?? 'no device'}${dawStatus?.on ? ` · DAW (${dawStatus.host ?? 'bridge'})` : ''}`
+              ? `MIDI is on · ${midi.activeInputName ?? 'no device'}${dawStatus?.on ? ` · DAW (${dawInstanceLabel(dawStatus, { fallback: 'bridge', withRate: false })})` : ''}`
               : dawStatus?.on
-                ? `DAW bridge is on · ${dawStatus.host ?? 'plugin'}`
+                ? `DAW bridge is on · ${dawInstanceLabel(dawStatus, { fallback: 'plugin', withRate: false })}`
                 : !midi.supported ? 'No Web MIDI here' : 'MIDI is off'}
           </span>
         </div>
