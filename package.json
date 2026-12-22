@@ -147,6 +147,7 @@
     "webgpu": "npm run build && node scripts/webgpu-smoke.mjs",
     "crash": "npm run build && node scripts/crash.mjs",
     "watch": "reelreader --config reelreader.config.json",
+    "duel": "reelreader duel",
     "watchcard": "node scripts/watchcardtest.mjs",
     "codecblip": "node scripts/codecblip.mjs",
     "untilrunning": "node scripts/untilrunning.mjs",
