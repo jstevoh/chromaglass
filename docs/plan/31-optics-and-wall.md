@@ -208,6 +208,7 @@ lens-shaped drop, no shadow beside it.*
   uniforms' Focus; a projector source drawn again with its own (`drawSource`) reads the header,
   sees another dz, and falls back to the first-order shadowgraph. Trace per source when two
   projectors' Focus differ. Measure: two sources at Focus 0.5 and 0.8, the second traced.
+  - 2026-12-21, #1846: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
 - **31s-2d. The trace's cost on the Air** (S). Off focus it adds, per layer, a ray pass over
   (m + 9)^2 vertices, 2 (m + 8)^2 triangles drawn and splatted (m = half the packed dye, at most
   512, so about 0.54 M triangles at grid 768) and two blur passes. Measure the frame on the Air at
@@ -233,6 +234,7 @@ lens-shaped drop, no shadow beside it.*
   31s-2b will in focus), every preset's brightness, contrast and rim weight moves where Focus is
   set off its middle. Retune on films from the Mac, judged by the owner
   against the reference library (watch skill; the owner's part judging skipped 2026-11-29, 54h-2).
+  - 2026-12-21, #1846: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
 - **31s-6. Open, found on main's deploy of 2026-11-22 (ebfa3324): `npm run holeline` was
   calibrated on the stride-3 stencil 15g-15 replaced.** The dense slope (#933, `plateSlope.ts`,
   sigma 1.5 cells) reads a hole's rim about 1.6 to 2 cells wider than the Sobel did, so

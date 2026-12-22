@@ -60,6 +60,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     front is not pushed, where on real water the whole surface moves ahead of it.
     *Measure:* a drop's front radius against Jensen's law at two grids; and `npm run physics`'s
     burst line measured at a tenth of the plate again, not the drop's own radius (moved in #609).
+    - 2026-12-21, #1845: its known answer is `npm run soapfront`'s `front`, `slows` and `carry` lines; the PR   that answers them also moves `npm run soap` line 4 (written on the explicit cap's 4·D_cap·t)   and asks the owner's eyes on the soap and milk looks through a needs file.
   - **38c-2. One soap, not three** (M). A bottle's soap lands twice on a GPU plate:
     in the mix (.g, this item's) and in the poured liquids' `liquids0.r`, which has its
     own Marangoni as a body force (`liquidForces`, `wgsl/fluid/forces.ts:42`) that the
@@ -183,6 +184,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     fifth (the owner's choice on the 2026-11-29 card). Left: merge `main` into it (it conflicts),
     Film Hold's push at the faces, and `rimhold` and `airblow` on the Air, where main's own
     reds on them are what the branch was fixing.
+    - 2026-12-17, #1680: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
   - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
     slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
     wide body's is not, so where a thread meets a pool the two sides are on two laws, now

@@ -53,3 +53,12 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   instantaneous today; the lag is the filament's temperature as a first-order state, walked on
   the stage clocks as the shutters are.
   - 2026-12-19, #1783: named shortcut — below rated voltage (`u <= 1`), `walkLamps` holds `LAMP_FALL_SECONDS = 0.10` s constant instead of solving the nonlinear `dT/dt` radiative ODE down to room temperature (where `Φ ∝ T^8.1` makes a linear temperature filter's 90% light rise and fall span ~4.2τ vs ~0.32τ).
+
+## 51b. Each layer is always sharp, and focus never moves
+
+- **51b-2 · The rack moves the shadowgraph too** — **Shipped** 2026-12-21, #1846 (`docs/plan/log/2026-12/21-52-8-caustics.md`). (S). The same Δz is the Becke lines' distance
+  (plateTransmit's `defocusShadow`, the look's Projector Focus, a depth inside the 2 mm gap): a
+  head racked 10 mm is five gaps off the liquid, where the lines would be strongest, and they
+  are drawn at the look's Focus alone. One lens told two things until the rack is added to that
+  Δz; it wants a lab look at the lines' strength at a few millimetres before it ships, as the
+  clamp (0.2 to 2.5) would bind.

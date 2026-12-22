@@ -240,6 +240,8 @@ New items and P1 measurements from step 5 (2026-12-06):
   - 2026-12-17, #1772: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
   - 2026-12-17, #1792: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
   - 2026-12-17, #1792: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
+  - 2026-12-17, #1822: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
+  - 2026-12-17, #1822: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
 - **53-5c audit (2026-12-06, no code or checks changed):** `53-5c` stays open because adding a check script and Mac-shard entry (`scripts/checks.json`, `.github/workflows/checks.yml`) is Claude Code's alone (`AGENTS.md`, `docs/handoff.md`), and three CI/measurement facts came out of measuring the proposed protocol on `origin/main` (`eb29af67`, Apple M4 Metal, `?debug&look=classic&seed=1&tier=local&sim=<N>&steps=60`, simulated audio, headless Chromium):
   1. *Instant EMA vs sampled window:* A single `solver step` readout at `t = 10 s` (`GpuProfiler` EMA, `alpha = 0.1`) swung enough at `256²` (`4.26–6.37 ms` in run 1: `A med 5.394 ms` vs `B med 5.022 ms`, `medB/medA = -6.90%`, `med(B_i/A_i) = -11.79%`; in run 2: `A med 6.184 ms` vs `B med 7.144 ms`, `medB/medA = +15.51%`, `med(B_i/A_i) = +21.61%`) to falsely trip a `>10%` gate on an A/A run against itself, because simulated audio (`Beat Squeeze`/`kickGlass`) modulates carry substeps (`n = 1–5`) while headless Chromium runs `31–52 steps/s`. Taking a 4 s window (`20 × 200 ms`, `t = 10..14 s`) on the same `256²` run 2 held A/A well inside 10% (`winMed`: `6.574 vs 6.598 ms`, `medB/medA = +0.37%`, `med(B_i/A_i) = -6.37%`; `winMean`: `6.493 vs 6.466 ms`, `medB/medA = -0.42%`, `med(B_i/A_i) = -5.71%`). `512²` at `t = 10 s` was already tight (`A med 17.336 ms` vs `B med 17.184 ms`, `-0.88%`, `med(B_i/A_i) = -0.04%`).
   2. *No Mac shards on PRs (`19ak-20`) & checkout depth:* `checks.yml`/`scripts/reach.mjs` run Mac shards only on `main` deploys, and `checks.yml:488` checks out `fetch-depth: 1`; comparing against `main` on a deploy needs `HEAD^1` (`fetch-depth: 2` or worktree fetch) rather than PR base.
@@ -251,6 +253,7 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   at 120.5 Hz, the rung the line lets in last for Lava Lamp (768²) and Chemical Clock (1024²),
   count misses with the show drawing through the Dawn helper. A miss there where the browser held
   is the first reading that would move `FRAME_RESERVE_MS` (need filed).
+  - 2026-12-21, #1848: browser half only (120.5 Hz): Lava Lamp held 512², not 768², 0 missed, GPU lag p50   10.2 / p90 11.5 ms; Chemical Clock settled at 768², not 1024², 93.8 missed a minute, p50 8.3 / p90   15.1 ms. Locked; the native half has no driver yet.
 
 - **53-6 (pace, form size, and detail spectrum slope per look, 41 house looks):** measured 2026-12-06 on `origin/main` (`c895d7e2`, Apple M4 Metal, `60 s` takes on `seed=1` via `scripts/film.mjs` with `--external:reelreader`, `gpu=mid&tier=local`, simulated audio, `4` samples/s in `reelreader 0.3.7`; `*` marks 4 takes with `spectrum.reliable=false`):
   - **Summary (`41` looks vs real shows `REAL_SHOWS` `turnover 1.51–2.43 s`, `spectrum -2.7 to -3.2`):** median `turnover = 3.67 s` (`28/41 > 2.43 s`, `23/41 > 3.0 s`, `5/41` in `1.5–2.43 s`, `8/41 < 1.5 s`); median `scaleX = 5.0%`; median `spectrum = -3.16` (`9/41` inside `-2.7..-3.2`, `13/41 > -2.7` shallower/too noisy or dotted, `19/41 < -3.2` steeper/too smooth). Hero `classic`: `turnover 4.82 s` (was `10.7 s` on 2026-11-12), `own 2.82 %/s`, `whole 0.45`, `13.6%×27.3%`, `spectrum -2.08`.
@@ -340,3 +343,10 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   weights; the exact solve still runs to the same tolerance, so the physics is unchanged and a
   bad guess costs only iterations. Measure sweeps saved against the net's own cost before any
   shipping work.
+
+- **53-12d-6** (S, open, waits on 46v-2's `fluid.ts`): a thin opening's lift and stir are still
+  asked late on four looks (comet, galaxy, bass-drop: `hsLiftSource:thin`, `hsLiftRelax:thin`;
+  cyberpunk, acid-trip: `hsLiftSource:thin`). `fluid.ts`'s closing branch runs `hsLiftSource` and
+  `hsLiftRelax` through `hsRun` ungated (it builds on the frame), and `prepare` makes them ahead
+  only for `open.oilLift`. Gate the closing lift like `stirReady`, or make them ahead when the
+  look rocks or drips on a thin plate; counted against 53-12d-4's bar of 52.

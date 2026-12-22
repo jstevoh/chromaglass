@@ -300,15 +300,8 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   fix comes with a check of its own: open the wall while `stepIndex` is 0, then expect no throw from
   `askFrame` and frames painted once the show starts.
 - **19k-20, open** (E, S): **the phone's held Drop reads its dye against a baseline its own drop displaces.** `scripts/phone.mjs`, "a finger holding Drop with Drop Height up lets go of a drop as it lands and one every ten steps after": red once on the Mac's `show` shard on 2026-11-13 (the closeup pull request, 38u), green on the head before with the same source and green on its one re-run. The count it is named for was right (3 drops over 27 steps, 3 wanted); its second half read `-206 dye under it against 0/0/0/-0`. The line before it leaves a pool under the same finger ("A 206 under it"), `dropBefore` is snapped with that pool there, and a drop from Drop Height 0.9 lands with a push: minus 206 is the whole pool out of one disk and none of the three drops' dye inside it 700 ms after the finger lifts, on a plate that stepped 29 times in 1063 ms. The feature is "the drops reach the plate", not "the disk under the finger gained". *Do:* clear the plate before `dropBefore` (or hold a cell no earlier line has used), and read the dye nearest the finger as the two-finger line above it does (within three disks), keeping the mirrors as the control. *Measure:* the line's printed dye over twenty Mac runs has no negative reading and its least is several times the bar of 5; a build that counts drops and hands the solver none is still red. **A second read of the same kind, same file** (2026-11-14, the same pull request's next head, green on its one re-run and red on none of seventeen other runs): "and spreading them zooms in by as much as they spread" printed `4.00× → 12.00× (3.00 times, 3.40 wanted) for fingers 50 → 170 px apart`. 12.00 is 4 × 150/50: the setting was read after `settle(300)` with the sixth touch move not yet in it, on a `show` shard that ran 18:45 of its 18 minutes. The feature is "the zoom follows the spread", not "it has arrived 300 ms on". *Do:* wait on the setting itself (poll `macroZoom` until it stops changing, bounded), then read. *Measure:* twenty Mac runs print the wanted ratio; a build whose pinch stops one move short is still red.
-- **19k-21, open** (E, S): **`inktitle -- --thin` sits on its 16-minute timeout.** On lab6 the
-  check ran 7:29 to 7:53 on three PRs on the morning of 2026-11-13, then 12:23 to 12:32, then
-  15:34, 15:40 and 15:57 on PRs that touch none of its code, and on #835's head it was stopped at
-  16:00 mid-arm (`page.evaluate: Target page … closed` at `arm`, inktitle.mjs:582), which also put
-  lab6 past its 21 minutes. The same software-WebGPU work doubling within a day reads as the
-  runner, or as something merged to main that day costing SwiftShader more per step, not as the
-  check. Find which: time the thin arms on main's commits from that day under `PW_WEBGPU=1`, and
-  if one commit doubled it, fix that; if the runner, split the thin arms into two checks so each
-  has room. Never raise the timeout to get green.
+- **19k-21b** (S, Claude, open) Both parts' minutes are estimates from a contended cloud run scaled
+  to main's runner: set them from the first deploy.
 - **19k-19, open** (E, S): **the Mac's five parts have no room.** `show`, `tools`, `plate`, `open` and `fifth` run 16 to 23 of their 25 minutes on a GitHub Mac (read off #820's run, 2026-11-12), and a GPU check too long for SwiftShader has nowhere else to go: Lava Lamp's cycle (`lavacycle`, six minutes of the lamp, two hours on SwiftShader, a couple of minutes on Metal) went on `show`, the lightest. The next one will not fit. Wanted: a sixth Mac part, or the five rebalanced by measured minutes (`npm run checks` could print each part's last times), weighed against the Mac queue a sixth part lengthens (docs/ci.md).
 - **19k-10** (E, S): a check-only PR can run a `dist/`-leaning check with no `dist/`. Under
   `CHECKS_ONLY` (19k-4) a part runs only the checks the diff reaches, so a PR that changes
@@ -343,6 +336,53 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 
 - **19ak-67d**: "The show opens without stopping" has been red on owner-mac-b on every deploy read since 1836 (02:06Z), before today's window; "The sound's renders, with a plate" flips (suspects #1748, #1783, #1785).
 
-- **19ak-67e**: lab33 smear and lab6 inktitle run out of time on the cloud shard; #1651 splits the smear check.
-
 - **19ak-68b**: DeskHeader's fold comment still says a 1280-wide desk keeps every dot in sight; since 55-15's pills it folds there. Comment only, left out of this PR so its checks reach only `oscout`.
+
+- **19ak-66d** (M, Claude, physics lane, open) plate shard: airblow (ferrofluid +27.49% against colour
+  +12.79% under wind), airlens (close-up 1.07 through the small bubble's wall), forces (Hold
+  Apart aspect 2.500 → 2.493), surface ((f) disc moved −0.264 against 0.288), all red on every
+  read back to deploy 1650 (12-14) on both Macs. Each needs its own look at whether the bar or
+  the Mac's arithmetic moved; none is a regression from the 12-17 merges.
+
+- **19ak-66e** (S, Claude, open) fifth grating: worst channel 88.9% against < 75%, every read back to 1650.
+
+- **19ak-66f** (S, Claude, with AG's #1612 lens/camera, open) fifth filmhold: "hold makes and loses no
+  oil" 9377.2 → 9042.4, red since 1682 (12-15); culprit ranks #1611 (capFace) and #1612.
+
+- **19ak-66g** (S, Claude, open) open grainedge: crashes "foam-light: too few edge and body pixels to
+  measure" (grainedge.mjs:134) on every read back to 1620 (12-13): the foam-light picture
+  changed under it, the check needs a frame with foam in it again.
+
+- **19ak-66h** (S, AG lane, open) open classicdish: "water away from rims flat dyed water (38w-17)",
+  seed 1 spread 28.25; flips (red 2 of 15 before 1718), first red run of reds at 1718
+  (acb119b), suspects #1633 and #1632 (AG's lighting and oil files).
+
+- **19ak-66j** (S, Claude, open): on a Mac the same three frames were a stutter of up to four
+  steps (the opening of every show, after every rung change); a first-frames and after-move read
+  on a real GPU would say how large it was and confirm it is gone (needs/19ak-66i-mac-take.md).
+
+- **19ak-66k** (XS, Claude, open): `npm run lint`'s linthypot says src/lib/lens.ts now has 0
+  `Math.hypot` calls against 6 allowed; lower ALLOWED in scripts/linthypot.mjs.
+
+- **19ak-69a** (S, Claude, open): four Mac lines first red on deploy 1929 (5a4c720), where #1841 (38w-19c, open plate's squeeze sweeps dropped) is the only merge that changed what they read: The wall ("a keystone keeps the middle of the frame", mean 0.011, owner-mac), The jitter run finds a dropped frame ("the clean take has nothing at 6.02 s", owner-mac), Keep Full refills an emptied dish in the app (owner-mac-b) and The album's plate carries from song to song (owner-mac). One deploy only, and the first three changed Mac from their last green (per-Mac bars); only albumplate is a same-Mac flip. Read the next deploy's Mac shards before bisecting #1841.
+
+- **19ak-69b** (S, Claude, open): Mac reds on 1929 that neither #1728 nor 19ak-67 owns, each dated with `npm run culprit -- --check '<name>' --back 40`: tools "blows no straw where it was pressed" (Air, red on all 17 reads since 1890; #1728's log has tools only as an MBP flip), rimhold "the rim holds the oil" (all 17 since 1890), kickbubbles "Audio Impact 0 drops no bubbles" (all 17 since 1890), decks "The A/B deck dissolve" (MBP, first red 1896, suspects #1813 and #1815), squeeze "The rhythm plate presses on the kick" (Air, first red 1926, suspect #1835, AG's wet.ts). Not briefed: the next plan run decides owners.
+
+- **19ak-70** (M, open): the CI diet of 2026-12-21: main's deploys measure what a merge reaches,
+  a nightly sweep measures every part, no watchdog re-runs. 70a, 70b, 70c shipped; 70d, 70e open.
+
+- **19ak-70d** (S, open): main re-runs `logic`, `sound` and `sound2` that the merge's PR already ran
+  on the same tree, about 15 Linux job-hours a day. `deploygate.sh` could trust a PR's green node
+  parts when the merged tree equals the PR's head merged onto main's, as it once trusted whole runs.
+
+- **19ak-70e** (S, open): a hand run of `deploy.yml` (and a `hosted` re-run) still runs every part,
+  since `reach.mjs` treats any non-push event as a sweep. Rare now; worth a `parts` input if it is not.
+
+- **19ak-70f** (S, open): `mainhold.mjs` reads only `deploy.yml` runs, so since 19ak-70a a lab or
+  browser check red on two narrow deploys stays held until a later deploy happens to run it green;
+  the nightly sweep's green does not lift it. Read `sweep.yml` runs as results too (the hold is
+  advisory, 19am-2, so it only colours open PRs meanwhile).
+
+- **19ak-67f** (S, open): `npm run heldpress` on the MacBook Pro at main `394b352`, 19 of 20: "FAIL on
+  every plate … squeeze film slows as it thins (Stefan) … (0.95 of it)". The flat-at-0.4 line #1754
+  added (red at #1754 and #1755) passes on main. Bisect the Stefan line from #1755 to `394b352`.

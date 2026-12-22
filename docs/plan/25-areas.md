@@ -50,6 +50,7 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
   first (laySecondPlate), as before, and takes the automation's area drops only; it
   could lay its own pools offset from the front's, so the two plates' areas overlap
   in part, as two projectors' do.
+  - 2026-12-19, #1824: `25h-3` ships on top of the existing `areasOf(1)` / `backDyesRef`   machinery; `25d`'s offset-pool layout for shared-look two-plate looks stays   open.
 - **25f. Cell Bloom's cells are drawn by the camera, not grown (a painted effect,
   not new here).** Paint Cells (`macroDetail`'s `cellField` in wgsl/plate.ts) draws
   rings over any dye under the closeup, clumped by noise; the silicone poured in its
@@ -80,16 +81,11 @@ looks and Clock Glass are the "Clock glass and ferro looks" work's.
     and until 18f-2 lands the ring there is the kick's own hand and the soap's. When 18f-2
     lands, `npm run areacords` should add a heat cord that opens the well's surface on a
     level plate, against the same cord with the heat off.
-  - **25h-3. Area cords on the back plate.** They work on the plate the music plays, in its
-    areas; a back plate with its own look has that look's areas (25d) but the front look's
-    cords do not reach them, and the panel greys Plate for an area cord. With 25d.
   - **25h-4. Beads in one area.** The exploration had Velvet's hats set beads in the syrup;
     Beads is one number for the plate (the BeadField's amount), so the hats pour the syrup's
     bottles instead. A local bead source (the field's spawn masked to an area) would be a
     fifth act.
-  - **25h-5. A look saved under its own name has no areas**, so its area cords do nothing:
-    areas are keyed by built-in id, as the dye's seed is (plateAreas.ts). A saved look
-    should carry its areas with it, or name the built-in it came from.
+  - **25h-5a** (S, open): in worker mode (`?engine=worker` or the Dawn helper), the worker thread does not read `localStorage` or run `useUserPresets`, so `extras` on `applyPreset`/`adoptPreset`/`sendBack` (`src/engine/handle.ts`, `src/engine/acts.ts`, `src/app/useWallLook.ts`) will need `fromPreset` forwarded once #1724 and #1753 merge.
   - **25h-6. The paddle turns with the dish** (25c's shortcut applies): an area turns with
     the glass, and so does the paddle tending it. Invisible at these looks' motors.
   - **25h-7. The Mac's measure of the rebuilt looks.** The lab plays each look's own cords
