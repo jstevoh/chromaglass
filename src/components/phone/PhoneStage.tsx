@@ -70,6 +70,7 @@ import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { TOOL_AMOUNT, TOOL_AMOUNT_MEANS } from '../../lib/toolAmount';
+import { ToolAmountLearn, toolMidiOf } from '../ToolAmount';
 import type { Track } from '../../lib/musicLibrary';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import { SiteLink } from '../SiteLink';
@@ -585,6 +586,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             touch
             testId="phone-amount-slider"
           />
+          {p.midiProps && <ToolAmountLearn tool={p.tool} midi={toolMidiOf(p.midiProps.midi, !!p.midiProps.dawStatus?.on)} row testId="phone-amount-learn" />}
           {/*
             The Press's three under its Amount: one under another in portrait,
             side by side in landscape, where four rows pushed the dock off the

@@ -399,6 +399,7 @@ export function toolsEqual(a: DeskProps, b: DeskProps): boolean {
     a.magnetSize === b.magnetSize &&
     a.onTool === b.onTool &&
     a.onToolAmount === b.onToolAmount &&
+    a.toolMidi === b.toolMidi &&
     a.amountOf === b.amountOf &&
     a.onAmountFor === b.onAmountFor &&
     a.onMagnetSize === b.onMagnetSize &&

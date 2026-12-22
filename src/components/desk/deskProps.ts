@@ -8,6 +8,7 @@ import type { DeskDots } from './DeskHeader';
 import type { SongScoreProps } from '../SongScore';
 import type { EngineStatus } from '../../lib/platform';
 import type { StageStatus } from './stageMode';
+import type { ToolAmountMidi } from '../ToolAmount';
 
 /**
  * A cue: one row of the set list.
@@ -209,6 +210,8 @@ export interface DeskProps {
   onAmountFor?: (tool: string, v: number) => void;
   toolAmount?: number;
   onToolAmount?: (v: number) => void;
+  /** Optional MIDI learn handle for a tool's Amount (PLAN 47f-5). */
+  toolMidi?: ToolAmountMidi;
   magnetSize?: number;
   onMagnetSize?: (v: number) => void;
 }
