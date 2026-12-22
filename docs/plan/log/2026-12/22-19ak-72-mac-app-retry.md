@@ -1,6 +1,6 @@
-# 19ak-71: a pull request's Mac app job that GitHub never gave a Mac is asked for again
+# 19ak-72: a pull request's Mac app job that GitHub never gave a Mac is asked for again
 
-Ships: 19ak-71
+Ships: 19ak-72
 
 Reported 2026-12-22: a pull request's "Native Mac app (packed, checked)" job was cancelled eleven
 times after about twenty minutes in the queue, with no step run, while its Electron job passed.
@@ -24,13 +24,17 @@ GitHub's macOS arm64 pool gave up after a median 15 minutes (3 to 34).
 
 ## Found
 
-- **19ak-71** (S, open): a pull request's Mac app job that GitHub cancels because it never got a
+- **19ak-72** (S, open): a pull request's Mac app job that GitHub cancels because it never got a
   Mac is asked for again by `macretry.yml`, up to three attempts, only at the open pull request's head.
-- **19ak-71a** (S, open): confirm on the next not-acquired cancel after merge that a re-run made with
+- **19ak-72a** (S, open): confirm on the next not-acquired cancel after merge that a re-run made with
   `GITHUB_TOKEN` completes into a new `workflow_run` event, so a second shortage is met too; if it
   does not chain, the one re-run still stands and the cap is simply never reached.
-- **19ak-71b** (S, idea): Antigravity's foreman also re-runs red PR runs by hand up to attempt 3;
+- **19ak-72b** (S, idea): Antigravity's foreman also re-runs red PR runs by hand up to attempt 3;
   with this in place it can leave a not-acquired cancel to `macretry.yml`.
+- **19ak-72c** (S, idea): `npm run planlog` passed with two log entries naming the same new id
+  (`21-19ak-71-pr-salvage.md` shipped 19ak-71 and this entry first named itself 19ak-71 too,
+  both merged 12-22 within a minute). It could fail when two entries each add the same id
+  under `## Found`, so the 10:17 PM fold never merges two items into one.
 
 ## Notes
 

@@ -611,7 +611,7 @@
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
-        "And 19ak-71 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
+        "And 19ak-72 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
         "Mac (its own words, run 51087046406) is asked for again, both at once or the one alone",
         "beside a real failure; a failure, a newer push's cancel, a cancel by hand, one that began,",
         "a closed or moved-on pull request, a newer run on the branch, a run going again, a",

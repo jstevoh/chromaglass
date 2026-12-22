@@ -1,5 +1,5 @@
 // Run a pull request's Mac app job again when GitHub never gave it a Mac
-// (`macretry.yml`, PLAN.md 19ak-71).
+// (`macretry.yml`, PLAN.md 19ak-72).
 //
 //   node scripts/macretry.mjs --run <id>   decide for one `Mac app` run, and re-run
 //                                         what GitHub never started (GH_TOKEN, GITHUB_REPOSITORY)
@@ -51,7 +51,7 @@
 // acquired, only the never-acquired job is asked for again (by its id), so the
 // failure stays the failure; a second never-acquired job in that same run waits
 // for the next attempt's completion, if that starts this again. Whether it does
-// is not yet seen (19ak-71a): GitHub starts no new workflow from an event its
+// is not yet seen (19ak-72a): GitHub starts no new workflow from an event its
 // own job token made, and a re-run asked for with that token may count as one.
 // If it does not chain, the one re-run still stands and the cap is never met.
 
