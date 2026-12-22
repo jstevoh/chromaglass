@@ -89,9 +89,56 @@
  * committed first so the build has something to be held to, as soapfilm.mjs was.
  */
 import { build } from 'esbuild';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openLab } from './lab.mjs';
+
+/*
+  One film, stepped `steps` times at dt with the step options. Read back after
+  each step named in `reads` (thickness, and the face flows when `flows`), and
+  every `watch` steps for the rupture marks: a cell that has been under 30 nm
+  and is over it again is counted as refilled. Shared verbatim by the Node
+  `--selftest` control and the browser lab page (via `toString()`).
+*/
+async function stepFilm(soapGpu, dev, count, work, s) {
+  const film = soapGpu.createSoapFilmGpu(dev, { nx: s.nx, ny: s.ny, dx: 1e-3 });
+  film.write(new Float32Array(s.h));
+  const reads = {};
+  let refilled = 0, steps = 0, readsDone = 0, idleSteps = 0, idleReads = 0;
+  // The film it was handed is the first word on which cells are black: a hole refilled in the first step counts.
+  const black = Uint8Array.from(s.h, (v) => (v < 30 ? 1 : 0));
+  for (let k = 1; k <= s.steps; k++) {
+    const n0 = count.submit;
+    await film.step(s.dt, s.opts);
+    steps++; if (count.submit === n0) idleSteps++;
+    const keep = s.reads.includes(k), watch = s.watch && k % s.watch === 0;
+    if (!keep && !watch) continue;
+    const m0 = count.map;
+    const r = await film.read();
+    readsDone++; if (count.map === m0) idleReads++;
+    if (watch) {
+      for (let i = 0; i < r.h.length; i++) { if (r.h[i] < 30) black[i] = 1; else if (black[i]) refilled++; }
+    }
+    if (keep) reads[k] = { h: Array.from(r.h), uf: s.flows ? Array.from(r.uf) : null, vf: s.flows ? Array.from(r.vf) : null };
+  }
+  film.destroy?.();
+  work.steps += steps; work.idleSteps += idleSteps; work.reads += readsDone; work.idleReads += idleReads;
+  return { reads, refilled };
+}
+
+async function timeStep(soapGpu, dev) {
+  const n = 256, film = soapGpu.createSoapFilmGpu(dev, { nx: n, ny: n, dx: 1e-3 });
+  const h = new Float32Array(n * n);
+  for (let i = 0; i < h.length; i++) h[i] = 800 + 200 * Math.sin(i * 0.37) * Math.cos(i * 0.011);
+  film.write(h);
+  for (let k = 0; k < 3; k++) await film.step(1 / 60, {});
+  await dev?.queue.onSubmittedWorkDone();
+  const t0 = performance.now();
+  for (let k = 0; k < 10; k++) await film.step(1 / 60, {});
+  await film.read();
+  const t = (performance.now() - t0) / 10;
+  film.destroy?.();
+  return t;
+}
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -120,70 +167,76 @@ const { createSoapFilm, stepSoapFilm } = await import(`../${refOut}`);
 const meta = await build({ entryPoints: [modulePath], bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'silent', outdir: 'node_modules/.cache/soapgpu-meta' });
 const carriesReference = Object.values(meta.metafile.outputs).some((o) => (o.inputs['src/lib/soapFilm.ts']?.bytesInOutput ?? 0) > 0);
 
-// The page: the solver's module and a device, nothing else of the plate's.
 mkdirSync('node_modules/.cache', { recursive: true });
-// One entry, and so one bundle, per solver module, so two runs at once never load each other's.
-const entry = `node_modules/.cache/soapgpu-${modulePath.replace(/[^A-Za-z0-9]+/g, '-')}.ts`;
-writeFileSync(entry, `import * as S from ${JSON.stringify(resolve(modulePath))};
+let adapter = '', hasSolver, init, gpu, errors, getWork, measureCost, close = async () => { rmSync(refOut, { force: true }); };
+if (selftest) {
+  // Run the CPU reference control directly in Node so `--selftest` never opens
+  // Chromium or requests a WebGPU adapter (PLAN 32c-2). Importing ./lab.mjs
+  // lazily also avoids pulling in scripts/ports.mjs at top level, whose own
+  // `--selftest` check otherwise hijacks this process and exits before any
+  // soapgpu line runs.
+  const controlOut = `node_modules/.cache/soapgpu-control-${process.pid}.mjs`;
+  await build({
+    entryPoints: [modulePath],
+    bundle: true, format: 'esm', platform: 'node', outfile: controlOut, logLevel: 'warning',
+  });
+  const soapGpu = await import(`../${controlOut}`);
+  const count = { submit: 0, map: 0 };
+  const work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
+  hasSolver = async () => typeof soapGpu.createSoapFilmGpu === 'function';
+  init = async () => { adapter = 'node (no browser)'; };
+  gpu = (s) => stepFilm(soapGpu, null, count, work, s);
+  errors = async () => [];
+  getWork = async () => work;
+  measureCost = () => timeStep(soapGpu, null);
+  close = async () => { rmSync(controlOut, { force: true }); rmSync(refOut, { force: true }); };
+} else {
+  const { openLab } = await import('./lab.mjs');
+  // The page: the solver's module and a device, nothing else of the plate's.
+  // One entry, and so one bundle, per solver module, so two runs at once never load each other's.
+  const entry = `node_modules/.cache/soapgpu-${modulePath.replace(/[^A-Za-z0-9]+/g, '-')}.ts`;
+  writeFileSync(entry, `import * as S from ${JSON.stringify(resolve(modulePath))};
 (window as any).soapGpu = S;
 // Count the GPU work the solver does, so a solver that steps on the CPU cannot pass as one that steps on the GPU.
 const count = ((window as any).__gpuCount = { submit: 0, map: 0 });
 const submit = GPUQueue.prototype.submit, mapAsync = GPUBuffer.prototype.mapAsync;
 GPUQueue.prototype.submit = function (...a: any[]) { count.submit++; return (submit as any).apply(this, a); };
 GPUBuffer.prototype.mapAsync = function (...a: any[]) { count.map++; return (mapAsync as any).apply(this, a); };
+(window as any).stepFilm = ${stepFilm.toString()};
+(window as any).timeStep = ${timeStep.toString()};
 (window as any).labReady = true;
 `);
-const { page, close } = await openLab({ entry });
+  const lab = await openLab({ entry });
+  const { page } = lab;
+  hasSolver = () => page.evaluate(() => typeof window.soapGpu.createSoapFilmGpu === 'function');
+  init = async () => {
+    adapter = await page.evaluate(async () => {
+      const a = await navigator.gpu.requestAdapter();
+      if (!a) throw new Error('no adapter');
+      window.__dev = await a.requestDevice();
+      window.__errors = [];
+      window.__work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
+      window.__dev.addEventListener('uncapturederror', (e) => window.__errors.push(e.error.message.slice(0, 300)));
+      return `${a.info.vendor} ${a.info.architecture}`.trim();
+    });
+  };
+  gpu = (s) => page.evaluate((s) => window.stepFilm(window.soapGpu, window.__dev, window.__gpuCount, window.__work, s), s);
+  errors = () => page.evaluate(() => window.__errors.splice(0));
+  getWork = () => page.evaluate(() => window.__work);
+  measureCost = () => page.evaluate(() => window.timeStep(window.soapGpu, window.__dev));
+  close = async () => { await lab.close(); rmSync(refOut, { force: true }); };
+}
 
 let exitCode = 1;
 try {
-  const has = await page.evaluate(() => typeof window.soapGpu.createSoapFilmGpu === 'function');
+  const has = await hasSolver();
   if (!has) {
     check(`${modulePath} exports createSoapFilmGpu(device, { nx, ny, dx })`, false, 'the contract is in scripts/soapgpu-cpu.ts');
     throw new Error('no solver');
   }
-  const adapter = await page.evaluate(async () => {
-    const a = await navigator.gpu.requestAdapter();
-    if (!a) throw new Error('no adapter');
-    window.__dev = await a.requestDevice();
-    window.__errors = [];
-    window.__work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
-    window.__dev.addEventListener('uncapturederror', (e) => window.__errors.push(e.error.message.slice(0, 300)));
-    return `${a.info.vendor} ${a.info.architecture}`.trim();
-  });
+  await init();
   console.log(`  adapter: ${adapter || 'unnamed'}`);
 
-  /*
-    One film, stepped `steps` times at dt with the step options, in the page.
-    Read back after each step named in `reads` (thickness, and the face flows
-    when `flows`), and every `watch` steps for the rupture marks: a cell that
-    has been under 30 nm and is over it again is counted as refilled.
-  */
-  const gpu = (s) => page.evaluate(async (s) => {
-    const film = window.soapGpu.createSoapFilmGpu(window.__dev, { nx: s.nx, ny: s.ny, dx: 1e-3 });
-    film.write(new Float32Array(s.h));
-    const reads = {}, c = window.__gpuCount;
-    let refilled = 0, steps = 0, readsDone = 0, idleSteps = 0, idleReads = 0;
-    // The film it was handed is the first word on which cells are black: a hole refilled in the first step counts.
-    const black = Uint8Array.from(s.h, (v) => (v < 30 ? 1 : 0));
-    for (let k = 1; k <= s.steps; k++) {
-      const n0 = c.submit;
-      await film.step(s.dt, s.opts);
-      steps++; if (c.submit === n0) idleSteps++;
-      const keep = s.reads.includes(k), watch = s.watch && k % s.watch === 0;
-      if (!keep && !watch) continue;
-      const m0 = c.map;
-      const r = await film.read();
-      readsDone++; if (c.map === m0) idleReads++;
-      if (watch) {
-        for (let i = 0; i < r.h.length; i++) { if (r.h[i] < 30) black[i] = 1; else if (black[i]) refilled++; }
-      }
-      if (keep) reads[k] = { h: Array.from(r.h), uf: s.flows ? Array.from(r.uf) : null, vf: s.flows ? Array.from(r.vf) : null };
-    }
-    film.destroy?.();
-    window.__work.steps += steps; window.__work.idleSteps += idleSteps; window.__work.reads += readsDone; window.__work.idleReads += idleReads;
-    return { reads, refilled };
-  }, s);
   // The same on the CPU reference, in float64.
   const cpu = (s) => {
     const f = createSoapFilm({ nx: s.nx, ny: s.ny, noise: 0 });
@@ -215,7 +268,6 @@ try {
   const rms = (a, b = null) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - (b ? b[i] : 0)) ** 2; return Math.sqrt(s / a.length); };
   const diff = (a, b) => a.map((x, i) => x - b[i]);
   const ROWS = 1.5;
-  const errors = async () => page.evaluate(() => window.__errors.splice(0));
 
   // ── The model, step for step: a noisy film, one step and twenty ──────
   {
@@ -478,7 +530,7 @@ try {
       `step ${kg} against the reference's ${kc} (dt 0.01 s)`);
   }
 
-  const work = await page.evaluate(() => window.__work);
+  const work = await getWork();
   check('the work is the GPU\'s: every step submits to the GPU and every read maps a buffer', selftest || (work.steps > 0 && work.idleSteps === 0 && work.idleReads === 0),
     selftest ? 'not asked of the control, which is the CPU reference by design' : `${work.idleSteps} of ${work.steps} steps submitted nothing, ${work.idleReads} of ${work.reads} reads mapped nothing`);
   check('and the solver does not carry the CPU reference', selftest || !carriesReference, selftest ? 'the control is the reference' : carriesReference ? `${modulePath}'s bundle includes src/lib/soapFilm.ts's code` : 'src/lib/soapFilm.ts is not in its bundle');
@@ -486,20 +538,7 @@ try {
   check('no WebGPU errors', errs.length === 0, errs.length ? errs.slice(0, 3).join(' | ') : 'none raised');
 
   // The pass's cost at the plate's grid: printed, not judged.
-  const ms = await page.evaluate(async () => {
-    const n = 256, film = window.soapGpu.createSoapFilmGpu(window.__dev, { nx: n, ny: n, dx: 1e-3 });
-    const h = new Float32Array(n * n);
-    for (let i = 0; i < h.length; i++) h[i] = 800 + 200 * Math.sin(i * 0.37) * Math.cos(i * 0.011);
-    film.write(h);
-    for (let k = 0; k < 3; k++) await film.step(1 / 60, {});
-    await window.__dev.queue.onSubmittedWorkDone();
-    const t0 = performance.now();
-    for (let k = 0; k < 10; k++) await film.step(1 / 60, {});
-    await film.read();
-    const t = (performance.now() - t0) / 10;
-    film.destroy?.();
-    return t;
-  });
+  const ms = await measureCost();
   console.log(`  cost: ${ms.toFixed(2)} ms a step at 256 × 256 on ${adapter || 'this adapter'} (printed, not judged)`);
 } catch (e) {
   if (e.message !== 'no solver') { console.log(` FAIL ${e.message}`); checks.push({ ok: false }); }
