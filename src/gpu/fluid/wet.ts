@@ -236,9 +236,10 @@ export class FluidWet extends FluidCover {
    * nothing: that surface is already covered. When pouring onto an earlier
    * surfactant film, `againstSurface = true` tells `oilSpreadSplat` to use
    * Harkins' spreading coefficient against the local surface pressure already
-   * at each cell (Harkins & Feldman 1922; PLAN 38w-3d), so a drop spreads only
-   * by the tension left (`S = σ_local − σ_drop = S₀_clean − Π_local`) and lays
-   * nothing where `S ≤ 0`.
+   * at each cell (Harkins & Feldman 1922; PLAN 38w-3d) where the cell holds
+   * another liquid (`S = σ_local − σ_drop = S₀_clean − Π_local`, laying nothing
+   * where `S ≤ 0`), and to keep the liquid's own `S₀` where it lands on its
+   * own film (PLAN 38w-3e) so a held stream never dilutes its own push.
    */
   private layPourFilm(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
     const tension = what.tension;
