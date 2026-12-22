@@ -60,7 +60,12 @@
  *       to bottom at every time after 30 s, the top quarter reaches true
  *       rupture (a tenth of its cells under 30 nm) by 120 s and first, the
  *       bottom quarter never does before the top is at least a tenth black,
- *       and a ruptured cell stays black (it does not refill). Black is the
+ *       and the black film stays black wherever it moves: the rupture marks
+       ride with the film (the owner chose this reading on 2026-12-22), so no
+       mark is ever lost and no marked cell is over 30 nm. A cell fixed in
+       place may thicken again when black film rises out of it and thicker
+       film flows in behind; that is the real drain, and only the count of
+       such cells is printed. Black is the
  *       film's thickness, not the picture's brightness: a purple band near
  *       200 nm is dark too, and a blur laid over a fixed ramp is dark
  *       anywhere.
@@ -329,8 +334,9 @@ const centroid = (f, left, thick) => {
     return [m / n, bk / n];
   };
   const dt = 0.05, T = 120, every = Math.round(5 / dt);
-  let ordered = true, topFirst = true, noRefill = true, orderedAt = '', topBlackAt = -1;
-  const ruptured = new Uint8Array(f.h.length);
+  let ordered = true, topFirst = true, orderedAt = '', topBlackAt = -1;
+  let marked = 0, lost = 0, markedThick = 0, fixedRefills = 0;
+  const wasBlack = new Uint8Array(f.h.length);
   const stats = [];
   for (let k = 0; k <= T / dt; k++) {
     if (k % every === 0) {
@@ -355,12 +361,21 @@ const centroid = (f, left, thick) => {
       stats.push({ t, dark: dark / n, dark2: dark2 / n, sat: sat / n, sectors, hb: hb / n });
     }
     stepSoapFilm(f, dt, { evap: 5 });
-    for (let i = 0; i < f.h.length; i++) { if (f.h[i] < 30) ruptured[i] = 1; else if (ruptured[i]) noRefill = false; }
+    // The marks are followed, not the cells: count them, and a step that
+    // has fewer than the one before lost black film somewhere. A fixed cell
+    // that was under 30 nm and is now over it is only counted (see C6 above).
+    let now = 0;
+    for (let i = 0; i < f.h.length; i++) {
+      if (f.ruptured[i]) { now++; if (f.h[i] >= 30) markedThick++; }
+      if (f.h[i] < 30) wasBlack[i] = 1; else if (wasBlack[i]) { fixedRefills++; wasBlack[i] = 0; }
+    }
+    if (now < marked) lost += marked - now;
+    marked = now;
   }
   check('C6 thin at the top, thick at the bottom, at every time after 30 s', ordered, ordered ? 'quarter means rise top to bottom' : orderedAt);
   check('C6 the top reaches black first', topFirst, topFirst ? 'the bottom quarter had no black before the top was a tenth black' : 'black appeared at the bottom first');
   check('C6 the top does go black: a tenth of its cells under 30 nm by the end (120 s)', topBlackAt >= 0, topBlackAt < 0 ? 'never' : `at ${topBlackAt} s`);
-  check('C6 a ruptured cell stays black', noRefill, noRefill ? 'none refilled past 30 nm' : 'a cell under 30 nm thickened again');
+  check('C6 the black film stays black wherever it moves: no mark lost, no marked cell over 30 nm', marked > 0 && lost === 0 && markedThick === 0, `${marked} marked at 120 s, ${lost} lost, ${markedThick} marked cell-steps over 30 nm; ${fixedRefills} fixed cells thickened again as black rose out of them`);
 
   // The window: stretches of consecutive 5 s samples that all hit the photograph's numbers.
   // The black is film that has gone under 30 nm (hb), not dark pixels: a purple band at 200 nm is dark too, and a
