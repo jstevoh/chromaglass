@@ -28,6 +28,18 @@ const PICTURE_KEY = 'chromaglass-picture-palette';
 /** A palette as the desk and the phone list it: its name and its swatches. */
 export type PaletteEntry = { name: string; colours: string[] };
 
+/**
+ * Door to the mounted palette lock's `paletteFromFile`, so `useFilm` (called
+ * above `usePaletteLock` in App(), which is over its size ceiling and may not
+ * grow) can hand the loaded video file straight to the same call without a
+ * second picker (PLAN 43d-1).
+ */
+type PaletteFileDoor = (file: Blob | string) => Promise<string | null>;
+let paletteFileDoor: PaletteFileDoor | null = null;
+export function askPaletteFromFile(file: Blob | string): Promise<string | null> {
+  return paletteFileDoor ? paletteFileDoor(file) : Promise.resolve('the palette lock is not ready');
+}
+
 export function usePaletteLock({
   bothEngines, visualizerRef, setToast,
 }: PaletteLockDeps) {
@@ -93,6 +105,10 @@ export function usePaletteLock({
   // The owner's assistant locks it through the same call as the palette picker (PLAN 44k-16, app/deskNow.ts).
   useEffect(() => { publishPalette(paletteLock); }, [paletteLock]);
   useEffect(() => { setPaletteDoor(selectPalette); return () => setPaletteDoor(null); }, [selectPalette]);
+  useEffect(() => {
+    paletteFileDoor = paletteFromFile;
+    return () => { if (paletteFileDoor === paletteFromFile) paletteFileDoor = null; };
+  }, [paletteFromFile]);
 
   return {
     paletteLock, selectPalette, paletteFromFile, palettes, pictureDyes,
