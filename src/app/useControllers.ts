@@ -23,6 +23,7 @@ import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useHand } from './useHand';
 import { usePadHits } from './usePadHits';
 import { useProjectorNow } from './projectorNow';
+import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.ts';
 
 /**
  * The controllers: MIDI (`hooks/useMidi.ts`), the gamepad and the projector
@@ -79,8 +80,18 @@ export function useControllers({
   const projectorNow = useProjectorNow();
   const midi = useMidi(
     {
-      getSetting: (key) => ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>),
-      setSetting: rideSetting,
+      getSetting: (key) => {
+        const raw = ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>);
+        if (key === 'macroZoom') return scaleZoomOf({ plateScale: settingsRef.current.plateScale, macroZoom: raw });
+        return raw;
+      },
+      setSetting: (key, value) => {
+        if (key === 'macroZoom') {
+          rideSetting(key, macroZoomForScale(plateScaleOf(settingsRef.current), value));
+          return;
+        }
+        rideSetting(key, value);
+      },
       action: runAction,
       applyPreset: cuePreset,
       playSetItem,
@@ -101,7 +112,7 @@ export function useControllers({
       },
       paletteColor: (i) => PALETTE_RGB[i] ?? null,
       padColor: pads.padColor, inHand: pads.inHand, handKey: pads.handKey,
-      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test },
+      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test, plateScaleMacro: plateScaleOf(settings) === 'macro' },
     },
     allPresetIds,
     // The tempo, if the desk is sending it. Straight into the tempo source:

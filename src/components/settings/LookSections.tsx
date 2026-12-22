@@ -12,6 +12,8 @@ import { Slider, PinChips } from './controls';
 import { LENS_TYPE_OPTIONS, lensTypeIndex } from '../../lib/lensUi';
 import { decodeOwnLens } from '../../lib/lensFile';
 import { LensDesigner } from '../LensDesigner';
+import { macroZoomForScale, plateScaleOf, scaleZoomOf, withPlateScale } from '../../lib/plateScale';
+import type { PlateScale } from '../../types';
 import type { SectionCtx } from './props';
 
 /*
@@ -1059,23 +1061,36 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           the control: at 1 the frame is the whole plate, and pushing it in is
           the closeup arriving rather than a cut to it.
         */}
+        <div className="mb-3">
+          <div className="text-[12px] opacity-60 mb-1">Scale</div>
+          <Segmented
+            value={plateScaleOf(settings)}
+            options={[['regular', 'Regular'], ['macro', 'Macro']]}
+            onChange={(v) => onUpdate(withPlateScale(settings, v as PlateScale))}
+            testId="plate-scale"
+            settingKey="plateScale"
+          />
+        </div>
         <Slider
           label="Macro Zoom"
-          value={settings.macroZoom ?? 1}
+          value={scaleZoomOf(settings)}
           min={1}
-          max={16}
-          step={0.1}
-          onChange={(v: number) => onUpdate({ macroZoom: v, macroMode: v > 1.05 })}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => {
+            const plateScale = plateScaleOf(settings);
+            const mz = macroZoomForScale(plateScale, v);
+            onUpdate({ macroZoom: mz, macroMode: mz > 1.05, plateScale });
+          }}
           settingKey="macroZoom"
         />
-        {(settings.macroZoom ?? 1) <= 1.05 && (
+        {plateScaleOf(settings) === 'regular' && (settings.macroZoom ?? 1) <= 1.05 && (
           <Info>
-            At 1× this is the whole plate. Push the zoom in and the camera goes where it is aimed — the exposure,
-            the depth of field and the surface under the dye all arrive with the magnification rather than switching on
-            at a threshold. Everything below shapes that closeup and takes effect as you come in.
+            Regular shows the whole dish with a short 1× to 2× zoom. Switch to Macro to cut straight to the close-up
+            (also 1× to 2×, with no zoom ramp between the two).
           </Info>
         )}
-        {(settings.macroZoom ?? 1) > 1.05 && (
+        {(plateScaleOf(settings) === 'macro' || (settings.macroZoom ?? 1) > 1.05) && (
           <>
             {/*
               Who moves the camera. It used to be the camera alone: it picked a

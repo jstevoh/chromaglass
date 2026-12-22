@@ -4,7 +4,8 @@ import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { TouchSlider } from '../ui/TouchSlider';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { useEscape } from '../../hooks/useEscape';
-import type { VisualizerSettings } from '../../types';
+import type { PlateScale, VisualizerSettings } from '../../types';
+import { plateScaleOf, scaleZoomOf, withPlateScale } from '../../lib/plateScale';
 import type { PhoneLook, PhoneTool } from './PhoneStage';
 import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../lib/playGesture';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
@@ -115,7 +116,7 @@ export interface PhonePlayProps {
   onDye: (hex: string) => void;
   /** The app's hand: Play sets it from the tray and from the touch itself. */
   onTool: (t: PhoneTool) => void;
-  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'keepFull' | 'stageMode' | 'deskBrightness'>>;
+  settings: Pick<VisualizerSettings, 'globalSpeed' | 'turbulenceScale' | 'vorticityConfinement' | 'surfactantFlow' | 'automateRate' | 'macroZoom'> & Partial<Pick<VisualizerSettings, 'plateScale' | 'keepFull' | 'stageMode' | 'deskBrightness'>>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   stageStatus?: StageStatus;
   /** The look's own value of a setting, where a double tap on its slider puts it back (8c). */
@@ -134,8 +135,8 @@ export interface PhonePlayProps {
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** The zoom the plate is drawn at: the Macro Zoom alone, as LiquidVisualizer's macroZoomOf reads it (PLAN QA-32c). */
-const zoomOf = (s: PhonePlayProps['settings']) => Math.max(1, s.macroZoom ?? 1);
+/** The 1×..2× zoom inside the active scale (PLAN 58-1). */
+const zoomOf = (s: PhonePlayProps['settings']) => scaleZoomOf(s);
 
 /** A 36-tall glass pill in a 48 px target: lit while pressed, or solid red when what it holds is live (recording). */
 function Pill({ onPress, label, testId, children, pressed, live = false }: { onPress: () => void; label: string; testId: string; children: ReactNode; pressed?: boolean; live?: boolean }) {
@@ -152,7 +153,7 @@ function Pill({ onPress, label, testId, children, pressed, live = false }: { onP
 }
 
 const PLAY_SETTING_KEYS: readonly (keyof PhonePlayProps['settings'])[] = [
-  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'macroZoom', 'keepFull', 'stageMode', 'deskBrightness',
+  'globalSpeed', 'turbulenceScale', 'vorticityConfinement', 'surfactantFlow', 'automateRate', 'plateScale', 'macroZoom', 'keepFull', 'stageMode', 'deskBrightness',
 ];
 
 function phonePlayEqual(a: PhonePlayProps, b: PhonePlayProps): boolean {
@@ -601,7 +602,28 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                 display={readSetting('vorticityConfinement', s.vorticityConfinement ?? 0, rangeOf('vorticityConfinement').min, rangeOf('vorticityConfinement').max)} resetTo={p.lookValueOf?.('vorticityConfinement')} onChange={onSwirl} testId="play-slider-swirl" />
               <TouchSlider glass label="Soap" setting="surfactantFlow" {...rangeOf('surfactantFlow')} value={s.surfactantFlow ?? 0}
                 display={readSetting('surfactantFlow', s.surfactantFlow ?? 0, rangeOf('surfactantFlow').min, rangeOf('surfactantFlow').max)} resetTo={p.lookValueOf?.('surfactantFlow')} onChange={onSoap} testId="play-slider-soap" />
-              <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="How close the camera looks into the plate. One is the whole plate." {...rangeOf('macroZoom')} value={zoom}
+              <div className="mb-1 flex items-center justify-between gap-2" data-testid="play-plate-scale">
+                <span className="text-[13px] font-medium text-text-2">Scale</span>
+                <div className="flex rounded-full border border-border-strong bg-black/45 p-0.5" role="radiogroup" aria-label="Scale">
+                  {(['regular', 'macro'] as const).map(sc => {
+                    const on = plateScaleOf(s) === sc;
+                    return (
+                      <button
+                        key={sc}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        data-testid={`play-scale-${sc}`}
+                        onClick={() => p.onSetting(withPlateScale(s, sc as PlateScale))}
+                        className={`min-h-8 rounded-full px-3 text-[12px] font-medium ${on ? LIT : 'text-text-2'}`}
+                      >
+                        {sc === 'regular' ? 'Regular' : 'Macro'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <TouchSlider glass label="Macro Zoom" setting="macroZoom" help="Zoom inside the current scale, 1× to 2×." {...rangeOf('macroZoom')} value={zoom}
                 display={readSetting('macroZoom', zoom, rangeOf('macroZoom').min, rangeOf('macroZoom').max)} onChange={p.onZoom} testId="play-slider-zoom" />
               <TouchSlider glass label="Evolve Speed" setting="automateRate" {...rangeOf('automateRate')} value={s.automateRate ?? 0}
                 display={readSetting('automateRate', s.automateRate ?? 0, rangeOf('automateRate').min, rangeOf('automateRate').max)} resetTo={p.lookValueOf?.('automateRate')} onChange={onEvolve} testId="play-slider-evolve" />

@@ -175,6 +175,9 @@ export type ViscosityMode = (typeof VISCOSITY_MODES)[number];
 
 export const MACRO_CAMERA_MODES = ['hold', 'follow', 'auto'] as const;
 export type MacroCameraMode = (typeof MACRO_CAMERA_MODES)[number];
+/** The two discrete viewing scales (PLAN 58-1): Regular (1..2×) and Macro (8..16× engine zoom, shown as 1..2×). */
+export const PLATE_SCALES = ['regular', 'macro'] as const;
+export type PlateScale = (typeof PLATE_SCALES)[number];
 
 export const RENDER_STYLES = ['show', 'photo'] as const;
 export type RenderStyle = (typeof RENDER_STYLES)[number];
@@ -1234,8 +1237,9 @@ export interface VisualizerSettings {
   postBlurRadius: number;     // final gooey blur radius multiplier
 
   // Macro Closeup — magnified camera that chases a single bead of liquid
+  plateScale: PlateScale;     // 'regular' (macroZoom = z, 1..2) or 'macro' (macroZoom = 8z, 8..16) (PLAN 58-1)
   macroMode: boolean;         // enable the tracking macro camera + micro-detail pass
-  macroZoom: number;          // 1 = full plate, 16 = extreme magnification
+  macroZoom: number;          // engine magnification: 1..2 in Regular, 8..16 in Macro
   /** How far the plate's speed follows the music rather than the look (lib/tempoPace.ts): 0 the look as written, 1 the music alone. */
   tempoSync: number;
   macroChase: number;         // camera follow speed (0 = drifting, 1 = whip-fast)
@@ -1694,6 +1698,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   exposure: 0,
   glossiness: 0.0,          // flat, evenly-lit matte dye — no glass-sphere highlights
   postBlurRadius: 0.35,     // much lower than legacy blur — keeps fine structure
+  plateScale: 'regular',    // default keeps today's whole-plate look (Regular at 1×)
   macroMode: false,         // off by default — the plate-wide light show is the base look
   // 1 is the whole plate, and the zoom is what takes you in: the camera picks
   // a bead somewhere past 1 and the closeup's own exposure, depth of field and

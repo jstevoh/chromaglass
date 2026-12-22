@@ -9,6 +9,8 @@ import { LiquidVisualizer, LiquidVisualizerHandle } from './components/LiquidVis
 import { followLine } from './lib/followedPlace';
 import { songCueFrom } from './lib/scenePacing';
 import { holdWhereItIs, macroKey, shotLabel } from './lib/macroCamera';
+import { clampZoomToScale, plateScaleOf, stepScaleZoom, withPlateScale, withScaleZoom } from './lib/plateScale';
+import { MacroZoomChip } from './components/MacroZoomChip';
 import { SettingsPanel } from './components/SettingsPanel';
 import { resolveSection } from './lib/settingsMap';
 import { CommandAndShortcuts } from './components/ShortcutSheet';
@@ -24,7 +26,7 @@ import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
 import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
-import { Crosshair, Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
+import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { VisualizerSettings, DEFAULT_SETTINGS, LiquidType, DEFAULT_LIQUID_TYPES } from './types';
 import { sanitizePatch } from './lib/sanitizeSettings';
@@ -1453,14 +1455,15 @@ export default function App() {
   // down is the whole plate again.
   // (settingsRef is declared above.)
   const zoomMacro = useCallback((dir: 1 | -1, amount = 1) => {
-    const cur = settingsRef.current;
-    // One ramp from the plate outward, with no step onto it: pushing in from
-    // 1 is the closeup arriving, and coming back down lands at the plate
-    // rather than at a switch that has to be found and turned off.
-    const z = Math.max(1, cur.macroZoom ?? 1);
-    const next = Math.max(1, Math.min(16, (z < 1.05 && dir > 0 ? 1.2 : z) * Math.pow(dir > 0 ? 1.2 : 1 / 1.2, amount)));
-    const zoom = Math.round(next * 100) / 100;
-    updateSettings({ macroZoom: zoom, macroMode: zoom > 1.05 });
+    updateSettings(stepScaleZoom(settingsRef.current, dir, amount));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setPlateScale = useCallback((plateScale: 'regular' | 'macro') => {
+    updateSettings(withPlateScale(settingsRef.current, plateScale));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setScaleZoom = useCallback((z: number) => {
+    updateSettings(withScaleZoom(settingsRef.current, z));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1479,8 +1482,10 @@ export default function App() {
     closeup off rather than stranded at 1x with it on.
   */
   const pinchZoom = useCallback((z: number) => {
-    const zoom = Math.round(Math.max(1, Math.min(16, z)) * 100) / 100;
-    updateSettings({ macroZoom: zoom, macroMode: zoom > 1.05 });
+    const cur = settingsRef.current;
+    const plateScale = plateScaleOf(cur);
+    const macroZoom = clampZoomToScale(plateScale, z);
+    updateSettings({ plateScale, macroZoom, macroMode: macroZoom > 1.05 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /*
@@ -1541,7 +1546,7 @@ export default function App() {
       // Still never *starts* a closeup: a trackpad brush over the plate must
       // not become a camera move. Once in, the wheel rides it all the way back
       // out to the plate, which is where the old guard would strand it.
-      if ((settingsRef.current.macroZoom ?? 1) <= 1.001 || e.deltaY === 0) return;
+      if ((plateScaleOf(settingsRef.current) === 'regular' && (settingsRef.current.macroZoom ?? 1) <= 1.001) || e.deltaY === 0) return;
       e.preventDefault();
       zoomMacro(e.deltaY < 0 ? 1 : -1, Math.min(1, Math.abs(e.deltaY) / 100));
     };
@@ -1629,6 +1634,7 @@ export default function App() {
       case 'spin-reverse': updateSettings({ spinRpm: -(settingsRef.current.spinRpm ?? 6) }); break;
       case 'spin-auto': updateSettings({ spinAuto: (Math.round(settingsRef.current.spinAuto ?? 0) + 1) % 3 }); break;
       case 'lens-type': updateSettings(nextLensPick(settingsRef.current)); break;
+      case 'plate-scale-toggle': setPlateScale(plateScaleOf(settingsRef.current) === 'macro' ? 'regular' : 'macro'); break;
       case 'clear': clearPlate(); break;
       case 'drain': drainPlate(); break;
       case 'lucky': luckyPlate(); break;
@@ -2236,37 +2242,12 @@ export default function App() {
         alike. The plate's box is the one place on a desk nothing else is
         drawn, and the chip is about the plate, so it goes there.
       */}
-      {(settings.macroZoom ?? 1) > 1.05 && overlaysVisible && !phone && (
-        <div
-          style={preview.frame ? { top: preview.frame.top + 8, left: preview.frame.left + preview.frame.width / 2 } : undefined}
-          className={`fixed ${preview.frame ? '' : 'top-3 left-1/2 translate-y-9 '}z-40 -translate-x-1/2 flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-bold uppercase tracking-widest text-white/80 backdrop-blur-xl shadow-2xl`}
-          data-testid="macro-zoom"
-        >
-          <Microscope size={12} className="ml-1" />
-          <button onClick={() => zoomMacro(-1)} className="rounded-full px-2 py-0.5 hover:bg-white/15" title="Zoom out (− or the wheel over the plate)" aria-label="Zoom out" data-testid="macro-zoom-out">−</button>
-          <span className="font-mono tabular-nums" data-testid="macro-zoom-value">{(settings.macroZoom ?? 1).toFixed(1)}×</span>
-          <button onClick={() => zoomMacro(1)} className="rounded-full px-2 py-0.5 hover:bg-white/15" title="Zoom in (+ or the wheel over the plate)" aria-label="Zoom in" data-testid="macro-zoom-in">+</button>
-          {/* Who moves the camera. Alt-drag pans; Alt-click fixes on a spot. Follow wears a crosshair; Auto names its cut (`macroHold`). */}
-          <span className="mx-1 h-3 w-px bg-white/20" />
-          <div className="contents" role="radiogroup" aria-label="Camera">
-          {([
-            ['hold', 'Hold', 'Hold still where it is aimed. Alt-drag on the plate to pan, Alt-click to fix on a spot; Evolve wanders it slowly.'],
-            ['follow', 'Follow', 'Locked on: rides the liquid where it is aimed and never cuts away. Alt-click on something to follow it.'],
-            ['auto', 'Auto', `Picks its own subjects: rides one for Shot Length (${shotLabel(settings.macroHold)}), then cuts to another.`],
-          ] as const).map(([mode, label, title]) => (
-            <button key={mode} onClick={() => updateSettings({ macroCamera: mode })} title={title}
-              role="radio" aria-checked={(settings.macroCamera ?? 'hold') === mode} data-testid={`macro-camera-${mode}`}
-              className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${(settings.macroCamera ?? 'hold') === mode ? LIT : 'hover:bg-white/15 text-white/60'}`}>
-              {mode === 'follow' && <Crosshair size={11} aria-hidden />}
-              {label}
-              {mode === 'auto' && <span className="font-normal normal-case tracking-normal opacity-70">cuts {shotLabel(settings.macroHold)}</span>}
-            </button>
-          ))}
-          </div>
-        </div>
+      {(plateScaleOf(settings) === 'macro' || (settings.macroZoom ?? 1) > 1.05) && overlaysVisible && !phone && (
+        <MacroZoomChip settings={settings} frame={preview.frame} onZoom={zoomMacro} onScale={setPlateScale}
+          onCamera={(mode) => updateSettings({ macroCamera: mode })} />
       )}
       {blackout && overlaysVisible && (
-        <BlackoutChip frame={preview.frame} phone={phone} zoomed={(settings.macroZoom ?? 1) > 1.05 && !phone} />
+        <BlackoutChip frame={preview.frame} phone={phone} zoomed={(plateScaleOf(settings) === 'macro' || (settings.macroZoom ?? 1) > 1.05) && !phone} />
       )}
 
       <TvAsks tv={tv} />
@@ -2357,7 +2338,7 @@ export default function App() {
           settings={settings}
           onSetting={dh.handlers.onSetting}
           lookValueOf={lookValueOf}
-          onZoom={pinchZoom}
+          onZoom={setScaleZoom}
           listening={audioSource !== 'none'}
           deaf={earDeaf}
           onListen={dh.handlers.onPhoneListen}
@@ -2428,8 +2409,10 @@ export default function App() {
             onSpin={dh.handlers.onSpin}
             spin={dh.phoneSpin}
             onLucky={dh.handlers.onRandomise}
+            plateScale={plateScaleOf(settings)}
+            onPlateScale={setPlateScale}
             zoom={settings.macroZoom ?? 1}
-            onZoom={pinchZoom}
+            onZoom={setScaleZoom}
             camera={settings.macroCamera ?? 'hold'}
             cameraShot={shotLabel(settings.macroHold)}
             onCamera={dh.handlers.onCamera}

@@ -4,6 +4,7 @@ import {
   BLEND_MODES,
   LED_MODES,
   MACRO_CAMERA_MODES,
+  PLATE_SCALES,
   ON_NEW_SONG_MODES,
   MIX_BLENDS,
   VISCOSITY_MODES,
@@ -19,11 +20,13 @@ import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
+import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
 
 const VALID_VISCOSITY = new Set<string>(VISCOSITY_MODES);
 const VALID_BLEND_MODE = new Set<string>(BLEND_MODES);
 const VALID_LED_MODE = new Set<string>(LED_MODES);
 const VALID_MACRO_CAMERA = new Set<string>(MACRO_CAMERA_MODES);
+const VALID_PLATE_SCALE = new Set<string>(PLATE_SCALES);
 const VALID_ON_NEW_SONG = new Set<string>(ON_NEW_SONG_MODES);
 const VALID_ROW_BLEND = new Set<string>(MIX_BLENDS);
 const VALID_LIQUIDS = new Set<string>(DEFAULT_LIQUID_TYPES.map(l => l.id));
@@ -33,9 +36,13 @@ const VALID_RENDER_STYLE = new Set<string>(RENDER_STYLES);
 type AudioSlot = 'velocity' | 'density' | 'color' | 'rotation';
 const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 
-// stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE
+// stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE;
+// macroZoom keeps its full engine domain (1..16) here so saved Macro looks and
+// legacy zooms > 2 survive sanitization before migration (PLAN 58-1), while
+// PIN_RANGE exposes the 1..2 control range inside each scale.
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
   stockType: { min: 0, max: 3, step: 1 },
+  macroZoom: { min: 1, max: MACRO_BASE_ZOOM * SCALE_ZOOM_MAX },
 };
 
 const HEX_COLOR_REGEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -82,7 +89,7 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
     // Number settings
     if (typeof def === 'number') {
       if (typeof value !== 'number' || !Number.isFinite(value)) continue; // Drop NaN, Infinity, strings, etc.
-      const spec = PIN_RANGE.get(key) ?? EXTRA_NUMERIC_RANGES[key];
+      const spec = key === 'macroZoom' ? EXTRA_NUMERIC_RANGES.macroZoom : (PIN_RANGE.get(key) ?? EXTRA_NUMERIC_RANGES[key]);
       if (spec) {
         let clamped = Math.max(spec.min, Math.min(spec.max, value));
         if (spec.step) clamped = onStep(spec, clamped);
@@ -114,6 +121,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_MOIRE_SHEETS.has(value)) (out as Record<string, unknown>)[key] = value;
       } else if (key === 'macroCamera') {
         if (VALID_MACRO_CAMERA.has(value)) out.macroCamera = value as VisualizerSettings['macroCamera'];
+      } else if (key === 'plateScale') {
+        if (VALID_PLATE_SCALE.has(value)) out.plateScale = value as VisualizerSettings['plateScale'];
       } else if (key === 'onNewSong') {
         if (VALID_ON_NEW_SONG.has(value)) out.onNewSong = value as VisualizerSettings['onNewSong'];
       } else if (key.endsWith('Blend')) {

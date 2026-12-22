@@ -23,7 +23,8 @@ import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { encodeQr, qrPath } from '../../lib/qr';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
-import type { VisualizerSettings } from '../../types';
+import type { PlateScale, VisualizerSettings } from '../../types';
+import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../../lib/plateScale';
 import { PickList } from './PickList';
 import { SongScore } from '../SongScore';
 import { DESK_TOOLS } from './tools';
@@ -84,7 +85,7 @@ function setControl(
  * ride or look fade renders only the controls whose value actually moved.
  */
 const DeskControl = memo(function DeskControl({
-  spec, value: v, cc, resetTo, disabled, muted, automated, onSetting, onAutomate, testId, asKnob, dense,
+  spec, value: v, cc, resetTo, disabled, muted, automated, onSetting, onAutomate, testId, asKnob, dense, plateScale,
 }: {
   spec: DeskSpec;
   value: number;
@@ -98,13 +99,18 @@ const DeskControl = memo(function DeskControl({
   testId: string;
   asKnob: boolean;
   dense?: boolean;
+  plateScale?: PlateScale;
   key?: string | number;
 }) {
   const key = spec.key;
-  const liveRef = useRef({ onSetting, onAutomate, automated, key });
-  liveRef.current = { onSetting, onAutomate, automated, key };
+  const liveRef = useRef({ onSetting, onAutomate, automated, key, plateScale });
+  liveRef.current = { onSetting, onAutomate, automated, key, plateScale };
   const onChange = useCallback((n: number) => {
     const c = liveRef.current;
+    if (c.key === 'macroZoom') {
+      c.onSetting(withScaleZoom({ plateScale: c.plateScale ?? 'regular' }, n));
+      return;
+    }
     setControl(c.onSetting, c.onAutomate, c.automated, c.key, n);
   }, []);
   const display = readSetting(String(key), v, spec.min, spec.max);
@@ -181,7 +187,15 @@ function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; 
   return (
     <div className="@container">
       <div className="grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 @min-[370px]:grid-cols-6">
-        {specs.map(s => <DeskControl key={String(s.key)} spec={s} value={typeof p.settings[s.key] === 'number' ? p.settings[s.key] as number : s.min} cc={p.ccFor(s.key)} resetTo={p.lookValueOf?.(s.key)} disabled={settingDisabledReason(s.key, p.settings, { backLook: !!p.backLook })} automated={s.key === 'automateRate' ? p.automated : false} onSetting={p.onSetting} onAutomate={p.onAutomate} testId={`${prefix}-${String(s.key)}`} asKnob />)}
+        {specs.map(s => {
+          const isZoom = s.key === 'macroZoom';
+          const scale = isZoom ? plateScaleOf(p.settings) : undefined;
+          const rawVal = typeof p.settings[s.key] === 'number' ? p.settings[s.key] as number : s.min;
+          const rawReset = p.lookValueOf?.(s.key);
+          const val = isZoom ? scaleZoomOf(p.settings) : rawVal;
+          const rst = isZoom && typeof rawReset === 'number' ? scaleZoomOf({ plateScale: scale, macroZoom: rawReset }) : rawReset;
+          return <DeskControl key={String(s.key)} spec={s} value={val} plateScale={scale} cc={p.ccFor(s.key)} resetTo={rst} disabled={settingDisabledReason(s.key, p.settings, { backLook: !!p.backLook })} automated={s.key === 'automateRate' ? p.automated : false} onSetting={p.onSetting} onAutomate={p.onAutomate} testId={`${prefix}-${String(s.key)}`} asKnob />;
+        })}
       </div>
     </div>
   );
@@ -563,13 +577,18 @@ const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps;
           {p.rideKeys.map(key => {
             const spec = RANGE.get(String(key));
             if (!spec) return null;          // a key saved by an older build
+            const isZoom = spec.key === 'macroZoom';
+            const scale = isZoom ? plateScaleOf(p.settings) : undefined;
+            const rawVal = typeof p.settings[spec.key] === 'number' ? p.settings[spec.key] as number : spec.min;
+            const rawReset = p.lookValueOf?.(spec.key);
             return (
               <DeskControl
                 key={String(key)}
                 spec={spec}
-                value={typeof p.settings[spec.key] === 'number' ? p.settings[spec.key] as number : spec.min}
+                value={isZoom ? scaleZoomOf(p.settings) : rawVal}
+                plateScale={scale}
                 cc={p.ccFor(spec.key)}
-                resetTo={p.lookValueOf?.(spec.key)}
+                resetTo={isZoom && typeof rawReset === 'number' ? scaleZoomOf({ plateScale: scale, macroZoom: rawReset }) : rawReset}
                 disabled={settingDisabledReason(spec.key, p.settings, { backLook: !!p.backLook })}
                 muted={spec.key === 'dimmer' && p.blackout ? 'Blackout is on (press B for lights up)' : false}
                 automated={spec.key === 'automateRate' ? p.automated : false}
@@ -582,6 +601,17 @@ const RidesBody = memo(function RidesBody({ p, narrow = false }: { p: DeskProps;
             );
           })}
           <div className="mt-1.5 border-t border-border pt-1.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[12px] text-dim">Scale</span>
+              <Segmented
+                value={plateScaleOf(p.settings)}
+                options={[['regular', 'Regular'], ['macro', 'Macro']]}
+                onChange={(v) => p.onSetting(withPlateScale(p.settings, v as PlateScale))}
+                testId="desk-plate-scale"
+                settingKey="plateScale"
+                compact
+              />
+            </div>
             <Toggle
               label="Evolve"
               // The real switch. This used to write automateRate between 0 and
