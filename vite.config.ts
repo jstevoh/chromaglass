@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'crypto';
+import { build as esbuild } from 'esbuild';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
@@ -187,10 +188,74 @@ function precacheManifest(): Plugin {
   };
 }
 
+/**
+ * Build-time table of each setting's travel and help line for the assistant
+ * (PLAN 44c-3).
+ *
+ * `mcp/chromaglass-mcp.js` is plain Node and cannot read TypeScript, so
+ * `get_settings` used to return values with no ranges or meaning. This reads
+ * `PIN_RANGE`, `LEARNABLE_SETTINGS` / `curveOf` and `helpFor` from the app's
+ * own modules and writes `mcp/assistant-settings.json`, skipping the write
+ * when the file on disk already matches so an unchanged build leaves no churn.
+ */
+function assistantSettings(): Plugin {
+  let root = process.cwd();
+  return {
+    name: 'chromaglass-assistant-settings',
+    apply: 'build',
+    configResolved(config) {
+      root = config.root;
+    },
+    async buildStart() {
+      const out = await esbuild({
+        stdin: {
+          contents: `
+            export { PIN_RANGE } from './src/lib/deskPins.ts';
+            export { LEARNABLE_SETTINGS, curveOf } from './src/lib/midi.ts';
+            export { helpFor } from './src/lib/controlHelp.ts';
+          `,
+          resolveDir: root,
+          loader: 'ts',
+        },
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        write: false,
+        logLevel: 'silent',
+      });
+      const mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+      const learnable = new Set<string>(mod.LEARNABLE_SETTINGS.map((s: { key: string }) => String(s.key)));
+      const keys = ([...mod.PIN_RANGE.keys()] as string[]).sort();
+      const table: Record<string, Record<string, unknown>> = {};
+      for (const key of keys) {
+        const spec = mod.PIN_RANGE.get(key) as { label: string; min: number; max: number; step?: number; section: string };
+        const entry: Record<string, unknown> = {
+          label: spec.label,
+          min: spec.min,
+          max: spec.max,
+        };
+        if (spec.step !== undefined) entry.step = spec.step;
+        const curve = mod.curveOf(key) as number;
+        if (curve !== 1) entry.curve = curve;
+        entry.section = spec.section;
+        if (learnable.has(key)) entry.learnable = true;
+        const help = mod.helpFor(key) as string | undefined;
+        if (help) entry.help = help;
+        table[key] = entry;
+      }
+      const outPath = path.resolve(root, 'mcp', 'assistant-settings.json');
+      const next = `${JSON.stringify(table, null, 1)}\n`;
+      if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) {
+        writeFileSync(outPath, next);
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   // The webpage exists only in a build with a sign-in (main.tsx, LazySignIn).
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __SOLVER_BUILD__: JSON.stringify(SOLVER_BUILD) },
-  plugins: [react(), tailwindcss(), appVersion(), preloadApp(Boolean(loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY)), precacheManifest()],
+  plugins: [react(), tailwindcss(), appVersion(), preloadApp(Boolean(loadEnv(mode, process.cwd(), 'VITE_').VITE_FIREBASE_API_KEY)), precacheManifest(), assistantSettings()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),
