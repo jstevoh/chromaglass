@@ -41,6 +41,9 @@ new one is sent the names); a plugin not followed leaves the list on its own `by
   that tags "now" from its own clock and runs 300 ms fast lands 300 ms late. No way to tell skew
   from a real schedule from the packet alone; the MBP reading in
   `docs/plan/needs/54i-2e-osc-ahead-mbp.md` says whether real senders do this.
+- **54i-2e-cap** (S, Claude, idea) Past `OSC_HELD_MAX` held messages a tagged one lands at
+  arrival; no line drives that path yet (remotestamp only bounds the constant). A line that sends
+  257 tagged messages and reads the 257th's arrival would.
 
 ## Notes
 

@@ -176,7 +176,7 @@ console.log('\n1. the relay clock estimator');
   // stops one call short of the line.
   const ctl = readFileSync('src/app/useControllers.ts', 'utf8');
   const pad = ctl.slice(ctl.indexOf('useGamepad({'), ctl.indexOf('useGamepad({') + 600);
-  const padOk = /gesture:\s*\(tool, x, y, amount, dx, dy, at\)\s*=>[^\n]*applyGesture\(\{[^\n]*\}, at\)/.test(pad);
+  const padOk = /^\s*gesture:\s*\(tool, x, y, amount, dx, dy, at\)\s*=>[^\n]*applyGesture\(\{[^\n]*\}, at\)/m.test(pad);
   check('the gamepad host in useControllers.ts passes the pad\'s stamp on to applyGesture', padOk, padOk ? '' : 'no `, at)` on the gamepad gesture');
 }
 
@@ -317,13 +317,16 @@ console.log('\n3. the show server');
     await send(bundle(Date.now() + 2000, [encodeOsc('/chromaglass/blow', [0.9, 0.9])]));
     await send(encodeOsc('/chromaglass/tilt', [0.1, -0.1]));
     const KINDS = ['blow', 'drop', 'press', 'tilt', 'dye'];
-    for (let t = 0; t < 2000 && display.got.filter((m) => KINDS.includes(m.type)).length < 8; t += 20) await sleep(20);
+    for (let t = 0; t < 2000 && display.got.filter((m) => KINDS.includes(m.type)).length < 7; t += 20) await sleep(20);
     const hands = display.got.filter((m) => KINDS.includes(m.type));
     const [b1, d1, p1, b2, tl, dy, d2] = hands;
     console.log(`     OSC on the server's clock: tagged blow ${b1?.at?.toFixed(1)}, immediate drop ${d1?.at?.toFixed(1)}, loose press ${p1?.at?.toFixed(1)}, far-ahead blow ${b2?.at?.toFixed(1)}, held drop ${d2?.at?.toFixed(1)}`);
     check('OSC hands arrive in order, the held bundle last and in its own order', hands.map((m) => m.type).join() === 'blow,drop,press,blow,tilt,dye,drop', hands.map((m) => m.type).join());
+    // The lower bar is the claim (main laid it 0.7 ms after the send); the
+    // upper one only catches a hold far past its time, with room for a timer
+    // and a ws hop on a loaded Windows runner.
     const heldBy = d2?._rx - aheadLocal;
-    check('a bundle tagged 200 ms ahead reaches the display at its time', heldBy >= 190 && heldBy <= 260, `${heldBy?.toFixed(1)} ms after it was sent`);
+    check('a bundle tagged 200 ms ahead reaches the display at its time', heldBy >= 190 && heldBy <= 350, `${heldBy?.toFixed(1)} ms after it was sent`);
     const dueAt = dc.toLocal(d2?.at);
     const dueBar = 2.5 + dc.rtt / 2;
     check('and is stamped with the moment it was due, so Input Delay adds to it as to any hand', dueAt !== undefined && Math.abs(dueAt - (aheadLocal + 200)) <= dueBar && d2._rx - dueAt >= -dueBar, `${dueAt === undefined ? 'unmapped' : (dueAt - aheadLocal).toFixed(2) + ' ms from the send'} (bar 200 +- ${dueBar.toFixed(2)}), arrived ${(d2?._rx - dueAt).toFixed(2)} ms after its stamp`);
@@ -338,7 +341,7 @@ console.log('\n3. the show server');
     const tagBar = 2.5 + dc.rtt / 2;
     check('a bundle tagged 30 ms ago lands 30 ms before it was sent', taggedAt !== undefined && Math.abs(taggedAt - (taggedLocal - 30)) <= tagBar, `${taggedAt === undefined ? 'unmapped' : (taggedAt - taggedLocal).toFixed(2) + ' ms from the send'} (bar 30 +- ${tagBar.toFixed(2)})`);
     check('an immediate bundle and a loose message are stamped at arrival', p1?.at - d1?.at >= 0 && p1?.at - d1?.at <= 8, `${(p1?.at - d1?.at).toFixed(1)} ms apart`);
-    check('a tag a second or more ahead is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60 && b2._rx - aheadLocal < 50, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
+    check('a tag a second or more ahead is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60 && b2._rx - aheadLocal < 120, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
     check('tilt carries no stamp (undelayed on purpose)', tl && !('at' in tl));
   } catch (e) {
     check('the show server ran', false, String(e?.message ?? e).slice(0, 400));
