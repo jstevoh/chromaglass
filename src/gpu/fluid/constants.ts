@@ -1268,7 +1268,7 @@ export function liftGrid(n: number): number { return Math.max(2, 2 * Math.floor(
 export const OIL_LIFT = SPIN_OIL_LIGHT * 9.81 * REST_GAP_METRES ** 2 / (12 * NU_REF);
 /*
   A bottle's heavy liquid sliding down the same tipped plate (PLAN 15e-10,
-  driveLiquids in fluid/passes.ts). The law is the oil's lift with the sign
+  15e-12, hsLiftSource / hsBody in wgsl/thinGap.ts). The law is the oil's lift with the sign
   and the density its own: a column whose density is ρ(1 + w) in a plate of
   the reference liquid, tipped by θ, feels w ρ g sinθ more than the liquid
   round it, and between two glasses that weight drives it at Darcy's
