@@ -7,6 +7,7 @@ import { makePlate } from '../engine/plate';
 import { makeActs } from '../engine/acts';
 import { pageFilm } from './plateFilm';
 import { engineInWorker, makeWorkerPlate } from './plateWorker';
+import { onPlateTakenBack } from './plateMac';
 import { fitLayers } from '../engine/layers';
 import type { Emit } from '../engine/inbox';
 import { AudioData } from '../hooks/useAudioAnalyzer';
@@ -210,7 +211,40 @@ export type { LiquidVisualizerHandle, PlateSnapshot };
 // ─── React Component ────────────────────────────────────────
 
 
-export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>(({
+/*
+  The plate, wrapped so that its engine can change under a page that stays
+  (PLAN 13-native-6b-14i). Which engine a plate plays on is decided once, at
+  its first render (`engineInWorker`, then `makeWorkerPlate` or `mountEngine`
+  in the one long effect), and every ref, worker and frame loop below is
+  built for that one engine. When the Mac app takes the plate back from its
+  Dawn helper (a helper that ended or froze, 13-native-6b-14e), the page has
+  to draw its own plate again. It used to be reloaded for that, which lost
+  the set's place and an open desk; now the app tells the page
+  (`onPlateTakenBack`, `plateMac.ts`), the door reads as shut from then on,
+  and this wrapper gives the plate a new key. React unmounts the old plate
+  (its close goes through the door, to an app that no longer listens) and
+  mounts a fresh one with a fresh canvas, whose first render finds no door
+  and mounts the page's own engine with the props of the moment. Everything
+  the set's place and the desks are made of lives in App() and its hooks,
+  above this, and is not touched.
+
+  Why a remount and not a swap inside the plate: the plate's engine state is
+  made by its first render and its canvas may have been handed away
+  (`transferControlToOffscreen` on the worker's path), and a canvas cannot
+  be taken back once handed; a fresh element is the only canvas the page
+  can draw on again. The new key costs what a GPU loss's rebuild costs.
+*/
+export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>((props, ref) => {
+  const [engine, setEngine] = useState(0);
+  const draft = !!props.draft;
+  useEffect(() => onPlateTakenBack(draft, () => setEngine((n) => n + 1)), [draft]);
+  return <LiquidPlate key={engine} ref={ref} {...props} />;
+});
+
+// Exported for `npm run enginestate`, which measures what one re-render of
+// the plate itself makes: the wrapper above holds one number and makes almost
+// nothing, so a check that rendered it would read a floor and pass on any plate.
+export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>(({
   audioData, hear, heardNews, earPorts, settings, ride, seedCount = 0, spinFlick, selectedLiquid, frame = null, draft = false, hidden = false, onAim, onPinchZoom, toolAmount = 1,
   activeLayer = 0, clearTrigger = 0, drainTrigger = 0, activeTool = 'dropper',
   isAutomated = false, isActive = true, sceneRef, filmSenseRef, onManualGesture, onEngineStatus, onBackLookCleared,

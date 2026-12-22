@@ -191,9 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // kept the Metal plate's doors and drew nothing, a black plate to the end of the
                 // launch. Now a chosen plate (the default, or View → Plate Drawn by Metal) gives
                 // the plate back to the page in the same launch: the doors are shut, both
-                // helpers let go, the page reloaded without the plate's scripts so its next
-                // first open picks its own WebGPU engine (it decides only there, which is why
-                // a hot swap needs src/engine/start.ts), and a short note says what happened.
+                // helpers let go, the plate's scripts taken out of the page's document start,
+                // and the page asked to mount its plate again on its own WebGPU engine where it
+                // is (13-native-6b-14i, ShowWindow.takePlateBack: no reload, so the set's place
+                // and an open desk stay; a page that cannot is reloaded as before), and a short
+                // note says what happened.
                 plate.onEnded = { [weak self, weak show] status in
                     guard let self, let show, let wall = self.dawnPlate as? DawnPlate else { return }
                     guard PlateFallback.step(plate: .wall, status: status, chosen: wall.chosen) == .takeBack else { return }
