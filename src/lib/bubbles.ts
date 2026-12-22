@@ -120,9 +120,10 @@ export const OIL_AIR = { rho: 860, sigma: 0.030, ostwald: 0.09 };
   about 3,000 times that, still days. So the dial's first step jumps to a
   million and its travel is five decades on a log scale, from very gentle
   to very extreme, as the owner asked every dial to run (2026-10-31). What
-  a show has sets the ends: the music's and the straw's bubbles are born
-  at two cells' radius or more (`spawn`), 2 mm at 192², the straw blows
-  them to 8 mm, and the flow carries most of them to the rim in 5 to 30 s.
+  a show has sets the ends: the dial was tuned when the music's bubbles
+  were born at two cells' radius or more, 2 mm at 192² (they are mostly
+  half a millimetre since 2026-12-22, see `spawn`, and go sooner by the same
+  law), the straw blows them to 8 mm, and the flow carries most of them to the rim in 5 to 30 s.
   At the first step (0.05, 1.8e6) a 2 mm pocket takes about 25 minutes, a
   slow thinning over a set; at 0.25 (1.8e7) about 2.5 minutes, the small
   ones going while they are still on the plate; at the middle (3e8) 9 s,
@@ -136,6 +137,25 @@ export const OIL_AIR = { rho: 860, sigma: 0.030, ostwald: 0.09 };
   2σ/b triples and a millimetre pocket goes about a quarter sooner, by the
   same law. `npm run bubblephysics` holds the dial to these times.
 */
+/**
+ * The share of a column of gap 2ρ that a pocket of plan radius `r` fills
+ * where it stands, averaged over its disc: its volume over πr²·2ρ. Under
+ * the half-gap the pocket is a ball held off both glasses by its own
+ * surface tension (a millimetre of air in oil has a Bond number near 0.3,
+ * so it stays round), volume 4/3 πr³ and share 2r/3ρ. Past it the pocket is
+ * a pancake: a flat middle of radius r − ρ with a half-torus of tube radius
+ * ρ round it (the meniscus the plate draws, `dropBand`), volume
+ * 2πρ(r−ρ)² + π²ρ²(r−ρ) + 4/3 πρ³. Both give 2/3 at r = ρ, and the pancake's
+ * share climbs towards 1 as the flat middle takes over. Same units for r and ρ.
+ */
+export function voidShare(r: number, rho: number): number {
+  if (!(r > 0) || !(rho > 0)) return 0;
+  if (r <= rho) return (2 * r) / (3 * rho);
+  const f = r - rho;
+  const v = 2 * Math.PI * rho * f * f + Math.PI * Math.PI * rho * rho * f + (4 / 3) * Math.PI * rho * rho * rho;
+  return Math.min(1, v / (Math.PI * r * r * 2 * rho));
+}
+
 export const MELT_FLOOR = 1e6;
 export const MELT_DECADES = 5;
 
@@ -390,9 +410,21 @@ export class BubbleField {
         in twenty past 1.7.
       */
       const u = this.rng.float();
-      // Not under two cells: the air field is a grid, and a bubble smaller
-      // than a cell cut a square hole in the dye rather than a round one.
-      const size = Math.max(2, r * (0.3 + 2.1 * u * u * u));
+      /*
+        Not under 0.4 of a cell, which is above the 0.3 a pocket is let go at
+        (bubbleStep) so a newborn is not freed on its first step. The floor was
+        two cells, because the air field is a grid and a pocket under a cell
+        once cut a square hole in the dye; the plate has drawn each pocket from
+        its own disc (bubbleShape's airHere, a three-texel search) since, and
+        the solver takes from a cell only the share of its column the air
+        fills (pack's void fraction), so a small pocket is a small round one.
+        Two cells was 2 mm of radius against a 1 mm half-gap: every bubble
+        was a pancake, a white window with a dark ring, and the owner asked
+        (2026-12-21) why bubbles blot out what is under them rather than
+        bending it. Real air in a 2 mm layer is mostly balls under a
+        millimetre, and a ball bends light; the callers ask for that size now.
+      */
+      const size = Math.max(0.4, r * (0.3 + 2.1 * u * u * u));
       /*
         And they leave the liquid showing. Past a sixth of the plate under
         air the look is the bubbles rather than the liquid they sit in, so a
@@ -405,7 +437,9 @@ export class BubbleField {
       if (Math.PI * (under + size * size) > N * N * 0.16) return;
       const a = this.rng.angle();
       const d = this.rng.float() * spread;
-      const b = this.make(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.5);
+      // A seed of half a cell, or less for a pocket smaller than that, so it
+      // still swells into its size rather than shrinking to it.
+      const b = this.make(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.min(0.5, size * 0.7));
       /*
         It comes in as volume, at the rate a steady breath does, so a pocket
         swells from a point in a fifth of a second rather than appearing whole
@@ -570,6 +604,8 @@ export class BubbleField {
   /** Fill `packed`, `packedShape` and `packedFinger`; returns how many entries are live. */
   pack(): number {
     const N = this.grid;
+    // The half-gap in cells, the radius past which a pocket flattens against both glasses.
+    const rhoCells = (0.5 * this.gapMetres) / (DISH_METRES / N);
     let n = 0;
     for (const b of this.bubbles) {
       if (n >= MAX_BUBBLES) break;
@@ -577,9 +613,18 @@ export class BubbleField {
       this.packed[o] = b.x / N;
       this.packed[o + 1] = b.y / N;
       this.packed[o + 2] = b.r / N;
-      // Air is there or it is not: a pocket arrives by growing and leaves by
-      // shrinking (above), never by fading.
-      this.packed[o + 3] = 1;
+      /*
+        The share of its column the air fills, which is what the solver takes
+        the liquid and dye from (airCarry's room, the air field's .r) and the
+        plate reads as "there is air here" (bubbleShape, any share above 0).
+        It was 1 for every pocket, as though each filled the gap from glass to
+        glass, and with every pocket born 2 mm across that was nearly true.
+        A ball under the half-gap fills only 2R/3ρ of its column, the liquid
+        above and below it still there and still coloured; `voidShare` has the
+        pancake too. Still never a fade: a pocket arrives by growing and
+        leaves by shrinking (above), and this is its geometry.
+      */
+      this.packed[o + 3] = voidShare(b.r, rhoCells);
       this.packedShape[o] = b.sx;
       this.packedShape[o + 1] = b.sy;
       this.packedShape[o + 2] = 0;

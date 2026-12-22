@@ -153,7 +153,8 @@ export function makeStepEvolve(refs: StepRefs) {
             af.blowAir(rx, ry, 2 + Math.floor(energy * 2), 0.03 + energy * 0.05, true);
             if (af === fluidsRef.current[0] && (currentSettings.bubbles ?? 0) > 0 && DICE.evolve.float() < 0.12 + (currentSettings.bubbles ?? 0) * 0.25
                 && bubblesRef.current.bubbles.length < 3 + Math.round(14 * (currentSettings.bubbles ?? 0))) {
-              bubblesRef.current.spawn(rx, ry, (1.0 + energy * 1.5) * GRID_SCALE, 2 + DICE.evolve.int(3), 4 * GRID_SCALE);
+              // Mostly balls under a millimetre, as the music's (stepDish.ts, 2026-12-22).
+              bubblesRef.current.spawn(rx, ry, (0.5 + energy * 0.6) * GRID_SCALE, 2 + DICE.evolve.int(3), 4 * GRID_SCALE);
             }
           } else {
             const li = fluidsRef.current.indexOf(af);
