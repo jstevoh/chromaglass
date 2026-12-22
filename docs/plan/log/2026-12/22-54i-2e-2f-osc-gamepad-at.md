@@ -1,6 +1,6 @@
 # 54i-2e, 54i-2f: OSC tags ahead of now held to their time, gamepad presses stamped by the pad
 
-Ships: 54i-2e, 54i-2f, 13.7b-hostfirst (check lines)
+Ships: 54i-2e, 54i-2f, 13.7b-hostfirst
 
 **What was wrong.** Input Delay (54i-2) holds a hand until its stamp plus the delay, and 54i-2b
 put the phone and OSC on that line. Two hands were still off it. An OSC bundle tagged ahead of now
@@ -47,11 +47,11 @@ new one is sent the names); a plugin not followed leaves the list on its own `by
 
 ## Notes
 
-- 54i-2e's note that `scripts/dawbridge.mjs` "has its own `readOsc` that drops tags": left as it
+- **54i-2e** Its note that `scripts/dawbridge.mjs` "has its own `readOsc` that drops tags": left as it
   is, on purpose. It is written from the spec rather than borrowed from the server so the two
   check each other, and it reads only what the server sends the plugin (loose `names` messages);
   `docs/dawbridge.md` has no bundles or tags, and the transport's timing rides in its `ahead`
   argument.
-- Phone: no phone file changes. The phone remote's hands were stamped in 54i-2b; neither the
+- **54i-2f** Phone: no phone file changes. The phone remote's hands were stamped in 54i-2b; neither the
   gamepad (a laptop's pad) nor OSC reaches the phone layout.
-- 13.7b-hostfirst's need file is deleted: its lines are in `scripts/dawbridge.mjs`.
+- **13.7b-hostfirst** Its need file is deleted: its lines are in `scripts/dawbridge.mjs`.
