@@ -66,6 +66,8 @@ export function stretchOf(D: number): number {
 }
 /** The stretch a pocket tears at, worked out once (`stepBubbleMotions` says why it is not called there). */
 const SPLIT_STRETCH = stretchOf(SPLIT_D);
+/** The stretch cap after a merge, worked out once (`stepBubbleMerges` says why it is not called there). */
+const MAX_STRETCH = stretchOf(0.95);
 
 /**
  * Ping-pong flat typed-array table for touching-pair film drainage times.
@@ -395,6 +397,23 @@ export function stepBubbleMotions(
 /**
  * Track thin-film drainage on touching pairs and merge pairs whose film has
  * drained. Called once per step.
+ *
+ * Why the distance is `Math.sqrt` written out, `stretchOf(0.95)` is hoisted
+ * to `MAX_STRETCH`, `isHeld` is scanned inline, and `sampleRingLiquid` has one
+ * call site behind the `!snap || !poured` fast path (PLAN 46j-4c). TurboFan
+ * inlines callees until their bytecode hits its 920-byte cumulative budget.
+ * This phase asked for 1,209 bytes before considering `liquidAtCell`: two
+ * `sampleRingLiquid` calls (265 each), `commit` (280), `getPrev` (152),
+ * `stretchOf` (76), two `isHeld` calls (37 each), `keepNext` (67), and `hypot`
+ * (30). Even without `commit` that was 929 bytes, so `commit` was never
+ * inlined at 920, and cutting the budget to 800 dropped the second
+ * `sampleRingLiquid` as well (boxing its three float arguments on every
+ * touching pair: 776.0 → 412.0 B a merge on eargc's merge-every-step field).
+ * With these cuts the callees are 764 bytes (499 when `!snap || !poured`),
+ * so `commit` inlines at both 920 and 800. When a species snapshot is live,
+ * `sampleRingLiquid` already carries an inlined `liquidAtCell` (426 bytes,
+ * 691 in all), so `commit` still sits outside at 800; it takes no float
+ * arguments and returns void, so that single call per step does not allocate.
  */
 export function stepBubbleMerges(
   host: BubbleStepHost,
@@ -419,13 +438,31 @@ export function stepBubbleMerges(
     for (let j = bs.length - 1; j > i; j--) {
       const a = bs[i], c = bs[j];
       const ddx = a.x - c.x, ddy = a.y - c.y;
-      const dist = hypot(ddx, ddy);
+      const dist = Math.sqrt(ddx * ddx + ddy * ddy);
       if (dist >= a.r + c.r + CONTACT || a.inject > 0 || c.inject > 0) continue;
       const lo = a.id < c.id ? a.id : c.id;
       const hi = a.id < c.id ? c.id : a.id;
       const Re = (a.r * c.r) / (a.r + c.r);
-      const la = sampleRingLiquid(a, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
-      const lc = sampleRingLiquid(c, scratch, snap, poured, grid, pMu, pSigma, pRho, hereC);
+      const la = hereA;
+      const lc = hereC;
+      if (!snap || !poured) {
+        la.mu = pMu; la.sigma = pSigma; la.rho = pRho;
+        lc.mu = pMu; lc.sigma = pSigma; lc.rho = pRho;
+      } else {
+        for (let side = 0; side < 2; side++) {
+          sampleRingLiquid(
+            side === 0 ? a : c,
+            scratch,
+            snap,
+            poured,
+            grid,
+            pMu,
+            pSigma,
+            pRho,
+            side === 0 ? la : lc,
+          );
+        }
+      }
       const vc = la.mu === lc.mu && la.sigma === lc.sigma ? la.mu / la.sigma : 0.5 * (la.mu / la.sigma + lc.mu / lc.sigma);
       // Stefan-Reynolds thin-film drainage: t_drain = DRAINAGE_FILM_FACTOR * (μ / σ) * Re_metres.
       const tDrain = drainageFilmFactor * vc * Re * m;
@@ -436,11 +473,16 @@ export function stepBubbleMerges(
       }
       const wa = a.r * a.r, wc = c.r * c.r;
       // Merged into the one on the straw, it stays on the straw.
-      const pin = isHeld(held, a) ? a : isHeld(held, c) ? c : null;
+      let pin: Bubble | null = null;
+      for (let k = 0; k < held.length; k++) {
+        const hb = held[k];
+        if (hb === a) { pin = a; break; }
+        if (hb === c && !pin) pin = c;
+      }
       const ex = dist > 1e-6 ? ddx / dist : 1, ey = dist > 1e-6 ? ddy / dist : 0;
       const Rm = Math.sqrt(wa + wc);
       // End to end the pair was dist + a.r + c.r long: an ellipse that long of the pair's area.
-      const s = Math.min(stretchOf(0.95), Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1));
+      const s = Math.min(MAX_STRETCH, Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1));
       a.x = pin ? pin.x : (a.x * wa + c.x * wc) / (wa + wc);
       a.y = pin ? pin.y : (a.y * wa + c.y * wc) / (wa + wc);
       // Every bit of both: air leaves only by the rim, a drop or dissolving.

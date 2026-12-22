@@ -51,7 +51,7 @@ import { BarGrid } from '../src/lib/barGrid.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
 import * as chroma from '../src/lib/chroma.ts';
 import { chromaAgainstSort } from './eargcchroma.mjs';
-import { busyBubbles, busyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
+import { busyBubbles, busyAlone, mergeHeavyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS, MERGE_PAIRS, MERGE_STEPS } from './eargcbubbles.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -364,6 +364,26 @@ if (!gc) {
       t.error === undefined && t.during === 0 && t.per < 20 && t.n === BUSY_BUBBLES && t.merges >= 2 && t.moved
         && c.error === undefined && c.per > 20 && c.n === BUSY_BUBBLES && c.merges >= 2,
       t.error ?? c.error ?? `${t.per.toFixed(1)} B a bubble a step at 800 (${t.merges} merges, ${t.during} collections), ${c.per.toFixed(1)} B at 300`);
+
+    /*
+      PLAN 46j-4c: a merge-every-step field alone (40 pairs = 80 bubbles, two
+      merges on every step of a 20-step window), with TurboFan's inlining
+      budget cut from 920 to 800 bytes (`scripts/eargcbubbles.mjs` says how
+      it is laid). Before 46j-4c, `stepBubbleMerges` asked for 1,209 bytes of
+      callees (929 even without `commit`), so `commit` stayed out-of-line at
+      920 and the second `sampleRingLiquid` dropped out at 800, boxing its
+      three floats on every touching pair: 776.0 B a merge at 800 (412.0 at
+      920). After 46j-4c its callees fit in 764 bytes (499 when no species
+      snapshot is set), so `commit` inlines at both 920 and 800 and the line
+      reads 412.0 B a merge at 800. Bar 600 sits between 412 and 776. The
+      control at 300 must still read above 600 (1507.2 after, 1919.2 before),
+      proving the flag reaches `stepBubbleMerges`.
+    */
+    const m = mergeHeavyAlone(800), mc = mergeHeavyAlone(300);
+    check(`46j-4c: the merge-every-step field alone (${MERGE_PAIRS} pairs merging on every step of ${MERGE_STEPS}), with V8's inlining budget cut to 800 bytes, makes under 600 B a merge (776 before 46j-4c); at 300 it still makes over 600`,
+      m.error === undefined && m.during === 0 && m.perMerge < 600 && m.n === MERGE_PAIRS * 2 && m.stepsWithMerge === MERGE_STEPS && m.merges === MERGE_PAIRS && m.left === MERGE_PAIRS
+        && mc.error === undefined && mc.perMerge > 600 && mc.n === MERGE_PAIRS * 2 && mc.stepsWithMerge === MERGE_STEPS && mc.merges === MERGE_PAIRS,
+      m.error ?? mc.error ?? `${m.perMerge.toFixed(1)} B a merge at 800 (${m.merges} merges on ${m.stepsWithMerge}/${MERGE_STEPS} steps, ${m.during} collections), ${mc.perMerge.toFixed(1)} B at 300`);
   }
   {
     /*
