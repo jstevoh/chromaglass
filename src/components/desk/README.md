@@ -9,7 +9,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
 - `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots (and the "No sound · pick a source" chip while Silent, PLAN 55-4).
 - `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
-- `TabStrip.tsx`: `TabStrip`, the tabs and their editor.
+- `TabStrip.tsx`: `TabStrip`, the tabs (draggable along the strip to reorder, PLAN 8-tabs-c) and their editor.
 
 ## Contracts
 
