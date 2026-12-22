@@ -108,8 +108,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     liquid already had: the soap's pull and the polar keeping-apart have no
     place between two glasses (no free surface for a Marangoni stress, and
     the oil's own tension is the mix's), and the heavy liquid's weight is a
-    drive the thin solve reads after it keeps the flow (liquidDrive, PLAN
-    15e-10).
+    drive the thin solve reads in the closed dish's circulation
+    (hsLiftSource / hsBody, PLAN 15e-10, 15e-12).
   */
   let open = A.a.y == 0.0;
   if (soap > 0.0 && open) {
@@ -160,45 +160,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   fy = clamp(fy, -maxf, maxf);
   
   textureStore(dst, p, safeVel(vec4f(v.x + fx, v.y + fy, v.z, v.w)));
-}`,
-
-  /*
-    A heavy liquid's weight down a rocked thin gap (PLAN 15e-10,
-    driveLiquids). The liquids' fields carry w, the column's density over
-    the water's less one (a heavy liquid's in liquids0.a, a light one's
-    lightness in liquids1.g: addLiquidDrop says why), and a plate tipped by θ puts w ρ g sinθ on that
-    column more than on the liquid round it. Laid after the thin gap keeps
-    its flow ('thin gap keep') and before it keeps the body forces, it is
-    read as every body force is there: the speed it drives the reference
-    liquid to at the rest gap, which the solve then turns into the flow
-    a weight between two glasses makes. The drop goes as its own viscosity
-    lets it (the species field, in hsPrep's drag), the water goes round it
-    (the pressure), and on balance nothing else moves.
-
-    Where the mix holds oil this step's lift already weighs it (hsBody,
-    OIL_LIFT): the same oil, laid by the same pour into both fields, would
-    otherwise rise twice. So the weight here is the column's less the oil's
-    share. `mixT` is the mix while the look has Oil Tension on, else 1×1
-    and empty.
-
-    A.a.xy is the drive per unit of w: LIQUID_FALL at the cover's gap,
-    times Plate Rock's tilt and gain, in the flow's per-step speeds.
-  */
-  liquidDrive: `${HEAD}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var liquids0: texture_2d<f32>;
-@group(0) @binding(4) var liquids1: texture_2d<f32>;
-@group(0) @binding(5) var mixT: texture_2d<f32>;
-@group(0) @binding(6) var phase: texture_2d<f32>;
-@group(0) @binding(7) var dst: texture_storage_2d<rgba16float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let v = textureLoad(vel, p, 0);
-  let oil = clamp(textureLoad(mixT, min(p, vec2i(textureDimensions(mixT)) - 1), 0).r, 0.0, 1.0);
-  let ph = clamp(textureLoad(phase, min(p, vec2i(textureDimensions(phase)) - 1), 0).r, 0.0, 1.0);
-  let w = (textureLoad(liquids0, p, 0).a - textureLoad(liquids1, p, 0).g) * max(1.0 - oil - ph, 0.0);
-  textureStore(dst, p, safeVel(vec4f(v.xy + A.a.xy * w, v.z, v.w)));
 }`,
 
   /*

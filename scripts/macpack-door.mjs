@@ -177,18 +177,64 @@ export async function tryDoor({ port, logs, forged, plist, check }) {
  */
 export async function tryLoose({ contents, forged, offline, listening, check }) {
   const at = join(forged.dir, 'loose');
+  const bin = join(at, 'MacOS', 'ChromaGlassNative');
   mkdirSync(join(at, 'MacOS'), { recursive: true });
-  cpSync(join(contents, 'MacOS', 'ChromaGlassNative'), join(at, 'MacOS', 'ChromaGlassNative'));
+  cpSync(join(contents, 'MacOS', 'ChromaGlassNative'), bin);
   cpSync(join(contents, 'Frameworks'), join(at, 'Frameworks'), { recursive: true, verbatimSymlinks: true });
-  const logs = join(at, 'logs');
   const res = join(contents, 'Resources');
-  const child = spawn('sandbox-exec', ['-p', offline, join(at, 'MacOS', 'ChromaGlassNative')], {
+  const first = await runLoose({ at, bin, res, logs: join(at, 'logs'), forged, offline, listening });
+  // A Developer ID build is signed with the hardened runtime, and its signature seals the bundle
+  // (Info.plist, the resources, the nested code): the main executable taken out of that bundle no
+  // longer matches its own seal, and macOS kills it before main(), so before any log line
+  // (desktop.yml run 50840937228: "no host.log (it ended SIGKILL)"). That is not the door being
+  // tested: a crash, jetsam or a kill from elsewhere would read the same, and the door is the
+  // binary's own code (Launch.read dropping the names, the app refusing without its show), which
+  // a kill before main() never reaches. So when the copy dies that way the check does not take
+  // the death as a pass. It signs the same copy again ad hoc and without the hardened runtime,
+  // the signature macOS runs loose (the cloud's and a PR's packs are signed that way), and runs
+  // it again: the bytes of the program are the release binary's, only the signature differs, so
+  // the full test below is the door measured on the release's own code. What macOS and codesign
+  // said of the first copy is printed beside it, for the reader, not as the test.
+  let second = null;
+  let why = '';
+  if (first.lines.length === 0 && first.ended === 'SIGKILL' && !first.weKilled) {
+    const verdict = sealed(contents, bin);
+    why = `the Developer ID copy was killed by macOS ${first.secs} s in, before any log line${first.kernel ? ` (the system log: ${first.kernel})` : ''}; codesign on it: ${verdict.loose.ok ? 'passes' : `refused (${verdict.loose.said})`}, on the app: ${verdict.app.ok ? 'passes' : `refused (${verdict.app.said})`}; signed ${verdict.runtime ? 'with' : 'without'} the hardened runtime, ${verdict.team ? 'with a team' : 'with no team'}${first.server ? `; yet a server listened on ${first.server.ports.join(', ')}` : ''}`;
+    const resign = spawnSync('codesign', ['--force', '--sign', '-', bin], { encoding: 'utf8', timeout: 60_000 });
+    if (resign.status === 0) second = await runLoose({ at, bin, res, logs: join(at, 'logs-adhoc'), forged, offline, listening });
+    else why += `; signing it ad hoc failed (${scrub((resign.stderr || '').trim().split('\n').at(-1) ?? resign.status)})`;
+  }
+  const run = second ?? first;
+  const { lines, server } = run;
+  const dropped = droppedIn(lines);
+  const unsaid = MUST_DROP_LOOSE.filter((n) => !dropped?.includes(n));
+  const refused = lines.some((l) => / fail ChromaGlass could not find its show\./.test(l));
+  // "Nothing listened" is the open lines' own port reader, polled while it ran: a server on any
+  // port of its own would show there, the same means that finds the opened app's. A server on
+  // either run fails it, so the first copy's death cannot hide one it started.
+  const leaked = first.server ?? server;
+  check(`licence door: copied out of its bundle and pointed back at the app's own server and Node, the release binary still drops them, says it found no show, and no port of its listened${second ? ' (signed ad hoc, as macOS will not run the Developer ID copy loose)' : ''}`,
+    lines.length > 0 && refused && dropped && unsaid.length === 0 && !leaked && !existsSync(forged.mark),
+    `${why ? `${why}; signed ad hoc and run again: ` : ''}${lines.length === 0 ? `no host.log (it ${run.ended === null ? 'ran' : `ended ${run.ended}${run.weKilled ? ', sent by this check' : ''}`}: macOS may not run it loose)`
+      : `${refused ? 'said it found no show' : 'never said it found no show'}; ${dropped ? (unsaid.length ? `did not drop ${unsaid.join(', ')}` : `dropped ${MUST_DROP_LOOSE.length} names`) : 'no launch line'}; ${leaked ? `a server listened on ${leaked.ports.join(', ')}` : 'nothing listened'}${existsSync(forged.mark) ? '; the mark was left' : ''}`}`);
+}
+
+/**
+ * One run of the loose copy under the network-off profile with the forgery, pointed back into
+ * the app: its log lines, whether a server of its listened, how it ended and whether this check
+ * sent the signal that ended it.
+ */
+async function runLoose({ at, bin, res, logs, forged, offline, listening }) {
+  const child = spawn('sandbox-exec', ['-p', offline, bin], {
     env: { ...opened(), ...forged.env, CHROMAGLASS_REPO: res, CHROMAGLASS_SERVER_ROOT: join(res, 'server'), CHROMAGLASS_NODE: join(res, 'node'), CHROMAGLASS_USER_DATA: join(at, 'data'), CHROMAGLASS_LOG_DIR: logs, CHROMAGLASS_NO_UPDATES: '1' },
     stdio: 'ignore',
   });
   let ended = null;
+  let endedAt = null;
+  let weKilled = false;
+  const startedAt = Date.now();
   child.once('error', () => { ended = 'not run'; });
-  child.once('exit', (code, sig) => { ended = sig ?? code; });
+  child.once('exit', (code, sig) => { ended = sig ?? code; endedAt = Date.now(); });
   // The refusal is said as the app starts (Launch.read is its first act after the log and the
   // menus), so 20 s is long; a server, if one came up, would be listening well within it.
   let lines = [];
@@ -204,18 +250,43 @@ export async function tryLoose({ contents, forged, offline, listening, check }) 
   server = server ?? listening(child.pid);
   } finally {
     if (ended === null) {
+      weKilled = true;
       child.kill('SIGTERM');
       await sleep(3000);
       if (ended === null) child.kill('SIGKILL');
     }
   }
-  const dropped = droppedIn(lines);
-  const unsaid = MUST_DROP_LOOSE.filter((n) => !dropped?.includes(n));
-  const refused = lines.some((l) => / fail ChromaGlass could not find its show\./.test(l));
-  // "Nothing listened" is the open lines' own port reader, polled while it ran: a server on any
-  // port of its own would show there, the same means that finds the opened app's.
-  check('licence door: copied out of its bundle and pointed back at the app\'s own server and Node, the release binary still drops them, says it found no show, and no port of its listened',
-    lines.length > 0 && refused && dropped && unsaid.length === 0 && !server && !existsSync(forged.mark),
-    lines.length === 0 ? `no host.log (it ${ended === null ? 'ran' : `ended ${ended}`}: macOS may not run it loose)`
-      : `${refused ? 'said it found no show' : 'never said it found no show'}; ${dropped ? (unsaid.length ? `did not drop ${unsaid.join(', ')}` : `dropped ${MUST_DROP_LOOSE.length} names`) : 'no launch line'}; ${server ? `a server listened on ${server.ports.join(', ')}` : 'nothing listened'}${existsSync(forged.mark) ? '; the mark was left' : ''}`);
+  const secs = endedAt === null ? null : ((endedAt - startedAt) / 1000).toFixed(1);
+  const kernel = ended === 'SIGKILL' && !weKilled ? kernelSaid(child.pid) : '';
+  return { lines, server, ended, weKilled, secs, kernel };
+}
+
+/**
+ * `codesign --verify --strict` on the app the binary came from (`contents` is its Contents
+ * folder) and on the loose copy, with codesign's own last line, and whether the copy is signed
+ * with the hardened runtime and a team: printed beside a kill, so the reader sees why macOS
+ * would not run it.
+ */
+function sealed(contents, loose) {
+  const verify = (path) => {
+    const r = spawnSync('codesign', ['--verify', '--strict', '--verbose=2', path], { encoding: 'utf8', timeout: 60_000 });
+    const lines = `${r.stderr ?? ''}${r.stdout ?? ''}`.trim().split('\n').filter(Boolean);
+    return { ok: r.status === 0, said: scrub(lines.at(-1) ?? (r.error ? r.error.message : `exit ${r.status}`)) };
+  };
+  const said = spawnSync('codesign', ['-dv', loose], { encoding: 'utf8', timeout: 60_000 }).stderr ?? '';
+  const team = /^TeamIdentifier=(\S+)/m.exec(said)?.[1];
+  const runtime = /flags=\S*\(([^)]*)\)/.exec(said)?.[1]?.split(',').includes('runtime') ?? false;
+  return { app: verify(join(contents, '..')), loose: verify(loose), team: Boolean(team && team !== 'not'), runtime };
+}
+
+/**
+ * What the system log says about the pid in the last two minutes, from the kernel or the
+ * code-signing daemons: printed beside a kill so the reader sees macOS's own reason, never
+ * part of the test (its wording changes between releases). Two lines at most, home folder scrubbed; empty if `log` says nothing.
+ */
+function kernelSaid(pid) {
+  const r = spawnSync('log', ['show', '--last', '2m', '--style', 'compact', '--predicate',
+    `eventMessage CONTAINS "${pid}" AND (process == "kernel" OR process == "amfid" OR sender == "AppleMobileFileIntegrity")`],
+  { encoding: 'utf8', timeout: 30_000 });
+  return scrub((r.stdout ?? '').split('\n').filter((l) => l.includes(String(pid))).slice(0, 2).map((l) => l.replace(/^\S+ \S+\s+\S+\s+/, '').slice(0, 200)).join(' | '));
 }

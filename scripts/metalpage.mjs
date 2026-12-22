@@ -45,6 +45,15 @@
  * line reading "0 bitmaps" would pass on a film that never played or a
  * counter that never counted.
  *
+ * The worker's address asked for a GPU as it started too, for an engine that
+ * asks for its own in the worker (13-native-6c-6), and no longer does; so the
+ * control that the counter counts the start's ask is a third page, the plain
+ * address, where the page's own engine takes that ask. And the small words
+ * (13-native-6c-5): the page told its thread of a resize, the tab shown or
+ * covered, the licence changing, the plate's frame and its calls, and under
+ * the door the thread dropped each at the door with a console line. The
+ * control is seen to send all five; the door must neither send nor drop one.
+ *
  * In both phases a film (the fixture loop, through the wall's own
  * `loadFilmUrl`), a poured video (a canvas's stream), a still and the mark
  * are given to the wall, and the film and the pour are checked to be
@@ -55,8 +64,14 @@
  * phase's "no draw" is a zero the same call would have broken.
  *
  * Lines (ok/FAIL, exit 1 on a FAIL):
- *   1. control: without the door this page asks for a GPU adapter as it
- *      starts (so line 4's zero is the door's doing, and the counter counts);
+ *   1. control: on a plain address (no door, no worker) this page asks for
+ *      a GPU adapter as it starts (so the zeros below are the door's and the
+ *      worker's doing, and the counter counts);
+ *  1b. worker: under `?engine=worker` the page asks for none, the worker
+ *      asking for its own device (13-native-6c-6; one ask before it);
+ *  1c. control: a resize (the viewport made smaller), the tab's visibility,
+ *      the licence changing, the plate's `frame` and its `calls` each reach
+ *      the worker's thread;
  *   2. control: the film and the pour are playing and the page posts the
  *      film's frames, the pour's frames, the still and the mark, each counted
  *      by its own kind, to a thread that takes them (a bar on bitmaps alone
@@ -75,6 +90,9 @@
  *   7. door: no `picture`, `pour` frame or `draw` was posted, to the door or
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
+ *  7b. door: none of 1c's five crossed the door or was dropped at it (the
+ *      page no longer posts them there, 13-native-6c-5), and the resize's
+ *      new box (`rect`) did cross;
  *   8. door: the projector's frame ask is not set;
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
@@ -89,7 +107,20 @@
  *  13. preview door: the page asked for no GPU adapter, through two Previews;
  *  14. preview door: leaving Preview closes its engine at its door, and the
  *      next Preview opens there again;
- *  15. no page error in any phase.
+ *  15. take-back: the page takes the plate back in place (the app's event
+ *      is cancelled), with no reload and the desk's tab kept;
+ *  16. take-back: the plate mounts again on the page's own engine (a new
+ *      canvas, an adapter asked for), the door hears the old plate's `close`
+ *      and no second `open`;
+ *  17. take-back: a second take-back is answered "taken" and mounts nothing;
+ *  18. take-back with the Preview up: the wall's plate and the Preview's
+ *      both come back to the page (two new canvases), each door hears its
+ *      own `close` and neither a second `open`;
+ *  19. take-back control: a page with no door (the plain address, whose own
+ *      engine asked for an adapter as it mounted) leaves the event
+ *      uncancelled, so the app reloads it as before, and mounts nothing
+ *      again: no second ask, the same canvas;
+ *  20. no page error in any phase.
  *
  * The Preview (13-native-6c-2). The Design desk's Preview with a wall up
  * mounts a second plate, the draft, in a box on the desk (PLAN 8b). Under
@@ -105,6 +136,31 @@
  * (Preview, a projector window, back to Live, Preview again) make no ask
  * and the draft's lines cross its own door. The stand-in for the second
  * door is frozen and counts what crosses, as the wall's does.
+ *
+ * The take-back in place (13-native-6b-14i). When the app's helper ends or
+ * freezes, the app takes the plate back: it stops drawing under the page,
+ * and the page must draw its own plate again. Until this item the app did
+ * that by reloading the page, which lost the set's place and an open desk.
+ * It now fires `chromaglass:plate-taken-back` (cancelable) at the page; a
+ * page that cancels it has shut its doors and mounted the plate again on
+ * its own engine, and the app does not reload. Three phases read that. With
+ * the wall's door, a desk tab is changed and a mark is left on `window`
+ * and on the plate's canvas, then the event is fired: it must be cancelled,
+ * the mark on `window` and the tab must survive (no reload), the canvas
+ * must be a new one (the plate mounted again) and the page must ask for an
+ * adapter (its own engine, which the door's plate never asks for); a second
+ * fire must be taken and mount nothing. With both doors and the Design
+ * desk's Preview up, both plates must come back, each door hearing its own
+ * `close`: the Preview's plate has a door of its own, and a page that
+ * remade only the wall's would leave the draft drawing nowhere. Without a
+ * door, the same event must go uncancelled and nothing mount again. That
+ * control loads the plain address, not the worker's: there the page's own
+ * engine has asked for an adapter as it mounted, so a plate mounted again
+ * would be seen asking once more; on the worker's address no ask is made
+ * either way and "no second ask" could not fail. So "taken" is never heard
+ * from a page that swapped nothing, nor a swap from a page that said no. The
+ * event's name is read from `src/components/plateMac.ts`, so a rename there
+ * cannot leave this firing a name nobody hears.
  *
  * What this does not claim: that the plate's canvas takes no WebGPU context
  * on the page. An earlier draft had that line and it could not fail: in the
@@ -164,7 +220,7 @@ const until = async (fn, ms, every = 500) => {
   `plateWorker.ts` reaches its engine's thread without the door.
 */
 const INIT = (door) => {
-  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], unread: 0, listening: 0, draft: null };
+  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], rect: null, unread: 0, listening: 0, draft: null };
   window.__mp = mp;
   const gpu = {
     requestAdapter: () => { mp.adapter++; return Promise.resolve(null); },
@@ -194,6 +250,7 @@ const INIT = (door) => {
         mp.types[m.type] = (mp.types[m.type] ?? 0) + 1;
         if (m.type === 'film') mp.films.push(m.kind);
         if (m.type === 'open') mp.roles.push(m.role);
+        if (m.type === 'rect') mp.rect = m.rect;
       } catch { mp.unread++; }
       return true;
     },
@@ -288,6 +345,25 @@ async function phase(browser, door) {
   const out = { door, errors, said, wall: !!wall };
   if (!wall) { out.end = await mp(); await page.close(); return out; }
   out.boot = await mp();
+  /*
+    The small words (13-native-6c-5): the window resized (a real resize, the
+    viewport made smaller, so the plate's box moves too), the tab's
+    visibility said and the licence changed, as the browser and the account
+    say them. The control's thread is seen to get `resize`, `visibility` and
+    `license` from these; under the door none of them may leave the page, and
+    the new box (`rect`) still must, since the helper places its layer by it.
+  */
+  const rectBefore = out.boot.types.rect ?? 0;
+  await page.setViewportSize({ width: 1200, height: 680 });
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('chromaglass:license-changed'));
+  });
+  await page.waitForTimeout(500);
+  out.small = await mp();
+  out.rectMoved = (out.small.types.rect ?? 0) - rectBefore;
+  // The box the door last got, before and after: a narrower one is the resize's, not some other layout pass's.
+  out.rectBox = { before: out.boot.rect, after: out.small.rect };
 
   await page.evaluate(FILM, FIXTURE);
   out.poured = await page.evaluate(POUR);
@@ -321,6 +397,26 @@ async function phase(browser, door) {
   });
   await page.close();
   return out;
+}
+
+/*
+  The plain address (13-native-6c-6): no door and no `?engine=worker`, so the
+  wall's engine is the page's own and the page asks for a GPU as it starts,
+  before the app's code has arrived. This is line 1, the control that the
+  counter counts an ask the start makes: the worker's address asks none since
+  6c-6, so it can no longer be the one. Only the asks are read, for the start's
+  ask is made before any of the app runs; the stand-in adapter answers "none",
+  so the plate never comes up and nothing else here would mean anything.
+*/
+async function plain(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`plain: ${String(e).slice(0, 200)}`));
+  await page.addInitScript(INIT, false);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}`, { waitUntil: 'load' });
+  const asked = await until(() => page.evaluate(() => window.__mp.adapter || null), 15_000);
+  await page.close();
+  return { errors, adapter: asked ?? 0 };
 }
 
 /*
@@ -396,6 +492,97 @@ async function preview(browser, door) {
   return out;
 }
 
+/*
+  The take-back in place (13-native-6b-14i): see the header. `door` true is
+  the app with its plate behind the page; 'both' is that with the Design
+  desk's Preview up on its own door too (raised as `preview` raises it), so
+  that the draft's plate is seen to come back as well; false is the control,
+  the plain address with no door, where the page's own engine took the
+  start's adapter ask as it mounted, so a plate mounted again by the event
+  would be seen asking once more. The tab chosen is any tab of the desk's
+  strip that is not the current one, so the check does not hang on a tab's
+  name.
+*/
+const TAKEN_BACK = readFileSync(new URL('../src/components/plateMac.ts', import.meta.url), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
+async function takeBack(browser, door) {
+  const name = door === 'both' ? 'take-back with the Preview' : door ? 'take-back' : 'take-back control';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
+  await page.addInitScript(INIT, door);
+  await page.goto(`http://localhost:${PORT}/?${QUERY}`, { waitUntil: 'load' });
+  const out = { door, errors, event: TAKEN_BACK };
+  const read = () => page.evaluate(() => {
+    const c = document.querySelector('canvas#liquid-canvas');
+    const g = document.querySelector('canvas#liquid-canvas-draft');
+    const tab = document.querySelector('[data-testid^="mode-segmented-"][role="tab"][aria-selected="true"]');
+    const m = window.__mp;
+    return {
+      adapter: m.adapter, types: { ...m.types }, roles: [...m.roles],
+      draft: m.draft && { types: { ...m.draft.types }, roles: [...m.draft.roles] },
+      stayed: window.__takeBackMark === 1, canvas: !!c, oldCanvas: !!c && c.__takeBackMark === 1,
+      draftCanvas: !!g, oldDraftCanvas: !!g && g.__takeBackMark === 1,
+      tab: tab?.getAttribute('data-testid') ?? null,
+    };
+  });
+  const mark = () => page.evaluate(() => {
+    window.__takeBackMark = 1;
+    for (const c of document.querySelectorAll('canvas#liquid-canvas, canvas#liquid-canvas-draft')) c.__takeBackMark = 1;
+  });
+  const fire = (n) => page.evaluate((e) => !window.dispatchEvent(new Event(e, { cancelable: true })), n);
+  try {
+    if (!TAKEN_BACK) return out;
+    if (door) {
+      out.wall = !!(await until(() => page.evaluate(() => !!window.chromaglassWall?.()), 60_000));
+      if (!out.wall) return out;
+    } else {
+      // The stand-in adapter answers "none", so the wall never comes up here:
+      // wait for the ask the page's own engine makes as it mounts, then for
+      // the plate's canvas.
+      out.wall = !!(await until(() => page.evaluate(() => window.__mp.adapter || null), 15_000));
+      await page.waitForTimeout(1500);
+    }
+    if (door === 'both') {
+      await page.click('[data-testid="plate-mode-segmented-preview"]');
+      await page.waitForTimeout(300);
+      const [wall] = await Promise.all([
+        page.waitForEvent('popup', { timeout: 30_000 }),
+        page.keyboard.press('Control+Enter'),
+      ]);
+      await wall.waitForLoadState('load');
+      out.up = await page.waitForFunction(() => !!document.querySelector('canvas#liquid-canvas-draft'), null, { timeout: 15_000 }).then(() => true, () => false);
+      await page.waitForTimeout(1500);
+    } else if (door) {
+      // Another tab than the current one: the app's state the reload used to lose.
+      out.tab = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('[data-testid^="mode-segmented-"][role="tab"]')].find((b) => b.getAttribute('aria-selected') !== 'true');
+        t?.click();
+        return t?.getAttribute('data-testid') ?? null;
+      });
+      await page.waitForTimeout(500);
+    }
+    await mark();
+    out.before = await read();
+    out.taken = await fire(TAKEN_BACK);
+    // The page's own engine asks for an adapter as it mounts: the door's plate never does.
+    if (door) await until(() => page.evaluate((n) => window.__mp.adapter > n || null, out.before.adapter), 15_000);
+    await page.waitForTimeout(1500);
+    out.after = await read();
+    if (door === true) {
+      await mark();
+      out.takenAgain = await fire(TAKEN_BACK);
+      await page.waitForTimeout(1500);
+      out.again = await read();
+    }
+  } catch (e) {
+    out.threw = String(e).slice(0, 200);
+  } finally {
+    await context.close();
+  }
+  return out;
+}
+
 const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PORT), '--strictPort'], { detached: true, stdio: 'ignore' });
 const stopServer = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 try {
@@ -403,6 +590,7 @@ try {
   // No gesture starts a video in a check.
   const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
+    const p0 = await plain(browser);
     const c = await phase(browser, false);
     const d = await phase(browser, true);
     const play = (o) => (o.playing?.a
@@ -416,10 +604,18 @@ try {
     const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still', 'the mark'];
     const unsaid = WITHOUT.filter((w) => !d.said.some((s) => s.includes(`[engine mac] ${w} not made on the page`)));
 
-    line('control: without the door this page asks for a GPU adapter as it starts',
-      c.end.adapter >= 1, `${c.end.adapter} asks`);
+    line('control: on a plain address (the page\'s own engine) the page asks for a GPU adapter as it starts',
+      p0.adapter >= 1, `${p0.adapter} asks`);
+    line('worker: under ?engine=worker the page asks for no GPU adapter (the worker asks for its own)',
+      c.wall && c.boot.adapter === 0 && c.end.adapter === 0, `${c.end.adapter} asks${c.wall ? '' : '; the wall never came up'}`);
     const w = c.end.worker ?? {};
     const n = (k) => w[k] ?? 0;
+    const sw = c.small?.worker ?? {};
+    // `frame` and `calls` come with the plate's mount (its box in the frame, the checks' hooks), the
+    // other three from the events above: seen sent here, so the door's zero below is the door's.
+    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls'];
+    line('control: a resize, the tab\'s visibility, the licence changing, the plate\'s frame and its calls each reach the worker\'s thread',
+      SMALL.every((k) => (sw[k] ?? 0) >= 1), SMALL.map((k) => `${k} ${sw[k] ?? 0}`).join(', '));
     line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
       !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
         && c.bitmapsWhilePlaying >= 2 * FRAMES_MIN && c.counted === 1,
@@ -439,12 +635,21 @@ try {
     const stray = ['picture', 'pour', 'draw'].filter((k) => t[k] || kept(d, k));
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
+    const st = d.small?.types ?? {};
+    const leaked = SMALL.filter((k) => t[k] || kept(d, k));
+    const rb = d.rectBox;
+    line('door: the small words (resize, visibility, licence, frame, calls) stay on the page, unposted, and the new box crosses',
+      d.wall && leaked.length === 0 && d.rectMoved >= 1 && !!rb?.before && !!rb?.after && rb.after.width < rb.before.width,
+      `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',
       d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
 
     // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
     const pc = await preview(browser, true);
     const pd = await preview(browser, 'both');
+    const tb = await takeBack(browser, true);
+    const tp = await takeBack(browser, 'both');
+    const tc = await takeBack(browser, false);
     const count = (o, k) => o?.types?.[k] ?? 0;
     const why = (o) => (o.threw ? `threw: ${o.threw}` : !o.wall ? 'the wall never came up' : !o.up ? 'the Preview\'s plate never mounted' : '');
     /*
@@ -477,9 +682,31 @@ try {
     line('preview door: leaving Preview closes its engine at its door, and the next Preview opens there again',
       !!pd.gone && !!l && count(l, 'close') === 1 && count(l, 'open') === 1 && !!pd.again && !!s2 && count(s2, 'open') === 2 && s2.roles.join() === 'draft,draft' && count(s2, 'close') === 1,
       why(pd) || `back in Live: open ${count(l, 'open')}, close ${count(l, 'close')}; in Preview again: open ${count(s2, 'open')}, close ${count(s2, 'close')}`);
-    const errors = [...c.errors, ...d.errors, ...pc.errors, ...pd.errors];
+    const tbWhy = (o) => (!o.event ? 'no event name in plateMac.ts' : !o.wall ? 'the wall never came up' : o.threw ? `threw: ${o.threw}` : '');
+    line('take-back: the page takes the plate back in place, with no reload and the desk\'s tab kept',
+      !!tb.taken && !!tb.tab && !!tb.after?.stayed && tb.after.tab === tb.tab && tb.before?.tab === tb.tab,
+      tbWhy(tb) || `taken ${tb.taken}; window mark kept ${tb.after?.stayed}; tab ${tb.tab} then ${tb.after?.tab}`);
+    const opens = (o) => o?.types?.open ?? 0;
+    const closes = (o) => o?.types?.close ?? 0;
+    line('take-back: the plate mounts again on the page\'s own engine, the door hears close and no second open',
+      !!tb.after?.canvas && !tb.after.oldCanvas && tb.after.adapter > tb.before.adapter && opens(tb.before) === 1 && opens(tb.after) === 1 && closes(tb.after) === closes(tb.before) + 1,
+      tbWhy(tb) || `new canvas ${!!tb.after?.canvas && !tb.after.oldCanvas}; adapter asks ${tb.before?.adapter} then ${tb.after?.adapter}; open ${opens(tb.before)} then ${opens(tb.after)}, close ${closes(tb.before)} then ${closes(tb.after)}`);
+    line('take-back: a second take-back is answered taken and mounts nothing',
+      !!tb.takenAgain && !!tb.again?.oldCanvas && tb.again.adapter === tb.after.adapter && opens(tb.again) === 1,
+      tbWhy(tb) || `taken ${tb.takenAgain}; same canvas ${tb.again?.oldCanvas}; adapter asks ${tb.after?.adapter} then ${tb.again?.adapter}`);
+    const dOpens = (o) => o?.draft?.types?.open ?? 0;
+    const dCloses = (o) => o?.draft?.types?.close ?? 0;
+    line('take-back with the Preview: both plates come back to the page, each door hears its close and no second open',
+      !!tp.taken && !!tp.up && !!tp.after?.canvas && !tp.after.oldCanvas && !!tp.after.draftCanvas && !tp.after.oldDraftCanvas
+        && tp.after.adapter > tp.before.adapter && closes(tp.after) === closes(tp.before) + 1 && opens(tp.after) === opens(tp.before)
+        && dOpens(tp.before) === 1 && dOpens(tp.after) === 1 && dCloses(tp.after) === dCloses(tp.before) + 1,
+      tbWhy(tp) || (!tp.up ? 'the Preview\'s plate never mounted' : `taken ${tp.taken}; new wall canvas ${!!tp.after?.canvas && !tp.after.oldCanvas}, new Preview canvas ${!!tp.after?.draftCanvas && !tp.after.oldDraftCanvas}; adapter asks ${tp.before?.adapter} then ${tp.after?.adapter}; the wall's door close ${closes(tp.before)} then ${closes(tp.after)}, the Preview's door open ${dOpens(tp.before)} then ${dOpens(tp.after)}, close ${dCloses(tp.before)} then ${dCloses(tp.after)}`));
+    line('take-back control: a page with no door leaves the event uncancelled and mounts nothing again',
+      tc.taken === false && (tc.before?.adapter ?? 0) >= 1 && tc.after?.adapter === tc.before.adapter && !!tc.after.stayed && tc.after.oldCanvas === tc.before.canvas,
+      (!tc.event ? 'no event name in plateMac.ts' : tc.threw ? `threw: ${tc.threw}` : !tc.wall ? 'the page never asked for an adapter' : '') || `taken ${tc.taken}; canvas ${tc.before?.canvas ? (tc.after?.oldCanvas ? 'the same' : 'new') : 'none'}; adapter asks ${tc.before?.adapter} then ${tc.after?.adapter}`);
+    const errors = [...p0.errors, ...c.errors, ...d.errors, ...pc.errors, ...pd.errors, ...tb.errors, ...tp.errors, ...tc.errors];
     line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
-    if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd }, null, 1));
+    if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd, takeBack: tb, takeBackPreview: tp, takeBackControl: tc }, null, 1));
   } finally {
     await browser.close();
   }

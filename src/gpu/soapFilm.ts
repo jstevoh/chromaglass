@@ -5,12 +5,12 @@
  * Implements the contract in `scripts/soapgpu-cpu.ts`:
  *   createSoapFilmGpu(device, { nx, ny, dx }) → { write(h), step(dt, opts), read(), destroy() }
  *
- * All four stages of `stepSoapFilm` (`src/lib/soapFilm.ts`) run as WebGPU
- * compute dispatches in `src/gpu/wgsl/soapFilm.ts`:
- *   1. `soapSetup`: rupture marking (`h < 30` nm), mean thickness reduction `hbar`,
- *      unprojected Darcy buoyancy `v* = (rho * g / zeta) * (h_face - hbar) * 1e-9`
- *      on interior horizontal faces with walls shut, `maxStar = max |v*|`, and
- *      unprojected cell divergence `rhs`.
+ * All stages of `stepSoapFilm` (`src/lib/soapFilm.ts`) run as WebGPU compute
+ * dispatches in `src/gpu/wgsl/soapFilm.ts`:
+ *   1. `soapSetup`: mean thickness reduction `hbar`, `anyBlack` flag in
+ *      `stats[8]`, unprojected Darcy buoyancy
+ *      `v* = (rho * g / zeta) * (h_face - hbar) * 1e-9` on interior horizontal
+ *      faces with walls shut, `maxStar = max |v*|`, and divergence `rhs`.
  *   2. `soapSorRed` / `soapSorBlack`: red-black SOR tension solve
  *      `deg * p - sum_neighbours(p) = -rhs` with optimal relaxation
  *      `omega = 2 / (1 + sin(pi / max(nx, ny)))`, warm-started from the
@@ -18,10 +18,18 @@
  *      fresh film.
  *   3. `soapProject`: MAC face velocity projection `uf`, `vf` and reduction of
  *      `uMax` to determine the CFL sub-step count `ceil(uMax * dt / (0.45 * dx))`.
- *   4. `soapTransport`: conservative minmod-limited flux-form advection over the
- *      CFL sub-steps (blocking inflow into black cells), then the frame's Plateau
- *      border (`border`, 32f), optional evaporation (`evap` nm/s), and black spots
- *      on Vrij's clock handing their liquid to a rim (32g), all as the reference's.
+ *   4. `soapThickProject`: when any black cell is present, masks and re-projects
+ *      `(uf, vf)` onto `div u = 0` inside the non-ruptured film (`velT`) so no
+ *      face drains cells above a black spot to 0 nm; otherwise copies `(uf, vf)`.
+ *   5. `soapTransport`: conservative minmod-limited advection of `h` and upwind
+ *      advection of Vrij's clock `age` over the CFL sub-steps using `velT`.
+ *   6. `soapBlackMove`: when any black cell is present, carries black cells on
+ *      the full buoyant velocity `(u, v)` with cohesive smoothing and
+ *      conservative cell swaps (32g-2b).
+ *   7. `soapBorderAndSpots`: the frame's Plateau border flux boundary with
+ *      growing radius (`border`, 53-20a / 32f-2), optional evaporation (`evap`
+ *      nm/s), and black spots on Vrij's clock settling at the DLVO equilibrium
+ *      thickness while handing excess liquid to a rim (32g, 32g-2b).
  *
  * Constants are copied here under the same names as `src/lib/soapFilm.ts` rather
  * than imported from it, so the GPU solver's bundle never carries the CPU
@@ -67,8 +75,9 @@ export interface SoapFilmGpuReadback {
  * (the plate, src/gpu/soapFilmPlate.ts, PLAN 32d): the thickness in nm, the
  * outside push on the faces in m/s (the (nx + 1) * ny horizontal faces, then
  * the nx * (ny + 1) vertical ones; zero unless written), the step's stats
- * (stats[0] the mean thickness), and the rupture flags and Vrij clocks a
- * fresh film resets.
+ * (stats[0] the mean thickness, stats[6] the cumulative drained thickness in
+ * nm*cells and stats[7] the grown bottom Plateau border radius in metres), and
+ * the rupture flags and Vrij clocks a fresh film resets.
  */
 export interface SoapFilmGpuBuffers {
   h: GPUBuffer;
@@ -111,17 +120,21 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
   const makeBuf = (label: string, bytes: number, usage = storageUsage) =>
     disposer.track(device.createBuffer({ label, size: Math.max(16, bytes), usage }));
 
-  const uniBuf = makeBuf('soap args', 80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  const uniBuf = makeBuf('soap args', 96, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   const hBuf = makeBuf('soap h', n * 4);
   const ufBuf = makeBuf('soap uf', nUf * 4);
   const vfBuf = makeBuf('soap vf', nVf * 4);
   const pBuf = makeBuf('soap p', n * 4);
   const rhsBuf = makeBuf('soap rhs', n * 4);
+  const velTBuf = makeBuf('soap velT', (nUf + nVf) * 4);
+  const pTBuf = makeBuf('soap pT', n * 4);
+  const rhsTBuf = makeBuf('soap rhsT', n * 4);
   const rupturedBuf = makeBuf('soap ruptured', n * 4);
-  const statsBuf = makeBuf('soap stats', 32);
+  const statsBuf = makeBuf('soap stats', 64);
   const slopesBuf = makeBuf('soap slopes', n * 8);
   const fluxesBuf = makeBuf('soap fluxes', (nUf + nVf) * 4);
   const ageBuf = makeBuf('soap age', n * 4);
+  const blackPosBuf = makeBuf('soap blackPos', n * 8);
   const extBuf = makeBuf('soap ext', (nUf + nVf) * 4);
   const readBuf = makeBuf('soap readback', (n + nUf + nVf) * 4, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
 
@@ -135,21 +148,30 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
   const sorRedPipe = pipe('soapSorRed');
   const sorBlackPipe = pipe('soapSorBlack');
   const projectPipe = pipe('soapProject');
+  const thickProjectPipe = pipe('soapThickProject');
   const transportPipe = pipe('soapTransport');
+  const blackMovePipe = pipe('soapBlackMove');
+  const borderSpotsPipe = pipe('soapBorderAndSpots');
 
   const setupBg = bindGroup(device, setupPipe, [uniBuf, hBuf, ufBuf, vfBuf, pBuf, rhsBuf, rupturedBuf, statsBuf, extBuf]);
   const sorRedBg = bindGroup(device, sorRedPipe, [uniBuf, pBuf, rhsBuf, statsBuf]);
   const sorBlackBg = bindGroup(device, sorBlackPipe, [uniBuf, pBuf, rhsBuf, statsBuf]);
   const projectBg = bindGroup(device, projectPipe, [uniBuf, pBuf, ufBuf, vfBuf, statsBuf]);
-  const transportBg = bindGroup(device, transportPipe, [uniBuf, hBuf, ufBuf, vfBuf, rupturedBuf, statsBuf, slopesBuf, fluxesBuf, ageBuf]);
+  const thickProjectBg = bindGroup(device, thickProjectPipe, [uniBuf, ufBuf, vfBuf, velTBuf, pTBuf, rhsTBuf, rupturedBuf, statsBuf]);
+  const transportBg = bindGroup(device, transportPipe, [uniBuf, hBuf, velTBuf, rupturedBuf, statsBuf, slopesBuf, fluxesBuf, ageBuf]);
+  const blackMoveBg = bindGroup(device, blackMovePipe, [uniBuf, hBuf, ufBuf, vfBuf, rupturedBuf, statsBuf, ageBuf, blackPosBuf, slopesBuf]);
+  const borderSpotsBg = bindGroup(device, borderSpotsPipe, [uniBuf, hBuf, rupturedBuf, statsBuf, slopesBuf, fluxesBuf, ageBuf]);
 
-  const uniBytes = new ArrayBuffer(80);
+  const uniBytes = new ArrayBuffer(96);
   const uniU32 = new Uint32Array(uniBytes);
   const uniF32 = new Float32Array(uniBytes);
 
   const zeroCell = new Float32Array(n);
+  const zeroCell2 = new Float32Array(n * 2);
   const zeroUf = new Float32Array(nUf);
   const zeroVf = new Float32Array(nVf);
+  const zeroVelT = new Float32Array(nUf + nVf);
+  const zeroStats = new Float32Array(16);
   const rupturedInit = new Uint32Array(n);
   const hUpload = new Float32Array(n);
 
@@ -172,7 +194,12 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       device.queue.writeBuffer(ufBuf, 0, zeroUf);
       device.queue.writeBuffer(vfBuf, 0, zeroVf);
       device.queue.writeBuffer(pBuf, 0, zeroCell);
+      device.queue.writeBuffer(velTBuf, 0, zeroVelT);
+      device.queue.writeBuffer(pTBuf, 0, zeroCell);
+      device.queue.writeBuffer(rhsTBuf, 0, zeroCell);
+      device.queue.writeBuffer(blackPosBuf, 0, zeroCell2);
       device.queue.writeBuffer(ageBuf, 0, zeroCell);
+      device.queue.writeBuffer(statsBuf, 0, zeroStats);
       lastG = NaN;
     },
 
@@ -214,11 +241,16 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       uniU32[14] = halfNx;
       uniU32[15] = 0;
       uniF32[16] = stepOpts.border ?? 0;
-      uniF32[17] = (mu * RHO_WATER * Math.abs(g) * 1e-9) / (zeta * sigma);
-      uniF32[18] = (RHO_WATER * Math.abs(g)) / sigma;
+      uniF32[17] = sigma;
+      uniF32[18] = mu;
       // Vrij's 96 pi^2 sigma mu / A^2 for a thickness in nm: the SI value is near
       // float32's top and h^5 in metres is under its smallest normal, so scale both.
       uniF32[19] = ((96 * Math.PI * Math.PI * sigma * mu) / (A * A)) * 1e-45;
+      // van der Waals coefficient A / (6 pi * 1e-27) in Pa nm^3 for DLVO equilibrium.
+      uniF32[20] = A / (6 * Math.PI * 1e-27);
+      uniF32[21] = 0;
+      uniF32[22] = 0;
+      uniF32[23] = 0;
       device.queue.writeBuffer(uniBuf, 0, uniBytes);
 
       const pass = enc.beginComputePass({ label: 'soapFilm' });
@@ -240,8 +272,20 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       pass.setBindGroup(0, projectBg);
       pass.dispatchWorkgroups(1);
 
+      pass.setPipeline(thickProjectPipe);
+      pass.setBindGroup(0, thickProjectBg);
+      pass.dispatchWorkgroups(1);
+
       pass.setPipeline(transportPipe);
       pass.setBindGroup(0, transportBg);
+      pass.dispatchWorkgroups(1);
+
+      pass.setPipeline(blackMovePipe);
+      pass.setBindGroup(0, blackMoveBg);
+      pass.dispatchWorkgroups(1);
+
+      pass.setPipeline(borderSpotsPipe);
+      pass.setBindGroup(0, borderSpotsBg);
       pass.dispatchWorkgroups(1);
 
       pass.end();

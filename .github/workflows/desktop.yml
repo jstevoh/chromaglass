@@ -508,7 +508,14 @@ jobs:
           fi
           log="$RUNNER_TEMP/dawn-build.log"
           if bash mac/dawn/build.sh > "$log" 2>&1; then
-            echo "CG_DAWN_NODE=$(tail -1 "$log")" >> "$GITHUB_ENV"
+            # Written relative to the workspace, not as build.sh prints it. Every later step's log
+            # opens with the job's env, so an absolute path here put the runner's home folder in
+            # six lines of each release run's public log (run 50870057499). Every step that reads
+            # it (macpack.mjs's dawnNodeToPack resolves it with path.resolve) runs from the
+            # workspace root, so the relative path names the same file; the Dawn build lives
+            # beside the runner's own folder, so the path climbs out of it without a home name.
+            out=$(tail -1 "$log")
+            echo "CG_DAWN_NODE=$(node -p 'require("path").relative(process.cwd(), process.argv[1])' "$out")" >> "$GITHUB_ENV"
             echo "dawn.node built"
           else
             echo "::warning::The plate drawn by Metal is not packed: mac/dawn/build.sh failed"

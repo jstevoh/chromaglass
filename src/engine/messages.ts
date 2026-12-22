@@ -8,8 +8,10 @@
  * is `workerLane.ts`) and the Mac helper's engine lane (13-native-6b-1,
  * `scripts/dawnplate-engine.ts`, which serves hello, settings, desk and
  * clock so far and counts the rest). A word this set does not have yet
- * (the cover glass's press, a film's kind, the pour's frames: 50d-5e-1b,
- * 50d-5e-2b) waits in the worker's own lane until the owner adds it here.
+ * (a film's kind, the pour's frames: 50d-5e-2b) waits in the worker's own
+ * lane until the owner adds it here; the cover glass's press was one such
+ * word, and joined the set as `cover` (50d-5e-1b, proposed in the plan as
+ * the owner's word, in the set the owner OK'd).
  * `npm run enginewire` reads both hosts for drift: each must name these
  * unions, neither lane may name a message of its own like one of these, and
  * the worker's switch has a case for every type.
@@ -211,6 +213,31 @@ export interface HandSample { id: number; phase: 'down' | 'move' | 'up' | 'cance
 export interface HandsMsg { type: 'hands'; samples: HandSample[] }
 
 /**
+ * The cover glass pressed down by a hand (50d-5e-1b): how hard, as the
+ * `FluidSimulation.coverHand` the cover's ledger reads each step (lib/cover.ts:
+ * a press thins the gap and squeezes liquid to the rim, a lift draws it back),
+ * on one layer, or on none (`layer: null`, every layer let go). The page works
+ * the press out from the pinch (components/coverPinch.ts), because the pinch is
+ * two of the page's pointers and the hand's weight is a desk matter; the engine
+ * only lays it on the glass.
+ *
+ * Why it is a word of its own and not a `hands` sample or a `command`. A hand
+ * sample is a point that moves and paints; the press is a level the glass
+ * holds until the next one, and the ledger integrates it over its own steps,
+ * so a missed sample would leave the glass pressed, not a stroke short. A
+ * command is an act the desk takes once (a preset, a clear); the press rides
+ * the pinch at the pointer's rate. Until this it was the worker lane's own
+ * word (50d-5e-1), so the Mac helper had to route it past the engine's reader
+ * by name; now both hosts read it as the engine's.
+ *
+ * Why no `at`. Every other input carries its sender's time so the engine can
+ * place it in its own clock; the press is the newest level, read whole by the
+ * next step whenever it lands, and nothing it does depends on when within the
+ * frame it arrived. The shape is the one proposed in the plan, unchanged.
+ */
+export interface CoverMsg { type: 'cover'; layer: number | null; hand: number }
+
+/**
  * A gesture from a hand that is not this screen's pointer: the phone, a MIDI
  * pad, the assistant, a check. The shape of `PlateGesture`
  * (components/visualizerHandle.ts), repeated here because the engine may not
@@ -372,7 +399,7 @@ export interface ClockMsg { type: 'clock'; port: EnginePort; sent: SenderMs }
 export interface CloseMsg { type: 'close' }
 
 export type EngineIn =
-  | HelloMsg | OpenMsg | ResizeMsg | SettingsMsg | DeskMsg | HandsMsg | GestureMsg | CommandMsg
+  | HelloMsg | OpenMsg | ResizeMsg | SettingsMsg | DeskMsg | HandsMsg | CoverMsg | GestureMsg | CommandMsg
   | EarMsg | TempoMsg | SceneMsg | PictureMsg | RenderMsg | AskMsg | ClockMsg | CloseMsg;
 
 // ─── Engine → host ───────────────────────────────────────────
@@ -465,7 +492,7 @@ export type EngineOut = ReadyMsg | ShotMsg | StatusMsg | PhaseMsg | EventMsg | A
 export const ENGINE_IN_RATES: Record<EngineIn['type'], number> = {
   hello: 0, open: 0, resize: 0, close: 0,
   settings: 60, desk: 60,
-  hands: 60, gesture: 60, command: 10,
+  hands: 60, cover: 60, gesture: 60, command: 10,
   ear: 60, tempo: 2, scene: 20,
   picture: 30, render: 0, ask: 10, clock: 2,
 };

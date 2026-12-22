@@ -17,6 +17,26 @@ for them, so a blank or broken plate still stops the deploy. A GPU regression is
 on main, not on its PR: the steward of main's deploys fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
 
+**Main runs only what a merge reaches; the rest is swept nightly** (PLAN.md 19ak-70, the
+owner, 2026-12-21: "are we over testing? question everything"). In the week to 2026-12-20
+main's deploys ran every Measure part after every merge: about 255 Linux job-hours a day,
+69% of it the 44 lab shards (about 9 CPU-hours a merge), 46% of lab shards cancelled and
+102 of 184 runs re-reporting a known lab red. Now:
+- **A deploy** (`reach.mjs` on a push, `selectMain` in `scripts/checks.mjs`) runs the node
+  parts (`logic`, `sound`, `sound2`) and the `always` checks every time, and the lab and
+  browser checks the merge's diff reaches when they are at most a quarter of them (`WIDE`).
+  A wider reach, or one it cannot read, defers the lab and browser to the sweep. Replayed
+  on 235 merges of that week: 157 deferred, 78 narrow.
+- **The nightly sweep** (`sweep.yml`, 11:17 UTC, and by hand: the release train starts one
+  at its cut) runs every Measure part on main's head on GitHub's Linux runners, no Mac
+  shard, never cancelled, and skips a tree it has already swept green. On a red, its
+  `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking deploys
+  and sweeps as one list to the merge that turned each check red.
+- **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
+  `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
+- Estimate: main about 32 Linux job-hours a day (from about 255); PR runs about 35,
+  unchanged. A hand run of `deploy.yml` still runs every part.
+
 **Two channels** (PLAN.md 13-train-5, the owner, 2026-12-18: offer the newest build beside a
 stable one). One Firebase site carries both: Stable at the root of chromaglass.art, Latest under
 chromaglass.art/latest/. `scripts/channelbuild.sh` builds each commit in its own worktree
@@ -34,7 +54,7 @@ and runs it again if it was cancelled. After the first channel deploy (the merge
 `channelbuild.sh`), a root with no `version.json` stops the deploy rather than making main Stable;
 a promote sets it again. Both jobs
 read both `version.json` files back before going green (`channelbuild.sh verify`). The
-`deploy` job's name is kept, as scorecard, macwatch and mainhold read it; "live" in what
+`deploy` job's name is kept, as scorecard and mainhold read it; "live" in what
 follows means Latest. Same origin, so sign-in and the Workers need nothing new; the root
 service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm run latestpath`).
 
@@ -118,8 +138,10 @@ nothing (the build step fails first).
 - **The owner's Mac** takes a deploy's Mac shards when it is online and idle (a probe job
   in `deploy.yml` asks first; the runner's label is `owner-mac`), otherwise they go to
   GitHub's macOS machines as before. Never a pull request's run: the runner's job-started
-  hook refuses all but `deploy.yml` on main. A shard stalled on a sleeping Mac moves to
-  GitHub's after 15 minutes (`Watchdog`); by hand, **Re-run all jobs**, never failed jobs.
+  hook refuses all but `deploy.yml` on main. A shard stalled on a sleeping Mac waits for it (the
+  `Watchdog` that moved it to GitHub's after 15 minutes went in PLAN.md 19ak-70c): cancel the
+  stuck run, or run `deploy.yml` by hand with `hosted`; to re-run, **Re-run all jobs**, never
+  failed jobs.
   Setup, pausing it for a show, and what a job there can reach: `docs/mac-runner.md`
   (PLAN.md 19ah).
 - **One film at a time on the owner's Mac (the film queue)** (`scripts/maclock.mjs`, PLAN.md
@@ -163,5 +185,11 @@ nothing (the build step fails first).
   `film.yml` (every look filmed and measured against real shows: swells, calm,
   black, sync by section) run by hand; the first three also on a PR labelled
   `gallery`, `controls` or `pixels`, which a session can add.
+- A pull request's Mac app job (`desktop.yml`) that GitHub cancels because it never got
+  a Mac ("The job was not acquired by Runner of type hosted even after multiple
+  attempts", GitHub's macOS arm64 capacity, 64 of 68 such cancels on 2026-12-22) is
+  asked for again by `macretry.yml` (`scripts/macretry.mjs`, 19ak-71), up to three
+  attempts of the run, only while the pull request is open at that commit. A job that
+  ran and failed, or was replaced by a newer push, keeps its result.
 
 When CI is red, use the `steward` skill.

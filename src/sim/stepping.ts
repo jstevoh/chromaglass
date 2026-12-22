@@ -405,7 +405,43 @@ export function perSecond(p: GpuStepParams, dtSeconds: number): GpuStepParams {
  * found again on a machine that is not this one. `SIM_STEP` stays the rate
  * the show was written against, and the stretch is measured from it.
  */
-export const PINNED_STEP_RATE = typeof window === 'undefined' ? null : stepsAsked(window.location.search);
+export const PINNED_STEP_RATE = typeof window === 'undefined' ? null
+  : stepsAsked(window.location.search) ?? (lockstepAsked(window.location.search) ? 1 / SIM_STEP : null);
+
+/*
+  Why `?lockstep=1` pins the rate at sixty too, when `?steps=` does not say
+  otherwise (2026-12-22).
+
+  Lockstep promises that a frame is one solver step, whatever the wall clock
+  says, so that two runs of the same page take the same steps and come out
+  the same. It kept the first half: each frame's elapsed time became the
+  step's, `1 / stepRate`. But the step rate itself was still the governor's,
+  and the governor lowers it when frames are slow, which on a cloud session's
+  software Vulkan (and on a Mac running five checks at once) they always are,
+  each run by its own luck of timing. So a lockstep run's seconds were the
+  wall clock's after all, one step removed: `npm run enginehop`'s two bare
+  runs, which must agree for its finger line to mean anything, read 0.0236
+  and 0.0246 of plate time after the same eighteen frames and seventeen
+  steps, at 55.7 and 55.2 steps a second, and their frames stood 1.035 levels
+  apart where the bar allows 0.1. Measured on Mesa's lavapipe: two bare runs
+  differed in about one run in four (0, 0, 0 and 755 texels; with the sparse
+  stencil change of 2026-12-21 reverted, 0, 0, 757 and 0, so not that change).
+  It went red on the Mac the morning after a deploy that loaded every shard.
+
+  `npm run enginehelper` had met the same thing (PLAN 13-native-6b-16/18) and
+  asked for `steps=60` in its own address. Doing it here instead keeps the
+  promise for every harness that asks for lockstep, the ones written after it
+  as well as before: the governor's rate is a wall-clock reading, and a
+  lockstep frame takes no wall-clock reading. Sixty is the show's own rate
+  (`SIM_STEP`) and the Mac's at its screen's rate, so it is the pace the
+  checks' bars were set on, not a slower or faster one. No show sends the
+  flag; the Mac's own helper checks do, on Metal, where enginehelper's note
+  found the pace already sixty, so their bars stand on the pace they were
+  set on.
+*/
+function lockstepAsked(search: string): boolean {
+  return new URLSearchParams(search).get('lockstep') === '1';
+}
 
 // `?warp=N` (diagnostic) lifts the catch-up cap so a slow renderer can still
 // take many solver steps per frame: the sim never runs ahead of wall-clock,
@@ -442,10 +478,7 @@ export const SIM_MAX_CATCHUP = (() => {
   `engineQuery({ lockstep: true })` (scripts/frame.mjs), which a GPU never
   sends, so nothing a Mac measures moves.
 */
-export const LOCKSTEP = (() => {
-  if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('lockstep') === '1';
-})();
+export const LOCKSTEP = typeof window !== 'undefined' && lockstepAsked(window.location.search);
 
 /**
  * The lasting current on the CPU half-grid (M = S/2): buoyancy from water's

@@ -35,3 +35,5 @@ source that names "System Audio Recording Only". Then write down, from `npm run 
   above zero as heard; if a refused tap dithers, the bar is the tap's to raise, with the number.
 
 2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): the host line is green: 188928 frames, loudest 0.0416, at 48000 Hz, no problem said, and the door read the same 188928. The reading by hand with the app refused was not taken (it needs a person in System Settings); that half stays open.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run macshell` 288 of 293, exit 1; the five FAILs are macshell's standing ones (luma spread 39.0, the take read 0.0 s with 68 frames, the Show menu, Send to wall 640x360, 31.6 to 12.2 frames/s with the copy running). Every tap and refusal line it covers passed. The reading by hand with the app refused is still open.

@@ -56,7 +56,7 @@ import type { PlateRenderer } from '../sim/frameTypes';
 import type { VisualizerSettings } from '../types';
 import type { GpuFailure } from '../gpu/device';
 import type { MacroShot } from '../lib/macroCamera';
-import type { EngineStatus } from '../lib/platform';
+import { ladderTopDpr, type EngineStatus } from '../lib/platform';
 import type { QualityGovernor } from '../lib/governor';
 import type { BubbleField } from '../lib/bubbles';
 import type { BeadField } from '../lib/beads';
@@ -553,6 +553,7 @@ export function makeStatusPublisher(refs: StatusRefs) {
         engine: hasGpu ? 'webgpu' : 'none',
         grid,
         dpr,
+        fullDpr: ladderTopDpr(governor.rungs),
         tier, gpu: renderer?.info.gpuClass ?? 'weak', renderer: renderer?.info.renderer ?? '',
         governed: governed || faults.forcedStepDown,
         steppedDown,

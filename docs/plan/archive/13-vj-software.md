@@ -567,3 +567,30 @@ Found on the way:
   (the display's clock at 120 Hz on the laptop and 60 on the projector, EDR and P3 with 13.8e;
   Syphon and NDI from the surface; 13.3-7 already takes the Metal wall's frames).
   - 2026-12-19, #1800: Since DawnPlate's tick runs on its `frames` queue (PR 1789), the follower is that   queue's: `filmPlay` hears through `frames.sync`, and `PickedFiles` takes a lock because the open   panel fills it on main while tick reads it on `frames`.
+- **13-native-2c** — **Shipped** 2026-12-21, #1852 (`docs/plan/log/2026-12/21-air-readings.md`). *(S)*: a show window minimised to the Dock stops drawing in this web
+  engine whatever it is told (a page not on any screen is stopped, as in a browser);
+  `npm run macshell` writes the reading beside a bare web view and judges only the
+  covered case. The wall should carry on through the projector's own frames
+  (LiquidVisualizer's `askFrame`); prove it with a real cast open (a receiver page on the
+  projector window, the show minimised, the wall's frame count rising), not by reading.
+  - 2026-12-19, #1801: the check is written (`judgeWindows`, "minimised with a cast open: the wall   carries on …"); it stays open until a Mac run of `npm run macshell` reads it ok   (docs/plan/needs/13-native-2c-mac.md).
+  - 2026-12-19, #1822: the check is written (`judgeWindows`, "minimised with a cast open: the wall   carries on …"); it stays open until a Mac run of `npm run macshell` reads it ok   (docs/plan/needs/13-native-2c-mac.md).
+- **13-native-6c-5** — **Shipped** 2026-12-21, #1844 (`docs/plan/log/2026-12/21-13-native-6c-5-6-6b-3c-worker-leftovers.md`). (S, open): the thread under the door still posts the small words the
+  door drops (`resize`, `frame`, `calls`, `visibility`, `license`), one JSON test each. Free
+  beside what this item stopped, but they are a plate's work too.
+
+- **13-native-6c-6** — **Shipped** 2026-12-21, #1844 (`docs/plan/log/2026-12/21-13-native-6c-5-6-6b-3c-worker-leftovers.md`). (S, open): under `?engine=worker` in a browser the page's early GPU ask
+  may be wasted the same way (the worker asks for its own device). Not measured here.
+  - 2026-12-21, #1844: Whether the page's early ask warmed Chromium's GPU for the worker's own   device on a cold start is not measured: `npm run startup` has no worker address, and the   software GPU in a cloud session cannot show it. If a cold `?engine=worker` start on the   Mac shows the worker's device arriving later than the page's used to, put the early ask   back for that address and measure both.
+- **13-native-6b-3c** — **Shipped** 2026-12-21, #1844 (`docs/plan/log/2026-12/21-13-native-6c-5-6-6b-3c-worker-leftovers.md`). (S, open): a film frame makes one small picture object per frame on the worker; pool it if
+  the frame-loop rule's per-frame audit flags it.
+- **13-native-6b-17b** — **Shipped** 2026-12-20, #1832 (`docs/plan/log/2026-12/20-lost-device-control.md`). (S, open): the lost-device line has no reachable control for "a frame threw",
+  because the helper's canvas stand-in no longer answers null. A control would be an opt-in switch in
+  `dawnplate-app.ts` that restores the old null-outside-a-frame answer, run once against the old stage
+  (expect an episode) and once against this one (expect none, `skipped` at least 1), with `stage.skipped`
+  in the app report.
+
+- **13-native-6b-14i** — **Shipped** 2026-12-21, #1868 (`docs/plan/log/2026-12/21-engine-swap-in-place.md`). (S, open): the take-back reloads the page, which restarts the page's
+  session state (the set's place, an open desk). A swap without a reload needs the page to
+  change engines after its first open, in `src/engine/start.ts`; wait for #1832 there.
+  - 2026-12-21, #1868: the plan's pointer was wrong: `src/engine/start.ts` never reads the   Mac door; the engine is chosen once in `LiquidVisualizer` at mount (`engineInWorker`, then   `makeWorkerPlate` or `mountEngine`), so the swap is a remount there, not a change to the   start. The MacBook Pro reading is owed: `docs/plan/needs/13-native-6b-14i-mbp.md`.

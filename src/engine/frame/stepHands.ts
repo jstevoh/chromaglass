@@ -30,7 +30,8 @@ import { type BlowDir, blowStep, BLOW_LEASH, blowAim, blowGoing, blowHeld } from
 import { strawFlow } from '../../lib/breath';
 import { BLOW_RADIUS, BLOW_STRENGTH } from '../../lib/handCarry';
 import { pourTint, laidColour } from '../../lib/liquidColour';
-import { smoothPointerFinger, stepRemoteHands } from '../../lib/remoteHands';
+import { smoothPointerFinger, stepRemoteHands, holdRemoteStirBar } from '../../lib/remoteHands';
+import { STIR_BAR } from '../../lib/stirBar';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
@@ -200,7 +201,7 @@ export function makeStepHands(refs: StepRefs) {
             dx: gmx / gLen,
             dy: gmy / gLen,
             // What was laid, not the bottle's dye (laidColour), so a take plays back as performed.
-            ...(tool === 'blow' || tool === 'press' ? {} : laidColour(liq)),
+            ...(tool === 'blow' || tool === 'press' || tool === 'stirbar' ? {} : laidColour(liq)),
           } } });
         }
 
@@ -276,6 +277,18 @@ export function makeStepHands(refs: StepRefs) {
         } else if (tool === 'finger') {
           // Moving pointer finger carried smoothly between events (lib/remoteHands.ts).
           smoothPointerFinger(remoteHandsRef.current, af, primary ? mousePosRef : hand, x, y, k, strokeDx, strokeDy, simStepS);
+
+        } else if (tool === 'stirbar') {
+          /*
+            A stir bar under this hand (PLAN 47f, 53-15's S step): held, it
+            spins up toward its rate and trails the hand; the bar itself is
+            laid and spun with the other remote hands at the end of the step
+            (stepRemoteHands), so a bar let go keeps turning while it runs
+            down. Its rate is the Amount itself, not squared as a push is:
+            Amount 1 is two turns a second and Amount 2 is four, the way a
+            stirrer's dial reads (lib/stirBar.ts).
+          */
+          holdRemoteStirBar(remoteHandsRef.current, activeLayerRef.current, primary ? mousePosRef : hand, x, y, STIR_BAR.revS * kRaw);
 
         } else if (tool === 'spray') {
           // A sixtieth's throw, once a sixtieth (see `share` above): the drops a second, their size and their colour are sixty's at any rate.

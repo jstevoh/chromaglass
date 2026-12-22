@@ -42,6 +42,21 @@
  * of the dye (`oilDye`) is a share of the dye at the moment it was copied;
  * a dye a frame old beside a mix three seconds old would put colour where
  * the oil no longer is. The plate comes back whole, a few seconds old.
+ *
+ * Why a keep never builds a kernel (53-12d). The ring keeps first on the
+ * show's first frame (its clock starts at zero), and `carryArea` for each
+ * field's format and `mixBeadFold` are built behind the show, not ahead: a
+ * look's first steps never run them. So the first keep compiled four
+ * pipelines on that frame, the plate stood still while the GPU process did,
+ * and the start-up check (`npm run startup`) read them as on-frame builds
+ * the opening ought to have waited for, which would only have made the dark
+ * before the first step longer for a copy nobody needs yet. A keep, unlike
+ * a step, can wait: it takes its kernels only when they are already built
+ * (`builtPipeline`, which starts the build off the frame when one is not),
+ * and when any is missing it hands over nothing at all rather than a carry
+ * with a field left out, since a plate restored without its bead oil or one
+ * of its liquids is another look. The ring tries again three seconds later.
+ * A move, which cannot wait, still builds what it needs (`handOver()`).
  */
 import type { FieldCarry } from './constants';
 

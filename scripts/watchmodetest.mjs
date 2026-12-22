@@ -15,8 +15,8 @@
  *   (a) the measured films (reelreader/scripts/watchmode.mjs's table, 2026-11-28): every
  *       liquid one reads liquid on all three cues, every general one fails at
  *       least two (so no page's words can tip it), and every real show in the
- *       report card's calibration passes the light cue the card's rows can
- *       show;
+ *       report card's calibration filmed in one take passes the light cue,
+ *       on a dark ground or by filling the frame with strong colour (47x-16f);
  *   (b) the choice itself: a flag or the config wins either way, a page naming
  *       a liquid technique lifts two cues to liquid but not one, and a page
  *       about olive oil names no technique;
@@ -55,7 +55,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watchVideo, findFfmpeg } from 'reelreader/scripts/watch.mjs';
-import { readMode, liquidCues, MIN_NEAR_BLACK, MIN_COLOURFULNESS } from 'reelreader/scripts/watchmode.mjs';
+import { readMode, liquidCues, MIN_NEAR_BLACK, MIN_COLOURFULNESS, MIN_FILLED_COLOURFULNESS, MAX_CUTS_PER_MIN } from 'reelreader/scripts/watchmode.mjs';
 import { REAL_SHOW_CARDS } from 'reelreader/scripts/watchcard.mjs';
 import { blobTake } from 'reelreader/scripts/watchreadtest.mjs';
 import { compareReads, describe, BANDS } from 'reelreader/scripts/watchwords.mjs';
@@ -91,15 +91,39 @@ const GENERAL_ROWS = [
   const weak = fails.filter(([, k, liq]) => liq || k < 2);
   check('(a) every measured general film reads general, failing at least two cues', !weak.length,
     fails.map(([n, k]) => `${n} ${k}`).join('; '));
-  const dim = REAL_SHOW_CARDS.filter(r => !(r.blackMean >= MIN_NEAR_BLACK && r.colourfulness >= MIN_COLOURFULNESS));
-  check(`(a) every real show in the card's calibration passes the light cue (near black >= ${MIN_NEAR_BLACK}, colourfulness >= ${MIN_COLOURFULNESS})`,
-    REAL_SHOW_CARDS.length >= 3 && !dim.length, dim.map(r => `${r.name} ${r.blackMean}/${r.colourfulness}`).join(', ') || `${REAL_SHOW_CARDS.length} rows`);
+  // The card's rows carry no cut rate, so the thirteen are typed here, from
+  // reelreader 0.4.1's watch of the same clips and crops on 2026-12-21 (PLAN
+  // 47x-16e). Seven of the shows are frame-filling projections with under 10%
+  // of the frame near black; reelreader 0.4.2 passes them on the light cue's
+  // second way, one take whose colour is strong (MIN_FILLED_COLOURFULNESS).
+  // A show cut more often than the take cue allows has only the dark-ground
+  // way, and the one such show under it, analog-visuals-hour (2.2 cuts a
+  // minute, colourfulness 54), already fails the take cue, so it is not a
+  // show the card's rows could read liquid.
+  const CUTS = {
+    'bill-ham-lights': 0, 'jls-fillmore-east-1968': 3.7, 'jls-liquid-loops-1969': 1.3, 'trippy-show-2': 0,
+    'liquid-dot-lighting': 0, 'eds-voyage-34': 0, 'tendrel-noisia-2018': 0, 'analog-visuals-hour': 2.2,
+    'optikinetics-bubble-wheel': 0, 'mountaintop-thoughts': 0, 'clock-glass-first-test': 10.2,
+    'sixties-recreated': 0, 'uk-style-60s': 0,
+  };
+  const untyped = REAL_SHOW_CARDS.filter(r => !(r.name in CUTS)).map(r => r.name);
+  check('(a) every real show in the card\'s calibration has its cut rate typed here', !untyped.length, untyped.join(', ') || `${REAL_SHOW_CARDS.length} rows`);
+  const light = r => liquidCues({ cutsPerMin: CUTS[r.name], wholeShare: 0, own: 1, black: r.blackMean, colourfulness: r.colourfulness }).find(c => c.key === 'light').ok;
+  const oneTake = REAL_SHOW_CARDS.filter(r => CUTS[r.name] != null && CUTS[r.name] <= MAX_CUTS_PER_MIN);
+  const dim = oneTake.filter(r => !light(r));
+  check(`(a) every real show in the card's calibration filmed in one take passes the light cue (near black >= ${MIN_NEAR_BLACK} and colourfulness >= ${MIN_COLOURFULNESS}, or colourfulness >= ${MIN_FILLED_COLOURFULNESS})`,
+    oneTake.length >= 10 && !dim.length, dim.map(r => `${r.name} ${r.blackMean}/${r.colourfulness}`).join(', ') || `${oneTake.length} of ${REAL_SHOW_CARDS.length} rows are one take`);
 }
 
 // ─── (b) the choice ──────────────────────────────────────────────────────────
 {
   const bunny = GENERAL_ROWS[0][1], loops = LIQUID_ROWS[0][1];
-  const two = { ...loops, black: 0.02 };   // one take, its own motion, but daylight
+  // One take, its own motion, but daylight at everyday colour. Since
+  // reelreader 0.4.2 a one take as colourful as Liquid Loops (98) passes the
+  // light cue without a dark ground (47x-16e: frame-filling projections), so
+  // the daylight take that fails light takes everyday colour too (40, under
+  // both ways' bars), or it is not a two-cue clip any more.
+  const two = { ...loops, black: 0.02, colourfulness: 40 };
   const page = { title: 'Liquid light show on an overhead projector with mineral oil and food colouring', description: '' };
   const cooking = { title: 'Pan-fried fish in olive oil, with a squid ink sauce', description: '' };
   check('(b) --liquid reads general footage as liquid, --general reads liquid footage as general',
@@ -241,5 +265,5 @@ check("(g) the before/after read of general films leaves out the show's own meas
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`\n${total - failed}/${total} passed`);
+console.log(`\n${total - failed}/${total} checks passed`);
 process.exit(failed ? 1 : 0);

@@ -308,7 +308,13 @@ const DOC = /^[^/]+\.md$|^docs\/|^\.claude\/|^LICENSE[^/]*$/;
 // The site's own files, which a Mac check reads either through the lab's
 // bundles or by opening the built app (`checkReads`, 19ak-2).
 const SITE_OWN = /^(src|public)\/|^index\.html$/;
-function selectCore(files, { before, after, root = ROOT, docs = false, readsOf = null, mac = false }) {
+// The trees of the other apps and tools (the native Mac app, the TV and phone
+// shells, the Electron shell, the Workers, the plugins): nothing under src/
+// imports them, so a Measure check reads one only through its own scripts,
+// and main's selection (`selectMain`, PLAN.md 19ak-70a) takes the checks
+// whose trace or bundles name it rather than every check.
+const APART = /^(mac|native|desktop|server|ios|tvos|android|androidtv|plugin|mcp|archive|\.agents)\//;
+function selectCore(files, { before, after, root = ROOT, docs = false, readsOf = null, mac = false, apart = false }) {
   const hit = [];
   const why = [];
   const site = [];
@@ -367,6 +373,11 @@ function selectCore(files, { before, after, root = ROOT, docs = false, readsOf =
       add(after.manifest.checks.filter((c) => reads(trace(entryFiles(c.run, scripts), root), f)), f);
       continue;
     }
+    if (apart && APART.test(f)) {
+      const scripts = after.pkg?.scripts ?? {};
+      add(after.manifest.checks.filter((c) => { const i = readsOf?.get(c); return reads(i ? i.reads : trace(entryFiles(c.run, scripts), root), f); }), f);
+      continue;
+    }
     if (readsOf && SITE_OWN.test(f)) {
       const cs = after.manifest.checks.filter((c) => { const i = readsOf.get(c); return !i || i.site || reads(i.reads, f); });
       hit.push(...cs);
@@ -421,6 +432,66 @@ export function selectMeasure(files, ctx) {
     names: [...new Set(picked.map((c) => c.name))],
     parts: measure.filter((s) => picked.some((c) => c.shard === s)),
     why: `${r.why}; ${picked.length} of ${m.checks.filter((c) => measure.includes(c.shard)).length} Measure checks`,
+  };
+}
+
+/*
+  Main's selection (PLAN.md 19ak-70a, the owner, 2026-12-21: "are we over
+  testing? question everything"). In the week to 2026-12-20 every merge to
+  main ran all 50 lab and browser parts of Measure, about 9 runner-hours a
+  merge, and 69% of the week's Linux hours went there; 102 of 184 deploys
+  carried a lab red that an earlier deploy had already reported.
+
+  Now a deploy runs `logic`, `sound` and `sound2` in full, as before, and of
+  the lab and browser checks only those that read a file changed since main's
+  last deploy (reach.mjs finds it): a check's own scripts and the src/ files
+  its bundles import (`checkReads`, the tracing `npm run quick` and `npm run
+  culprit` use), and every check that opens the whole site for a change to
+  src/, public/ or index.html. A change that reaches more than a quarter of
+  them, or that cannot be placed at all (a workflow, the lock file, a config,
+  a shared lab script, or esbuild missing so what the lab imports is unknown),
+  runs none of them on its deploy: they wait for the nightly sweep
+  (sweep.yml), which runs every part on main's head and names the merge
+  behind a red (`npm run culprit`).
+
+  Why a quarter and not "whatever the diff reaches": replaying the 235 merges
+  of that week through this selection, 89 reached every lab check (an engine
+  file every lab bundle imports) and 68 reached a third to a half (any src/
+  file reaches the 67 checks that open the whole site), so running what each
+  reached was still 42% of the old load, about 90 runner-hours a day. The
+  reach is bimodal: 78 merges reached a tenth or less, together 36 shard-runs
+  in the week. Those run at once, because a narrow change is cheap to check
+  and its red points at one merge; a wide one is checked once a night with the
+  rest of the day's, since the sweep would run those same checks anyway.
+  `always` checks run on every deploy whatever the reach.
+
+  Returns { all, deferred, names, parts, why } as `selectMeasure` does;
+  `deferred` is true when the lab and browser checks wait for the sweep.
+*/
+export const SWEPT = /^(lab|browser)\d*$/;
+export const WIDE = 0.25;
+export function selectMain(files, ctx) {
+  const m = ctx.after.manifest;
+  const measure = m.shards.measure;
+  const inMeasure = m.checks.filter((c) => measure.includes(c.shard));
+  const swept = inMeasure.filter((c) => SWEPT.test(c.shard));
+  const r = ctx.readsOf
+    ? selectCore(files, { ...ctx, docs: true, mac: false, apart: true })
+    : { all: true, why: 'what the lab and browser checks import is unknown (esbuild did not load)' };
+  const keys = new Set(r.all ? [] : r.hit.map((c) => `${c.shard}\u0000${c.name}`));
+  const reached = r.all ? swept.length : swept.filter((c) => keys.has(`${c.shard}\u0000${c.name}`)).length;
+  const deferred = reached > WIDE * swept.length;
+  const picked = inMeasure.filter((c) => !SWEPT.test(c.shard) || c.always || (!deferred && keys.has(`${c.shard}\u0000${c.name}`)));
+  const all = picked.length === inMeasure.length;
+  const why = r.all ? r.why.replace(/^every check: /, '') : r.why;
+  return {
+    all,
+    deferred,
+    names: all ? [] : [...new Set(picked.map((c) => c.name))],
+    parts: measure.filter((s) => picked.some((c) => c.shard === s)),
+    why: deferred
+      ? `${why}; reaches ${r.all ? 'every one' : reached} of ${swept.length} lab and browser checks, more than a quarter: they wait for the nightly sweep`
+      : `${why}; ${reached} of ${swept.length} lab and browser checks`,
   };
 }
 
@@ -642,7 +713,8 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     the last (PLAN.md 19ah-9a, scripts/macdeploy.mjs): work begun mid-shard
     shares the GPU the timing lines read. Gone within two minutes, the shard
     goes on; still there, or there at all after a red check, it stops here,
-    and its last step hands the deploy to GitHub's Macs. GitHub's own Macs
+    and its last step fails so the run says the Mac was shared (a later run
+    or the nightly sweep measures what it left, 19ak-70c). GitHub's own Macs
     answer true at once.
   */
   const lookAgain = () => stayedFree(results.length > 0 && !results.at(-1).r.ok && !results.at(-1).q);
@@ -684,7 +756,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
   if (!stopped && results.length && !lookAgain()) stopped = true;
   if (stopped) {
     const left = list.filter((c) => !results.some((x) => x.c === c));
-    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the watchdog runs this deploy again on GitHub's Macs (PLAN.md 19ah-9a).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
+    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the checks left here wait for a later run or the nightly sweep (PLAN.md 19ah-9a, 19ak-70c).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
   }
   const red = results.filter(({ r, q }) => !r.ok && !q);
   const held = results.filter(({ r, q }) => !r.ok && q);

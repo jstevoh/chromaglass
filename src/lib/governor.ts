@@ -171,6 +171,62 @@ function lineAt(refreshMs: number): number {
 const LAG_BEHIND = 2;
 const LAG_CLIMB = 1.5;
 /**
+ * A move made on the lag alone is a test of where the lag comes from, and
+ * the lag has to answer it (PLAN 47p-7c-2n-b, `lagTest`, `lagOutside`).
+ *
+ * What was reported: a live show on the owner's MacBook Pro, the plate on
+ * Auto, a projector window open beside it, every look drawn at 256² and
+ * thirty steps a second, the bottom of the ladder, and never climbing back
+ * through a whole set ("Auto — scaled to 256² to hold 30 fps"). Replayed
+ * (`npm run rungs`), a lag that does not come from the plate's own work, 25
+ * ms at 120.5 Hz whatever the plate draws, does exactly that: under its
+ * budget at every rung, the plate gave up its step rate at 4 s and then a
+ * rung every four seconds to 256² at 16 s, and sat there for the rest of
+ * the five minutes, since a climb waits for the lag to fall under a refresh
+ * and a half and nothing the plate gives up makes it fall. The verdict
+ * trusted the lag to be the plate's, which the comment above says is the
+ * reading's virtue (it sees passes nobody timed, another app on the GPU,
+ * the compositor) and is also its trap: of those, only the first is the
+ * plate's to give.
+ *
+ * So the verdict checks itself. A queue that is the plate's is a queue of
+ * the plate's frames, and its depth is capped, so its lag goes with the
+ * time a frame takes: give up a fifth of the work and a lag that is ours
+ * falls by about a fifth, and nearly all of it once the GPU is back under
+ * its rate and the queue drains. After the settling period that follows a
+ * move made on the lag, the lag is set against what it was before the first
+ * of the moves made on it in a row: if it fell by less than half the share
+ * the work fell (`LAG_FOLLOWS`), those moves bought nothing.
+ *
+ * No one move is enough to say so. A queue held at its cap reads the same
+ * however far over its budget the GPU is, and only falls once the GPU is
+ * back under it: on the Air Lava Lamp queues at 512² at sixty steps and at
+ * thirty, at every pixel ratio, and at 384², and only 256² drains it
+ * (rungs-held.mjs, 47p-7c-2x). So the plate goes on down, and only when the
+ * row has reached the bottom of the ladder and still bought nothing is the
+ * lag outside: there is nothing left the plate could give that would lower
+ * it. Then every move in the row is undone at once, their failures struck
+ * off so their retry clocks do not hold the plate down, and the lag they
+ * read becomes the floor the plate is judged above (`lagOutside`), for
+ * falling behind and for climbing. It costs one walk down the ladder, about
+ * twenty seconds at the start of a show, against a whole show at its floor. A row ends at any other move, at a move that
+ * drained the lag, and when the next move on the lag comes later than a
+ * settling period after the last one was judged: two moves minutes apart
+ * are two tests, not one.
+ * The floor sinks back towards a lower reading (`LAG_OUTSIDE_K`, about four
+ * seconds at 120 Hz), so closing the window that caused it gives the plate
+ * its full sense of the queue again; it only rises by a test.
+ *
+ * Why not the obvious alternatives. Dropping the lag verdict would lose
+ * Lava Lamp's queue, which nothing else saw. Raising `LAG_BEHIND` would
+ * move the line without asking which side of it the plate is on: 25 ms is
+ * three refreshes at 120 Hz, a real queue on one machine and a projector's
+ * window on another. And a move whose work did not fall (a reading too
+ * noisy, under a tenth) answers nothing, so it stands, as it always did.
+ */
+const LAG_FOLLOWS = 0.5;
+const LAG_OUTSIDE_K = 0.002;
+/**
  * A grid's step, measured, instead of guessed from its cells (PLAN 47p-7c-2r,
  * `stepAt`, `workAt`).
  *
@@ -505,7 +561,7 @@ const MOVE_LOG = 64;
 export interface GovernorMove {
   /** Seconds, on the clock the governor is fed. */
   at: number;
-  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry' | 'over';
+  why: 'slow' | 'dropping' | 'fast' | 'memory' | 'screen' | 'carry' | 'over' | 'outside';
   rung: number;
   stepRate: number;
   post: PostLevel;
@@ -540,9 +596,39 @@ export class QualityGovernor {
   /** Grids that could not be built (`failRung`, `Infinity`), remembered by grid across ladders (14c-governor). */
   private readonly carriedFailedGrids = new Set<number>();
   private emaFrame = 16.7;
+  /*
+    The frame interval as the step clock's catch-up reads it (`paceMs`):
+    the same average as `emaFrame`, but never put back to "fine" by a move.
+
+    `resetWindow` restarts `emaFrame` at 16.7 ms after every move so the
+    governor does not judge its new rung or rate on the old one's slowness.
+    The frame's catch-up cap read that same number (engine/frame/tick.ts),
+    and to it 16.7 ms says the GPU keeps up, so the first frame after any
+    move owed the full four steps a frame. Measured in the cloud on the
+    software GPU (19ak-66i): frames 5 to 7 s apart at one step each, then a
+    move, then four steps queued at once, 18 s of GPU work that a reload
+    then waited for (the recording check's reload, 30 to 38 s against its
+    30 s limit). A move changes what the next frames will cost, not what the
+    GPU has just shown it costs, so the cap keeps hearing the frames as they
+    come: a move down makes them faster, and this falls with them within a
+    few frames (k 0.08 a frame, a quarter of a second at sixty).
+  */
+  private emaPace = 16.7;
   private emaWork = 4;
   /** The GPU's lag behind the frames' submits (ms, `LAG_BEHIND`), 0 while the engine cannot say. */
   private emaLag = 0;
+  /** The lag that is not the plate's, found by a move that did not lower it (ms, `LAG_FOLLOWS`); judged above. */
+  private lagOutside = 0;
+  /**
+   * The moves made on the lag in a row (`LAG_FOLLOWS`): the lag and work before
+   * the first, where the plate stood, and the failures and counts each overwrote.
+   */
+  private lagTest: {
+    lag: number; work: number; index: number; steps: number; stepped: boolean; judgedAt: number;
+    undo: { which: 'rung' | 'steps'; at: number; failed: number | undefined; count: number | undefined }[];
+  } | null = null;
+  /** Whether the last move was made on the lag and waits for its settled lag (`lagWasOutside`). */
+  private lagPending = false;
   /**
    * The plate's screen refresh (seconds), the cadence's last believed one,
    * kept when it stops believing: a plate missing one refresh in three reads
@@ -653,6 +739,8 @@ export class QualityGovernor {
   static carry(from: QualityGovernor | null | undefined, rungs: QualityRung[], start: number, now: number, pin = false): QualityGovernor {
     const next = new QualityGovernor(rungs, start, now, pin);
     if (!from) return next;
+    // The GPU's pace is the GPU's, whatever ladder it is now on: a carried rebuild keeps it (19ak-66i).
+    next.emaPace = from.emaPace;
     const ladderKey = (rs: QualityRung[]) => rs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
     for (const [k, v] of from.carriedLadders) {
       next.carriedLadders.set(k, {
@@ -727,6 +815,8 @@ export class QualityGovernor {
     for (const [grid, ms] of from.stepAt) next.stepAt.set(grid, ms);
     for (const [grid, ratio] of from.leftAt) next.leftAt.set(grid, ratio);
     next.held = from.held;
+    // The lag outside the plate is the machine's (a projector's window, the compositor), not the look's: a new look does not test it again.
+    next.lagOutside = from.lagOutside;
     next.handover = from.handover;
     next.onMemo = from.onMemo;
     return next;
@@ -827,6 +917,11 @@ export class QualityGovernor {
 
   get frameMs(): number {
     return this.emaFrame;
+  }
+
+  /** The frame interval (ms) the step clock's catch-up is capped by: `frameMs`'s average, not restarted by a move (19ak-66i). */
+  get paceMs(): number {
+    return this.emaPace;
   }
 
   /** The GPU's frame cost, a step's and the drawing's (ms), for the readout and `npm run stutter`. */
@@ -983,6 +1078,7 @@ export class QualityGovernor {
     if (this.pinned) {
       const kp = frameMs > this.emaFrame ? 0.25 : 0.08;
       this.emaFrame += (Math.min(frameMs, HUGE_MS) - this.emaFrame) * kp;
+      this.emaPace += (Math.min(frameMs, HUGE_MS) - this.emaPace) * (frameMs > this.emaPace ? 0.25 : 0.08);
       this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
       this.costs(gpuMs, stepMs, steps);
       return false;
@@ -997,6 +1093,7 @@ export class QualityGovernor {
     // smoothness has to be sustained to count.
     const k = frameMs > this.emaFrame ? 0.25 : 0.08;
     this.emaFrame += (frameMs - this.emaFrame) * k;
+    this.emaPace += (frameMs - this.emaPace) * (frameMs > this.emaPace ? 0.25 : 0.08);
     this.emaWork += (Math.max(workMs, gpuMs) - this.emaWork) * 0.1;
     this.costs(gpuMs, stepMs, steps);
     this.missShare += ((steps >= 2 || late || frameMs > MISS_STEPS * 1000 / STEP_RATES[this.steps] ? 1 : 0) - this.missShare) * MISS_K;
@@ -1021,6 +1118,10 @@ export class QualityGovernor {
     // Taken every frame, so a capped step from before a move or inside its settling is not acted on after it.
     const capped = this.carries.takeCapped();
     if (now < this.settleUntil) return false;
+    // A move made on the lag, settled: undone where the lag did not follow the work down (`LAG_FOLLOWS`).
+    if (this.lagPending && this.lagWasOutside(now)) return true;
+    // The floor the test found falls with the lag when the machine frees up (`LAG_OUTSIDE_K`), so it does not hide the plate's own.
+    if (this.emaLag < this.lagOutside) this.lagOutside += (this.emaLag - this.lagOutside) * LAG_OUTSIDE_K;
     this.remember(now);
     if (now - this.lastMoveAt >= HELD_AFTER_S) this.keepHeld();
     if (now - this.lastMoveAt >= FORGIVE_AFTER_S) this.forgive();
@@ -1163,7 +1264,7 @@ export class QualityGovernor {
       this.overSince = null;
     }
 
-    const behind = this.emaLag > LAG_BEHIND * this.screenMs();
+    const behind = this.emaLag - this.lagOutside > LAG_BEHIND * this.screenMs();
     const floor = this.steps >= STEP_RATES.length - 1;
     const share = floor ? this.refreshMissShare : this.missShare;
     const line = floor ? FLOOR_MISS_SHARE : MISS_SHARE;
@@ -1181,7 +1282,10 @@ export class QualityGovernor {
         // too, and there the rate is still the free thing to give (rungs.mjs, "a busy tab"). And not at 120 steps: sixty is the same picture.
         const climbed = behind && this.index < this.start && this.steps >= SIXTY;
         const grid = floor || climbed ? this.index + 1 : this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1]) ? -1 : this.smallerGrid();
+        // On the lag alone, the move is a test the settled lag judges (`LAG_FOLLOWS`); a climb's way back is not, it was never earned.
+        const onLag = behind && !climbed;
         if (grid > 0) {
+          if (onLag) this.testLag(now, work, 'rung', this.index);
           this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
           this.counted('rung', this.index, held);
           if (climbed) this.leaving(grid, work);
@@ -1189,6 +1293,7 @@ export class QualityGovernor {
           if (grid > this.start) this.everSteppedDown = true;
           return this.moved(now, floor || climbed ? 'dropping' : 'carry');
         }
+        if (onLag) this.testLag(now, work, 'steps', this.steps);
         this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
         this.counted('steps', this.steps, held);
         this.steps += 1;
@@ -1246,7 +1351,7 @@ export class QualityGovernor {
 
     // And no climb while the GPU finishes frames more than a refresh and a half after their submit (`LAG_CLIMB`).
     const budget = WORK_BUDGET_MS;
-    if (this.emaFrame < FAST_MS && work < budget && !(this.emaLag > LAG_CLIMB * this.screenMs())) {
+    if (this.emaFrame < FAST_MS && work < budget && !(this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs())) {
       this.fastSince ??= now;
       if (now - this.fastSince >= UP_AFTER_S) {
         // Up in the reverse order of down: the rungs the solver lost below
@@ -1348,7 +1453,7 @@ export class QualityGovernor {
       }
       return false;
     }
-    if (this.emaFrame > HOLD_MS || work >= budget || this.emaLag > LAG_CLIMB * this.screenMs()) this.fastSince = null;
+    if (this.emaFrame > HOLD_MS || work >= budget || this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs()) this.fastSince = null;
     return false;
   }
 
@@ -1666,6 +1771,47 @@ export class QualityGovernor {
     return -1;
   }
 
+  /** Before a move made on the lag alone: what the row is betting on, and what this move overwrites, so `lagWasOutside` can take it back. */
+  private testLag(now: number, work: number, which: 'rung' | 'steps', at: number): void {
+    const map = which === 'rung' ? this.failed : this.stepsFailed;
+    if (this.lagTest !== null && now - this.lagTest.judgedAt > SETTLE_S) this.lagTest = null;
+    this.lagTest ??= {
+      lag: this.emaLag - this.lagOutside, work, index: this.index, steps: this.steps, stepped: this.everSteppedDown, judgedAt: now, undo: [],
+    };
+    this.lagTest.undo.push({ which, at, failed: map.get(at), count: this.failCounts[which].get(at) });
+    this.lagPending = true;
+  }
+
+  /**
+   * The settled lag after a move made on it (`LAG_FOLLOWS`): where the work
+   * fell and the lag did not fall with it, down to the bottom of the ladder,
+   * the lag is not the plate's. The moves are taken back, their failures and counts
+   * with them, and the lag they left is the floor the verdicts judge above
+   * from now on. A row whose lag fell, or whose work did not (it answers
+   * nothing), ends, and its moves stand.
+   */
+  private lagWasOutside(now: number): boolean {
+    this.lagPending = false;
+    const t = this.lagTest!;
+    t.judgedAt = now;
+    const lagFell = 1 - (this.emaLag - this.lagOutside) / t.lag;
+    const workFell = 1 - this.workNow() / t.work;
+    const nothing = t.lag > 0 && t.work > 0 && workFell > 0.1 && lagFell < LAG_FOLLOWS * workFell;
+    if (!nothing) this.lagTest = null;
+    if (!nothing || this.index < this.rungs.length - 1) return false;
+    this.lagTest = null;
+    this.lagOutside = Math.max(this.lagOutside, this.emaLag);
+    for (const u of t.undo.reverse()) {
+      const map = u.which === 'rung' ? this.failed : this.stepsFailed;
+      if (u.failed === undefined) map.delete(u.at); else map.set(u.at, u.failed);
+      if (u.count === undefined) this.failCounts[u.which].delete(u.at); else this.failCounts[u.which].set(u.at, u.count);
+    }
+    this.index = t.index;
+    this.steps = t.steps;
+    this.everSteppedDown = t.stepped;
+    return this.moved(now, 'outside');
+  }
+
   /** A failure of `which` at `at`, counted toward its doubling unless a tool was held. */
   private counted(which: 'rung' | 'post' | 'steps', at: number, held: boolean): void {
     if (held) return;
@@ -1711,6 +1857,8 @@ export class QualityGovernor {
     if (now >= this.settleUntil) this.remember(now, true);
     this.driftSince = null;
     this.openedOnHeld = false;
+    // Any other move ends a row of moves made on the lag: what it changes is not the lag's test.
+    if (!this.lagPending) this.lagTest = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });
     if (this.moveLog.length > MOVE_LOG) this.moveLog.splice(0, this.moveLog.length - MOVE_LOG);
     this.resetWindow(now);

@@ -136,6 +136,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
 - **50c-2g** (S, open): `film`, `moving`, `showreel`, `jitter`, `floodprobe`, `halfhour`, `sitefilms` and `tvloops` cannot load the worker at all today, because `engineQuery()` in `scripts/frame.mjs` never adds `engine=worker`; they were never hit by 50c-2f, and a blanket `engineSide(page)` in them would throw. Make `engineQuery()` add `workerQuery()` under a `--worker` flag so a film of the worker's plate can be recorded. Only `framecost`, `gridmove` and `toprung` take `--query` extras that can load it today.
 
 - **50c-2h** (S, open): `gridmove`'s SOFTWARE branch has its own inline beat loop that still reads through the page, so on the worker path it sees the coarse 500 ms copy; route it through `untilRunning` or `engineSideOf`.
+
+- **50c-2i** (S, bug) `npm run dyeprobe -- --worker` on the Air: "the engine never beat steadily (waited 45 s,
+  longest gap 1.3 s)", then no film.mp4 for its film step, while framecost's worker pages
+  (the same `untilRunning`) started inside the 45 s the same night: a 1.3 s gap in `--mode=live`
+  kept it from reading steady. Either the live mode stalls the worker or the gap bar is too tight there.
+
+- **50c-2j** (S, check) framecost does not print `untilRunning`'s `waited`, which 50c-2f's need asked for.
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
   runs in a worker on an `OffscreenCanvas`, so React, the desk, the remote and the page's
@@ -482,17 +489,20 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - 2026-12-17, #1698: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #1772: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #1792: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
+  - 2026-12-17, #1822: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-5** *(found in 50e-4)*: Metal's own compiler cache answers a display it has built before in 14–27 ms, across app launches, keyed on the Metal source, so on a Mac the 1 s lean compile is paid at a look's first opening after an install or an update, then never. A show Mac can pay it all before the show: after an update, build every launch look's lean display (and the whole one) behind the first idle minute, one pipeline at a time, so every opening on show night is cached. Check: the opening time of a look the warm-up built, against one it did not, on the Air (`npm run openingtime`). Far cheaper than the split for the Mac; the split still matters for a browser's first visit and the phone.
     - 2026-12-18, #1719: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #1772: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #1792: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
+    - 2026-12-18, #1822: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
   - **50e-7** *(the split, planned from 50e-4)*: the display into two passes at the plate's fields: a first that decodes the fluid, heights, normals and bubbles into textures, a second that lights, colours and grades from them. Dawn builds async pipelines on worker threads, so two halves can compile side by side; the gain is unmeasured. First a timing line in `wgsl -- --time` that compiles the two halves of Classic's lean text at once against the one (Air and MacBook Pro), and the split only if the pair's wall time is under 0.6 of the one; the pass's extra texture reads are then timed on the plate (`npm run framecost`).
     - 2026-12-17, #1653: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1698: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1772: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1792: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
+    - 2026-12-17, #1822: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
   - **50e-7a** (S, open, Mac): the pair-over-one ratio on the Air and the MacBook Pro
     (`docs/plan/needs/50e-7a-pair-compile-mac.md`). Under 1.2 there, write the halves and time them;
     near 2, close 50e-7 as "no parallel compile" unless a half compiles in under half the time.
@@ -503,6 +513,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-18, #1772: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
     - 2026-12-17, #1792: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
     - 2026-12-18, #1792: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
+    - 2026-12-17, #1822: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
+    - 2026-12-18, #1822: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
 
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
@@ -859,3 +871,12 @@ more gates: a check that can no longer fail is worse than none, because it reads
   still hold their status prose from before 2026-12-17, which nothing updates now. After a
   month of log, cut each row to its file and a pointer to `docs/plan/log/`, so nobody reads
   the stale prose as today's state.
+
+- **50t-1** (S, bug) `npm run needs -- batch` writes each need's `Run:` line into the script raw
+  (`scripts/needs.mjs:32`). Three needs (13-native-3d, 14s-2, 16a-stacks) have a hand step as
+  their Run line; 14s-2's unmatched backtick and 16a-stacks' `(16a-stacks-e)` made bash refuse
+  the script at line 101, so 12 of 20 needs never ran. The batch should write only Run lines that
+  are commands and list the hand steps as comments, and `bash -n` the script before printing it.
+
+- **50t-2** (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
+  for identical output. Group needs by command and run each command once, copying its log.

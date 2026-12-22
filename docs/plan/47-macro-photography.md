@@ -502,6 +502,7 @@ a curling head need).
   - 2026-12-19, #1779: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
   - 2026-12-19, #1792: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
   - 2026-12-20, #1833: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
+  - 2026-12-19, #1822: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
 
 ## 47w. Found doing this: the watch tool keeps the audio and stops (S)
 
@@ -560,15 +561,9 @@ an unsteady measure says "may vary from take to take", and every word names its 
   on 12 clips marked only 2 or 3 these are leads, not findings. Next: rate a round of takes only,
   spread on purpose from bad to good, and see whether those three hold; a canon built on them
   would be what tells one take from another.
-- **47x-16** calibrate `REAL_SHOW_CARDS` (now in the reelreader package, `scripts/watchcard.mjs`)
-  with more real optical liquid-show references so leave-one-out scoring (`(f2)` in
-  `npm run watchcard`) passes `>= 6` on at least five canons per row; today three rows leave each
-  film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
-  47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
-  its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
-  ends the quarantine here when the pin is raised. The first quarantine ran out 2026-12-06 with
-  the bands still red (also on reelreader 0.3.7); the owner chose (a card, 2026-12-06) a second
-  one to 2026-12-20, so the reelreader bump could merge (main carries it, #1257, #1264). Owed in reelreader: recalibrate the bands.
+- **47x-16g** (S, Claude, open): the second way's bar is close to the dim shows. The lowest real
+  show is uk-style at 70; an everyday how-to clip (hands making a bracelet, one take) sat at 67.1
+  and read liquid at the first bar tried, 65. Re-measure when the calibration set grows.
 
 ## 47y. Found doing this: Poster 1969 against a real overhead projection (M)
 
@@ -705,6 +700,7 @@ The physics, in the order to build (each its own thread and PR):
   - 2026-12-17, #1698: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1772: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1792: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #1822: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
   on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
   the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.
@@ -776,3 +772,54 @@ number it moves printed before and after.
 - **47b-11g** (S, open): *The check's back is a plain box.* Light 1's law residual (0.081) is three
   times Light 0's; part of it is 52-6's refraction offset, which `npm run backfoam`'s model of the
   back leaves out (zeroing the offset cut Light 1's residual cells from 0.113 to 0.096 at ×0.5).
+
+- **47g-2** (S, open): two named shortcuts in the layer. Capillary levelling (σ ∇⁴h) is left
+  out: at a millimetre and below gravity levels a centimetre bump faster than capillarity, but
+  the rim's sharp front is where capillarity rounds it, so the rim is a cell or two sharper than
+  a real one. And gravity's face is capped (`LAYER_GRAVITY_CAP`) to keep the explicit step
+  stable within 32 sub-steps; past about 0.7 mm the cap slows levelling below the real rate.
+  Replace with an implicit levelling step.
+
+- **47g-3** (S, open): the layer is not carried across a regrid (a new grid starts at rest).
+
+- **47g-4** (M, open): the layer's H does not yet reach the plate's look: a thinned layer under
+  the glass should refract and tint less, and the rim more. Today only the dye it carries shows
+  it. Feed H to the plate's depth and refraction.
+
+- **47g-5** (M, open): fingering. Troian, Herbolzheimer & Safran (PRL 65, 1990) show the
+  thinned region behind the rim is unstable and grows fingers. Nothing in a smooth start seeds
+  them here, and whether the 128–192 grid resolves their wavelength is untested. Don't promise
+  fingers until it is measured.
+
+- **47g-6** (M, open): bursting (Keiser et al. 2017, a drop of alcohol–water on oil that
+  fragments as it spreads) is a different system and later work.
+
+- **47g-7** (S, open): soap's and ethanol's pulls (`tensionDrive`, 42n-1) are not yet a source of
+  Π for the layer; only the pour film's field (and RM-D's oil) is.
+
+- **47g-8** (S, open): the layer assumes an open surface; under a closed thin gap (the default
+  plate, Thin Gap on) a real drop could not lift a rim against the glass. Today the layer runs
+  under the gap too, as RM-D's spread does. Decide whether Pool Depth implies an open dish.
+
+- **47f-2** (M, open): the threads' spacing against the rate, which 47f asks for, is not measured:
+  in a periodic stirring flow the number of turns sets how fine the threads are, so it needs a
+  longer run than a cloud session's software GPU gives. Measure it on the Mac runner.
+
+- **47f-3** (M, open): a bar moved while it spins (the performer's hand dragging the stirrer), and
+  two bars at once. Aref's blinking stirrer is chaotic where one fixed bar is not: a single bar's
+  flow is steady in the bar's frame, so its folding grows only linearly with time (measured in
+  47f: 1.20x in 3.5 s, against the Finger's 1.36x). This is the real next piece of 53-15: the
+  first run showed one fixed bar only S-twists the stripe.
+
+- **47f-4** (S, open): pulsed sources and sinks (Jones & Aref 1988), the other textbook chaotic
+  stirrer in a Hele-Shaw cell, which the Straw and the Pour could make by alternating.
+
+- **47f-5** (S, open): no tool's Amount outside the eight pad tools can be MIDI-learned: the
+  toolAmount bindings come only from `PAD_TOOLS` (`lib/midi.ts`) and the desk's Amount slider has
+  no learn hook, so the Stir bar's rate (like Spin's and Magnet's) is set only on the desk, the
+  phone and the remote. A learn path for the Amount in the hand would cover them all.
+
+- **47f-6** (S, open): with Thin Gap off the bar stirs nothing: it is laid only as a solid the
+  thin gap's solve holds, and `fingerDrag`'s other path pushes by the hand's strength, which the
+  bar lays as 0. No shipped look turns Thin Gap off; if one does, the bar needs a push on that
+  path (a rigid-body velocity laid as a force), said in the guide meanwhile.

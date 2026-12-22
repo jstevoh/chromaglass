@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { PALETTE, hexToRgb } from '../constants';
 import { laidColour } from '../lib/liquidColour';
 import { makePadHolds, padOff, padOn, padPressure, placeHit, releaseAllPads, stepPads, PAD_TICK_HZ, type PadGesture } from '../lib/padHits';
-import { isPadTool, LAYING_PAD_TOOLS, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
+import { isPadTool, LAYING_PAD_TOOLS, type AmountTool, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
 import { stream } from '../lib/rng';
 import { setPadDoor } from '../lib/padDoor';
 import { LIQUIDS_BY_ID } from '../presetPlate';
@@ -138,15 +138,28 @@ export function usePadHits(deps: {
   */
   useEffect(() => {
     setPadDoor({
-      hit: (key, t, squeeze) => start(PHONE_CHANNEL, key, squeeze, t),
+      hit: (key, t, squeeze, at) => start(PHONE_CHANNEL, key, squeeze, t, at),
       press: (key, squeeze) => padPressure(holds.current, PHONE_CHANNEL, key, squeeze),
       lift: (key) => padOff(holds.current, PHONE_CHANNEL, key),
       pick: (t) => (t.kind === 'dye' ? live.current.selectDye(t.paletteIndex) : pickHand(t)),
     });
-    return () => setPadDoor(null);
+    /*
+      The holds themselves, read back by a check (`?debug` only). A remote's
+      pad reached the display only as the gestures a hold lays, and without a
+      GPU (a cloud session's display shows "needs WebGPU") nothing is laid, so
+      a check could not tell a press that was held from one that was dropped
+      at the socket, nor a lift that let go from one that left the pad
+      pouring for ever. The hold is the display's own record of both.
+    */
+    if (new URLSearchParams(window.location.search).has('debug')) {
+      window.chromaglassPadHolds = () => [...holds.current.holds.values()]
+        .filter(h => (h.channel & 15) === (PHONE_CHANNEL & 15))
+        .map(h => ({ note: h.note, tool: h.tool, squeeze: h.squeeze }));
+    }
+    return () => { setPadDoor(null); delete window.chromaglassPadHolds; };
   }, [start, pickHand]);
-  const toolAmount = useCallback((tool: PadTool) => live.current.hand.toolAmounts[tool] ?? 1, []);
-  const setToolAmount = useCallback((tool: PadTool, a: number) => live.current.hand.setToolAmount(tool, a), []);
+  const toolAmount = useCallback((tool: AmountTool) => live.current.hand.toolAmounts[tool] ?? 1, []);
+  const setToolAmount = useCallback((tool: AmountTool, a: number) => live.current.hand.setToolAmount(tool, a), []);
 
   /** A pad's LED: the colour it lays now, or none for a hand that lays nothing. */
   const padColor = useCallback((t: PadTarget) => {

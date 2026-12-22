@@ -123,6 +123,42 @@ export const isPlateHand = (m: SceneMapping): boolean => m.area === undefined &&
 /** Any cord that is a hand, in an area or on the whole plate. */
 export const isHandCord = (m: SceneMapping): boolean => isAreaCord(m) || isPlateHand(m);
 
+/*
+  Which plate each hand cord works (PLAN 25h-3), filled into `out[li]`, one
+  list a plate, cleared first. A cord pinned to a plate (`layer` a number)
+  works that plate, in that plate's own areas, even when a back plate has a
+  look of its own. An unpinned cord (`layer` unset or 'all') works the plate
+  being played (`active`); but when that is a back plate (active 1 or more)
+  and the back plates have a look of their own (`backOwnLook`, the frame
+  loop's backDyesRef set), an unpinned area cord is skipped, because its area index was
+  written against the front look's areas and would land in a different place
+  in the back look's. A whole-plate hand has no index, so it still goes.
+
+  Lifted out of the frame loop (stepMusic) unchanged so `npm run areacords`
+  reads the routing the plate runs, not a copy of it; the loop still calls it
+  only when the cords, the active plate, `backOwnLook` or the plate count
+  change. The "is the played plate a back plate" decision is made here, not
+  by the caller, so the check reads that decision too (a caller that passed
+  its own answer could get it wrong where no check looks).
+*/
+export function routeHandCords(
+  cords: readonly (SceneMapping | null | undefined)[], active: number, backOwnLook: boolean, plates: number, out: SceneMapping[][],
+): void {
+  const own = active >= 1 && backOwnLook;
+  for (let li = 0; li < plates; li++) (out[li] ??= []).length = 0;
+  for (let i = 0; i < cords.length; i++) {
+    const m = cords[i];
+    if (!m || !isHandCord(m)) continue;
+    if (typeof m.layer === 'number') {
+      const li = Math.round(m.layer);
+      if (li >= 0 && li < plates) out[li].push(m);
+    } else if (active >= 0 && active < plates) {
+      if (own && isAreaCord(m)) continue;
+      out[active].push(m);
+    }
+  }
+}
+
 /**
  * The whole plate as an area: its middle, out to its rim, its bottles the
  * look's `dyes` dyes (indices 0 to dyes − 1 into the look's working set, which
@@ -425,14 +461,22 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
 
 interface CordState {
   key: string; seenGen: number;
-  gate: CordGate; band: BandRange; angle: number; dir: number;
+  gate: CordGate; band: BandRange; bandTo: BandRange | null; angle: number; dir: number;
   /** Where this hand's roam starts on its path (38v-1): its key's own, so two hands roam apart. */
   phase: number;
   /** The bottle a gated pour took up when its gate opened, which it pours from until the next opening. */
   held: number | null;
 }
+/*
+  Music role cords are keyed by their role, act, area and liquid rather than
+  by their reading (PLAN 38x-7), so crossing a route during a look fade (or
+  landing on the arriving look's cord at k = 1) keeps the same CordState
+  (gate, envelope, held bottle, phase, paddle angle, BandRange).
+*/
 const keyOf = (m: SceneMapping): string =>
-  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
+  m.role
+    ? `role:${m.role}|${m.setting}|${m.area}|${m.liquid ?? ''}`
+    : `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
 
 /**
  * Every area cord of a look, stepped and laid.
@@ -456,8 +500,24 @@ const keyOf = (m: SceneMapping): string =>
   an edit, or each frame of a look fade, which builds its cords again), and
   by slot on every step and lay.
 */
-const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10;
-const CORD_NUMS = 11;
+const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
+const CORD_NUMS = 12;
+
+type ReadingFadeEnd = NonNullable<SceneMapping['readingFade']>['from'];
+function writeFadeEnd(dst: SceneMapping, base: SceneMapping, end: ReadingFadeEnd): void {
+  dst.source = end.source;
+  dst.feature = end.feature;
+  dst.band = end.band;
+  dst.gain = end.gain;
+  dst.setting = base.setting;
+  dst.depth = base.depth;
+  dst.layer = base.layer;
+  dst.area = base.area;
+  dst.mode = base.mode;
+  dst.masters = base.masters;
+  dst.role = base.role;
+  dst.liquid = base.liquid;
+}
 
 function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_DEPTH] = m.depth;
@@ -473,6 +533,8 @@ function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_THRESH] = g ? gateThreshold(m) : 0;
   out[o + N_ATTACK] = g ? Math.max(0, m.attack ?? 0) : 0;
   out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
+  const rf = m.readingFade;
+  out[o + N_FADE_K] = rf && Number.isFinite(rf.k) ? Math.max(0, Math.min(1, rf.k)) : -1;
 }
 
 export class AreaHands {
@@ -480,6 +542,7 @@ export class AreaHands {
   // Dense array + generation stamp avoid per-step MapIterator and [k, s] tuple allocations (PLAN 50c-7c-4).
   private readonly entries: CordState[] = [];
   private readonly twins = new Map<string, number>();
+  private layers: Map<number, AreaHands> | null = null;
   private stepGen = 0;
   /** This step's acts, for `lay` and for a check to read. */
   acts: AreaAct[] = [];
@@ -512,6 +575,9 @@ export class AreaHands {
   private readonly keys: (string | null)[] = [];
   /** `keyedCords`' numbers, `CORD_NUMS` a cord by position (`readCordNums`); grown, never shrunk. */
   private nums = new Float64Array(8 * CORD_NUMS);
+  /** Reused reading descriptors for cords carrying `readingFade` (PLAN 38x-7), populated in `keysFor`. */
+  private readonly fadeFrom: SceneMapping[] = [];
+  private readonly fadeTo: SceneMapping[] = [];
   /*
     The acts' objects, kept and written in place (PLAN 50c-7c-6): a step
     hands out the first of them, so a step makes none once a look's hands
@@ -575,13 +641,22 @@ export class AreaHands {
         const index = onPlate ? PLATE_INDEX : m.area!;
         let s = this.state.get(k);
         if (!s) {
-          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), angle: 0, dir: 1, held: null, phase: phaseOf(k) };
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, phase: phaseOf(k) };
           this.state.set(k, s);
           this.entries.push(s);
         } else {
           s.seenGen = gen;
         }
-        const reading = read(m, s.band);
+        const o = i * CORD_NUMS, fadeK = nums[o + N_FADE_K];
+        let reading: number | null;
+        if (fadeK >= 0) {
+          // Crossfaded route (PLAN 38x-7): blend departing (1 - k) and arriving (k) readings into the one act.
+          const rf = read(this.fadeFrom[i], s.band);
+          const rt = read(this.fadeTo[i], s.bandTo ??= new BandRange());
+          reading = rf === null && rt === null ? null : (rf ?? 0) * (1 - fadeK) + (rt ?? 0) * fadeK;
+        } else {
+          reading = read(m, s.band);
+        }
         let amount: number, drop = 0, hit = 0;
         /*
           A note's name is not a level (hitSource.ts noteClass): no gate, and
@@ -593,7 +668,7 @@ export class AreaHands {
           if (reading === null) continue;
           amount = Math.max(0, Math.min(1, reading));
         } else {
-          const o = i * CORD_NUMS, isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
+          const isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
           const gate = s.gate, before = gate.fires;
           gate.x = reading ?? 0; gate.th = nums[o + N_THRESH]; gate.attack = nums[o + N_ATTACK]; gate.release = nums[o + N_RELEASE];
           gate.stepIn(dt, isGated);
@@ -653,6 +728,12 @@ export class AreaHands {
       refs[i] = m;
       if (!m || !m.depth || !isHandCord(m)) { keys[i] = null; continue; }
       readCordNums(m, nums, i * CORD_NUMS);
+      if (m.readingFade) {
+        const f = this.fadeFrom[i] ??= { source: m.readingFade.from.source, feature: m.readingFade.from.feature, setting: m.setting, depth: m.depth };
+        writeFadeEnd(f, m, m.readingFade.from);
+        const t = this.fadeTo[i] ??= { source: m.readingFade.to.source, feature: m.readingFade.to.feature, setting: m.setting, depth: m.depth };
+        writeFadeEnd(t, m, m.readingFade.to);
+      }
       const base = keyOf(m), turn = twins.get(base) ?? 0;
       twins.set(base, turn + 1);
       keys[i] = turn ? `${base}#${turn}` : base;
@@ -660,6 +741,22 @@ export class AreaHands {
     twins.clear();
     this.keyedCords = cords;
     return keys;
+  }
+
+  /**
+   * The `AreaHands` for plate `layer` (`this` for layer 0, lazily made for
+   * back plates when `create` is true; PLAN 25h-3). Each plate keeps its own
+   * gates, paddles, bottle holds and press without mixing indices.
+   */
+  forLayer(layer: number, create = false): AreaHands | null {
+    if (layer <= 0) return this;
+    let h = this.layers?.get(layer) ?? null;
+    if (!h && create) {
+      if (!this.layers) this.layers = new Map();
+      h = new AreaHands();
+      this.layers.set(layer, h);
+    }
+    return h;
   }
 
   /** How many times a cord's gate has opened (for the check). */
@@ -686,6 +783,7 @@ export class AreaHands {
     this.acts.length = 0;
     this.t = 0;
     this.pressAt = null;
+    if (this.layers) for (const h of this.layers.values()) h.forget();
   }
 
   fires(m: SceneMapping): number { return this.state.get(keyOf(m))?.gate.fires ?? 0; }

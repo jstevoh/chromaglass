@@ -532,13 +532,15 @@ export type RemoteMessage =
   /** Display → relay: switch Link on or off. The relay takes it from the laptop's own page only. */
   | { type: 'link-enable'; on: boolean }
   /** Relay → display: the DAW bridge plugin's status (`server/dawBridge.js`, `docs/dawbridge.md`). */
-  | { type: 'daw'; on: boolean; instance?: string; host?: string; sampleRate?: number; latency?: number; locked?: boolean; error?: string }
+  | { type: 'daw'; on: boolean; instance?: string; host?: string; sampleRate?: number; latency?: number; locked?: boolean; error?: string; instances?: { instance: string; host: string; sampleRate: number; latency: number }[] }
   /** Relay → display: a DAW bridge automation slot (0..31) at full float32 resolution (0..1). */
   | { type: 'daw-slot'; slot: number; value: number }
   /** Relay → display: the DAW's transport, with beat position rebuilt in double precision. */
   | { type: 'daw-transport'; playing: boolean; bpm: number; beat: number; barBeat: number; num: number; den: number; ahead: number }
   /** Display → relay: what each of the 32 DAW bridge slots is bound to (`""` when unbound). */
   | { type: 'daw-names'; names: string[] }
+  /** Display → relay: switch which live DAW bridge instance is followed (PLAN 13.7b-hostfirst). */
+  | { type: 'daw-follow'; instance: string }
   /** Display → network displays: the show itself, the same messages a cast receiver gets. */
   | { type: 'cast'; message: CastMessage }
   /**
@@ -610,6 +612,18 @@ export type RemoteMessage =
   | { type: 'osc-out-enable'; on: boolean; target?: string }
   /** Relay → display, when a controller joins and needs a snapshot. */
   | { type: 'request-state' }
+  /**
+   * The relay clock (lib/relayClock.ts, PLAN 54i-2b). A display or a phone
+   * sends `t0` on its own clock; the relay answers that socket alone with its
+   * own `performance.now()` as `t1`, and relays neither. A hand message
+   * (`HAND_MESSAGES`) may then carry `at`, when the hand began, on the
+   * relay's clock: the phone stamps it once its clock is known, the relay
+   * stamps OSC's from the bundle's timetag or its arrival, and the display
+   * maps it onto its own clock for Input Delay. A message without it is
+   * stamped as it arrives, as before.
+   */
+  | { type: 'clock-ping'; t0: number }
+  | { type: 'clock-pong'; t0: number; t1: number }
   /** Display → controllers (full snapshot, or incremental delta from `base` to `v`). */
   | { type: 'state'; state: RemoteState; v?: number; base?: undefined }
   | { type: 'state'; state: RemoteStateDelta; v: number; base: number }
@@ -784,6 +798,13 @@ export type RemoteMessage =
    * the finger (its pointer id), so two fingers are two hands.
    */
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
+  /**
+   * A stir bar held under the glass (PLAN 47f): a spinning magnetic bar
+   * where the finger is, turning at `amount` of its top rate. Sent all the
+   * time the finger is down, like Spin; the display lets the bar run down a
+   * quarter of a second after the last one. `id` is the finger.
+   */
+  | { type: 'stirbar'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
   /** A ring fired into the liquid (PLAN 56-1a): from (x, y), along (dx, dy), or with neither in toward the middle. Sent once, as the finger lifts. */
   | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number }
@@ -918,6 +939,7 @@ export type ParsedRemoteGesture =
   | { type: 'finger'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'magnet'; x: number; y: number; layer: number; amount?: number; wall?: boolean }
   | { type: 'spin'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
+  | { type: 'stirbar'; x: number; y: number; layer: number; amount?: number; id?: number; wall?: boolean }
   | { type: 'rings'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
   | { type: 'tilt'; x: number; y: number };
 
@@ -947,7 +969,7 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
   if (
     type !== 'blow' && type !== 'drop' && type !== 'spray' && type !== 'splatter'
     && type !== 'pour' && type !== 'streak' && type !== 'press' && type !== 'finger'
-    && type !== 'magnet' && type !== 'spin' && type !== 'rings'
+    && type !== 'magnet' && type !== 'spin' && type !== 'stirbar' && type !== 'rings'
   ) {
     return null;
   }
@@ -990,9 +1012,10 @@ export function parseRemoteGesture(raw: unknown): ParsedRemoteGesture | null {
     case 'magnet': {
       return { type: 'magnet', x: msg.x, y: msg.y, layer, amount, wall };
     }
-    case 'spin': {
+    case 'spin':
+    case 'stirbar': {
       const id = typeof msg.id === 'number' && Number.isInteger(msg.id) ? msg.id : undefined;
-      return { type: 'spin', x: msg.x, y: msg.y, layer, amount, id, wall };
+      return { type, x: msg.x, y: msg.y, layer, amount, id, wall };
     }
     case 'rings': {
       return { type: 'rings', x: msg.x, y: msg.y, layer, amount, dx: finiteOrUndef(msg.dx), dy: finiteOrUndef(msg.dy), wall };

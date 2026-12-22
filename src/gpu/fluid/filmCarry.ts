@@ -2,7 +2,7 @@
  * The clear film carried by the flow in the substeps the colour's carry
  * planned (PLAN 19ak-43f, wgsl/film.ts `filmAdvectPlan`).
  *
- * A layer of its own between `FluidWet` and `WebGPUFluid`, as `FluidWet` is,
+ * A layer of its own between `FluidLayer` and `WebGPUFluid`, as `FluidWet` is,
  * so `gpu/fluid.ts` stays under its 100 KB ceiling (`npm run sizes`).
  *
  * Why planned: the film rode two fixed substeps, each clamped at 0.45 of a
@@ -21,9 +21,9 @@
  */
 import { PingPong, bindGroup } from '../kit';
 import { FILM_CARRY, RGBA32 } from './constants';
-import { FluidWet } from './wet';
+import { FluidLayer } from './layer';
 
-export class FluidFilmCarry extends FluidWet {
+export class FluidFilmCarry extends FluidLayer {
   /**
    * Carry the film `f` (of `n` cells across) by the step's forced velocity:
    * `cells` is the whole step's displacement times the film's grid

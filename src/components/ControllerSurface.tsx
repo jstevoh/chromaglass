@@ -6,7 +6,7 @@ import { ACTION_LABELS, LEARNABLE_SETTINGS, type MidiAction, type MidiTarget } f
 import { useMidiLastEvent, type MidiController } from '../hooks/useMidi';
 import { PALETTE } from '../constants';
 import { DEFAULT_LIQUID_TYPES } from '../types';
-import { PAD_TOOL_LABELS } from '../lib/padTarget';
+import { ACTIVE_AMOUNT_TOOLS, AMOUNT_TOOL_LABELS, PAD_TOOL_LABELS } from '../lib/padTarget';
 
 const liquidName = (id: string): string => DEFAULT_LIQUID_TYPES.find(l => l.id === id)?.name ?? id;
 import { controlKey, type ControllerSurface as Surface, type SurfaceControl } from '../lib/controllerSurface';
@@ -72,7 +72,7 @@ function shortLabel(t: MidiTarget, presetName: (id: string) => string | undefine
     // A pad is a tool (and a colour, which it is drawn in); its row says the liquid.
     case 'pad': return t.tool ? PAD_TOOL_LABELS[t.tool] : (t.liquid ? liquidName(t.liquid) : 'Hand');
     case 'hand': return t.tool ? PAD_TOOL_LABELS[t.tool] : liquidName(t.liquid ?? '');
-    case 'toolAmount': return `${PAD_TOOL_LABELS[t.tool]} Size`;
+    case 'toolAmount': return `${AMOUNT_TOOL_LABELS[t.tool]} Size`;
     case 'padLayout': return t.step > 0 ? 'Layout ▶' : '◀ Layout';
   }
 }
@@ -564,6 +564,7 @@ export function ControllerSurface({ midi, presets, surface, onClose }: Props) {
               {section('Dyes', PALETTE.map((p, i) => ({ key: `dye-${i}`, label: p.name, swatch: p.hex, target: { kind: 'dye', paletteIndex: i } as MidiTarget })))}
               {section('Actions', (Object.keys(ACTION_LABELS) as MidiAction[]).map(a => ({ key: `action-${a}`, label: ACTION_LABELS[a], target: { kind: 'action', action: a } as MidiTarget })))}
               {section('Controls', LEARNABLE_SETTINGS.map(s => ({ key: `setting-${s.key}`, label: s.label, target: { kind: 'setting', key: s.key, min: s.min, max: s.max } as MidiTarget })))}
+              {section('Tool Amounts', ACTIVE_AMOUNT_TOOLS.map(t => ({ key: `toolAmount-${t}`, label: `${AMOUNT_TOOL_LABELS[t]} Amount`, target: { kind: 'toolAmount', tool: t } as MidiTarget })))}
             </div>
           </div>
         </div>

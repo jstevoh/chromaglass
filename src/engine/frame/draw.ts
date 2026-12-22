@@ -77,6 +77,7 @@ import type { VisualizerSettings } from '../../types';
 */
 const PROJECTOR_DIALS: ProjectorLensDials = {};
 import { raysFrame } from './rays';
+import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
 
@@ -119,7 +120,8 @@ export function makeDraw(
    * decoder fills a few in turn, 13-native-6b-3), so the same surface is a
    * new frame each time it is named, and each naming is a new frame here.
    */
-  let filmUp: FilmFrame | null = null;
+  // The film box and its count last copied up: the box is refilled for each frame (`FilmFrame.n`).
+  let filmUp: FilmFrame | null = null, filmUpN = 0;
   const readSpecks = () => plate.glint.readSatellites();
   const markGradeScratch: number[] = [1, 1, 1, 1];
   const sourceScratch: Record<SourceKind, { settings: VisualizerSettings | null; view: PlateView | null; ctx: PlateContext | null }> = {
@@ -168,7 +170,7 @@ export function makeDraw(
       const film = view.film;
       if (film.kind !== 'none' && film.video && film.video.readyState >= 2 && film.video.videoWidth > 0) {
         upload('film', () => plate.setSource('film', film.video!));
-      } else if (film.kind !== 'none' && film.frame && film.frame !== filmUp) {
+      } else if (film.kind !== 'none' && film.frame && filmFrameIsNew(film.frame, filmUp, filmUpN)) {
         /*
           A worker's film (PLAN 50d-5e-2): each frame the page sent, copied up
           once into this plate; the texture holds it until the next. Once per
@@ -178,6 +180,7 @@ export function makeDraw(
         const f = film.frame;
         f.fresh = false;
         filmUp = f;
+        filmUpN = f.n;
         const pic = f.picture;
         // Not `instanceof ImageBitmap`: the helper's Node has no such class.
         if ((pic as HostPicture).kind !== 'host') upload('film', () => plate.setSource('film', pic as ImageBitmap));

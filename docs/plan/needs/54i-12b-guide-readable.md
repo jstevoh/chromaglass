@@ -1,18 +1,19 @@
 # 54i-12b: what 54i-11 and 54i-12 still leave open after their checks
-Need: check
+Need: mac
+Mac: any
 Item: 54i-12b
-Waits: readable.mjs and guidenames.mjs lines for the Guide's performer pages; `npm run phone` and `npm run layout` on the Mac after Stage mode
+Run: npm run phone
+Run: npm run layout
+Waits: `npm run phone` and `npm run layout` on the Mac after Stage mode; the owner's call on `stageMode` and Back
 Added: 2026-12-19
 
-The 54i-11 and 54i-12 check lines shipped (`node scripts/stagemode.mjs`, and lines 5 to 5c of
-`node scripts/offline.mjs`), so their needs files are gone. Left over:
+The check lines shipped: `node scripts/readable.mjs` now opens the Guide's gig card, its symptom
+page and the track panel through the command palette and holds them to the 12 px and 60%
+floors, and `npm run guidenames` walks the two performer markdown files (2026-12-21). Left over:
 
-1. `scripts/readable.mjs` (49i-guard-3) should hold the Guide's gig card and symptom pages, and
-   the TrackPanel, to the 12 px and 60% opacity floors. Cloud work for Antigravity: open the
-   Guide's `guide-tab-gig-card` tab in the views readable walks.
-2. Optional: `scripts/guidenames.mjs` could cover the two performer markdown files the gig card
-   is built from, so a renamed control in them goes red.
-3. Mac: run `npm run phone` and `npm run layout` once on main after Stage mode (the cloud cannot
+1. Mac: run `npm run phone` and `npm run layout` once on main after Stage mode (the cloud cannot
    read their lit-plate lines).
-4. Owner's call: should `stageMode` survive Back with no `laterWrites` stamp? If yes, add
+2. Owner's call: should `stageMode` survive Back with no `laterWrites` stamp? If yes, add
    `'stageMode'` to `SETUP_KEYS` (src/lib/lookFade.ts) and `SETUP` (scripts/rowfade.mjs).
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run layout` 106 of 106. `npm run phone` 495 of 496: "portrait: with the microphone on, Recalibrate room listens to the room again" failed with the room never calibrated ("Waiting for audio"). A headless browser hearing silence is the likely cause; that was not checked.

@@ -27,6 +27,10 @@
  *   helper's plate from the canvas's box, below, and a window's size would
  *   redraw it past its surfaces), `frame`, `calls`, `visibility`, and `draw`
  *   (the app's wall asks the helper's frames on its own display link).
+ *   Since 13-native-6c-5 the page's plate (`plateWorker.ts`, its `door`)
+ *   no longer posts `resize`, `frame`, `calls`, `visibility` or `license`
+ *   under the door at all; the drops here are the backstop, and a "stays on
+ *   the page" line for one of them means a new post skipped that list.
  * - `rect` crosses, for the app and not the helper (13-native-6b-14,
  *   `MAC_APP_WORDS`): the canvas's box in the web view's points is where the
  *   app puts its Metal layer under the page, and what it sizes the helper's
@@ -53,16 +57,17 @@
  *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
  *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
- * - Everything else goes as it is, the worker's own `cover`, `tilt`, `retry`
- *   and `film` with it (`MAC_WORKER_WORDS`), which the helper's engine takes
- *   as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
+ * - Everything else goes as it is, the engine's `cover` (its word since
+ *   50d-5e-1b, read by the helper's reader like any engine message) and the
+ *   worker's own `tilt`, `retry` and `film` with it (`MAC_WORKER_WORDS`),
+ *   which the helper's engine takes as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
  *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
 import type { OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
 
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
-export const MAC_WORKER_WORDS = ['cover', 'tilt', 'retry', 'film'] as const;
+export const MAC_WORKER_WORDS = ['tilt', 'retry', 'film'] as const;
 
 /**
  * The worker's words that cross for the Mac app itself, which reads them and
@@ -102,8 +107,8 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
-    case 'cover': case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
-    case 'hello': case 'settings': case 'desk': case 'hands': case 'gesture': case 'command':
+    case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
+    case 'hello': case 'settings': case 'desk': case 'hands': case 'cover': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };
     default: {

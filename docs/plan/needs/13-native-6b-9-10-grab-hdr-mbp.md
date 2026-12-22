@@ -11,3 +11,5 @@ Any build error in `CGMetalWall.mm` (`useExtendedRange:`), `DawnIOSurface.cpp` o
 `npm run enginehelper -- --grab-only`.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): XDR: 2 grabs, display-p3 rgba16float, lit 0.74; `--sdr`: srgb bgra8unorm, lit 0.43; 0 errors. Owed: headroom seen, an external SDR display, the Record take.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): HDR: 2 grabs, display-p3, lit 0.996. `--sdr`: "helper ended (10) after 79 frames" and no grab (signal 10 is SIGBUS on macOS; the night before the same launch drew, srgb bgra8unorm). Highlights past white and the Record take need eyes at the Mac.

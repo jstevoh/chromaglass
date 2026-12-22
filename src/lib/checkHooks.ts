@@ -98,7 +98,7 @@ declare global {
     /** The patch sanitiser a saved look goes through (`lib/sanitizePatch`). No grid. */
     chromaglassSanitizePatch?: (patch: unknown) => unknown;
     /** Pick the hand's tool: one of the tools `activeTool` names in App. No grid. */
-    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings') => void;
+    chromaglassTool?: (tool: 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings' | 'stirbar') => void;
     /** Pick the layer a tool lays on, 0 or 1. No grid. */
     chromaglassLayer?: (layer: number) => void;
     /** Pick the bottle a tool pours from. No grid. */
@@ -135,6 +135,8 @@ declare global {
     chromaglassRender?: (o: { song?: ArrayBuffer; width: number; height: number; fps: number; seed: number; maxFrames?: number; loop?: { seconds: number; crossfade?: boolean; startSec?: number }; toDisk?: boolean; hashFrames?: boolean; raw?: boolean }) => Promise<unknown>;
     /** The last `chromaglassRender`'s file as bytes, kept so a film too long for one base64 string (`raw: true`, `npm run sitefilms`) is read back in slices. No grid (encoded video bytes). */
     chromaglassRenderBytes?: Uint8Array | null;
+    /** The pads held now on the phone's channel, the one the phone's grid and the remote's `pad-hold` play (`app/usePadHits.ts`): each hold's note, tool and squeeze, so `npm run remotemix` can see a remote's press and lift land on the display's side with no GPU (PLAN 30c-1). No grid. */
+    chromaglassPadHolds?: () => { note: number; tool: string; squeeze: number }[];
     /** The MIDI input and the gamepad as the desk sees them. No grid. */
     chromaglassInputs?: () => unknown;
 

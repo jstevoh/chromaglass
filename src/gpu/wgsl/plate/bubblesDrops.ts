@@ -146,11 +146,33 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let liqAt = centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x));
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
-      for (var ri = 0; ri < 7; ri++) {
+      /*
+        The eighth read, a ball's (38h-16b, the owner's report of 2026-12-21:
+        "shouldn't they be bubbles and just warp what's under them?"). A
+        pocket narrower than the gap is a ball with liquid above and below
+        it, and that liquid is this pixel's own column, not the ring beside
+        it: the solver took out only the ball's share of the column
+        (voidShare, bubbles.ts), so the dye is still there, coloured, at
+        1 - v of its depth. Read here and stood back up to one full gap
+        (below), it is what bubbleLight's share (1 - ball·cos) of liquid
+        on the line through the ball is made of. A pancake's middle is all
+        air on a thin gap, emptied, so it keeps the rim's liquid (liqB).
+        Read at the pixel itself and not shifted along the bent ray: through
+        a ball of half a cell the shift is a fraction of the ball, under a
+        texel of the dye, which a shifted read could not resolve (named in
+        the log, 38h-16c, for the deeper dish where it would show).
+      */
+      let ballSide = rimB < airHalfGap(fuvAir) && dropCam < 0.999;
+      var liqIn = vec4f(0.0);
+      var inThrough = vec3f(1.0);
+      for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
-        let at = select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6);
+        let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), fuvAir, ri == 7);
         let rf = decodeFluid(layer0, at, 0.0, false);
-        if (ri == 6) {
+        if (ri == 7) {
+          liqIn = rf;
+          inThrough = dyeThrough;
+        } else if (ri == 6) {
           liqB = rf;
           liqThrough = dyeThrough;
         } else {
@@ -160,6 +182,19 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       rimCol /= 6.0;
+      /*
+        The ball's column back to one gap: the lamp's share through it is
+        exp(-k·amount), and the amount held is the full column's times the
+        liquid left, 1 - v, so the full gap's is that share to the power
+        1 / (1 - v); the opacity likewise, its thickness linear in the
+        amount. v is the air field here, the pocket's share (held under 0.9
+        so a rounding near a full column cannot blow it up).
+      */
+      if (ballSide) {
+        let up = 1.0 / (1.0 - clamp(textureSampleLevel(air0, samp, fuvAir, 0.0).r, 0.0, 0.9));
+        inThrough = pow(max(inThrough, vec3f(1e-6)), vec3f(up));
+        liqIn = vec4f(liqIn.rgb, 1.0 - pow(1.0 - clamp(liqIn.a, 0.0, 0.999), up));
+      }
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
@@ -254,6 +289,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       if (dropCam < 0.999) {
         let rhoA = airHalfGap(fuvAir);
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
+        // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
+        let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
+        let liqUse = mix(liqIn, liqB, toRim);
+        let thrUse = mix(inThrough, liqThrough, toRim);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         bubbleOil = viewAt(liqAt).oil;
         for (var k = 0; k < 8; k++) {
@@ -262,7 +301,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
             cp += outColor;
           } else {
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rhoA);
-            cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
+            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
           }
         }
         cp *= 0.125;
@@ -275,7 +314,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         reflection the liquid round it, and Light Play's softbox.
       */
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * wall.x + camBounce(groundOf(bgColor), rimCol, rimS, rimA) * wall.y + vec3f(wall.z * softboxRadiance()), wallB);
+      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * wall.x + camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho) * wall.y + vec3f(wall.z * softboxRadiance()), wallB);
       let inside = smoothstep(0.0, 0.2, h);
       // The camera's bubble as it was (38h-7); the projector's whole (above).
       let camOut = mix(outColor, c, opac * U.bubbleStrength * mix(0.7, 1.0, filmT));

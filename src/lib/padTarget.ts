@@ -29,22 +29,48 @@ export const PAD_TOOLS = ['dropper', 'splatter', 'pour', 'spray', 'streak', 'pre
 /**
  * A pad may hold these too, though the grid layouts' eight columns and the
  * eight Size knobs stay the eight above (padLayouts.ts, midi.ts): Rings, a
- * ring fired as the pad is struck and every RING_PAD_S it is held (PLAN 56-1a).
+ * ring fired as the pad is struck and every RING_PAD_S it is held (PLAN 56-1a),
+ * and Stir bar, a spinning bar held under the glass for as long as the pad is
+ * held and left to run down when it is let go (PLAN 47f).
  */
-export const PAD_EXTRA_TOOLS = ['rings'] as const;
+export const PAD_EXTRA_TOOLS = ['rings', 'stirbar'] as const;
 export type PadTool = typeof PAD_TOOLS[number] | typeof PAD_EXTRA_TOOLS[number];
 
 /** What each tool is called on the controller's picture and in the MIDI panel. */
 export const PAD_TOOL_LABELS: Record<PadTool, string> = {
   dropper: 'Drip', splatter: 'Splatter', pour: 'Pour', spray: 'Spray',
-  streak: 'Streak', press: 'Press', blow: 'Blow', finger: 'Stir', rings: 'Rings',
+  streak: 'Streak', press: 'Press', blow: 'Blow', finger: 'Stir', rings: 'Rings', stirbar: 'Stir bar',
 };
+
+/**
+ * Every tool whose Amount (lib/toolAmount.ts) a MIDI knob or fader can ride
+ * (PLAN 47f-5): the eight grid tools, the extra pad tools (Stir bar, and
+ * Rings when not on hold), and the non-pad hands (Magnet, Spin). Kept apart
+ * from `PAD_TOOLS` so the grid layouts' eight columns and the APC40's eight
+ * device knobs keep their own list.
+ */
+export const AMOUNT_TOOLS = [...PAD_TOOLS, ...PAD_EXTRA_TOOLS, 'magnet', 'spin'] as const;
+export type AmountTool = typeof AMOUNT_TOOLS[number];
+
+export const AMOUNT_TOOL_LABELS: Record<AmountTool, string> = {
+  ...PAD_TOOL_LABELS,
+  magnet: 'Magnet',
+  spin: 'Spin',
+};
+
+/** The tools that can be MIDI-learned for Amount today (leaves out Rings while Vortex Rings is on hold). */
+export const ACTIVE_AMOUNT_TOOLS: readonly AmountTool[] = AMOUNT_TOOLS.filter(t => !(VORTEX_ON_HOLD && t === 'rings'));
+
+export const isAmountTool = (t: unknown): t is AmountTool =>
+  typeof t === 'string' &&
+  (AMOUNT_TOOLS as readonly string[]).includes(t) &&
+  !(VORTEX_ON_HOLD && t === 'rings');
 
 /** The tools that lay liquid, and so carry a colour and a liquid; the rest only move what is on the plate. */
 export const LAYING_PAD_TOOLS: ReadonlySet<PadTool> = new Set<PadTool>(['dropper', 'splatter', 'pour', 'spray', 'streak']);
 
 // Rings is no pad's tool while Vortex Rings is on hold (lib/vortexHold.ts, PLAN 56-1k): a pad taught it before reads as no tool.
-export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || (!VORTEX_ON_HOLD && (PAD_EXTRA_TOOLS as readonly string[]).includes(t)));
+export const isPadTool = (t: unknown): t is PadTool => typeof t === 'string' && ((PAD_TOOLS as readonly string[]).includes(t) || ((PAD_EXTRA_TOOLS as readonly string[]).includes(t) && !(VORTEX_ON_HOLD && t === 'rings')));
 
 /**
  * A pad: what it lays, with what, and where.
@@ -75,7 +101,7 @@ export interface HandTarget {
 /** A knob on one tool's Amount (lib/toolAmount.ts), the per-tool size the mouse already had. */
 export interface ToolAmountTarget {
   kind: 'toolAmount';
-  tool: PadTool;
+  tool: AmountTool;
 }
 
 /**
@@ -113,14 +139,14 @@ export function cleanPadTarget(t: { kind?: unknown } & Record<string, unknown>):
     const liquid = liquidId(t.liquid);
     return liquid ? { kind: 'hand', liquid } : null;
   }
-  if (t.kind === 'toolAmount') return isPadTool(t.tool) ? { kind: 'toolAmount', tool: t.tool } : null;
+  if (t.kind === 'toolAmount') return isAmountTool(t.tool) ? { kind: 'toolAmount', tool: t.tool } : null;
   if (t.kind === 'padLayout') return { kind: 'padLayout', step: t.step === -1 ? -1 : 1 };
   return null;
 }
 
 /** The label the MIDI panel shows for one of these. */
 export function padTargetLabel(t: PadFamilyTarget, liquidName: (id: string) => string = id => id, dyeName: (i: number) => string = i => `Dye ${i + 1}`): string {
-  if (t.kind === 'toolAmount') return `${PAD_TOOL_LABELS[t.tool]} Amount`;
+  if (t.kind === 'toolAmount') return `${AMOUNT_TOOL_LABELS[t.tool]} Amount`;
   if (t.kind === 'padLayout') return t.step > 0 ? 'Pad Layout: Next' : 'Pad Layout: Previous';
   if (t.kind === 'hand') return t.tool ? `In hand: ${PAD_TOOL_LABELS[t.tool]}` : `In hand: ${liquidName(t.liquid ?? '')}`;
   const parts = [

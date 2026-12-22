@@ -7,6 +7,7 @@ import { PadPictureSender, setPadPictureSender } from '../lib/padPicture';
 import { TvFeedSender, setTvFeedSender } from '../lib/tvFeed';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { useRemoteLink } from '../hooks/useRemoteLink';
+import { handAtOf } from '../lib/relayClock';
 import type { MixSource } from '../lib/mixer';
 import { unhandled } from '../lib/unhandled';
 import { laidColour } from '../lib/liquidColour';
@@ -34,6 +35,7 @@ import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
 import { askSongs, pinScore, SONG_NUDGE_MAX_S } from './songShowNow';
+import { setDawFollowDoor } from './dawNow';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
 import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
@@ -285,6 +287,18 @@ export function useRemote({
   /** The display's word on an assistant's call that carries an `answer` number (PLAN 44f-4, 44k-3, 44k-5). */
   const answer = (n: unknown, r: { ok: boolean; reason?: string; data?: unknown }) => {
     if (typeof n === 'number') relaySendRef.current?.({ type: 'assistant-answer', answer: n, ...r });
+  };
+
+  /*
+    When a phone's or OSC's hand began, on this page's clock (PLAN 54i-2b): its
+    `at` is on the show server's clock (lib/relayClock.ts), mapped back
+    through this link's own offset to it. Undefined while that offset is not
+    known, or for a hand that came unstamped (an older phone, the iPhone app),
+    which is then stamped as it arrives, as before. The plate's `trustStamp`
+    still turns one in the future or a second old into now.
+  */
+  const handAt = (message: RemoteMessage): number | undefined => {
+    return handAtOf(message, remoteLink.clock);
   };
 
   const remoteLink = useRemoteLink({
@@ -556,7 +570,7 @@ export function useRemote({
           switch (m.do) {
             case 'hit':
               remoteHeldPadsRef.current.add(m.key);
-              door.hit(m.key, m.target, m.squeeze);
+              door.hit(m.key, m.target, m.squeeze, handAt(message));
               break;
             case 'press':
               door.press(m.key, m.squeeze);
@@ -619,7 +633,7 @@ export function useRemote({
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'blow') break;
           // A pen's lean is a direction, not a stroke: turned with the dish, its length kept.
-          wallRef.current?.applyGesture({ tool: 'blow', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'lean') });
+          wallRef.current?.applyGesture({ tool: 'blow', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'lean') }, handAt(message));
           break;
         }
         case 'drop':
@@ -628,39 +642,39 @@ export function useRemote({
           const g = parseRemoteGesture(message);
           if (!g || (g.type !== 'drop' && g.type !== 'spray' && g.type !== 'splatter')) break;
           // A drop at the pad's edge lands on the dish past the wall, as a finger's on the screen does (PLAN 18a-18).
-          wallRef.current?.applyGesture({ tool: g.type, ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) });
+          wallRef.current?.applyGesture({ tool: g.type, ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', true, true), layer: g.layer, amount: g.amount, ...laidColour(selectedLiquid, g.color) }, handAt(message));
           break;
         }
         case 'pour':
         case 'streak': {
           const g = parseRemoteGesture(message);
           if (!g || (g.type !== 'pour' && g.type !== 'streak')) break;
-          wallRef.current?.applyGesture({ tool: g.type, layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke', true, true), ...laidColour(selectedLiquid, g.color) });
+          wallRef.current?.applyGesture({ tool: g.type, layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke', true, true), ...laidColour(selectedLiquid, g.color) }, handAt(message));
           break;
         }
         case 'magnet': {
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'magnet') break;
-          wallRef.current?.applyGesture({ tool: 'magnet', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount });
+          wallRef.current?.applyGesture({ tool: 'magnet', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount }, handAt(message));
           break;
         }
         case 'press': {
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'press') break;
-          wallRef.current?.applyGesture({ tool: 'press', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount });
+          wallRef.current?.applyGesture({ tool: 'press', ...onWall(g.wall, g.x, g.y, g.layer), layer: g.layer, amount: g.amount }, handAt(message));
           break;
         }
         case 'finger': {
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'finger') break;
-          wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
+          wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') }, handAt(message));
           break;
         }
         // A ring fired from the pad (PLAN 56-1a), along its flick turned onto the plate.
         case 'rings': {
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'rings') break;
-          wallRef.current?.applyGesture({ tool: 'rings', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') });
+          wallRef.current?.applyGesture({ tool: 'rings', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') }, handAt(message));
           break;
         }
         // The pad's finger on the dish (PLAN §22): the dish turns under it.
@@ -668,7 +682,14 @@ export function useRemote({
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'spin') break;
           // Untouched by the dish's turn: Spin reads the hand's angle as the room sees it.
-          wallRef.current?.applyGesture({ tool: 'spin', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', false), layer: g.layer, amount: g.amount, id: g.id });
+          wallRef.current?.applyGesture({ tool: 'spin', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke', false), layer: g.layer, amount: g.amount, id: g.id }, handAt(message));
+          break;
+        }
+        // The pad's stir bar (PLAN 47f): a spinning bar held under the finger, one per finger.
+        case 'stirbar': {
+          const g = parseRemoteGesture(message);
+          if (!g || g.type !== 'stirbar') break;
+          wallRef.current?.applyGesture({ tool: 'stirbar', ...onWall(g.wall, g.x, g.y, g.layer, undefined, undefined, 'stroke'), layer: g.layer, amount: g.amount, id: g.id }, handAt(message));
           break;
         }
         // A remote on Draw asking for the wall (lib/padPicture.ts).
@@ -722,6 +743,7 @@ export function useRemote({
             sampleRate: message.sampleRate,
             latency: message.latency,
             error: message.error,
+            instances: message.instances,
           });
           if (message.on) {
             remoteLinkRef.current?.({ type: 'daw-names', names: midiRef?.current?.dawNames ?? Array(32).fill('') });
@@ -749,6 +771,9 @@ export function useRemote({
           `tv-refuse` and `tv-forget` this display sends (PLAN 12-tv-2).
           `resync` is a phone's to the relay, which answers it from its own
           copy of this display's state and never passes it on (PLAN 46p).
+          `clock-ping` and `clock-pong` are the relay clock's own exchange,
+          answered by the relay and read inside useRemoteLink before this
+          handler sees anything (PLAN 54i-2b).
         */
         case 'hello':
         case 'denied':
@@ -756,6 +781,7 @@ export function useRemote({
         case 'link-enable':
         case 'osc-out-enable':
         case 'daw-names':
+        case 'daw-follow':
         case 'beat':
         case 'state':
         case 'lights':
@@ -771,6 +797,8 @@ export function useRemote({
         case 'tv-refuse':
         case 'tv-forget':
         case 'resync':
+        case 'clock-ping':
+        case 'clock-pong':
           break;
         default: unhandled('a message from the phone', message);
       }
@@ -850,13 +878,18 @@ export function useRemote({
   useEffect(() => liftRemotePads, [liftRemotePads]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
+      setDawFollowDoor(null);
       setDawStatus({ on: false });
       return;
     }
+    setDawFollowDoor((instance) => remoteSend({ type: 'daw-follow', instance }));
     if (midiRef?.current) {
       remoteSend({ type: 'daw-names', names: midiRef.current.dawNames });
     }
-    return () => { setDawStatus({ on: false }); };
+    return () => {
+      setDawFollowDoor(null);
+      setDawStatus({ on: false });
+    };
   }, [remoteLink.status, remoteSend, midiRef]);
 
   // What the cast menu and the pairing card hold: the TVs watching, asking

@@ -37,6 +37,14 @@ import Foundation
 ///   as it was).
 /// - `dpr` and `resize`: what a change of backing scale asks of an open engine (6b-14b).
 /// - `note` and `noteScript`: the short note the page shows, and the JavaScript that shows it.
+/// - `takeBackScript` (13-native-6b-14i): asks the page to take its plate back where it is,
+///   without a reload, and says whether it did. Until this item the take-back reloaded the
+///   page, which lost what the page held only in memory: the set's place, an open desk. The
+///   page now hears `takenBackEvent` (`src/components/plateMac.ts`, `onPlateTakenBack`),
+///   reads its doors as shut from then on and mounts its plate again on its own engine; its
+///   `preventDefault` is the answer "taken", and only then is the clearing style (its id
+///   `clearStyleId`, set by the app's clear script) taken off. A page from before this item
+///   has no listener, answers `false`, and the app reloads it as before.
 public enum PlateFallback {
     public enum Plate: String { case wall, draft }
     public enum Step: String { case nothing, takeBack, previewDown }
@@ -87,6 +95,29 @@ public enum PlateFallback {
         case .draft: return "The Preview's plate stopped. It starts again the next time the Preview opens."
         }
     }
+
+    /// The name of the page's event for a take-back in place. The page spells it in
+    /// `src/components/plateMac.ts` (`PLATE_TAKEN_BACK`); `scripts/metalpage.mjs` fires it at
+    /// the built page and `scripts/macshell-plate.mjs` reads it from this script, so a change
+    /// to either spelling is red in one of them.
+    public static let takenBackEvent = "chromaglass:plate-taken-back"
+
+    /// The id of the style the app's clear script puts on the page (the transparent page over
+    /// the Metal layer), so that a take-back in place can take it off again.
+    public static let clearStyleId = "cg-plate-clear"
+
+    /// The JavaScript that asks the page to take its plate back in place. Its value is `true`
+    /// when the page took it (some listener called `preventDefault` on the cancelable event)
+    /// and `false` when nothing did, in which case the clear style is left on and the app
+    /// falls back to the reload. The style comes off only on `true`: a page that keeps drawing
+    /// nothing of its own must not turn opaque black over a layer the reload will clear anyway.
+    public static let takeBackScript = """
+    (() => {
+      const taken = !window.dispatchEvent(new Event('\(takenBackEvent)', { cancelable: true }));
+      if (taken) document.getElementById('\(clearStyleId)')?.remove();
+      return taken;
+    })();
+    """
 
     /// The JavaScript that shows `text` on the page for about eight seconds: a box of its own,
     /// fixed at the top of the window, that takes no pointer (a hand on the plate goes through

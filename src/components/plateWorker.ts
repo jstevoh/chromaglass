@@ -43,7 +43,7 @@
  *     `hands` (PLAN 50d-5e-1). The closeup's Alt-drag and two-finger camera
  *     call the component's `onAim` and `onPinchZoom` here, with no round
  *     trip; a chord's lent tool goes as a `desk` change, the cover glass's
- *     press on the host's lane (`cover`). The pad's wall point
+ *     press as the engine's `cover` (50d-5e-1b). The pad's wall point
  *     (`wallToPlate`) and where the picture sits (`drawnRect`) are the
  *     pointer's maps, answered at once (50d-5e-4).
  *
@@ -68,6 +68,7 @@ import type { DeskState } from '../engine/messages';
 import { settingsPatch } from '../engine/inbox';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
+import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
 import type { SceneReading } from '../lib/sceneSense';
@@ -97,9 +98,7 @@ export function engineInWorker(draft: boolean): boolean {
     test below is not this path's.
   */
   if (macEngineDoor()) return true;
-  if (typeof Worker === 'undefined') return false;
-  if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false;
-  return new URLSearchParams(window.location.search).get('engine') === 'worker';
+  return workerEngineAsked();
 }
 
 /** What the page reads, each time, of the props it keeps in refs. */
@@ -142,7 +141,22 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   let worker: EngineThread | null = null;
   // Held with what each transfers (a bitmap held without its transfer would be copied across, and the page's left open).
   let held: [ToWorker, Transferable[]][] | null = [];
+  /*
+    Whether this plate's thread is the Mac app's door (13-native-6c-5). Under
+    the door five of the worker's words are a page canvas's and never reach
+    the helper: `resize` (the app sizes the helper's plate from the canvas's
+    `rect`), `frame`, `calls` and `visibility` (the page's canvas's hole,
+    callbacks and tab, none of which the helper plate has) and `license` (the
+    helper reads no page storage). `macWire.ts` drops each one, so they did no
+    harm, but every one was still built here, run through the door's JSON
+    test and counted as kept, and the mount's `frame` and `calls` (held until
+    the open, then flushed) left a "stays on the page" line in every show's
+    console. Set before the held words are flushed, so those stop here too;
+    `macWire`'s drop stays as the backstop for a word this list misses.
+  */
+  let door = false;
   const post = (m: ToWorker, transfer: Transferable[] = []) => {
+    if (door && (m.type === 'resize' || m.type === 'frame' || m.type === 'calls' || m.type === 'visibility' || m.type === 'license')) return;
     if (held) held.push([m, transfer]);
     else worker?.postMessage(m, transfer);
   };
@@ -474,6 +488,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       (13-native-6b-14). Later boxes go as they change, below.
     */
     if (mac) w.postMessage({ type: 'rect', rect: msg.rect });
+    door = !!mac;
     const early = held ?? [];
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
@@ -515,9 +530,12 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       post({ type: 'rect', rect: r });
       sendFingerMap();
     };
-    on(window, 'resize', () => { post({ type: 'resize', width: innerWidth, height: innerHeight, dpr: devicePixelRatio }); rect(); });
-    on(document, 'visibilitychange', () => post({ type: 'visibility', visibility: document.visibilityState }));
-    for (const t of ['chromaglass:license-changed', 'cg-license-changed']) on(window, t, () => post({ type: 'license' }));
+    // Under the door a window's size is only a new box (`rect`), and the tab and licence are the page's (see `door`).
+    on(window, 'resize', () => { if (!mac) post({ type: 'resize', width: innerWidth, height: innerHeight, dpr: devicePixelRatio }); rect(); });
+    if (!mac) {
+      on(document, 'visibilitychange', () => post({ type: 'visibility', visibility: document.visibilityState }));
+      for (const t of ['chromaglass:license-changed', 'cg-license-changed']) on(window, t, () => post({ type: 'license' }));
+    }
     const sized = new ResizeObserver(rect);
     sized.observe(canvas);
 
@@ -657,6 +675,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       worker = null;
       for (const done of [...awaiting.values()]) done(null);
       held = [];
+      door = false;
       pictures.closed();
       // Each plate takes away only its own: the wall's report is not the Preview copy's to delete, nor the copy's read a later copy's.
       if (!draft) delete (window as unknown as { chromaglassDebug?: unknown }).chromaglassDebug;

@@ -57,3 +57,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   start (`songStartMs`), not the nudged position: a take made after a nudge stores
   the unnudged start. Decide whether a take should carry the nudge.
   - 2026-12-18, #1770: `docs/plan/needs/28h-7-takenudge.md` records the owed check line (`check line owed: a take carries the listen's nudge`) for Claude to add under `scripts/`.
+- **28h-4.** — **Shipped** 2026-12-18, #1824 (`docs/plan/log/2026-12/18-28h-4-stagelane.md`). The sequencer's own stages on the lane: a sequence started for a song
+  (`startAt`) lays its stages end to end by seconds and does not follow the nudge or
+  a section's time; show the stages against the sections, and let a stage advance
+  on a named section ("the second chorus"), not only on any section change.
+  A show started by hand from the Songs sheet keeps its own clock and reads no
+  sections, so the nudge leaves it alone.
+  - 2026-12-18, #1824: check lines owed in `scripts/score.mjs` / `scripts/songs.mjs` (`docs/plan/needs/28h-4-stagelane-check.md`). `RemoteSongs.tsx` (`RemoteScore` over the show server) does not receive sequence stages yet (`remoteProtocol.ts` left untouched outside territory).

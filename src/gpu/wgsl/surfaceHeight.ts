@@ -154,6 +154,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 `,
 
+  /*
+    A pour's oil seeded into the height (add), or the whole plate's oil
+    (replace). A seed never reads coarseN, so it carries the corner of the
+    patch it is dispatched over, x in its low 16 bits and y in its high: 0
+    for the whole plate, a pour's own square for one pour (mixSplat, PLAN
+    19ak-66i), so that one drop is not a whole-plate pass.
+  */
   surfaceSeedMix: /* wgsl */ `
 ${PARAMS_STRUCT}
 @group(0) @binding(1) var prevMix: texture_2d<f32>;
@@ -164,8 +171,8 @@ ${PARAMS_STRUCT}
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(U.n);
-  let i = i32(id.x);
-  let j = i32(id.y);
+  let i = i32(id.x) + i32(U.coarseN & 0xffffu);
+  let j = i32(id.y) + i32(U.coarseN >> 16u);
   if (i >= n || j >= n) { return; }
   let c = j * n + i;
   let nextOil = clamp(textureLoad(nextMix, vec2i(i, j), 0).r, 0.0, 1.0);

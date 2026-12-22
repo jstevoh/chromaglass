@@ -558,6 +558,8 @@ export class FluidCore {
   protected psi: PingPong | null = null;
   /** Its chemical potential (phaseMu), kept for the next step's maze force. */
   protected phaseMuT: GPUTexture | null = null;
+  /** Per-cell Ohta–Kawasaki screening m² (.r) and repulsion α (.g) from local field and gap (PLAN 38d-2). */
+  protected mazeKT: GPUTexture | null = null;
   /** The ferrofluid blurred once a step (phaseBlur), for phaseCompress's edge normal. */
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */
@@ -882,11 +884,25 @@ export class FluidCore {
    * string each time (`npm run encode`).
    */
   protected pipeline(name: string, format: GPUTextureFormat): GPUComputePipeline | null {
-    let byFormat = this.pipelineKeys.get(name);
-    if (!byFormat) { byFormat = new Map(); this.pipelineKeys.set(name, byFormat); }
-    let key = byFormat.get(format);
-    if (key === undefined) { key = `${name}:${format}`; byFormat.set(format, key); }
-    return this.pipelines.computePipeline(key, kernel(name, format));
+    return this.pipelines.computePipeline(this.pipelineKey(name, format), kernel(name, format));
+  }
+
+  /**
+   * `pipeline`'s, for work that can wait for it: null until it is built, and
+   * never compiled on the frame (`PipelineCache.builtCompute`; the liquid
+   * ring's keep, keep.ts).
+   */
+  protected builtPipeline(name: string, format: GPUTextureFormat): GPUComputePipeline | null {
+    return this.pipelines.builtCompute(this.pipelineKey(name, format), kernel(name, format));
+  }
+
+  /** `name:suffix`, made once (a format, or `hsRun`'s `:thin`, fields.ts). */
+  protected pipelineKey(name: string, suffix: string): string {
+    let bySuffix = this.pipelineKeys.get(name);
+    if (!bySuffix) { bySuffix = new Map(); this.pipelineKeys.set(name, bySuffix); }
+    let key = bySuffix.get(suffix);
+    if (key === undefined) { key = `${name}:${suffix}`; bySuffix.set(suffix, key); }
+    return key;
   }
 
   protected readonly pipelineKeys = new Map<string, Map<string, string>>();

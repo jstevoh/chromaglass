@@ -287,6 +287,31 @@ export function fallbackCore({ check, probeSays, root }) {
       && ran.every((r) => r.made.length === 1 && r.made[0].shown && r.made[0].attrs.role === 'status' && /pointer-events:\s*none/.test(r.made[0].style.cssText) && r.made[0].gone && r.value === undefined),
     `texts ${JSON.stringify(texts)}, timers ${ran.map((r) => r.timers.join('/')).join(' ')}`);
 
+  // ── the take-back in place, run as the page would (13-native-6b-14i) ──
+  // The script is run against a stand-in window and document, once with a page that takes
+  // the event (a listener that calls preventDefault, as plateMac.ts's does) and once with a
+  // page that does not (a page from before the item): the first must answer true and take
+  // the clear style off, the second must answer false and leave it, so the app reloads.
+  // The event's name is read from the page's own source too, so the two spellings of the
+  // contract cannot drift apart without this line going red.
+  const back = says('takeback');
+  const takeBack = (takes) => {
+    const heard = [];
+    let removed = 0;
+    class Event { constructor(type, init) { this.type = type; this.cancelable = !!init?.cancelable; this.defaultPrevented = false; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } }
+    const window = { dispatchEvent(e) { heard.push(e.type); if (takes && e.type === back.event) e.preventDefault(); return !e.defaultPrevented; } };
+    const document = { getElementById: (id) => (id === back.styleId ? { remove() { removed++; } } : null) };
+    const value = runInNewContext(back.script, { window, document, Event });
+    return { value, heard, removed };
+  };
+  const took = takeBack(true);
+  const left = takeBack(false);
+  const pageSays = readFileSync(join(root, 'src/components/plateMac.ts'), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
+  check('the take-back in place: a page that takes the event answers true and loses the clear style; one that does not answers false and keeps it; the page spells the event alike',
+    took.value === true && took.removed === 1 && same(took.heard, [back.event]) && left.value === false && left.removed === 0 && same(left.heard, [back.event])
+      && pageSays === back.event && back.event.length > 0,
+    `taken ${JSON.stringify(took)}, not taken ${JSON.stringify(left)}, app says ${back.event}, page says ${pageSays}`);
+
   // ── the app acts on it (AppKit: read from the source; the Mac's reading is the needs file) ──
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
   const app = tight('mac/Sources/ChromaGlassNative/AppDelegate.swift');
@@ -296,8 +321,12 @@ export function fallbackCore({ check, probeSays, root }) {
   const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
     && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
     && app.includes('show.takePlateBack(note:PlateFallback.note(.wall))');
-  const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()') && under.includes('web.reload()')
-    && under.includes('afterLoad={[weakself]inself?.note(note)}') && show.includes('afterLoad?();afterLoad=nil');
+  // The page is asked first and reloaded only when it did not take the plate in place
+  // (13-native-6b-14i): the note straight away on true, the reload and the note after it
+  // otherwise, and the clear style carries the id the script removes.
+  const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()')
+    && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{[^}]*?self\.note\(note\)return\}[^}]*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.test(under)
+    && under.includes("s.id='\\(PlateFallback.clearStyleId)'") && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
     && app.includes('show?.note(PlateFallback.note(.draft))');
   // The function itself, not any resize with the page's dpr: the box's own resize already
@@ -306,6 +335,6 @@ export function fallbackCore({ check, probeSays, root }) {
     && /privatefuncrescaled\(from:Double,to:Double\)\{pageDpr=PlateFallback\.dpr\(page:pageDpr,from:from,to:to\)guard[^}]*PlateFallback\.resize\(place:p,dpr:pageDpr[\s\S]*?send\(\["resize":\[[^\]]*"dpr":pageDpr/.test(plate)
     && under.includes('onScale?(was,now)') && under.includes('funcrebase(){lastScale=scale}') && plate.includes('heldOpen=m') && /pageDpr=\(m\["dpr"\]as\?Double\)[^;]*?\?\?2under\?\.rebase\(\)heldOpen=m/.test(plate)
     && /privatefuncfit\(\)->\(width:Int,height:Int\)\{[^}]*?rescale\(\)guardletp=place/.test(under);
-  check('the app acts on each: a wall\'s end takes the plate back and reloads with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
-    wired && told && remade && rescaled, `take back wired ${wired}, told and reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
+  check('the app acts on each: a wall\'s end takes the plate back in place (reloading only a page that cannot) with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
+    wired && told && remade && rescaled, `take back wired ${wired}, taken in place or reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
 }

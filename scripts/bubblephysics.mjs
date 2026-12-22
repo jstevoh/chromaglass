@@ -31,6 +31,7 @@
  *      Δρ g sinθ b²/(12μ); water's μ and σ differ from oil's.
  *  12. Its film is Bretherton's for its own speed, kept when it stops.
  *  13. Beads drift at 2U / (1 + λ).
+ *  14. It fills its column as its shape does: a ball 2R/3ρ, a pancake more.
  */
 import { build } from 'esbuild';
 
@@ -44,7 +45,7 @@ const outBubbles = 'node_modules/.cache/bubblephysics-bubbles.mjs';
 const outBeads = 'node_modules/.cache/bubblephysics-beads.mjs';
 await build({ entryPoints: ['src/lib/bubbles.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outBubbles, logLevel: 'warning' });
 await build({ entryPoints: ['src/lib/beads.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outBeads, logLevel: 'warning' });
-const { BubbleField } = await import(`../${outBubbles}`);
+const { BubbleField, voidShare } = await import(`../${outBubbles}`);
 const { BeadField } = await import(`../${outBeads}`);
 const { DISH_GAP_METRES } = await import('../src/lib/turntable.ts');
 
@@ -201,12 +202,27 @@ const still = () => [0, 0];
     f.step(dt, still, 0, 0, 0);
     events += f.events.length;
     const n = f.pack();
-    for (let k = 0; k < n; k++) if (f.packed[k * 4 + 3] !== 1) dim++;
+    // "Drawn whole" is the pocket's own share of its column, its geometry
+    // and nothing else (voidShare, 38h-16b): it was 1 when every pocket was
+    // drawn as filling the gap from glass to glass. A fade on a clock would
+    // show as a share below the geometry's.
+    // Comparing pack() with the same function on the same gap would pass a
+    // wrong formula or a gap of 0 (every share 0), so a share outside (0, 1)
+    // counts as faded too, and one share is pinned to a number worked out
+    // apart from the code: a 2-cell pocket in the 2 mm gap (half-gap 0.96
+    // cells) is a pancake whose volume, integrated slice by slice over its
+    // rim, is 0.8161 of its column.
+    for (let k = 0; k < n; k++) {
+      const w = f.packed[k * 4 + 3];
+      if (w !== Math.fround(voidShare(f.bubbles[k].r, 0.5 * GAP / M)) || !(w > 0 && w < 1)) dim++;
+    }
   }
+  const twoCells = voidShare(2, 0.5 * GAP / M);
+  if (Math.abs(twoCells - 0.8161) > 1e-3) dim++;
   const area1 = f.bubbles.reduce((s, b) => s + b.r * b.r, 0);
   check('a still plate holds every pocket and its air for a minute, drawn whole',
     f.bubbles.length === 12 && events === 0 && dim === 0 && Math.abs(area1 / area0 - 1) < 1e-6,
-    `${f.bubbles.length} of 12 after 60 s, ${events} events, ${dim} frames drawn faded, air ${(100 * (area1 / area0 - 1)).toExponential(1)} %`);
+    `${f.bubbles.length} of 12 after 60 s, ${events} events, ${dim} frames drawn faded (2-cell share ${twoCells.toFixed(4)}), air ${(100 * (area1 / area0 - 1)).toExponential(1)} %`);
 
   const g = new BubbleField(N);
   put(g, 96, 96, 5);
@@ -716,6 +732,29 @@ const still = () => [0, 0];
   check('a drop\'s speed has no step where it crosses a cell\'s edge: max |Δ²v| under 0.0001 cells/step in a shear and a gradient at ~0.3 cells/step (29a-9)',
     shear.alive && grad.alive && shear.kink < 1e-4 && grad.kink < 1e-4 && shear.mean > 0.2 && grad.mean > 0.2,
     `shear ${fmt(shear.kink)} at ${shear.mean.toFixed(2)} cells/step; gradient ${fmt(grad.kink)} at ${grad.mean.toFixed(2)} cells/step`);
+}
+
+// ── 14. The share of its column a pocket fills (38h-16b) ─────────
+// A pocket under the half-gap ρ is a ball, filling 2R/3ρ of the column it
+// sits in (its volume over the cylinder πR²·2ρ); past ρ it is a pancake
+// with a half-round rim, filling more and more of the gap as it widens
+// and never more than all of it. Known answers from the solid's volume,
+// worked by hand for the ball (a ball as wide as the gap fills two thirds).
+// The pancake's numbers are not a second copy of the code's closed form,
+// which would pass the same mistake twice: they come from integrating the
+// solid's thickness slice by slice, a flat core 2ρ thick out to R−ρ and a
+// rim 2√(ρ²−x²) thick beyond it, done apart from the code (0.80937 at 2ρ,
+// 0.94785 at 8ρ, 0.98933 at 40ρ).
+{
+  const rho = 1;
+  const cases = [[0.3, 0.2, 1e-12], [0.5, 1 / 3, 1e-12], [1, 2 / 3, 1e-12], [2, 0.80937, 1e-4], [8, 0.94785, 1e-4], [40, 0.98933, 1e-4]];
+  const err = Math.max(...cases.map(([r, w, tol]) => Math.abs(voidShare(r, rho) - w) / tol));
+  let rising = true;
+  for (let r = 0.05, last = 0; r < 40; r += 0.05) { const w = voidShare(r, rho); if (w < last - 1e-12 || w > 1) rising = false; last = w; }
+  const scale = Math.abs(voidShare(0.7, 0.96) - voidShare(0.7 / 0.96, 1));
+  check('a pocket fills its column as its shape does: 2R/3ρ as a ball, 2/3 at the half-gap, rising to all of it as a pancake widens (38h-16b)',
+    err < 1 && rising && voidShare(0, rho) === 0 && scale < 1e-12 && Math.abs(voidShare(1 + 1e-9, rho) - 2 / 3) < 1e-6,
+    `R 0.3ρ ${voidShare(0.3, rho).toFixed(3)}, ρ ${voidShare(1, rho).toFixed(3)}, 2ρ ${voidShare(2, rho).toFixed(3)}, 8ρ ${voidShare(8, rho).toFixed(3)}, 40ρ ${voidShare(40, rho).toFixed(3)}`);
 }
 
 const failed = checks.filter((c) => !c.ok);

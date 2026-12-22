@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -374,6 +374,19 @@
       ]
     },
     {
+      "name": "Phone and OSC hands land on the relay's clock",
+      "shard": "logic",
+      "run": "npm run remotestamp",
+      "why": [
+        "PLAN 54i-2b (scripts/remotestamp.mjs, lib/relayClock.ts, server/osc.js): a phone tap",
+        "or an OSC hit reached the plate with no stamp, so Input Delay could not steady it. The",
+        "phone stamps hands on the show server's clock (min-RTT ping offset) and the display maps",
+        "them back; the server stamps OSC hands from the bundle timetag. Runs the real server for",
+        "the wire, then 2000 taps over modelled Wi-Fi: at 60 ms the spread is the frame's",
+        "quantisation alone. `--break` drops the display's mapping and must go red."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
@@ -405,7 +418,9 @@
         "rail, a section in that group, a control the settings markup draws), every",
         "phone More row against the phone's words, and the buttons 49l found retired",
         "are not named as things to press. A made-up guide must fail on its stale",
-        "steps first. Reads source only, about a second."
+        "steps first. Reads source only, about a second. Since 54i-12b it also walks",
+        "the two performer pages the Guide's gig card is drawn from",
+        "(src/components/performer-gig-card.md and performer-symptoms.md)."
       ]
     },
     {
@@ -425,7 +440,8 @@
       "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
-        "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
+        "every slider and knob draws the same bare track, no snail or hare on the pace",
+        "controls (35d-2 reversed by the owner, 2026-12-22), Auto Spin and",
         "Spin Direction are picked from their named answers and not a stepped slider",
         "(Settings and the remote), the remote's looks and cue strip and the Sequencer's",
         "stages draw a look's slide mount, and the phone's Show, Evolve and Spin rows",
@@ -587,6 +603,7 @@
         "the job's worker; past the cap the part goes on, marked; outside a job, nothing.",
         "And 50h-9 (scripts/macrunner.mjs --selftest): the probe counts a runner busy with",
         "an older deploy whose checks finish first as free, the night of 2026-12-07 with a control.",
+        "(Since 19ak-70c no deploy runs the watchdog; its selftest stays while the file does.)",
         "And 50h-9d: the watchdog stops on a run whose checks were replaced before any shard",
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
@@ -594,6 +611,11 @@
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
+        "And 19ak-71 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
+        "Mac (its own words, run 51087046406) is asked for again, both at once or the one alone",
+        "beside a real failure; a failure, a newer push's cancel, a cancel by hand, one that began,",
+        "a closed or moved-on pull request, a newer run on the branch, a run going again, a",
+        "release and a third attempt are left as they are; macretry.yml's cap is MAX_ATTEMPTS.",
         "And 19ak-50 (scripts/harnessreap.mjs): a check past its timeout, or a cancelled",
         "shard, leaves no server it started detached (control: the group alone leaves it,",
         "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
@@ -806,12 +828,24 @@
       ]
     },
     {
+      "name": "The Mixer's analyzer draws what the ear heard, without React",
+      "shard": "browser",
+      "run": "npm run analyzer",
+      "why": [
+        "PLAN 34c: the analyzer's four views had no check that any of them draws what",
+        "was heard. A test tone made by the ear's own path (songAudioTrack) is fed to",
+        "MixerAnalyzer and its canvases read back: a 1 kHz sine's tallest bar is its",
+        "band and a 5 kHz control moves it; a mono tone is the goniometer's vertical",
+        "line and an inverted channel spreads it sideways; a second of fresh readings",
+        "redraws the canvases with no DOM mutation and no React commit, while one tap",
+        "on the phone picker (the control) is seen by both counters; each phone tab",
+        "leaves only its own view. Under a minute."
+      ]
+    },
+    {
       "name": "Watching footage, report card & settings",
       "shard": "sound2",
       "run": "npm run watchcard",
-      "quarantine": [
-        { "line": "(f2) REAL_SHOW_CARDS leave-one-out", "plan": "47x-16", "since": "2026-12-06", "until": "2026-12-20", "main": true }
-      ],
       "why": [
         "The watch tool's YouTube footage robustness (47x-11, watchfootage.mjs),",
         "artistic report card and ratings agreement (47x-10, watchcard.mjs), and",
@@ -1078,7 +1112,10 @@
         "replayed at 120 Hz; Poster's two lines, owed until 46e's build",
         "(2026-11-28, the miss judged in steps), the controls green throughout,",
         "and 90, 144 and 165 Hz replayed (46e-3), Poster at 144 Hz skipping none",
-        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4)."
+        "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4).",
+        "And a held rung below the ladder's start (47p-7c-2x, scripts/rungs-held.mjs): a look",
+        "the memo holds at 384@0.5 or 256@0.5 opens there, fresh or after a late syncLook, and",
+        "makes no move for ten minutes, while a look never held goes back to the start."
       ]
     },
     {
@@ -3625,25 +3662,40 @@
     },
     {
       "name": "A song's title stays readable on a busy look's thin gap, then is rinsed away",
-      "shard": "lab6",
-      "run": "npm run inktitle -- --thin",
-      "minutes": 10.9,
-      "timeout": 16,
+      "shard": "lab46",
+      "run": "npm run inktitle -- --thin --part=flow",
+      "minutes": 14,
+      "timeout": 20,
       "why": [
         "PLAN 37x-10g and 37x-10e: in the private rehearsal of the first live stream the",
         "title cards were smeared by the looks' own flow in about a second. On the thin",
         "gap every look opens on, the title now lands on a pad of thick clear liquid and",
         "the wash rinses it with clear liquid that fingers through the pad. Through the",
-        "app's own stepInkTitle on the lab's solver: under a lively flow (whose control,",
-        "the title in thin ink, reads under 0.6 at 1 s) it reads 0.7 at 2.5 s and 0.3 or",
-        "worse by 12 s; it lands at 0.8; the rinse takes it by 2 s at the top and leaves",
-        "it at 0.7 at 6 s at 0.01; every arm keeps 90% of its dye; the pad is there. About",
-        "21 s of plate, seven minutes on SwiftShader's fast runner tier and about fourteen on",
-        "the slow one: in lab5, whose samelook says \"not asked\" off the speed hunt's PRs,",
-        "since lab4 with it was cancelled at the 25-minute limit on the slow tier (#778).",
-        "Then lab6, with logomelt: on a pull request the speed hunt's title asks samelook",
-        "for (H2c-labels, 2026-11-10), samelook ran 15:18 and this check was cancelled at",
-        "the limit seven minutes in, twice, on a tree it never touched (PLAN 19k-17)."
+        "app's own stepInkTitle on the lab's solver, the flow half: under a lively flow",
+        "(whose control, the title in thin ink, reads under 0.6 at 1 s) it reads 0.7 at",
+        "2.5 s and 0.3 or worse by 12 s, keeps 90% of its dye, and lies on a pad. History:",
+        "in lab5 since lab4 with it was cancelled at the 25-minute limit (#778); then lab6",
+        "with logomelt (PLAN 19k-17), where the whole run, 21 s of plate, passed its",
+        "16-minute timeout in its fourth arm on 4 of 9 deploys of 12-19 (about a minute a",
+        "plate second on the slow tier). Split in two (PLAN 19ak-67e), as smear was",
+        "(#1651), no bar moved: this part is the control and the lively arm, 13 s of plate,",
+        "about fourteen minutes on the slow tier, alone in lab46. The still half is in lab6."
+      ]
+    },
+    {
+      "name": "A song's title lands and is rinsed at the dial's ends on the thin gap",
+      "shard": "lab6",
+      "run": "npm run inktitle -- --thin --part=still",
+      "minutes": 8.5,
+      "timeout": 13,
+      "why": [
+        "PLAN 37x-10g and 37x-10e, the still half of the thin-gap title (the flow half is",
+        "in lab46; split in PLAN 19ak-67e, no bar moved): through the app's own",
+        "stepInkTitle on the lab's solver, on a still plate the title lands at 0.8 with",
+        "strokes four times their gaps and the dye risen by what was poured; the rinse",
+        "takes it by 2 s at the dial's top and leaves it at 0.7 at 6 s at 0.01; both arms",
+        "keep 90% of their dye. 8 s of plate, about eight and a half minutes on the slow",
+        "tier, in lab6 beside logomelt."
       ]
     },
     {
@@ -4170,7 +4222,11 @@
         "fails it); it counts those labels read at each size, so an empty walk cannot pass,",
         "and prints the other cuts it finds as a note (55-13c). No GPU; the site the steps",
         "above built. About eight minutes on CI's Linux runner (7 min 55 s and 7 min 58 s",
-        "on main's runs of 2026-12-20)."
+        "on main's runs of 2026-12-20). And the Guide's gig card, its symptom page and the",
+        "track panel (54i-12b), opened by the command palette (Ctrl+K) as the owner opens them,",
+        "must each be walked and held to the same floors, and each must draw its own judged",
+        "elements: the line counts only those inside the panel, against a floor about half",
+        "of what each drew on 2026-12-21, so a panel that opens empty fails."
       ]
     },
     {
@@ -5105,6 +5161,23 @@
       ]
     },
     {
+      "name": "The Stir bar turns as a solid and winds the colour near it",
+      "shard": "plate",
+      "run": "npm run stirflow",
+      "why": [
+        "The Stir bar as a turning solid in the thin gap (PLAN 47f, 53-15):",
+        "the motor reaches its rate on a first-order lag and coasts down when",
+        "let go, the liquid under the bar turns with it as a solid body, the",
+        "flow outside gives way as a Darcy flow round a turning ellipse (Lamb",
+        "72, falling off as the cube of distance), and a stripe of colour near",
+        "the bar is wound round it (its edge per colour within 2.5 half-lengths",
+        "raised at least 1.1x; the first run gave 1.20x) while the still dish",
+        "leaves it as it was, with no colour lost. One steady bar in the gap",
+        "winds, it does not fold: folding needs a moved bar or two (47f-3).",
+        "Lab, software WebGPU."
+      ]
+    },
+    {
       "name": "Areas that listen",
       "shard": "plate",
       "run": "npm run areacords",
@@ -5928,7 +6001,7 @@
       "name": "A desk drives the look on the Dawn plate",
       "shard": "fifth",
       "run": "npm run enginehelper",
-      "timeout": 6,
+      "timeout": 8,
       "why": [
         "The Mac app's plate helper on Dawn in Node (PLAN 13-native-6b-1), running the app's",
         "own engine and frame loop since 13-native-6b-6, opened by the engine's messages",
@@ -7282,6 +7355,22 @@
       ]
     },
     {
+      "name": "A Go that changes the rotation route eases the plate's turn",
+      "shard": "plate",
+      "run": "node scripts/rotationfade.mjs --owed=rotation-fade",
+      "why": [
+        "A look's rotation route is a name, and a look fade switched it whole at",
+        "the middle, a lurch in the plates' spin halfway through a Go (PLAN 28j-5).",
+        "The fade now carries both routes (rotationFade) and the frame blends",
+        "them; desk holds the weights, this reads the frame: a steady bass, a",
+        "one-second Go from the bass route to none, the front plate's turn rate in",
+        "100 ms windows, no step past 30% of the drop, with a hand-made switch as",
+        "the control that must put 40% in one. Owed until it reads green on the",
+        "Mac (docs/plan/needs/28j-5-rotation-fade-plate.md): a cloud plate draws",
+        "too few frames in a second to have a rate."
+      ]
+    },
+    {
       "name": "The black box",
       "shard": "tools",
       "run": "node scripts/crash.mjs",
@@ -7523,6 +7612,26 @@
       ]
     },
     {
+      "name": "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)",
+      "shard": "lab40",
+      "run": "npm run marangonidrop",
+      "minutes": 1,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 47g (scripts/marangonidrop.mjs): a surfactant drop on a water layer a fraction",
+        "of a millimetre deep drags the layer out with its surface (Jensen & Grotberg 1992).",
+        "Control: Pool Depth 0 makes no layer and opens no hole (centre dye >= 0.95). On a 0.3 mm",
+        "layer, water and dye are conserved within 1e-5 while at least 1% of the water moves; the",
+        "layer thins below 0.9 inside a rim above 1.03 standing two cells past the pour; each ring's",
+        "dye share is its H within 0.05; the rim moves out with d ln r / d ln t 0.1-0.4 (0.29",
+        "measured, 0.25 similarity) to 0.182 +- 2 cells at 8 s; 0.3 mm against 0.15 mm grows",
+        "r^4 - r0^4 by 2-2.8x (2.48 measured, 2 similarity)."
+      ]
+    },
+    {
       "name": "Own Lens Types: a lens file round-trips, holds its ranges and is Pro's to save and load",
       "shard": "logic",
       "run": "npm run lensfile",
@@ -7540,9 +7649,24 @@
       ]
     },
     {
+      "name": "Song shows: a cue waits on an unsure follower, a take keeps the nudge",
+      "shard": "logic",
+      "run": "npm run songs",
+      "why": [
+        "PLAN 28g-7 and 28h-7 (scripts/songs.mjs, bundled from src/lib/songShows.ts and",
+        "performanceTake.ts, no browser): a song show's section cues fire on the follower's",
+        "clock, and while the follower says it is unsure a section cue waits rather than",
+        "firing on a guess, fires once it is sure again in that section and never if the section",
+        "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
+        "listen was nudged carries that nudge, so its replay starts where the owner heard it",
+        "(28h-7). Each has a control that must not move. With the wait switched off or the",
+        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+      ]
+    },
+    {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
-      "run": "npm run soapdrain -- --owed=collapse,border,black",
+      "run": "npm run soapdrain",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
         "on src/lib/soapFilm.ts in node, about 38 s. Held now: the reader's known answer (a made power-law",

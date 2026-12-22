@@ -15,9 +15,11 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { withStirCordOnce } from './stir.ts';
 import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
-import type { ShowSequence, ShowStage } from './sequencer';
+import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
+import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
+import { registerSavedPresetOrigin } from './plateAreas.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -94,6 +96,8 @@ export interface UserPreset {
   rides?: string[];
   /** The song this look was made for: it is applied when that song is identified. */
   song?: SongRef;
+  /** The built-in look this one was saved from (for its dish areas, lib/plateAreas.ts). */
+  fromPreset?: string;
 }
 
 export interface SequenceFile {
@@ -108,6 +112,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export const isUserPresetId = (id: string | null | undefined): boolean => !!id && id.startsWith('user-');
 
+function cleanFromPreset(fromPreset: unknown): string | undefined {
+  if (typeof fromPreset !== 'string') return undefined;
+  const trimmed = fromPreset.trim();
+  return trimmed && !isUserPresetId(trimmed) ? trimmed : undefined;
+}
+
 export function makeUserPreset(
   name: string,
   description: string,
@@ -116,8 +126,9 @@ export function makeUserPreset(
   injectStyles: string[] | null,
   liquids: string[] | null = null,
   song: SongRef | null = null,
+  fromPreset: string | null = null,
 ): UserPreset {
-  return {
+  const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
     id: `user-${slug(name)}-${Date.now().toString(36)}`,
@@ -136,7 +147,10 @@ export function makeUserPreset(
     injectStyles: injectStyles && injectStyles.length ? [...injectStyles] : undefined,
     liquids: liquids && liquids.length ? [...liquids] : undefined,
     song: song ?? undefined,
+    fromPreset: cleanFromPreset(fromPreset),
   };
+  registerSavedPresetOrigin(preset.id, preset.fromPreset);
+  return preset;
 }
 
 /** Only known settings, in the order the defaults declare them, and never a pinned solver grid. */
@@ -170,7 +184,9 @@ export function serializePreset(p: UserPreset): string {
  * (a set list's): nothing else about it changes, its id included.
  */
 export function upgradeSaved(p: UserPreset): UserPreset {
-  return { ...p, version: PRESET_VERSION, settings: readAsNow(p.version, p.settings) };
+  const next: UserPreset = { ...p, version: PRESET_VERSION, settings: readAsNow(p.version, p.settings) };
+  registerSavedPresetOrigin(next.id, next.fromPreset);
+  return next;
 }
 
 /**
@@ -200,7 +216,7 @@ export function parsePresetFile(text: string): UserPreset {
   const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : 'Untitled preset';
   // Thin Gap off as the old default, and no stir cord or music cords because there were none (PRESET_VERSION says why).
   const settings = readAsNow(o.version, cleanSettings(o.settings));
-  return {
+  const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
     id: typeof o.id === 'string' && isUserPresetId(o.id) ? o.id : `user-${slug(name)}-${Date.now().toString(36)}`,
@@ -212,7 +228,10 @@ export function parsePresetFile(text: string): UserPreset {
     injectStyles: Array.isArray(o.injectStyles) ? o.injectStyles.filter((s): s is string => typeof s === 'string').slice(0, 6) : undefined,
     liquids: Array.isArray(o.liquids) ? o.liquids.filter((s): s is string => typeof s === 'string').slice(0, 8) : undefined,
     song: parseSongRef(o.song),
+    fromPreset: cleanFromPreset(o.fromPreset),
   };
+  registerSavedPresetOrigin(preset.id, preset.fromPreset);
+  return preset;
 }
 
 export function serializeSequence(seq: ShowSequence, presets: UserPreset[]): string {
@@ -236,6 +255,16 @@ function parseStagePace(raw: unknown): StagePace | undefined {
   return endDark === undefined && moments === undefined ? undefined : { endDark, moments };
 }
 
+/** Parse a stage's named section target from a sequence file, keeping only known section kinds. */
+const STAGE_SECTIONS: readonly SectionKind[] = ['intro', 'verse', 'chorus', 'bridge', 'drop', 'outro', 'any'];
+function parseAdvanceSection(raw: unknown): StageSectionTarget | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as { section?: unknown; nth?: unknown };
+  if (typeof o.section !== 'string' || !STAGE_SECTIONS.includes(o.section as SectionKind)) return undefined;
+  const nth = typeof o.nth === 'number' && Number.isInteger(o.nth) && o.nth >= 1 && o.nth <= 99 ? o.nth : undefined;
+  return nth !== undefined ? { section: o.section as SectionKind, nth } : { section: o.section as SectionKind };
+}
+
 export function parseSequenceFile(text: string): SequenceFile {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
@@ -245,19 +274,24 @@ export function parseSequenceFile(text: string): SequenceFile {
   if (!s || !Array.isArray(s.stages)) throw new Error('The sequence file has no stages.');
   const stages: ShowStage[] = s.stages
     .filter((st): st is ShowStage => !!st && typeof st === 'object')
-    .map((st, i) => ({
-      id: typeof st.id === 'string' ? st.id : `st-${Date.now().toString(36)}-${i}`,
-      name: typeof st.name === 'string' ? st.name : `Stage ${i + 1}`,
-      seconds: Number.isFinite(st.seconds) ? Math.max(1, st.seconds) : 60,
-      advance: st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time',
-      presetId: typeof st.presetId === 'string' ? st.presetId : undefined,
-      settings: st.settings && typeof st.settings === 'object' ? st.settings : undefined,
-      paletteSize: Number.isFinite(st.paletteSize) ? st.paletteSize : undefined,
-      paletteLead: Number.isFinite(st.paletteLead) ? st.paletteLead : undefined,
-      macro: typeof st.macro === 'boolean' ? st.macro : undefined,
-      transition: Number.isFinite(st.transition) ? Math.max(0, st.transition!) : 8,
-      pace: parseStagePace(st.pace),
-    }));
+    .map((st, i) => {
+      const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
+      const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
+      return {
+        id: typeof st.id === 'string' ? st.id : `st-${Date.now().toString(36)}-${i}`,
+        name: typeof st.name === 'string' ? st.name : `Stage ${i + 1}`,
+        seconds: Number.isFinite(st.seconds) ? Math.max(1, st.seconds) : 60,
+        advance,
+        ...(advanceSection ? { advanceSection } : {}),
+        presetId: typeof st.presetId === 'string' ? st.presetId : undefined,
+        settings: st.settings && typeof st.settings === 'object' ? st.settings : undefined,
+        paletteSize: Number.isFinite(st.paletteSize) ? st.paletteSize : undefined,
+        paletteLead: Number.isFinite(st.paletteLead) ? st.paletteLead : undefined,
+        macro: typeof st.macro === 'boolean' ? st.macro : undefined,
+        transition: Number.isFinite(st.transition) ? Math.max(0, st.transition!) : 8,
+        pace: parseStagePace(st.pace),
+      };
+    });
   const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim() : 'Untitled sequence';
   const presets = Array.isArray(o.presets)
     ? o.presets.flatMap((p) => { try { return [parsePresetFile(JSON.stringify(p))]; } catch { return []; } })
@@ -306,5 +340,6 @@ export function loadUserPresets(): UserPreset[] {
 }
 
 export function saveUserPresets(list: UserPreset[]): void {
+  for (const p of list) registerSavedPresetOrigin(p.id, p.fromPreset);
   try { localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(list)); } catch { /* storage full or private */ }
 }

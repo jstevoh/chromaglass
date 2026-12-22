@@ -1,0 +1,13 @@
+# 14ae-5: already shipped on main by #1740 (44k-11a) and #1762
+
+Ships: 14ae-5
+
+**14ae-5** (*The phone's Record sheet.* "The phone has the choice in More and a Play pill; Sound on/off and quality are desk-only.") is already shipped on `origin/main` (`774ed760d`). Everything `14ae-5` names as desk-only — Sound on/off and quality — plus frame rate, container format, saved Takes (Replay, Stop and delete), Clip frame, and Share the last clip are already on the phone's More › Record sheet and checked by `npm run phone`. No source or check files were changed in this PR; this log entry records `14ae-5` as shipped so `npm run planfold` closes it in `docs/plan/14-show-at-the-gig-2.md`.
+
+Verified on `origin/main` (`774ed760d`):
+- **Sound on/off, quality, frame rate, format and Takes** (`#1740`, `2f77d8cf3`, `44k-11a`, merged 2026-12-19T00:43:08Z): `src/components/phone/PhoneRecordExtras.tsx` renders `phone-record-audio-toggle`, `phone-record-quality-master`/`standard`/`compact`, `phone-record-fps` (`60`/`30`), `phone-record-format` (`auto`/`webm`/`mp4`, with inline refusal note), and `phone-record-takes` (Replay, Stop and delete) via `app/recordNow.ts` (`useRecordNow`, `askRecord`), mounted inside `sheet === 'record'` at `src/components/phone/PhoneStage.tsx:1506`.
+- **Choice, Play pill, Clip frame and Share**: `src/components/phone/PhoneStage.tsx:1455-1505` carries `phone-record`, `phone-record-makes-segmented`, `phone-record-shape` (`#538`, `37bae99e8`, `34f`, merged 2026-11-15T11:09:13Z; `onShape` in `src/app/useRecording.ts:143-145` also turns on `includeAudio` for portrait), and `phone-share-clip` (when `canShareClip(take)` is true). `src/components/phone/PhonePlay.tsx:464-478` carries the `play-record` pill.
+- **Check on main** (`#1762`, `7f6ba6445`, merged 2026-12-19T05:02:59Z): `scripts/phoneEarRecord.mjs:84-249` (`earRecordLines`, called from `scripts/phoneSheets.mjs:112` under `npm run phone`) taps the phone's Sound switch, all three qualities, 30/60 fps, format (`webm`/`mp4`/`auto` with refusal note), and seeded Takes (list, Replay/Stop and delete from both UI and IndexedDB).
+
+## Notes
+- **14ae-5**: Four smaller items on `src/components/RecordPanel.tsx` are still desk-only (none named by `14ae-5`): `recorder.error` inline banner (line 152), free-site `TierLockBanner` (`full-record`, line 173), `record-download-last-take` (line 425; phone offers `phone-share-clip` only when `canShareClip` is true), and `record-section-song-film` (line 542, when a song is loaded in the music player). If any of those are wanted on the phone, they should be tracked as separate plan items.

@@ -8,19 +8,28 @@
  *
  * PLAN 35 was the owner's "I really can't tell what buttons are turned
  * on/off" (2026-10-24). Its phases shipped one look for on, seven groups,
- * one home per setting, the snail and the hare, the slide tray. Each left a
+ * one home per setting, the snail and the hare (taken out again 2026-12-22),
+ * the slide tray. Each left a
  * list of places it did not reach, because each moved a check's input or a
  * layout. Four of those are a build with an answer that can be read, and are
  * asked here, so that the build (Antigravity's, by the split of 2026-11-01)
  * has a line to turn green and cannot pass by reading its own work:
  *
- *   pace    35d-2: the remote's Speed and Evolve Speed have no snail and hare.
- *           The desk's and the phone's sliders draw `PaceTrack` keyed by the
- *           setting (`ui/Pace.tsx`), which draws the two animals for every
- *           setting `paceOf` names; the remote's own `Slider`
- *           (`RemoteSlider.tsx`) draws none. Asked: it draws `PaceTrack`
- *           keyed by its field, and `paceOf` names both settings, so the
- *           animals are drawn there and not merely imported.
+ *   pace    35d-2, reversed 2026-12-22: every slider and knob draws the
+ *           same bare track. 35d had drawn a snail and a hare at the ends
+ *           of the six pace controls (Speed, Evolve Speed, Gel Speed, Chase,
+ *           and the two spins with a snail in the middle), and this line once
+ *           asked the remote to draw them too. The owner then said "the
+ *           sliders are different for speed: fix that. The sliders should all
+ *           be the same": the animals took about 40 px out of the track, so
+ *           a pace slider's thumb travel and ends no longer lined up with its
+ *           neighbours. Asked now: no slider or knob component draws a
+ *           `<Snail`, a `<Hare` or a `data-pace` mark, `ui/Pace.tsx` exports
+ *           neither animal, its `PaceTrack` hands every key but Lamp
+ *           Warmth's straight back as its children (the bulb stays: it shows
+ *           a colour, not a pace, PLAN 35e), and the four surfaces still
+ *           route through `PaceTrack`, so the one place a slider could be
+ *           made different again is the one this line reads.
  *   spin    35a-2 and 35f-2: Auto Spin (Off, Steady, To the beat) and Spin
  *           Direction (anticlockwise, opposed, clockwise) are three named
  *           answers drawn as stepped sliders in Settings, and Auto Spin is one
@@ -60,7 +69,7 @@
  * red if what it is owed for has been built and misses. The build's PR takes
  * its id out of `--owed` and never edits the line.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -79,14 +88,6 @@ const line = (id, name, ok, detail, mainState) => {
 };
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-/*
-  `paceOf`'s table, read from lib/settingsMap.ts rather than imported: that
-  module imports extensionless paths node cannot resolve without a bundle,
-  and this check is meant to run in a second with no build.
-*/
-const PACE = /export const PACE_KEYS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(src('lib/settingsMap.ts'))?.[1] ?? '';
-const paceOf = (k) => new RegExp(`(^|[\\s,{])${k}\\s*:`).test(PACE);
-if (!PACE) check('PACE_KEYS is read from lib/settingsMap.ts', false, 'not found: the pace line would read every setting as not a pace control');
 // Comments out, so a sentence about `<Slider` or `opacity-50` is not read as code.
 const code = (f) => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
 
@@ -119,16 +120,40 @@ function bodyOf(text, el) {
   return close < 0 ? '' : text.slice(el.end, close);
 }
 
-// ── pace (35d-2) ─────────────────────────────────────────────────────────
+// ── pace (35d-2, reversed 2026-12-22) ────────────────────────────────────
 {
-  const remote = code('components/RemoteSlider.tsx');
-  const draws = /<PaceTrack\b[^>]*settingKey=\{\s*(String\(\s*field\s*\)|field)\s*\}/.test(remote);
-  const named = ['globalSpeed', 'automateRate'].map((k) => [k, !!paceOf(k)]);
-  const bothNamed = named.every(([, v]) => v);
-  line('pace', "the remote's sliders draw the snail and hare for Speed and Evolve Speed, as the desk's do (35d-2)",
-    draws && bothNamed,
-    `RemoteSlider.tsx ${draws ? 'draws' : 'draws no'} PaceTrack keyed by its field; paceOf names ${named.map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(', ')}`,
-    !draws && bothNamed);
+  /*
+    Every component file, not only the five that drew the animals: a pace
+    picture moved to another file, or drawn under another name (a tortoise, a
+    rabbit, an emoji), or a component that looks a key up in a pace table,
+    would make one slider unlike its neighbours again. The words are the
+    pictures' own names and the old table's, read in code with comments out.
+  */
+  const walk = (dir) => readdirSync(new URL(`../src/${dir}`, import.meta.url), { withFileTypes: true })
+    .flatMap((d) => d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.tsx?$/.test(d.name) ? [`${dir}/${d.name}`] : []);
+  const MARK = /<(Snail|Hare|Tortoise|Turtle|Rabbit)\b|data-pace|\bpaceOf\b|\bPACE_KEYS\b|\u{1F40C}|\u{1F407}|\u{1F422}/u;
+  const marks = walk('components').filter((f) => MARK.test(code(f))).map((f) => `${f.split('/').pop()} ${MARK.exec(code(f))[0]}`);
+  /*
+    PaceTrack itself, read whole: the only key it names is lampWarmth, it
+    hands every other key back as its children, it names `settingKey` no more
+    than its type, its argument and that one test (a second branch by a
+    `switch`, an `includes` or a table would add a fourth), and the only
+    elements it draws are the bulb and its two divs.
+  */
+  const pace = code('components/ui/Pace.tsx');
+  const animalsExported = /export\s+(function|const)\s+(?!PaceTrack\b)\w+/.test(pace);
+  const keysNamed = [...pace.replace(/^\s*import\b.*$/gm, '').matchAll(/['"`](\w+)['"`]/g)].map((m) => m[1]).filter((k) => !/^\.|^\w+\/|^flex|^min-w/.test(k));
+  const passThrough = /settingKey\s*!==\s*'lampWarmth'\s*\)\s*return\s*<>\s*\{children\}\s*<\/>/.test(pace);
+  const keyUses = (pace.match(/\bsettingKey\b/g) ?? []).length;
+  const tags = [...new Set([...pace.matchAll(/<([A-Za-z][\w.]*)(?=[\s/>])/g)].map((m) => m[1]))];
+  const onlyLamp = passThrough && keyUses === 3 && keysNamed.every((k) => k === 'lampWarmth' || k === '')
+    && tags.every((t) => t === 'div' || t === 'Bulb');
+  const surfaces = ['components/ui/TouchSlider.tsx', 'components/ui/index.tsx', 'components/settings/controls.tsx', 'components/RemoteSlider.tsx'];
+  const routed = surfaces.filter((f) => !/<PaceTrack\b/.test(code(f)));
+  line('pace', 'every slider and knob draws the same bare track: no snail or hare on the pace controls (35d-2, the owner 2026-12-22)',
+    !marks.length && !animalsExported && onlyLamp && !routed.length,
+    `${marks.length ? `pace marks in components: ${marks.join(', ')}` : 'no pace picture or pace table in any component'}; Pace.tsx ${animalsExported ? 'exports more than PaceTrack' : 'exports only PaceTrack'}; PaceTrack ${onlyLamp ? 'passes every key but lampWarmth straight through' : `does more (keys named: ${keysNamed.join(', ') || 'none'}; settingKey ${keyUses}x; draws ${tags.join(', ')}${passThrough ? '' : '; no plain pass-through'})`}; ${routed.length ? `not routed through PaceTrack: ${routed.join(', ')}` : 'all four surfaces route through PaceTrack'}`,
+    false);
 }
 
 // ── spin (35a-2, 35f-2) ──────────────────────────────────────────────────

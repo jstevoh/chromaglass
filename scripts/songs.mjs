@@ -10,7 +10,9 @@
  * every chorus once each, the second chorus only on the second, every fourth
  * kick on the fourth, eighth and twelfth, and the countdown to the end once.
  * Then files: a show and an action set survive the trip out and back in, and a
- * file that is not one is refused with a sentence.
+ * file that is not one is refused with a sentence. Then the two places a song's
+ * clock can be wrong: a section cue held while the follower is unsure of the
+ * place (PLAN 28g-7), and a take that carries the listen's nudge (PLAN 28h-7).
  */
 
 import {
@@ -18,6 +20,14 @@ import {
   COMMON_ACTIONS, BUILT_IN_SETS, actionFrom, describeWhen, describeWhat,
   parseSongAction, pourGesture, sectionsAt, SONG_SHOW_TICK_MS, songShowTime,
 } from '../src/lib/songShows.ts';
+import { songStartMs, finishTake, replayPosition } from '../src/lib/performanceTake.ts';
+import {
+  shouldAdvanceSectionStage, stageWindowsOnSong, stageAtSongOffset, stageAtOffset, describeStageAdvance,
+} from '../src/lib/sequencer.ts';
+import { scoreStages } from '../src/lib/songScore.ts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SongScore } from '../src/components/SongScore.tsx';
 import { readFileSync } from 'node:fs';
 
 const checks = [];
@@ -33,8 +43,13 @@ const MAP = [
 ];
 const DURATION = 180, BPM = 120;
 
-/** Run a show through the song and say, for each action, the times it fired. */
-function play(show) {
+/**
+ * Run a show through the song and say, for each action, the times it fired.
+ * `sureAt(t)` is what the song follower says of the place at `t`: undefined
+ * (a song with no follower, every run before 28g-7), true, or false while the
+ * follower has lost the place and `t` is only its guess clock running on.
+ */
+function play(show, sureAt = () => undefined) {
   const fired = new Map();
   const log = new Map(show.actions.map((a) => [a.id, []]));
   const counts = {};
@@ -51,6 +66,7 @@ function play(show) {
       section: index >= 0 ? { label: MAP[index][2], index } : null,
       sectionCounts: { ...counts },
       kicks: Math.floor(t * BPM / 60),
+      sure: sureAt(t),
     };
     for (const a of dueActions(show, clock, fired)) log.get(a.id).push(t);
   }
@@ -193,6 +209,211 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
   const bad = COMMON_ACTIONS.filter((c) => !describeWhen(c.when) || !describeWhat(c.what));
   check('every common action says when and what in words', bad.length === 0, bad.map((c) => c.label).join(', '));
   check('the built-in sets are made of common actions', BUILT_IN_SETS.every((s) => s.actions.length > 0));
+}
+
+// ── 6. A section cue waits while the follower is unsure (PLAN 28g-7) ──
+{
+  /*
+    While the song follower has lost the place, the show's clock is a guess
+    running on from the last sure place. A time cue is still right on that
+    clock (it only needs seconds), but a section cue fired on a guess lands in
+    the wrong part of the song, which on a projected plate is the one mistake
+    the audience sees. So a section cue holds while unsure and fires once when
+    the follower is sure again inside that section; if the section has ended
+    by then, it is dropped, never fired late. The second chorus here runs
+    90–112 s. Lost 88–95 s, it fires once at 95; lost 88–115 s, never. A time
+    cue at 92 s and the six-second countdown (at 174 s, lost 170–178 s) still
+    fire on time. Without the hold in `dueActions` the first two read [90].
+  */
+  const mk = () => ({
+    second: act({ at: 'section', section: 'chorus', nth: 2 }, { do: 'kaleidoscope', folds: 6 }),
+    choruses: act({ at: 'section', section: 'chorus' }, { do: 'zoom', zoom: 4, over: 3 }),
+    time: act({ at: 'time', sec: 92 }, { do: 'drain' }),
+    end: act({ at: 'before-end', sec: 6 }, { do: 'signoff' }),
+  });
+  const run = (A, sureAt) => {
+    const log = play({ id: 's', song: { title: 'T', artist: 'A' }, look: { kind: 'preset', id: 'classic' }, actions: Object.values(A) }, sureAt);
+    return (k) => JSON.stringify(log.get(A[k].id));
+  };
+  const lost = (...spans) => (t) => !spans.some(([a, b]) => t >= a && t < b);
+  const back = run(mk(), lost([88, 95]));
+  check('a second-chorus cue lost across its start fires once, when sure again in it', back('second') === '[95]', back('second'));
+  check('and "every chorus" the same: 40, then 95 not 90, then 134', back('choruses') === '[40,95,134]', back('choruses'));
+  const gone = run(mk(), lost([88, 115], [170, 178]));
+  check('a cue still unsure when its section ends never fires', gone('second') === '[]', gone('second'));
+  check('a time cue still fires on time while unsure', gone('time') === '[92]', gone('time'));
+  check('the countdown still fires on time while unsure', gone('end') === '[174]', gone('end'));
+  // Control: a follower that is sure all the way through changes nothing.
+  const sure = run(mk(), () => true);
+  check('control: sure throughout, the cues fire as with no follower', sure('second') === '[90]' && sure('choruses') === '[40,90,134]',
+    `${sure('second')} ${sure('choruses')}`);
+}
+
+// ── 7. A take carries the listen's nudge (PLAN 28h-7) ─────────────────
+{
+  /*
+    The owner nudges the song clock when it runs behind what is heard: +1.5 s
+    says the song is 1.5 s further along than the clock thought. A take made
+    then must be stored in the song's real time, or its replay lands every
+    gesture 1.5 s early. So the song's 0:00 sits 1.5 s earlier on the clock,
+    the stored gestures move 1.5 s later into the song, and a replay under
+    the same nudge reads 1.5 s further along. With no nudge nothing moves.
+    Song heard at clock 100 s, 20 s in; the take runs 130–150 s.
+  */
+  const track = { isrc: 'ISRC1', identifiedAtMs: 100_000, offsetSec: 20 };
+  const plain = songStartMs(track), nudged = songStartMs(track, 1.5);
+  check('a +1.5 s nudge puts the song\'s start 1.5 s earlier', plain === 80_000 && nudged === 78_500, `${plain} → ${nudged}`);
+  const gestures = [{ t: 2, kind: 'pour' }, { t: 7.5, kind: 'pour' }];
+  const take = (startMs) => finishTake(gestures, 130_000, 150_000, { isrc: 'ISRC1', startMs }, 'p', '2026-12-21');
+  const ts = (p) => JSON.stringify(p.gestures.map((g) => g.t));
+  const a = take(plain), b = take(nudged);
+  check('unnudged, a take\'s gestures sit at 52 and 57.5 s into the song', ts(a) === '[52,57.5]', ts(a));
+  check('nudged, the same gestures are stored 1.5 s later', ts(b) === '[53.5,59]', ts(b));
+  const at = (p, nudge) => replayPosition(p, 0, 140_000, track, nudge);
+  check('a replay under the nudge reads 1.5 s further along', at(b, 1.5) === 61.5 && at(a, 0) === 60, `${at(a, 0)} → ${at(b, 1.5)}`);
+  check('control: no nudge, the replay is where it always was', at(a) === 60, `${at(a)}`);
+}
+
+// ── 8. Sequence stages on the song's sections (PLAN 28h-4) ────────────
+{
+  /*
+    A stage can hand over on a named section ("the second chorus") rather
+    than after so many seconds. Two places carry that rule: the sequencer's
+    tick (`useShowSequencer`, which asks `shouldAdvanceSectionStage` every
+    250 ms) and the lane on the Score (`stageWindowsOnSong`, laid ahead of
+    time so the owner sees where each stage will land). If the two disagree,
+    the lane shows a stage ending at the second chorus while the plate moves
+    on at the first, which is the bug 28h-4 was opened for. So one played map
+    is walked both ways and both must land at 90 s.
+
+    The map: intro 0–12, verse 12–40, chorus 40–60, verse 60–90, chorus
+    90–110, outro 110–130. The wrong answers are distinct: 12 s is the first
+    section change (what "any section" does), 40 s the first chorus (what a
+    target that drops its `nth` does). The two controls walk exactly those
+    targets on the same walk, so a walk that ignored the target would show it.
+  */
+  const sections = [
+    { start: 0, end: 12, label: 'intro' }, { start: 12, end: 40, label: 'verse' },
+    { start: 40, end: 60, label: 'chorus' }, { start: 60, end: 90, label: 'verse' },
+    { start: 90, end: 110, label: 'chorus' }, { start: 110, end: 130, label: 'outro' },
+  ];
+  const walk = (stage) => {
+    // The tick, as the hook runs it: the section entered in, then 250 ms steps.
+    const entry = sectionsAt(sections, 0).section;
+    for (let t = 0; t <= 130; t += 0.25) {
+      if (shouldAdvanceSectionStage(stage, t, entry, sectionsAt(sections, t))) return t;
+    }
+    return null;
+  };
+  const second = { id: 'a', name: 'Build', seconds: 10, advance: 'section', advanceSection: { section: 'chorus', nth: 2 } };
+  const anyChange = { ...second, advanceSection: { section: 'any' } };
+  const firstChorus = { ...second, advanceSection: { section: 'chorus' } };
+  const ticked = walk(second);
+  const laid = stageWindowsOnSong([second, { id: 'b', name: 'Drop', seconds: 15, advance: 'time' }], sections, 130, false);
+  check('a stage set to advance on "the 2nd chorus" hands over at 90 s on the tick and on the lane, not at the first change (12 s) or first chorus (40 s) (28h-4)',
+    ticked === 90 && laid[0]?.end === 90 && describeStageAdvance(second) === '2nd chorus',
+    `tick ${ticked} s, lane ${laid[0]?.end} s, label "${describeStageAdvance(second)}"`);
+  const a = walk(anyChange), c = walk(firstChorus);
+  check('control: the same walk with "any section" fires at 12 s and with "chorus" at 40 s', a === 12 && c === 40, `any ${a} s, chorus ${c} s`);
+
+  /*
+    Started for a song (`startAt(id, position, true)`), the sequencer finds
+    its stage with `stageAtSongOffset` against the map's sections, on every
+    tick, at the song's position (the hook hands it `songPos`, read from
+    the follower's `positionNow`, which is where a nudge lands). So the
+    same sequence stands in Build at 85 s, in Drop 2 s in at 92 s, and back
+    in Build when the position goes back to 85 s: the stage is a function
+    of the position alone, so moving the position (a nudge does) moves the
+    stage as playing there would. That the hook feeds it that position, and
+    not its own seconds, is read from its source below. Laid by
+    seconds alone (what a sequence with no map does) the same 85 s is long
+    past Build and Drop: that is the control, the sections must be what
+    places it.
+  */
+  const seq = [second, { id: 'b', name: 'Drop', seconds: 15, advance: 'time' }, { id: 'c', name: 'Afterglow', seconds: 20, advance: 'hold' }];
+  const at = (pos) => stageAtSongOffset(seq, pos, false, sections, 130);
+  const s85 = at(85), s92 = at(92), s95 = at(95), sBack = at(85);
+  check('started for a song, the stage follows the song\'s position over the sections: Build at 85 s, Drop 2 s in at 92 s, 5 s in at 95 s, and Build again when the position goes back to 85 s (28h-4)',
+    s85.index === 0 && s92.index === 1 && Math.abs(s92.into - 2) < 1e-9 && s95.index === 1 && Math.abs(s95.into - 5) < 1e-9
+      && sBack.index === 0 && Math.abs(sBack.into - 85) < 1e-9 && Math.abs(s85.duration - 90) < 1e-9,
+    `85 s → ${s85.index} (${s85.duration} s long), 92 s → ${s92.index} +${s92.into}, 95 s → ${s95.index} +${s95.into}, back to 85 s → ${sBack.index} +${sBack.into}`);
+  const seqHook = readFileSync('src/hooks/useShowSequencer.ts', 'utf8');
+  check('and the sequencer\'s tick places a song\'s stage at the follower\'s position (where a nudge lands), not at its own seconds',
+    /const songPos = run\.forSong \? \(src\?\.positionNow\?\.\(\) \?\? a\.songPositionNow\?\.\(\) \?\? null\)/.test(seqHook)
+      && /stageAtSongOffset\(seq\.stages, songPos, seq\.loop, sections, songDur\)/.test(seqHook));
+  const bySeconds = stageAtOffset(seq, 85, false);
+  check('control: laid by seconds alone, 85 s is in the last stage, so the sections are what place it', bySeconds.index === 2, `by seconds → stage ${bySeconds.index}`);
+
+  /*
+    The lane draws those same windows on the Score, on the desk and on the
+    phone: `SongScore` reads `scoreStages`, and both the desk panel and the
+    phone's Stage hand it the one `scoreProps` (from `useSongScore`, which
+    puts the running or bound sequence in `sequence`). The component is
+    rendered here as markup, plain and touch, so a lane that dropped a stage
+    or its name, or a phone that rendered no lane, shows. Stage names are
+    printed only where the window is wider than 5% of the song (narrower
+    ones keep a title), so every stage here is wide.
+  */
+  const lane = scoreStages({ loop: false, stages: seq }, { durationSec: 130, sections }, 130);
+  const edges = lane.map((w) => `${w.start}–${w.end}`).join(', ');
+  check('scoreStages lays Build 0–90, Drop 90–105, Afterglow 105–130 on the Score\'s timeline (28h-4)',
+    edges === '0–90, 90–105, 105–130' && Math.abs(lane[0].x1 - 90 / 130) < 1e-9, edges);
+  // The Score shades each section by its `energy`, so the map's sections carry one.
+  const props = {
+    songName: 'Test song', map: { isrc: 'X', durationSec: 130, sections: sections.map((x, i) => ({ ...x, energy: 0.2 + 0.1 * i })), energyCurve: new Array(64).fill(0.5) },
+    phase: 'ready', positionSec: 95, nudgeSec: 0, bpm: 120, durationSec: 130, show: null,
+    sequence: { name: 'Night set', loop: false, running: true, activeStageIndex: 1, stages: seq },
+    onNudge() {}, onNudgeToSection() {}, onResetNudge() {}, onPin() {}, onRemoveCue() {},
+  };
+  const drawn = (html) => ({
+    lane: html.includes('data-testid="score-stages"'),
+    stages: [0, 1, 2].filter((i) => html.includes(`data-testid="score-stage-${i}"`)).length,
+    names: ['Build', 'Drop', 'Afterglow'].filter((n) => html.includes(`>${n}<`)).length,
+    active: /data-testid="score-stage-1" data-active="true"/.test(html),
+    seqLine: html.includes('Night set') && html.includes(' · Drop'),
+  });
+  // React reports a bad style (a NaN opacity) through console.error and
+  // renders on, so a render that warned is caught here, not passed.
+  const warned = [];
+  const realError = console.error;
+  console.error = (...a) => warned.push(a.map(String).join(' ').slice(0, 160));
+  let desk, phone, none;
+  try {
+    desk = drawn(renderToStaticMarkup(createElement(SongScore, props)));
+    phone = drawn(renderToStaticMarkup(createElement(SongScore, { ...props, touch: true })));
+    none = drawn(renderToStaticMarkup(createElement(SongScore, { ...props, sequence: null })));
+  } finally { console.error = realError; }
+  check('the Score renders without a warning from React', warned.length === 0, warned.join(' | '));
+  const ok = (d) => d.lane && d.stages === 3 && d.names === 3 && d.active && d.seqLine;
+  check('SongScore draws the three stages with their names, the running one marked, on the desk and the phone (touch) (28h-4)',
+    ok(desk) && ok(phone), `desk ${JSON.stringify(desk)}, phone ${JSON.stringify(phone)}`);
+  check('control: with no sequence the lane draws no stages', !none.lane && none.stages === 0, JSON.stringify(none));
+  const deskPanels = readFileSync('src/components/desk/DeskPanels.tsx', 'utf8');
+  const phoneStage = readFileSync('src/components/phone/PhoneStage.tsx', 'utf8');
+  const songScore = readFileSync('src/app/useSongScore.ts', 'utf8');
+  check('and both are handed it: the desk\'s Score panel and the phone\'s Stage spread the one scoreProps, which carries the lane\'s sequence',
+    /<SongScore \{\.\.\.p\.score\}/.test(deskPanels) && /<SongScore \{\.\.\.p\.score\} touch \/>/.test(phoneStage) && /sequence: laneSequence,/.test(songScore));
+
+  /*
+    A song's show started by hand from the Songs sheet (no track heard, or
+    the owner pressed Start) keeps its own clock: `songShowTime` reads the
+    wall clock from the press and never the song's position, and the hook
+    reads no sections for it, so a cue on "the 2nd chorus" cannot fire on a
+    section the clock does not know and a nudge (which moves the song's
+    position) leaves it alone. Started 30 s ago, with the song said to be at
+    75 s, nudged to 80 s: the manual clock reads 30 either way. The control
+    is the same run not manual, which must follow the nudge.
+  */
+  const manual = { manual: true, startedAt: 1_000 };
+  const mNow = songShowTime(manual, 31_000, 75, () => 80);
+  const mPlain = songShowTime(manual, 31_000, 75);
+  const following = songShowTime({ manual: false, startedAt: 1_000 }, 31_000, 75, () => 80);
+  const shows = readFileSync('src/hooks/useSongShows.ts', 'utf8');
+  check('a show started by hand keeps its own clock (30 s, nudge or no nudge) and reads no sections, so the nudge leaves it alone (28h-4)',
+    mNow === 30 && mPlain === 30 && /sectionsAt\(run\.manual \? undefined : x\.songMap\?\.sections, t\)/.test(shows)
+      && sectionsAt(undefined, 95).section === null,
+    `manual ${mPlain} s, nudged ${mNow} s`);
+  check('control: the same show following the song reads the nudged 80 s', following === 80, `${following} s`);
 }
 
 console.log('');

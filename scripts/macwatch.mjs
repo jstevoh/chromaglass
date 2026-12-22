@@ -1,3 +1,12 @@
+// NOT RUN since PLAN.md 19ak-70c (2026-12-21): `deploy.yml` no longer starts
+// this job. Its re-runs were workflow_dispatch runs, which `reach.mjs` gives
+// every part, so each one was a whole lab and browser sweep (about 108 Linux
+// job-hours in the week to 2026-12-20, most of the cancelled lab shards). A
+// deploy now runs only the narrow checks a merge reaches and the nightly
+// `sweep.yml` measures the rest. The file and its `--selftest` (in `npm run
+// macguard`) stay until a PR removes both, so the rule is on record if the
+// owner's Mac ever takes main's whole suite again.
+//
 // The watchdog for a deploy whose Mac shards went to the owner's Mac (PLAN.md 19ah-3).
 //
 // `deploy.yml`'s probe (`macrunner.mjs`) sends the Mac shards to the owner's

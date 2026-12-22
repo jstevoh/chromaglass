@@ -38,6 +38,7 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
+import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
 import { SURFACE_WORDS } from './wgsl/plateSurface';
@@ -372,6 +373,8 @@ export class WebGPUPlate {
    * params, gpu/caustic.ts); the display reads the same buffer.
    */
   private causticDzAt = NaN;
+  private causticDzBAt = NaN;
+  private causticDiscAt = NaN;
   private causticCount = 0;
   private causticPath0: GPUTexture | null = null;
   private causticPath1: GPUTexture | null = null;
@@ -399,6 +402,7 @@ export class WebGPUPlate {
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
+  private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
 
   /**
    * Everything a frame of the plate draws with, built before the show opens
@@ -446,6 +450,7 @@ export class WebGPUPlate {
       cache.computePrep('packDyeBodies', PACK_KERNELS.packDyeBodies, true),
       ...PlateCaustics.prepare(cache, device),
       ...PlateSurface.prepare(cache),
+      ...prepareFaradayCaustic(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
     );
@@ -962,29 +967,35 @@ export class WebGPUPlate {
     */
     if (!derive) this.causticLight = null;
     else {
-      const dz = causticDz({
+      // The look's Focus alone sets the lamp disc (`disc`); the plane each
+      // layer's light lands on adds its head's rack (wallDz, PLAN 52-8), packed
+      // by plateUniforms.ts. A camera or no derive pass traces nothing.
+      const disc = causticDz({
         projectorFocus: this.pack.scalar('projectorFocus'),
         boundaryContrast: this.pack.scalar('boundaryContrast'),
         camera: this.pack.scalar('photo') > 0.5 || this.pack.scalar('macroOn') > 0.001,
         derived: this.pack.scalar('derivedOn') > 0.5,
       });
+      const traces = this.pack.scalar('photo') <= 0.5 && this.pack.scalar('macroOn') <= 0.001 && this.pack.scalar('derivedOn') > 0.5;
+      const dz = traces ? this.pack.scalar('wallDz') : 0;
+      const dzB = traces ? this.pack.scalar('wallDzB') : 0;
       const count = fields.length;
       const p0 = this.layers[0]?.path ?? null, p1 = count > 1 ? this.layers[1]?.path ?? null : null;
       const surfN = this.surfaceBuf ? this.layers[0].derived.width : 0;
       const hasEta = !!this.surfaceBuf && !!fields[0]?.faraday?.eta;
       const targetBuf = this.surfaceBuf;
       // The light already traced from these paths (or this surface) at this depth, when no input changed (47p-7c-2g, 52-4d).
-      const kept = !derivedAny && !hasEta && !!this.causticLight && dz === this.causticDzAt && count === this.causticCount
+      const kept = !derivedAny && !hasEta && !!this.causticLight && dz === this.causticDzAt && dzB === this.causticDzBAt && disc === this.causticDiscAt && count === this.causticCount
         && p0 === this.causticPath0 && p1 === this.causticPath1 && targetBuf === this.causticSurfaceBuf;
       if (!kept) {
         const surfArg = this.surfaceBuf ? { buf: this.surfaceBuf, n: surfN, count } : undefined;
-        this.causticLight = this.caustics.trace(encoder, this.layers.slice(0, count).map((l) => l.path), dz, surfArg);
+        this.causticLight = this.caustics.trace(encoder, this.layers.slice(0, count).map((l) => l.path), dz, dzB, disc, surfArg);
         if (this.surfaceBuf && !this.causticLight) {
           // Clear the caustic header at the tail of surfaceBuf so a later draw never reads a stale trace.
           encoder.clearBuffer(this.surfaceBuf, (1 + 2 * surfN * surfN) * SURFACE_WORDS * 4, 16);
         }
         if (this.causticLight) this.fieldRate.traces++;
-        this.causticDzAt = dz; this.causticCount = count; this.causticPath0 = p0; this.causticPath1 = p1;
+        this.causticDzAt = dz; this.causticDzBAt = dzB; this.causticDiscAt = disc; this.causticCount = count; this.causticPath0 = p0; this.causticPath1 = p1;
         this.causticSurfaceBuf = targetBuf;
       }
     }
@@ -992,6 +1003,9 @@ export class WebGPUPlate {
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
       this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
+    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts).
+    holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
+      fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'));
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1349,8 +1363,8 @@ export class WebGPUPlate {
       fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
-      // The shaken dish's standing waves (48f), the front plate's alone.
-      fields[0].faraday?.eta ?? this.blankStore,
+      // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
+      this.faradayCaustic.buf ?? this.blankStore,
       // The water's glow (48c), the lead plate's alone; a 4-float stand-in while it is off.
       fields[0].glow?.light ?? this.blankStore,
       // The lamp's light traced to the wall (PLAN 31s-2), a 4-float stand-in while none is.

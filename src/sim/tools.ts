@@ -20,7 +20,7 @@ import { showNow } from '../lib/showClock';
 import { layVolumeDisc } from './spraySplatter';
 
 /** Every tool a hand can hold on the plate (the desk's DESK_TOOLS, the phone's dock, a take's gesture). Rings since PLAN 56-1a. */
-export type HandTool = 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings';
+export type HandTool = 'dropper' | 'blow' | 'spray' | 'splatter' | 'pour' | 'streak' | 'press' | 'finger' | 'magnet' | 'spin' | 'rings' | 'stirbar';
 
 /** Seconds a track must survive before it is allowed to touch the plate. */
 export const HAND_SETTLE = 0.25;

@@ -6,6 +6,7 @@ import { Slider } from './controls';
 import type { SectionCtx } from './props';
 import { COVER_FULL_ML, COVER_GLASS_G } from '../../lib/cover';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
+import { DEFAULT_SETTINGS } from '../../types';
 
 /*
   Chemistry: the liquid itself. The squish plate, oil and soap, the ferrofluid and
@@ -60,7 +61,7 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
         */}
         <Slider
           label="Plate Shape"
-          value={settings.plateCurve ?? 0}
+          value={settings.plateCurve ?? DEFAULT_SETTINGS.plateCurve}
           min={-1}
           max={1}
           step={0.05}
@@ -75,6 +76,19 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ depthDrag: v })}
           settingKey="depthDrag"
+        />
+        {/*
+          The Marangoni drop (PLAN 47g): the water layer's depth under a
+          poured drop's film, in millimetres. 0 is off (deep water).
+        */}
+        <Slider
+          label="Pool Depth"
+          value={settings.layerDepth ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ layerDepth: v })}
+          settingKey="layerDepth"
         />
         {/*
           The plate as a Hele-Shaw cell (PLAN §18a): a switch on a slider's

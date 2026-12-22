@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
@@ -474,9 +474,10 @@ export class FluidPasses extends FluidFields {
    * Here, first in the step and in this order, they meet the plate exactly
    * as one fold before the step left it for them, so a show that did fold
    * every step sees the same arithmetic. On a thin gap only the drags are
-   * left here (liquidForces says why); the heavy liquid's weight is
-   * `driveLiquids`, after the gap keeps its flow. The thinning being an
-   * erasure and not a push is 15e-5.
+   * left here (liquidForces says why); a heavy liquid's weight joins the
+   * closed dish's circulation in hsLiftSource / hsBody (PLAN 15e-12), so
+   * a drop held against the downhill rim stays inside it. The thinning
+   * being an erasure and not a push is 15e-5.
    *
    * Nothing runs on a plate no bottle was poured on (`liquidsLive`).
    */
@@ -490,32 +491,6 @@ export class FluidPasses extends FluidFields {
     this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [1.1, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
     this.vel.swap();
     pass.end();
-  }
-
-  /**
-   * A heavy liquid's weight down a rocked thin gap, as the thin solve's
-   * drive (PLAN 15e-10; the kernel, liquidDrive, says the physics). `step`
-   * calls it after 'thin gap keep', while a bottle has been poured.
-   *
-   * It went in with the other liquids' pushes before the keep, so the gap
-   * read it as flow the liquid already had, which its drag takes within the
-   * step: on a 64² plate rocked 0.5 for six steps (`npm run liquidpush`) the
-   * slide under a heavy drop was −9.4e-4 beside a flow of 0.53, two
-   * thousandths of it and against the rock's way, where the open plate's was
-   * 3.4e-2. So on the plate every look uses, a syrup or a glycerine did not
-   * slide down a rocked plate at all. Here it is a weight: LIQUID_FALL at
-   * the cover's gap (h², as the oil's lift and the colour's weight carry
-   * it), times the tilt and Plate Rock's gain, turned into the flow's
-   * per-step speed as the breath's is.
-   */
-  protected driveLiquids(pass: GPUComputePassEncoder, p: GpuStepParams, disp: number): void {
-    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
-    // The cover's gap over the rest gap, squared (cover.ts coverH2, a class above this one): Darcy's h².
-    const k = LIQUID_FALL * (this.coverGap / REST_GAP) ** 2 * (p.rockGain ?? 1) * seconds / (PLATE_METRES * Math.max(disp, 1e-9));
-    const oil = this.mix && this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.mix.read : this.blank('rgba');
-    const ph = this.phaseLive ? this.phase.read : this.blankPhase();
-    this.run(pass, 'liquidDrive', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read, oil, ph], this.arg('liquid drive', [k * p.rockX, k * p.rockY, 0, 0]));
-    this.vel.swap();
   }
 
   /**
@@ -1448,6 +1423,14 @@ export class FluidPasses extends FluidFields {
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;
+  }
+
+  /**
+   * Last step's faces' field (P, c̃, Φ, inside) for the rim's ring (rimLaplace, PLAN 38e-2d), or a 1×1 blank
+   * when the step before did not lay the pull at the faces: the ring then integrates the cells' raw pull.
+   */
+  protected capPrevious(): GPUTexture {
+    return this.capHist && this.capKs.length ? this.capKs[this.capLast] : this.blank('rgba');
   }
 
   private capField(label: string, format: GPUTextureFormat = 'rgba32float'): GPUTexture {

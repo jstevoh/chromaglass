@@ -80,7 +80,8 @@ side by side, the checks your diff from `origin/main` reaches and a cloud sessio
 (`-- --dry` says which and why). The full table, with what `quick` cannot see (agents,
 pictures, the Mac), is `docs/checks-map.md`: grep it for the paths you touched.
 A PR's CI runs only the typecheck, the build and the node harnesses; the browser, lab and
-Mac checks run on main's deploy only (19ak-20), so before pushing a change the plate draws,
+Mac checks run on main only (19ak-20): a deploy runs the few a merge reaches, the nightly
+`sweep.yml` runs the rest (19ak-70). So before pushing a change the plate draws,
 run its lab or harness yourself. What a cloud session can and cannot verify is the table in
 `.claude/rules/checks.md`; CI itself is `.claude/rules/ci.md` and `docs/ci.md`.
 

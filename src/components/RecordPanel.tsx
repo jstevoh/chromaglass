@@ -25,6 +25,8 @@ import { TierLockBanner } from './TierLock';
 import { makesText, type RecordChoice } from '../lib/recordChoice';
 import { PORTRAIT_STAGE, FREE_PORTRAIT_STAGE, type ClipShape } from '../lib/clipFrame';
 import { canShareClip, shareClip } from '../lib/shareClip';
+import { useSoundNow, soundSourceShort, soundSourceWords } from '../app/soundNow';
+import { isDesktopApp } from '../lib/platform';
 
 export interface RecordPanelProps {
   onClose: () => void;
@@ -60,6 +62,11 @@ export function RecordPanel({
   onDeletePerformance,
 }: RecordPanelProps) {
   const anyRunning = recorder.recording || !!performanceLive;
+  const soundNow = useSoundNow();
+  const desktop = isDesktopApp();
+  const soundShort = soundSourceShort(soundNow.source, desktop);
+  const soundWords = soundSourceWords(soundNow, desktop);
+  const soundSwitchLabel = soundShort ? `Sound in the video: ${soundShort}` : 'Sound in the video';
 
   const videoClock = `${Math.floor(recorder.seconds / 60)}:${String(recorder.seconds % 60).padStart(2, '0')}`;
   const videoOpts = recorder.options;
@@ -102,7 +109,7 @@ export function RecordPanel({
                     <p className="text-[12px] text-muted font-mono">
                       {anyRunning ? (
                         <>
-                          {recorder.recording && <>Plate video {videoClock} · {videoOpts.includeAudio ? 'with sound' : 'silent'}</>}
+                          {recorder.recording && <>Plate video {videoClock} · {videoOpts.includeAudio ? (soundShort ? `with sound: ${soundShort}` : 'with sound') : 'silent'}</>}
                           {recorder.recording && performanceLive && ' · '}
                           {performanceLive && <>Take {perfClock ?? '0:00'}{performanceLive.title ? ` · with "${performanceLive.title}"` : ''}</>}
                         </>
@@ -197,10 +204,12 @@ export function RecordPanel({
                         <VolumeX size={16} className="text-muted" />
                       )}
                       <div>
-                        <div className="text-[13px] font-medium text-text">Sound in the video</div>
+                        <div className="text-[13px] font-medium text-text">{soundSwitchLabel}</div>
                         <div className="text-[12px] text-muted">
                           {videoOpts.includeAudio
-                            ? 'Adds what the plate is hearing (music, microphone, system sound or the drone) to the video file.'
+                            ? (soundShort
+                                ? `Adds what the plate is hearing (${soundWords}) to the video file.`
+                                : 'Adds what the plate is hearing to the video file. Nothing is listening right now.')
                             : 'A silent video of the plate.'}
                         </div>
                       </div>
@@ -213,7 +222,7 @@ export function RecordPanel({
                       data-testid="record-audio-toggle"
                       role="switch"
                       aria-checked={videoOpts.includeAudio}
-                      aria-label="Sound in the video"
+                      aria-label={soundSwitchLabel}
                       className={`flex h-8 w-11 shrink-0 items-center justify-center rounded-md p-1 ${
                         recorder.recording ? 'opacity-65 cursor-not-allowed' : ''
                       }`}

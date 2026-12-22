@@ -6,6 +6,9 @@ import { BLOW_LEASH, blowStep, blowHeld, type BlowDir } from './blowAim';
 import { REMOTE_BREATH_HOLD, strawFlow } from './breath';
 import { showNow } from './showClock';
 import { hypot } from './hypot';
+import { createStirBar, holdStirBar, stepStirBar, type StirBar } from './stirBar';
+import { GRID_SIZE } from '../sim/constants';
+import { DISH_METRES } from './turntable';
 
 export type FingerTarget = {
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
@@ -23,10 +26,15 @@ export type RemoteHandsState = {
   blows: Map<string, RemoteBlow>;
   fingers: Map<string, RemoteFinger>;
   pointer: WeakMap<object, PointerFinger>;
+  /** Spinning stir bars (PLAN 47f), keyed by the hand that holds them: the
+   * pointer's ref object for a desk hand, `layer:id` for a pad or pen. A Map,
+   * not a WeakMap, because a released bar keeps spinning down after its hand
+   * is gone and must still be stepped until it stops. */
+  stirs: Map<string | object, { layer: number; bar: StirBar }>;
 };
 
 export function createRemoteHands(): RemoteHandsState {
-  return { blows: new Map(), fingers: new Map(), pointer: new WeakMap() };
+  return { blows: new Map(), fingers: new Map(), pointer: new WeakMap(), stirs: new Map() };
 }
 
 const keyOf = (layer: number, id: number | undefined): string => `${layer}:${Number.isFinite(id) ? id : 0}`;
@@ -120,6 +128,39 @@ export function smoothPointerFinger(
   af.fingerDrag(x, y, 7, Math.min(0.25, 0.09 * k), mx, my);
 }
 
+/**
+ * Hold (or start) a stir bar under a hand (PLAN 47f, 53-15 S step). Called
+ * every step the hand is down: the bar spins up toward `revS` turns a second
+ * and its centre trails the hand; once the calls stop it spins down on its
+ * own (see stirBar.ts). `key` is the pointer's ref object for a desk hand or
+ * `remoteStirKey(layer, id)` for a pad, pen or OSC hand. A held bar moved to
+ * another layer starts a fresh bar there, as lifting the stirrer out of one
+ * dish and into another would.
+ */
+export function holdRemoteStirBar(state: RemoteHandsState, layer: number, key: string | object, x: number, y: number, revS: number): void {
+  let held = state.stirs.get(key);
+  if (!held || held.layer !== layer) {
+    held = { layer, bar: createStirBar(x, y) };
+    state.stirs.set(key, held);
+  }
+  holdStirBar(held.bar, x, y, revS);
+}
+
+/** The key a pad, pen or OSC hand's stir bar is filed under. */
+export const remoteStirKey = keyOf;
+
+/* One scratch `moved` vector reused for every disc the stir bars lay, so the
+ * solver step makes no objects (.claude/rules/gpu.md): fingerDrag reads it
+ * before the next disc overwrites it. */
+const STIR_MOVED = { x: 0, y: 0 };
+let stirTarget: FingerTarget | null = null;
+let stirGridScale = 1;
+const layStir = (x: number, y: number, r: number, mx: number, my: number): void => {
+  STIR_MOVED.x = mx;
+  STIR_MOVED.y = my;
+  stirTarget?.fingerDrag(x, y, r / stirGridScale, 0, 0, 1, true, STIR_MOVED);
+};
+
 /** Step active remote held Blows (straw bubbles on lead plate) and between-event Fingers on `layer`. */
 export function stepRemoteHands(
   state: RemoteHandsState,
@@ -146,4 +187,21 @@ export function stepRemoteHands(
     f.y = Math.max(1, Math.min(f.size - 2, f.y + f.vy));
     af.fingerDrag(f.x, f.y, 7, f.strength, f.vx, f.vy, true, { x: f.vx, y: f.vy });
   }
+  if (state.stirs.size === 0) return;
+  // The bar is sized in metres on the real dish, so its cells per metre come
+  // from the solver's grid (GRID_SIZE across DISH_METRES), and the radius
+  // handed to fingerDrag goes back through gridScale because fingerDrag scales
+  // a radius given on the legacy 128 grid. Strength 0 and a drag of (0, 1)
+  // make fingerDrag lay only the hand solid (its stir is a no-op at strength
+  // 0, and the drag only has to pass its "did the hand move" test); `phase`
+  // keeps the bar out of the ferrofluid's pour path.
+  const cellsPerMetre = GRID_SIZE / DISH_METRES;
+  stirTarget = af;
+  stirGridScale = gridScale;
+  for (const [k, held] of state.stirs) {
+    if (held.layer !== layer) continue;
+    const live = stepStirBar(held.bar, stepS, cellsPerMetre, layStir);
+    if (!live) state.stirs.delete(k);
+  }
+  stirTarget = null;
 }

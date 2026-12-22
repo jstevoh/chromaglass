@@ -196,8 +196,10 @@ export class WebGPUStage {
    * canvas always has one, but the Mac helper's canvas is a facade over the
    * wall's imported surfaces (scripts/dawnplate-app.ts), and while the
    * device those surfaces were imported on is lost, and the engine has not
-   * yet mounted its replacement, it has none: the dead engine's frame loop
-   * draws once more in that gap, and `target.createView()` on null threw
+   * yet mounted its replacement, it has none: a frame is drawn in that gap
+   * anyway (measured on the Mac helper's control, 6b-17b: the new engine's
+   * first frame, which its start draws at once when this stage resolves,
+   * outside any helper frame), and `target.createView()` on null threw
    * "Cannot read properties of null (reading 'createView')" into the loop,
    * which logged "a frame threw" and carried on. A frame with nowhere to draw
    * is now a frame skipped here, counted in `skipped`, rather than an

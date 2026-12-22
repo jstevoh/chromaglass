@@ -140,7 +140,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.
-  'fingering', 'thinGap', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
+  'fingering', 'thinGap', 'layerDepth', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
 ]));
 
 /**
@@ -219,16 +219,18 @@ export function samePhoneStageSettings(
   a: VisualizerSettings,
   b: VisualizerSettings,
   tabPanels?: readonly string[],
+  extraOwnKeys?: readonly (keyof VisualizerSettings)[],
 ): boolean {
   if (a === b) return true;
-  // The phone's Tabs draw whole settings sections, so what they own joins the phone's.
+  // The phone's Tabs draw whole settings sections (and Rides/Recipe strips), so what they own joins the phone's.
   let own = PHONE_OWN;
-  if (tabPanels && tabPanels.length > 0) {
-    const tag = tabPanels.join('|');
+  if ((tabPanels && tabPanels.length > 0) || (extraOwnKeys && extraOwnKeys.length > 0)) {
+    const tag = `${tabPanels?.join('|') ?? ''}::${extraOwnKeys?.join(',') ?? ''}`;
     let cached = phoneOwn.get(tag);
     if (!cached) {
       const set = new Set<string>(PHONE_STAGE_SETTING_KEYS);
-      for (const id of tabPanels) for (const k of sectionOwnKeys(id)) set.add(k);
+      if (tabPanels) for (const id of tabPanels) for (const k of sectionOwnKeys(id)) set.add(k);
+      if (extraOwnKeys) for (const k of extraOwnKeys) set.add(String(k));
       cached = set;
       phoneOwn.set(tag, cached);
     }
@@ -399,6 +401,7 @@ export function toolsEqual(a: DeskProps, b: DeskProps): boolean {
     a.magnetSize === b.magnetSize &&
     a.onTool === b.onTool &&
     a.onToolAmount === b.onToolAmount &&
+    a.toolMidi === b.toolMidi &&
     a.amountOf === b.amountOf &&
     a.onAmountFor === b.onAmountFor &&
     a.onMagnetSize === b.onMagnetSize &&
@@ -513,8 +516,15 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
     a.mixer.hasMark !== b.mixer.hasMark || a.mixer.takes !== b.mixer.takes || a.mixer.backLook !== b.mixer.backLook ||
     !stageStatusEqual(a.stageStatus, b.stageStatus)
   ) return false;
+  const tabPanels = a.deskTabs?.panels;
+  const extraOwn = tabPanels && a.deskTabs?.own
+    ? [
+        ...(tabPanels.includes('rides') ? a.deskTabs.own.rideKeys : []),
+        ...(tabPanels.includes('recipe') ? a.deskTabs.own.recipeKeys : []),
+      ]
+    : undefined;
   return sameMixerSettings(a.mixer.settings, b.mixer.settings)
-    && samePhoneStageSettings(a.mixer.settings, b.mixer.settings, a.deskTabs?.panels);
+    && samePhoneStageSettings(a.mixer.settings, b.mixer.settings, tabPanels, extraOwn);
 }
 
 /**
@@ -536,6 +546,7 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
 export function patchesEmbedEqual(a: SettingsPanelProps, b: SettingsPanelProps): boolean {
   const ap = a.pins, bp = b.pins;
   return a.lookId === b.lookId
+    && a.backLook === b.backLook
     && a.focusSection === b.focusSection
     && a.phone === b.phone
     && a.onUpdate === b.onUpdate

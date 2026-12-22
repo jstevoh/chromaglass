@@ -195,12 +195,6 @@ Turing Print" work (#331), which also made the reaction grow at all.
     is an offset for the whole song, which fixes one late edge and moves the rest.
   - **28h-3.** A score that draws itself as an unknown song plays, from the live song
     shape (`songShape.ts`: builds, drops, breakdowns), before any map exists.
-  - **28h-4.** The sequencer's own stages on the lane: a sequence started for a song
-    (`startAt`) lays its stages end to end by seconds and does not follow the nudge or
-    a section's time; show the stages against the sections, and let a stage advance
-    on a named section ("the second chorus"), not only on any section change.
-    A show started by hand from the Songs sheet keeps its own clock and reads no
-    sections, so the nudge leaves it alone.
   - **28h-6.** A repeated section in a live take (the band plays the chorus twice)
     maps back to the same section index, so a cue on it fires once; decide with 28g
     whether a repeat should fire its cue again.

@@ -34,6 +34,19 @@
   put back and bubbleStep.ts unused), on the same trajectory (the merges, the
   count and the largest stretch agree to the digit on both).
 
+  38h-16b (2026-12-22) drew bubbles at their real size: a spawn's smallest
+  bubble went from 2 cells to 0.4 and its seed from 0.5 of the bubble to
+  0.7 of it, so the same call with radius 3 and scatter 3 made a different
+  field on this seed, one where four pairs gave before step 240 and the
+  window opened on 16 bubbles, not 20. The garbage it measures did not move
+  (0.4 B a bubble a step against 0.3); the field the bars are written for
+  did. Radius 5 with scatter 6 is the one field of sixteen tried (radius 3,
+  3.5, 4 and 5 by scatter 3, 4, 5 and 6) that opens the window on 20
+  touching bubbles with none merged before it: 2 merges in the window, 18
+  left, every bubble moved, largest stretch 0.216, 0.3 B a bubble a step;
+  alone at an 800-byte inlining budget 1.0 B with 2 merges, at 300 193 B.
+  The bars are the ones above, unchanged.
+
   A trap found on the way, and fixed (PLAN 46j-4b, 2026-12-19): the reading
   depends on V8 inlining the step's helpers into `stepBubbleMotions`, and
   TurboFan inlines into one function only up to 920 bytes of callee bytecode
@@ -78,6 +91,7 @@ export function plateSampler(N, vx, vy) {
 }
 
 export const BUSY_BUBBLES = 20, BUSY_FROM = 240, BUSY_STEPS = 240;
+export const MERGE_PAIRS = 40, MERGE_FROM = 4, MERGE_STEPS = 20;
 
 /**
  * Measures the busy field: returns kbPerFrame's reading over the window
@@ -97,7 +111,7 @@ export async function busyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf
   const sample = plateSampler(N, vx, vy);
   const make = () => {
     const fl = new BubbleField(N, makeRng(4, 'eargc'));
-    for (let c = 0; c < 4; c++) fl.spawn(66 + (c % 2) * 60, 66 + Math.floor(c / 2) * 60, 3, 5, 3);
+    for (let c = 0; c < 4; c++) fl.spawn(66 + (c % 2) * 60, 66 + Math.floor(c / 2) * 60, 5, 5, 6);
     return fl;
   };
   // Counted inside the loop, step by step: `events` is emptied at the start of
@@ -155,7 +169,74 @@ export function busyAlone(budget) {
   } catch { return { error: why }; }
 }
 
-if (process.argv[2] === '--alone' && process.argv[1] === fileURLToPath(import.meta.url)) {
+/**
+ * A merge-every-step field for `stepBubbleMerges` (PLAN 46j-4c): 40 pairs
+ * (80 bubbles, below ContactDrain's initial 64-pair table so it never grows
+ * inside the window) placed tangentially on two rings around the dish centre
+ * so each pair rides the same swirl speed and stays in contact until its film
+ * drains. In thick oil at gapThickness 0, Stefan-Reynolds drainage scales as
+ * `6.45 * r` steps; stepping `tDrain` by half a step puts two merges on every
+ * step of the 20-step window (steps 4..24).
+ */
+export async function mergeHeavyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf3 }) {
+  const W = 0.002, FALL = 0.005;
+  const vx = new Float32Array(N * N), vy = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x - N / 2, dy = y - N / 2, w = W * (1 - FALL * Math.sqrt(dx * dx + dy * dy));
+    vx[x + y * N] = -w * dy; vy[x + y * N] = w * dx;
+  }
+  const sample = plateSampler(N, vx, vy);
+  const T_FACTOR = (7200 * (860 * 1e-6 / 0.030) * 0.5 * (0.2 / N)) * 60;
+  const make = () => {
+    const fl = new BubbleField(N, makeRng(4, 'mergeevery'));
+    fl.liquid({ thinGap: 1, gapThickness: 0.0, viscosity: 'thick', bubbleMelt: 0 });
+    let id = 1;
+    for (let k = 0; k < MERGE_PAIRS; k++) {
+      const ring = 44 + (k % 2) * 28;
+      const theta = ((k >> 1) / (MERGE_PAIRS / 2)) * Math.PI * 2 + (k % 2) * 0.16;
+      const r = (4.5 + k * 0.5) / T_FACTOR;
+      const half = Math.asin(Math.min(0.4, (r - 0.01) / ring));
+      fl.bubbles.push(
+        { id: id++, x: N / 2 + Math.cos(theta - half) * ring, y: N / 2 + Math.sin(theta - half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0 },
+        { id: id++, x: N / 2 + Math.cos(theta + half) * ring, y: N / 2 + Math.sin(theta + half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0 },
+      );
+    }
+    return fl;
+  };
+  let merges = 0, stepsWithMerge = 0;
+  const go = (fl, n) => {
+    for (let i = 0; i < n; i++) {
+      fl.step(1 / 60, sample, 0, 0);
+      const ev = fl.events;
+      let sm = 0;
+      for (let k = 0; k < ev.length; k++) if (ev[k].kind === 'merge') sm++;
+      if (sm > 0) stepsWithMerge++;
+      merges += sm;
+    }
+  };
+  for (let k = 0; k < 40; k++) go(make(), MERGE_FROM + MERGE_STEPS + 5);
+  return leastOf3(async () => {
+    const field = make();
+    go(field, MERGE_FROM);
+    const n = field.bubbles.length;
+    merges = 0; stepsWithMerge = 0;
+    const r = await kbPerFrame([0], () => go(field, MERGE_STEPS));
+    return { ...r, n, left: field.bubbles.length, merges, stepsWithMerge };
+  });
+}
+
+export function mergeHeavyAlone(budget) {
+  const r = spawnSync(process.execPath, ['--expose-gc', '--min-semi-space-size=512', '--max-semi-space-size=512',
+    `--max-inlined-bytecode-size-cumulative=${budget}`, fileURLToPath(import.meta.url), '--merge-alone'], { encoding: 'utf8', timeout: 60000 });
+  const why = (r.stderr || r.stdout || '').slice(-400) || `exit ${r.status} ${r.signal ?? ''}`.trim();
+  if (r.status !== 0) return { error: why };
+  try {
+    const o = JSON.parse((r.stdout || '').trim().split('\n').pop());
+    return Number.isFinite(o.perMerge) ? o : { error: `no reading: ${JSON.stringify(o)}` };
+  } catch { return { error: why }; }
+}
+
+if ((process.argv[2] === '--alone' || process.argv[2] === '--merge-alone') && process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = join(tmpdir(), `eargc-busy-${process.pid}.mjs`);
   await build({ stdin: { contents: "export { BubbleField } from './src/lib/bubbles'; export { makeRng } from './src/lib/rng';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
   const { BubbleField, makeRng } = await import(pathToFileURL(out).href);
@@ -172,6 +253,11 @@ if (process.argv[2] === '--alone' && process.argv[1] === fileURLToPath(import.me
     return { kb: grew / frames.length / 1024, during: prof.stop().statistics.length };
   };
   const leastOf3 = async (once) => { let best = null; for (let k = 0; k < 3; k++) { const r = await once(); if (!best || r.kb < best.kb) best = r; } return best; };
-  const b = await busyBubbles({ BubbleField, makeRng, N: 192, kbPerFrame, leastOf3 });
-  console.log(JSON.stringify({ per: (b.kb * 1024) / BUSY_STEPS / Math.max(1, b.n), n: b.n, left: b.left, merges: b.merges, stretch: b.stretch, moved: b.moved, during: b.during }));
+  if (process.argv[2] === '--merge-alone') {
+    const m = await mergeHeavyBubbles({ BubbleField, makeRng, N: 192, kbPerFrame, leastOf3 });
+    console.log(JSON.stringify({ perMerge: (m.kb * 1024) / Math.max(1, m.merges), n: m.n, left: m.left, merges: m.merges, stepsWithMerge: m.stepsWithMerge, during: m.during }));
+  } else {
+    const b = await busyBubbles({ BubbleField, makeRng, N: 192, kbPerFrame, leastOf3 });
+    console.log(JSON.stringify({ per: (b.kb * 1024) / BUSY_STEPS / Math.max(1, b.n), n: b.n, left: b.left, merges: b.merges, stretch: b.stretch, moved: b.moved, during: b.during }));
+  }
 }

@@ -161,8 +161,9 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     const dtS = Number.isFinite(lastDrawn) ? (t - lastDrawn) / 1000 : R / 1000;
     lastDrawn = t;
     frameS.push(dtS);
-    // LiquidVisualizer's catch-up cap (the GPU path, where a step's JavaScript is a submission).
-    const catchUp = g.frameMs > 40 ? 1 : g.frameMs > 24 ? 2 : 4;
+    // The frame loop's catch-up cap (the GPU path, where a step's JavaScript is a submission),
+    // read from the governor's `paceMs`, which a move does not restart (19ak-66i).
+    const catchUp = g.paceMs > 40 ? 1 : g.paceMs > 24 ? 2 : 4;
     const rate = g.stepRate;
     const steps = clock.steps(dtS, 1 / rate, catchUp);
     const m = machine(g.rung, rate, t);
@@ -512,12 +513,14 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     be brought along with it. The loop's source wherever it lives: the cap
     moved with the frame's clocks to src/engine/frame/tick.ts (PLAN 50c-7d-4),
     the governor's sample with the frame loop to src/engine/frame/loop.ts
-    (PLAN 50c-7d-9).
+    (PLAN 50c-7d-9), the cap's arithmetic to src/engine/frame/stepsOwed.ts with
+    its interval read from the governor's `paceMs` (19ak-66i).
   */
   const viz = frameLoopSource();
   check('46e: the replay\'s catch-up cap is still the visualizer\'s (frame interval past 40 ms one step, past 24 two)',
-    /frameMsNow > 40 \? 1 : frameMsNow > 24 \? 2 : SIM_MAX_CATCHUP/.test(viz),
-    'src/engine/frame/tick.ts: `const behind = … frameMsNow > 40 ? 1 : frameMsNow > 24 ? 2 : SIM_MAX_CATCHUP`');
+    /paceMs > 40 \? 1 : paceMs > 24 \? 2 : maxCatchUp/.test(viz)
+      && /governorRef\.current\?\.paceMs \?\? 16\.7/.test(viz) && /catchUpCap\(frameMsNow, simMsRef\.current, SIM_MAX_CATCHUP\)/.test(viz),
+    'src/engine/frame/stepsOwed.ts: `paceMs > 40 ? 1 : paceMs > 24 ? 2 : maxCatchUp`, called from tick.ts with the governor\'s `paceMs`');
   // And it feeds the governor the step clock's `late` as the replay does (46e-5): without it the
   // live governor would not see a carried frame as late, and the 144 Hz line is red on that replay.
   check('46e-5: the visualizer hands the governor the step clock\'s late, as the replay does',
@@ -577,6 +580,62 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     firstMove(behind)?.why === 'dropping' && firstMove(behind).at <= 4.5
       && onTime.moveLog.every((m) => m.why === 'fast') && queued.moveLog.length === 0 && free.moveLog.some((m) => m.why === 'fast'),
     [lagText('47.5 ms', behind), lagText('9.5 ms', onTime), lagText('13.3 ms', queued), lagText('none', free)].join('; '));
+  /*
+    But a lag the plate does not make is not the plate's to drain (PLAN
+    47p-7c-2n-b, `LAG_FOLLOWS`). The owner's show on 12-21, the MacBook Pro
+    with the projector's window open, Auto at 256² and thirty steps on every
+    look: a lag that stays three refreshes whatever the plate costs (the
+    window's, the compositor's) read as the GPU behind its submits on every
+    rung, so each move down was followed by another, 16 s from the top to
+    the floor, and no climb was ever let through. Fed here as the plate's
+    own work plus a constant 25 ms, Chemical Clock's costs: the governor
+    walks down the ladder once, the settled lag never follows the work down,
+    and at the floor every move of that walk is taken back ('outside'), so
+    the plate ends on the rung it opened on or above, at sixty. A lag that is
+    the plate's (twelve times its work, a GPU queueing its own frames) falls
+    with the work: its drops stand and none is taken back. The 47.5 ms above
+    still sinks the plate, and should: its work is fed fixed, the same on
+    every rung, so no move lowers the work and the test has nothing to judge.
+  */
+  const fedWork = (outside, perWork, seconds = 120, g = new QualityGovernor(mac1x, at768, 0), t0 = 0) => {
+    const R = 1000 / 120.5;
+    let acc = 0;
+    for (let k = 1, last = t0 * 1000; k * R < seconds * 1000; k++) {
+      const t = t0 * 1000 + Math.round(k * R * 10) / 10;
+      acc += g.stepRate / 120.5;
+      const steps = Math.floor(acc);
+      acc -= steps;
+      const { draw, step } = clockMac(g.rung);
+      const gpu = draw + step * steps;
+      g.hearLag(outside + perWork * gpu);
+      g.sample((t - last) / 1000, 0.5, t / 1000, false, gpu, step, steps, false);
+      last = t;
+    }
+    return g;
+  };
+  /*
+    Each half has to be able to fail. The outside walk is read at its first
+    'outside' entry, not only at the end: a governor that kept the floor's
+    rung and only climbed back by ordinary means would end at 1024² too, so
+    the entry itself must put the plate back on the rung it opened on, at
+    sixty, within 30 s. The own-lag half needs a lag that is the plate's and
+    still walks to the floor, since the floor is the only place 'outside'
+    can be said: sixty times the work does (twelve stops at 512²@0.75, where
+    a verdict that never believed the lag would pass unseen). And the lag
+    found outside is the machine's, so it carries to the next look: a look
+    change on the same 25 ms walks down nothing.
+  */
+  const outsideLag = fedWork(25, 0), ownLag = fedWork(0, 12), ownFloor = fedWork(0, 60);
+  const carried = fedWork(25, 0, 60, QualityGovernor.carry(outsideLag, mac1x, at768, 120), 120);
+  const firstOutside = outsideLag.moveLog.find((m) => m.why === 'outside');
+  const bottom = mac1x.length - 1;
+  check('47p-7c-2n-b: a constant 25 ms lag outside the plate does not sink it: the walk down is taken back in one move to the rung it opened on, at sixty, within 30 s, and stays at or above it; the next look does not walk down again; a lag that is the plate\'s own (twelve, sixty times its work) keeps its drops, to the floor if it must, none taken back',
+    firstOutside?.rung === at768 && firstOutside.stepRate === 60 && firstOutside.at <= 30
+      && outsideLag.rungIndex <= at768 && outsideLag.stepRate >= 60
+      && !carried.moveLog.some((m) => m.why === 'dropping' || m.why === 'outside')
+      && ownLag.moveLog.some((m) => m.why === 'dropping') && !ownLag.moveLog.some((m) => m.why === 'outside') && (ownLag.rungIndex > at768 || ownLag.stepRate < 60)
+      && ownFloor.rungIndex === bottom && !ownFloor.moveLog.some((m) => m.why === 'outside'),
+    [lagText('25 ms outside', outsideLag), lagText('next look', carried), lagText('12× work', ownLag), lagText('60× work', ownFloor)].join('; '));
 
   /*
     The owed lines: Poster at 120 Hz does what it does at 60 Hz. Main's state

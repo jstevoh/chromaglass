@@ -270,7 +270,7 @@ fn airThickness(uv: vec2f, gap: f32) -> f32 {
     let dist = length(off);
     let edge = rimAt(atan2(-off.y, off.x), rim) * d.z;
     if (dist < edge) {
-      let thick = heleShawChord(edge * DISH_M, dist * DISH_M, rho) * clamp(d.w, 0.0, 1.0);
+      let thick = select(0.0, heleShawChord(edge * DISH_M, dist * DISH_M, rho), d.w > 0.0); // d.w is the pocket's share of its column (bubbles.ts voidShare): the chord already is its shape
       airM = max(airM, thick);
     }
   }

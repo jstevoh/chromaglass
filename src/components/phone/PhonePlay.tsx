@@ -18,6 +18,8 @@ const rangeOf = (k: keyof VisualizerSettings) => { const r = PIN_RANGE.get(k); r
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { LIT, LIVE } from '../ui';
 import { shareClip } from '../../lib/shareClip';
+import type { ClipShape } from '../../lib/clipFrame';
+import { TurnPhoneNote } from './TurnPhoneNote';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
@@ -125,7 +127,7 @@ export interface PhonePlayProps {
   wandering: boolean;
   onWander: (on: boolean) => void;
   onClear: () => void;
-  recording: { supported: boolean; on: boolean; seconds: number; onToggle: () => void; take: { blob: Blob; filename: string; url: string } | null };
+  recording: { supported: boolean; on: boolean; seconds: number; onToggle: () => void; shape?: ClipShape; take: { blob: Blob; filename: string; url: string } | null };
   onAllControls: () => void;
   onOpenAccount?: () => void;
 }
@@ -674,6 +676,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
                     className="h-12 min-w-0 flex-1 truncate rounded-[14px] bg-primary px-2 text-[15px] font-medium tabular-nums text-on-primary">{clipLabel}</button>
                 )}
               </div>
+              {p.recording.supported && <TurnPhoneNote shape={p.recording.shape ?? 'portrait'} testId="play-record-turn" className="mt-2" />}
               <div className="mt-2 flex gap-2 pb-1">
                 <button
                   onClick={() => { setSheet(false); p.onAllControls(); }}
