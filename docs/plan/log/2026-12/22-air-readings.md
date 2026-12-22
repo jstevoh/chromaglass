@@ -18,7 +18,9 @@ the two standing gaps (46j-4b); `phone` 495 of 496, one microphone line (54i-12b
 chain `pinch`, `filmrate` and `stircount`; `jitter` still cannot decide 47p-7c-2l on a loaded Air.
 
 **Not run.** The three hand readings (13-native-3d, 14s-2, 16a-stacks) need a person. 19ak-66i's
-`take` was cut off by the batch's time limit; its rerun is queued.
+`take` was cut off by the batch's time limit (7 ok lines, no FAIL, no exit code), and its rerun
+was still waiting for the Mac's lock behind CI jobs after four hours, so `npm run take` is not read
+and 19ak-66i's need stays open.
 
 **The batch.** `npm run needs -- batch --mac air` still failed `bash -n` (50t-1), so the run used
 an edited copy. The three needs whose `Run:` line was a hand step now carry a command that prints
