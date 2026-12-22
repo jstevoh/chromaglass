@@ -1,5 +1,6 @@
-import { SlidersHorizontal, ListMusic, Paintbrush, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { SlidersHorizontal, ListMusic, Paintbrush, RefreshCw, Wifi, WifiOff, TriangleAlert } from 'lucide-react';
 import type { RemoteStatus } from '../hooks/useRemoteLink';
+import type { RemoteState } from '../lib/remoteProtocol';
 import { isPhoneApp, relayFromUrl } from '../lib/appLink';
 import { LIT } from './ui';
 
@@ -209,5 +210,29 @@ export function RemoteSectionJumper({
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * The laptop's Mac app lost its Metal helper, said on the phone in the
+ * performer's hand (PLAN 13-native-6b-14j). The app's own note is laid over
+ * the laptop's screen for eight seconds, which the performer across the room
+ * with the phone never sees; the desk's Lost slot holds it for the launch, and
+ * this line holds it here for as long as the link carries it. Warn-toned like
+ * the link banner when the link is down, because it is the same kind of news:
+ * the show goes on, on a slower road. Nothing is drawn while the helper is up.
+ */
+export function RemotePlateLost({ lost }: { lost: RemoteState['plateLost'] }) {
+  if (!lost) return null;
+  return (
+    <div
+      data-testid="remote-plate-lost"
+      data-plate={lost.plate}
+      role="status"
+      className="flex min-h-11 w-full items-center gap-2 rounded-2xl border border-warn/35 bg-warn/10 px-3 py-1 text-[12px] text-warn"
+    >
+      <TriangleAlert size={14} className="shrink-0" />
+      <span className="min-w-0 flex-1">{lost.words}</span>
+    </div>
   );
 }

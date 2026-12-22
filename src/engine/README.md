@@ -282,7 +282,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`macEngineDoor(true)`, 13-native-6c-2), which the app gives only when its plate lies under
   the page: the draft then plays on a second helper in a layer of its own, opened with
   `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
-  the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
+  the page's own engine as before. When the app takes the plate back (its helper lost), the page
+  keeps its own word of it (13-native-6b-14j): `readHelperLost`, `subscribeHelperLost` and the
+  hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
+  sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
+  iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
   `npm run metalpage`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
   `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,

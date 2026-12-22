@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type Dispatch, type ReactNode,
 import { PALETTE, DROPPER_COLORS } from '../constants';
 import { applyStageModeAttr, buildStageStatus, countMissingCues, isStageMode } from '../components/desk/stageMode';
 import { getFlashGuardRule } from '../lib/flashGuard';
+import { useHelperLost } from '../components/plateMac';
 import { formatTimecode, type TimecodePosition } from '../lib/timecode';
 import { clockText } from '../lib/performanceTake';
 import { songLabel, type SongRef } from '../lib/songRef';
@@ -444,6 +445,14 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const armedTitle = d.cued?.name ?? cuedLookName ?? null;
   const missingCues = useMemo(() => countMissingCues(d.cues), [d.cues]);
   const flashRule = getFlashGuardRule();
+  /*
+    The Mac app's lost Metal helper, the page's own word (13-native-6b-14j).
+    Read here, where the one stage status the desk's strip and the phone's
+    both show is built, so the two say it together. The app's own note over
+    the page is gone in eight seconds; this stays for the rest of the launch,
+    as the plate stays on the page's engine for the rest of it.
+  */
+  const helperLost = useHelperLost()?.item ?? null;
   const stageStatus = useMemo(() => buildStageStatus({
     liveName: liveLookTitle,
     blackout: d.blackout,
@@ -460,11 +469,12 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     missingCues,
     engineStatus: d.engineStatus,
     flashRule,
+    helperLost,
   }), [
     liveLookTitle, d.blackout, armedTitle, d.audioSource, d.earDeaf,
     d.musicTrackTitle, d.musicFile?.name, d.musicPlaying, spinBpm,
     d.projectorMode, d.projectorLabel, d.docId, d.docName,
-    d.filmCameraLost, missingCues, d.engineStatus, flashRule,
+    d.filmCameraLost, missingCues, d.engineStatus, flashRule, helperLost,
   ]);
   const status = useMemo(() => ({
     audio: d.deskAudio,
