@@ -80,9 +80,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let b0 = abs(A.b.x + bMagZ);
   let m = mazeLayerM(b0);
   let nb = ${MU0} * m * m * h / ${MAZE_SIGMA};
-  var period = ${MAZE_WIDEST};
+  var period = f32(${MAZE_WIDEST});
   if (nb > ${FOUR_PI_OVER_50}) {
-    period = min(${MAZE_WIDEST}, (h / ${DISH_METRES}) * (1.906 * exp(${FOUR_PI} / nb) - 0.5));
+    period = min(f32(${MAZE_WIDEST}), (h / ${DISH_METRES}) * (1.906 * exp(${FOUR_PI} / nb) - 0.5));
   }
   period = period / max(A.b.y, 1.0);
   let k = 6.2831853 / max(period * S.n, 12.0);
