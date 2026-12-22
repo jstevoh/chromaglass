@@ -1998,7 +1998,8 @@ export default function App() {
     docId, docName, pinnedLookName, activePresetId, allPresets, toggleRecording, recordingAny,
     recordSeconds, recorderLastTake: recorder.lastTake, perfLive, perfClock,
     perfTitle: musicIntel.performance.live?.title, setActiveLayer, activeLayer, addLayer, removeLayer,
-    cues, savedSets, addToSet, onSetAction, onItemAction, currentSong, setActive, setListRef, lookOfItem,
+    cues, setName: setList.name, liveId: setActive ? liveItemId : activePresetId, nextId: setActive ? (cued?.item ?? null) : (cued?.id ?? null),
+    canBack: !!previousLook.current, lookValueOf, savedSets, addToSet, onSetAction, onItemAction, currentSong, setActive, setListRef, lookOfItem,
     sendLook, fadeSeconds, setFadeSeconds, cued, setCued, cueAny, cueLook, goLookNow, goLook, revertLook,
     goBackPlate, backLookNow, backFollowsFront, backLookName, settings, updateSettings, isActive, setIsActive,
     isAutomated, setIsAutomated, ccFor, rideKeys, setRideKeys, recipeKeys, setRecipeKeys, drainPlate, clearPlate,
@@ -2671,7 +2672,6 @@ export default function App() {
           onStage={dh.handlers.onStage}
           onRelayout={preview.remeasure}
           dots={deskDots}
-          midiName={midi.activeInputName ?? null}
           onSound={deskOpen.sound}
           onVideo={deskOpen.video}
           onMidi={deskOpen.midi}
@@ -2681,7 +2681,6 @@ export default function App() {
           onOpenAccount={openAccount ? dh.handlers.onOpenAccount : undefined}
           status={dh.status}
           onBlackout={toggleBlackout}
-          blackout={blackout}
           plateRef={preview.ref}
           liveName={liveLookName}
           liveSince={lookSince}
@@ -2692,7 +2691,6 @@ export default function App() {
           onSave={dh.handlers.onSave}
           onSaveOver={docId ? dh.handlers.onSaveOver : undefined}
           onNew={dh.handlers.onNew}
-          savedLooks={dh.savedLooks}
           openLookId={docId}
           onOpenSaved={dh.handlers.onOpenSaved}
           onDeleteSaved={dh.handlers.onDeleteSaved}
@@ -2711,42 +2709,16 @@ export default function App() {
           onRemoveLayer={removeLayer ? dh.handlers.onRemoveLayer : undefined}
           layerHeld={backLookName}
           layerReport={layerReport}
-          cues={cues}
-          setName={setList.name}
-          savedSets={dh.savedSetsNames}
-          onAddToSet={dh.handlers.onAddToSet}
-          onSetAction={dh.handlers.onSetAction}
-          onItemAction={dh.handlers.onItemAction}
-          songNow={dh.songNow}
+          {...dh.phoneOwnData}
           score={scoreProps}
-          liveId={setActive ? liveItemId : activePresetId}
-          nextId={setActive ? (cued?.item ?? null) : (cued?.id ?? null)}
-          onCue={dh.handlers.onCue}
-          onCueNow={dh.handlers.onCueNow}
-          onGo={dh.handlers.onGo}
-          onBack={dh.handlers.onBack}
-          canBack={!!previousLook.current}
           onGoBackPlate={dh.handlers.onGoBackPlate}
           backLook={backLookName}
           onBackFollowsFront={dh.handlers.onBackFollowsFront}
-          fade={fadeSeconds}
-          onFade={dh.handlers.onFade}
-          cuedLook={dh.cuedLook}
-          liveLookId={activePresetId}
-          onCueSaved={dh.handlers.onCueSaved}
-          onSendSaved={dh.handlers.onSendSaved}
-          onAddSavedToSet={dh.handlers.onAddSavedToSet}
           onDrain={dh.handlers.onDrain}
           settings={settings}
           onSetting={dh.handlers.onSetting}
           automated={isAutomated}
           onAutomate={dh.handlers.onAutomate}
-          ccFor={dh.ccFor}
-          lookValueOf={lookValueOf}
-          rideKeys={rideKeys}
-          onRideKeys={dh.handlers.onRideKeys}
-          recipeKeys={recipeKeys}
-          onRecipeKeys={dh.handlers.onRecipeKeys}
           onRandomise={dh.handlers.onRandomise}
           onPanelClosed={dh.handlers.onPanelClosed}
           hasFilm={filmSource !== 'none'}
