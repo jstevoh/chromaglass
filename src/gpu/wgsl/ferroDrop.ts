@@ -490,8 +490,8 @@ fn plateSeen(uv: vec2f, bg: vec3f) -> vec3f {
   closeup. A flat top (a pool, a wide drop) sees the dim tent through
   Snell's window at 0.43%, which was 2 of 255 and is now about 26 before
   the dye over it: a black gloss under water is a very dark grey to a
-  camera, not nothing. Not done the same way yet: the bubbles' walls in the
-  closeup (closeupDepth.ts, PLAN 38h-12).
+  camera, not nothing. The bubbles' walls in the closeup now work the
+  same way (plate/bubblesDrops.ts, closeupDepth.ts, PLAN 38h-12).
 */
 fn ferroDropSeen(fuv: vec2f, key: vec3f, bg: vec3f, gapUnits: f32) -> vec3f {
   let gapLc = gapUnits * ${DISH_GAP_FIELD_UV} / LC_UV;
