@@ -1319,7 +1319,8 @@
         "modelled in node and the ear's worker tick driven by hand (PLAN 14a-timers),",
         "and useGamepad's timers with no pad, the real hook on a stand-in React",
         "(14j-gamepad). Both owed until their builds; the visible fade's line holds",
-        "on main and keeps a pump from doubling a fade's writes."
+        "on main and keeps a pump from doubling a fade's writes. And every",
+        "gamepad blow and drop carries the pad's own report time (PLAN 54i-2f)."
       ]
     },
     {

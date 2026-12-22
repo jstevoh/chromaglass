@@ -149,7 +149,8 @@ export function useControllers({
     runTrigger(b, { action: runAction, preset: cuePreset, setlist: playSetItem, dye: colourDye });
   };
   const gamepad = useGamepad({
-    gesture: (tool, x, y, amount, dx, dy) => visualizerRef.current?.applyGesture({ tool, x, y, amount, dx, dy, layer: activeLayer, ...(tool === 'drop' ? laidColour(selectedLiquid) : {}) }),
+    // `at` is the pad's own timestamp (PLAN 54i-2f): the hold counts from the hand, not the poll.
+    gesture: (tool, x, y, amount, dx, dy, at) => visualizerRef.current?.applyGesture({ tool, x, y, amount, dx, dy, layer: activeLayer, ...(tool === 'drop' ? laidColour(selectedLiquid) : {}) }, at),
     action: runAction,
     cycleDye: (dir) => selectDye((selectedDyeIndex < 0 ? 0 : selectedDyeIndex) + dir),
     cycleLayer: (dir) => setActiveLayer(l => Math.max(0, Math.min(stageLayers - 1, l + dir))),

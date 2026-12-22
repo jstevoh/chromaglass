@@ -35,6 +35,15 @@
  * its listeners and a `navigator.getGamepads`, and every `setInterval` it
  * arms is counted. Pass: no pad, no timer; a pad's `gamepadconnected` arms
  * one; the last `gamepaddisconnected` clears it.
+ *
+ * **The pad's stamp (54i-2f).** The same hook, with the pad plugged in, is
+ * polled by hand twice: the pad says it last reported at 1234.5 and is read
+ * at 1250, then reports at 1390 and is read at 1400. Every blow and drop the
+ * tick lays must carry the pad's `Gamepad.timestamp` (the page clock's time
+ * of the pad's last report) as its `at`, so the Input Delay line holds a
+ * press from the hand and not from the 16 ms poll that found it. Measured
+ * when it was written: 4 of 4 gestures with the poll's own stamp missing
+ * before (the hook passed none), 0 of 4 wrong after.
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -151,6 +160,30 @@ const runTimers = () => {
   pads = [pad];
   fire('gamepadconnected', pad);
   const plugged = timers.size;
+  // 54i-2f: a press carries the pad's own report time. The pad says it last
+  // reported at 1234.5 on the page clock; the poll runs at 1250, 15.5 ms on
+  // (up to a 16 ms poll's worth late). Each gesture the tick lays must carry
+  // 1234.5, not the poll's time and not nothing, or the Input Delay line holds
+  // the press from the poll and the poll's jitter lands on the plate.
+  const seen = [];
+  host.gesture = (tool, x, y, amount, dx, dy, at) => seen.push({ tool, at, poll: vt });
+  pad.timestamp = 1234.5;
+  pad.axes = [0, 0, 0.9, 0];
+  pad.buttons[6] = { pressed: true, value: 0.7 };
+  pad.buttons[7] = { pressed: true, value: 0.8 };
+  vt = 1250;
+  for (const t of [...timers.values()]) t.fn();
+  // A second poll, the pad having reported again at 1390: the stamp follows it.
+  vt = 1400; pad.timestamp = 1390;
+  for (const t of [...timers.values()]) t.fn();
+  const want = { 1250: 1234.5, 1400: 1390 };
+  const wrong = seen.filter((g) => g.at !== want[g.poll]);
+  const tools = [...new Set(seen.map((g) => g.tool))].sort().join(',');
+  console.log(`  a pad reporting at 1234.5 then 1390, polled at 1250 then 1400: ${seen.map((g) => `${g.tool}@${g.at}`).join(' ')}`);
+  check('54i-2f: every gamepad gesture carries the pad\'s own report time (Gamepad.timestamp), not the poll\'s',
+    seen.length >= 4 && tools === 'blow,drop' && seen.some((g) => g.poll === 1400) && wrong.length === 0,
+    `${seen.length} gestures (${tools}), ${wrong.length} with another time`);
+  pad.axes = [0, 0, 0, 0]; pad.buttons[6] = { pressed: false, value: 0 }; pad.buttons[7] = { pressed: false, value: 0 };
   pads = [];
   fire('gamepaddisconnected', pad);
   const unplugged = timers.size;
