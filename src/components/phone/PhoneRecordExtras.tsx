@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Play, Square, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { askRecord, useRecordNow } from '../../app/recordNow';
+import { useSoundNow, soundSourceShort, soundSourceWords } from '../../app/soundNow';
+import { isDesktopApp } from '../../lib/platform';
 import type { VideoFormat, VideoQuality } from '../../hooks/useRecorder';
 import { clockText } from '../../lib/performanceTake';
 import { LIT, Segmented, SwitchPill } from '../ui';
@@ -23,6 +25,11 @@ const QUALITY_OPTIONS: readonly { id: VideoQuality; label: string; rate: string 
  */
 export function PhoneRecordExtras({ recordingOn }: { recordingOn: boolean }) {
   const rec = useRecordNow();
+  const soundNow = useSoundNow();
+  const desktop = isDesktopApp();
+  const soundShort = soundSourceShort(soundNow.source, desktop);
+  const soundWords = soundSourceWords(soundNow, desktop);
+  const soundSwitchLabel = soundShort ? `Sound in the video: ${soundShort}` : 'Sound in the video';
   const [formatNote, setFormatNote] = useState<string | null>(null);
   const replayingTake = rec.replaying !== null ? rec.takes.find((t) => t.n === rec.replaying) ?? null : null;
 
@@ -36,9 +43,13 @@ export function PhoneRecordExtras({ recordingOn }: { recordingOn: boolean }) {
             <VolumeX size={16} className="shrink-0 text-muted" />
           )}
           <div className="min-w-0">
-            <div className="text-[13px] font-medium text-text">Sound in the video</div>
+            <div className="text-[13px] font-medium text-text">{soundSwitchLabel}</div>
             <div className="text-[12px] leading-snug text-muted">
-              {rec.sound ? 'Adds what the plate is hearing to the video file.' : 'A silent video of the plate.'}
+              {rec.sound
+                ? (soundShort
+                    ? `Adds what the plate is hearing (${soundWords}) to the video file.`
+                    : 'Adds what the plate is hearing to the video file. Nothing is listening right now.')
+                : 'A silent video of the plate.'}
             </div>
           </div>
         </div>
@@ -46,7 +57,7 @@ export function PhoneRecordExtras({ recordingOn }: { recordingOn: boolean }) {
           type="button"
           role="switch"
           aria-checked={rec.sound}
-          aria-label="Sound in the video"
+          aria-label={soundSwitchLabel}
           disabled={recordingOn}
           onClick={() => { askRecord({ do: 'options', sound: !rec.sound }); }}
           data-testid="phone-record-audio-toggle"

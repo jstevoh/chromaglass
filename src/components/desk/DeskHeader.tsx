@@ -9,6 +9,8 @@ import { AlphaBadge } from '../AlphaBadge';
 import { CrashReportButton } from '../CrashReportButton';
 import { PanelGuard } from '../PanelGuard';
 import { useInputLost, inputLostWords } from '../../app/inputLostNow';
+import { useSoundNow, soundSourceShort, soundSourceWords } from '../../app/soundNow';
+import { isDesktopApp } from '../../lib/platform';
 
 /**
  * The bar across the top of both desks.
@@ -108,6 +110,10 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   */
   const headerRef = useRef<HTMLElement>(null);
   const inputLost = useInputLost();
+  const soundNow = useSoundNow();
+  const desktop = isDesktopApp();
+  const soundShort = soundSourceShort(soundNow.source, desktop);
+  const soundWords = soundSourceWords(soundNow, desktop);
   const leftRef = useRef<HTMLDivElement>(null);
   const switchRef = useRef<HTMLDivElement>(null);
   const clusterRef = useRef<HTMLDivElement>(null);
@@ -194,7 +200,8 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     not its clock: the clock ticks every second and would re-measure with it.
   */
   const soundOn = !!(dots.sound ?? dots.mic);
-  const dotSet = `${soundOn}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
+  const soundKey = soundOn ? soundShort ?? '' : '';
+  const dotSet = `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
   const lastSet = useRef(dotSet);
   const lastRec = useRef(!!dots.rec);
   const levelRef = useRef(level);
@@ -202,7 +209,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   useLayoutEffect(() => {
     if (lastSet.current === dotSet) return;
     const onlyRecAdded = !lastRec.current && !!dots.rec
-      && lastSet.current === `${soundOn}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
+      && lastSet.current === `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
     lastSet.current = dotSet;
     lastRec.current = !!dots.rec;
     saved.current = [0, 0, 0];
@@ -233,9 +240,11 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
       {soundOn || inFold ? (
         <StatusDot
           on={soundOn}
-          label={soundOn ? 'Sound' : inputLost ? 'Input lost' : 'No sound'} tight={t}
+          label={soundOn ? (soundShort ? `Sound: ${soundShort}` : 'Sound') : inputLost ? 'Input lost' : 'No sound'} tight={t}
           onClick={onSound}
-          title={soundOn ? 'Sound is coming in — click to choose the input' : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone or another source.'}
+          title={soundOn
+            ? (soundShort ? `Sound is coming in (${soundWords}) — click to choose the input` : 'Sound is coming in — click to choose the input')
+            : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone or another source.'}
           testId="dot-sound"
         />
       ) : inputLost ? (
