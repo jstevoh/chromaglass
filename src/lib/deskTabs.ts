@@ -208,21 +208,23 @@ export function homeGhostsForLayout(current: DeskLayout, perform: DeskLayout = d
 }
 
 /**
- * A new tab after `after` (at the end without one): a copy of `copyOf` when
- * named, otherwise starting from Perform's places so panels keep their home
- * spots across tabs (PLAN 55-44). Its id is new and never reused, so a tab
- * deleted and made again does not inherit anything stored under the old one.
+ * A new tab after `after` (at the end without one): empty, or a copy of a
+ * tab's panels. Its id is new and never reused, so a tab deleted and made
+ * again does not inherit anything stored under the old one.
+ *
+ * Starting uncopied new tabs from Perform's places (the other half of PLAN
+ * 55-44) waits on moving `scripts/desklayout.mjs:119-121`
+ * (`docs/plan/needs/55-44-new-tab-desklayout-check.md`).
  */
 export function addTab(tabs: DeskTab[], opts: { name?: string; copyOf?: string; after?: string; id?: string } = {}): { tabs: DeskTab[]; id: string } {
   if (tabs.length >= TABS_MAX) return { tabs, id: '' };
   const src = opts.copyOf ? tabs.find(t => t.id === opts.copyOf) : undefined;
-  const perform = tabs.find(t => t.id === 'perform')?.layout ?? baseLayout('perform');
   let id = opts.id ?? `tab-${Date.now().toString(36)}`;
   while (tabs.some(t => t.id === id)) id += 'x';
   const tab: DeskTab = {
     id,
     name: freeName(tabs, opts.name ?? (src ? `${src.name} copy` : 'New tab')),
-    layout: structuredClone(src ? src.layout : perform),
+    layout: src ? structuredClone(src.layout) : emptyLayout(),
   };
   const at = opts.after ? tabs.findIndex(t => t.id === opts.after) + 1 : tabs.length;
   const out = [...tabs];
