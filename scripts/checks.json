@@ -440,7 +440,8 @@
       "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
-        "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
+        "every slider and knob draws the same bare track, no snail or hare on the pace",
+        "controls (35d-2 reversed by the owner, 2026-12-22), Auto Spin and",
         "Spin Direction are picked from their named answers and not a stepped slider",
         "(Settings and the remote), the remote's looks and cue strip and the Sequencer's",
         "stages draw a look's slide mount, and the phone's Show, Evolve and Spin rows",

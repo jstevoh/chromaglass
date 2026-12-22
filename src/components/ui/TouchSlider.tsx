@@ -102,7 +102,7 @@ export const TouchSlider = memo(function TouchSlider({ label, value, min, max, s
         <span className="w-[92px] shrink-0 truncate text-[14px] font-medium text-text-2">{label}</span>
       )}
       <div className="min-w-0 flex-1">
-        <PaceTrack settingKey={setting} at={at} size={16}>
+        <PaceTrack settingKey={setting} at={at}>
           <input
             type="range"
             min={0} max={1} step={0.001}
