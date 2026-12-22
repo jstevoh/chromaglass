@@ -1071,7 +1071,8 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
-      macroZoom: 2.1,            // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
+      plateScale: 'regular',     // 58-1: Regular's top; Macro's 8x is 4x this frame
+      macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame); 2.1 before 58-1
       macroChase: 0.7,           // a quick follow with a whip on each cut
       macroHold: 2.5,
       macroCells: 0,
@@ -1139,7 +1140,9 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'hold',       // sits on the middle, where its three pools turn (lib/plateAreas.ts); was follow, which rode one pool
-      macroZoom: 3.5,
+      // 58-1: was 3.5x; Regular's 2x is nearer than Macro's 8x and keeps all three pools.
+      plateScale: 'regular',
+      macroZoom: 2,
       macroChase: 0.45,          // slower drift — this one lingers on a pool
       macroHold: 7.0,
       macroCells: 0,
@@ -1207,7 +1210,8 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: matches the description ("the camera cuts on the kick") so short takes traverse ≥2 hues and ≥6 colour changes/min
-      macroZoom: 2.1,            // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting lacing tongues (>=2 hues/frame)
+      plateScale: 'regular',     // 58-1: as Macro Bead
+      macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting lacing tongues (>=2 hues/frame); 2.1 before 58-1
       macroChase: 0.75,          // the liveliest of the three
       macroHold: 2.4,            // short takes
       macroCells: 0,

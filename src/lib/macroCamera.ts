@@ -446,6 +446,17 @@ export class MacroCamera {
     // A hand moving the aim during the closeup is where it wants to look,
     // liquid or not: it is no longer coming in.
     if (aimMoved && !first) clearLanding(this.land, false);
+    // A lens swap into Macro (58-1) is coming in again. Regular at 2x holds
+    // the pool's edge in its frame, so the landing asked when the closeup
+    // opened has stood since, half a second in; the cut to Macro at 8x or
+    // more then shows an eighth of that frame, and on the plate that
+    // closeupland films that eighth was bare glass, the pool 8.2 half-frames
+    // off the middle. The guide promises the close-up comes in to the nearest
+    // liquid first, so the cut asks again, as the camera's reset does when
+    // the closeup turns on. smoothZoom is still the frame before the cut here
+    // (the snap is below), and only a rise is a coming-in: a cut back out to
+    // Regular shows more, never less, of what was being looked at.
+    else if (isScaleCut(this.smoothZoom, opts.zoom) && opts.zoom > this.smoothZoom) clearLanding(this.land, true);
     const riding = mode === 'follow' && !first;
     const landed = steerLanding(this.land, field, ax, ay, opts,
       riding ? this.beadX : NaN, riding ? this.beadY : NaN, size * EDGE_MARGIN, step);

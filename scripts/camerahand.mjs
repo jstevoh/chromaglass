@@ -26,9 +26,19 @@
  *      moves as before). The control: the measure reads the analytic time for
  *      the rate it was handed, ln(10) / rate, so a harness that measured
  *      nothing would not agree with it.
- *   2. Zoom's travel: the curve is the setting table's (the desk, the phone,
- *      the remote and a MIDI fader all read it), 8x is within three quarters of
- *      the travel, 4x within half, and a value goes out and back unchanged.
+ *   2. Zoom's travel. Until 2026-12-22 this line held the squared curve on a
+ *      1x..16x slider. The owner chose two scales that day (PLAN 58, 58-1):
+ *      Regular, the whole dish at 1x..2x, and Macro, the engine's 8x..16x,
+ *      each ridden by the same short 1..2 zoom, with a cut between them. So
+ *      the line now asks: the setting table's travel (the desk, the phone,
+ *      the remote and a MIDI fader all read it) is 1..2 with both ends there,
+ *      a value goes out and back unchanged, Macro's 1..2 is the engine's
+ *      8..16 and Regular's is 1..2, the switch keeps the zoom inside the mode
+ *      and nothing rides past a mode's ends; and a look saved before the two
+ *      scales loads where the owner said it should, read through the real
+ *      cleanSettings and lookOf: 1x and 1.6x as Regular 1 and 1.6, 3.5x and
+ *      16x as Macro 1 and 2. Four inputs that land on four different answers,
+ *      so a mapping that returned one value for all could not pass.
  *   3. The arrows pan by the frame, not the plate (a tap at 8x is half a tap
  *      at 4x), a Shift is a frame, a held key is slower than a tap, the aim
  *      stays on the plate; and the key handler (`macroKey`) pans only while
@@ -53,6 +63,9 @@ await build({
     contents: [
       "export { MacroCamera, holdRate, panAim, macroKey } from './src/lib/macroCamera.ts';",
       "export { LEARNABLE_SETTINGS, curveOf, handValueAt, travelOf } from './src/lib/midi.ts';",
+      "export { withScaleZoom, withPlateScale, plateScaleOf, scaleZoomOf } from './src/lib/plateScale.ts';",
+      "export { cleanSettings } from './src/lib/userPresets.ts';",
+      "export { lookOf } from './src/lib/lookFade.ts';",
     ].join('\n'),
     resolveDir: '.', loader: 'ts',
   },
@@ -93,17 +106,45 @@ check('1e. control: the measured time is the ease\'s own, ln 10 over its rate, a
   [[0, t0], [0.4, t4], [1, t1], [3, t3]].map(([c, t]) => `${c}: ${t.toFixed(3)} vs ${analytic(c).toFixed(3)}`).join(', '));
 check('1f. a Chase that is not a number is the default\'s, not a stuck camera', Math.abs(L.holdRate(NaN) - L.holdRate(0.4)) < 1e-9);
 
-// ── 2. Zoom's travel ───────────────────────────────────────────────────
+// ── 2. Zoom's travel, inside each scale (58-1) ─────────────────────────
 const zs = L.LEARNABLE_SETTINGS.find((s) => s.key === 'macroZoom');
 const curve = L.curveOf('macroZoom');
 const at = (t) => L.handValueAt(t, zs.min, zs.max, curve);
-check('2a. Macro Zoom has a curve in the setting table, so every control bends it alike', curve > 1, `curve ${curve}`);
-check('2b. 4x is within the first half of the travel, 8x within three quarters',
-  L.travelOf(4, zs.min, zs.max, curve) <= 0.5 && L.travelOf(8, zs.min, zs.max, curve) <= 0.75,
-  `4x at ${L.travelOf(4, zs.min, zs.max, curve).toFixed(2)}, 8x at ${L.travelOf(8, zs.min, zs.max, curve).toFixed(2)} (linear: 0.20, 0.47)`);
-check('2c. both ends are still there: travel 0 is 1x, travel 1 is 16x', at(0) === 1 && at(1) === 16, `${at(0)} .. ${at(1)}`);
-check('2d. a value goes out and back unchanged (a look saved at 4.5x reads 4.5x)',
-  [1, 1.2, 2, 4, 4.5, 6, 12, 16].every((z) => Math.abs(at(L.travelOf(z, zs.min, zs.max, curve)) - z) < 0.01));
+check('2a. Macro Zoom\'s travel in the setting table is the zoom inside a scale, 1x to 2x, so every control rides the same short travel',
+  zs.min === 1 && zs.max === 2, `${zs.min} .. ${zs.max}, curve ${curve}`);
+check('2b. both ends are there: travel 0 is 1x, travel 1 is 2x', at(0) === 1 && at(1) === 2, `${at(0)} .. ${at(1)}`);
+const trip = [1, 1.2, 1.5, 1.6, 2].map((z) => [z, at(L.travelOf(z, zs.min, zs.max, curve))]);
+check('2c. a value goes out and back unchanged (a look saved at 1.6x reads 1.6x)',
+  trip.every(([z, b]) => Math.abs(b - z) < 0.01), trip.map(([z, b]) => `${z}→${b.toFixed(3)}`).join(', '));
+const R = { plateScale: 'regular' }, M = { plateScale: 'macro' };
+const engine = [
+  ['Regular 1', L.withScaleZoom(R, 1).macroZoom, 1], ['Regular 1.5', L.withScaleZoom(R, 1.5).macroZoom, 1.5], ['Regular 2', L.withScaleZoom(R, 2).macroZoom, 2],
+  ['Macro 1', L.withScaleZoom(M, 1).macroZoom, 8], ['Macro 1.5', L.withScaleZoom(M, 1.5).macroZoom, 12], ['Macro 2', L.withScaleZoom(M, 2).macroZoom, 16],
+  ['Regular asked 5', L.withScaleZoom(R, 5).macroZoom, 2], ['Macro asked 0.2', L.withScaleZoom(M, 0.2).macroZoom, 8],
+  ['Regular 1.5 switched to Macro', L.withPlateScale({ plateScale: 'regular', macroZoom: 1.5 }, 'macro').macroZoom, 12],
+  ['Macro 12 switched to Regular', L.withPlateScale({ plateScale: 'macro', macroZoom: 12 }, 'regular').macroZoom, 1.5],
+];
+const engineOff = engine.filter(([, got, want]) => Math.abs(got - want) > 1e-9);
+check('2d. Macro\'s 1..2 is the engine\'s 8x..16x and Regular\'s is 1x..2x, the switch keeps the zoom inside the mode, and nothing rides past a mode\'s ends',
+  engineOff.length === 0, engineOff.length ? engineOff.map(([n, g, w]) => `${n}: ${g} (${w} wanted)`).join(', ') : engine.map(([n, g]) => `${n} ${g}`).join(', '));
+// The owner's mapping for looks saved before the two scales (12-22): at or
+// under 2x a look is Regular at its zoom, past 2x it is Macro at a eighth of
+// it, held to 1..2. Read through the code that loads them, not plateScale.ts
+// alone, so a save path that skipped the mapping shows here.
+const legacy = [[1, 'regular', 1, 1], [1.6, 'regular', 1.6, 1.6], [3.5, 'macro', 1, 8], [16, 'macro', 2, 16]];
+const read = (load) => legacy.map(([mz, scale, z, engineZ]) => {
+  const s = load({ macroZoom: mz, macroMode: mz > 1.05 });
+  return { mz, scale, z, engineZ, got: [L.plateScaleOf(s), L.scaleZoomOf(s), s.macroZoom] };
+});
+const say = (rows) => rows.map((r) => `${r.mz}x → ${r.got[0]} ${r.got[1]} (engine ${r.got[2]}; ${r.scale} ${r.z} wanted)`).join(', ');
+const mapped = (rows) => rows.every((r) => r.got[0] === r.scale && Math.abs(r.got[1] - r.z) < 1e-9 && Math.abs(r.got[2] - r.engineZ) < 1e-9);
+const saved = read((raw) => L.cleanSettings(raw)), shipped = read((raw) => L.lookOf(raw));
+check('2e. a look saved before the two scales loads where the owner said: 1x and 1.6x as Regular 1 and 1.6, 3.5x and 16x as Macro 1 and 2',
+  mapped(saved), say(saved));
+check('2f. and a built-in look the same way, through lookOf', mapped(shipped), say(shipped));
+const named = L.lookOf({ plateScale: 'regular', macroZoom: 2, macroMode: true });
+check('2g. a look that names its scale keeps it: Regular at 2x stays Regular at 2x',
+  L.plateScaleOf(named) === 'regular' && named.macroZoom === 2, `${named.plateScale} ${named.macroZoom}`);
 
 // ── 3. The arrows ──────────────────────────────────────────────────────
 const mid = { x: 0.5, y: 0.5 };

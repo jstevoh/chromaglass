@@ -15,8 +15,12 @@ Added the `plateScale` setting (`'regular' | 'macro'`, default `'regular'`) and 
 
 ## Found
 - **58-1** (`src/lib/macroCamera.ts`): `smoothZoom` still eased smoothly on jumps between 1–2× and 8–16×; snapped directly on cross-scale cuts (`isScaleCut`).
-- **58-1** (checks): `scripts/panel.mjs`, `scripts/phone.mjs`, `scripts/closeupland.mjs`, `scripts/camerahand.mjs`, and `scripts/sanitize.mjs` pin parts of the old 1–16 free-zoom behaviour or do not yet list `plateScale` (listed under Left in the PR body).
+- **58-1** (checks): `scripts/panel.mjs`, `scripts/phone.mjs`, `scripts/closeupland.mjs`, `scripts/camerahand.mjs`, and `scripts/sanitize.mjs` pin parts of the old 1–16 free-zoom behaviour or do not yet list `plateScale`. Moved in the carry onto the two scales (each named under Check changes in the PR); `phone.mjs` itself is unchanged.
+- **58-1** (`src/lib/macroCamera.ts`): a cut from Regular at 2x into Macro sat on bare glass. Regular's 2x frame shows the pool's edge, so the landing asked when the closeup opened finished on the aim; the cut then showed an eighth of that frame, bare (the app's half of `npm run closeupland`: 0.000 of the frame lit, the pool 8.2 half-frames off). The camera now asks for a landing again on a cut in, as its reset does when the closeup opens. New node pin 6e in `closeupland`: fails without the fix (0.000 of the fullest frame's dye, both Hold and Follow), passes with it (0.933).
+- **58-1-stage** (`src/lib/sequencer.ts:86`): `STAGE_CLOSEUP_ZOOM = 4` is no longer read since `stageCloseup` keeps the closeup in its scale (Regular 2x or the saved Macro zoom). Delete it, or give it a meaning inside a scale.
+- **58-1-phone-run** (checks): `npm run phone` in a cloud session stops at the landscape tool row's magnet tap (outside the viewport) and its portrait reading is 66% of 800 points on the plate against 67%, both on main too, so it never reaches the zoom in the cloud. The zoom's phone check was run alone (`phoneZoomIn`: Macro at 1.25 is 10x, ok).
 
 ## Notes
-- **58-1**: check owed for saved-look scale mapping (`macroZoom` 1, 1.6, 3.5, 16 → Regular 1, Regular 1.6, Macro 1, Macro 2), verified with a throwaway script under `scratch/`.
+- **58-1**: the saved-look scale mapping (`macroZoom` 1, 1.6, 3.5, 16 → Regular 1, Regular 1.6, Macro 1, Macro 2) is now pinned in `npm run camerahand` 2e–2f, through `cleanSettings` and through `lookOf`.
+- **58-1**: built-in Cell Bloom was 3.5x and the legacy map would make it Macro at 8x, one pool in the frame; it is set to Regular at 2x instead, which keeps its three pools. Macro Bead and Lace Run were 2.1x and are Regular at 2x. The owner can flip Cell Bloom to Macro in `src/presets.ts`.
 - **58-2 / 58-3**: `macroZoom = 8z` stays until Macro gets its own solver.
