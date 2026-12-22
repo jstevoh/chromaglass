@@ -205,6 +205,19 @@ export function readEngineStatus(st: EngineStatus): { text: string; tone: 'ok' |
   const want = st.stepRate > 0 ? st.stepRate : 60;
   const speedPct = st.stepsPerSec > 0 ? Math.round((st.stepsPerSec / want) * 100) : 100;
   const slow = st.stepsPerSec > 0 && st.stepsPerSec < want * 0.95;
+  /*
+    The pixels, in the words people read. The owner ran a show on the
+    MacBook Pro (2026-12-21) at half the screen's pixels each way and saw a
+    blurry plate, and nothing here said so: the ratio was only in the
+    tooltip, as "1.0x", which reads as normal. So when the plate is drawn at
+    fewer pixels than the ladder's finest (`fullDpr`: the Retina screen's 2,
+    or the whole wall on a stage), the line says how many, as a share across
+    the picture: "50% pixels" on a Retina laptop at 1x, "75% pixels" on a 4K
+    wall opened at three quarters. At full pixels it says nothing, as before.
+  */
+  const full = st.fullDpr ?? st.dpr;
+  const pixelPct = full > 0 ? Math.round((st.dpr / full) * 100) : 100;
+  const pixels = pixelPct < 99 ? ` · ${pixelPct}% pixels` : '';
   const tooltip = [
     st.label,
     fps > 0 ? `${fps} fps` : null,
@@ -213,27 +226,27 @@ export function readEngineStatus(st: EngineStatus): { text: string; tone: 'ok' |
   ].filter(Boolean).join(' · ');
   if (slow) {
     return {
-      text: `Running at ${speedPct}% speed to hold ${want} fps`,
+      text: `Running at ${speedPct}% speed to hold ${want} fps${pixels}`,
       tone: 'warn',
       tooltip,
     };
   }
   if (st.governed && st.steppedDown) {
     return {
-      text: `Auto — scaled to ${st.grid}² to hold ${want} fps`,
+      text: `Auto — scaled to ${st.grid}² to hold ${want} fps${pixels}`,
       tone: 'ok',
       tooltip,
     };
   }
   if (st.governed) {
     return {
-      text: fps > 0 ? `Full speed · ${fps} fps` : 'Full speed',
+      text: fps > 0 ? `Full speed · ${fps} fps${pixels}` : `Full speed${pixels}`,
       tone: 'ok',
       tooltip,
     };
   }
   return {
-    text: fps > 0 ? `Fixed ${st.grid}² · ${fps} fps` : `Fixed ${st.grid}²`,
+    text: fps > 0 ? `Fixed ${st.grid}² · ${fps} fps${pixels}` : `Fixed ${st.grid}²${pixels}`,
     tone: 'ok',
     tooltip,
   };
