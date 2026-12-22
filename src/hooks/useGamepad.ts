@@ -19,7 +19,13 @@ import { hypot } from '../lib/hypot';
  * plate stays on the phone's tilt.
  */
 export interface GamepadHost {
-  gesture: (tool: 'blow' | 'drop', x: number, y: number, amount: number, dx?: number, dy?: number) => void;
+  /**
+   * `at` is the pad's own `Gamepad.timestamp` (performance.now clock, the
+   * moment the pad's last report arrived), so a press is held from when the
+   * hand moved, not from the next 16 ms poll (PLAN 54i-2f). trustStamp drops
+   * it when it is missing or stale, as it does every other hand's.
+   */
+  gesture: (tool: 'blow' | 'drop', x: number, y: number, amount: number, dx?: number, dy?: number, at?: number) => void;
   action: (action: MidiAction) => void;
   cycleDye: (dir: 1 | -1) => void;
   cycleLayer: (dir: 1 | -1) => void;
@@ -139,12 +145,12 @@ export function useGamepad(host: GamepadHost, enabled = true) {
       const push = hypot(rx, ry);
       if (push > 0 && now - lastBlow.current > 40) {
         lastBlow.current = now;
-        h.gesture('blow', c.x, c.y, Math.min(1, push), rx, ry);
+        h.gesture('blow', c.x, c.y, Math.min(1, push), rx, ry, pad.timestamp);
         active = true;
       }
       // Left trigger: a plain puff at the cursor; right trigger: dye, as much as it is pulled.
-      if (lt > 0.05 && now - lastBlow.current > 40) { lastBlow.current = now; h.gesture('blow', c.x, c.y, lt); active = true; }
-      if (rt > 0.05 && now - lastDrop.current > 90) { lastDrop.current = now; h.gesture('drop', c.x, c.y, rt); active = true; }
+      if (lt > 0.05 && now - lastBlow.current > 40) { lastBlow.current = now; h.gesture('blow', c.x, c.y, lt, undefined, undefined, pad.timestamp); active = true; }
+      if (rt > 0.05 && now - lastDrop.current > 90) { lastDrop.current = now; h.gesture('drop', c.x, c.y, rt, undefined, undefined, pad.timestamp); active = true; }
 
       // Buttons, on their rising edge.
       // Two arrays swapped, not one made a tick (it ran every 16 ms).
