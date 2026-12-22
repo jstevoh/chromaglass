@@ -101,9 +101,6 @@ colleagues 2020.
 - **32f-1. The border's exchange speed is the buoyant Darcy speed at the tuned ζ.** It inherits
   32i's time compression: at a real ζ the fresh film would be thicker and slower. Re-measure C8
   when 32i lands.
-- **32f-2. The bottom border is a fixed radius.** Real drainage fills the bottom border (r0 grows
-  with the liquid the borders take). `f.drained` is that liquid; r0 from it is the next step.
-
 ## ~~32g. Black spots on Vrij's clock (shortcut d)~~ — **Shipped** (`blackSpots` in `src/lib/soapFilm.ts`, the same in `soapTransport`; `npm run soapfilm` C9, four lines; `npm run soapgpu` 32g, two)
 - **32g-1. The black front moves one cell a step.** Its speed is the grid's (2 cm/s at 1 mm and
   dt 0.05), not the spot's. Real black spots grow at a speed set by the black film's lower
@@ -116,17 +113,17 @@ colleagues 2020.
   where the disjoining pressure balances drainage. Take the thickness from that balance and
   advect the age with the film; buoyancy stays. Check: the black film's thickness holds within
   1 nm over 60 s while it moves. (38v, from RS-12.)
+  - 2026-12-21, #1862: observed while diagnosing `soapdrain` — in `src/lib/soapFilm.ts` (`stepSoapFilm`   advection), blocking inflow into a ruptured cell (`if (ruptured[cR] && vel > 0) fx = 0`) does   not block outflow from a ruptured cell, so a cell that has already turned black at `8 nm` can   still leak down toward `0 nm` through advection (first seen at `15.5 s` in main's drain at   `(17, 0)`, `h = 7.867, rup = 1`). Left untouched for 32g-2b's PR.
+  - 2026-12-21, #1845: its known answer is `npm run soapdrain`'s `black` line: no cell under 4 nm, a laid   spot's black film 4 to 10 nm and within 1 nm from 30 to 60 s, its centre and its lowest black   row both risen 5 mm or more, its area half to twice what was laid. Brief held until 53-20a   merges (same file).
 - **32g-3. Only van der Waals.** The double-layer repulsion that sets a common black film's
   thickness (DLVO) is left out: every spot goes straight to Newton black.
 
 ## ~~32h. Gravity in the plane (shortcut a)~~ — **Shipped 2026-11-13** (Frame Tilt, `soapFilmTilt`, g sin θ along the film and in the fresh film's profile; the look Soap Film at 12°; `npm run soapplate` 7; story in `docs/plan-shipped.md` under 32k)
-
 - **32h-1. The tilt is in the plane only.** A frame near flat would also have the film's weight
   across it (a sag, a few microns), which the model leaves out; and the frame drains toward its
   picture-bottom edge at any tilt, never sideways.
 
 ## ~~32k. The film's big swirls (a Brinkman film)~~ — **Shipped 2026-11-13** (gpu/soapAir.ts; `npm run soapplate` 7 and 8; story in `docs/plan-shipped.md`)
-
 - **32k-1. The air is carried whole.** The film's surface viscosity resists its own plumes'
   small scales (the Brinkman solve) but takes the air's push at every scale whole (the 32d law,
   ζ_air = ζ), so a small gust moves it as a big one does. Honest: the air's push inside the same
@@ -165,7 +162,6 @@ push the film, which is what makes the film inextensible in the first place. Sti
 about 7.7 m/s on this grid); needs an implicit step. Until then `div u = 0` carries it.
 
 ## ~~32d. On the plate~~ — **Shipped** (the look Soap Film, settings `soapFilm`, `soapFilmRate`, `soapFilmAngle`; `src/gpu/soapFilmPlate.ts`, `src/gpu/soapFrame.ts`, `src/gpu/wgsl/soapFilmPlate.ts`, `soapFilmOver` in `src/gpu/wgsl/plateThinFilm.ts`; `npm run soapplate` 13/13; story in `docs/plan-shipped.md` §32d)
-
 - **32d-1. The air's stir is the plate's flow (named shortcut).** *The air layer shipped
   2026-11-13* (gpu/soapAir.ts: inertia, the film's plumes drag it, the room takes its momentum
   back; story in `docs/plan-shipped.md` under 32k). What is left: the air is pushed by the plate's

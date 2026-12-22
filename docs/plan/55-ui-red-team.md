@@ -121,6 +121,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   where its display stub allows.
   - 2026-12-19, #1794: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1792: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-19, #1822: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall

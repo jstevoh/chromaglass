@@ -34,3 +34,9 @@ plate either side, the card's sound only while it is up, the track whole through
 - **54n-11a** — **Shipped** 2026-12-19, #1797 (`docs/plan/log/2026-12/19-gate-a-parity-check-54n-11.md`). (S, shipped 2026-12-19): **The parity list's own check**, `npm run gatelist`: red
   when `npm run desktop` makes a proof 54n-A does not name, and when 54n-A quotes a name
   `desktop` no longer makes. Gate A row 36. The half of 54n-11 that needs no Mac.
+- **54i-2b** — **Shipped** 2026-12-22, #1871 (`docs/plan/log/2026-12/22-54i-2b-stamp-hands.md`). (M, Claude, open) *Stamp the rest of the hands.* Not stamped yet: the pointer drag
+  on the screen (performGesture direct, kept undelayed on purpose), settings and fader rides,
+  note commands (fireEnvelopes, noteStruck), the phone remote (`useRemote.ts`, no clock offset
+  to the phone yet), OSC (`useControllers.ts`, its own timetags unused). Bring the phone's clock
+  offset and OSC timetags into the same line.
+  - 2026-12-22, #1871: Tilt and the screen pointer drag stay undelayed on purpose: tilt is a held pose, not   an onset, and a finger dragging on the glass it sees has to feel the glass at once. The Wi-Fi   model is a guess until a reading on the owner's network   (docs/plan/needs/54i-2b-wifi-latency.md).

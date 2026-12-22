@@ -100,3 +100,4 @@ look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `swit
   alone. Built from the same bands the plate already hears. Fast readings only (the
   owner's patch rule). Phone: the same row in the Mixer sheet.
   - 2026-12-19, #1781: The live ear (`useAudioAnalyzer.ts`, out of territory) produces mono `timeDomainData` from a single `AnalyserNode`, so `MixerAnalyzer` plots `L = R` along the Mid axis until optional `leftTimeDomainData`/`rightTimeDomainData` channels are provided on `AudioData`. Permanent browser check lines for the Mixer analyzer and phone `Segmented` picker are tracked in `docs/plan/needs/34c-analyzer-checks.md`.
+- **34b-1s** — **Shipped** 2026-12-20, #1829 (`docs/plan/log/2026-12/20-19k-21-inktitle-thin-split.md`). (S, Claude, shipped here) stills for the stacked looks draw both plates.

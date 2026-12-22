@@ -686,3 +686,34 @@ blur.
   Closed 2026-12-12 with no push since (rule (c)); the branch
   `antigravity/feed-47z-2c-stir-count` keeps the script for the next build.
 - 2026-12-17, #1663: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+
+## 47x. Watching in words, and what changed between two films (S–M)
+
+- **47x-16** — **Shipped** 2026-12-21, #1856 (`docs/plan/log/2026-12/21-reelreader-041-card-bands.md`). calibrate `REAL_SHOW_CARDS` (now in the reelreader package, `scripts/watchcard.mjs`)
+  with more real optical liquid-show references so leave-one-out scoring (`(f2)` in
+  `npm run watchcard`) passes `>= 6` on at least five canons per row; today three rows leave each
+  film outside one or two peers' bands. The bands are made in jstevoh/reelreader (its PLAN.md
+  47x-16); the item stays here too because `(f2)` runs in this repository's `watchcardtest` and
+  its quarantine in `scripts/checks.json` names this id. A reelreader release that passes it
+  ends the quarantine here when the pin is raised. The first quarantine ran out 2026-12-06 with
+  the bands still red (also on reelreader 0.3.7); the owner chose (a card, 2026-12-06) a second
+  one to 2026-12-20, so the reelreader bump could merge (main carries it, #1257, #1264). Owed in reelreader: recalibrate the bands.
+  - 2026-12-21, #1863: reelreader 47x-16e: 195 everyday YouTube clips at 68 give no new liquid verdict; at 65   one did. The numbers are in reelreader's watchmode.mjs and its 0.4.2 changelog.
+  - 2026-12-21, #1856: the owner's pick on needs/47x-16-card-bands-owner.md was "extend now, fix before   12-27", then "widen the ranges now"; that needs file is answered and removed. What is left is   47x-16f: a light read that passes the dim projections and still fails Big Buck Bunny (near   black 0.02/0.07, colourfulness 59/51, which overlaps analog-visuals-hour's 54). No floor on the   five cue numbers does both, so the general films need a new measure too.
+  - 2026-12-21, #1856: `npm run watchmode` now closes with "N/M checks passed", the count a quarantine   needs to tell a held line from a run that stopped early (checks.mjs --validate refused the   hold without it).
+  - 2026-12-21, #1854: with reelreader's percentile bands (PR 96) this repository's watchcardtest passes   locally: (f) grey Intensity 2.7, slow vs fast Restraint 9 vs 7.5; (f2) all thirteen rows.   watchconfig 16/16 and jittermarks pass on 0.4.1 too. The owner's pick is   needs/47x-16-card-bands-owner.md.
+
+- **47x-16f** — **Shipped** 2026-12-21, #1863 (`docs/plan/log/2026-12/21-light-cue-one-take-47x16f.md`). (S, Claude, open): reelreader 0.4.1's calibration rows turn `npm run watchmode`
+  (a) red here: seven of thirteen real shows are under the light cue's near black 0.1 (0.004 to
+  0.098). Taking 0.4.1 waits on reelreader 47x-16e (a new light cue) or the owner's word on (a).
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- **47g-9** — **Shipped** 2026-12-21, #1867 (`docs/plan/log/2026-12/21-open-dish-pour-film.md`). (S, open): on an open dish (Thin Gap off, which 47g-8 says the layer assumes) the
+  app's own pour never lays its surfactant film, so Pool Depth shows nothing from a milk or
+  glycerine pour. `layPourFilm` is reached only through `gpu.pour`, which `fluidSimulation`
+  calls only when `thinGap` is on (fluidSimulation.ts, the "On a thin gap every bottle's pour
+  is volume" block). Filmed: `readLayer()` was still null 2 s after four milk pours at 0.3 and
+  0.8 mm; the film used `pourOilSpread` at the centre instead, as `npm run marangonidrop` does.
+  Fix: lay the pour film on the open dish too when Pool Depth is above 0 (no volume push), and
+  extend `marangonidrop` with a line that pours through the app's path.

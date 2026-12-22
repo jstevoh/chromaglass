@@ -75,3 +75,9 @@ a film's pull whole even where its oil reads as a thread 2.57.
   lines and make `npm run rungs` cover the path the real app takes.
   - 2026-12-19, #1828: check owed in `scripts/rungs-held.mjs` (see `docs/plan/needs/47p-7c-2x-rungs-below-start-check.md`).
   - 2026-12-20, #1841: the owed check stays in `docs/plan/needs/47p-7c-2x-rungs-below-start-check.md`.
+- **47p-7c-2n-b** — **Shipped** 2026-12-21, #1869 (`docs/plan/log/2026-12/21-auto-outside-lag-retina.md`). (S, Claude) *Auto tells the plate's own lag from lag outside it (2026-12-21).*
+  The lag verdict tests its own moves down the ladder and, when a walk to the floor buys
+  nothing, undoes them and judges only the lag above `lagOutside`. Owed: the MacBook Pro's
+  `lagMs` with and without the wall window on the projector (docs/plan/needs).
+- **47p-7c-2n-c** — **Shipped** 2026-12-21, #1869 (`docs/plan/log/2026-12/21-auto-outside-lag-retina.md`). (S, Claude) *A fixed quality draws at the screen's dpr (2026-12-21).*
+  `ladderTopDpr`, and the readout's `· N% pixels` when the plate draws fewer than the screen.

@@ -54,3 +54,64 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **19ak-67** — **Shipped** 2026-12-19, #1799 (`docs/plan/log/2026-12/19-stagemode-reds.md`). (S, shipped here): main's 12-19 Stage mode reds after #1768, five causes, fixed in the app with no check changed.
   - 2026-12-19, #1810: the plate floor now has about 0.8% of room on a cloud session. A tray or hint that   grows by about 2,500 px² (one more 6 px row across the tray) takes it under 70% again on the   runner; measure with the check's URL (`?debug&look=classic&dpr=0.35`), not `/?`.
 - **19ak-68** — **Shipped** 2026-12-20, #1827 (`docs/plan/log/2026-12/20-oscout-fold.md`). (S, shipped here): oscout timed out on the Sound dot since #1729 folded the header at 1280; the check now opens Status first, as a hand does.
+- **19k-21, open** — **Shipped** 2026-12-20, #1829 (`docs/plan/log/2026-12/20-19k-21-inktitle-thin-split.md`). (E, S): **`inktitle -- --thin` sits on its 16-minute timeout.** On lab6 the
+  check ran 7:29 to 7:53 on three PRs on the morning of 2026-11-13, then 12:23 to 12:32, then
+  15:34, 15:40 and 15:57 on PRs that touch none of its code, and on #835's head it was stopped at
+  16:00 mid-arm (`page.evaluate: Target page … closed` at `arm`, inktitle.mjs:582), which also put
+  lab6 past its 21 minutes. The same software-WebGPU work doubling within a day reads as the
+  runner, or as something merged to main that day costing SwiftShader more per step, not as the
+  check. Find which: time the thin arms on main's commits from that day under `PW_WEBGPU=1`, and
+  if one commit doubled it, fix that; if the runner, split the thin arms into two checks so each
+  has room. Never raise the timeout to get green.
+  - 2026-12-20, #1829: shipped as the split it named. Each part's timeout is sized to its own arms (flow 20   for 13 s of plate, still 13 for 8 s), as smear's parts were, not raised to fit the whole run.
+  - 2026-12-21, #1843: lab6's inktitle `--thin` timeout on 1929 is the known flip at its 16-minute bound (culprit: red on 10 of the 15 deploys before its last green at 1927); the run was still reading frames when stopped. #1829's split owns it; nothing else in lab6 was red.
+
+- **19ak-67e** — **Shipped** 2026-12-20, #1829 (`docs/plan/log/2026-12/20-19k-21-inktitle-thin-split.md`).: lab33 smear and lab6 inktitle run out of time on the cloud shard; #1651 splits the smear check.
+
+- **19ak-66** — **Shipped** 2026-12-18, #1728 (`docs/plan/log/2026-12/18-mac-shard-reds-19ak66.md`). (M, Claude, shipped): the Mac-shard reds first seen at deploy 1772, each dated by
+  `npm run culprit` on its own Mac; the three new breaks fixed (66a-c), the old ones filed (66d-h).
+  - 2026-12-18, #1728: Mac readings of the three fixes are in needs/19ak-66-fixes-air.md and -mbp.md, read from this   PR's main deploy if its Mac shards finish first.
+
+- **19ak-66a** — **Shipped** 2026-12-18, #1728 (`docs/plan/log/2026-12/18-mac-shard-reds-19ak66.md`). (S, Claude, shipped) take.mjs (plate, red since 1784): #1696's No sound chip (55-4) takes the grey
+  Sound dot's place, and at the check's 1440 px window the header now folds to level 2 the
+  moment T adds the Rec dot (1600 px stays at level 1). Folded, the Rec dot lives only in the
+  Status list, so the check's first read of it timed out. The check now reads the dot where
+  the header put it (bar, or the Status list opened and closed again) and asks "stopped" of
+  both places. The empty-take note, a 4 s toast, is now waited for from the moment of the
+  stop rather than after the header reads. Cloud: 9/9 (was a timeout on its first read).
+
+- **19ak-66b** — **Shipped** 2026-12-18, #1728 (`docs/plan/log/2026-12/18-mac-shard-reds-19ak66.md`). (S, Claude, shipped by #1694) enginehelper.mjs (fifth, red on both Macs since #1684 added it): its clock
+  control asked the 40-frame run's clock for 4x the 6-frame run's whole, start included, about
+  3.8 at a steady step and never met (Macs: held 0.0059, bare 0.0118, run on 0.0453). This PR
+  first fixed it by counting from the held clock; while it waited, #1694 (13-native-6b-8)
+  rewrote the same line on main to read how far the clock gets from the steps (forty-frame
+  clock at least 0.8 of the six-frame run's time a step, over at least twice its steps). When
+  main was brought in (2026-12-20) main's line was kept whole and this PR no longer touches
+  enginehelper.mjs.
+
+- **19ak-66c** — **Shipped** 2026-12-18, #1728 (`docs/plan/log/2026-12/18-mac-shard-reds-19ak66.md`). (S, Claude, shipped) lenstypes.mjs 38q-1 control (open, red on every Mac read since #1655 moved its
+  Classic render to Light Classic; first red 1743 at #1641): under Light Classic the 8-tap
+  bloom wraps the colour in pow 2.2 and back, and Metal's pow does not round-trip to the bit,
+  so a dim slide with no glow at all came back a level off on the Macs (SwiftShader exact).
+  camera.ts now leaves a pixel alone when no light past the knee reached it. No bar moved;
+  the check's line now prints the moved fraction itself. Cloud: unchanged picture by
+  construction (SwiftShader's round trip is exact).
+Old reds, red on every finished Mac read back to the dates given (not new at 1772):
+
+- **19ak-66i** — **Shipped** 2026-12-21, #1864 (`docs/plan/log/2026-12/21-reload-steps-owed-19ak66i.md`). (S, Claude, open) in a cloud session on main of 12-20 a plain reload of the app
+  takes 50-59 s to reach commit (scratch probe, two reloads of a settled classic plate, no take
+  made), so take.mjs now passes its first 4 lines in cloud and stops at its 30 s reload. The
+  12-18 cloud run of the same check reloaded inside 30 s, so something merged since slows the
+  old page's leaving in software WebGPU. Find what holds the page on unload before giving the
+  reload more time; the Mac's plate shard is take's home and its read decides.
+  - 2026-12-21, #1864: tried and not the cause: `framesAhead` at 2 alone, no later submits, a device   destroyed on pagehide (no change), the take's video capture holding draws (R only stops the   take here). Not a regression of 12-18 to 12-20 either: 046fef2 already reloaded in 43 s; the   12-18 run that passed was lucky in where its frames fell.
+
+- **19ak-69** — **Shipped** 2026-12-21, #1843 (`docs/plan/log/2026-12/21-19ak-69-main-reds.md`). (S, Claude, shipped): browser2's remotesongs check died at start since #1833 because its command ran esbuild's native binary through node; it now runs `node_modules/.bin/esbuild`.
+
+- **19ak-70a** — **Shipped** 2026-12-21, #1859 (`docs/plan/log/2026-12/21-ci-diet-main.md`). (M, open): a deploy runs the lab and browser checks its merge reaches when they are at
+  most a quarter of them; the rest wait for the nightly sweep.
+
+- **19ak-70b** — **Shipped** 2026-12-21, #1859 (`docs/plan/log/2026-12/21-ci-diet-main.md`). (M, open): `sweep.yml`, every Measure part nightly and at the release train's cut,
+  never cancelled, `culprit --reds` on a red.
+
+- **19ak-70c** — **Shipped** 2026-12-21, #1859 (`docs/plan/log/2026-12/21-ci-diet-main.md`). (S, open): `deploy.yml`'s watchdog and its every-part `hosted` re-runs removed.

@@ -187,12 +187,6 @@ The Mac app, phones and TVs (54n), selling (54p), the plan itself (54h), the ide
 owner's tests, what is not being done and the sources are in
 `54-gig-instrument-product-2.md`.
 
-- **54i-2b** (M, Claude, open) *Stamp the rest of the hands.* Not stamped yet: the pointer drag
-  on the screen (performGesture direct, kept undelayed on purpose), settings and fader rides,
-  note commands (fireEnvelopes, noteStruck), the phone remote (`useRemote.ts`, no clock offset
-  to the phone yet), OSC (`useControllers.ts`, its own timetags unused). Bring the phone's clock
-  offset and OSC timetags into the same line.
-
 - **54i-2c** (S, Claude, open) *Drive the app's own path.* Nothing yet drives useMidi's `ev.at` →
   usePadHits → the worker's `at` → `releaseHeld` at the frame head in a browser: `inputstamp`
   runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
@@ -242,9 +236,27 @@ owner's tests, what is not being done and the sources are in
   Out, 24 RTMPS stream, 25 encoders, 26 record stereo, 29 show.json and license.json carry over
   (54n-2), 31 MIDI ports kept, 32 crash log; and 54n-8, 54n-11.
   - 2026-12-19, #1801: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
+  - 2026-12-19, #1822: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
 
 - **54i-12b** (S, open): the readable and guidenames lines and the Mac phone/layout run, in
   docs/plan/needs/54i-12b-guide-readable.md.
+  - 2026-12-21, #1847: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
 
 - **54i-11b** (S, open): `CueRow` (src/components/ui/index.tsx) carries the live/next shape
   cues but is rendered nowhere, so no check can see it: use it or remove it.
+
+- **54i-2d** (S, Claude, open) *Fader rides, settings patches and note commands still land on
+  arrival.* `fireEnvelopes` and `noteStruck` take no stamp; a phone fader ride or a settings patch
+  is not a gesture through `applyGesture`. Each needs its own held line (a ride is a value over
+  time, not an onset) before it can share the delay.
+
+- **54i-2e** (S, Claude, open) *OSC tags in the future land at arrival.* A tag ahead of now (an
+  app that schedules ahead) is laid at once rather than at its time; honouring it means a hold
+  longer than Input Delay. Also `scripts/dawbridge.mjs` has its own `readOsc` that drops tags.
+
+- **54i-2f** (S, Claude, open) *The gamepad path (`useControllers.ts`) has no `at`.* The Gamepad
+  API's `timestamp` per pad poll could be one.
+
+- **54i-2g** (S, Claude, idea) *The phone's own touch time.* The stamp is taken in `send`, after
+  the phone's handler ran; `event.timeStamp` from the touch would take the phone's own handler
+  lateness out too.

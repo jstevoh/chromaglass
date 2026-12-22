@@ -58,6 +58,12 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   samelook, because Classic's picture does not show it in 5-20 steps. And the controls now
   count only rows that were measured as catches (a row with no twin in the other run no longer
   does), and the same-tree and rounding controls need rows to pass.
+
+- **46-0c-c** (S, open): samelook's control "the two trees ran their own programs" read FAIL on this tree: `src/lib/plateAreas.ts` is one
+  of the lab's inputs and changed, but the lab's bundle came out byte-identical, because what 25h-5 adds there
+  (saved copies' origins) is never reached from the lab's entry and esbuild drops it. The control assumes that a
+  changed input always changes the bundle; it is not a look change. Left as it is. Gap: the control could compare the bundle only for
+  inputs that reach its output (esbuild's metafile `bytesInOutput`).
 - **46-2 · A named shortcut in the guard:** samelook steps each look with the step
   parameters that share a name with its settings, because the app's own mapping from a
   look's settings to a step lives inside `LiquidVisualizer.tsx` and the lab cannot call it.
@@ -280,6 +286,7 @@ again ten times a second for three meters and a percentage.
 
 - **46j-2c** (S, open): Swap `src/lib/vortexFilaments.ts` (`ringLength`, `relay`, `ringRadius`) to `hypot` / `hypot3` once `56-1b-2` (curved-segment kernel) removes the thin-core `a = R/22.5` instability in `npm run vortexrings` `(b)`.
   - 2026-12-19, #1778: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
+  - 2026-12-19, #1822: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
 
 - **46j-2d-b**: four files keep per-frame `Math.hypot` because an open PR owns them: `src/components/phone/PhonePlay.tsx` (#1764), `src/gpu/fluid/inputs.ts` (#1671), `src/lib/vortexFilaments.ts` (#1778), `src/gpu/uniforms/plateUniforms.ts` (#1712). Swap them once those merge; the linthypot table holds them.
 
@@ -386,6 +393,7 @@ again ten times a second for three meters and a percentage.
   - 2026-12-17, #1698: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1772: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1792: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1822: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
 
 - **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
   display equal to the whole one, but the full table has three others off: milk-marble (plate, 3
