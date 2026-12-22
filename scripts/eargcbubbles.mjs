@@ -34,6 +34,19 @@
   put back and bubbleStep.ts unused), on the same trajectory (the merges, the
   count and the largest stretch agree to the digit on both).
 
+  38h-16b (2026-12-22) drew bubbles at their real size: a spawn's smallest
+  bubble went from 2 cells to 0.4 and its seed from 0.5 of the bubble to
+  0.7 of it, so the same call with radius 3 and scatter 3 made a different
+  field on this seed, one where four pairs gave before step 240 and the
+  window opened on 16 bubbles, not 20. The garbage it measures did not move
+  (0.4 B a bubble a step against 0.3); the field the bars are written for
+  did. Radius 5 with scatter 6 is the one field of sixteen tried (radius 3,
+  3.5, 4 and 5 by scatter 3, 4, 5 and 6) that opens the window on 20
+  touching bubbles with none merged before it: 2 merges in the window, 18
+  left, every bubble moved, largest stretch 0.216, 0.3 B a bubble a step;
+  alone at an 800-byte inlining budget 1.0 B with 2 merges, at 300 193 B.
+  The bars are the ones above, unchanged.
+
   A trap found on the way, and fixed (PLAN 46j-4b, 2026-12-19): the reading
   depends on V8 inlining the step's helpers into `stepBubbleMotions`, and
   TurboFan inlines into one function only up to 920 bytes of callee bytecode
@@ -97,7 +110,7 @@ export async function busyBubbles({ BubbleField, makeRng, N, kbPerFrame, leastOf
   const sample = plateSampler(N, vx, vy);
   const make = () => {
     const fl = new BubbleField(N, makeRng(4, 'eargc'));
-    for (let c = 0; c < 4; c++) fl.spawn(66 + (c % 2) * 60, 66 + Math.floor(c / 2) * 60, 3, 5, 3);
+    for (let c = 0; c < 4; c++) fl.spawn(66 + (c % 2) * 60, 66 + Math.floor(c / 2) * 60, 5, 5, 6);
     return fl;
   };
   // Counted inside the loop, step by step: `events` is emptied at the start of
