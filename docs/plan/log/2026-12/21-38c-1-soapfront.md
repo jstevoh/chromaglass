@@ -1,6 +1,6 @@
 # 38c-1: real Marangoni front speed (inertial Couette–Poiseuille wave)
 
-Ships: none
+Ships: 38c-1 (code, F1-F7 pass; the owner's eyes on the looks are in `docs/plan/needs/38c-1-soap-looks.md`)
 
 Replaced the tuned explicit shortcut in `src/gpu/fluid/soap.ts` (`SOAP_SPREAD` 1.04e-4 m²/s, `SOAP_FRONT` 15 mm/s cap, `SOAP_SPREAD_MAX` 3.9e-6 m²/s) with the shallow-layer Couette–Poiseuille inertial surface-velocity wave (`marangoniVel` + staggered-velocity `marangoniFlux` in `src/gpu/wgsl/fluid/oil.ts`, wired through `src/gpu/fluid/alcohol.ts` with zero edits to `src/gpu/fluid.ts`):
 
@@ -13,8 +13,10 @@ Replaced the tuned explicit shortcut in `src/gpu/fluid/soap.ts` (`SOAP_SPREAD` 1
   - 256² 60 Hz (`cfl=0.35` check): front `21.9 / 34.4 / 51.6 mm`, `v1 = 0.125 m/s`, `v2/v1 = 0.69`.
 - `scripts/checks.json` was left untouched (`--owed=front,slows,carry` still in place) because `maclock` was held for >67 min by `needs-2026-12-22-air` (15 min wait limit hit before `npm run soapfront`, `npm run soap`, `npm run physics`, `npm run wgsl`, `npm run alcohol`, or `npm run soapheap` could run on WebGPU).
 
+Carried onto main as its own PR (the first PR could not take it): `npm run soapfront` passes F1-F7 on software WebGPU in a cloud session (front 21.9 / 34.4 / 53.1 mm at 0.1 / 0.2 / 0.4 s, 0.125 m/s, ratio 0.75), so `--owed=front,slows,carry` is dropped from `scripts/checks.json` and the check now fails where it used to say owed. `npm run wgsl` compiles all 370 shaders. `soap`, `physics`, `alcohol` and `soapheap` did not finish inside a cloud session's time limit; 38c-1a below still holds for them.
+
 ## Found
-- **38c-1a** (S, open): verify `npm run soapfront` passes F1–F7 on WebGPU, remove `-- --owed=front,slows,carry` from `scripts/checks.json`, and run `npm run wgsl`, `npm run soap`, `npm run physics`, `npm run alcohol`, `npm run soapheap` (expected `check move owed:` on `soap` line 4, `soap` line 3 where 0.754 mean monolayer over the plate spreads evenly to `θ = 0.754` in 10 s instead of staying piled above 1.0, and `alcohol` line 3 where a 10% ethanol pool reaches `r > 0.45` well within 120 s).
+- **38c-1a** (S, open): run `npm run soap`, `npm run physics`, `npm run alcohol`, `npm run soapheap` (expected `check move owed:` on `soap` line 4, `soap` line 3 where 0.754 mean monolayer over the plate spreads evenly to `θ = 0.754` in 10 s instead of staying piled above 1.0, and `alcohol` line 3 where a 10% ethanol pool reaches `r > 0.45` well within 120 s).
 
 ## Notes
-- **38c-1**: code is built and typechecked (`npm run lint`, `npm run sizes`, `npm run build` green), waiting on WebGPU verification once `maclock` clears. `docs/plan/needs/38c-1-soap-looks.md` asks for the owner's eyes on Soap Burst and the milk looks at the real speed. Named shortcuts remaining: fixed `REST_GAP_METRES` (2 mm) and water `SOAP_MU` (1 mPa·s) rather than per-cell live cover gap and Thickness; compressible surface velocity (no 2D pressure projection across clean water far ahead of the front).
+- **38c-1**: code is built, typechecked and `soapfront` passes F1–F7. `docs/plan/needs/38c-1-soap-looks.md` asks for the owner's eyes on Soap Burst and the milk looks at the real speed. Named shortcuts remaining: fixed `REST_GAP_METRES` (2 mm) and water `SOAP_MU` (1 mPa·s) rather than per-cell live cover gap and Thickness; compressible surface velocity (no 2D pressure projection across clean water far ahead of the front).

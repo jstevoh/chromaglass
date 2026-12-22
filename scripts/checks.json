@@ -7684,7 +7684,7 @@
     {
       "name": "A drop of soap sends its front out at a real Marangoni speed",
       "shard": "lab45",
-      "run": "npm run soapfront -- --owed=front,slows,carry",
+      "run": "npm run soapfront",
       "minutes": 0.7,
       "timeout": 5,
       "env": {
