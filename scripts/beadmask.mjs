@@ -415,6 +415,70 @@ if (!nodeOnly) {
       drawn.same.over <= 20 && drawn.none.over > 50 * Math.max(1, drawn.same.over),
       `values past 4 levels: ${drawn.same.over} of ${drawn.n} (most ${drawn.same.most}); with no beads ${drawn.none.over}`);
 
+    /*
+      An empty list (13-native-6b-23). The MacBook Pro's readings of 2026-12-22
+      found every page-engine run reporting `[Buffer "bead list"] bound with
+      size 16, requires at least 96 bytes`, on the bead-rings pipeline and the
+      display, and the frame's command buffer invalid after it: the list was
+      written with no beads in it (a field cleared, or one opened before the
+      first bead), the buffer grew to its 16-byte floor, and the shaders'
+      `array<Bead>` needs room for one 96-byte bead to bind at all. An invalid
+      command buffer draws nothing, so the frame is lost whole. Asked here as
+      the app asks it: a field with no beads, set as rings and then as drops,
+      drawn through the plate, every validation error the device raises
+      counted (a scope around the draw and the device's uncaptured errors
+      both, as a lost error is what this check is for). A scope keeps only its
+      first error, so each count is "at least".
+
+      It reproduces only because `lab.render` builds a fresh plate each call,
+      whose list starts at its floor: a kept plate (`keepPlate`, or `bm.gpu`)
+      has a list already grown on the fields above, and would pass on the bug.
+      Two controls. The full lists the checks above drew, as rings and as
+      drops, must not move the count: an error there is not the empty list's.
+      And the instrument must hear the fault itself: a 16-byte buffer bound
+      where a layout asks for 96, through the same scope and listener, must
+      count at least one, or a zero above means nothing was listening.
+    */
+    const empty = await page.evaluate(async ({ rings, drops }) => {
+      const device = lab.solver().device;
+      const seen = [];
+      const onError = (e) => seen.push(String(e.error?.message ?? e.error));
+      device.addEventListener('uncapturederror', onError);
+      const scoped = async (fn) => {
+        const before = seen.length;
+        device.pushErrorScope('validation');
+        await fn();
+        const err = await device.popErrorScope();
+        if (err) seen.push(err.message);
+        await device.queue.onSubmittedWorkDone();
+        return seen.length - before;
+      };
+      const drawWith = (field, set) => scoped(() => lab.render(64, set, { beadMask: field.moved() }));
+      try {
+        const counts = {};
+        counts.rings = await drawWith(bm.field('[]', 0), { beads: 0.8, beadDrops: 0 });
+        counts.drops = await drawWith(bm.field('[]', 1), { beads: 0.8, beadDrops: 1 });
+        counts.fullRings = await drawWith(bm.field(rings, 0), { beads: 0.8, beadDrops: 0 });
+        counts.fullDrops = await drawWith(bm.field(drops, 1), { beads: 0.8, beadDrops: 1 });
+        counts.broken = await scoped(() => {
+          const layout = device.createBindGroupLayout({ entries: [{
+            binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage', minBindingSize: 96 },
+          }] });
+          const small = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE });
+          device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: small } }] });
+          small.destroy();
+        });
+        const firstEmpty = seen.find(() => true) ?? '';
+        return { counts, first: counts.rings + counts.drops > 0 ? firstEmpty : '' };
+      } finally {
+        device.removeEventListener('uncapturederror', onError);
+      }
+    }, { rings: data(FIELDS[0].field), drops: data(FIELDS[1].field) });
+    const ec = empty.counts;
+    check('a list with no beads draws with no validation error, as rings and as drops',
+      ec.rings === 0 && ec.drops === 0 && ec.fullRings === 0 && ec.fullDrops === 0 && ec.broken >= 1,
+      `errors (at least): rings ${ec.rings}, drops ${ec.drops}; controls: full rings ${ec.fullRings}, full drops ${ec.fullDrops}, a 16-byte list where 96 are asked ${ec.broken} (must be 1 or more)${empty.first ? `; first: ${empty.first.slice(0, 160)}` : ''}`);
+
     // ── The CPU's time in the page ──
     const t = await page.evaluate(async ({ rings, drops, S }) => {
       const timed = (fn, reps = 10) => { fn(); const t0 = performance.now(); for (let r = 0; r < reps; r++) fn(); return (performance.now() - t0) / reps; };
