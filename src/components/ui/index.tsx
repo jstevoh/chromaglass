@@ -7,8 +7,8 @@ import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { KNOB_PX, onRing, ringTravel } from '../../lib/knobDrag';
 import { helpFor } from '../../lib/controlHelp';
 import { useControlTip } from './ControlTip';
-import { groupOfSetting, paceOf } from '../../lib/settingsMap';
-import { Hare, PaceTrack, Snail } from './Pace';
+import { groupOfSetting } from '../../lib/settingsMap';
+import { PaceTrack } from './Pace';
 import { SlideMount } from './Playful';
 import type { VisualizerSettings } from '../../types';
 
@@ -679,9 +679,8 @@ export function Knob(props: KnobProps) {
 }
 
 const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange, display, mapping, resetTo, disabled, midiKey, testId, size = 40, help }: KnobProps) {
-  // The setting's own name even where no controller can learn it (Gel Speed): its group and its pace are by name.
+  // The setting's own name even where no controller can learn it (Gel Speed): its group and its curve are by name.
   const bareKey = midiKey?.startsWith('setting:') ? midiKey.slice('setting:'.length) : midiKey;
-  const pace = paceOf(bareKey);
   // By the bare name too, as the Slider's: a panel dial's own curve (`PANEL_CURVES`).
   const curve = bareKey ? curveOf(bareKey as keyof VisualizerSettings) : 1;
   const travel = (v: number) => Math.max(0, Math.min(1, curve === 1 ? (v - min) / (max - min || 1) : travelOf(v, min, max, curve)));
@@ -798,17 +797,6 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
           <line x1="20" y1="15" x2="20" y2="10" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--cap-mark, #fff)' }}
             transform={`rotate(${-135 + 270 * at} 20 20)`} />
         </svg>
-        {pace && (
-          // At the two ends of the ring, in the margin the 58 px cell leaves either side of the 40 px knob.
-          <>
-            <span className={`pointer-events-none absolute transition-colors duration-[120ms] ${at < 0.06 ? 'text-text-2' : 'text-faint'}`} style={{ left: '-24%', top: '66%' }} data-pace-end={pace.bipolar ? 'hare' : 'snail'}>
-              {pace.bipolar ? <Hare size={size * 0.28} flip /> : <Snail size={size * 0.28} />}
-            </span>
-            <span className={`pointer-events-none absolute transition-colors duration-[120ms] ${at > 0.94 ? 'text-text-2' : 'text-faint'}`} style={{ right: '-24%', top: '66%' }} data-pace-end="hare">
-              <Hare size={size * 0.28} />
-            </span>
-          </>
-        )}
         {/*
           touch-none: on an iPad the browser would take a finger's drag as a
           page pan and cancel the pointer, so neither the ring nor the cap
