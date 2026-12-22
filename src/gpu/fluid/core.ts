@@ -558,6 +558,8 @@ export class FluidCore {
   protected psi: PingPong | null = null;
   /** Its chemical potential (phaseMu), kept for the next step's maze force. */
   protected phaseMuT: GPUTexture | null = null;
+  /** Per-cell Ohta–Kawasaki screening m² (.r) and repulsion α (.g) from local field and gap (PLAN 38d-2). */
+  protected mazeKT: GPUTexture | null = null;
   /** The ferrofluid blurred once a step (phaseBlur), for phaseCompress's edge normal. */
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */

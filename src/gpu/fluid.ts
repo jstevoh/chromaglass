@@ -49,14 +49,14 @@ import { stepDisplacement } from '../lib/detailFlow';
 import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
-import { mazePeriodOf, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_PERIOD, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
-import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseMazeK, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
+import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -250,6 +250,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ['phaseGridPlan', [R32], open.phase && open.thinGap],
       ['phasePlan', [R32], open.phase && open.thinGap],
       ['phaseRelax', [R32], open.phase],
+      ['mazePeriod', [RG32], open.phase],
       ['screenJacobi', [R32], open.phase],
       ['phaseMu', [RG32], open.phase],
       ['phaseCH', [R32], open.phase],
@@ -526,12 +527,9 @@ export class WebGPUFluid extends FluidAlcohol {
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
     const field = phaseMazeField(maze, spikeAmt);
-    // The period from the coil's field as the maze feels it, by the Bond number
-    // (mazeBond.ts); Maze Detail divides it by up to three. Never under
-    // twelve cells: on 192² (8.6 cells) the stripes washed out to grey.
+    // Coil field RMS over MAZE_SETTLE; mazePeriod computes per-cell m² and α (PLAN 38d-2).
     this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
-    const period = (maze > 0.001 ? mazePeriodOf(this.mazeMean) : MAZE_PERIOD) / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
-    const mazeK = phaseMazeK(period, N, spikeAmt, HAND_SCREEN);
+    const mazeDetailScale = Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
     if (maze <= 0.001 && !spikes) this.mazeReady = false;
     const thin = this.thinGapOn(p);
     if (!thin) this.hsPrimed = false;
@@ -1317,20 +1315,29 @@ export class WebGPUFluid extends FluidAlcohol {
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
         }));
       }
-      const psi = this.psi, mu = this.phaseMuT;
+      if (!this.mazeKT) {
+        this.mazeKT = this.disposer.track(this.device.createTexture({
+          label: 'maze k', size: [this.N, this.N], format: RG32,
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+        }));
+      }
+      const psi = this.psi, mu = this.phaseMuT, mazeKT = this.mazeKT;
       if (field > 0.001) {
-        const screen = this.arg('screen', [mazeK.m2, 0, 0, 0]);
+        const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
+        const mazeArgs = this.arg('maze period', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
+          maze > 0.001 ? this.mazeMean * COIL_TESLA : 0, mazeDetailScale, m2f, 0]);
+        this.run(pass, 'mazePeriod', mazeKT, [this.squeeze.read], mazeArgs);
         for (let k = 0; k < 16; k++) {
-          this.run(pass, 'screenJacobi', psi.write, [psi.read, this.phase.read], screen);
+          this.run(pass, 'screenJacobi', psi.write, [psi.read, this.phase.read, mazeKT], none);
           psi.swap();
         }
       }
       // Paced in real seconds and grid spacing (phaseCHPlan, PLAN 9ae).
       const ch = phaseCHPlan(phaseSharpForHand(p.phaseSharp ?? 0.35, maze, spikeAmt), p.magnetSeconds, N, this.phaseNums);
       const args = this.arg('phase ch', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
-        ch[1], field > 0.001 ? mazeK.alpha * (0.5 + 0.5 * field) : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
+        ch[1], field > 0.001 ? 0.5 + 0.5 * field : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
       for (let k = 0; k < ch[0]; k++) {
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read], args);
+        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         // Carried as a volume, Cahn–Hilliard moves volume too (phaseCHVolume, and why).
         if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, [this.phase.read, mu, this.squeeze.read, stand], args);
         else this.run(pass, 'phaseCH', this.phase.write, [this.phase.read, mu, stand], args);
@@ -1350,7 +1357,7 @@ export class WebGPUFluid extends FluidAlcohol {
       }
       if (maze > 0.001 || spikes) {
         // Once more on where the phase ended, for the next step's force.
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read], args);
+        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         this.mazeReady = true;
       }
     }, this.phaseLive);
