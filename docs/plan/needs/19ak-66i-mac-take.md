@@ -9,3 +9,5 @@ Added: 2026-12-21
 The recording check's home is the Mac's plate shard; its reloads should now be well under its
 30 s wait. Read the run's reload times and, with `npm run stutter`, whether the first frames of a
 show and the frame after a governor move take more than one step.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: the first try, inside the whole batch, was cut off when the batch hit its 7200 s lock limit, so it is not a reading.
