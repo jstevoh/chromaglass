@@ -779,7 +779,7 @@ wss.on('connection', (socket, req) => {
           const dawState = dawBridge?.state();
           // Locked too: a display joining a Free show heard nothing until the plugin's
           // next hello, so its DAW switch read as off rather than locked (review of #694).
-          if (dawState && (dawState.on || dawState.error || dawState.locked)) socket.send(JSON.stringify(dawState));
+          if (dawState && (dawState.on || dawState.error || dawState.locked || dawState.instances?.length)) socket.send(JSON.stringify(dawState));
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
         }
@@ -1003,6 +1003,10 @@ wss.on('connection', (socket, req) => {
     }
     if (message.type === 'daw-names') {
       if (from === 'display') dawBridge.setNames(message.names);
+      return;
+    }
+    if (message.type === 'daw-follow') {
+      if (from === 'display') dawBridge.follow(message.instance);
       return;
     }
     if (from === 'mirror') return;   // a display only listens
@@ -1249,6 +1253,7 @@ let dawSlotTimer = null;
 let dawTransportSentAt = -Infinity;
 let dawPendingTransport = null;
 let dawTransportTimer = null;
+let dawFollowedInstance = null;
 const flushDawSlots = () => {
   dawSlotTimer = null;
   const now = Date.now();
@@ -1300,12 +1305,15 @@ const dawBridge = startDawBridge({
       }
       return;
     }
-    if (!m.on) {
+    if (!m.on || m.instance !== dawFollowedInstance) {
       if (dawSlotTimer) { clearTimeout(dawSlotTimer); dawSlotTimer = null; }
       if (dawTransportTimer) { clearTimeout(dawTransportTimer); dawTransportTimer = null; }
       dawPendingSlots.clear();
       dawPendingTransport = null;
+      dawSlotSentAt.clear();
+      dawTransportSentAt = -Infinity;
     }
+    dawFollowedInstance = m.on ? (m.instance ?? null) : null;
     broadcastTo('display', JSON.stringify(m));
   },
   onBinary: (frame) => sendToDisplays(frame, { binary: true }),
