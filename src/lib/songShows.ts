@@ -159,6 +159,8 @@ export const COMMON_ACTIONS: CommonAction[] = [
   { label: 'Drain 8 s before the end', when: { at: 'before-end', sec: 8 }, what: { do: 'drain' } },
   { label: 'Show the name 6 s before the end', when: { at: 'before-end', sec: 6 }, what: { do: 'signoff' } },
   { label: 'Fade to black 4 s before the end', when: { at: 'before-end', sec: 4 }, what: { do: 'blackout', over: 4 } },
+  // Appended after the built-in sets' indices so BUILT_IN_SETS keeps picking the same entries.
+  { label: 'Pour dye on every drop', when: { at: 'section', section: 'drop' }, what: { do: 'pour', color: '#4da3ff', amount: 0.6 } },
 ];
 
 export const actionFrom = (c: { when: ActionWhen; what: ActionWhat }): SongAction => ({
